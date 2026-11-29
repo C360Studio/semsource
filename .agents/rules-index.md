@@ -19,7 +19,7 @@ Mirror of `AGENTS.md` § Rules and what enforces them, section for section and r
 | `review` | New components carry config.go, component.go, factory.go, and payload_registry.go per the component pattern above | `go-component-reviewer` |
 | `review` | Payload registration is explicit at bootstrap via `buildPayloadRegistry()`; no `init()` side effects, no blank imports | `go-component-reviewer`; `/new-payload` |
 | `review` | SemSource owns ingestion and projection; SemEngine owns governed graph state and mutation/query contracts | `openspec/config.yaml` |
-| `review` | Framework gaps are filed as GitHub issues against `C360Studio/semengine` (or `semstreams`) with mechanism, file:line evidence, a reproduction, and our workaround; never a PR, commit, branch, or issue comment there | review |
+| `review` | Framework gaps are filed as GitHub issues against `C360Studio/semengine` with mechanism, file:line evidence, a reproduction, and our workaround; never a PR, commit, branch, or issue comment there | review |
 | `verify` | Vendored decision skills match the pinned upstream byte for byte; forks record the upstream digest last reconciled | `task agents:check` |
 
 ## 3. Go quality and verification

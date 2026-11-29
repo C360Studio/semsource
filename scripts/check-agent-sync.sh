@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Verify the agent configuration is internally consistent and honestly related to
-# semstreams — the scripted form of the manual parity procedure in .agents/README.md.
+# the pinned semengine — the scripted form of the manual parity procedure in .agents/README.md.
 #
 # Two failure modes it exists to catch, both of which are silent otherwise:
 #

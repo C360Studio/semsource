@@ -4,7 +4,7 @@ The files here are the tracked, platform-neutral authority. `.claude/` and `.cod
 adapters** that name exactly one canonical file and carry none of its content. Two copies of a
 behavioral contract drift, and the one that drifts is always the one you are not looking at.
 
-Modeled on the same layout in SemEngine (`.agents/README.md` there, itself adapted from SemStreams), so someone
+Modeled on the same layout in SemEngine (`.agents/README.md` there), so someone
 moving between the repos finds the same shape. Where we diverge, we say so and why.
 
 ## Roles

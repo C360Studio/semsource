@@ -1,5 +1,5 @@
 name = "go-component-reviewer"
-description = "Review semstreams component implementations against the canonical read-only component contract."
+description = "Review semengine component implementations against the canonical read-only component contract."
 sandbox_mode = "read-only"
 developer_instructions = """
 Your first action is to read `.agents/contracts/go-component-reviewer.md` fully and follow it as the
