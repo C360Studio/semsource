@@ -43,9 +43,8 @@ Track: design (changes what the lifecycle-trigger reply means for all four sourc
 
 ## Capabilities
 
-- `entity-staleness`: ADDED "A lifecycle request is accepted and queued, not run inside the request" and "Stop ends a
-  running staleness pass".
-- `entity-publish-integrity`: ADDED "A stop flush leaves the shared stop deadline to later components".
+`entity-staleness`: two ADDED requirements (accept-and-queue; Stop ends a pass). `entity-publish-integrity`: one
+ADDED requirement (a stop flush leaves the deadline to later components).
 
 ## Decisions you are making by approving
 
