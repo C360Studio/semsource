@@ -122,12 +122,22 @@ are repairing (same directory, `-p` and `--env-file` as you started it with); `d
 published client port, including a `NATS_HOST_PORT` override:
 
 ```sh
-docker compose stop semsource
-NATS_SERVER="nats://$(docker compose port nats 4222)"
-nats --server "$NATS_SERVER" kv info GRAPH_INDEX_RECORDS   # read-only: confirm it is the store you mean
-nats --server "$NATS_SERVER" kv del GRAPH_INDEX_RECORDS -f
-docker compose start semsource
+(
+  set -eu
+  addr=$(docker compose port nats 4222)
+  case "$addr" in
+    "" | *:0) echo "no published NATS port for this Compose project; nothing deleted" >&2; exit 1 ;;
+  esac
+  NATS_SERVER="nats://$addr"
+  docker compose stop semsource
+  nats --server "$NATS_SERVER" kv info GRAPH_INDEX_RECORDS   # read-only: confirm it is the store you mean
+  nats --server "$NATS_SERVER" kv del GRAPH_INDEX_RECORDS -f
+  docker compose start semsource
+)
 ```
+
+The subshell stops at the first failure: if the port lookup fails or this project's NATS is not running, nothing is
+stopped or deleted.
 
 With an external NATS (`NATS_URL`), set `NATS_SERVER` to that URL and pass the same credentials and account
 SemSource uses.
