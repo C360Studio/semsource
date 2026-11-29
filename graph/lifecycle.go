@@ -38,9 +38,9 @@ const (
 )
 
 // lifecycleTriggerTimeout bounds one request/reply round trip to the
-// lifecycle pass. Generous: callers fire this off a background goroutine,
-// never a caller's synchronous request path, and a full pass may enumerate
-// many entities.
+// lifecycle service. The reply comes once the request is validated and
+// queued, not when the pass finishes; the bound is generous because callers
+// fire this off a background goroutine.
 const lifecycleTriggerTimeout = 30 * time.Second
 
 // LifecycleRunRequest triggers one lifecycle pass scoped to Org+Systems
@@ -110,8 +110,14 @@ func LifecycleOwnerTriple(subject, owner string, ts time.Time) message.Triple {
 	}
 }
 
-// LifecycleRunResponse summarizes one lifecycle pass.
+// LifecycleRunResponse answers a lifecycle request. The pass itself runs
+// later, queued in the staleness service, so a trigger reply carries only
+// Accepted: it means the request was valid and queued, not that the pass is
+// done. A pass that later fails is reported in that service's logs. The count
+// fields stay for compatibility and are zero in a trigger reply.
 type LifecycleRunResponse struct {
+	Accepted bool `json:"accepted"` // the request was valid and is queued
+
 	Entities int `json:"entities"` // in-scope entities considered
 	Paths    int `json:"paths"`    // distinct paths stat-checked (0 when RootPath is empty)
 	Marked   int `json:"marked"`   // entities newly marked stale
@@ -119,11 +125,13 @@ type LifecycleRunResponse struct {
 }
 
 // PublishLifecycleTrigger sends req to the lifecycle pass over client and
-// waits for the run summary. Callers that must not block their own event
-// loop on a full graph pass (a watch-event handler, a periodic reindex tick)
-// should invoke this from a background goroutine and treat a returned error
-// as a soft miss — a missing or not-yet-ready lifecycle responder degrades
-// staleness marking, it does not fail source ingestion.
+// waits for the staleness service to accept it. Success means the request was
+// valid and is queued, not that the pass has run: a pass that later fails is
+// reported only in that service's logs. An error means the request was refused
+// (invalid, or the queue was full) or never answered. Callers send this from a
+// background goroutine and treat an error as a soft miss — a missing or
+// not-yet-ready lifecycle responder degrades staleness marking, it does not
+// fail source ingestion.
 func PublishLifecycleTrigger(ctx context.Context, client *natsclient.Client, req LifecycleRunRequest) (*LifecycleRunResponse, error) {
 	if client == nil {
 		return nil, fmt.Errorf("publish lifecycle trigger: nil NATS client")
@@ -136,9 +144,18 @@ func PublishLifecycleTrigger(ctx context.Context, client *natsclient.Client, req
 	if err != nil {
 		return nil, err
 	}
+	return decodeLifecycleTriggerReply(reply)
+}
+
+// decodeLifecycleTriggerReply decodes a lifecycle trigger reply. A reply that
+// does not say accepted is an error: only an accepted request is queued.
+func decodeLifecycleTriggerReply(reply []byte) (*LifecycleRunResponse, error) {
 	var resp LifecycleRunResponse
 	if err := json.Unmarshal(reply, &resp); err != nil {
 		return nil, fmt.Errorf("decode lifecycle trigger response: %w", err)
+	}
+	if !resp.Accepted {
+		return nil, fmt.Errorf("lifecycle trigger reply did not accept the request")
 	}
 	return &resp, nil
 }

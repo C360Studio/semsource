@@ -20,6 +20,7 @@ import (
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semengine/storage/storeregistry"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/graphstatus"
 )
@@ -59,6 +60,18 @@ type Component struct {
 	// runGate serializes every lifecycle owner with cancellation-aware admission.
 	runGate requestGate
 	workers workerjoin.Group
+
+	// lifecycle holds accepted lifecycle requests for the one worker Start
+	// runs (design D2); lifecycleFailing reports a failing pass, which no
+	// requester hears about, edge-triggered (ADR-0011).
+	lifecycle        lifecycleQueue
+	lifecycleFailing degraded.Condition
+	// Test seams, nil in production: onLifecyclePass observes every finished
+	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
+	// between a request's validation and its admission to the queue.
+	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
+	onLifecycleStat      func(path string)
+	beforeLifecycleAdmit func()
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -103,6 +116,11 @@ func (c *Component) Start(ctx context.Context) error {
 		c.mu.Unlock()
 		return fmt.Errorf("component already running")
 	}
+	// Requests left from a previous run were discarded with it (design D4).
+	// Reopened before the lifecycle subscription exists, so nothing accepted
+	// at this boot is lost.
+	c.lifecycle.open()
+	c.stopping = false
 	c.mu.Unlock()
 
 	pub, err := entitypub.New(c.client, c.logger)
@@ -148,13 +166,14 @@ func (c *Component) Start(ctx context.Context) error {
 	c.bodyResolver = resolver
 	c.cancel = cancel
 	c.running = true
-	c.stopping = false
 	c.startTime = time.Now()
 	c.mu.Unlock()
 
 	c.logger.Info("supersession listening for run requests", "subject", c.config.triggerSubject())
 	c.logger.Info("supersession listening for version-diff queries", "subject", versionDiffSubject)
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
+
+	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {
 		c.workers.Go(func() { c.periodic(runCtx, d) })
@@ -338,6 +357,9 @@ func (c *Component) Stop(ctx context.Context) error {
 	subs := []*natsclient.Subscription{c.diffSub, c.lifecycleSub, c.sourceSub, c.triggerSub}
 	pub := c.publisher
 	c.mu.Unlock()
+	// Sealed before the worker is cancelled: from here a lifecycle request is
+	// refused rather than accepted into a queue nothing will run.
+	c.lifecycle.close()
 	if cancel != nil {
 		cancel()
 	}

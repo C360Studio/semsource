@@ -39,10 +39,9 @@ import (
 //
 // Synchronized, not slept: the test observes the AST source's own lifecycle
 // requests on the trigger subject (the boot sweep's, then one a new file
-// forces), and once two have been sent it runs one
-// more pass synchronously with the AST-shaped request. The pass gate
-// serializes passes, so by the time that reply arrives the sweeps before it
-// have been judged.
+// forces), and once two have been sent it queues one more AST-shaped pass and
+// a docs-shaped control. One worker runs queued passes in order, so the
+// control's marker shows what the passes before it did.
 // spec: openspec/specs/entity-staleness/spec.md#Requirement: A staleness sweep judges only the entities its own root produced
 func TestIntegration_ASTSweepDoesNotMarkLiveDocsOfSharedProject(t *testing.T) {
 	ctx := context.Background()
@@ -120,49 +119,45 @@ func TestIntegration_ASTSweepDoesNotMarkLiveDocsOfSharedProject(t *testing.T) {
 	if !testutil.WaitFor(t, 30*time.Second, func() bool { return astSweeps.Load() >= 2 }) {
 		t.Fatalf("the AST source sent %d lifecycle sweeps, want at least 2", astSweeps.Load())
 	}
-	resp, err := semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
+	// A trigger reply means queued, not done (#439), so the passes are judged
+	// by the state they leave. One worker runs them in the order they were
+	// accepted: the AST-shaped pass, then a docs-shaped control pass under the
+	// wrong root, with its own reason. The control marks the live document
+	// only if no earlier pass did, and a marker never changes reason once set,
+	// so a file_deleted marker shows the AST-shaped pass and the AST source's
+	// own path_missing sweeps left the document alone.
+	if _, err := semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
 		Org: org, Systems: []string{system}, RootPath: root,
 		Reason: semsourcegraph.LifecycleReasonPathMissing, Owner: semsourcegraph.LifecycleOwner("ast-source-svc", root),
-	})
-	if err != nil {
-		t.Fatalf("synchronous AST-shaped pass: %v", err)
+	}); err != nil {
+		t.Fatalf("AST-shaped pass: %v", err)
 	}
-	if resp.Marked != 0 {
-		t.Errorf("AST-shaped pass marked %d entities, want 0: every file under %s exists", resp.Marked, root)
+	docsRequest := func(docsRoot, reason string) {
+		t.Helper()
+		if _, err := semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
+			Org: org, Systems: []string{system}, RootPath: docsRoot,
+			Reason: reason, Owner: semsourcegraph.LifecycleOwner("doc-source-svc", docs),
+		}); err != nil {
+			t.Fatalf("docs-shaped pass under %s: %v", docsRoot, err)
+		}
 	}
-	requireNotStale(t, ctx, tc, docID, filepath.Join(docs, "a.md"))
+	docsRequest(filepath.Join(root, "nowhere"), semsourcegraph.LifecycleReasonFileDeleted)
+	waitTriple(t, ctx, tc.Client, docID, source.EntityLifecycleStale, semsourcegraph.LifecycleReasonFileDeleted, 30*time.Second)
+	if e, ok := fetchEntity(ctx, tc.Client, docID); !ok || countObject(e, source.EntityLifecycleStale, semsourcegraph.LifecycleReasonPathMissing) != 0 {
+		t.Fatalf("live document %s was marked stale by another root's sweep; its file %s still exists", docID, filepath.Join(docs, "a.md"))
+	}
 
-	// Positive control, the reverse direction: a docs-shaped pass under the
-	// wrong root does mark the document, so the assertion above can see a
-	// marker when one is written — and it never touches the code entities.
-	resp, err = semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
-		Org: org, Systems: []string{system}, RootPath: filepath.Join(root, "nowhere"),
-		Reason: semsourcegraph.LifecycleReasonPathMissing, Owner: semsourcegraph.LifecycleOwner("doc-source-svc", docs),
-	})
-	if err != nil {
-		t.Fatalf("docs-shaped control pass: %v", err)
+	// A docs pass under the right root clears the marker. It runs after the
+	// control pass has finished, so the control pass's judgements are all in:
+	// it must not have touched the code entities, which answer to the AST root.
+	docsRequest(docs, semsourcegraph.LifecycleReasonFileDeleted)
+	waitPredicateAbsent(t, ctx, tc.Client, docID, source.EntityLifecycleStale, 30*time.Second)
+	live := pickByNameVersion(prefixAll(ctx, tc.Client, org+".test-a1b2c3."+system+".golang"), "Live", "")
+	if live == nil {
+		t.Fatal("code entity Live not readable")
 	}
-	if resp.Marked == 0 {
-		t.Fatal("control: a docs pass under a root without a.md marked nothing; the stale assertion cannot see markers")
-	}
-	e, ok := fetchEntity(ctx, tc.Client, docID)
-	if !ok || !hasStaleMarker(e.Triples) {
-		t.Fatalf("control: document %s carries no stale marker after a docs pass under the wrong root", docID)
-	}
-	if resp.Entities != resp.Marked {
-		t.Errorf("control pass judged %d entities but marked %d: only the document and its passages answer to a docs root",
-			resp.Entities, resp.Marked)
-	}
-}
-
-func requireNotStale(t *testing.T, ctx context.Context, tc *natstest.Server, id, file string) {
-	t.Helper()
-	e, ok := fetchEntity(ctx, tc.Client, id)
-	if !ok {
-		t.Fatalf("entity %s not readable", id)
-	}
-	if hasStaleMarker(e.Triples) {
-		t.Fatalf("live document %s was marked stale by another root's sweep; its file %s still exists", id, file)
+	if hasStaleMarker(live.Triples) {
+		t.Fatalf("a docs pass marked code entity %s, which answers only to the AST root", live.ID)
 	}
 }
 

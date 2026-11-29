@@ -266,13 +266,23 @@ func (p *Publisher) Start(ctx context.Context) {
 	go p.drainLoop(drainCtx)
 }
 
-// Stop seals producer admission and settles accepted work. The caller's
-// deadline bounds settlement; expiration cancels delivery and returns an error.
-// Start and Stop are owned by the component lifecycle and must not overlap.
+// Stop seals producer admission and settles accepted work. Delivery gets at
+// most half the time left on the caller's deadline: the deadline is shared
+// with every component stopped after this one, and a GRAPH refusing writes
+// would otherwise let this flush spend all of it. Entities not delivered in
+// that window count as failed and Stop reports them as undelivered. Without a
+// deadline, settlement runs to completion as before. Start and Stop are owned
+// by the component lifecycle and must not overlap.
 func (p *Publisher) Stop(ctx context.Context) error {
 	_ = p.buf.Close()
 	if !p.started {
 		return nil
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		// Cancelling the run context ends the batch in flight and the flush
+		// behind it alike; each entity they still hold is counted as failed.
+		bound := time.AfterFunc(time.Until(deadline)/2, p.cancel)
+		defer bound.Stop()
 	}
 	p.stopOnce.Do(func() {
 		close(p.stop)
@@ -597,7 +607,11 @@ func (p *Publisher) flush(ctx context.Context) {
 			return
 		}
 		for _, payload := range batch {
-			if err := p.publishOne(ctx, payload); err != nil {
+			err := ctx.Err() // a flush past its bound is not attempted
+			if err == nil {
+				err = p.publishOne(ctx, payload)
+			}
+			if err != nil {
 				p.failed.Add(1)
 				p.noteOutcome()
 				p.metrics.incFailed()

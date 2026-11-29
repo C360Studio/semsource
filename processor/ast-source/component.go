@@ -887,7 +887,9 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
 		defer cancel()
 		if err := send(runCtx, req); err != nil {
-			// The next sweep retries: a failed pass marked nothing.
+			// The request was refused or unanswered, so no pass is queued
+			// and the next sweep retries. A pass that fails after being
+			// accepted is not seen here; the resync retries it.
 			pw.lifecycleCurrent.Store(false)
 			// "degraded" is in the original message: when this fails, staleness
 			// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
