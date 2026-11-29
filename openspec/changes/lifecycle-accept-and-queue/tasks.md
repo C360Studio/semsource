@@ -15,8 +15,8 @@
 
 ## 3. Callers and tests
 
-- [ ] 3.1 The four source callers treat `accepted` as success; ast keeps clearing its flag on an error reply.
-- [ ] 3.2 Move the governance integration tests that read reply counts to waiting on graph state (D5).
+- [x] 3.1 The four source callers treat `accepted` as success; ast keeps clearing its flag on an error reply.
+- [x] 3.2 Move the governance integration tests that read reply counts to waiting on graph state (D5).
 
 ## 4. Verify
 
