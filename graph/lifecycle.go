@@ -110,8 +110,14 @@ func LifecycleOwnerTriple(subject, owner string, ts time.Time) message.Triple {
 	}
 }
 
-// LifecycleRunResponse summarizes one lifecycle pass.
+// LifecycleRunResponse answers a lifecycle request. The pass itself runs
+// later, queued in the staleness service, so a trigger reply carries only
+// Accepted: it means the request was valid and queued, not that the pass is
+// done. A pass that later fails is reported in that service's logs. The count
+// fields stay for compatibility and are zero in a trigger reply.
 type LifecycleRunResponse struct {
+	Accepted bool `json:"accepted"` // the request was valid and is queued
+
 	Entities int `json:"entities"` // in-scope entities considered
 	Paths    int `json:"paths"`    // distinct paths stat-checked (0 when RootPath is empty)
 	Marked   int `json:"marked"`   // entities newly marked stale

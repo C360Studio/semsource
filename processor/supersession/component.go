@@ -20,6 +20,7 @@ import (
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semengine/storage/storeregistry"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/graphstatus"
 )
@@ -59,6 +60,14 @@ type Component struct {
 	// runGate serializes every lifecycle owner with cancellation-aware admission.
 	runGate requestGate
 	workers workerjoin.Group
+
+	// lifecycle holds accepted lifecycle requests for the one worker Start
+	// runs (design D2); lifecycleFailing reports a failing pass, which no
+	// requester hears about, edge-triggered (ADR-0011).
+	lifecycle        lifecycleQueue
+	lifecycleFailing degraded.Condition
+	// onLifecyclePass, when set by a test, observes every finished pass.
+	onLifecyclePass func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -155,6 +164,10 @@ func (c *Component) Start(ctx context.Context) error {
 	c.logger.Info("supersession listening for run requests", "subject", c.config.triggerSubject())
 	c.logger.Info("supersession listening for version-diff queries", "subject", versionDiffSubject)
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
+
+	// Requests left from a previous run were discarded with it (design D4).
+	c.lifecycle.discard()
+	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {
 		c.workers.Go(func() { c.periodic(runCtx, d) })

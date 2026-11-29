@@ -37,16 +37,47 @@ const lifecycleEdgeSource = "lifecycle"
 // root path explicitly in a graph.LifecycleRunRequest. Whole-source removal is unavailable.
 
 // handleLifecycleRun is the NATS request handler for graph.LifecycleTriggerSubject.
-func (c *Component) handleLifecycleRun(ctx context.Context, data []byte) ([]byte, error) {
+// It refuses a request that fails validateLifecycleRequest with an error reply
+// and otherwise queues it and replies accepted at once, without waiting for
+// the pass (design D1): a pass over a large graph outlasts any request
+// timeout, and the handler's context is not one Stop can cancel.
+func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, error) {
 	var req graph.LifecycleRunRequest
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, fmt.Errorf("decode lifecycle run request: %w", err)
 	}
-	resp, err := c.runLifecyclePass(ctx, req)
+	if err := c.validateLifecycleRequest(req); err != nil {
+		return nil, err
+	}
+	merged, err := c.lifecycle.push(normalizeLifecycleRequest(req))
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(resp)
+	if merged {
+		c.logger.Debug("lifecycle request merged into an identical pending one",
+			"systems", req.Systems, "root_path", req.RootPath, "reason", req.Reason)
+	}
+	return json.Marshal(graph.LifecycleRunResponse{Accepted: true})
+}
+
+// validateLifecycleRequest makes every check on a request that can fail
+// without touching the graph. The handler and the queued pass both call it,
+// so what is refused at the door and what a pass refuses cannot drift apart.
+func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) error {
+	if req.Reason == graph.LifecycleReasonSourceRemoved {
+		return fmt.Errorf("SOURCE_LIFECYCLE_UNAVAILABLE: source lifecycle projection is unavailable")
+	}
+	if req.Org == "" || len(req.Systems) == 0 {
+		return fmt.Errorf("lifecycle run: org and systems are required")
+	}
+	if req.Reason == "" {
+		return fmt.Errorf("lifecycle run: reason is required")
+	}
+	if req.Org != c.authority.Org {
+		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
+	}
+	_, err := livenessOracle(req)
+	return err
 }
 
 // runLifecyclePass enumerates every entity in req.Org+req.Systems' scope and
@@ -57,8 +88,8 @@ func (c *Component) handleLifecycleRun(ctx context.Context, data []byte) ([]byte
 // serialized against the correspondence pass via runGate. Read-then-write-only-
 // the-delta, so re-running converges rather than duplicating markers.
 func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRunRequest) (graph.LifecycleRunResponse, error) {
-	if req.Reason == graph.LifecycleReasonSourceRemoved {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("SOURCE_LIFECYCLE_UNAVAILABLE: source lifecycle projection is unavailable")
+	if err := c.validateLifecycleRequest(req); err != nil {
+		return graph.LifecycleRunResponse{}, err
 	}
 	release, err := c.runGate.acquire(ctx)
 	if err != nil {
@@ -66,23 +97,12 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	}
 	defer release()
 
-	if req.Org == "" || len(req.Systems) == 0 {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("lifecycle run: org and systems are required")
-	}
-	if req.Reason == "" {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("lifecycle run: reason is required")
-	}
-
 	c.mu.RLock()
 	q := c.queryClient
 	mut := c.mutClient
 	c.mu.RUnlock()
 	if q == nil || mut == nil {
 		return graph.LifecycleRunResponse{}, fmt.Errorf("supersession not started")
-	}
-
-	if req.Org != c.authority.Org {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
 	}
 
 	// A source's own republish can land between a mutation's authoritative

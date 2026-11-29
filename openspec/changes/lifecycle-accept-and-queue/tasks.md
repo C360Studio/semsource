@@ -4,9 +4,9 @@
 
 ## 1. supersession accept-and-queue
 
-- [ ] 1.1 Test first: a blocked pass still gets an `accepted` reply; an invalid or `source_removed` request gets an error and queues nothing; an identical pending request merges; a full queue is refused.
-- [ ] 1.2 Move the request checks into one function (D1); add the queue and worker (D2, D3) and `LifecycleRunResponse.Accepted` (D5).
-- [ ] 1.3 Test first: Stop during a blocked pass returns within its context, and the worker is joined (D4).
+- [x] 1.1 Test first: a blocked pass still gets an `accepted` reply; an invalid or `source_removed` request gets an error and queues nothing; an identical pending request merges; a full queue is refused.
+- [x] 1.2 Move the request checks into one function (D1); add the queue and worker (D2, D3) and `LifecycleRunResponse.Accepted` (D5).
+- [x] 1.3 Test first: Stop during a blocked pass returns within its context, and the worker is joined (D4).
 
 ## 2. entitypub stop flush
 
