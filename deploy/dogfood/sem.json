@@ -1,14 +1,14 @@
 {
   "namespace": "c360sem",
-  "config_revision": 5,
+  "config_revision": 6,
   "workspace_dir": "/var/lib/semsource/repos",
   "sources": [
-    { "type": "repo", "url": "https://github.com/C360Studio/semsource", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m", "index_interval": "30m" },
-    { "type": "repo", "url": "https://github.com/C360Studio/semengine", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m", "index_interval": "30m" },
-    { "type": "repo", "url": "https://github.com/C360Studio/semteams", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m", "index_interval": "30m" },
-    { "type": "repo", "url": "https://github.com/C360Studio/semvocab", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m", "index_interval": "30m" },
-    { "type": "repo", "url": "https://github.com/C360Studio/semsparql", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m", "index_interval": "30m" },
-    { "type": "repo", "url": "https://github.com/C360Studio/semconnect", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m", "index_interval": "30m" }
+    { "type": "repo", "url": "https://github.com/C360Studio/semsource", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m" },
+    { "type": "repo", "url": "https://github.com/C360Studio/semengine", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m" },
+    { "type": "repo", "url": "https://github.com/C360Studio/semteams", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m" },
+    { "type": "repo", "url": "https://github.com/C360Studio/semvocab", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m" },
+    { "type": "repo", "url": "https://github.com/C360Studio/semsparql", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m" },
+    { "type": "repo", "url": "https://github.com/C360Studio/semconnect", "branch": "main", "languages": ["go", "typescript", "javascript", "svelte", "python"], "watch": true, "poll_interval": "5m" }
   ],
   "graph": {
     "semantic_search": true,
