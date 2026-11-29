@@ -10,8 +10,8 @@
 
 ## 2. entitypub stop flush
 
-- [ ] 2.1 Test first: a stop flush against a publisher that never acks ends within half of Stop's remaining time, and the error names the undelivered count (D6).
-- [ ] 2.2 Bound the stop flush.
+- [x] 2.1 Test first: a stop flush against a publisher that never acks ends within half of Stop's remaining time, and the error names the undelivered count (D6).
+- [x] 2.2 Bound the stop flush.
 
 ## 3. Callers and tests
 
