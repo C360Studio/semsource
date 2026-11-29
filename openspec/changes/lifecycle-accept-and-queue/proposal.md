@@ -1,6 +1,6 @@
 # Lifecycle passes run queued on supersession's own context; a stop flush leaves the deadline to others
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-11-29) sha256:781094397c01
 Track: design (changes what the lifecycle-trigger reply means for all four source callers; tag blocker for beta.12).
 
 ## Why

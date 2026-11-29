@@ -1,6 +1,6 @@
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Owner approved 2026-11-29 in the Enjoy conversation; the Approved-by line was entered at their instruction (#329 precedent).
 
 ## 1. supersession accept-and-queue
 
