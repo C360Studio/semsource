@@ -115,13 +115,22 @@ A restart trusts a matching record and does not look at the rows behind it. It d
 - writes the NATS host lost to a power cut.
 
 In any of these cases, `index.ready` can report true while structural queries return incomplete results. **The
-reset:** stop SemSource (graph-index runs inside it), delete only the record bucket, then start SemSource again:
+reset:** stop SemSource (graph-index runs inside it), delete only the record bucket on *that deployment's* NATS, then
+start SemSource again. Every SemSource store uses the same bucket name, so point the `nats` CLI at the stopped stack
+explicitly rather than at its default context. With the bundled NATS service, run these from the Compose project you
+are repairing (same directory, `-p` and `--env-file` as you started it with); `docker compose port` resolves the
+published client port, including a `NATS_HOST_PORT` override:
 
 ```sh
 docker compose stop semsource
-nats kv del GRAPH_INDEX_RECORDS -f
+NATS_SERVER="nats://$(docker compose port nats 4222)"
+nats --server "$NATS_SERVER" kv info GRAPH_INDEX_RECORDS   # read-only: confirm it is the store you mean
+nats --server "$NATS_SERVER" kv del GRAPH_INDEX_RECORDS -f
 docker compose start semsource
 ```
+
+With an external NATS (`NATS_URL`), set `NATS_SERVER` to that URL and pass the same credentials and account
+SemSource uses.
 
 The next start lists every entity once, repairs its rows from `ENTITY_STATES`, and records it again, at the cost of
 one listing per entity. Never delete the bucket while SemSource runs: every entity that changes afterwards fails, and
