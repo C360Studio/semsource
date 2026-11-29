@@ -88,6 +88,14 @@ type pathWatcher struct {
 	// pendingContainers holds the changed paths of a container publish the
 	// publisher refused, retried by the next one (fileset.go).
 	pendingContainers []string
+
+	// lifecycleCurrent is set once a periodic sweep has announced this path
+	// to the staleness pass, and cleared by anything that could give the pass
+	// something new to find: a sweep that saw a change, a watch event, or a
+	// failed trigger. False at boot, so the first sweep always runs the pass
+	// and a delete made while semsource was down is still marked (design D2).
+	// An idle sweep leaves it set and runs no pass (#438).
+	lifecycleCurrent atomic.Bool
 }
 
 // Component implements the ast-source processor.
@@ -192,6 +200,10 @@ type Component struct {
 
 	// sentContainers gates the reindex's folder and repo republishes (#401).
 	sentContainers containerSums
+
+	// lifecycleTrigger sends one staleness lifecycle request; nil sends it
+	// over NATS (graph.PublishLifecycleTrigger).
+	lifecycleTrigger func(ctx context.Context, req graph.LifecycleRunRequest) error
 }
 
 // NewComponent creates a new ast-source processor component.
@@ -599,6 +611,9 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 
 	switch event.Operation {
 	case semsourceast.OpCreate, semsourceast.OpModify:
+		// A file that comes back clears its stale marker on the next sweep's
+		// pass; the event already recorded it, so that sweep sees no change.
+		pw.lifecycleCurrent.Store(false)
 		if event.Result != nil && !c.refuseFoldedFile(pw, event.Result) {
 			// The watch result never passes through BuildHierarchy, so the
 			// file's parent edge is set here to match the full index. A new
@@ -684,12 +699,14 @@ func (c *Component) performFullIndex(ctx context.Context) {
 		totalFiles += scanned
 		published += pub
 
-		// Every sweep announces scope to the staleness lifecycle pass — not
-		// just sweeps that observed a change — so a delete that happened
-		// while semsource was down (no fsnotify event ever fired) is still
-		// detected on the first pass after boot (design D2: graph-derived,
-		// restart-proof).
-		c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+		// The first sweep after boot announces scope to the staleness
+		// lifecycle pass, so a delete that happened while semsource was down
+		// (no fsnotify event ever fired) is still detected (design D2:
+		// graph-derived, restart-proof). Later sweeps announce it only when
+		// something changed since, or a trigger failed (#438).
+		if !pw.lifecycleCurrent.Swap(true) {
+			c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+		}
 	}
 
 	c.logger.Debug("Periodic reindex complete",
@@ -733,7 +750,8 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 	// IDs); the containers whose set changed since the last pass reconcile.
 	semsourceast.BuildHierarchy(results, c.authority, pw.scopedSystem)
 	pw.filesMu.Lock()
-	c.publishContainers(ctx, pw, pw.replaceFiles(results), true, true, true)
+	setChanged := pw.replaceFiles(results)
+	c.publishContainers(ctx, pw, setChanged, true, true, true)
 	pw.filesMu.Unlock()
 
 	for _, result := range results {
@@ -761,6 +779,12 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 		published++
 	}
 
+	// A path added or gone since the last pass (a delete no watch event saw,
+	// with watch off or while it was down) or a republished file is news to
+	// the staleness pass.
+	if len(setChanged) > 0 || published > 0 {
+		pw.lifecycleCurrent.Store(false)
+	}
 	return scanned, published, nil
 }
 
@@ -799,10 +823,19 @@ func lifecycleRunRequestFor(pw *pathWatcher, reason string) graph.LifecycleRunRe
 // one, and the two call sites have different preconditions.
 func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, reason string) {
 	req := lifecycleRunRequestFor(pw, reason)
+	send := c.lifecycleTrigger
+	if send == nil {
+		send = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+			_, err := graph.PublishLifecycleTrigger(ctx, c.natsClient, req)
+			return err
+		}
+	}
 	c.workers.Go(func() {
 		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
 		defer cancel()
-		if _, err := graph.PublishLifecycleTrigger(runCtx, c.natsClient, req); err != nil {
+		if err := send(runCtx, req); err != nil {
+			// The next sweep retries: a failed pass marked nothing.
+			pw.lifecycleCurrent.Store(false)
 			// "degraded" is in the original message: when this fails, staleness
 			// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
 			c.lifecycleFailing.Enter(c.logger,
