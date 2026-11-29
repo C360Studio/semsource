@@ -13,10 +13,11 @@ on:
 
 # Superseded PR runs are cancelled, except the run that marking a draft ready
 # starts: it reuses the head SHA, and cancelling the run already in flight would
-# leave a failed Required on a head that was never broken (ateam#87). Pushes to
-# main and tags are never cancelled, so two quick merges each keep their run.
+# leave a failed Required on a head that was never broken (ateam#87). Push runs
+# (main, tags) key on run_id, so each is its own group: a shared group would let
+# a third merge replace a pending second one even without cancel-in-progress.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 permissions:

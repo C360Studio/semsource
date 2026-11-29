@@ -38,7 +38,7 @@ on:
 # Same guards as ci.yml (ateam v0.4.9): drafts skip, superseded PR runs cancel,
 # main runs never do.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 permissions:

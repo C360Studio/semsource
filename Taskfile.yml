@@ -148,6 +148,7 @@ tasks:
       - ./scripts/test-ui-profile-smoke-preflight.sh
       - ./scripts/test-ui-release-image-verify.sh
       - ./scripts/test-ui-publish-workflow.sh
+      - ./scripts/test-ci-concurrency.sh
 
   ui:smoke:
     desc: Smoke an immutable released SemSource UI image without host Node
