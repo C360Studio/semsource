@@ -101,6 +101,10 @@ cannot be upgraded in place. Consumers should read the
 - **Known open items.** The warm-restart fix for #403 (semengine#774, in the
   `b4def72` pin) awaits its dogfood-host re-measure before the tag. A graceful
   stop can still exit 1 at idle (#439).
+  The pin adds a `GRAPH_INDEX_RECORDS` bucket (about 1,980 B per entity) that a
+  restart trusts: after hand edits, two processes on one store, or a NATS power
+  loss, stop SemSource and delete that bucket before restarting (see the
+  adoption note's "Index records and their reset").
   Marking a removed dependency stale is #421.
 - **Evidence.** The acceptance proofs are the per-PR tests and gates. The
   scorecard regrade on the released beta.12 image (#387) and the dogfood

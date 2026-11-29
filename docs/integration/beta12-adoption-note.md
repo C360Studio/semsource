@@ -98,6 +98,36 @@ ephemeral) is larger than the difference. All 8,439 entities landed in every run
 size was about 400 KB in both. On a 1,041-entity fixture the roughly one-second ready tick dominates both postures
 (1005 ms against 1004 ms), so it cannot separate them. This is one author-run measurement, not reproduced elsewhere.
 
+## Index records and their reset
+
+The `b4def72` pin adds one SemEngine KV bucket, `GRAPH_INDEX_RECORDS` (semengine#774). graph-index keeps one record per
+entity of the index rows it wrote, so a warm restart skips entities whose rows already match. It costs about 1,980 bytes
+per entity, about 1.2× the five index buckets together on upstream's measured corpus. Plan NATS storage for it. A
+reseed (`docker compose down -v`) clears it with everything else, and the SemSource cutover purges it with the index
+buckets.
+
+A restart trusts a matching record and does not look at the rows behind it. It does **not** repair:
+
+- index rows edited or deleted by hand, or an index bucket emptied in place or restored from a backup;
+- rows written by an older graph-index that kept no records, when records already exist;
+- rows left by two SemSource processes running on one NATS store at once. Stop the old one before starting the new
+  one;
+- writes the NATS host lost to a power cut.
+
+In any of these cases, `index.ready` can report true while structural queries return incomplete results. **The
+reset:** stop SemSource (graph-index runs inside it), delete only the record bucket, then start SemSource again:
+
+```sh
+docker compose stop semsource
+nats kv del GRAPH_INDEX_RECORDS -f
+docker compose start semsource
+```
+
+The next start lists every entity once, repairs its rows from `ENTITY_STATES`, and records it again, at the cost of
+one listing per entity. Never delete the bucket while SemSource runs: every entity that changes afterwards fails, and
+queries are refused until a restart. The limits are SemEngine's, listed under "Known limits" in the pinned
+`processor/graph-index/README.md`.
+
 ## Fixes that need no action
 
 None of these changes an ID or a config key.
