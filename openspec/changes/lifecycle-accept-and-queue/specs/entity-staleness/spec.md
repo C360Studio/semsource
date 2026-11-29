@@ -2,7 +2,7 @@
 
 ### Requirement: A lifecycle request is accepted and queued, not run inside the request
 
-The staleness service SHALL validate a lifecycle request synchronously and SHALL reply with an error to a request it refuses. It SHALL queue a valid request, reply that it was accepted without waiting for the pass, run queued passes on its own run context with no limit other than that context, and merge a new request identical to one still waiting.
+The staleness service SHALL validate a lifecycle request synchronously and SHALL reply with an error to a request it refuses. It SHALL queue a valid request, reply that it was accepted without waiting for the pass, run queued passes on its own run context with no limit other than that context, and merge a new request identical to one still waiting when the request carries no absent set. A request with an absent set SHALL NOT merge, because its absent set is the source's state when it was sent.
 
 #### Scenario: A long pass does not hold the request
 
@@ -17,8 +17,13 @@ The staleness service SHALL validate a lifecycle request synchronously and SHALL
 
 #### Scenario: Identical waiting requests merge
 
-- **WHEN** a request arrives that is identical to one still waiting in the queue
+- **WHEN** a request without an absent set arrives that is identical to one still waiting in the queue
 - **THEN** it is answered as accepted and no second pass runs for it
+
+#### Scenario: Requests with an absent set keep their order
+
+- **WHEN** a request with an absent set arrives that is identical to one still waiting, and a different request was queued between them
+- **THEN** both are queued and every request runs in the order it arrived
 
 ### Requirement: Stop ends a running staleness pass
 

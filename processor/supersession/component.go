@@ -66,8 +66,12 @@ type Component struct {
 	// requester hears about, edge-triggered (ADR-0011).
 	lifecycle        lifecycleQueue
 	lifecycleFailing degraded.Condition
-	// onLifecyclePass, when set by a test, observes every finished pass.
-	onLifecyclePass func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
+	// Test seams, nil in production: onLifecyclePass observes every finished
+	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
+	// between a request's validation and its admission to the queue.
+	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
+	onLifecycleStat      func(path string)
+	beforeLifecycleAdmit func()
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -113,9 +117,9 @@ func (c *Component) Start(ctx context.Context) error {
 		return fmt.Errorf("component already running")
 	}
 	// Requests left from a previous run were discarded with it (design D4).
-	// Cleared before the lifecycle subscription exists, so nothing accepted
-	// at this boot is lost, and the handler accepts again from here on.
-	c.lifecycle.discard()
+	// Reopened before the lifecycle subscription exists, so nothing accepted
+	// at this boot is lost.
+	c.lifecycle.open()
 	c.stopping = false
 	c.mu.Unlock()
 
@@ -353,6 +357,9 @@ func (c *Component) Stop(ctx context.Context) error {
 	subs := []*natsclient.Subscription{c.diffSub, c.lifecycleSub, c.sourceSub, c.triggerSub}
 	pub := c.publisher
 	c.mu.Unlock()
+	// Sealed before the worker is cancelled: from here a lifecycle request is
+	// refused rather than accepted into a queue nothing will run.
+	c.lifecycle.close()
 	if cancel != nil {
 		cancel()
 	}

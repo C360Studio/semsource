@@ -3,15 +3,22 @@ package supersession
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	gtypes "github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // blockingRequester answers graph.query.prefix with an empty page, but only
@@ -45,13 +52,26 @@ type passResult struct {
 // context the test owns, reporting every finished pass on the returned channel.
 func queueComponent(t *testing.T, r *blockingRequester) (*Component, chan passResult) {
 	t.Helper()
+	c, results, _ := queueComponentWith(t, r, &replayMutator{})
+	return c, results
+}
+
+// queueComponentWith is queueComponent over any prefix client and mutator. The
+// returned channel closes when the worker's run context is cancelled, as Stop
+// cancels it.
+func queueComponentWith(t *testing.T, client interface {
+	RequestClassified(context.Context, string, []byte, time.Duration) ([]byte, error)
+}, mut lifecycleMutator) (*Component, chan passResult, chan struct{}) {
+	t.Helper()
 	results := make(chan passResult, 512)
 	runCtx, cancel := context.WithCancel(context.Background())
+	cancelled := make(chan struct{})
+	var once sync.Once
 	c := &Component{
 		authority: entityid.Authority{Org: "acme", Platform: "semsource"}, running: true, config: DefaultConfig(),
 		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		queryClient: &prefixQuerier{client: r}, mutClient: &replayMutator{},
-		cancel: cancel,
+		queryClient: &prefixQuerier{client: client}, mutClient: mut,
+		cancel: func() { cancel(); once.Do(func() { close(cancelled) }) },
 	}
 	c.onLifecyclePass = func(req graph.LifecycleRunRequest, _ graph.LifecycleRunResponse, err error) {
 		results <- passResult{req: req, err: err}
@@ -65,7 +85,7 @@ func queueComponent(t *testing.T, r *blockingRequester) (*Component, chan passRe
 			t.Errorf("lifecycle worker not joined: %v", err)
 		}
 	})
-	return c, results
+	return c, results, cancelled
 }
 
 func lifecycleReq(systems ...string) graph.LifecycleRunRequest {
@@ -326,15 +346,137 @@ func TestIdenticalAbsentRequestsDoNotMerge(t *testing.T) {
 func TestLifecycleRequestDuringStopIsRefused(t *testing.T) {
 	r := newBlockingRequester()
 	c, _ := queueComponent(t, r)
-	// Stop sets this first, before it cancels the worker and drains the
-	// subscription that can still deliver requests.
-	c.mu.Lock()
-	c.stopping = true
-	c.mu.Unlock()
+	c.lifecycle.close() // what Stop does first
 	if _, err := send(t, c, lifecycleReq("docs")); err == nil || !strings.Contains(err.Error(), "supersession stopping") {
 		t.Fatalf("err = %v, want supersession stopping", err)
 	}
 	if n := c.lifecycle.size(); n != 0 {
 		t.Fatalf("a request refused during Stop left %d pending", n)
+	}
+}
+
+// spec: entity-staleness / Stop ends a running staleness pass
+func TestLifecycleAdmissionRacingStopIsRefused(t *testing.T) {
+	r := newBlockingRequester()
+	c, results := queueComponent(t, r)
+	// Park a handler between validation and admission, run a whole Stop in
+	// that gap, then let the handler go on: the request it carries must not
+	// be accepted into a queue whose worker is gone.
+	validated, admit := make(chan struct{}), make(chan struct{})
+	c.beforeLifecycleAdmit = func() { close(validated); <-admit }
+	replied := make(chan error, 1)
+	go func() { _, err := send(t, c, lifecycleReq("docs")); replied <- err }()
+	<-validated
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.Stop(ctx); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	close(admit)
+	if err := <-replied; err == nil || !strings.Contains(err.Error(), "supersession stopping") {
+		t.Fatalf("request admitted after Stop: err = %v, want supersession stopping", err)
+	}
+	if n := c.lifecycle.size(); n != 0 {
+		t.Fatalf("request left pending after Stop: %d", n)
+	}
+	select {
+	case res := <-results:
+		t.Fatalf("a pass ran after Stop: %+v", res)
+	default:
+	}
+}
+
+// ownedDoc is a document owned by owner-a whose artifact is at path.
+func ownedDoc(n int, path string) gtypes.EntityState {
+	id := fmt.Sprintf("acme.semsource.docs.web.doc.d%d", n)
+	return gtypes.EntityState{ID: id, Triples: []message.Triple{
+		{Subject: id, Predicate: source.DocFilePath, Object: path},
+		{Subject: id, Predicate: source.EntityLifecycleOwner, Object: "owner-a"},
+	}}
+}
+
+// gatedMutator holds its first Reconcile until cancelled closes, then counts
+// every call it receives.
+type gatedMutator struct {
+	calls     atomic.Int32
+	entered   chan struct{}
+	cancelled chan struct{}
+}
+
+func (m *gatedMutator) Reconcile(ctx context.Context, _ projection.ReconcileMutation) (projection.MutationReceipt, error) {
+	if m.calls.Add(1) == 1 {
+		close(m.entered)
+		<-m.cancelled
+		return projection.MutationReceipt{}, ctx.Err()
+	}
+	return projection.MutationReceipt{}, nil
+}
+
+// spec: entity-staleness / Stop ends a running staleness pass
+func TestStopDuringStatScanProbesNoFurther(t *testing.T) {
+	pages := map[string]gtypes.PrefixQueryResponse{"": {Entities: []gtypes.EntityState{
+		ownedDoc(1, "a.md"), ownedDoc(2, "b.md"), ownedDoc(3, "c.md"),
+	}}}
+	mut := &gatedMutator{entered: make(chan struct{}), cancelled: make(chan struct{})}
+	c, results, cancelled := queueComponentWith(t, &replayRequester{pages: pages}, mut)
+	// The first probe stands in for a slow mount: it returns only once Stop
+	// has cancelled the pass.
+	var probes atomic.Int32
+	probing := make(chan struct{})
+	c.onLifecycleStat = func(string) {
+		if probes.Add(1) == 1 {
+			close(probing)
+			<-cancelled
+		}
+	}
+	req := lifecycleReq("docs")
+	req.RootPath = t.TempDir() // empty, so every path is missing
+	if _, err := send(t, c, req); err != nil {
+		t.Fatal(err)
+	}
+	<-probing
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.Stop(ctx); err != nil {
+		t.Fatalf("Stop during the scan: %v", err)
+	}
+	if n := probes.Load(); n != 1 {
+		t.Fatalf("%d paths probed, want 1: no probe starts after cancellation", n)
+	}
+	if n := mut.calls.Load(); n != 0 {
+		t.Fatalf("%d mutations after a cancelled scan, want 0", n)
+	}
+	if res := <-results; !errors.Is(res.err, context.Canceled) {
+		t.Fatalf("pass ended with %v, want cancellation", res.err)
+	}
+}
+
+// spec: entity-staleness / Stop ends a running staleness pass
+func TestStopDuringMutationsWritesNoFurther(t *testing.T) {
+	pages := map[string]gtypes.PrefixQueryResponse{"": {Entities: []gtypes.EntityState{
+		ownedDoc(1, "gone.md"), ownedDoc(2, "gone.md"), ownedDoc(3, "gone.md"),
+	}}}
+	mut := &gatedMutator{entered: make(chan struct{})}
+	c, results, cancelled := queueComponentWith(t, &replayRequester{pages: pages}, mut)
+	mut.cancelled = cancelled
+	req := lifecycleReq("docs")
+	req.RootPath, req.Absent = "", []string{"gone.md"}
+	if _, err := send(t, c, req); err != nil {
+		t.Fatal(err)
+	}
+	<-mut.entered
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.Stop(ctx); err != nil {
+		t.Fatalf("Stop during the mutations: %v", err)
+	}
+	if n := mut.calls.Load(); n != 1 {
+		t.Fatalf("%d mutations, want 1: none starts after cancellation", n)
+	}
+	if res := <-results; !errors.Is(res.err, context.Canceled) {
+		t.Fatalf("pass ended with %v, want cancellation", res.err)
 	}
 }

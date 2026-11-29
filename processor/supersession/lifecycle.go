@@ -49,14 +49,10 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 	if err := c.validateLifecycleRequest(req); err != nil {
 		return nil, err
 	}
-	// A request accepted now would sit in a queue no worker will run; refused,
-	// the source retries it once supersession is back.
-	c.mu.RLock()
-	stopping := c.stopping
-	c.mu.RUnlock()
-	if stopping {
-		return nil, fmt.Errorf("supersession stopping")
+	if hook := c.beforeLifecycleAdmit; hook != nil {
+		hook()
 	}
+	// Refused with errLifecycleStopping once Stop has sealed the queue.
 	merged, err := c.lifecycle.push(normalizeLifecycleRequest(req))
 	if err != nil {
 		return nil, err
@@ -157,14 +153,22 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	if err != nil {
 		return graph.LifecycleRunResponse{}, false, err
 	}
+	statFn = c.cancellableStat(ctx, statFn)
 	inScope := lifecycleScope(entities, systemSet, req.Owner, statFn != nil)
 	toMark, toClear, pathCount := decideLifecycleActions(inScope, req.Reason, statFn)
+	if err := ctx.Err(); err != nil {
+		// Stop came during the scan: what it decided is not acted on.
+		return graph.LifecycleRunResponse{}, false, err
+	}
 
 	resp = graph.LifecycleRunResponse{Entities: len(inScope), Paths: pathCount}
 	var failures error
 	conflictOnly = true
 
 	for _, tr := range toMark {
+		if err := ctx.Err(); err != nil {
+			return resp, false, err
+		}
 		if err := markStale(ctx, mut, tr); err != nil {
 			failures = errors.Join(failures, err)
 			conflictOnly = conflictOnly && isRevisionMismatch(err)
@@ -173,6 +177,9 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		resp.Marked++
 	}
 	for _, id := range toClear {
+		if err := ctx.Err(); err != nil {
+			return resp, false, err
+		}
 		if err := clearStale(ctx, mut, id); err != nil {
 			failures = errors.Join(failures, err)
 			conflictOnly = conflictOnly && isRevisionMismatch(err)
@@ -185,6 +192,27 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
 		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared)
 	return resp, conflictOnly, failures
+}
+
+// cancellableStat wraps a liveness oracle so that once ctx ends no further
+// path is probed: a scan over a slow mount must not spend Stop's deadline on
+// filesystem calls whose answers will be thrown away. A probe skipped this way
+// answers "present"; lifecycleAttempt discards the scan's decisions when ctx
+// has ended, so the answer is never acted on.
+func (c *Component) cancellableStat(ctx context.Context, stat func(string) bool) func(string) bool {
+	if stat == nil {
+		return nil
+	}
+	hook := c.onLifecycleStat
+	return func(path string) bool {
+		if ctx.Err() != nil {
+			return true
+		}
+		if hook != nil {
+			hook(path)
+		}
+		return stat(path)
+	}
 }
 
 // isRevisionMismatch reports graph-ingest's classified revision_mismatch

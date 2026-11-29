@@ -16,16 +16,29 @@ import (
 // source retries a refused trigger on a later sweep.
 const lifecycleQueueLimit = 256
 
-var errLifecycleQueueFull = errors.New("lifecycle queue full")
+var (
+	errLifecycleQueueFull = errors.New("lifecycle queue full")
+	// errLifecycleStopping refuses a request once Stop has sealed the queue:
+	// accepted then, it would sit in a queue no worker will run. Refused, the
+	// source retries it once supersession is back.
+	errLifecycleStopping = errors.New("supersession stopping")
+)
 
 // lifecycleQueue is the FIFO of accepted lifecycle requests waiting for the
 // one worker (design D2). The request being run is not in it, so a request
 // identical to the running pass is queued rather than merged: that pass may
 // already have read the state the new request is about.
+//
+// Stop seals it (close) and Start reopens it (open). Sealing and discarding
+// happen under the same lock push takes, so no request is accepted after the
+// discard: a push either lands before the seal, and is discarded with the
+// rest, having been answered while the worker could still run it, or is
+// refused.
 type lifecycleQueue struct {
 	mu      sync.Mutex
 	pending []graph.LifecycleRunRequest
 	wake    chan struct{}
+	sealed  bool
 }
 
 // wakeLocked returns the worker's wake-up channel; q.mu must be held.
@@ -48,6 +61,9 @@ func (q *lifecycleQueue) wakeLocked() chan struct{} {
 func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.sealed {
+		return false, errLifecycleStopping
+	}
 	if req.Absent == nil {
 		for i := range q.pending {
 			if reflect.DeepEqual(q.pending[i], req) {
@@ -91,6 +107,23 @@ func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, b
 // boot's sweep or the next event sends them again (design D4).
 func (q *lifecycleQueue) discard() {
 	q.mu.Lock()
+	q.pending = nil
+	q.mu.Unlock()
+}
+
+// close seals the queue against new requests and discards the pending ones,
+// atomically with respect to push.
+func (q *lifecycleQueue) close() {
+	q.mu.Lock()
+	q.sealed = true
+	q.pending = nil
+	q.mu.Unlock()
+}
+
+// open discards whatever a previous run left and accepts requests again.
+func (q *lifecycleQueue) open() {
+	q.mu.Lock()
+	q.sealed = false
 	q.pending = nil
 	q.mu.Unlock()
 }
