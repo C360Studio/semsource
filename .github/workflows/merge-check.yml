@@ -104,7 +104,7 @@ jobs:
         env:
           # Every check the main ruleset must require; dropping one from the
           # ruleset fails here.
-          ATEAM_REQUIRED_CHECKS: lint,test,test-integration,ui-quality,e2e-local,Merge check
+          ATEAM_REQUIRED_CHECKS: Required,Merge check
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

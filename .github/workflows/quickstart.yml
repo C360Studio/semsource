@@ -17,6 +17,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "docs/QUICKSTART.md"
       - "test/e2e/**"
@@ -27,11 +28,18 @@ on:
       - "docker-compose.yml"
       - ".github/workflows/quickstart.yml"
 
+# Same guards as ci.yml (ateam v0.4.9): drafts skip, superseded PR runs cancel,
+# main runs never do.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
+
 permissions:
   contents: read
 
 jobs:
   quickstart-e2e:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

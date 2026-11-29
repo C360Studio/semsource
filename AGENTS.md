@@ -206,8 +206,8 @@ The shared protocol is `.agents/protocol.md`; read it before taking, landing, or
   Stop boundary. If one is ambiguous, propose a 3–4 bullet Definition of Done and ask at most 1–3 questions.
 - **Claim:** a draft PR opened before the work, in its own worktree on an agent-prefixed branch (`claude/`, `codex/`,
   `gemini/`; Enjoy desktop sessions use `move_to_worktree` under `.worktrees/`). No draft PR, no claim.
-- **Merge:** the `main` ruleset requires `lint`, `test`, `test-integration`, `ui-quality`, `e2e-local`, and
-  `Merge check` on an up-to-date head; `Merge check` wants `implemented-by:`, `reviewed-by:`, and an approving review
+- **Merge:** the `main` ruleset requires `Required` (CI's aggregate over `lint`, `test`, `test-integration`,
+  `ui-quality`, `e2e-local`; drafts run no CI) and `Merge check` on an up-to-date head; `Merge check` wants `implemented-by:`, `reviewed-by:`, and an approving review
   record on a code PR, and no open `class:flake` issue; squash merge.
 - **Close:** the squash merge of a PR that declared `Closes #n` is the authorization; otherwise the owner's word on
   the issue.
