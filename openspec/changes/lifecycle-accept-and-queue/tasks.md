@@ -20,5 +20,10 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `task verify`; `go test -race -count=1 -tags=integration ./processor/... ./internal/...`; `go test -tags=e2e ./test/e2e/`.
+- [x] 4.1 `task verify`; `go test -race -count=1 -tags=integration ./processor/... ./internal/...`; `go test -tags=e2e ./test/e2e/`.
 - [ ] 4.2 Post the image for the mini re-measure on #438 and #439 (#407).
+
+Implementation note (D6): the stop bound cancels the publisher's run context at half of Stop's remaining time. That
+ends the stop flush and also the batch the drain loop is still retrying, because when GRAPH refuses writes the loop
+is almost always inside that batch's 90 s budget and never reaches the flush. The requirement's scenario holds
+(`TestStopFlushLeavesHalfTheDeadline`).
