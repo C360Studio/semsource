@@ -4,28 +4,30 @@
     "frontier": [
       "claude:opus",
       "claude:claude-opus-5-5",
-      "claude:claude-opus-4-7",
-      "claude:claude-opus-4-6",
       "claude:fable",
+      "claude:claude-fable-5-1",
+      "claude:claude-fable-5-2",
+      "codex:gpt-6.2-astra",
       "codex:gpt-6-astra",
-      "codex:gpt-6-sol",
-      "codex:gpt-6.1-sol",
-      "gemini:gemini-4-argon",
-      "gemini:pro"
+      "gemini:gemini-4-carbon"
     ],
     "workhorse": [
       "claude:sonnet",
-      "claude:claude-sonnet-4-6",
-      "claude:claude-sonnet-4-5",
-      "gemini:gemini-3.8-flash",
-      "gemini:gemini-3.1-pro",
-      "gemini:flash"
+      "claude:claude-sonnet-5-5",
+      "codex:gpt-6.2-sol",
+      "codex:gpt-6.1-sol",
+      "codex:gpt-6-sol",
+      "gemini:gemini-4-argon",
+      "gemini:gemini-4-neon"
     ],
     "light": [
       "claude:haiku",
       "claude:claude-haiku-4-5",
+      "claude:claude-haiku-4-5-20251001",
+      "codex:gpt-6-luna",
       "codex:gpt-5.4",
-      "gemini:flash_lite"
+      "gemini:gemini-3.8-flash",
+      "gemini:gemini-4-hydrogen"
     ]
   },
   "effort_bands": {
@@ -42,7 +44,7 @@
     "gemini": {
       "low": ["minimal", "low"],
       "mid": ["medium"],
-      "high": ["high"]
+      "high": ["high", "xhigh"]
     }
   },
   "cross_provider": true,
