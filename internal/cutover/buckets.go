@@ -24,6 +24,9 @@ var Purged = []string{
 	"ALIAS_INDEX",
 	"PREDICATE_INDEX",
 	"NAME_INDEX",
+	// graph-index's per-entity record of the index rows it wrote (semengine#774).
+	// It describes the index buckets above, so it is purged with them.
+	"GRAPH_INDEX_RECORDS",
 	"SPATIAL_INDEX",
 	"TEMPORAL_INDEX",
 	"TEMPORAL_INDEX_REVERSE",
