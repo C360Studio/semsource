@@ -15,6 +15,7 @@ name: UI smoke (dev)
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
     # The job builds the semsource image from FULL PR source and the UI from
     # ui/, so the filter must cover everything that image compiles or the
     # profile executes — "**/*.go" covers every Go package (config/, graph/,
@@ -34,11 +35,18 @@ on:
       - "Taskfile.yml"
       - ".github/workflows/ui-smoke-dev.yml"
 
+# Same guards as ci.yml (ateam v0.4.9): drafts skip, superseded PR runs cancel,
+# main runs never do.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
+
 permissions:
   contents: read
 
 jobs:
   ui-smoke-dev:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # Cold runner pays two uncached docker builds (Go image + npm ci UI build),
     # seeding to ready, and the Playwright suite.

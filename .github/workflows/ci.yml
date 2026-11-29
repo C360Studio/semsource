@@ -4,14 +4,27 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  # Listing types replaces GitHub's default three, so ready_for_review is listed:
+  # a draft skips every PR job, and marking it ready starts the first run that
+  # checks it (ateam v0.4.9 ci.yml).
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Superseded PR runs are cancelled, except the run that marking a draft ready
+# starts: it reuses the head SHA, and cancelling the run already in flight would
+# leave a failed Required on a head that was never broken (ateam#87). Pushes to
+# main and tags are never cancelled, so two quick merges each keep their run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'ready_for_review' }}
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,6 +38,7 @@ jobs:
         run: go test -race ./...
 
   test-integration:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,6 +71,7 @@ jobs:
           go test -tags=integration $pkgs
 
   lint:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -101,6 +116,7 @@ jobs:
           task spec:check
 
   ui-quality:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -187,6 +203,7 @@ jobs:
   # graph re-derives from source, unrelated state survives). It went red on the
   # beta.161 bump and nobody saw it, because no e2e job ran in CI.
   e2e-local:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # The Tier 0 gate (known-answer corpus x2, core:smoke with a cold image
     # build) measured 2m20s on top of about 3 minutes of black-box and
@@ -258,6 +275,28 @@ jobs:
 
       - name: Core profile smoke (shipped default and Tier 0 statistical configs)
         run: ./scripts/core-profile-smoke.sh
+
+  # Single required status check (ateam v0.4.9): anything other than success in
+  # a needed job (failure, cancelled, skipped, or never ran) fails it. On a draft
+  # it is skipped and renamed, so a draft head carries no check run named
+  # Required (GitHub counts a skipped one as passing). Merge check stays its own
+  # workflow and required check.
+  required:
+    name: ${{ github.event.pull_request.draft && 'Required (draft, skipped)' || 'Required' }}
+    needs: [test, test-integration, lint, ui-quality, e2e-local]
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every needed job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needed job results: ${RESULTS:-<none>}"
+          if [ -z "$RESULTS" ]; then echo "no needed jobs reported"; exit 1; fi
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then echo "required check did not succeed: $r"; exit 1; fi
+          done
 
   build-and-push:
     needs: [test, lint, test-integration]
