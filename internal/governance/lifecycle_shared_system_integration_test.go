@@ -38,7 +38,8 @@ import (
 // means nothing under the AST root.
 //
 // Synchronized, not slept: the test observes the AST source's own lifecycle
-// requests on the trigger subject, and once two have been sent it runs one
+// requests on the trigger subject (the boot sweep's, then one a new file
+// forces), and once two have been sent it runs one
 // more pass synchronously with the AST-shaped request. The pass gate
 // serializes passes, so by the time that reply arrives the sweeps before it
 // have been judged.
@@ -107,6 +108,15 @@ func TestIntegration_ASTSweepDoesNotMarkLiveDocsOfSharedProject(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = stopWithin(5*time.Second, astComp.Stop) })
 
+	// An idle source runs the pass only on its first sweep after boot (#438),
+	// so a new file forces the second: by the time it is sent, the first has
+	// long been received.
+	if !testutil.WaitFor(t, 30*time.Second, func() bool { return astSweeps.Load() >= 1 }) {
+		t.Fatalf("the AST source sent no lifecycle sweep after boot")
+	}
+	if err := os.WriteFile(filepath.Join(root, "more.go"), []byte("package pkg\n\nfunc More() int {\n\treturn 2\n}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if !testutil.WaitFor(t, 30*time.Second, func() bool { return astSweeps.Load() >= 2 }) {
 		t.Fatalf("the AST source sent %d lifecycle sweeps, want at least 2", astSweeps.Load())
 	}
