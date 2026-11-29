@@ -46,7 +46,9 @@ scoped to the failure classes that are actually ours. The `architect.md`, `devel
 (added by `ateam init`, drift-checked by `ateam doctor --check`). They state the rules every run of that
 kind follows — independence, model/effort records, the `reviewed-by:` grammar — and are read by the
 `design` and `review-pr` skills and by each specialist, which opens with a pointer to its base. They
-have no `.claude/agents/` or `.codex/agents/` adapter; do not edit their generated paragraphs.
+have no `.claude/agents/` or `.codex/agents/` adapter; do not edit their generated paragraphs. The same holds
+for `coordinator.md` and `judge.md`, which ateam generates for the optional `coordinate` skill and its
+hold-my-beer judge (`"hold_my_beer": true` in `review-policy.json`); the coordinator starts them, not a user.
 
 ## Shared decision skills
 

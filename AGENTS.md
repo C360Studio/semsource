@@ -225,6 +225,8 @@ after touching any of it, or after moving the semengine pin.
 | `.agents/contracts/developer.md` | Base rules for any implementing run (ateam); read by every developer |
 | `.agents/contracts/reviewer.md` | Base rules and the `reviewed-by:` record grammar for any independent review (ateam; `/review-pr`) |
 | `.agents/contracts/architect.md` | Base rules for a design-track `design.md` draft (ateam; `/design`) |
+| `.agents/contracts/coordinator.md` | Optional: routes a milestone through developer and reviewer runs and batches owner gates (ateam; `/coordinate`) |
+| `.agents/contracts/judge.md` | Hold-my-beer mode only (`hold_my_beer` in `.agents/review-policy.json`): answers one owner-gate question for the coordinator; never gate-file approval or releases |
 | `go-component-reviewer` | Reviewing a new or changed semengine component — config tags, Discoverable, factory registration, payload registry, NATS usage |
 | `graph-event-reviewer` | Reviewing entity identity, event semantics (SEED/DELTA/RETRACT/HEARTBEAT), federation merge, watch correctness |
 
@@ -240,7 +242,7 @@ outside its scope returns noise. The owner session keeps the decision — these 
 Decision skills in `.agents/skills/`: `kv-or-stream` and `entity-or-bucket` are **vendored**
 from semengine (must match the pinned upstream byte for byte; `orchestration-check` is retained until SemEngine Change 6); `new-payload` and `query-pattern` are **deliberate
 forks** whose manifest records the upstream digest last reconciled. ateam ships `pickup`, `handoff`, `preflight`,
-`review-pr`, `design`, and `ponytail`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
+`review-pr`, `design`, `ponytail`, and `coordinate`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
 
 ## Where the depth lives
 
