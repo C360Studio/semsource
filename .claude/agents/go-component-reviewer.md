@@ -1,6 +1,6 @@
 ---
 name: go-component-reviewer
-description: Review semstreams component implementations against the full component checklist — config tags, Discoverable interface, factory registration, payload registry, NATS usage, entity identity. Use after adding or changing a component.
+description: Review semengine component implementations against the full component checklist — config tags, Discoverable interface, factory registration, payload registry, NATS usage, entity identity. Use after adding or changing a component.
 tools: Read, Bash, Grep, Glob, Skill
 ---
 

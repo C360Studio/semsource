@@ -4,7 +4,7 @@ The files here are the tracked, platform-neutral authority. `.claude/` and `.cod
 adapters** that name exactly one canonical file and carry none of its content. Two copies of a
 behavioral contract drift, and the one that drifts is always the one you are not looking at.
 
-Modeled on the same layout in SemEngine (`.agents/README.md` there, itself adapted from SemStreams), so someone
+Modeled on the same layout in SemEngine (`.agents/README.md` there), so someone
 moving between the repos finds the same shape. Where we diverge, we say so and why.
 
 ## Roles
@@ -46,7 +46,9 @@ scoped to the failure classes that are actually ours. The `architect.md`, `devel
 (added by `ateam init`, drift-checked by `ateam doctor --check`). They state the rules every run of that
 kind follows — independence, model/effort records, the `reviewed-by:` grammar — and are read by the
 `design` and `review-pr` skills and by each specialist, which opens with a pointer to its base. They
-have no `.claude/agents/` or `.codex/agents/` adapter; do not edit their generated paragraphs.
+have no `.claude/agents/` or `.codex/agents/` adapter; do not edit their generated paragraphs. The same holds
+for `coordinator.md` and `judge.md`, which ateam generates for the optional `coordinate` skill and its
+hold-my-beer judge (`"hold_my_beer": true` in `review-policy.json`); the coordinator starts them, not a user.
 
 ## Shared decision skills
 

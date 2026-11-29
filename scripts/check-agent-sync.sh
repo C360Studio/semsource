@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Verify the agent configuration is internally consistent and honestly related to
-# semstreams — the scripted form of the manual parity procedure in .agents/README.md.
+# the pinned semengine — the scripted form of the manual parity procedure in .agents/README.md.
 #
 # Two failure modes it exists to catch, both of which are silent otherwise:
 #
@@ -121,10 +121,11 @@ for theirs in "$upstream"/.agents/skills/*/SKILL.md; do
 done
 
 # ── ateam base contracts are read by skills and specialists, not spawned ────
-# architect/developer/reviewer are ateam's generated bases (drift-checked by
+# architect/developer/reviewer are ateam's generated bases, and coordinator/judge
+# its generated roles started by the coordinate skill (all drift-checked by
 # `ateam doctor --check`); they carry no adapter. Every specialist must open by
 # pointing at its base, or a subagent reading only the specialist never sees it.
-is_base() { case "$1" in architect | developer | reviewer) return 0 ;; esac; return 1; }
+is_base() { case "$1" in architect | developer | reviewer | coordinator | judge) return 0 ;; esac; return 1; }
 
 for canonical in .agents/contracts/*.md; do
 	role=$(basename "$canonical" .md)
