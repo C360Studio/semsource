@@ -278,3 +278,63 @@ func TestStopEndsRunningLifecyclePass(t *testing.T) {
 		t.Fatalf("Stop left %d pending requests", n)
 	}
 }
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestIdenticalAbsentRequestsDoNotMerge(t *testing.T) {
+	r := newBlockingRequester()
+	c, results := queueComponent(t, r)
+	absent := func(paths ...string) graph.LifecycleRunRequest {
+		req := lifecycleReq("bucket")
+		req.RootPath, req.Absent = "", paths
+		return req
+	}
+
+	if _, err := send(t, c, lifecycleReq("running")); err != nil {
+		t.Fatal(err)
+	}
+	waitEntered(t, r)
+	// Each Absent set is the bucket as the source saw it when sending. Were the
+	// third merged into the first, the second would run last and clear x.
+	order := []graph.LifecycleRunRequest{absent("x"), absent("y"), absent("x")}
+	for _, req := range order {
+		if resp, err := send(t, c, req); err != nil || !resp.Accepted {
+			t.Fatalf("send absent %v: resp=%+v err=%v", req.Absent, resp, err)
+		}
+	}
+	if n := c.lifecycle.size(); n != len(order) {
+		t.Fatalf("pending = %d, want %d (Absent requests never merge)", n, len(order))
+	}
+	close(r.release)
+	var ran []string
+	for i := 0; i < 1+len(order); i++ {
+		select {
+		case res := <-results:
+			if res.err != nil {
+				t.Fatalf("pass %d failed: %v", i, res.err)
+			}
+			ran = append(ran, strings.Join(res.req.Systems, ",")+":"+strings.Join(res.req.Absent, ","))
+		case <-time.After(5 * time.Second):
+			t.Fatalf("only %d passes finished: %v", i, ran)
+		}
+	}
+	if want := "running: bucket:x bucket:y bucket:x"; strings.Join(ran, " ") != want {
+		t.Fatalf("passes ran %q, want %q", strings.Join(ran, " "), want)
+	}
+}
+
+// spec: entity-staleness / Stop ends a running staleness pass
+func TestLifecycleRequestDuringStopIsRefused(t *testing.T) {
+	r := newBlockingRequester()
+	c, _ := queueComponent(t, r)
+	// Stop sets this first, before it cancels the worker and drains the
+	// subscription that can still deliver requests.
+	c.mu.Lock()
+	c.stopping = true
+	c.mu.Unlock()
+	if _, err := send(t, c, lifecycleReq("docs")); err == nil || !strings.Contains(err.Error(), "supersession stopping") {
+		t.Fatalf("err = %v, want supersession stopping", err)
+	}
+	if n := c.lifecycle.size(); n != 0 {
+		t.Fatalf("a request refused during Stop left %d pending", n)
+	}
+}

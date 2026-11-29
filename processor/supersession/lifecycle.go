@@ -49,6 +49,14 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 	if err := c.validateLifecycleRequest(req); err != nil {
 		return nil, err
 	}
+	// A request accepted now would sit in a queue no worker will run; refused,
+	// the source retries it once supersession is back.
+	c.mu.RLock()
+	stopping := c.stopping
+	c.mu.RUnlock()
+	if stopping {
+		return nil, fmt.Errorf("supersession stopping")
+	}
 	merged, err := c.lifecycle.push(normalizeLifecycleRequest(req))
 	if err != nil {
 		return nil, err

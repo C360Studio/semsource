@@ -38,12 +38,21 @@ func (q *lifecycleQueue) wakeLocked() chan struct{} {
 
 // push queues req, which must already be normalized. merged reports that an
 // identical request was still pending, so nothing was added.
+//
+// Only a request without an Absent set merges. Such a request names an oracle
+// that reads current state when its pass runs, so running it in the earlier
+// slot loses nothing. An Absent set is the caller's state as of sending: merged
+// into an earlier slot it would run before a different Absent request sent in
+// between, which would then undo it (A{x}, B{y}, A{x} merged runs A, B, and B
+// clears x).
 func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for i := range q.pending {
-		if reflect.DeepEqual(q.pending[i], req) {
-			return true, nil
+	if req.Absent == nil {
+		for i := range q.pending {
+			if reflect.DeepEqual(q.pending[i], req) {
+				return true, nil
+			}
 		}
 	}
 	if len(q.pending) >= lifecycleQueueLimit {

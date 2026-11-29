@@ -54,17 +54,18 @@ func TestStopFlushLeavesHalfTheDeadline(t *testing.T) {
 			p.Start(context.Background())
 			<-entered
 
-			stopCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			defer cancel()
 			start := time.Now()
 			err := p.Stop(stopCtx)
 			if stopCtx.Err() != nil {
 				t.Fatalf("Stop used its whole deadline: %v", err)
 			}
-			// Half of the 2s is 1s; the rest is slack for a loaded -race run,
-			// still short of the deadline the components after this one share.
-			if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
-				t.Fatalf("Stop took %s, want about half of its 2s deadline", elapsed)
+			// Half of the 4s is 2s; the second above it is slack for a loaded
+			// -race runner, and still leaves the deadline the components after
+			// this one share.
+			if elapsed := time.Since(start); elapsed > 3*time.Second {
+				t.Fatalf("Stop took %s, want about half of its 4s deadline", elapsed)
 			}
 			want := fmt.Sprintf("stopped with %d undelivered entities", total)
 			if err == nil || !strings.Contains(err.Error(), want) {

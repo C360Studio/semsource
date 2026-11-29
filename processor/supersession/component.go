@@ -112,6 +112,11 @@ func (c *Component) Start(ctx context.Context) error {
 		c.mu.Unlock()
 		return fmt.Errorf("component already running")
 	}
+	// Requests left from a previous run were discarded with it (design D4).
+	// Cleared before the lifecycle subscription exists, so nothing accepted
+	// at this boot is lost, and the handler accepts again from here on.
+	c.lifecycle.discard()
+	c.stopping = false
 	c.mu.Unlock()
 
 	pub, err := entitypub.New(c.client, c.logger)
@@ -157,7 +162,6 @@ func (c *Component) Start(ctx context.Context) error {
 	c.bodyResolver = resolver
 	c.cancel = cancel
 	c.running = true
-	c.stopping = false
 	c.startTime = time.Now()
 	c.mu.Unlock()
 
@@ -165,8 +169,6 @@ func (c *Component) Start(ctx context.Context) error {
 	c.logger.Info("supersession listening for version-diff queries", "subject", versionDiffSubject)
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
 
-	// Requests left from a previous run were discarded with it (design D4).
-	c.lifecycle.discard()
 	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {

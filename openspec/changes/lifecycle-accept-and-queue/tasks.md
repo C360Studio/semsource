@@ -27,3 +27,7 @@ Implementation note (D6): the stop bound cancels the publisher's run context at 
 ends the stop flush and also the batch the drain loop is still retrying, because when GRAPH refuses writes the loop
 is almost always inside that batch's 90 s budget and never reaches the flush. The requirement's scenario holds
 (`TestStopFlushLeavesHalfTheDeadline`).
+
+Implementation note (D2): D2 merge narrowed to requests without an Absent set; see #449 for the objectstore-source
+Absent semantics. An Absent set is the caller's state when it sent the request, so merging it into an earlier slot
+could run it before a different Absent request sent in between (`TestIdenticalAbsentRequestsDoNotMerge`).
