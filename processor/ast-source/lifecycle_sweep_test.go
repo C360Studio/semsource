@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/c360studio/semsource/graph"
@@ -114,8 +115,9 @@ func TestSweep_WatchEventMakesNextSweepRunLifecyclePass(t *testing.T) {
 	f, rec := newSweepFixture(t)
 	f.reindex()
 	rec.take()
-	// The watch path records the file itself, so the sweep sees no change;
-	// the pass must still run to clear a marker the file may carry.
+	// The watch path records no hash, so the sweep republishes the edited
+	// file; TestSweep_WatchRestoreWithSameContentRunsLifecyclePass covers the
+	// case where only the watch event can make the pass run.
 	f.write("a/c/y.ts", "export function why() {}\nexport function again() {}\n")
 	f.watchModify("a/c/y.ts")
 	f.reindex()
@@ -152,4 +154,75 @@ func TestWatchDelete_FailedLifecycleTriggerIsRetriedBySweep(t *testing.T) {
 	}
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a failed watch-delete trigger")
+}
+
+// breakableParser fails every parse while broken is set.
+type breakableParser struct {
+	semsourceast.FileParser
+	broken atomic.Bool
+}
+
+func (p *breakableParser) ParseFile(ctx context.Context, filePath string) (*semsourceast.ParseResult, error) {
+	if p.broken.Load() {
+		return nil, errors.New("parse failed")
+	}
+	return p.FileParser.ParseFile(ctx, filePath)
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_DeletedParseFailedFileRunsLifecyclePass(t *testing.T) {
+	f := newContainerFixture(t)
+	rec := &lifecycleRecorder{}
+	f.c.lifecycleTrigger = rec.send
+	bp := &breakableParser{FileParser: f.pw.parsers["typescript"]}
+	f.pw.parsers["typescript"] = bp
+	f.seed() // every file parses and publishes its entities
+	f.reindex()
+	rec.take()
+
+	bp.broken.Store(true) // every file now fails to parse, keeping its entities
+	f.reindex()
+	rec.take()
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Fatalf("an idle sweep over unchanged broken files ran %d passes, want 0", len(got))
+	}
+	// No watch event: the delete is seen only by the sweep's walk.
+	if err := os.Remove(filepath.Join(f.root, "a/c/y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "a sweep after an unwatched delete of a broken file")
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_WatchRestoreWithSameContentRunsLifecyclePass(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	f.reindex()
+	rec.take()
+
+	const rel, src = "a/c/y.ts", "export function why() {}\n"
+	if err := os.Remove(filepath.Join(f.root, rel)); err != nil {
+		t.Fatal(err)
+	}
+	f.c.handleWatchEvent(f.ctx, f.pw, semsourceast.WatchEvent{Operation: semsourceast.OpDelete, Path: rel})
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.take(); len(got) != 1 || got[0].Reason != graph.LifecycleReasonFileDeleted {
+		t.Fatalf("the watch delete sent %+v, want one file_deleted run", got)
+	}
+
+	// The same content returns: its hash matches the one recorded, and the
+	// watch event puts it back in the file set, so the sweep sees no change.
+	f.write(rel, src)
+	res, err := f.c.parseFileWithWatcher(f.ctx, f.pw, filepath.Join(f.root, rel))
+	if err != nil || res == nil {
+		t.Fatalf("parse %s: result=%v err=%v", rel, res, err)
+	}
+	f.c.handleWatchEvent(f.ctx, f.pw, semsourceast.WatchEvent{Operation: semsourceast.OpCreate, Path: rel, Result: res})
+	f.settle()
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a watch restore with the same content")
 }

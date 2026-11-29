@@ -9,6 +9,7 @@ import (
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -96,6 +97,11 @@ type pathWatcher struct {
 	// and a delete made while semsource was down is still marked (design D2).
 	// An idle sweep leaves it set and runs no pass (#438).
 	lifecycleCurrent atomic.Bool
+	// parseFailed holds the paths the last full walk saw but could not parse.
+	// They are not in files, yet may carry entities from an earlier parse, so
+	// a sweep compares them too: a broken file deleted on disk is a change.
+	// Written only by the seed and the periodic sweep, which run in sequence.
+	parseFailed map[string]bool
 }
 
 // Component implements the ast-source processor.
@@ -612,7 +618,9 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 	switch event.Operation {
 	case semsourceast.OpCreate, semsourceast.OpModify:
 		// A file that comes back clears its stale marker on the next sweep's
-		// pass; the event already recorded it, so that sweep sees no change.
+		// pass. The event already added it to the file set, so a file restored
+		// with the content it had before (the same hash) shows that sweep no
+		// change and nothing else would run the pass.
 		pw.lifecycleCurrent.Store(false)
 		if event.Result != nil && !c.refuseFoldedFile(pw, event.Result) {
 			// The watch result never passes through BuildHierarchy, so the
@@ -704,6 +712,15 @@ func (c *Component) performFullIndex(ctx context.Context) {
 		// (no fsnotify event ever fired) is still detected (design D2:
 		// graph-derived, restart-proof). Later sweeps announce it only when
 		// something changed since, or a trigger failed (#438).
+		//
+		// shortcut: a path under a nested git boundary that appears after its
+		// files were indexed drops out of the walk and its watch events, so a
+		// delete inside it runs no pass; upgrade when #445 is picked up.
+		//
+		// shortcut: a pass that runs before this sweep's buffered entitypub
+		// writes land is not converged by a later sweep, as the every-sweep
+		// pass did; upgrade if that is observed, or when the pass can read the
+		// publisher's settled state.
 		if !pw.lifecycleCurrent.Swap(true) {
 			c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
 		}
@@ -718,10 +735,12 @@ func (c *Component) performFullIndex(ctx context.Context) {
 // reindexPath reparses one watch path and republishes what changed. It
 // returns how many files it scanned and how many it republished.
 func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, published int, err error) {
+	prevFailed := pw.parseFailed
 	results, err := c.parseDirectory(ctx, pw)
 	if err != nil {
 		return 0, 0, err
 	}
+	failedChanged := !maps.Equal(prevFailed, pw.parseFailed)
 
 	// Decide what changed before deduplicating: the dedup needs it to
 	// know whose drops are already counted.
@@ -780,9 +799,9 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 	}
 
 	// A path added or gone since the last pass (a delete no watch event saw,
-	// with watch off or while it was down) or a republished file is news to
-	// the staleness pass.
-	if len(setChanged) > 0 || published > 0 {
+	// with watch off or while it was down, including of a file that no longer
+	// parses) or a republished file is news to the staleness pass.
+	if len(setChanged) > 0 || failedChanged || published > 0 {
 		pw.lifecycleCurrent.Store(false)
 	}
 	return scanned, published, nil
@@ -850,6 +869,7 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 // parseDirectory parses all source files in a directory using the path's configured parsers.
 func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*semsourceast.ParseResult, error) {
 	var results []*semsourceast.ParseResult
+	failed := map[string]bool{}
 
 	err := filepath.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -880,6 +900,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 				"path", path,
 				"error", err)
 			c.incrementParseFailures()
+			failed[path] = true
 			return nil
 		}
 
@@ -893,6 +914,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 		return nil, fmt.Errorf("walk directory: %w", err)
 	}
 
+	pw.parseFailed = failed
 	return results, nil
 }
 
