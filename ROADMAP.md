@@ -1,8 +1,8 @@
 # SemSource Roadmap
 
 SemSource is in **public beta**. The current public tag is `v1.0.0-beta.12`
-(2026-11-26), the third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus two
-graph-index fixes (untagged `3d823c8`). It is
+(2026-11-26), the third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three
+graph-index fixes (untagged `b4def72`). It is
 **breaking**: upgrading from beta.11 needs fresh storage and a re-ingest, and a
 `semsource.json` that sets `streams` no longer loads. See
 [v1.0.0-beta.12](#v100-beta12-dogfood-hardening) and the
@@ -49,8 +49,8 @@ confidence and dependency shape. The "why" behind durable choices lives in
 
 ## v1.0.0-beta.12: Dogfood Hardening
 
-The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus two graph-index
-fixes, pinned at untagged commit `3d823c8` (#428). It carries the
+The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three graph-index
+fixes, pinned at untagged commit `b4def72` (#428, #437). It carries the
 fixes from dogfooding beta.11 (#391) and is tracked on
 [#408](https://github.com/C360Studio/semsource/issues/408). Like beta.11 it
 cannot be upgraded in place. Consumers should read the
@@ -91,17 +91,16 @@ cannot be upgraded in place. Consumers should read the
   - #401: the periodic reindex skips unchanged folder and repo publishes.
   - #402: the core image is also tagged `v1.0.0-beta.N`, as the UI image is.
   - #405: ADR-0003 no longer says runtime add/remove republishes the manifest.
-  - #406: Compose gives semsource a 40 s stop grace period; a graceful stop
-    under an index backlog still exits 1 (upstream, semengine#768).
+  - #406: an index backlog no longer overruns the stop deadline
+    (semengine#768), and Compose gives semsource a 40 s stop grace period.
   - #419: watched paths flush once they go quiet, capped at five delays.
   - #424: a config-file lifecycle pass retries on `revision_mismatch`.
   - #377: the fusion tools expose the substrate's `merge` answer.
   - Also internal: the `task verify` target (#410) and an image-source test
     fixture race (#412).
-- **Known open items.** After a warm restart of a large corpus, graph-index can
-  take about 45 minutes to reach `index.ready` (#403, upstream: semengine#750 and
-  semengine#765). Graceful stop exit codes under a backlog wait for semengine#768
-  (#406).
+- **Known open items.** The warm-restart fix for #403 (semengine#774, in the
+  `b4def72` pin) awaits its dogfood-host re-measure before the tag. A graceful
+  stop can still exit 1 at idle (#439).
   Marking a removed dependency stale is #421.
 - **Evidence.** The acceptance proofs are the per-PR tests and gates. The
   scorecard regrade on the released beta.12 image (#387) and the dogfood
@@ -270,8 +269,8 @@ cannot be upgraded in place. Consumers should read the
 ## Recently Shipped
 
 - `v1.0.0-beta.12` (breaking; fresh storage and re-ingest): the third
-  SemEngine release, on `v0.1.0-alpha.8` plus untagged `3d823c8` (graph-index
-  stop fix and warm-restart candidate, #406/#403). Config dependency and image IDs
+  SemEngine release, on `v0.1.0-alpha.8` plus untagged `b4def72` (graph-index
+  stop and warm-restart fixes, #406/#403). Config dependency and image IDs
   drop the version or tag (#393); deleting a manifest marks its entities stale
   (#393); the `streams` config key is replaced by `graph_stream` and GRAPH is
   file-backed by default (#395); a full GRAPH stream no longer crash-loops the
@@ -501,7 +500,7 @@ narrative above is the public summary, this list keeps the per-tag mechanics.
 The list below is the shape up to the latest public tag, beta.12:
 
 1. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
-   semengine `v0.1.0-alpha.8` plus untagged `3d823c8`, version-free config
+   semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
    default; a beta.11 memory GRAPH stream refuses boot), and stale-marking of a

@@ -1,7 +1,7 @@
 # SemSource beta.12 — consumer adoption note
 
 Audience: SemTeams, SemDragon, and any deployment moving from `v1.0.0-beta.11` to `v1.0.0-beta.12` (SemEngine
-`v0.1.0-alpha.8` plus two graph-index fixes, pinned at untagged commit `3d823c8`, #428). This is the delta since beta.11; the tag is tracked on #408. Coming from beta.10 or
+`v0.1.0-alpha.8` plus three graph-index fixes, pinned at untagged commit `b4def72`, #428/#437). This is the delta since beta.11; the tag is tracked on #408. Coming from beta.10 or
 earlier, read the [beta.11 adoption note](beta11-adoption-note.md) first (or the
 [SemEngine adoption note](semengine-adoption-note.md) from beta.9): one reseed covers every break in the chain.
 
@@ -115,10 +115,10 @@ None of these changes an ID or a config key.
   `docker buildx imagetools inspect` on both tags should resolve to one digest.
 - **#405**: ADR-0003 no longer claims that runtime `add_source`/`remove_source` republish the manifest. It is
   published once, at start. Documentation only.
-- **#406**: a stop during an index backlog exits 0 again. graph-index's `Stop` now drops queued index work instead of
-  draining it (semengine#768, in the `3d823c8` pin, #428); the next boot replays the store anyway. Compose also sets
+- **#406**: graph-index's `Stop` drops queued index work instead of draining it (semengine#768, #428), so an index
+  backlog no longer uses up the 30 s stop deadline; the next boot replays the store anyway. Compose also sets
   `stop_grace_period: 40s` for `semsource`, so Docker's 10 s SIGKILL (exit 137) no longer pre-empts the process's
-  own 30 s stop deadline.
+  own deadline. A graceful stop can still exit 1, even at idle (#439, below).
 - **#419**: the doc, config, image, video and audio watchers flush a path once it goes quiet for the debounce delay,
   or five delays after its first pending event. A burst no longer emits one event per tick boundary. A single save
   now lands about one delay later (500 ms by default). The ast watcher is separate and unchanged.
@@ -142,12 +142,15 @@ None of these changes an ID or a config key.
 ## Known open items
 
 - **#403, pending re-measure** ([semengine#750](https://github.com/C360Studio/semengine/issues/750),
-  [#765](https://github.com/C360Studio/semengine/issues/765)): at beta.11, after a warm restart of a large corpus,
-  graph-index took about 45 minutes to reach `index.ready`, and slow-consumer drops appeared on KV-watch
-  subscriptions. The pin carries semengine#772 (the follower watch carries keys only, so the boot replay should stay
-  under nats.go's 64 MiB subscription buffer), but the restart has not been re-measured on it yet. The dogfood-host
-  re-measure will be recorded on #403 before the tag. Until then, gate queries on `index.ready`.
-- **Untagged SemEngine pin.** beta.12 builds on SemEngine commit `3d823c8` (`v0.1.0-alpha.8.0.20261126222333-3d823c823ed7`),
+  [#765](https://github.com/C360Studio/semengine/issues/765)): after a warm restart of a large corpus, graph-index
+  took about 45 minutes to reach `index.ready` at beta.11, and 38 minutes on the `3d823c8` pin (42k entities, #437).
+  The remaining cause was graph-index's owner reconcile listing `PREDICATE_INDEX` once per entity. The `b4def72` pin
+  carries semengine#774, which replaces those listings with a per-entity record in a new `GRAPH_INDEX_RECORDS`
+  bucket (upstream measured a 14.7 s warm restart at 40k entities). It has not been re-measured on the dogfood host
+  yet; the result will be recorded on #403 before the tag. Until then, gate queries on `index.ready`.
+- **#439**: a graceful stop can exit 1 even at idle, because objectstore's and graph-index's consumer drains overrun
+  the 30 s stop deadline. Under investigation; the exit code is the only effect seen so far.
+- **Untagged SemEngine pin.** beta.12 builds on SemEngine commit `b4def72` (`v0.1.0-alpha.8.0.20261127190819-b4def727267a`),
   not a tag. `go.sum` fixes it exactly; the next SemSource release moves to the first SemEngine tag that carries it.
 - **#421**: a dependency a manifest stops declaring is not marked stale (above).
 - **Post-tag measurements**: the scorecard regrade (#387) and the dogfood measurement on the released image (#407)
