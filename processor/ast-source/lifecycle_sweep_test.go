@@ -8,7 +8,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 )
@@ -225,4 +227,79 @@ func TestSweep_WatchRestoreWithSameContentRunsLifecyclePass(t *testing.T) {
 	f.settle()
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a watch restore with the same content")
+}
+
+// fakeClock is the lifecycle resync clock under test control.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (k *fakeClock) now() time.Time {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.t
+}
+
+func (k *fakeClock) advance(d time.Duration) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.t = k.t.Add(d)
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_IdleSweepResyncsAfterInterval(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	clock := &fakeClock{t: time.Unix(1_000_000, 0)}
+	f.c.now = clock.now
+	f.reindex() // the boot pass succeeds at the clock's start
+	rec.take()
+
+	clock.advance(lifecycleResyncInterval - time.Second)
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Fatalf("an idle sweep before the resync interval ran %d passes, want 0", len(got))
+	}
+	clock.advance(time.Second)
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "an idle sweep once the resync interval has elapsed")
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("the idle sweep right after the resync ran %d passes, want 0", len(got))
+	}
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_SameRelativeNameInTwoWatchPathsStaysIdle(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	f.write("shared.ts", "export function one() {}\n")
+
+	root2 := t.TempDir()
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	parser, err := semsourceast.DefaultRegistry.CreateParser("typescript", auth, "other", root2)
+	if err != nil {
+		t.Fatalf("create parser: %v", err)
+	}
+	pw2 := &pathWatcher{
+		root:         root2,
+		scopedSystem: "other",
+		owner:        "ast-source-other",
+		config:       WatchPathConfig{Org: "acme", Project: "other"},
+		parsers:      map[string]semsourceast.FileParser{"typescript": parser},
+		routes:       map[string]string{".ts": "typescript"},
+		excludes:     map[string]bool{},
+	}
+	if err := os.WriteFile(filepath.Join(root2, "shared.ts"), []byte("export function two() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.c.watchers = append(f.c.watchers, pw2)
+
+	f.reindex() // the boot pass of each path
+	if got := rec.take(); len(got) != 2 {
+		t.Fatalf("the first sweep ran %d passes, want one per watch path", len(got))
+	}
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("an idle sweep over two paths sharing a relative name ran %d passes, want 0: %+v", len(got), got)
+	}
 }

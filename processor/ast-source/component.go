@@ -45,6 +45,13 @@ import (
 // never blocks or fails ingestion.
 const lifecycleTriggerTimeout = 30 * time.Second
 
+// lifecycleResyncInterval bounds how long an idle watch path goes without a
+// staleness pass. A sweep runs one only after boot or a change (#438); this
+// heals what the change test misses (a pass that ran before the graph saw
+// the sweep's writes, a nested boundary's delete) at a cost the dogfood
+// host measured as idle-cheap (index_interval: 30m).
+const lifecycleResyncInterval = 30 * time.Minute
+
 // astSourceSchema defines the configuration schema for the ast-source component.
 var astSourceSchema = component.GenerateConfigSchema(reflect.TypeOf(Config{}))
 
@@ -102,6 +109,10 @@ type pathWatcher struct {
 	// a sweep compares them too: a broken file deleted on disk is a change.
 	// Written only by the seed and the periodic sweep, which run in sequence.
 	parseFailed map[string]bool
+	// lastLifecyclePass is when the last successful pass for this path was
+	// sent (UnixNano; 0 before the first), so a sweep can resync after
+	// lifecycleResyncInterval without seeing a change.
+	lastLifecyclePass atomic.Int64
 }
 
 // Component implements the ast-source processor.
@@ -201,7 +212,7 @@ type Component struct {
 	workers     workerjoin.Group
 
 	// Content hashes for change detection during periodic reindex
-	fileHashes   map[string]string // path → content hash
+	fileHashes   map[string]string // fileHashKey(watch root, relative path) → content hash
 	fileHashesMu sync.RWMutex
 
 	// sentContainers gates the reindex's folder and repo republishes (#401).
@@ -210,6 +221,26 @@ type Component struct {
 	// lifecycleTrigger sends one staleness lifecycle request; nil sends it
 	// over NATS (graph.PublishLifecycleTrigger).
 	lifecycleTrigger func(ctx context.Context, req graph.LifecycleRunRequest) error
+	// now is the lifecycle resync clock; nil means time.Now.
+	now func() time.Time
+}
+
+func (c *Component) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
+// lifecycleDue reports whether this sweep runs the path's staleness pass:
+// the first sweep after boot, after a change or a failed trigger, or once
+// the last successful pass is lifecycleResyncInterval old. It marks the
+// path current either way.
+func (c *Component) lifecycleDue(pw *pathWatcher) bool {
+	current := pw.lifecycleCurrent.Swap(true)
+	last := pw.lastLifecyclePass.Load()
+	resync := last != 0 && c.clock().Sub(time.Unix(0, last)) >= lifecycleResyncInterval
+	return !current || resync
 }
 
 // NewComponent creates a new ast-source processor component.
@@ -530,7 +561,7 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 			c.incrementErrors()
 		}
 		if result.Hash != "" {
-			c.setFileHash(result.Path, result.Hash)
+			c.setFileHash(pw, result.Path, result.Hash)
 		}
 	}
 	return len(results), nil
@@ -711,17 +742,19 @@ func (c *Component) performFullIndex(ctx context.Context) {
 		// lifecycle pass, so a delete that happened while semsource was down
 		// (no fsnotify event ever fired) is still detected (design D2:
 		// graph-derived, restart-proof). Later sweeps announce it only when
-		// something changed since, or a trigger failed (#438).
+		// something changed since, a trigger failed, or the last successful
+		// pass is lifecycleResyncInterval old (#438).
 		//
 		// shortcut: a path under a nested git boundary that appears after its
 		// files were indexed drops out of the walk and its watch events, so a
-		// delete inside it runs no pass; upgrade when #445 is picked up.
+		// delete inside it converges within lifecycleResyncInterval rather
+		// than on the next sweep; upgrade when #445 is picked up.
 		//
 		// shortcut: a pass that runs before this sweep's buffered entitypub
-		// writes land is not converged by a later sweep, as the every-sweep
-		// pass did; upgrade if that is observed, or when the pass can read the
-		// publisher's settled state.
-		if !pw.lifecycleCurrent.Swap(true) {
+		// writes land converges within lifecycleResyncInterval rather than on
+		// the next sweep; upgrade if that lag is observed to matter, or when
+		// the pass can read the publisher's settled state.
+		if c.lifecycleDue(pw) {
 			c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
 		}
 	}
@@ -747,7 +780,7 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 	unchanged := make(map[*semsourceast.ParseResult]bool, len(results))
 	for _, result := range results {
 		if result.Hash != "" {
-			if oldHash, ok := c.getFileHash(result.Path); ok && oldHash == result.Hash {
+			if oldHash, ok := c.getFileHash(pw, result.Path); ok && oldHash == result.Hash {
 				unchanged[result] = true
 			}
 		}
@@ -783,10 +816,10 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 		}
 		// Changed means this process recorded a different hash: a new or
 		// released file has nothing stale this process can know about.
-		oldHash, known := c.getFileHash(result.Path)
+		oldHash, known := c.getFileHash(pw, result.Path)
 		changed := known && result.Hash != "" && oldHash != result.Hash
 		if result.Hash != "" {
-			c.setFileHash(result.Path, result.Hash)
+			c.setFileHash(pw, result.Path, result.Hash)
 		}
 
 		if err := c.publishParseResult(ctx, result, pw, changed); err != nil {
@@ -849,6 +882,7 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 			return err
 		}
 	}
+	sentAt := c.clock()
 	c.workers.Go(func() {
 		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
 		defer cancel()
@@ -861,6 +895,7 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 				"staleness lifecycle trigger is failing — retractions may linger",
 				"path", pw.root, "reason", reason, "error", err)
 		} else {
+			pw.lastLifecyclePass.Store(sentAt.UnixNano())
 			c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
 		}
 	})
@@ -1062,18 +1097,25 @@ func (c *Component) incrementParseFailures() {
 	c.parseFailures.Add(1)
 }
 
-// setFileHash records a content hash for a file path.
-func (c *Component) setFileHash(path, hash string) {
+// fileHashKey keys a file's hash by its watch root as well as its
+// root-relative path: two watch paths can hold the same relative name, and
+// sharing one entry made each walk see the other's file as changed (#438).
+func fileHashKey(pw *pathWatcher, path string) string {
+	return pw.root + "\x00" + path
+}
+
+// setFileHash records a content hash for a file of one watch path.
+func (c *Component) setFileHash(pw *pathWatcher, path, hash string) {
 	c.fileHashesMu.Lock()
-	c.fileHashes[path] = hash
+	c.fileHashes[fileHashKey(pw, path)] = hash
 	c.fileHashesMu.Unlock()
 }
 
-// getFileHash returns the recorded content hash for a file path.
-func (c *Component) getFileHash(path string) (string, bool) {
+// getFileHash returns the recorded content hash for a file of one watch path.
+func (c *Component) getFileHash(pw *pathWatcher, path string) (string, bool) {
 	c.fileHashesMu.RLock()
 	defer c.fileHashesMu.RUnlock()
-	hash, ok := c.fileHashes[path]
+	hash, ok := c.fileHashes[fileHashKey(pw, path)]
 	return hash, ok
 }
 
