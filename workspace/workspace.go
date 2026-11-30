@@ -40,6 +40,9 @@ func EnsureRepo(ctx context.Context, repoURL, branch, baseDir string, opts ...Op
 	if baseDir == "" {
 		return "", fmt.Errorf("workspace: base directory is required")
 	}
+	if err := validateRepoURL(repoURL); err != nil {
+		return "", err
+	}
 
 	var opt Options
 	if len(opts) > 0 {
@@ -193,7 +196,7 @@ func clone(ctx context.Context, repoURL, branch, dest, token string) error {
 		}
 		args = append(args, "--branch", branch)
 	}
-	args = append(args, repoURL, dest)
+	args = append(args, "--", repoURL, dest)
 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	applyAuth(cmd, token, repoURL)
@@ -273,13 +276,26 @@ func validateBranchName(branch string) error {
 	return nil
 }
 
+// validateRepoURL rejects a repository URL git would parse as an option. The
+// "--" before the URL in clone and ls-remote already ends option parsing;
+// this refuses the value before any git process starts. The URL is not
+// echoed: it may carry credentials. Which transports are accepted is decided
+// at admission (config.ValidateGitURL); this package stays transport-agnostic.
+func validateRepoURL(repoURL string) error {
+	if strings.HasPrefix(repoURL, "-") {
+		return fmt.Errorf("workspace: invalid repo URL: must not start with '-'")
+	}
+	return nil
+}
+
 // ResolveDefaultBranch returns the remote's default branch by running
 // `git ls-remote --symref <url> HEAD` and parsing the symref. Avoids the
 // hardcoded "main" assumption that breaks pre-rename repos (master),
 // custom defaults (develop, trunk), or repos that have switched defaults.
 //
 // repoURL may be any form git understands: https://, git://, ssh://,
-// git@host:path, or a local filesystem path.
+// git@host:path, or a local filesystem path; one beginning with a hyphen is
+// refused. Admission decides which forms reach here (config.ValidateGitURL).
 //
 // When git is unreachable, the URL is unauthenticated, or the remote's
 // HEAD does not resolve to a refs/heads/* target (e.g. a detached default
@@ -289,11 +305,14 @@ func ResolveDefaultBranch(ctx context.Context, repoURL, token string) (string, e
 	if repoURL == "" {
 		return "", fmt.Errorf("workspace: repo URL is required")
 	}
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--symref", repoURL, "HEAD")
+	if err := validateRepoURL(repoURL); err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--symref", "--", repoURL, "HEAD")
 	applyAuth(cmd, token, repoURL)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("workspace: git ls-remote --symref %s HEAD: %w\n%s", repoURL, err, string(out))
+		return "", fmt.Errorf("workspace: git ls-remote --symref -- %s HEAD: %w\n%s", repoURL, err, string(out))
 	}
 	return parseSymrefHEAD(string(out))
 }
