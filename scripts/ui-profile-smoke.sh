@@ -82,6 +82,11 @@ export SEMSOURCE_HTTP_PORT="${SEMSOURCE_HTTP_PORT:-18080}"
 export NATS_HOST_PORT="${NATS_HOST_PORT:-14222}"
 export NATS_MONITOR_HOST_PORT="${NATS_MONITOR_HOST_PORT:-18222}"
 export C360_PORT="${C360_PORT:-13000}"
+# Credential policy (#504): this smoke exercises the open, token-free default.
+# An exported empty value outranks a SEMSOURCE_API_TOKEN from the parent shell
+# or the project's .env, which Compose would otherwise forward into the
+# container and so guard every route this smoke calls without a header.
+export SEMSOURCE_API_TOKEN=
 export UI_PROFILE_ARTIFACT_DIR="${UI_PROFILE_ARTIFACT_DIR:-$project_dir/test-results/ui-profile/$COMPOSE_PROJECT_NAME}"
 case "$UI_PROFILE_ARTIFACT_DIR" in
 /*) ;;
