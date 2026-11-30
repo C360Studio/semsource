@@ -1,6 +1,7 @@
 # A git path source reads only the repository rooted at its registered directory
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:647dccfd4270
 Track: design (adds a spec Requirement, changes which git sources the add routes accept, ingest and boot admits).
 
 ## Why

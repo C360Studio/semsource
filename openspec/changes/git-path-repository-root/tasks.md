@@ -4,7 +4,7 @@ values (an error substring, a status code, an entity count), never a value compu
 ## 0. Approval
 
 - [x] 0.1 Judge approved `proposal.md` and `design.md` at `sha256:172ef9002721`. Review round 2 on #512 (judge ruling B, 2026-11-30) amended both with D4; that approval no longer covers them.
-- [ ] 0.2 Approval of the amended `proposal.md` and `design.md` at the digest `task spec:queue` prints. Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.2 Judge approved the amended `proposal.md` and `design.md` at `sha256:647dccfd4270`.
 
 ## 1. Top-level check at ingest and poll (D1)
 
