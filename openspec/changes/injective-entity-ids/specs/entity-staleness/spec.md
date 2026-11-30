@@ -29,7 +29,7 @@ Image, video and audio sources SHALL attach a lifecycle owner fact to every enti
 - **THEN** A's dropped keyframe carries `keyframe_removed`, and B and its keyframes carry `path_missing`
 
 ### Requirement: Keyframes an edit drops go stale; a failed extraction is no evidence
-A video entity SHALL record whether its latest keyframe extraction succeeded and, only then, reference each current keyframe; a bad frame fails it. The staleness pass MUST mark a keyframe a successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's listing differs from the graph's, once the graph shows that publish's stamp and listing and has applied every earlier write.
+A video entity SHALL record whether its latest keyframe extraction succeeded and, only then, reference each current keyframe; a bad frame fails it. The staleness pass MUST mark a keyframe a successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's listing differs from the graph's, once one read shows that publish's stamp and listing (however late) while it runs.
 
 #### Scenario: A shorter video drops its trailing keyframes
 - **GIVEN** a watched video ingested with keyframes at 0s, 10s and 20s
@@ -70,16 +70,6 @@ A video entity SHALL record whether its latest keyframe extraction succeeded and
 - **GIVEN** a watched root with no stored parent for a new video
 - **WHEN** its first publish, yielding keyframes A and B, is held, the video is edited to yield only A while its parent still reads as missing, and application then resumes
 - **THEN** the parent carries the second publish's stamp and lists only A, A stays live, and B carries `keyframe_removed` with no further edit, seed or pass
-
-#### Scenario: A dropped keyframe whose first write applies after the final parent is still judged
-- **GIVEN** a watched video ingested with one keyframe at 0s
-- **WHEN**, while graph application is held, it is extended to keyframes at 0s, 1s and 2s and then restored to its original bytes, and application resumes with the 2s keyframe's write applied only after the final parent
-- **THEN** the 1s and 2s keyframes both carry `keyframe_removed` and the 0s keyframe stays live, with no further edit, seed or pass
-
-#### Scenario: Writes a stopped source left queued are judged after its restart
-- **GIVEN** a watched video seeded with keyframes at 0s and 1s while graph application is held, and the source stopped
-- **WHEN** the video is shortened to its 0s keyframe, the source restarts while application is still held, and application then resumes
-- **THEN** the 0s keyframe stays live and the 1s keyframe carries `keyframe_removed`; with watching disabled, the restart triggers no pass
 
 #### Scenario: A cancelled publish triggers nothing
 - **GIVEN** a watched video ingested with keyframes at 0s and 1s
