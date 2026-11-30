@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -18,13 +17,6 @@ import (
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/workspace"
 )
-
-// allowedProtocols lists git URL schemes that are permitted.
-var allowedProtocols = map[string]bool{
-	"https": true,
-	"git":   true,
-	"ssh":   true,
-}
 
 // Config controls Handler behaviour.
 type Config struct {
@@ -46,6 +38,10 @@ type Config struct {
 	// it is passed to the workspace package via GIT_CONFIG environment
 	// variables. SSH URLs ignore the token and rely on the user's SSH agent.
 	Token string
+
+	// TokenHosts lists the hosts Token may be sent to, over https only
+	// (config.GitTokenHosts). Empty means the token is sent nowhere.
+	TokenHosts []string
 
 	// Authority is the effective deployment authority used when building typed EntityState values
 	// via IngestEntityStates. Required for the git-source processor's normalizer-free path.
@@ -367,7 +363,7 @@ func (h *Handler) resolveRepoPath(ctx context.Context, cfg handler.SourceConfig)
 	if h.cfg.WorkspaceDir == "" {
 		return "", fmt.Errorf("git handler: workspace_dir required for remote repos (no local path set)")
 	}
-	opts := workspace.Options{Token: h.cfg.Token, SkipSubmodules: h.cfg.SkipSubmodules}
+	opts := workspace.Options{Token: h.cfg.Token, TokenHosts: h.cfg.TokenHosts, SkipSubmodules: h.cfg.SkipSubmodules}
 	path, err := workspace.EnsureRepo(ctx, repoURL, cfg.GetBranch(), h.cfg.WorkspaceDir, opts)
 	if err == nil {
 		h.probeSubmodules(ctx, path)
@@ -423,27 +419,6 @@ func SystemSlug(repoURL, repoPath, branchSlug string) string {
 // --------------------------------------------------------------------------
 // Git primitives
 // --------------------------------------------------------------------------
-
-// ValidateGitURL validates that the URL uses an allowed protocol.
-// Exported so tests can call it directly.
-func ValidateGitURL(rawURL string) error {
-	if rawURL == "" {
-		return fmt.Errorf("git URL is required")
-	}
-	// SSH shorthand: git@github.com:owner/repo.git
-	if strings.HasPrefix(rawURL, "git@") {
-		return nil
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL: %w", err)
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if !allowedProtocols[scheme] {
-		return fmt.Errorf("protocol %q not allowed (use https, git, or ssh)", scheme)
-	}
-	return nil
-}
 
 // headCommitSHA returns the full SHA of HEAD.
 func headCommitSHA(ctx context.Context, repoPath string) (string, error) {

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/c360studio/semsource/config"
@@ -51,6 +53,9 @@ func doJSON(t *testing.T, mux *http.ServeMux, method, path string, body any, hea
 		}
 	}
 	req := httptest.NewRequest(method, path, &buf)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
@@ -84,12 +89,20 @@ func TestHandleAddHTTP_URLSourceSucceeds(t *testing.T) {
 	}
 }
 
+// The allowlist resolves the path, so the registered directory must exist.
+//
+// spec: source-lifecycle / A path-based registration is confined to the resolved source roots
 func TestHandleAddHTTP_PathSourceAllowedRoot(t *testing.T) {
+	root := t.TempDir()
+	docs := filepath.Join(root, "docs")
+	if err := os.Mkdir(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	cfg := stubIngestCfg()
-	cfg.AllowedRoots = []string{"/mnt/workspace"}
+	cfg.AllowedRoots = []string{root}
 	mux := newHTTPComponent(t, cfg, nil)
 
-	req := AddRequest{Source: config.SourceEntry{Type: "docs", Paths: []string{"/mnt/workspace/docs"}}}
+	req := AddRequest{Source: config.SourceEntry{Type: "docs", Paths: []string{docs}}}
 	rec := doJSON(t, mux, http.MethodPost, "/source-manifest/sources", req, nil)
 
 	if rec.Code != http.StatusOK {
@@ -107,6 +120,47 @@ func TestHandleAddHTTP_PathOutsideAllowlistRejected(t *testing.T) {
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestHandleAddHTTP_PathThroughALinkOutOfTheRootsRejected: a path beneath a
+// listed root by name that is a link to somewhere outside every root is
+// refused, and nothing is written.
+//
+// spec: source-lifecycle / A path-based registration is confined to the resolved source roots
+func TestHandleAddHTTP_PathThroughALinkOutOfTheRootsRejected(t *testing.T) {
+	base := t.TempDir()
+	root, outside := filepath.Join(base, "root"), filepath.Join(base, "outside")
+	for _, dir := range []string{root, outside} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	escape := filepath.Join(root, "docs")
+	if err := os.Symlink(outside, escape); err != nil {
+		t.Fatal(err)
+	}
+	store := &countingStore{}
+	cfg := stubIngestCfg()
+	cfg.Store = store
+	cfg.AllowedRoots = []string{root}
+	mux := newHTTPComponent(t, cfg, nil)
+
+	req := AddRequest{Source: config.SourceEntry{Type: "docs", Paths: []string{escape}}}
+	rec := doJSON(t, mux, http.MethodPost, "/source-manifest/sources", req, nil)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	var reply AddReply
+	if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+		t.Fatalf("decode reply: %v", err)
+	}
+	if want := `path "` + escape + `" is outside the allowlisted source_roots`; reply.Error == nil || reply.Error.Message != want {
+		t.Fatalf("reply error = %+v, want message %q", reply.Error, want)
+	}
+	if store.puts != 0 {
+		t.Fatalf("a refused add wrote %d component configurations", store.puts)
 	}
 }
 

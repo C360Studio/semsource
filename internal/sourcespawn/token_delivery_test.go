@@ -2,11 +2,12 @@ package sourcespawn
 
 import (
 	"net/http"
-	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
 // TestGitComponentConfig_ResolvesTheBranchWithTheEnvironmentToken: the
@@ -20,13 +21,14 @@ func TestGitComponentConfig_ResolvesTheBranchWithTheEnvironmentToken(t *testing.
 
 	var mu sync.Mutex
 	var auth []string
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	remote := testutil.TLSGitServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		auth = append(auth, r.Header.Get("Authorization"))
 		mu.Unlock()
 		http.NotFound(w, r)
 	}))
-	defer remote.Close()
+	// The token goes only to listed hosts; list this loopback remote.
+	t.Setenv(config.EnvGitTokenHosts, strings.TrimPrefix(remote.URL, "https://"))
 
 	_, comp, err := gitComponentConfig(t.Context(), config.SourceEntry{Type: "git", URL: remote.URL + "/acme/private.git"}, "acme",
 		Options{Org: "acme", WorkspaceDir: t.TempDir()})

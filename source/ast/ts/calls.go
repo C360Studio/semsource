@@ -2,7 +2,6 @@ package ts
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -71,7 +70,7 @@ func (p *Parser) moduleInfo(relPath string) moduleCallInfo {
 		return cached
 	}
 	info := moduleCallInfo{funcs: map[string]string{}, allDefs: map[string]bool{}}
-	if content, err := os.ReadFile(filepath.Join(p.repoRoot, relPath)); err == nil {
+	if content, err := ast.ReadInRoot(p.repoRoot, filepath.Join(p.repoRoot, relPath)); err == nil {
 		mp := sitter.NewParser()
 		mp.SetLanguage(p.getTreeSitterLanguage(relPath))
 		if tree, terr := mp.ParseCtx(context.Background(), nil, content); terr == nil {

@@ -132,6 +132,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		WorkspaceDir: config.WorkspaceDir,
 		// Read here, never carried in the configuration (#272).
 		Token:          srcconfig.GitToken(),
+		TokenHosts:     srcconfig.GitTokenHosts(),
 		Authority:      authority,
 		BranchSlug:     config.BranchSlug,
 		SkipSubmodules: config.Submodules != nil && !*config.Submodules,

@@ -2,7 +2,6 @@ package java
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -228,7 +227,7 @@ func (p *Parser) fileMembers(relPath string) map[string][]*classMembers {
 	if relPath == p.selfRel && p.selfMembers != nil {
 		return p.selfMembers
 	}
-	content, err := os.ReadFile(filepath.Join(p.repoRoot, relPath))
+	content, err := ast.ReadInRoot(p.repoRoot, filepath.Join(p.repoRoot, relPath))
 	if err != nil {
 		return nil
 	}

@@ -16,7 +16,7 @@ const validJSON = `{
   "sources": [
     {
       "type": "git",
-      "url": "github.com/acme/gcs",
+      "url": "https://github.com/acme/gcs",
       "branch": "main",
       "watch": true
     },
@@ -44,6 +44,7 @@ const validJSON = `{
   ]
 }`
 
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestLoadConfigFromReader_ValidJSON(t *testing.T) {
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(validJSON))
 	if err != nil {
@@ -63,8 +64,8 @@ func TestLoadConfigFromReader_ValidJSON(t *testing.T) {
 	if git.Type != "git" {
 		t.Errorf("source[0] type: got %q, want %q", git.Type, "git")
 	}
-	if git.URL != "github.com/acme/gcs" {
-		t.Errorf("source[0] url: got %q, want %q", git.URL, "github.com/acme/gcs")
+	if git.URL != "https://github.com/acme/gcs" {
+		t.Errorf("source[0] url: got %q, want %q", git.URL, "https://github.com/acme/gcs")
 	}
 	if git.Branch != "main" {
 		t.Errorf("source[0] branch: got %q, want %q", git.Branch, "main")
@@ -112,13 +113,14 @@ func TestLoadConfigFromReader_ValidJSON(t *testing.T) {
 	}
 }
 
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestLoadConfigFromReader_WorkspaceDirDefault(t *testing.T) {
 	// When workspace_dir is absent, applyDefaults should set it to
 	// ~/.semsource/repos derived from os.UserHomeDir().
 	input := `{
   "namespace": "myorg",
   "sources": [
-    {"type": "git", "url": "github.com/myorg/repo"}
+    {"type": "git", "url": "https://github.com/myorg/repo"}
   ]
 }`
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(input))
@@ -136,12 +138,13 @@ func TestLoadConfigFromReader_WorkspaceDirDefault(t *testing.T) {
 	}
 }
 
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestLoadConfigFromReader_WorkspaceDirExplicit(t *testing.T) {
 	// When workspace_dir is provided, it must not be overridden by the default.
 	input := `{
   "namespace": "myorg",
   "sources": [
-    {"type": "git", "url": "github.com/myorg/repo"}
+    {"type": "git", "url": "https://github.com/myorg/repo"}
   ],
   "workspace_dir": "/custom/workspace"
 }`
@@ -155,11 +158,12 @@ func TestLoadConfigFromReader_WorkspaceDirExplicit(t *testing.T) {
 	}
 }
 
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestLoadConfigFromReader_WebSocketDefaults(t *testing.T) {
 	input := `{
   "namespace": "myorg",
   "sources": [
-    {"type": "git", "url": "github.com/myorg/repo"}
+    {"type": "git", "url": "https://github.com/myorg/repo"}
   ]
 }`
 	cfg, err := config.LoadConfigFromReader(strings.NewReader(input))
@@ -174,11 +178,12 @@ func TestLoadConfigFromReader_WebSocketDefaults(t *testing.T) {
 	}
 }
 
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestLoadConfigFromReader_WebSocketExplicit(t *testing.T) {
 	input := `{
   "namespace": "myorg",
   "sources": [
-    {"type": "git", "url": "github.com/myorg/repo"}
+    {"type": "git", "url": "https://github.com/myorg/repo"}
   ],
   "websocket_bind": "0.0.0.0:9999",
   "websocket_path": "/ws"
@@ -195,6 +200,7 @@ func TestLoadConfigFromReader_WebSocketExplicit(t *testing.T) {
 	}
 }
 
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestLoadConfigFromReader_WebSocketEnvOverride(t *testing.T) {
 	// Both bind and path are freely overridable (the beta.160-era "/ws" pin
 	// ended when semstreams beta.161 restored path configurability); this
@@ -206,7 +212,7 @@ func TestLoadConfigFromReader_WebSocketEnvOverride(t *testing.T) {
 	input := `{
   "namespace": "myorg",
   "sources": [
-    {"type": "git", "url": "github.com/myorg/repo"}
+    {"type": "git", "url": "https://github.com/myorg/repo"}
   ],
   "websocket_bind": "0.0.0.0:9999"
 }`
@@ -222,10 +228,11 @@ func TestLoadConfigFromReader_WebSocketEnvOverride(t *testing.T) {
 	}
 }
 
+// spec: runtime-configuration / ID-shaped configuration is validated at load
 func TestLoadConfigFromReader_MissingNamespace(t *testing.T) {
 	input := `{
   "sources": [
-    {"type": "git", "url": "github.com/myorg/repo", "branch": "main"}
+    {"type": "git", "url": "https://github.com/myorg/repo", "branch": "main"}
   ]
 }`
 	_, err := config.LoadConfigFromReader(strings.NewReader(input))

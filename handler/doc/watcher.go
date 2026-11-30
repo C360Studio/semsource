@@ -10,6 +10,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/handler/internal/fswatcher"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // Watch starts one FSWatcher per configured path in cfg and returns a single
@@ -110,9 +111,10 @@ func (h *Handler) enrichEvent(ctx context.Context, ev handler.ChangeEvent, root 
 		return ev
 	}
 
-	// Check file still exists — may have been removed between fsnotify event
-	// and processing.
-	if _, err := os.Stat(ev.Path); os.IsNotExist(err) {
+	// A file removed since the event, or one that is now a link out of the
+	// root, is gone as far as this source is concerned: emit a delete,
+	// never the content behind the link.
+	if _, err := os.Stat(ev.Path); os.IsNotExist(err) || inroot.Escapes(root, ev.Path) {
 		ev.Operation = handler.OperationDelete
 		ev.Timestamp = time.Now()
 		return ev

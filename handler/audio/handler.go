@@ -20,6 +20,7 @@ import (
 	"github.com/c360studio/semengine/storage"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // sourceTypeKey is the config source type key for audio sources.
@@ -127,7 +128,7 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 	var entities []handler.RawEntity
 
 	for _, root := range roots {
-		err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+		skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
@@ -155,6 +156,7 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 		if err != nil {
 			return nil, fmt.Errorf("audio handler: walk %q: %w", root, err)
 		}
+		inroot.Report(h.logger, root, skipped)
 	}
 
 	return entities, nil

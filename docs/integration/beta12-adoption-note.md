@@ -35,10 +35,71 @@ enough:
 
 `nats stream rm GRAPH` clears only the second. It leaves the old IDs, so it is not a substitute for the reseed.
 
+**3. Give every git source URL an accepted form.** A `git` or `repo` source's `url` must be `https://host/path`,
+`ssh://[user@]host/path` or `git@host:path`. Configuration load, `semsource validate`, `semsource add`, and the NATS,
+HTTP and MCP add routes refuse anything else with `VALIDATION_FAILED`, before any git command runs: a URL with no
+scheme, `http://`, `git://`, `file://`, a filesystem path, a URL beginning with a hyphen, one that embeds a
+password, or one holding whitespace (a space, a no-break space), a control character or an invisible formatting
+character (a zero-width space, a bidirectional override); write a space in an https path as `%20`. `semsource
+validate` prints, for a URL with no scheme:
+
+```text
+semsource: validation failed: config: sources[0]: source type "git": git url has no scheme; accepted forms are https://host/path, ssh://[user@]host/path and git@host:path; a local repository is registered with path
+```
+
+Write `https://` in front of a URL that has no scheme (`github.com/org/repo` becomes `https://github.com/org/repo`);
+no entity ID changes, because the system slug drops the scheme. A workspace checkout cloned from the `http://` form of
+the same URL is reused, and its origin is set to the `https://` URL before its next fetch. A checkout whose saved
+origin differs from the configured URL in any other way is left untouched and the source fails with an error naming
+that directory: remove or move the checkout, or correct the URL. That covers another transport (`ssh://` or
+`git@host:path`), a `.git` suffix, a trailing slash, host letter case, a written-out port and a user part, as well as
+distinct repositories whose names map to one checkout directory, such as `widgets_core` and `widgets-core`, or
+`widgets.git` and `widgets`, on one host. A local repository moves from `url` to `path`; to register it over HTTP or
+MCP, list its parent in `source_roots`. `semsource init` wrote that form in a
+repository with no remote and now writes `path` instead; move the value from `url` to `path`, or run `semsource init`
+again. Such an install's git system slug becomes the repository's directory name, so it gets new commit, author and
+branch entity IDs and re-ingests its history once.
+
+**4. Set `SEMSOURCE_GIT_TOKEN_HOSTS` if your git token is for any host other than `github.com`.**
+`SEMSOURCE_GIT_TOKEN` is now sent only over https and only to the hosts named in `SEMSOURCE_GIT_TOKEN_HOSTS`
+(comma-separated, `host` or `host:port`, read from the environment like the token and never persisted). Unset or
+empty, it is `github.com`. A value replaces that default, so a deployment that clones from `github.com` and from its
+own host lists both:
+
+```bash
+SEMSOURCE_GIT_TOKEN_HOSTS=github.com,git.example.com
+```
+
+A deployment on GitHub Enterprise, GitLab, Gitea or any other host that does not set it keeps cloning public
+repositories, but its private clones fail authentication at the first clone or pull after the upgrade. A fetch from a
+listed host that answers with a redirect now fails instead of following it, because git would send the token on to
+the redirect target; update the URL of a repository that was renamed or moved. There is no value meaning "no hosts":
+to send the token nowhere, unset it.
+
+## Source intake hardening
+
+Beyond items 3 and 4, these changes need nothing unless you relied on the old behaviour:
+
+- **A symbolic link that resolves outside its source root is skipped.** Every filesystem source (code, documents,
+  config files, images, video, audio) skips such a link unread, in the walk and on a watch event, as it does a link
+  that does not resolve. Each pass logs one warning per root that skipped any,
+  `skipped symbolic links that do not resolve inside the source root`, with the count. A link that stays inside the
+  root is still read under its own path, and linked directories are still not descended. Files reached only through
+  an outward link leave the graph through the normal staleness pass; register their directory as its own source to
+  keep them. A configured root that is itself a link to a directory is now ingested; before, it produced nothing.
+- **`source_roots` resolves links before comparing.** An HTTP or MCP registration whose path is, or passes through, a
+  link to somewhere outside every listed root is refused, and so is a path that does not exist yet: create the
+  directory first. A path with a `..` element is refused as well; send it without one. So is a path holding a glob
+  character (`*`, `?`, `[` or `\`), which the AST source would expand as a pattern at startup and so could index a
+  sibling directory instead; a glob in `semsource.json` still expands.
+- **`POST /source-manifest/sources` requires `Content-Type: application/json`.** A request without it, or with another
+  media type, gets `415` before its body is read. Parameters such as `charset=utf-8` are accepted.
+
 ## Entity-ID changes since beta.11
 
-Only config-file entities change. Code, doc, git, url and media IDs are the same as in beta.11. Anything that stores
-or hard-codes a config dependency or image ID must re-resolve it after the reseed (#393/#422).
+Config-file entities change, and so do the git entities of an install that `semsource init` created in a repository
+with no remote ([item 3](#what-you-must-do)). Every other code, doc, git, url and media ID is the same as in beta.11.
+Anything that stores or hard-codes a config dependency or image ID must re-resolve it after the reseed (#393/#422).
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`

@@ -170,6 +170,13 @@ type Config struct {
 // authenticated HTTPS clones of private repositories.
 const EnvGitToken = "SEMSOURCE_GIT_TOKEN"
 
+// EnvGitTokenHosts is the environment variable listing, comma-separated, the
+// hosts (host or host:port) the git token may be sent to.
+const EnvGitTokenHosts = "SEMSOURCE_GIT_TOKEN_HOSTS"
+
+// defaultGitTokenHost receives the token when EnvGitTokenHosts is unset.
+const defaultGitTokenHost = "github.com"
+
 // GitToken returns the git access token from the environment. It is read
 // where it is used and is never part of a configuration: component
 // configurations are replicated through the config bucket, and the file is
@@ -177,6 +184,24 @@ const EnvGitToken = "SEMSOURCE_GIT_TOKEN"
 // plaintext (#272).
 func GitToken() string {
 	return os.Getenv(EnvGitToken)
+}
+
+// GitTokenHosts returns the hosts the git token may be sent to, lower-cased,
+// from the environment beside the token and, like it, never persisted.
+// Unset or empty, it is github.com; a value that is set replaces that
+// default, so a deployment that clones from github.com and another host lists
+// both. A source URL never chooses where the token goes.
+func GitTokenHosts() []string {
+	var hosts []string
+	for entry := range strings.SplitSeq(os.Getenv(EnvGitTokenHosts), ",") {
+		if host := strings.ToLower(strings.TrimSpace(entry)); host != "" {
+			hosts = append(hosts, host)
+		}
+	}
+	if len(hosts) == 0 {
+		return []string{defaultGitTokenHost}
+	}
+	return hosts
 }
 
 // applyDefaults fills in omitted fields with their documented defaults.

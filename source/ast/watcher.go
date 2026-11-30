@@ -14,6 +14,7 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -87,6 +88,12 @@ type Watcher struct {
 	logger     *slog.Logger
 	extensions map[string]bool // set of watched extensions
 	excludes   map[string]bool // set of excluded directory names
+
+	// physical is the directory watches are registered under: RepoRoot, or
+	// its target when RepoRoot is a link (inroot.Physical). Set by Start
+	// before the event goroutine runs; event paths are mapped back to
+	// RepoRoot's spelling.
+	physical string
 
 	// Debouncing: collect changes before processing
 	pendingMu sync.Mutex
@@ -207,7 +214,8 @@ func (w *Watcher) Start(ctx context.Context) error {
 	defer startCancel()
 	stopForward := context.AfterFunc(runCtx, startCancel)
 	defer stopForward()
-	if err := w.addWatchesRecursive(startCtx, w.config.RepoRoot); err != nil {
+	w.physical = inroot.Physical(w.config.RepoRoot)
+	if err := w.addWatchesRecursive(startCtx, w.physical); err != nil {
 		cancel()
 		closeErr := w.closeNative()
 		w.finish()
@@ -292,8 +300,11 @@ func (w *Watcher) addWatchesRecursive(ctx context.Context, root string) error {
 			return nil
 		}
 
-		// Skip excluded and hidden directories
-		base := filepath.Base(path)
+		// Skip excluded and hidden directories. Exclusions judge the name
+		// seeding sees: under a linked root that is the root's own name, not
+		// its target's (a hidden backing directory must not leave a visible
+		// root unwatched).
+		base := filepath.Base(inroot.Logical(w.config.RepoRoot, w.physical, path))
 		if w.excludes[base] || strings.HasPrefix(base, ".") {
 			return filepath.SkipDir
 		}
@@ -346,14 +357,16 @@ func (w *Watcher) processEvents(ctx context.Context) {
 
 // handleFSEvent processes a single fsnotify event
 func (w *Watcher) handleFSEvent(event fsnotify.Event) {
-	path := event.Name
+	path := inroot.Logical(w.config.RepoRoot, w.physical, event.Name)
 
 	// Check if it's a watched file extension
 	ext := filepath.Ext(path)
 	if !w.extensions[ext] {
-		// But handle directory creation (for new watches)
+		// But handle directory creation (for new watches). Lstat, so a link
+		// to a directory is never watched: watching it would report files
+		// beneath its target, wherever that is.
 		if event.Has(fsnotify.Create) {
-			if info, err := os.Stat(path); err == nil && info.IsDir() {
+			if info, err := os.Lstat(path); err == nil && info.IsDir() {
 				w.handleNewDirectory(path)
 			}
 		}
@@ -414,6 +427,7 @@ func (w *Watcher) flushPending(ctx context.Context) {
 	w.pendingMu.Unlock()
 
 	// Process each change
+	skipped := 0
 	for path, op := range toProcess {
 		select {
 		case <-ctx.Done():
@@ -429,6 +443,17 @@ func (w *Watcher) flushPending(ctx context.Context) {
 		}
 
 		relPath, _ := filepath.Rel(w.config.RepoRoot, path)
+
+		// A link that resolves outside the root is never parsed. Its cached
+		// hash is dropped so a regular file later written there is new.
+		if inroot.Escapes(w.config.RepoRoot, path) {
+			skipped++
+			w.hashMu.Lock()
+			delete(w.hashes, relPath)
+			w.hashMu.Unlock()
+			continue
+		}
+
 		event := WatchEvent{Path: relPath}
 
 		if op.Has(fsnotify.Remove) || op.Has(fsnotify.Rename) {
@@ -478,6 +503,7 @@ func (w *Watcher) flushPending(ctx context.Context) {
 
 		w.sendEvent(event)
 	}
+	inroot.Report(w.logger, w.config.RepoRoot, skipped)
 }
 
 // sendEvent sends an event to the output channel

@@ -87,9 +87,9 @@ func TestAddCmd_READMEForms(t *testing.T) {
 		args  []string
 		check func(config.SourceEntry) bool
 	}{
-		{[]string{"repo", "--url", "github.com/org/repo", "--branch", "main"},
+		{[]string{"repo", "--url", "https://github.com/org/repo", "--branch", "main"},
 			func(e config.SourceEntry) bool {
-				return e.Type == "repo" && e.URL == "github.com/org/repo" && e.Branch == "main"
+				return e.Type == "repo" && e.URL == "https://github.com/org/repo" && e.Branch == "main"
 			}},
 		{[]string{"docs", "--paths", "docs/,README.md"},
 			func(e config.SourceEntry) bool {

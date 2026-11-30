@@ -6,6 +6,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/exec"
@@ -16,10 +17,14 @@ import (
 // Options configures optional EnsureRepo behaviour.
 type Options struct {
 	// Token is a personal access token or app installation token for
-	// HTTPS authentication. When set and the URL uses HTTPS, the token is
-	// injected via the GIT_ASKPASS mechanism so it never appears in process
-	// listings or on-disk git config. SSH URLs are unaffected.
+	// HTTPS authentication. It is sent only to TokenHosts (see applyAuth),
+	// injected through git's environment configuration so it never appears
+	// in process listings or on-disk git config. SSH transports never use it.
 	Token string
+
+	// TokenHosts lists the hosts (host or host:port) Token may be sent to,
+	// over https only. Empty means the token is sent nowhere.
+	TokenHosts []string
 
 	// SkipSubmodules disables submodule materialization. The default
 	// (false) materializes declared submodule trees after every clone and
@@ -40,6 +45,9 @@ func EnsureRepo(ctx context.Context, repoURL, branch, baseDir string, opts ...Op
 	if baseDir == "" {
 		return "", fmt.Errorf("workspace: base directory is required")
 	}
+	if err := validateRepoURL(repoURL); err != nil {
+		return "", err
+	}
 
 	var opt Options
 	if len(opts) > 0 {
@@ -51,17 +59,20 @@ func EnsureRepo(ctx context.Context, repoURL, branch, baseDir string, opts ...Op
 
 	// If .git exists, pull; otherwise clone.
 	if _, err := os.Stat(filepath.Join(localPath, ".git")); err == nil {
-		if err := pull(ctx, localPath, branch, repoURL, opt.Token); err != nil {
+		if err := reconcileOrigin(ctx, localPath, repoURL); err != nil {
 			return localPath, err
 		}
-	} else if err := clone(ctx, repoURL, branch, localPath, opt.Token); err != nil {
+		if err := pull(ctx, localPath, branch, opt); err != nil {
+			return localPath, err
+		}
+	} else if err := clone(ctx, repoURL, branch, localPath, opt); err != nil {
 		return localPath, err
 	}
 
 	if opt.SkipSubmodules {
 		return localPath, nil
 	}
-	return localPath, ensureSubmodules(ctx, localPath, repoURL, opt.Token)
+	return localPath, ensureSubmodules(ctx, localPath, opt)
 }
 
 // ensureSubmodules materializes the working trees of every submodule the
@@ -74,14 +85,14 @@ func EnsureRepo(ctx context.Context, repoURL, branch, baseDir string, opts ...Op
 // submodules. On any failure the whole update is retried without --depth:
 // already-materialized submodules are no-ops, so the retry only deepens the
 // ones that failed.
-func ensureSubmodules(ctx context.Context, repoPath, repoURL, token string) error {
+func ensureSubmodules(ctx context.Context, repoPath string, opt Options) error {
 	if _, err := os.Stat(filepath.Join(repoPath, ".gitmodules")); err != nil {
 		return nil // no declared submodules — nothing to materialize
 	}
 
 	shallow := exec.CommandContext(ctx, "git", "submodule", "update", "--init", "--recursive", "--depth", "1")
 	shallow.Dir = repoPath
-	applyAuth(shallow, token, repoURL)
+	applyAuth(shallow, opt)
 	shallowOut, shallowErr := shallow.CombinedOutput()
 	if shallowErr == nil {
 		return nil
@@ -89,7 +100,7 @@ func ensureSubmodules(ctx context.Context, repoPath, repoURL, token string) erro
 
 	full := exec.CommandContext(ctx, "git", "submodule", "update", "--init", "--recursive")
 	full.Dir = repoPath
-	applyAuth(full, token, repoURL)
+	applyAuth(full, opt)
 	if out, err := full.CombinedOutput(); err != nil {
 		return fmt.Errorf("workspace: git submodule update: %w\n%s\n(shallow attempt: %v\n%s)",
 			err, string(out), shallowErr, string(shallowOut))
@@ -181,7 +192,7 @@ func URLToSlug(rawURL string) string {
 	return slugify(combined)
 }
 
-func clone(ctx context.Context, repoURL, branch, dest, token string) error {
+func clone(ctx context.Context, repoURL, branch, dest string, opt Options) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
 		return fmt.Errorf("workspace: mkdir: %w", err)
 	}
@@ -193,21 +204,76 @@ func clone(ctx context.Context, repoURL, branch, dest, token string) error {
 		}
 		args = append(args, "--branch", branch)
 	}
-	args = append(args, repoURL, dest)
+	args = append(args, "--", repoURL, dest)
 
 	cmd := exec.CommandContext(ctx, "git", args...)
-	applyAuth(cmd, token, repoURL)
+	applyAuth(cmd, opt)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("workspace: git clone: %w\n%s", err, string(out))
 	}
 	return nil
 }
 
-func pull(ctx context.Context, repoPath, branch, repoURL, token string) error {
+// reconcileOrigin points a reused checkout's origin at the admitted URL before
+// anything is fetched. The checkout is keyed by URLToSlug, which drops the
+// scheme, so a source moved from http:// to https:// reuses the clone made
+// under the old form; fetching its saved origin would keep the old transport.
+// The slug also folds case and punctuation and drops a ".git" suffix, so two
+// distinct repositories (widgets_core and widgets-core, widgets.git and
+// widgets) share one key: the origin is rewritten only when it is the admitted
+// URL over plain http (sameRepository), and anything else is refused before
+// the checkout is touched. The stored value is read without URL rewrites (git
+// config, not git remote get-url) and without loss: --null ends it with one
+// NUL, the only byte removed, because whitespace can belong to the URL (a
+// repository named "widgets" followed by a no-break space is not "widgets").
+// Only the checkout path and the admitted URL are logged or returned: a saved
+// origin may predate validation and carry a credential.
+func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
+	get := exec.CommandContext(ctx, "git", "config", "--null", "--get", "remote.origin.url")
+	get.Dir = repoPath
+	out, err := get.Output()
+	if err != nil {
+		return fmt.Errorf("workspace: read the origin of the checkout at %s (remove or move that checkout): %w", repoPath, err)
+	}
+	saved, terminated := strings.CutSuffix(string(out), "\x00")
+	if !terminated {
+		return fmt.Errorf("workspace: read the origin of the checkout at %s (remove or move that checkout): "+
+			"git config --null returned no terminating NUL", repoPath)
+	}
+	if saved == repoURL {
+		return nil
+	}
+	if !sameRepository(saved, repoURL) {
+		return fmt.Errorf("workspace: the checkout at %s was cloned from a different repository than the "+
+			"configured URL names; remove or move that checkout, or correct the configured URL", repoPath)
+	}
+	set := exec.CommandContext(ctx, "git", "remote", "set-url", "--", "origin", repoURL)
+	set.Dir = repoPath
+	if out, err := set.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: point origin at the configured URL: %w\n%s", err, string(out))
+	}
+	slog.Info("workspace: checkout origin set to the configured URL", "path", repoPath, "url", repoURL)
+	return nil
+}
+
+// sameRepository reports whether a checkout's saved origin names the
+// configured repository: the same URL, or the configured https URL written
+// with http://, identical after the scheme. No other difference is treated as
+// another form of one repository, because on some git server each can name a
+// distinct one: a ".git" suffix or a trailing slash is another path, an ssh or
+// scp-like path is resolved by the ssh server (home-relative or absolute)
+// rather than the web server, a user part selects an account, and a host,
+// port or percent escape is compared as written.
+func sameRepository(saved, configured string) bool {
+	rest, isHTTPS := strings.CutPrefix(configured, "https://")
+	return saved == configured || isHTTPS && saved == "http://"+rest
+}
+
+func pull(ctx context.Context, repoPath, branch string, opt Options) error {
 	// Fetch latest refs from origin.
 	cmd := exec.CommandContext(ctx, "git", "fetch", "origin")
 	cmd.Dir = repoPath
-	applyAuth(cmd, token, repoURL)
+	applyAuth(cmd, opt)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("workspace: git fetch: %w\n%s", err, string(out))
 	}
@@ -227,42 +293,46 @@ func pull(ctx context.Context, repoPath, branch, repoURL, token string) error {
 	// Fast-forward pull; fail loudly if the local branch has diverged.
 	cmd = exec.CommandContext(ctx, "git", "pull", "--ff-only")
 	cmd.Dir = repoPath
-	applyAuth(cmd, token, repoURL)
+	applyAuth(cmd, opt)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("workspace: git pull: %w\n%s", err, string(out))
 	}
 	return nil
 }
 
-// applyAuth configures HTTPS token authentication on a git command.
-// The token is injected via GIT_CONFIG environment variables so it never
-// appears in on-disk git config. SSH URLs are unaffected.
-// Requires Git 2.31+ (March 2021) for GIT_CONFIG_COUNT support.
+// applyAuth configures token authentication on a git command. The token is
+// injected through GIT_CONFIG_* environment variables (Git 2.31+), so it
+// applies to this command only and never reaches a command line or on-disk
+// configuration.
 //
-// The extraheader key is scoped to repoURL's origin when it is an http(s)
-// URL: submodule recursion means one git command can fetch from several
-// hosts, and an unscoped header would send the parent repo's token to all
-// of them. When repoURL is not http(s) the key falls back to the unscoped
-// form (ssh transports ignore http headers entirely).
-func applyAuth(cmd *exec.Cmd, token, repoURL string) {
-	if token == "" {
+// The Authorization header is configured once per listed host, scoped to
+// https://<host>/, and never unscoped: git matches http.<url>.* against the
+// remote it fetches, so a remote or submodule on any other host, and every
+// plain-http or ssh transport, receives no token. The repository URL plays no
+// part, so whoever registers a source cannot choose where the token goes.
+//
+// Redirects are refused for the same hosts. Git drops the header on the
+// redirected request but sends it on every later request to the new location,
+// so following one would hand the token to a host nobody listed. A renamed
+// repository on a listed host fails until its URL is updated.
+func applyAuth(cmd *exec.Cmd, opt Options) {
+	if opt.Token == "" || len(opt.TokenHosts) == 0 {
 		return
 	}
-	key := "http.extraheader"
-	if u, err := url.Parse(repoURL); err == nil &&
-		(u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
-		key = fmt.Sprintf("http.%s://%s/.extraheader", u.Scheme, u.Host)
-	}
-	// Use GIT_CONFIG_COUNT to inject an http.extraheader with the bearer
-	// token. This is the same mechanism GitHub Actions uses. The header is
-	// only applied to the current command — it does not persist in any
-	// on-disk configuration.
-	cmd.Env = append(os.Environ(),
-		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0="+key,
-		"GIT_CONFIG_VALUE_0=Authorization: bearer "+token,
+	env := append(os.Environ(),
+		fmt.Sprintf("GIT_CONFIG_COUNT=%d", 2*len(opt.TokenHosts)),
 		"GIT_TERMINAL_PROMPT=0",
 	)
+	for i, host := range opt.TokenHosts {
+		header, redirects := 2*i, 2*i+1
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.https://%s/.extraheader", header, host),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=Authorization: bearer %s", header, opt.Token),
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.https://%s/.followRedirects", redirects, host),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=false", redirects),
+		)
+	}
+	cmd.Env = env
 }
 
 // validateBranchName rejects branch names that could be interpreted as git flags.
@@ -273,27 +343,46 @@ func validateBranchName(branch string) error {
 	return nil
 }
 
+// validateRepoURL rejects a repository URL git would parse as an option. The
+// "--" before the URL in clone and ls-remote already ends option parsing;
+// this refuses the value before any git process starts. The URL is not
+// echoed: it may carry credentials. Which transports are accepted is decided
+// at admission (config.ValidateGitURL); this package stays transport-agnostic.
+func validateRepoURL(repoURL string) error {
+	if strings.HasPrefix(repoURL, "-") {
+		return fmt.Errorf("workspace: invalid repo URL: must not start with '-'")
+	}
+	return nil
+}
+
 // ResolveDefaultBranch returns the remote's default branch by running
 // `git ls-remote --symref <url> HEAD` and parsing the symref. Avoids the
 // hardcoded "main" assumption that breaks pre-rename repos (master),
 // custom defaults (develop, trunk), or repos that have switched defaults.
 //
 // repoURL may be any form git understands: https://, git://, ssh://,
-// git@host:path, or a local filesystem path.
+// git@host:path, or a local filesystem path; one beginning with a hyphen is
+// refused. Admission decides which forms reach here (config.ValidateGitURL).
+//
+// token is sent only to tokenHosts, as Options.TokenHosts describes; with
+// none it is sent nowhere.
 //
 // When git is unreachable, the URL is unauthenticated, or the remote's
 // HEAD does not resolve to a refs/heads/* target (e.g. a detached default
 // or an empty repo), the function returns an error and the caller should
 // fall back to the static default rather than blocking the workflow.
-func ResolveDefaultBranch(ctx context.Context, repoURL, token string) (string, error) {
+func ResolveDefaultBranch(ctx context.Context, repoURL, token string, tokenHosts ...string) (string, error) {
 	if repoURL == "" {
 		return "", fmt.Errorf("workspace: repo URL is required")
 	}
-	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--symref", repoURL, "HEAD")
-	applyAuth(cmd, token, repoURL)
+	if err := validateRepoURL(repoURL); err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--symref", "--", repoURL, "HEAD")
+	applyAuth(cmd, Options{Token: token, TokenHosts: tokenHosts})
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("workspace: git ls-remote --symref %s HEAD: %w\n%s", repoURL, err, string(out))
+		return "", fmt.Errorf("workspace: git ls-remote --symref -- %s HEAD: %w\n%s", repoURL, err, string(out))
 	}
 	return parseSymrefHEAD(string(out))
 }
@@ -343,12 +432,14 @@ type WorktreeInfo struct {
 func ListBranches(ctx context.Context, repoPath string) ([]string, error) {
 	cmd := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads/")
 	cmd.Dir = repoPath
-	out, err := cmd.CombinedOutput()
+	out, err := gitStdout(cmd, "git for-each-ref")
 	if err != nil {
-		return nil, fmt.Errorf("workspace: git for-each-ref: %w\n%s", err, string(out))
+		return nil, err
 	}
+	// One name per line, as git stores it: a ref name holds no newline, and
+	// any other whitespace in it (a no-break space) belongs to the name.
 	var branches []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range strings.Split(strings.TrimSuffix(string(out), "\n"), "\n") {
 		if line != "" {
 			branches = append(branches, line)
 		}
@@ -356,18 +447,34 @@ func ListBranches(ctx context.Context, repoPath string) ([]string, error) {
 	return branches, nil
 }
 
+// gitStdout runs cmd and returns its standard output alone. Standard error
+// joins only the error, so a warning git prints is never parsed as data.
+func gitStdout(cmd *exec.Cmd, what string) ([]byte, error) {
+	out, err := cmd.Output()
+	if err != nil {
+		var stderr []byte
+		if ee, ok := err.(*exec.ExitError); ok {
+			stderr = ee.Stderr
+		}
+		return nil, fmt.Errorf("workspace: %s: %w\n%s", what, err, stderr)
+	}
+	return out, nil
+}
+
 // ListWorktrees returns all worktrees for the repository at repoPath.
 func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error) {
-	cmd := exec.CommandContext(ctx, "git", "worktree", "list", "--porcelain")
+	// -z ends each field with NUL: a path may hold a newline, which the
+	// line-oriented porcelain prints unquoted.
+	cmd := exec.CommandContext(ctx, "git", "worktree", "list", "--porcelain", "-z")
 	cmd.Dir = repoPath
-	out, err := cmd.CombinedOutput()
+	out, err := gitStdout(cmd, "git worktree list")
 	if err != nil {
-		return nil, fmt.Errorf("workspace: git worktree list: %w\n%s", err, string(out))
+		return nil, err
 	}
 
 	var worktrees []WorktreeInfo
 	var current WorktreeInfo
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(string(out), "\x00") {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			current = WorktreeInfo{Path: strings.TrimPrefix(line, "worktree ")}

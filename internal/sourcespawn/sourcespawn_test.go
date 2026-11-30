@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
 // fakeStore wraps an in-memory SafeConfig and mirrors targeted component writes
@@ -205,6 +206,15 @@ func TestAdd_RepoSingleBranch_Expands(t *testing.T) {
 	}
 }
 
+// servedRemote serves a repository whose default branch is branch over https
+// from the loopback interface and returns its URL.
+func servedRemote(t *testing.T, branch string) string {
+	t.Helper()
+	root := t.TempDir()
+	testutil.InitGitRepo(t, filepath.Join(root, "acme", "widgets"), branch)
+	return testutil.TLSGitServer(t, testutil.GitHTTPBackend(t, root)).URL + "/acme/widgets"
+}
+
 // TestAdd_RepoNoBranch_ResolvesRemoteDefault is the load-bearing test for
 // the curator workflow: an AddRequest with Type="repo" and no Branch must
 // resolve the remote's actual default branch and stamp it on the spawned
@@ -213,37 +223,19 @@ func TestAdd_RepoSingleBranch_Expands(t *testing.T) {
 // default is something else (master / trunk / develop / etc.) — that was
 // the original bug for osh-core and other pre-rename repos.
 //
-// Uses a real local git repo with HEAD on "master" so the test exercises
-// the live ResolveDefaultBranch → ExpandRepoSources → buildSpecs →
-// gitComponentConfig chain end-to-end, with no mocks of the resolution
-// layer.
+// Serves a real git repository with HEAD on "master" over https from the
+// loopback interface, so the test exercises the live ResolveDefaultBranch →
+// ExpandRepoSources → buildSpecs → gitComponentConfig chain end-to-end, with
+// no mocks of the resolution layer.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestAdd_RepoNoBranch_ResolvesRemoteDefault(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-
-	// Create a local repo with HEAD pinned to "master" (pre-rename style).
-	repoPath := t.TempDir()
-	run := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repoPath
-		cmd.Env = append(cmd.Env,
-			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com",
-			"HOME="+t.TempDir(), "PATH=/usr/bin:/bin:/usr/local/bin",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	run("init", "-b", "master")
-	run("commit", "--allow-empty", "-m", "init")
+	remote := servedRemote(t, "master")
 
 	store := newFakeStore()
 	src := config.SourceEntry{
 		Type: "repo",
-		URL:  repoPath, // local path works for git ls-remote
+		URL:  remote,
 		// Branch deliberately empty — the curator hits this path.
 	}
 	results, err := Add(context.Background(), src, store, Options{
@@ -287,32 +279,15 @@ func TestAdd_RepoNoBranch_ResolvesRemoteDefault(t *testing.T) {
 // repo-expansion branch but still need default-branch resolution —
 // otherwise the silent "main" fallback in components.go would re-bite us
 // for non-main remotes.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestAdd_GitDirect_NoBranch_ResolvesRemoteDefault(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-
-	repoPath := t.TempDir()
-	run := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repoPath
-		cmd.Env = append(cmd.Env,
-			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com",
-			"HOME="+t.TempDir(), "PATH=/usr/bin:/bin:/usr/local/bin",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	run("init", "-b", "trunk")
-	run("commit", "--allow-empty", "-m", "init")
+	remote := servedRemote(t, "trunk")
 
 	store := newFakeStore()
 	src := config.SourceEntry{
 		Type: "git",
-		URL:  repoPath,
+		URL:  remote,
 		// Branch deliberately empty.
 	}
 	results, err := Add(context.Background(), src, store, Options{
@@ -346,13 +321,12 @@ func TestAdd_GitDirect_NoBranch_ResolvesRemoteDefault(t *testing.T) {
 // "main" and breaking pre-rename repos. This is the explicit replacement
 // for the silent hardcoded "main" fallback the user flagged at
 // components.go:127.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestAdd_GitDirect_NoBranch_ResolutionFails_LeavesBranchEmpty(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not installed")
-	}
-	// Point at a directory that exists but isn't a git repo — ls-remote
-	// fails fast against it.
-	notARepo := t.TempDir()
+	// Point at a served path that holds no repository — ls-remote fails
+	// fast against it.
+	notARepo := testutil.TLSGitServer(t, testutil.GitHTTPBackend(t, t.TempDir())).URL + "/acme/missing"
 
 	store := newFakeStore()
 	src := config.SourceEntry{

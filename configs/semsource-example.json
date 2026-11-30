@@ -3,7 +3,7 @@
   "sources": [
     {
       "type": "git",
-      "url": "github.com/acme/gcs",
+      "url": "https://github.com/acme/gcs",
       "branch": "main",
       "watch": true
     },

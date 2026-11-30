@@ -110,15 +110,14 @@ func DetectProject(dir string) *ProjectInfo {
 	return info
 }
 
-// resolvableGitURL returns a git source URL that yields a non-empty source
-// identity: the origin remote when available, else the repository's absolute
-// path. Never "." — it slugs to an empty system segment, so every commit
-// entity is rejected at the publish gate while status looks healthy (audit
-// 2026-07-19: the default install ingested zero git history).
-func resolvableGitURL(remote string) string {
-	if remote != "" {
-		return remote
-	}
+// localRepoPath returns the absolute path of the working directory, which is
+// how a git source records a repository that has no remote: url accepts only
+// remote forms. A path-registered git source takes its system slug from the
+// last path element, so the path is absolute, never "." — that slugs to a
+// lone separator, so every commit entity is rejected at the publish gate
+// while status looks healthy (audit 2026-07-19: the default install ingested
+// zero git history).
+func localRepoPath() string {
 	if abs, err := filepath.Abs("."); err == nil {
 		return abs
 	}
