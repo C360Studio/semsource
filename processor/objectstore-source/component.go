@@ -310,8 +310,12 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 			}
 			return fmt.Errorf("object-store ingest: %w", err)
 		}
-		// A first pass: this process has not seen the content change (#336, D4).
-		if !c.publishDocument(ctx, ingested.Key, ingested.States, false) {
+		// A key first seen by this pass publishes without reconcile: this
+		// process has not seen its content change (#336, D4). A modify is a
+		// key this handler already published — an interrupted edit it
+		// invalidated — so a statement the edit dropped needs the reconcile.
+		reconcile := ingested.Operation == handler.OperationModify
+		if !c.publishDocument(ctx, ingested.Key, ingested.States, reconcile) {
 			c.handler.Invalidate(ingested.Key)
 		}
 	}

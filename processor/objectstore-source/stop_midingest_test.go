@@ -254,3 +254,48 @@ func TestCancelledWatchBatchLeavesUnprocessedObjectsForTheNextSeed(t *testing.T)
 	}
 	assertAllArrived(t, want, first, reseed(t, f.c))
 }
+
+// TestRetriedModifyIsReconciled: a watched edit that a stop interrupts is
+// retried by the next pass on the same handler as a modify, and published
+// with reconcile — otherwise a statement the edit dropped (a section
+// heading) would survive on the passage.
+//
+// spec: entity-publish-integrity / A cancelled producer stops publishing
+func TestRetriedModifyIsReconciled(t *testing.T) {
+	f := newReconcileFixture(t)
+	f.bucket.put("reports/q3.md", "# Q3\n\n## Revenue\n\nRevenue grew.\n")
+	f.seed()
+	f.watch()
+
+	f.bucket.put("reports/q3.md", "# Q3\n\nRevenue grew.\n")
+	var edit handler.ChangeEvent
+	select {
+	case edit = <-f.events:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no poll event for the edit")
+	}
+	if edit.Operation != handler.OperationModify {
+		t.Fatalf("edit polled as %v, want modify", edit.Operation)
+	}
+	// The stop lands before the publisher admits anything.
+	stopped, cancel := context.WithCancel(f.ctx)
+	cancel()
+	f.c.handleChangeEvent(stopped, edit)
+	if ids := f.rec.IDs(); len(ids) != 0 {
+		t.Fatalf("the interrupted edit reconciled %v", ids)
+	}
+
+	if err := f.c.ingestOnce(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	reconciled := map[string]bool{}
+	for _, id := range f.rec.IDs() {
+		reconciled[id] = true
+	}
+	for _, state := range edit.EntityStates {
+		if !reconciled[state.ID] {
+			t.Errorf("retried entity %s published without reconcile; reconciled %v", state.ID, f.rec.IDs())
+		}
+	}
+}
