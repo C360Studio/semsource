@@ -39,7 +39,7 @@ values (a status code, an error code, a header string, an entity path), never a 
 ## 6. Verify
 
 - [ ] 6.1 `task lint`; `go test ./...`; `go test -race -count=1 -tags=integration ./config/... ./workspace/... ./internal/sourceallow/... ./internal/sourcespawn/... ./handler/... ./source/ast/... ./processor/ast-source/... ./processor/git-source/... ./processor/source-manifest/... ./processor/mcp-gateway/... ./cmd/semsource/...`; `task verify` (spec citations); `go test -tags=e2e ./test/e2e/`. Check: all exit 0, output quoted on the PR.
-- [ ] 6.2 `openspec validate source-intake-hardening --strict` and `task spec:check`. Check: both exit 0.
+- [x] 6.2 `openspec validate source-intake-hardening --strict` and `task spec:check`. Check: both exit 0.
 
 ## 7. Archive
 
