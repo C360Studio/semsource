@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/c360studio/semsource/config"
@@ -57,8 +58,10 @@ func sameDir(t *testing.T, stage, path string, want os.FileInfo) {
 // in the component configuration spawn writes, read lexically (as
 // filepath.Abs and filepath.Join read it) and physically (as the operating
 // system opens it), and, for code, after the AST source's own startup
-// resolution. A path whose parent segment follows a link is the one input
-// where those readings differ, so admission refuses it.
+// resolution. Two inputs read differently at those stages, so admission
+// refuses them: a parent segment that follows a link, and a directory name
+// holding a glob character, which the AST source expands as a pattern at
+// startup ("service[v1]" selects its sibling "service1").
 //
 // spec: source-lifecycle / A path-based registration is confined to the resolved source roots
 func TestAdmittedPathOpensTheDirectoryAdmissionChecked(t *testing.T) {
@@ -66,7 +69,13 @@ func TestAdmittedPathOpensTheDirectoryAdmissionChecked(t *testing.T) {
 	root := filepath.Join(base, "root")
 	sub := filepath.Join(root, "sub")
 	other := filepath.Join(base, "other")
-	for _, dir := range []string{sub, other} {
+	// Ordinary directories whose names hold a glob character, beside the
+	// sibling "service1" each of them matches as a pattern.
+	classDir := filepath.Join(root, "service[v1]")
+	starDir := filepath.Join(root, "service*")
+	questionDir := filepath.Join(root, "service?")
+	escapeDir := filepath.Join(root, `service\1`)
+	for _, dir := range []string{sub, other, filepath.Join(root, "service1"), classDir, starDir, questionDir, escapeDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -85,6 +94,10 @@ func TestAdmittedPathOpensTheDirectoryAdmissionChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	ambiguous := other + string(os.PathSeparator) + "link" + string(os.PathSeparator) + ".."
+	globErr := func(p string) string {
+		return `path ` + strconv.Quote(p) + ` contains a glob character (*, ?, [ or \); source_roots admits only a path ` +
+			`without one, so the directory checked is the directory the source opens`
+	}
 
 	cases := []struct {
 		name, path, wantErr string
@@ -96,6 +109,10 @@ func TestAdmittedPathOpensTheDirectoryAdmissionChecked(t *testing.T) {
 			wantErr: `path "` + ambiguous + `" contains a ".." segment; source_roots admits only a path without one, ` +
 				`so the directory checked is the directory the source opens`,
 		},
+		{name: "directory name with a bracket class", path: classDir, wantErr: globErr(classDir)},
+		{name: "directory name with a star", path: starDir, wantErr: globErr(starDir)},
+		{name: "directory name with a question mark", path: questionDir, wantErr: globErr(questionDir)},
+		{name: "directory name with a backslash", path: escapeDir, wantErr: globErr(escapeDir)},
 	}
 	kinds := []string{"ast", "docs", "config", "git", "repo", "image", "video", "audio"}
 	opts := sourcespawn.Options{Org: "acme", WorkspaceDir: t.TempDir(), MediaStoreDir: t.TempDir()}

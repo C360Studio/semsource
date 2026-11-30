@@ -15,6 +15,11 @@ import (
 	"github.com/c360studio/semsource/internal/inroot"
 )
 
+// globChars are the characters a glob reads as pattern syntax rather than as
+// part of a name: processor/ast-source/paths.go (containsGlob, then
+// doublestar) and source/ast/java/imports.go (filepath.Glob).
+const globChars = `*?[\`
+
 // Enforce rejects a path-based source whose path is not under an allowlisted
 // root. An empty allowlist refuses all path-based registrations (no arbitrary
 // host paths). The path and every root are resolved, symbolic links included,
@@ -24,8 +29,13 @@ import (
 // resolve admits nothing. A path with a ".." element is refused: the
 // operating system applies it after following the links before it, while the
 // sources clean it away textually (filepath.Abs, filepath.Join), so the two
-// can name different directories. Every other path names the same directory
-// both ways, and is passed on unchanged.
+// can name different directories. A path holding a glob character is refused
+// too: the AST source, which ast and repo registrations spawn, expands a path
+// holding *, ? or [ as a pattern at startup, and Java import resolution globs
+// beneath that root, where \ escapes; either can select a directory other
+// than the one checked. Glob paths stay available to the configuration file.
+// Every other path names the same directory at every stage, and is passed on
+// unchanged.
 func Enforce(src config.SourceEntry, roots []string) error {
 	paths := sourcePaths(src)
 	if len(paths) == 0 {
@@ -44,6 +54,10 @@ func Enforce(src config.SourceEntry, roots []string) error {
 		if hasParentElement(p) {
 			return fmt.Errorf("path %q contains a \"..\" segment; source_roots admits only a path without one, "+
 				"so the directory checked is the directory the source opens", p)
+		}
+		if strings.ContainsAny(p, globChars) {
+			return fmt.Errorf("path %q contains a glob character (*, ?, [ or \\); source_roots admits only a path "+
+				"without one, so the directory checked is the directory the source opens", p)
 		}
 		if _, err := inroot.Resolve(p); err != nil {
 			return fmt.Errorf("path %q does not exist or cannot be resolved; source_roots admits only existing paths", p)

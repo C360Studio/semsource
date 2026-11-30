@@ -24,6 +24,13 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **THEN** the request is refused with an error that names the `..` segment and `source_roots`
 - **AND** every admitted path names the same directory, by file identity, in admission, in the spawned component configuration read lexically or physically, and after the source's own startup resolution
 
+#### Scenario: A path holding a glob character is refused
+
+- **GIVEN** the requested path contains `*`, `?`, `[` or `\`, for example a directory literally named `service[v1]` beside a directory named `service1`
+- **WHEN** a path-based source of any kind is added over HTTP or MCP, including an `ast` source or a `repo` source that expands into one
+- **THEN** the request is refused with an error that names the glob characters and `source_roots`
+- **AND** the AST source never expands the registered path as a pattern, so it cannot index `service1` in place of `service[v1]`
+
 #### Scenario: A root that is itself a link still admits its contents
 
 - **GIVEN** a `source_roots` entry that is a symbolic link to a directory
