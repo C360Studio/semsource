@@ -226,7 +226,7 @@ None of these changes an ID or a config key.
 - **#406**: graph-index's `Stop` drops queued index work instead of draining it (semengine#768, #428), so an index
   backlog no longer uses up the 30 s stop deadline; the next boot replays the store anyway. Compose also sets
   `stop_grace_period: 40s` for `semsource`, so Docker's 10 s SIGKILL (exit 137) no longer pre-empts the process's
-  own deadline. A graceful stop can still exit 1, even at idle (#439, below).
+  own deadline. The remaining stop-path fixes are #439 and #481, below.
 - **#419**: the doc, config, image, video and audio watchers flush a path once it goes quiet for the debounce delay,
   or five delays after its first pending event. A burst no longer emits one event per tick boundary. A single save
   now lands about one delay later (500 ms by default). The ast watcher is separate and unchanged.
@@ -235,6 +235,23 @@ None of these changes an ID or a config key.
   returns at once.
 - **#377**: `code_search`, `code_context` and `doc_context` expose the substrate's `merge` answer, and the tool
   descriptions name `merge.honoured`. A test pins it at Tier 1 (merged and provider down) and absent at Tier 0.
+- **#403**: a warm restart of a large corpus reaches `index.ready` in about 3.5 minutes. The `b4def72` pin
+  (semengine#774) replaces graph-index's per-entity `PREDICATE_INDEX` listing with a record per entity in
+  `GRAPH_INDEX_RECORDS`. Measured on the dogfood host (about 42k entities): 3 min 24 s, down from 38 min on the
+  `3d823c8` pin and about 45 min at beta.11, with zero `_INBOX` slow-consumer drops (about 106k before).
+- **#438**: an idle instance no longer re-runs staleness passes it never finishes. The ast periodic sweep runs a pass
+  only after boot, a change, or a 30-minute resync (#441). supersession queues lifecycle requests and runs each pass
+  on its own context, so a pass at 42k entities is no longer cut off at 30 s and re-sent every sweep (#448).
+- **#439**: a graceful stop at idle exits 0. Stop ends a running staleness pass instead of waiting it out (#448).
+  Measured on the dogfood host: an idle stop takes 0.25 s.
+- **#481, #450, #451**: a stop during a backed-up reseed no longer runs every later component out of time. All
+  publishers stop flushing at one shared cutoff, 20 s into the 30 s stop, leaving 10 s for the components stopped after
+  them. A cancelled seed stops sending at once, every source stops its publisher, and a stop reports only the entities
+  lost during that stop (#484). Measured on the dogfood host: such a stop took 20.3 s (30.3 s before) with no deadline
+  errors in any component.
+- **#487**: the git, url, objectstore and media sources also stop at the next entity once cancelled, without a warning
+  per remaining entity. An object-store object left unpublished by an interrupted pass is fetched again on the next
+  one, and an interrupted edit is reconciled when it is retried (#488).
 
 ## Behavior you can observe
 
@@ -247,17 +264,16 @@ None of these changes an ID or a config key.
 - **Fewer idle writes.** After the first reindex an idle tree no longer rewrites every folder and repo entity each
   `index_interval` (#401). Idle `ENTITY_STATES` write rate and CPU on the released image are measured under #407.
 
+- **A stop that cuts off undelivered entities still exits 1.** When GRAPH refuses writes at shutdown, the entities
+  still buffered at the flush cutoff are counted as lost, and the stop fails with `entitypub stopped with N undelivered
+  entities`. The next start reseeds them. Components stop one at a time, so a source's seed keeps publishing until its
+  own stop begins.
+- **The lifecycle trigger reply means "accepted", not "done"** (#448). A request on `graph.LifecycleTriggerSubject`
+  that passes validation is queued and answered `{"accepted": true}`; its counts are no longer filled in. A failed pass
+  is reported in supersession's log.
+
 ## Known open items
 
-- **#403, pending re-measure** ([semengine#750](https://github.com/C360Studio/semengine/issues/750),
-  [#765](https://github.com/C360Studio/semengine/issues/765)): after a warm restart of a large corpus, graph-index
-  took about 45 minutes to reach `index.ready` at beta.11, and 38 minutes on the `3d823c8` pin (42k entities, #437).
-  The remaining cause was graph-index's owner reconcile listing `PREDICATE_INDEX` once per entity. The `b4def72` pin
-  carries semengine#774, which replaces those listings with a per-entity record in a new `GRAPH_INDEX_RECORDS`
-  bucket (upstream measured a 14.7 s warm restart at 40k entities). It has not been re-measured on the dogfood host
-  yet; the result will be recorded on #403 before the tag. Until then, gate queries on `index.ready`.
-- **#439**: a graceful stop can exit 1 even at idle, because objectstore's and graph-index's consumer drains overrun
-  the 30 s stop deadline. Under investigation; the exit code is the only effect seen so far.
 - **Untagged SemEngine pin.** beta.12 builds on SemEngine commit `b4def72` (`v0.1.0-alpha.8.0.20261127190819-b4def727267a`),
   not a tag. `go.sum` fixes it exactly; the next SemSource release moves to the first SemEngine tag that carries it.
 - **#421**: a dependency a manifest stops declaring is not marked stale (above).
