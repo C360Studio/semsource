@@ -404,6 +404,11 @@ type gatedMutator struct {
 	cancelled chan struct{}
 }
 
+// ReadAuthoritative is never reached: these passes remember no marked entity.
+func (m *gatedMutator) ReadAuthoritative(context.Context, string) (*gtypes.ExactEntity, error) {
+	return nil, errors.New("gatedMutator: unexpected exact read")
+}
+
 func (m *gatedMutator) Reconcile(ctx context.Context, _ projection.ReconcileMutation) (projection.MutationReceipt, error) {
 	if m.calls.Add(1) == 1 {
 		close(m.entered)
