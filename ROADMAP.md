@@ -125,6 +125,13 @@ cannot be upgraded in place. Consumers should read the
   instead of `url`, so such an install's git system slug becomes the directory
   name: it gets new commit, author and branch entity IDs and re-ingests its
   history once.
+- **`SEMSOURCE_API_TOKEN` guards every HTTP route** (#504, OpenSpec
+  `api-token-guards-every-route`). One check runs before routing, so status,
+  the source list, code and doc context, version diff and GraphQL need the
+  bearer header too; only `/health`, `/healthz` and `/readyz` stay open. The
+  `/ws` export does not start while the token is set, including from retained
+  configuration. The compose file now passes the token into the container (it
+  never did) and its healthcheck sends it.
 - **Known open items.** A stop that cuts off undelivered entities still exits
   1, by design; the next start reseeds them.
   The pin adds a `GRAPH_INDEX_RECORDS` bucket (about 1,980 B per entity) that a

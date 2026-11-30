@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
+
 	"github.com/c360studio/semengine/component"
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semengine/graph/kvcatalog"
@@ -11,7 +14,6 @@ import (
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/config"
 	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
-	"strings"
 )
 
 func prepareComponentRegistry(ctx context.Context, cfg *config.Config, manager *semconfig.Manager, nc *natsclient.Client, discovery ...sourcemanifest.DiscoveryWatch) (*component.Registry, error) {
@@ -28,7 +30,8 @@ func prepareComponentRegistry(ctx context.Context, cfg *config.Config, manager *
 	}
 	// The retained registry, not the file's: it is the one boot applies, so the
 	// embedder resolves the endpoint the running composition was retained with.
-	wiring := componentWiring{Ingest: &ingest, ScopeSystems: scopes, ModelRegistry: manager.GetConfig().Get().ModelRegistry}
+	wiring := componentWiring{Ingest: &ingest, ScopeSystems: scopes, ModelRegistry: manager.GetConfig().Get().ModelRegistry,
+		APIToken: os.Getenv(apiTokenEnv)}
 	if err := registerComponentFactories(registry, wiring); err != nil {
 		return nil, err
 	}
