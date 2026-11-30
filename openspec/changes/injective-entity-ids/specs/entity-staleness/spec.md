@@ -63,11 +63,11 @@ A video entity SHALL record whether its latest keyframe extraction succeeded and
 
 #### Scenario: Overlapping edits are judged against the publish the graph applied last
 - **GIVEN** a watched video ingested with one keyframe A
-- **WHEN**, while graph application is held, it is edited to yield keyframes A and B and then back to its original bytes yielding only A, the original stored parent is read and its revision advanced by an unrelated update, and application then resumes
+- **WHEN**, while graph application is held, it is edited to yield keyframes A and B and then back to its original bytes yielding only A, the original stored parent is read and its revision advanced by an unrelated update, and application then resumes with every write applied in publish order (a keyframe applying after the final parent is #522)
 - **THEN** the parent carries the final publish's stamp and lists only A, A stays live, and B carries `keyframe_removed` with no further edit, seed or pass
 
 #### Scenario: A first publish still queued is no clean baseline
-- **GIVEN** a watched root with no stored parent for a new video
+- **GIVEN** a watched root with no stored parent for a new video, and one source process throughout (a restart with the first publish still queued is a known limitation, #522)
 - **WHEN** its first publish, yielding keyframes A and B, is held, the video is edited to yield only A while its parent still reads as missing, and application then resumes
 - **THEN** the parent carries the second publish's stamp and lists only A, A stays live, and B carries `keyframe_removed` with no further edit, seed or pass
 

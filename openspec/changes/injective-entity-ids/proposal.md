@@ -1,7 +1,6 @@
 # Injective commit, media and document entity IDs
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:0181684a06b1
 
 Track: design (identity break riding the beta.12 reseed; touches entity-identity-safety and entity-staleness).
 
@@ -34,7 +33,7 @@ entity, and nothing reports it. Revised after the 2026-11-30 judge rulings and r
 - A keyframe is identified by its source frame's presentation time in microseconds in every mode, not index ×
   interval in whole seconds; interval mode picks each slot's first source frame. ID, blob key and reference use it.
 - A complete extraction lists a video's keyframes with a stamp naming the publish; once the graph holds that publish,
-  however late or overlapped, the pass marks keyframes no longer listed. An unreadable frame fails the extraction.
+  however late, the pass marks keyframes no longer listed (two ordering races stay open, #522). Bad frames fail it.
 - Tests first, each failing on main: the full list is in `tasks.md` §1.
 
 ## Decisions you are making by approving
@@ -50,9 +49,9 @@ Approving accepts the recommended option of each decision unless you name anothe
   copies at two paths are two entities; a media source whose roots share a directory name will not start.
 - **Keyframe IDs follow the frame's real time,** to the microsecond, so a cut moved from 10s to 12s, or within one
   second, is a new keyframe.
-- **Deleted media files, and keyframes an edit drops, are marked stale,** even when edits overlap or the graph applies
-  them late while the video sits idle. Videos gain a keyframe list, an extraction status and a publication stamp
-  (so a changed video's entity changes on each publish, even when its list returns to an earlier one).
+- **Deleted media files, and keyframes an edit drops, are marked stale,** even when edits overlap or apply late, except
+  in two known races (#522) where a dropped keyframe can stay live, as on `main`. Videos gain a keyframe list, an
+  extraction status and a publication stamp (the entity changes on each changed publish).
 
 ## Out of scope
 

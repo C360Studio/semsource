@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [x] 0.1 Revised proposal and design judged at sha256:0181684a06b1 (D5 write-stamp ruling, §8).
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval (judged at sha256:0181684a06b1; round-3 races documented as known limitations, §9)
 
 ## 1. Repro (each fails on main)
 
@@ -88,3 +88,9 @@ Where these fixes refine design.md text, this section is the record: design.md s
 - [x] 8.4 Tests for both write-stamp scenarios (1 -> 2 -> 1 with an unrelated revision bump while held; a missing
       parent with its first publish held), each failing at c120e65.
 - [x] 8.5 `source.media.keyframe-publication` stamp and the applied-means-own-stamp-and-listing rule (D5).
+
+## 9. Round-3 races split out (owner ruling, PR #492)
+
+- [x] 9.1 The application fence (06e0e89) is reverted; the late-child-lane and restart-behind-ingest races are known
+      limitations in design Risks, the two overlap scenarios are qualified, and the adoption note says so.
+- [x] 9.2 Follow-up #522 (both reproductions, rulings) and the upstream ask C360Studio/semengine#823.

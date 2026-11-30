@@ -151,6 +151,11 @@ beta.11. Anything that stores or hard-codes one of the changed IDs must re-resol
   failed or partial extraction marks and clears nothing; the video then records `failed` and references no keyframe.
   A video whose keyframes change also carries `source.media.keyframe-publication`, an opaque stamp naming the
   publish that supplied its keyframe list; treat it as provenance, not content.
+- **Known limitation: two keyframe ordering races (#522).** A dropped keyframe can stay live, with nothing further
+  marking it, when a superseded publish's keyframe first applies on another graph-ingest lane after the video and its
+  staleness pass, or when the source restarts while graph-ingest lags with a first publish still queued. Neither is
+  a regression: earlier releases never marked dropped keyframes stale. The fix waits on a supported applied-through
+  signal from SemEngine (C360Studio/semengine#823).
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`

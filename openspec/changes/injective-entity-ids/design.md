@@ -2,8 +2,7 @@
 
 ## Context
 
-- Git: `shortSHA` (`sha[:7]`, `handler/git/handler.go:530`) builds the commit ID and edge hints; authors and branches
-  use `SanitizeInstance` (`entities.go:39-215`).
+- Git: `shortSHA` (`sha[:7]`, `handler/git/handler.go:530`) builds commit IDs; authors and branches `SanitizeInstance`.
 - `SanitizeInstance` (`entityid/entityid.go:318`) is lossy. `SanitizeSegment` (`:363`) passes a valid input through
   and hash-suffixes an altered one, so `feature-x-217d2bf5` and `feature/x` meet. `Build` truncates past 256 bytes.
 - Docs: `DocumentEntityID` (`handler/doc/entities.go:87`, also objectstore and code-context) and `chunkInstance`.
@@ -17,16 +16,15 @@
 ## Goals / Non-Goals
 
 Goals: distinct commits, names, files and frames never share an entity ID or a blob key; an edit leaves no unmarked
-obsolete entity; a failed extraction marks nothing. Non-goals: AST (#380), media blob GC, the branch `head_sha` fact.
+obsolete entity (bar the #522 races); a failed extraction marks nothing. Non-goals: AST (#380), blob GC, `head_sha`.
 
 ## Decisions
 
 ### D1 Commit identity: the full SHA (accepted)
 
 Instance = full object name (40 or 64 hex) on both builder paths and edge hints; `shortSHA` stays only for the
-short-SHA and branch `head_sha` facts. A consumer that built IDs from short SHAs gets not-found, never a wrong commit.
-Git systems are uncapped, so `newCommitEntity` refuses, logs and counts a commit whose ID `Build` would shorten; no
-shortened commit ID, or triple naming one, is published (#515).
+short-SHA and branch `head_sha` facts, so a short-SHA ID gets not-found, never a wrong commit. `newCommitEntity`
+refuses, logs and counts a commit whose ID `Build` would shorten; nothing naming it is published (#515).
 
 ### D2 Name-derived instances: reversible escape encoding (option C, recommended)
 
@@ -41,10 +39,8 @@ shortened commit ID, or triple naming one, is published (#515).
 - Budget (#516): `MaxAuthorityPairLen` (83, was 141) reserves that 66-byte instance beside an 80-byte system, 10-byte
   domain and 12-byte type; config load refuses `namespace` + `platform_id` over 76. Doc, object-store and media
   systems are capped at 80, so their names always hash; only git, whose systems are uncapped, can still refuse.
-- Call sites: doc parent `raw = path`; passage `raw = path + "#" + %04d ordinal` (the last `#` splits, since an
-  ordinal has no `#`); git author `raw = email`; branch `raw = name`. `SanitizeInstance` is deleted.
-- Rejected: A (`SanitizeSegment`), because of the literal-output collision above. B (a fold guard), because it
-  refuses ordinary object keys (`2024.01/r.md` against `2024-01/r.md`) depending on walk order. IDs stay opaque.
+- Call sites: doc `raw = path`; passage `path#%04d ordinal`; author `email`; branch `name`; no `SanitizeInstance`.
+- Rejected: A (`SanitizeSegment`: the literal collision); B (a fold guard: refuses `2024.01/r.md` by walk order).
 
 ### D3 Media identity: root-relative path, encoded before any write (recommended)
 
@@ -54,8 +50,7 @@ shortened commit ID, or triple naming one, is published (#515).
   index, so keys stay distinct on a case-folding store where `photos`/`Photos` collide; this rests on SHA-256.
 - Roots: two roots of one media kind with one system are refused before ingest (`collisions.go`, at validate, boot
   and runtime add) and by the media handlers themselves; tested with `/a/photos` and `/b/photos` `cover.png` files.
-- Rejected: content hash (still orphans on edit, folds duplicates); adding the root path to the system (a second
-  system-slug break, against the #349 ruling that the root never enters the ID).
+- Rejected: content hash (orphans on edit, folds duplicates); the root path in the system (a slug break, #349).
 
 ### D4 Media staleness: join the pass as cfgfile did (accepted)
 
@@ -88,19 +83,18 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
   doubles up to 2 minutes while the change is current and the component runs; shutdown cancels (the next seed's pass
   covers it), and a frozen source starts no worker (D4). Applied means one read shows both its own stamp and the
   expected listing; then it triggers the pass (a first publish with no predecessor clears without one), and only an
-  accepted trigger clears that generation; a refused one re-arms (Q1 and write-stamp rulings, PR #492).
+  accepted trigger clears that generation; a refused one re-arms (Q1 and write-stamp rulings, PR #492). The stamp
+  proves the parent's write only; two ordering races remain known limitations (Risks, #522).
 - Rejected: listing equality alone (an earlier revision can match it), KV-revision counting (other writers and no-op
   writes move it), child presence (no fence on the parent), a fixed final retry, and a passages-style count check.
 
 ### D6 Keyframe time: the selected source frame's PTS, in microseconds, in every mode (recommended)
 
-- Every mode reads with `-copyts` and writes with `-fps_mode passthrough`, so frames keep their source PTS and none
-  is duplicated or dropped. No mode uses `fps`. Interval mode becomes a select: `select='isnan(prev_selected_t)+
-  gte(floor(t/N),floor(prev_selected_t/N)+1)'` picks the first source frame in each new N-second slot. A slot with no
-  frame yields nothing, and `select` passes each source frame at most once, so no frame is ever sampled twice.
-- `showinfo` is the last filter in every mode. The extractor pairs record k with `frame_<k+1>`, and the canonical time
-  is `floor(pts × tb_num × 10⁶ / tb_den)` µs in exact integer arithmetic. Checked 2026-11-30 on 5 fps clips: per-slot
-  first frames at 0.2s/1.2s/2.2s log pts 2048/12288/22528 (tb 1/10240), against 0/10240/20480 from a clip at 0s.
+- Every mode reads with `-copyts` and writes with `-fps_mode passthrough`, keeping source PTS; none uses `fps`.
+  Interval mode selects `isnan(prev_selected_t)+gte(floor(t/N),floor(prev_selected_t/N)+1)`: the first source frame
+  of each new N-second slot. An empty slot yields nothing, and no frame is ever sampled twice.
+- `showinfo` is the last filter in every mode; record k pairs with `frame_<k+1>`, and the canonical time is
+  `floor(pts × tb_num × 10⁶ / tb_den)` µs in exact integers (checked 2026-11-30 on 5 fps clips offset by 0.2s).
 - That one value forms the keyframe ID (`raw = relPath + "#" + µs`), the blob key (from the ID), the parent's
   reference and the timestamp fact. Neither index × interval nor `formatTimestamp` stays in identity. Two frames
   sharing one value (a time base finer than 1 µs) make the extraction `failed` (D5).
@@ -112,6 +106,12 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
   digest form is distinct only by SHA-256; keyframe regressions need ffmpeg in CI; interval keyframes may sit a frame
   after the slot start; a graph that never applies a listing keeps one polling worker per pending video (D5); the
   publication stamp replaces one fact per changed publish, so the parent changes even when its listing returns.
+- Known limitation (#522), late child lane: graph-ingest applies entities on keyed lanes, so a keyframe a superseded
+  publish introduced can first apply after the final parent and its pass; that dropped keyframe stays live.
+- Known limitation (#522), restart behind ingest: a source restarted while graph-ingest lags, with a first publish
+  still queued, clears its own first publish without a pass; a keyframe the queued publish listed can stay live.
+- Neither is a regression: `main` never marked a dropped keyframe stale. Both await a SemEngine applied-through
+  signal (semengine#823); an ack-floor fence was withdrawn, since Term and ack-and-drop advance the floor too.
 
 ## Migration Plan
 
