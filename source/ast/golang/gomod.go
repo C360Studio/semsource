@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // modOrigin records the nearest enclosing Go module for a package directory:
@@ -34,7 +36,11 @@ func (p *Parser) moduleOrigin(dirRel string) modOrigin {
 	var sig strings.Builder
 	nearest := ""
 	for d := dirRel; ; d = filepath.Dir(d) {
-		if info, err := os.Stat(filepath.Join(p.repoRoot, d, "go.mod")); err == nil {
+		// A go.mod that resolves outside the root is absent: its module path
+		// would map imports onto the repository from a file the walk never
+		// reads.
+		gomod := filepath.Join(p.repoRoot, d, "go.mod")
+		if info, err := os.Stat(gomod); err == nil && !inroot.Escapes(p.repoRoot, gomod) {
 			fmt.Fprintf(&sig, "%s:%d:%d;", d, info.Size(), info.ModTime().UnixNano())
 			if nearest == "" {
 				nearest = d

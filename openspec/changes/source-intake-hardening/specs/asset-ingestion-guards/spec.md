@@ -41,3 +41,9 @@ Every filesystem source (code, documents, config files, images, video, audio) SH
 - **GIVEN** a running source with watching enabled
 - **WHEN** a symbolic link to a directory outside the root is created inside the root and a file is then written in that directory
 - **THEN** no watch is registered on the link or its target, no change event is emitted for the file, and the file is never read
+
+#### Scenario: A file an import resolves to is not read outside the root
+
+- **GIVEN** a source file whose import or call resolves to a module, class, package directory or module file that is a symbolic link resolving outside the root
+- **WHEN** the source file is parsed
+- **THEN** the linked target is not read and contributes no call edge or content to the result

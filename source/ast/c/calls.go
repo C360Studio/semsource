@@ -155,8 +155,9 @@ func (p *Parser) corpusHasCPP() bool {
 func (p *Parser) refreshDefEntry(relPath string, content []byte) {
 	abs := filepath.Join(p.repoRoot, relPath)
 	if content == nil {
+		// A file replaced by a link out of the root is dropped, not re-read.
 		st, err := os.Stat(abs)
-		if err != nil {
+		if err != nil || inroot.Escapes(p.repoRoot, abs) {
 			p.dropDefEntry(relPath)
 			return
 		}

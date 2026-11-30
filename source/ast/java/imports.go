@@ -155,7 +155,7 @@ func (p *Parser) resolveJavaTypeIn(name, fromRelPath string, importMap map[strin
 	if dir != "." && dir != "" {
 		cand = dir + "/" + cand
 	}
-	if ast.FileExists(filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
+	if ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
 		return filepath.FromSlash(cand), "", true
 	}
 	return "", "", false
@@ -221,7 +221,7 @@ func (p *Parser) probeFQN(fqn, fromRelPath string) (relPath string, found, ambig
 		filepath.Join(p.sourceRootPrefix(fromRelPath), fqnPath),
 		fqnPath,
 	} {
-		if ast.FileExists(filepath.Join(p.repoRoot, cand)) {
+		if ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, cand)) {
 			return cand, true, false
 		}
 	}
@@ -229,7 +229,7 @@ func (p *Parser) probeFQN(fqn, fromRelPath string) (relPath string, found, ambig
 	matches := 0
 	for _, root := range p.siblingSourceRoots(fromRelPath) {
 		cand := filepath.Join(root, fqnPath)
-		if ast.FileExists(filepath.Join(p.repoRoot, cand)) {
+		if ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, cand)) {
 			matches++
 			hit = cand
 		}

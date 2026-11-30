@@ -61,6 +61,11 @@ func (p *Parser) packageFuncs(dirRel string) map[string]string {
 // never shadow the production definition it doubles.
 func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	absDir := filepath.Join(p.repoRoot, dir)
+	// A package directory reached through a link out of the root is never
+	// scanned: the walk never reads it, so its names are not definitions.
+	if inroot.Escapes(p.repoRoot, absDir) {
+		return pkgTypesEntry{}
+	}
 	entries, err := os.ReadDir(absDir)
 	if err != nil {
 		return pkgTypesEntry{}
