@@ -71,9 +71,9 @@ type Component struct {
 	// judge one the prefix listing omitted (readOmittedStale, #424). Only
 	// lifecycleAttempt and what it calls touch it, always with runGate held,
 	// whose token hand-off orders one pass's accesses before the next's. It is
-	// not capped: it holds at most the marked entities of a listing that
-	// max_entities bounds, as IDs and owners only, less than the full entities
-	// every pass already holds while it runs.
+	// not capped, and holds IDs and owners only: an ID leaves when a pass in
+	// its scope clears it or reads it gone or unmarked, so the IDs of a system
+	// no later pass covers stay for the life of the process.
 	staleSeen map[string]string
 	// Test seams, nil in production: onLifecyclePass observes every finished
 	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs

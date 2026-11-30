@@ -156,7 +156,12 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	}
 	statFn = c.cancellableStat(ctx, statFn)
 	inScope := lifecycleScope(entities, systemSet, req.Owner, statFn != nil)
-	omitted, readErr := c.readOmittedStale(ctx, mut, entities, systemSet, req.Owner, statFn != nil)
+	omitted, found, readErr := c.readOmittedStale(ctx, mut, entities, systemSet, req.Owner, statFn != nil)
+	if len(entities)+found > c.config.maxEntities() {
+		// The exact reads prove the graph holds more than the listing showed:
+		// a complete listing would have been refused above, so this is too.
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
 	judged := append(inScope, omitted...)
 	toMark, toClear, pathCount := decideLifecycleActions(judged, req.Reason, statFn)
 	if err := ctx.Err(); err != nil {
@@ -205,7 +210,8 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 // readOmittedStale reads by exact ID each entity this component remembers as
 // marked stale that falls in the pass's scope but is missing from listed, and
 // returns those that exist and are in scope, to be judged with the listed ones
-// (#424). graph.query.prefix answers from a key-value watcher snapshot that can
+// (#424), and how many of the read entities exist, which the caller counts
+// against max_entities with the listing. graph.query.prefix answers from a key-value watcher snapshot that can
 // leave out a key overwritten while the listing runs; an exact read is a
 // direct get of the key and cannot.
 //
@@ -219,12 +225,13 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 //
 // shortcut: covers only entities this process marked or saw marked in a pass;
 // a restart empties the set, an omitted entity not yet marked is not judged,
-// and an omitted doc parent still leaves its passages without the count they
-// are judged by. Remove when SemEngine's prefix listing stops omitting
+// an omitted doc parent still leaves its passages without the count they are
+// judged by, and a remembered ID whose system no later pass covers stays in
+// the set. Remove when SemEngine's prefix listing stops omitting
 // overwritten keys (C360Studio/semengine#821).
-func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, listed []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) ([]gtypes.EntityState, error) {
+func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, listed []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) ([]gtypes.EntityState, int, error) {
 	if len(c.staleSeen) == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	present := make(map[string]struct{})
 	for i := range listed {
@@ -261,7 +268,7 @@ func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, 
 			read = append(read, *exact.Entity)
 		}
 	}
-	return lifecycleScope(read, systems, owner, hasOracle), failures
+	return lifecycleScope(read, systems, owner, hasOracle), len(read), failures
 }
 
 // rememberMarked remembers each of entities that carries the marker, with its

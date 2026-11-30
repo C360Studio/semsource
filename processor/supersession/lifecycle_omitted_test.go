@@ -192,6 +192,45 @@ func TestLifecyclePassJudgesMarkedEntitiesTheListingOmitted(t *testing.T) {
 	}
 }
 
+// A pass that learns by exact read that the graph holds more than max_entities
+// is refused before any write, as a complete listing of the same graph is.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Config-file entities go stale with their manifest
+func TestLifecyclePassCountsExactReadsAgainstMaxEntities(t *testing.T) {
+	root := t.TempDir()
+	manifest := filepath.Join(root, "svc", "go.mod")
+	m := &exactReadMutator{replayMutator: &replayMutator{entities: map[string]gtypes.EntityState{
+		svcDep: manifestEntity(svcDep, manifest, svcOwner),
+	}}}
+	p := &replayRequester{}
+	c := replayComponent(p, nil)
+	c.mutClient = m
+	c.config.MaxEntities = 1
+	req := graph.LifecycleRunRequest{Org: "acme", Systems: []string{"svc-cfg"}, RootPath: root,
+		Reason: graph.LifecycleReasonFileDeleted, Owner: svcOwner}
+
+	// Pass 1: one entity, manifest gone: within the limit, marked.
+	p.pages = map[string]gtypes.PrefixQueryResponse{"": {Entities: listing(m.entities, nil)}}
+	if _, err := c.runLifecyclePass(context.Background(), req); err != nil {
+		t.Fatalf("pass 1: %v", err)
+	}
+	if !slices.Equal(m.written, []string{svcDep}) {
+		t.Fatalf("pass 1: writes = %q, want the dependency marked", m.written)
+	}
+
+	// Pass 2: the graph now holds two entities; the listing shows only the new one.
+	setManifest(t, manifest, true)
+	m.entities[svcModule] = manifestEntity(svcModule, manifest, svcOwner)
+	p.pages = map[string]gtypes.PrefixQueryResponse{"": {Entities: listing(m.entities, []string{svcDep})}}
+	m.written = nil
+	if _, err := c.runLifecyclePass(context.Background(), req); err == nil {
+		t.Fatal("pass 2: no error, want the max_entities refusal")
+	}
+	if len(m.written) != 0 {
+		t.Fatalf("pass 2: writes = %q, want none", m.written)
+	}
+}
+
 // listing is the store's entities in ID order, less omit.
 func listing(store map[string]gtypes.EntityState, omit []string) []gtypes.EntityState {
 	var out []gtypes.EntityState
