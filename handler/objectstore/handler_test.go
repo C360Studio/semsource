@@ -727,3 +727,50 @@ func sha256Hex(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
 }
+
+// cancellingStore cancels the pass's context when the named key is fetched,
+// the way a stop that lands mid-fetch does.
+type cancellingStore struct {
+	*corpusStore
+	key    string
+	cancel context.CancelFunc
+}
+
+func (c cancellingStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if key == c.key {
+		c.cancel()
+	}
+	return c.corpusStore.Get(ctx, key)
+}
+
+// TestIngest_AbortedPassForgetsWhatItRecorded: a pass that returns an error
+// hands its caller nothing to publish, so it must not leave the objects it
+// already fetched recorded as seen — the next pass would call them unchanged
+// and their entities would never be published.
+//
+// spec: entity-publish-integrity / A cancelled producer stops publishing
+func TestIngest_AbortedPassForgetsWhatItRecorded(t *testing.T) {
+	corpus := newCorpus(t, map[string]string{
+		"reports/a.md": "# A\n\nbody\n",
+		"reports/b.md": "# B\n\nbody\n",
+		"reports/c.md": "# C\n\nbody\n",
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	// Fetch order is the listing's sorted key order, so a and b are fetched
+	// and recorded before the cancel lands on c.
+	h := newHandler(t, cancellingStore{corpusStore: corpus, key: "reports/c.md", cancel: cancel})
+	cfg := cfgFor("artifacts", "reports/")
+
+	if result, err := h.IngestEntityStates(ctx, cfg); !errors.Is(err, context.Canceled) || result != nil {
+		t.Fatalf("cancelled pass = (%+v, %v), want (nil, context.Canceled)", result, err)
+	}
+
+	second, err := h.IngestEntityStates(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("second pass: %v", err)
+	}
+	if len(second.Ingested) != 3 || second.Unchanged != 0 {
+		t.Errorf("second pass ingested %d, unchanged %d; want all 3 fetched again", len(second.Ingested), second.Unchanged)
+	}
+}

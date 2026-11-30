@@ -202,9 +202,17 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 		Prefix:    prefix,
 	}
 
+	// An aborted pass returns no result, so nothing it recorded will be
+	// published: forget those keys, or the next pass calls them unchanged.
+	abort := func(err error) (*Result, error) {
+		for _, ingested := range result.Ingested {
+			h.tracker.Forget(ingested.Key)
+		}
+		return nil, err
+	}
 	for _, info := range plan.Fetch {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return abort(err)
 		}
 
 		states, err := h.ingestObject(ctx, info.Key, system, now)
@@ -215,7 +223,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 			// way — abort rather than report a healthy ingest of a corpus with
 			// no retrievable bodies.
 			if errors.Is(err, doc.ErrBodyStoreRequired) {
-				return nil, err
+				return abort(err)
 			}
 			result.Skipped = append(result.Skipped, Skip{Key: info.Key, Reason: SkipUnreadable})
 			continue
