@@ -62,6 +62,7 @@ func payloadN(id string) *graph.EntityPayload {
 // buffer stays full past the bounded backpressure window, Send must return an
 // error and the dropped counter must actually increment (it could never
 // increment under DropOldest).
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestSend_SustainedOverflowDropsLoudly(t *testing.T) {
 	gp := newGatedPublisher() // never released → drain loop wedges on first item
 	pub, err := New(gp, slog.Default(), WithCapacity(2), WithSendTimeout(50*time.Millisecond))
@@ -76,7 +77,7 @@ func TestSend_SustainedOverflowDropsLoudly(t *testing.T) {
 	// case; keep sending until Send fails.
 	var dropErr error
 	for i := 0; i < 10; i++ {
-		if err := pub.Send(payloadN("e")); err != nil {
+		if err := pub.Send(context.Background(), payloadN("e")); err != nil {
 			dropErr = err
 			break
 		}
@@ -97,6 +98,7 @@ func TestSend_SustainedOverflowDropsLoudly(t *testing.T) {
 // TestSend_TransientOverflowLosesNothing pins the transient case: a full
 // buffer that drains within the backpressure window delivers everything and
 // the drop counter stays zero.
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestSend_TransientOverflowLosesNothing(t *testing.T) {
 	gp := newGatedPublisher()
 	pub, err := New(gp, slog.Default(), WithCapacity(2), WithSendTimeout(5*time.Second))
@@ -111,7 +113,7 @@ func TestSend_TransientOverflowLosesNothing(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		for i := 0; i < total; i++ {
-			if err := pub.Send(payloadN("t")); err != nil {
+			if err := pub.Send(context.Background(), payloadN("t")); err != nil {
 				done <- err
 				return
 			}
@@ -145,6 +147,7 @@ func TestSend_TransientOverflowLosesNothing(t *testing.T) {
 
 // TestFailed_TerminalPublishErrorsAreCounted pins that entities leaving the
 // buffer but failing NATS terminally are visible via Failed()/Lost().
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestFailed_TerminalPublishErrorsAreCounted(t *testing.T) {
 	pub, err := New(failingPublisher{}, slog.Default(), WithCapacity(4), WithSendTimeout(time.Second))
 	if err != nil {
@@ -154,7 +157,7 @@ func TestFailed_TerminalPublishErrorsAreCounted(t *testing.T) {
 	defer cancel()
 	pub.Start(ctx)
 
-	if err := pub.Send(payloadN("f")); err != nil {
+	if err := pub.Send(context.Background(), payloadN("f")); err != nil {
 		t.Fatalf("Send: %v", err)
 	}
 	deadline := time.After(5 * time.Second)

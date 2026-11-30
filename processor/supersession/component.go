@@ -297,7 +297,7 @@ func (c *Component) runPass(ctx context.Context) (passStats, error) {
 	stats.Truncated = truncated
 
 	delta := diffNew(desired, existing)
-	updated := c.publishDelta(delta)
+	updated := c.publishDelta(ctx, delta)
 
 	c.mu.Lock()
 	c.lastRun = time.Now()
@@ -320,7 +320,7 @@ func (c *Component) runPass(ctx context.Context) (passStats, error) {
 // carries only the delta triples — no ontology re-stamp (the target is already
 // classified) and an operational indexing profile (the ingest merge keeps the
 // target's original profile). Returns the number of entities updated.
-func (c *Component) publishDelta(delta map[string][]message.Triple) int {
+func (c *Component) publishDelta(ctx context.Context, delta map[string][]message.Triple) int {
 	c.mu.RLock()
 	pub := c.publisher
 	c.mu.RUnlock()
@@ -340,7 +340,7 @@ func (c *Component) publishDelta(delta map[string][]message.Triple) int {
 			c.logger.Warn("invalid supersession edge payload; skipping", "id", id, "error", err)
 			continue
 		}
-		if err := pub.Send(payload); err != nil {
+		if err := pub.Send(ctx, payload); err != nil {
 			c.logger.Warn("supersession edge publish dropped", "id", id, "error", err)
 			continue
 		}
@@ -369,23 +369,23 @@ func (c *Component) Stop(ctx context.Context) error {
 			result = errors.Join(result, sub.Drain(ctx))
 		}
 	}
-	if result != nil {
-		return result
-	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451).
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join supersession worker: %w", err)
+		result = errors.Join(result, fmt.Errorf("join supersession worker: %w", err))
 	}
 	// Direct projectors are synchronous callers, outside subscription/worker
 	// ownership. After sealing admission, this gate joins every accepted call.
-	release, err := c.runGate.acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("join supersession projection: %w", err)
+	if release, err := c.runGate.acquire(ctx); err != nil {
+		result = errors.Join(result, fmt.Errorf("join supersession projection: %w", err))
+	} else {
+		defer release()
 	}
-	defer release()
 	if pub != nil {
-		if err := pub.Stop(ctx); err != nil {
-			return err
-		}
+		result = errors.Join(result, pub.Stop(ctx))
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.cancel = nil

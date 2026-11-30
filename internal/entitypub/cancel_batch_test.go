@@ -15,12 +15,13 @@ func (p cancelOnPublish) PublishToStreamWithMsgID(ctx context.Context, _ string,
 	return ctx.Err()
 }
 
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestCanceledAcceptedBatchRemainsAccounted(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	p, _ := newTestPublisher(t, cancelOnPublish{cancel: cancel})
 	for _, id := range []string{"one", "two", "three"} {
-		if err := p.Send(payloadN(id)); err != nil {
+		if err := p.Send(context.Background(), payloadN(id)); err != nil {
 			t.Fatal(err)
 		}
 	}

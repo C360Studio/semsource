@@ -27,8 +27,16 @@ func (r *refusingPublisher) PublishToStreamWithMsgID(context.Context, string, []
 }
 
 // spec: entity-publish-integrity / A stop flush leaves the shared stop deadline to later components
-func TestStopFlushLeavesHalfTheDeadline(t *testing.T) {
-	const total = defaultBatchSize + 2 // one batch in flight, the rest left for the flush
+func TestStopFlushSharesOneCutoff(t *testing.T) {
+	const (
+		total       = defaultBatchSize + 2 // one batch in flight, the rest left for the flush
+		publishers  = 4
+		cutoffAfter = time.Second
+		// The last publisher must return by the cutoff plus this margin. The
+		// halving rule this replaces ended the fourth flush at 15/16 of the
+		// deadline, far outside it.
+		margin = time.Second
+	)
 	for name, tt := range map[string]struct {
 		transport func() (NATSPublisher, chan struct{})
 	}{
@@ -44,36 +52,64 @@ func TestStopFlushLeavesHalfTheDeadline(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			transport, entered := tt.transport()
-			p, _ := newTestPublisher(t, transport, WithCapacity(total), WithRetryBackoff(time.Millisecond, 5*time.Millisecond))
-			for i := 0; i < total; i++ {
-				if err := p.Send(payloadN(strconv.Itoa(i))); err != nil {
-					t.Fatal(err)
+			pubs := make([]*Publisher, publishers)
+			for i := range pubs {
+				transport, entered := tt.transport()
+				// The default backoff keeps a refused entity retrying, not failed, until
+				// the cutoff: every loss here is the flush's.
+				p, _ := newTestPublisher(t, transport, WithCapacity(total))
+				for j := 0; j < total; j++ {
+					if err := p.Send(context.Background(), payloadN(strconv.Itoa(j))); err != nil {
+						t.Fatal(err)
+					}
+				}
+				p.Start(context.Background())
+				<-entered
+				pubs[i] = p
+			}
+
+			stopCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			cutoff := time.Now().Add(cutoffAfter)
+			stopCtx = WithFlushCutoff(stopCtx, cutoff)
+			for i, p := range pubs {
+				err := p.Stop(stopCtx)
+				want := fmt.Sprintf("stopped with %d undelivered entities", total)
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("publisher %d: Stop error = %v, want %q", i, err, want)
+				}
+				if p.Lost() != total || p.Pending() != 0 {
+					t.Fatalf("publisher %d: lost=%d pending=%d, want %d lost and none pending", i, p.Lost(), p.Pending(), total)
 				}
 			}
-			p.Start(context.Background())
-			<-entered
-
-			stopCtx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-			defer cancel()
-			start := time.Now()
-			err := p.Stop(stopCtx)
+			if late := time.Since(cutoff); late > margin {
+				t.Fatalf("the last of %d publishers returned %s after the shared cutoff", publishers, late)
+			}
 			if stopCtx.Err() != nil {
-				t.Fatalf("Stop used its whole deadline: %v", err)
-			}
-			// Half of the 4s is 2s; the second above it is slack for a loaded
-			// -race runner, and still leaves the deadline the components after
-			// this one share.
-			if elapsed := time.Since(start); elapsed > 3*time.Second {
-				t.Fatalf("Stop took %s, want about half of its 4s deadline", elapsed)
-			}
-			want := fmt.Sprintf("stopped with %d undelivered entities", total)
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("Stop error = %v, want %q", err, want)
-			}
-			if p.Lost() != total || p.Pending() != 0 {
-				t.Fatalf("lost=%d pending=%d, want %d lost and none pending", p.Lost(), p.Pending(), total)
+				t.Fatal("the flushes spent the stop deadline left to later components")
 			}
 		})
+	}
+}
+
+// spec: entity-publish-integrity / A stop flush leaves the shared stop deadline to later components
+func TestStopPastItsCutoffDoesNotFlush(t *testing.T) {
+	transport := &settlementPublisher{entered: make(chan context.Context, 1), release: make(chan struct{})}
+	p, _ := newTestPublisher(t, transport, WithCapacity(4))
+	for _, id := range []string{"a", "b", "c"} {
+		if err := p.Send(context.Background(), payloadN(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.Start(context.Background())
+	<-transport.entered
+
+	// No deadline: only the passed cutoff can end this flush.
+	err := p.Stop(WithFlushCutoff(context.Background(), time.Now().Add(-time.Second)))
+	if err == nil || !strings.Contains(err.Error(), "stopped with 3 undelivered entities") {
+		t.Fatalf("Stop error = %v, want the 3 entities named undelivered", err)
+	}
+	if p.Published() != 0 || p.Lost() != 3 {
+		t.Fatalf("published=%d lost=%d, want 0 and 3", p.Published(), p.Lost())
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
@@ -386,10 +387,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 // page with different statements (owner ruling, #336 task 5.2): the first
 // pass after a start, and the watcher's first fetch, publish with
 // SkipReconcile unless the content differs from what this process sent.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
 	sum := fingerprint(payload.TripleData)
 	payload.SkipReconcile = !c.sent.differs(payload.ID, sum)
-	if err := c.publisher.Send(payload); err != nil {
+	if err := c.publisher.Send(ctx, payload); err != nil {
 		return err
 	}
 	c.sent.record(payload.ID, sum)
@@ -555,9 +556,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -568,10 +573,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

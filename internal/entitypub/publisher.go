@@ -8,7 +8,7 @@
 //	pub := entitypub.New(natsClient, logger)
 //	pub.Start(ctx)
 //	defer pub.Stop(ctx)
-//	pub.Send(payload) // non-blocking, buffered
+//	pub.Send(ctx, payload) // buffered; waits for space until the send timeout or ctx ends
 package entitypub
 
 import (
@@ -16,6 +16,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -266,22 +267,45 @@ func (p *Publisher) Start(ctx context.Context) {
 	go p.drainLoop(drainCtx)
 }
 
-// Stop seals producer admission and settles accepted work. Delivery gets at
-// most half the time left on the caller's deadline: the deadline is shared
-// with every component stopped after this one, and a GRAPH refusing writes
-// would otherwise let this flush spend all of it. Entities not delivered in
-// that window count as failed and Stop reports them as undelivered. Without a
-// deadline, settlement runs to completion as before. Start and Stop are owned
-// by the component lifecycle and must not overlap.
+// flushCutoffKey marks a stop context with the instant every publisher's
+// flush must end by.
+type flushCutoffKey struct{}
+
+// WithFlushCutoff returns ctx carrying a flush cutoff: a Publisher stopped
+// with it ends its flush no later than at, or at once when at has passed.
+// The composition root sets one instant for every publisher it stops, so the
+// bound cannot compound across components stopped in sequence, and the time
+// after it is left to the components stopped later.
+func WithFlushCutoff(ctx context.Context, at time.Time) context.Context {
+	return context.WithValue(ctx, flushCutoffKey{}, at)
+}
+
+// flushBound is when Stop ends delivery: the context's flush cutoff, else its
+// deadline. ok is false when neither is set.
+func flushBound(ctx context.Context) (time.Time, bool) {
+	if at, ok := ctx.Value(flushCutoffKey{}).(time.Time); ok {
+		return at, true
+	}
+	return ctx.Deadline()
+}
+
+// Stop seals producer admission and settles accepted work. Delivery ends at
+// the context's flush cutoff (WithFlushCutoff), or at once when it has
+// passed; without one, at the context's deadline; without either, settlement
+// runs to completion. Entities not delivered by then count as failed, and
+// Stop reports those lost since it began as undelivered; losses before it
+// stay in the lifetime totals only. Start and Stop are owned by the component
+// lifecycle and must not overlap.
 func (p *Publisher) Stop(ctx context.Context) error {
+	base := p.Lost()
 	_ = p.buf.Close()
 	if !p.started {
 		return nil
 	}
-	if deadline, ok := ctx.Deadline(); ok {
+	if at, ok := flushBound(ctx); ok {
 		// Cancelling the run context ends the batch in flight and the flush
 		// behind it alike; each entity they still hold is counted as failed.
-		bound := time.AfterFunc(time.Until(deadline)/2, p.cancel)
+		bound := time.AfterFunc(time.Until(at), p.cancel)
 		defer bound.Stop()
 	}
 	p.stopOnce.Do(func() {
@@ -298,7 +322,7 @@ func (p *Publisher) Stop(ctx context.Context) error {
 			p.cancel()
 			return fmt.Errorf("entitypub settlement incomplete: %w", ctx.Err())
 		}
-		if lost := p.Lost(); lost > 0 {
+		if lost := p.Lost() - base; lost > 0 {
 			return fmt.Errorf("entitypub stopped with %d undelivered entities", lost)
 		}
 		return nil
@@ -308,20 +332,22 @@ func (p *Publisher) Stop(ctx context.Context) error {
 	}
 }
 
-// timeoutWriter is the optional bounded-blocking write surface of the
+// contextWriter is the context-bounded blocking write surface of the
 // underlying buffer (implemented by the circular buffer under the Block
 // policy). Kept as a local interface because buffer.Buffer does not expose it.
-type timeoutWriter interface {
-	WriteWithTimeout(item *graph.EntityPayload, timeout time.Duration) error
+type contextWriter interface {
+	WriteWithContext(ctx context.Context, item *graph.EntityPayload) error
 }
 
 // Send snapshots and enqueues an entity for publishing. The producer may reuse
-// its payload after Send returns. When the buffer is full it applies
-// bounded backpressure (blocking up to the configured send timeout); if the
-// buffer stays full past the timeout the entity is dropped LOUDLY: the drop
-// counter increments, a WARN names the entity, and the error is returned so
-// the caller can attribute the loss in its source status.
-func (p *Publisher) Send(payload *graph.EntityPayload) error {
+// its payload after Send returns. When the buffer is full it applies bounded
+// backpressure, waiting for space until the configured send timeout or until
+// ctx ends, whichever is first. A Send refused because ctx ended is not a
+// drop: the producer was cancelled, nothing was admitted, and ctx's error is
+// returned. If the buffer stays full past the timeout the entity is dropped
+// LOUDLY: the drop counter increments, a WARN names the entity, and the error
+// is returned so the caller can attribute the loss in its source status.
+func (p *Publisher) Send(ctx context.Context, payload *graph.EntityPayload) error {
 	owned, err := snapshotPayload(payload)
 	if err != nil {
 		p.dropped.Add(1)
@@ -333,24 +359,29 @@ func (p *Publisher) Send(payload *graph.EntityPayload) error {
 	// entity before Write returns, and an outcome counted ahead of its
 	// admission would read as nothing in flight.
 	p.accepted.Add(1)
-	if tw, ok := p.buf.(timeoutWriter); ok {
-		err = tw.WriteWithTimeout(owned, p.sendTimeout)
+	if cw, ok := p.buf.(contextWriter); ok {
+		sendCtx, cancel := context.WithTimeout(ctx, p.sendTimeout)
+		err = cw.WriteWithContext(sendCtx, owned)
+		cancel()
 	} else {
 		err = p.buf.Write(owned)
 	}
-	if err != nil {
-		p.accepted.Add(-1)
-		p.noteOutcome()
-		p.dropped.Add(1)
-		p.metrics.incDropped()
-		p.logger.Warn("entitypub: dropping entity after bounded backpressure",
-			"id", payload.ID,
-			"timeout", p.sendTimeout,
-			"error", err)
-		return fmt.Errorf("entitypub: buffer full beyond %s, dropped %s: %w",
-			p.sendTimeout, payload.ID, err)
+	if err == nil {
+		return nil
 	}
-	return nil
+	p.accepted.Add(-1)
+	p.noteOutcome()
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+		return fmt.Errorf("entitypub: send of %s cancelled: %w", payload.ID, ctxErr)
+	}
+	p.dropped.Add(1)
+	p.metrics.incDropped()
+	p.logger.Warn("entitypub: dropping entity after bounded backpressure",
+		"id", payload.ID,
+		"timeout", p.sendTimeout,
+		"error", err)
+	return fmt.Errorf("entitypub: buffer full beyond %s, dropped %s: %w",
+		p.sendTimeout, payload.ID, err)
 }
 
 // Published returns the total number of successfully published entities.

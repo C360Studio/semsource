@@ -3,6 +3,7 @@ package gitsource
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
@@ -399,9 +400,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 }
 
 // publishEntity enqueues an EntityPayload for buffered delivery to NATS.
-// Send is non-blocking; the publisher's circular buffer absorbs backpressure.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
-	return c.publisher.Send(payload)
+// Send waits for buffer space until the send timeout or ctx ends.
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	return c.publisher.Send(ctx, payload)
 }
 
 // updateLastActivity safely updates the last activity timestamp.
@@ -572,9 +573,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -585,10 +590,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

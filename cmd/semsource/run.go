@@ -43,6 +43,7 @@ import (
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/entitypub"
 	semgovernance "github.com/c360studio/semsource/internal/governance"
 	"github.com/c360studio/semsource/internal/sourcespawn"
 	astsource "github.com/c360studio/semsource/processor/ast-source"
@@ -200,6 +201,15 @@ func runCmd(args []string) (runErr error) {
 	return serveUntilSignal(signalCtx, manager, logger)
 }
 
+const (
+	// stopBudget bounds StopAll, which stops components one after another.
+	stopBudget = 30 * time.Second
+	// stopFlushCutoff is when every entity publisher's stop flush ends,
+	// measured from the start of the stop; the rest of stopBudget is left to
+	// the components stopped after the publishers.
+	stopFlushCutoff = 20 * time.Second
+)
+
 // serveUntilSignal starts all services, then blocks until signalCtx is
 // cancelled (shutdown signal or broker-loss watchdog) and drains the manager.
 // Discovery happened at boot (admitDiscovered); nothing is admitted here. The
@@ -216,8 +226,11 @@ func serveUntilSignal(signalCtx context.Context, manager *service.Manager, logge
 	// The signal is cancelled; the runtime stays live while shutdown uses bounded
 	// authority (semengine ADR-113 caller-owned lifecycle contract). Background is
 	// allowed only here, at the process composition root.
-	stopCtx, cancelStop := context.WithTimeout(context.Background(), 30*time.Second)
+	stopCtx, cancelStop := context.WithTimeout(context.Background(), stopBudget)
 	defer cancelStop()
+	// Every publisher's flush ends at this one instant, so the bound cannot
+	// compound across components stopped in sequence (#481).
+	stopCtx = entitypub.WithFlushCutoff(stopCtx, time.Now().Add(stopFlushCutoff))
 	if err := manager.StopAll(stopCtx); err != nil {
 		logger.Error("error stopping services", "error", err)
 		return fmt.Errorf("stop services: %w", err)

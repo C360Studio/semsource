@@ -180,7 +180,7 @@ func startPublisher(t *testing.T, g *fakeGraph, opts ...Option) (*Publisher, con
 
 func send(t *testing.T, pub *Publisher, payload *graph.EntityPayload) {
 	t.Helper()
-	if err := pub.Send(payload); err != nil {
+	if err := pub.Send(context.Background(), payload); err != nil {
 		t.Fatal(err)
 	}
 }

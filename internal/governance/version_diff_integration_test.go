@@ -183,7 +183,7 @@ func publishVersionedBody(t *testing.T, ctx context.Context, pub *entitypub.Publ
 	if err := entitypub.ValidatePayload(payload); err != nil {
 		t.Fatalf("invalid versioned payload %s: %v", id, err)
 	}
-	pub.Send(payload)
+	pub.Send(context.Background(), payload)
 	return id
 }
 

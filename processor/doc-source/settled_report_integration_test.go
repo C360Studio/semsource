@@ -76,7 +76,7 @@ func TestReportWhenSettled_PublishesDeliveredFiguresWithoutTheTick(t *testing.T)
 			UpdatedAt:           time.Now(),
 			IndexingProfileHint: graph.IndexingProfileContent,
 		}
-		if err := pub.Send(p); err != nil {
+		if err := pub.Send(context.Background(), p); err != nil {
 			t.Fatal(err)
 		}
 		c.entitiesPublished.Add(1)
