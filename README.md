@@ -144,8 +144,9 @@ semsource remove --index 2
 
 A `git` or `repo` source's `--url` (`url` in `semsource.json`) must be `https://host/path`,
 `ssh://[user@]host/path` or `git@host:path`. Any other form, including a URL with no scheme, `http://`, `git://`, a
-local path or a URL with an embedded password, fails validation; register a local repository with `--path` (`path`
-in `semsource.json`, stored as an absolute path). `semsource add git` and `semsource add repo` take exactly one of
+local path, a URL with an embedded password, or one holding whitespace, a control character or an invisible
+formatting character (write a space in an https path as `%20`), fails validation; register a local repository with
+`--path` (`path` in `semsource.json`, stored as an absolute path). `semsource add git` and `semsource add repo` take exactly one of
 `--url` and `--path`.
 
 ## Docker Compose

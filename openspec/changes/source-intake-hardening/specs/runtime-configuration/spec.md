@@ -70,6 +70,11 @@ SemSource SHALL accept a `git` or `repo` source URL only in the forms `https://h
 - **WHEN** `semsource.json` declares a git source whose URL uses `http`, `git` or `file`, is a filesystem path, or has no scheme
 - **THEN** loading fails with an error that names the accepted forms
 
+#### Scenario: A URL holding whitespace or an invisible character is refused
+
+- **WHEN** a source is admitted whose URL holds a control character, whitespace such as a space or a no-break space, or an invisible formatting character such as a zero-width space or a bidirectional override
+- **THEN** it is refused with a validation error that names the accepted forms and does not echo the URL
+
 #### Scenario: A refused URL on an add route changes nothing
 
 - **WHEN** an add request arrives over NATS, HTTP or MCP with a git URL in a refused form

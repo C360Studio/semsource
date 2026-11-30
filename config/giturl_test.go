@@ -49,6 +49,12 @@ func TestValidateGitURL(t *testing.T) {
 		{"scp with a slash before the colon", "git@host/acme:widgets.git", "git url is not a valid git@host:path address; " + forms},
 		{"scp without a path", "git@github.com:", "git url is not a valid git@host:path address; " + forms},
 		{"control character", "git@github.com:acme/widgets.git\n", "git url contains a control character; " + forms},
+		{"C1 control character", "https://github.com/acme/widgets\u0085", "git url contains a control character; " + forms},
+		{"space in the path", "https://github.com/acme/my widgets.git", "git url contains whitespace or an invisible formatting character; " + forms},
+		{"space in an scp path", "git@github.com:acme/my widgets.git", "git url contains whitespace or an invisible formatting character; " + forms},
+		{"no-break space", "https://github.com/acme/widgets ", "git url contains whitespace or an invisible formatting character; " + forms},
+		{"zero-width space", "https://github.com/acme/wid​gets.git", "git url contains whitespace or an invisible formatting character; " + forms},
+		{"bidirectional override", "https://github.com/acme/‮stegdiw.git", "git url contains whitespace or an invisible formatting character; " + forms},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {

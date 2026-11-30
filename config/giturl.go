@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode"
 )
 
 // gitURLForms names the remote forms ValidateGitURL accepts. Every refusal
@@ -17,9 +18,13 @@ const gitURLForms = "accepted forms are https://host/path, ssh://[user@]host/pat
 // value beginning with a hyphen, which git would parse as an option; a
 // schemeless value or a filesystem path, which git reads as a local
 // repository and which would so escape source_roots; plain http and git://,
-// which carry no transport security; and a URL embedding a password, which
-// would be replicated into component configuration and logged. The error
-// never echoes the URL for the same reason.
+// which carry no transport security; a URL embedding a password, which
+// would be replicated into component configuration and logged; and a URL
+// holding a control character, whitespace or an invisible formatting
+// character (a no-break space, a zero-width space, a bidirectional override),
+// which makes two distinct repositories look identical in a configuration, a
+// log line and the checkout directory their names fold to; an https path
+// writes a space as %20. The error never echoes the URL for the same reason.
 func ValidateGitURL(rawURL string) error {
 	if reason := gitURLRefusal(rawURL); reason != "" {
 		return fmt.Errorf("git url %s; %s", reason, gitURLForms)
@@ -34,8 +39,10 @@ func gitURLRefusal(rawURL string) string {
 		return "is empty"
 	case strings.HasPrefix(rawURL, "-"):
 		return "begins with a hyphen"
-	case strings.ContainsFunc(rawURL, func(r rune) bool { return r < 0x20 || r == 0x7f }):
+	case strings.ContainsFunc(rawURL, unicode.IsControl):
 		return "contains a control character"
+	case strings.ContainsFunc(rawURL, func(r rune) bool { return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) }):
+		return "contains whitespace or an invisible formatting character"
 	}
 	if rest, ok := strings.CutPrefix(rawURL, "git@"); ok && !strings.Contains(rawURL, "://") {
 		// git reads "user@host:path" as ssh only while no slash precedes the

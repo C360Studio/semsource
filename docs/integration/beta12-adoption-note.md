@@ -38,8 +38,10 @@ enough:
 **3. Give every git source URL an accepted form.** A `git` or `repo` source's `url` must be `https://host/path`,
 `ssh://[user@]host/path` or `git@host:path`. Configuration load, `semsource validate`, `semsource add`, and the NATS,
 HTTP and MCP add routes refuse anything else with `VALIDATION_FAILED`, before any git command runs: a URL with no
-scheme, `http://`, `git://`, `file://`, a filesystem path, a URL beginning with a hyphen, or one that embeds a
-password. `semsource validate` prints, for a URL with no scheme:
+scheme, `http://`, `git://`, `file://`, a filesystem path, a URL beginning with a hyphen, one that embeds a
+password, or one holding whitespace (a space, a no-break space), a control character or an invisible formatting
+character (a zero-width space, a bidirectional override); write a space in an https path as `%20`. `semsource
+validate` prints, for a URL with no scheme:
 
 ```text
 semsource: validation failed: config: sources[0]: source type "git": git url has no scheme; accepted forms are https://host/path, ssh://[user@]host/path and git@host:path; a local repository is registered with path
