@@ -365,8 +365,9 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 
 	if req.RootPath != "" {
 		return func(path string) bool {
-			// Code and doc paths are root-relative; a config file's path fact
-			// is absolute (#393), and joining it to the root would never stat.
+			// Code, doc and media paths are root-relative; a config file's
+			// path fact is absolute (#393), and joining it to the root would
+			// never stat.
 			if !filepath.IsAbs(path) {
 				path = filepath.Join(req.RootPath, path)
 			}
@@ -563,9 +564,9 @@ func isMarkedStale(triples []message.Triple) bool {
 }
 
 // pathOf returns an entity's backing artifact path, checked across the code,
-// doc and config-file path predicates (an entity carries at most one).
+// doc, config-file and media path predicates (an entity carries at most one).
 func pathOf(triples []message.Triple) (string, bool) {
-	for _, pred := range []string{semsourceast.CodePath, source.DocFilePath, source.ConfigFilePath} {
+	for _, pred := range []string{semsourceast.CodePath, source.DocFilePath, source.ConfigFilePath, source.MediaFilePath} {
 		if p := tripleString(triples, pred); p != "" {
 			return p, true
 		}

@@ -20,6 +20,7 @@ import (
 	"github.com/c360studio/semengine/storage"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/handler/internal/mediaroots"
 	"github.com/c360studio/semsource/internal/inroot"
 )
 
@@ -120,12 +121,27 @@ func (h *Handler) Supports(cfg handler.SourceConfig) bool {
 // Path resolution: GetPaths() is used when non-empty; otherwise GetPath() is
 // used as a single-element list. An error is returned when both are empty.
 func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handler.RawEntity, error) {
+	var entities []handler.RawEntity
+	err := h.ingest(ctx, cfg, h.authority, func(_ string, e handler.RawEntity) {
+		entities = append(entities, e)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return entities, nil
+}
+
+// ingest walks every root of cfg and hands each file's entity, with the root
+// it came from, to emit. Roots that share a system are refused before any
+// file is read.
+func (h *Handler) ingest(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority, emit func(root string, e handler.RawEntity)) error {
 	roots := resolvePaths(cfg)
 	if len(roots) == 0 {
-		return nil, fmt.Errorf("audio handler: no paths configured (set path or paths in source config)")
+		return fmt.Errorf("audio handler: no paths configured (set path or paths in source config)")
 	}
-
-	var entities []handler.RawEntity
+	if err := mediaroots.CheckSystems("audio", roots); err != nil {
+		return err
+	}
 
 	for _, root := range roots {
 		skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
@@ -144,22 +160,22 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 				return nil
 			}
 
-			audioEntity, err := h.ingestFile(ctx, path, root)
+			audioEntity, err := h.ingestFile(ctx, path, root, authority)
 			if err != nil {
 				// Non-fatal: skip unreadable or unsupported files and continue.
 				h.logger.Warn("audio handler: skipping file", "path", path, "error", err)
 				return nil
 			}
-			entities = append(entities, audioEntity)
+			emit(root, audioEntity)
 			return nil
 		})
 		if err != nil {
-			return nil, fmt.Errorf("audio handler: walk %q: %w", root, err)
+			return fmt.Errorf("audio handler: walk %q: %w", root, err)
 		}
 		inroot.Report(h.logger, root, skipped)
 	}
 
-	return entities, nil
+	return nil
 }
 
 // resolvePaths returns the list of root directories to process for cfg.
@@ -176,8 +192,17 @@ func resolvePaths(cfg handler.SourceConfig) []string {
 }
 
 // ingestFile streams a single audio file to compute its hash, probes metadata,
-// and returns the audio RawEntity.
-func (h *Handler) ingestFile(ctx context.Context, path, root string) (handler.RawEntity, error) {
+// and returns the audio RawEntity. The instance is the encoded path within
+// root, built before the file is read, so a file whose ID cannot fit is
+// refused before anything is stored.
+func (h *Handler) ingestFile(ctx context.Context, path, root string, authority entityid.Authority) (handler.RawEntity, error) {
+	relPath, _ := filepath.Rel(root, path)
+	system := entityid.SystemSlug(root)
+	_, instance, err := mediaroots.ID(authority, system, "audio", relPath)
+	if err != nil {
+		return handler.RawEntity{}, fmt.Errorf("audio %q: %w", path, err)
+	}
+
 	// Stream hash computation — avoid loading the entire audio file into memory.
 	f, err := os.Open(path)
 	if err != nil {
@@ -190,13 +215,10 @@ func (h *Handler) ingestFile(ctx context.Context, path, root string) (handler.Ra
 		return handler.RawEntity{}, fmt.Errorf("hash %q: %w", path, err)
 	}
 	hash := hex.EncodeToString(hasher.Sum(nil))
-	instance := hash[:6]
 
-	relPath, _ := filepath.Rel(root, path)
 	ext := strings.ToLower(filepath.Ext(path))
 	mimeType := mimeForExt(ext)
 	format := formatForExt(ext)
-	system := entityid.SystemSlug(root)
 
 	// Extract audio metadata via ffprobe. Non-fatal on failure.
 	pr, probeErr := probe(ctx, path)

@@ -23,6 +23,7 @@ import (
 	videohandler "github.com/c360studio/semsource/handler/video"
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
+	"github.com/c360studio/semsource/internal/rootlifecycle"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -104,6 +105,10 @@ type Component struct {
 	// (publish counters inflate under periodic reindex — audit 2026-07-19).
 	distinct *entitypub.DistinctTracker
 
+	// lifecycle joins this source to the staleness pass: the owner fact on
+	// every published state and the per-root triggers (entity-staleness).
+	lifecycle *rootlifecycle.Roots
+
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
 	workers     workerjoin.Group
@@ -181,6 +186,21 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		sourceCfg:  sc,
 		fileStore:  fs,
 	}
+
+	instance := config.InstanceName
+	if instance == "" {
+		instance = "video-source"
+	}
+	c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: instance,
+		Org:      authority.Org,
+		Paths:    config.Paths,
+		Watching: config.WatchEnabled,
+		System:   entityid.SystemSlug,
+		Publish:  rootlifecycle.NATSPublisher(deps.NATSClient),
+		Logger:   c.logger,
+		Workers:  &c.workers,
+	})
 
 	return c, nil
 }
@@ -282,6 +302,7 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("video ingest: %w", err)
 		}
+		c.lifecycle.Stamp(state)
 		payload, err := entityStateToPayload(state)
 		if err != nil {
 			c.logger.Warn("Invalid video entity state",
@@ -361,6 +382,20 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"operation", event.Operation,
 		"entity_states", len(event.EntityStates))
 
+	// A deleted file's entity stays in the graph; the staleness pass marks
+	// it once it finds the file gone, and a create (a re-created file, or an
+	// editor's save by rename) clears that mark. A plain modify needs no
+	// pass: the file is still there.
+	if event.Operation == handler.OperationDelete {
+		c.lifecycle.TriggerFor(ctx, event.Path)
+		return
+	}
+	// The create's pass fires after its republish is queued, narrowing the
+	// window in which the pass races this event's own writes.
+	if event.Operation == handler.OperationCreate {
+		defer c.lifecycle.TriggerFor(ctx, event.Path)
+	}
+
 	// A watch event is content this process saw change, so it reconciles,
 	// unless a store write failed and a reference it normally carries is
 	// missing (#336). Conservative: one fault skips the whole event.
@@ -370,6 +405,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		if err := ctx.Err(); err != nil {
 			return
 		}
+		c.lifecycle.Stamp(state)
 		payload, err := entityStateToPayload(state)
 		if err != nil {
 			c.logger.Warn("Invalid video entity state on change",
@@ -469,11 +505,16 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 // after the last Send, so it can carry delivered < offered; without this the
 // figures correct only on the periodic tick (#284). ctx is the seed context,
 // which Stop cancels before it joins the workers.
+//
+// Once settled, a watching source also sweeps every root, so a file deleted
+// while this process was down is marked and one re-created is cleared.
 func (c *Component) reportWhenSettled(ctx context.Context) {
 	c.workers.Go(func() {
-		if c.publisher.WaitSettled(ctx) == nil {
-			c.publishStatusReport(ctx, c.currentPhase())
+		if c.publisher.WaitSettled(ctx) != nil {
+			return
 		}
+		c.publishStatusReport(ctx, c.currentPhase())
+		c.lifecycle.Sweep(ctx)
 	})
 }
 

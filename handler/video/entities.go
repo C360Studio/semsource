@@ -149,6 +149,8 @@ func (e *KeyframeEntity) EntityState() *handler.EntityState {
 // The system slug is taken from RawEntity.System (already set by ingestFile).
 func videoEntityFromRaw(authority entityid.Authority, storeBucket string, r handler.RawEntity, now time.Time) *Entity {
 	ve := &Entity{
+		// ingestFile built the instance with BuildEncoded under this
+		// authority, so the ID fits and Build passes it through unchanged.
 		ID:          authority.Build(r.System, "media", "video", r.Instance),
 		System:      r.System,
 		Org:         authority.Org,
@@ -235,41 +237,23 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	if err := authority.Validate(); err != nil {
 		return nil, err
 	}
-	rawEntities, err := h.Ingest(ctx, cfg)
+	now := time.Now().UTC()
+	var states []*handler.EntityState
+	err := h.ingest(ctx, cfg, authority, func(root string, video handler.RawEntity, keyframes []handler.RawEntity) {
+		ve := videoEntityFromRaw(authority, h.storeBucket, video, now)
+		vs := ve.EntityState()
+		vs.Root = root
+		states = append(states, vs)
+		// Each keyframe arrives with its own video, so its parent is that
+		// video's ID.
+		for _, kf := range keyframes {
+			ks := keyframeEntityFromRaw(authority, ve.ID, h.storeBucket, kf, now).EntityState()
+			ks.Root = root
+			states = append(states, ks)
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	now := time.Now().UTC()
-
-	// First pass: build all video entities and index them by instance so
-	// keyframe entities can look up their parent video ID.
-	videoIDByInstance := make(map[string]string)
-	var states []*handler.EntityState
-
-	for _, r := range rawEntities {
-		if r.EntityType == "video" {
-			ve := videoEntityFromRaw(authority, h.storeBucket, r, now)
-			videoIDByInstance[r.Instance] = ve.ID
-			states = append(states, ve.EntityState())
-		}
-	}
-
-	// Second pass: build keyframe entities and resolve parent video ID.
-	for _, r := range rawEntities {
-		if r.EntityType != "keyframe" {
-			continue
-		}
-		// The instance for a keyframe is "<videoInstance>-<timestamp>".
-		// The video instance is the first 6-char hash prefix before the dash.
-		videoInstance := ""
-		if len(r.Instance) >= 6 {
-			videoInstance = r.Instance[:6]
-		}
-		videoID := videoIDByInstance[videoInstance]
-		ke := keyframeEntityFromRaw(authority, videoID, h.storeBucket, r, now)
-		states = append(states, ke.EntityState())
-	}
-
 	return states, nil
 }

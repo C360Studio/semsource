@@ -2,13 +2,16 @@ package audio
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/handler/internal/fswatcher"
+	"github.com/c360studio/semsource/handler/internal/mediaroots"
 	"github.com/c360studio/semsource/internal/inroot"
 )
 
@@ -25,6 +28,9 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	roots := resolvePaths(cfg)
 	if len(roots) == 0 {
 		return nil, fmt.Errorf("audio handler: Watch requires at least one configured path")
+	}
+	if err := mediaroots.CheckSystems("audio", roots); err != nil {
+		return nil, err
 	}
 
 	wcfg := fswatcher.WatchConfig{
@@ -119,12 +125,16 @@ func (h *Handler) enrichEvent(ctx context.Context, ev handler.ChangeEvent, root 
 		return ev
 	}
 
-	audioEntity, err := h.ingestFile(ctx, ev.Path, root)
+	audioEntity, err := h.ingestFile(ctx, ev.Path, root, h.authority)
+	if errors.Is(err, entityid.ErrInstanceTooLong) {
+		h.logger.Warn("audio handler: skipping file whose entity ID cannot fit", "path", ev.Path, "error", err)
+	}
 	if err == nil {
 		ev.Entities = []handler.RawEntity{audioEntity}
 		if h.authority.Org != "" {
-			ae := audioEntityFromRaw(h.authority, h.storeBucket, audioEntity, time.Now().UTC())
-			ev.EntityStates = []*handler.EntityState{ae.EntityState()}
+			state := audioEntityFromRaw(h.authority, h.storeBucket, audioEntity, time.Now().UTC()).EntityState()
+			state.Root = root
+			ev.EntityStates = []*handler.EntityState{state}
 		}
 	}
 	ev.Timestamp = time.Now()
