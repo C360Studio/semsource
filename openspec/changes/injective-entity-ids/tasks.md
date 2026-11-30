@@ -6,30 +6,35 @@
 
 ## 1. Repro (each fails on main)
 
-- [ ] 1.1 Git: two SHAs sharing seven characters give two commit IDs; `a.b@x.com`/`a-b@x.com` and `feature/x`/`feature-x` stay distinct; `main` keeps its instance (`handler/git/handler.go:530`, `entities.go:39-215`).
-- [ ] 1.2 Doc and object store: the four folding paths, and `2024.01/r.md` against `2024-01/r.md`, give distinct document and passage IDs (`handler/doc/entities.go:87`, `:144`; `handler/objectstore/handler.go:250`).
-- [ ] 1.3 Media: two different images get distinct IDs and blob keys; an edit keeps one entity with the new hash; identical bytes at two paths are two entities (`handler/image/handler.go:184`, video and audio `:193`).
-- [ ] 1.4 Media staleness: deleting a watched image marks it stale and re-creating clears it; a deleted video marks its keyframes stale.
+- [ ] 1.1 Git: SHAs sharing seven characters give two commit IDs; `feature/x` and `feature-x-217d2bf5`, and `a.b@x.com` and `a-b@x.com`, stay distinct; `main` keeps its instance (`handler/git/handler.go:530`, `entities.go:39-215`).
+- [ ] 1.2 Doc and object store: the four folding paths and `2024.01/r.md` against `2024-01/r.md` give distinct document and passage IDs (`handler/doc/entities.go:87`, `:144`; `handler/objectstore/handler.go:250`).
+- [ ] 1.3 Size boundary: an ID at exactly 256 bytes stays encoded; two 300-byte-prefix paths stay distinct and within the limit; an over-long authority refuses the item with a count and a log (`entityid/entityid.go:69-88`).
+- [ ] 1.4 Media identity: two different images get distinct IDs and blob keys; an edit keeps one entity with the new hash; identical bytes at two paths are two entities (`handler/image/handler.go:184-216`, video and audio `:193-233`).
+- [ ] 1.5 Media roots: `/a/photos` and `/b/photos` in one image source, each with a `cover.png` of different bytes, are refused at validate, at runtime add, and by the handler, before any write (`internal/sourcespawn/collisions.go:177-312`).
+- [ ] 1.6 Media staleness: deleting a watched image marks it stale and re-creating it clears the mark; a deleted video marks its keyframes stale.
+- [ ] 1.7 Keyframes: a shorter video marks the dropped frame stale; an equal-count timestamp shift marks the old frame and gives the new one its own blob key; a failed extraction marks nothing (`handler/video/handler.go:243-290`).
 
-## 2. Identity (D1, D2, D3)
+## 2. Encoding (D1, D2)
 
-- [ ] 2.1 Commit instance is the full SHA on both builder paths and the RawEntity edge hints; `shortSHA` stays for the short-SHA and branch `head_sha` facts.
-- [ ] 2.2 The seven `SanitizeInstance` sites use `SanitizeSegment`; delete `SanitizeInstance` and its tests.
-- [ ] 2.3 Media instance from `SanitizeSegment(filepath.ToSlash(relPath))` in image, video and audio; blob, thumbnail and keyframe keys and keyframe instances follow.
+- [ ] 2.1 `entityid.EncodeInstance` and `BuildEncoded` (with the `Authority` method): escape rules, the `0` prefix, the `0h` SHA-256 form, an error past the limit; unit tests round-trip through a test-owned decoder and cover the `0`, `_`, `-` and empty cases.
+- [ ] 2.2 Commit instance is the full SHA on both builder paths and the edge hints; `shortSHA` stays for the two facts.
+- [ ] 2.3 Doc parent, passage, git author and git branch builders use `BuildEncoded` and refuse on error with a count and a log; delete `SanitizeInstance` and its tests.
 
-## 3. Staleness (D4)
+## 3. Media (D3, D4, D5)
 
-- [ ] 3.1 Image, video and audio sources append the lifecycle owner triple; keyframes carry their video's media file path.
-- [ ] 3.2 Each media source triggers the pass per root after its seed (only when watching) and on a watch delete or create (template `processor/cfgfile-source/component.go:377-590`).
-- [ ] 3.3 `supersession.pathOf` reads `source.MediaFilePath` (`processor/supersession/lifecycle.go:567`).
+- [ ] 3.1 Image, video and audio build the ID before any write; blob, thumbnail and keyframe keys come from system and instance; images drop `slugify(root)`.
+- [ ] 3.2 Media handlers refuse two roots with one system; add the sourcespawn test for one source's two paths.
+- [ ] 3.3 Owner triple on every media state; keyframes carry the video's file path; `pathOf` reads `source.MediaFilePath` (`processor/supersession/lifecycle.go:567`).
+- [ ] 3.4 Per-root lifecycle triggers after the seed (when watching) and on watch delete or create (template `processor/cfgfile-source/component.go:377-590`).
+- [ ] 3.5 Register `source.media.keyframe-extraction` and `source.media.keyframe` (`source/vocabulary/media.go`); the video publishes them per D5.
+- [ ] 3.6 Pass judgement for keyframes against the parent's list (`lifecycle.go:442-457` pattern); video-source triggers the pass when the published ID set changes.
 
 ## 4. Docs
 
-- [ ] 4.1 AGENTS.md identity table: "shortened commit SHA" becomes "full commit SHA".
-- [ ] 4.2 Identity-break and reseed note (commit, document, author, branch and media IDs; clear the media store) on #408 for the beta.12 adoption note and ROADMAP.
-- [ ] 4.3 File the follow-up issue for keyframes an edit drops (design Open Question 1).
+- [ ] 4.1 AGENTS.md identity table: "shortened commit SHA" becomes "full commit SHA"; the URL/document row names the encoded logical path.
+- [ ] 4.2 Identity-break and reseed note on #408 (commit, document, passage, author, branch, media and keyframe IDs; clear the media store).
 
 ## 5. Gates
 
-- [ ] 5.1 `task verify`; `go test -race -tags=integration ./handler/... ./processor/image-source/... ./processor/video-source/... ./processor/audio-source/... ./processor/supersession/...`.
+- [ ] 5.1 `task verify`; `go test -race -tags=integration ./entityid/... ./handler/... ./internal/sourcespawn/... ./processor/image-source/... ./processor/video-source/... ./processor/audio-source/... ./processor/supersession/...`.
 - [ ] 5.2 `graph-event-reviewer` pass; review via `ateam review request`; archive after the approving record.

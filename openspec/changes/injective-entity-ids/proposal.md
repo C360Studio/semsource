@@ -6,49 +6,50 @@ Track: design (identity break riding the beta.12 reseed; touches entity-identity
 
 ## Why
 
-#453, #454, #455, ruled 2026-11-30: fix before the beta.12 tag, which is already a storage break. Three ID schemes
-let two distinct things share one entity, and nothing reports it.
+#453, #454, #455, ruled 2026-11-30: fix before the beta.12 tag, which is already a storage break. The ID schemes
+for git commits, media files, and documents, passages, git authors and branches let two distinct things share one
+entity, and nothing reports it. Revised after the 2026-11-30 judge ruling on PR #492 (revise D2, D3 and Open Question 1).
 
-1. **Git commits** use a 7-character SHA prefix (`handler/git/handler.go:530`). About 17% of 10,000-commit
-   repositories hold a colliding pair; the two commits merge into one entity.
-2. **Media files** use a 6-character content-hash prefix (`handler/image/handler.go:184`, video and audio `:193`).
-   Distinct files collide and share a blob key; an edited file mints a new entity and the old one is never marked
-   stale; byte-identical files at two paths fold into one.
-3. **Documents, passages, git authors and branches** use `SanitizeInstance` (`entityid/entityid.go:318`), which maps
-   `docs/a-b.md`, `docs/a/b.md` and `docs/a.b.md` to one ID. Object-store keys make it likelier.
+1. **Git commits** use a 7-character SHA prefix (`handler/git/handler.go:530`).
+2. **Media files** use a 6-character content-hash prefix (`handler/image/handler.go:184`, video and audio `:193`):
+   collisions share a blob, an edit orphans the old entity, a delete is never marked, and an edit that moves a
+   keyframe leaves the old frame live, served by the new frame's index-keyed blob.
+3. **Documents, passages, git authors and branches** use the lossy `SanitizeInstance` (`entityid/entityid.go:318`).
+   A hash suffix alone is not enough: `feature/x` would become `feature-x-217d2bf5`, which is also a legal branch name.
 
 ## What Changes
 
 - A commit's ID carries its full SHA. The short SHA stays a fact.
-- Documents, passages, object-store documents, git authors and git branches build their instance with the existing
-  `SanitizeSegment`, which appends a hash of the raw input whenever sanitizing changed it. `SanitizeInstance` loses
-  its last caller and is deleted.
-- A media file's ID comes from its path within its root, not its content. Its blob, thumbnail and keyframe keys
-  follow. Content stays as the file-hash fact.
-- Image, video and audio sources join the staleness pass the way config files did: an owner fact on every entity,
-  the pass reads the media file path, and the source triggers the pass after its seed and on a watch delete or create.
-- Tests first, each failing on main: two SHAs sharing 7 characters give two commits; four folding document paths give
-  four documents; two different images get distinct IDs and blob keys; an edited image stays one entity with the
-  new hash; a deleted watched image is marked stale and re-creating it clears the mark.
+- A new reversible encoding builds the instance for documents, passages, object-store documents, git authors and
+  branches, media files and keyframes. Letters, digits and `-` stay as they are; every other byte, the escape marker
+  `_` included, becomes `_` plus two hex digits. Two different names therefore never encode alike, and `main`
+  stays `main`. An ID that would exceed the 256-byte limit switches to a marked SHA-256 form; one that cannot fit
+  even then is refused loudly and nothing is published or stored for it.
+- A media file's ID comes from its path within its root. Its blob, thumbnail and keyframe keys use the same instance,
+  computed before any blob is written. Two roots of one media kind that share a directory name are refused before
+  ingest, as other sources already are.
+- Media sources join the staleness pass: an owner fact on every entity, keyframes carry their video's path, and the
+  source triggers the pass after its seed and on a watch delete or create.
+- After a successful extraction, a video lists its current keyframes. The pass marks a keyframe the video no longer
+  lists, even when the count is unchanged. A failed extraction leaves earlier keyframes alone.
+- Tests first, each failing on main: the full list is in `tasks.md` §1.
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Every commit ID changes once,** to the full SHA. Commit IDs get longer; there is no aliasing and no partial
-  lookup by short SHA in the ID.
-- **Most document, passage, author and branch IDs change once,** gaining a short hash suffix whenever the name held a
-  character an ID cannot carry. Paths that differ only in punctuation become separate documents instead of one.
-  A clean branch name such as `main` keeps its ID.
-- **A media file is identified by where it lives, not what it contains.** Editing a file updates its entity in place;
-  two copies of one picture at two paths become two entities.
-- **A deleted media file is marked stale,** as documents and config files already are. Media entities gain one owner
-  fact each.
-- **Keyframes an edit no longer produces stay live** until a follow-up issue handles them (design Open Question 1).
+- **Every commit ID changes once,** to the full SHA. A commit ID built from a short SHA no longer resolves.
+- **Document, passage, author, branch and media IDs change once** to the escaped form, such as `docs_2fa_2emd` for
+  `docs/a.md`. They are longer and harder to read by eye, but two names can never share an ID.
+- **Very long names get a hashed ID** instead of a truncated one. A name too long even for that is refused with a
+  logged, counted error.
+- **A media file is identified by where it lives, not what it contains.** Editing updates the entity in place; two
+  copies at two paths are two entities; a media source whose roots share a directory name will not start.
+- **Deleted media files, and keyframes an edit drops, are marked stale.** Videos gain a keyframe list and an
+  extraction status fact.
 
 ## Out of scope
 
-- The AST file and folder fold (#380), which keeps its existing guard.
-- Garbage-collecting blobs of deleted media files. Old blob keys are orphaned by the reseed; the beta.12 adoption
-  note tells operators to clear the media store along with the graph.
+- The AST file fold (#380), which keeps `SanitizeSegment` and its guard.
+- Garbage-collecting blobs of deleted media; the beta.12 adoption note says to clear the media store with the graph.
 - The branch `head_sha` fact, which stays short.

@@ -8,8 +8,8 @@ A git commit's entity ID SHALL use the commit's full object name as its instance
 - **WHEN** the git source ingests both
 - **THEN** two distinct `git.commit` entity IDs exist, each ending in its full SHA
 
-### Requirement: Name-derived instance segments are injective
-An instance segment derived from a path, object key, email address or branch name SHALL differ for distinct inputs within one system. When sanitizing changes the input, the segment MUST carry a hash of the raw input; an input that is already a valid segment SHALL pass through unchanged.
+### Requirement: Name-derived instance segments use a reversible encoding
+An instance segment derived from a document path, object key, passage, git author, git branch, media file or keyframe SHALL use a reversible encoding: bytes in `[A-Za-z0-9-]` pass through and every other byte, the escape marker `_` included, MUST be escaped. Distinct inputs within one system SHALL never share an instance, by construction rather than by hash; the hash-suffix passthrough of `SanitizeSegment` MUST NOT be used for them.
 
 #### Scenario: Paths that differ only in punctuation are distinct documents
 - **GIVEN** one doc root holding `docs/a-b.md`, `docs/a/b.md`, `docs/a.b.md` and `docs/a b.md`
@@ -21,22 +21,44 @@ An instance segment derived from a path, object key, email address or branch nam
 - **WHEN** it ingests both
 - **THEN** two distinct document entity IDs exist
 
-#### Scenario: Authors and branches that differ only in punctuation stay distinct
-- **GIVEN** commits by `a.b@x.com` and `a-b@x.com`, and branches `feature/x` and `feature-x`
+#### Scenario: A literal name equal to another name's sanitized form stays distinct
+- **GIVEN** a repository with branches `feature/x` and `feature-x-217d2bf5`, and commits by `a.b@x.com` and `a-b@x.com`
 - **WHEN** the git source ingests them
-- **THEN** two distinct `git.author` IDs and two distinct `git.branch` IDs exist
+- **THEN** two distinct `git.branch` IDs and two distinct `git.author` IDs exist
 
-#### Scenario: A valid branch name keeps its ID
+#### Scenario: A plain branch name keeps its ID
 - **WHEN** the git source ingests branch `main`
 - **THEN** the branch instance segment is `main`
 
+### Requirement: Name-derived IDs over the size limit are hashed or refused, never truncated
+When an encoded name-derived ID would exceed the entity-ID byte limit, its instance SHALL become a reserved-prefix form carrying the full SHA-256 of the raw name. That prefix MUST be one no encoded instance can start with. If that form still exceeds the limit, the producer MUST refuse the item: it publishes no entity and writes no blob for it, counts the refusal, and logs the name. Truncation that folds two names onto one ID MUST NOT occur.
+
+#### Scenario: Two long paths sharing a prefix stay distinct
+- **GIVEN** two document paths that share their first 300 bytes and whose encoded IDs exceed the limit
+- **WHEN** the doc source ingests both
+- **THEN** two distinct document IDs exist, each within the limit
+
+#### Scenario: An ID at exactly the limit is kept as encoded
+- **WHEN** a path's encoded ID is exactly the byte limit
+- **THEN** the ID uses the encoded instance, not the hashed form
+
+#### Scenario: An authority too long for the hashed form refuses the item
+- **GIVEN** an org, platform and system so long that even the hashed form exceeds the limit
+- **WHEN** a document is ingested
+- **THEN** no entity is published for it, the refusal is counted, and the path is logged
+
 ### Requirement: Media entity identity is the file's path within its root
-An image, video or audio entity's instance segment SHALL be derived from the file's path relative to its configured root, never from its content. The blob, thumbnail and keyframe storage keys MUST use that instance. The content hash SHALL remain a fact.
+An image, video or audio entity's instance SHALL be the encoded path relative to its configured root, and a keyframe's SHALL be the encoded video path and timestamp. The content hash SHALL remain a fact. Blob, thumbnail and keyframe storage keys MUST be derived from the entity's system and instance, never from a frame index, and the ID MUST be built before any blob is written. A media source whose roots of one kind share a system MUST be refused before ingest.
 
 #### Scenario: Distinct files never share an entity or a blob key
 - **GIVEN** two different image files in one root
 - **WHEN** the image source ingests them with a store configured
 - **THEN** they have distinct entity IDs and distinct `storage_ref` keys
+
+#### Scenario: Two roots with one directory name are refused
+- **GIVEN** an image source with paths `/a/photos` and `/b/photos`, each holding a `cover.png` with different bytes
+- **WHEN** `semsource validate` runs, the source is added at runtime, or the image handler is started with both roots
+- **THEN** it is refused naming both roots, and no entity or blob is written
 
 #### Scenario: An edited file stays one entity
 - **GIVEN** an ingested image at `img/a.png`
@@ -45,4 +67,4 @@ An image, video or audio entity's instance segment SHALL be derived from the fil
 
 #### Scenario: Identical files at two paths are two entities
 - **WHEN** byte-identical files exist at `img/a.png` and `img/b.png` in one root
-- **THEN** two image entities exist, each with its own file path
+- **THEN** two image entities exist, each with its own file path and blob key
