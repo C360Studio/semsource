@@ -85,8 +85,15 @@ SemSource SHALL accept a `git` or `repo` source URL only in the forms `https://h
 #### Scenario: A reused checkout fetches from the configured URL
 
 - **GIVEN** a workspace checkout made under one form of a git URL, such as `http://`
-- **WHEN** the source's URL is changed to another form that names the same checkout, such as `https://`, and the source fetches again
+- **WHEN** the source's URL is changed to another form of the same repository (same host and port, same path), such as `https://`, and the source fetches again
 - **THEN** the checkout's origin is set to the configured URL before anything is fetched, and the fetch uses it
+
+#### Scenario: A reused checkout cloned from a different repository is refused
+
+- **GIVEN** a workspace checkout cloned from `https://git.example.com/acme/widgets_core`
+- **WHEN** a source whose URL is `https://git.example.com/acme/widgets-core`, a different repository that maps to the same checkout directory, fetches
+- **THEN** it fails with an error that names the checkout directory and says to remove or move it or to correct the configured URL, and that does not contain the saved origin
+- **AND** the checkout's origin and working tree are unchanged, and nothing is fetched from either repository
 
 #### Scenario: A local repository is registered by path
 

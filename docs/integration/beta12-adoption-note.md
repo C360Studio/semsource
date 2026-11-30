@@ -46,12 +46,15 @@ semsource: validation failed: config: sources[0]: source type "git": git url has
 ```
 
 Write `https://` in front of a URL that has no scheme (`github.com/org/repo` becomes `https://github.com/org/repo`);
-no entity ID changes, because the system slug drops the scheme. A workspace checkout made under the old form is reused,
-and its origin is set to the new URL before its next fetch. A local repository moves from `url` to `path`; to
-register it over HTTP or MCP, list its parent in `source_roots`. `semsource init` wrote that form in a repository with
-no remote and now writes `path` instead; move the value from `url` to `path`, or run `semsource init` again. Such an
-install's git system slug becomes the repository's directory name, so it gets new commit, author and branch entity IDs
-and re-ingests its history once.
+no entity ID changes, because the system slug drops the scheme. A workspace checkout made under another form of the
+same repository (`http://`, `ssh://` or `git@host:path`, same host and path) is reused, and its origin is set to the
+configured URL before its next fetch. A checkout cloned from a different repository whose name maps to the same
+checkout directory, such as `widgets_core` and `widgets-core` on one host, is left untouched and the source fails with
+an error naming that directory: remove or move the checkout, or correct the URL. A local repository moves from `url`
+to `path`; to register it over HTTP or MCP, list its parent in `source_roots`. `semsource init` wrote that form in a
+repository with no remote and now writes `path` instead; move the value from `url` to `path`, or run `semsource init`
+again. Such an install's git system slug becomes the repository's directory name, so it gets new commit, author and
+branch entity IDs and re-ingests its history once.
 
 **4. Set `SEMSOURCE_GIT_TOKEN_HOSTS` if your git token is for any host other than `github.com`.**
 `SEMSOURCE_GIT_TOKEN` is now sent only over https and only to the hosts named in `SEMSOURCE_GIT_TOKEN_HOSTS`

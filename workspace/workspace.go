@@ -218,15 +218,27 @@ func clone(ctx context.Context, repoURL, branch, dest string, opt Options) error
 // anything is fetched. The checkout is keyed by URLToSlug, which drops the
 // scheme, so a source moved from http:// to https:// reuses the clone made
 // under the old form; fetching its saved origin would keep the old transport.
-// The stored value is read without URL rewrites (git config, not git remote
-// get-url), and only the checkout path and the admitted URL are logged: a
-// saved origin may predate validation and carry a credential.
+// The slug also folds case and punctuation, so two distinct repositories
+// (widgets_core, widgets-core) share one key: the origin is rewritten only
+// when it names the same repository as the admitted URL (sameRepository), and
+// anything else is refused before the checkout is touched. The stored value
+// is read without URL rewrites (git config, not git remote get-url), and only
+// the checkout path and the admitted URL are logged or returned: a saved
+// origin may predate validation and carry a credential.
 func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
 	get := exec.CommandContext(ctx, "git", "config", "--get", "remote.origin.url")
 	get.Dir = repoPath
 	out, err := get.Output()
-	if err == nil && strings.TrimSpace(string(out)) == repoURL {
+	if err != nil {
+		return fmt.Errorf("workspace: read the origin of the checkout at %s (remove or move that checkout): %w", repoPath, err)
+	}
+	saved := strings.TrimSpace(string(out))
+	if saved == repoURL {
 		return nil
+	}
+	if !sameRepository(saved, repoURL) {
+		return fmt.Errorf("workspace: the checkout at %s was cloned from a different repository than the "+
+			"configured URL names; remove or move that checkout, or correct the configured URL", repoPath)
 	}
 	set := exec.CommandContext(ctx, "git", "remote", "set-url", "--", "origin", repoURL)
 	set.Dir = repoPath
@@ -235,6 +247,50 @@ func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
 	}
 	slog.Info("workspace: checkout origin set to the configured URL", "path", repoPath, "url", repoURL)
 	return nil
+}
+
+// sameRepository reports whether two git URLs name one repository in
+// different forms: http://, https://, ssh:// or the scp-like [user@]host:path,
+// with the same host compared without case, the same port, and the same path
+// once a trailing slash and ".git" are dropped. The user names an account, not
+// a repository, and is ignored. Any other form names no comparable repository.
+func sameRepository(a, b string) bool {
+	keyA, okA := repositoryKey(a)
+	keyB, okB := repositoryKey(b)
+	return okA && okB && keyA == keyB
+}
+
+// repositoryKey reduces a git URL in one of the forms sameRepository accepts
+// to its lower-cased host (with any port) and its path.
+func repositoryKey(raw string) (string, bool) {
+	var host, path string
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return "", false
+		}
+		switch u.Scheme {
+		case "http", "https", "ssh":
+		default:
+			return "", false
+		}
+		host, path = u.Host, u.Path
+	} else {
+		// scp-like: git reads a colon before the first slash as host:path.
+		authority, rest, ok := strings.Cut(raw, ":")
+		if !ok || strings.Contains(authority, "/") {
+			return "", false
+		}
+		host, path = authority[strings.LastIndex(authority, "@")+1:], rest
+	}
+	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
+	// A URL path is absolute and an scp-like one is not; both name the same
+	// repository on a hosting service.
+	path = strings.Trim(path, "/")
+	if host == "" || path == "" {
+		return "", false
+	}
+	return strings.ToLower(host) + "/" + path, true
 }
 
 func pull(ctx context.Context, repoPath, branch string, opt Options) error {
