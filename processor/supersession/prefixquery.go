@@ -82,8 +82,7 @@ func (p prefixQuerier) queryPrefixAll(ctx context.Context, prefix string, maxEnt
 			if err := semtypes.ValidateEntityID(entity.ID); err != nil {
 				return out, false, fmt.Errorf("invalid enumerated entity: %w", err)
 			}
-			boundary := strings.TrimSuffix(prefix, ".")
-			if boundary != "" && entity.ID != boundary && !strings.HasPrefix(entity.ID, boundary+".") {
+			if !inPrefix(entity.ID, prefix) {
 				return out, false, fmt.Errorf("prefix page returned out-of-scope entity %q", entity.ID)
 			}
 			if ids[entity.ID] {
