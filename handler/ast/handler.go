@@ -26,6 +26,7 @@ import (
 
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // Config is an optional extended interface that SourceConfig implementations
@@ -182,7 +183,7 @@ func parseDirectory(ctx context.Context, parser semsourceast.FileParser, root st
 
 	// Fall back to walking the directory and calling ParseFile on each file.
 	var results []*semsourceast.ParseResult
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+	skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -214,6 +215,7 @@ func parseDirectory(ctx context.Context, parser semsourceast.FileParser, root st
 	if err != nil {
 		return nil, err
 	}
+	inroot.Report(slog.Default(), root, skipped)
 	return results, nil
 }
 

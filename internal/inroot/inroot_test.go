@@ -1,0 +1,189 @@
+package inroot
+
+import (
+	"bytes"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// fixture builds, under one temp directory:
+//
+//	outside/secret.txt      a file outside the root
+//	root/a.txt              a regular file
+//	root/sub/b.txt          a regular file one level down
+//	root/out.txt            -> ../outside/secret.txt   (escapes)
+//	root/dangling.txt       -> missing                 (does not resolve)
+//	root/in.txt             -> a.txt                   (stays inside)
+//	root/sub/up.txt         -> ../a.txt                (stays inside)
+//	root/outdir             -> ../outside              (escapes; a directory)
+//	via                     -> root                    (the root reached through a link)
+//
+// t.TempDir lives under a linked system directory on macOS, so every case
+// also runs with a linked ancestor.
+func fixture(t *testing.T) (base string) {
+	t.Helper()
+	base = t.TempDir()
+	mustWrite(t, filepath.Join(base, "outside", "secret.txt"), "OUTSIDE-MARKER")
+	mustWrite(t, filepath.Join(base, "root", "a.txt"), "a")
+	mustWrite(t, filepath.Join(base, "root", "sub", "b.txt"), "b")
+	mustLink(t, filepath.Join("..", "outside", "secret.txt"), filepath.Join(base, "root", "out.txt"))
+	mustLink(t, "missing", filepath.Join(base, "root", "dangling.txt"))
+	mustLink(t, "a.txt", filepath.Join(base, "root", "in.txt"))
+	mustLink(t, filepath.Join("..", "a.txt"), filepath.Join(base, "root", "sub", "up.txt"))
+	mustLink(t, filepath.Join("..", "outside"), filepath.Join(base, "root", "outdir"))
+	mustLink(t, "root", filepath.Join(base, "via"))
+	return base
+}
+
+func mustWrite(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustLink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// walked returns, relative to root, every non-directory path Walk hands fn,
+// and the skip count.
+func walked(t *testing.T, root string) ([]string, int) {
+	t.Helper()
+	var got []string
+	skipped, err := Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(path, root) {
+			t.Errorf("path %q is not reported under root %q", path, root)
+		}
+		if !info.IsDir() {
+			rel, _ := filepath.Rel(root, path)
+			got = append(got, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+	sort.Strings(got)
+	return got, skipped
+}
+
+// TestWalk: links that resolve outside the root or not at all are skipped and
+// counted; links that stay inside are handed on under their own path; a root
+// reached through a link is descended and reported under its own name.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestWalk(t *testing.T) {
+	base := fixture(t)
+	want := []string{"a.txt", "in.txt", "sub/b.txt", "sub/up.txt"}
+
+	for _, root := range []string{filepath.Join(base, "root"), filepath.Join(base, "via")} {
+		got, skipped := walked(t, root)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("Walk(%s) files = %q, want %q", filepath.Base(root), got, want)
+		}
+		if skipped != 3 {
+			t.Errorf("Walk(%s) skipped = %d, want 3 (out.txt, dangling.txt, outdir)", filepath.Base(root), skipped)
+		}
+	}
+}
+
+// TestWalk_RootCallbackKeepsTheRootSpelling: callers compare the first
+// callback's path with the root they passed, so it is reported verbatim.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestWalk_RootCallbackKeepsTheRootSpelling(t *testing.T) {
+	base := fixture(t)
+	for _, root := range []string{filepath.Join(base, "root") + "/", filepath.Join(base, "via")} {
+		var first string
+		if _, err := Walk(root, func(path string, _ os.FileInfo, err error) error {
+			if first == "" {
+				first = path
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if first != root {
+			t.Errorf("first callback path = %q, want the root as passed, %q", first, root)
+		}
+	}
+}
+
+// TestWalk_MissingRoot keeps filepath.Walk's error for a root that does not
+// exist.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestWalk_MissingRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "absent")
+	var calls int
+	_, err := Walk(root, func(_ string, _ os.FileInfo, err error) error {
+		calls++
+		return err
+	})
+	if !os.IsNotExist(err) || calls != 1 {
+		t.Fatalf("Walk(missing) = %v after %d callbacks, want a not-exist error after 1", err, calls)
+	}
+}
+
+// TestEscapes: only a link that leaves the root, or does not resolve, escapes.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestEscapes(t *testing.T) {
+	base := fixture(t)
+	root := filepath.Join(base, "root")
+	cases := map[string]bool{
+		"a.txt":         false,
+		"in.txt":        false,
+		"sub/up.txt":    false,
+		"out.txt":       true,
+		"dangling.txt":  true,
+		"outdir":        true,
+		"never-existed": false,
+	}
+	for name, want := range cases {
+		for _, r := range []string{root, filepath.Join(base, "via")} {
+			if got := Escapes(r, filepath.Join(r, name)); got != want {
+				t.Errorf("Escapes(%s, %s) = %v, want %v", filepath.Base(r), name, got, want)
+			}
+		}
+	}
+	if !Escapes(filepath.Join(base, "absent-root"), filepath.Join(root, "in.txt")) {
+		t.Error("a link under a root that does not resolve must be treated as escaping")
+	}
+}
+
+// TestReport writes one summary line, and nothing when no link was skipped.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestReport(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
+			}
+			return a
+		},
+	}))
+	Report(logger, "/srv/docs", 0)
+	Report(logger, "/srv/docs", 2)
+	const want = `level=WARN msg="skipped symbolic links that do not resolve inside the source root" root=/srv/docs skipped=2` + "\n"
+	if buf.String() != want {
+		t.Fatalf("Report output\n got: %q\nwant: %q", buf.String(), want)
+	}
+}

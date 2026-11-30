@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -69,6 +70,11 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	var sig strings.Builder
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		// The walk skips a link that leaves the root; harvesting names from it
+		// would read outside the root and aim edges at entities never minted.
+		if e.Type()&os.ModeSymlink != 0 && inroot.Escapes(p.repoRoot, filepath.Join(absDir, e.Name())) {
 			continue
 		}
 		goFiles = append(goFiles, e)

@@ -31,6 +31,7 @@ import (
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -908,7 +909,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 	var results []*semsourceast.ParseResult
 	failed := map[string]bool{}
 
-	err := filepath.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
+	skipped, err := inroot.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -950,6 +951,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 	if err != nil {
 		return nil, fmt.Errorf("walk directory: %w", err)
 	}
+	inroot.Report(c.logger, pw.root, skipped)
 
 	pw.parseFailed = failed
 	return results, nil

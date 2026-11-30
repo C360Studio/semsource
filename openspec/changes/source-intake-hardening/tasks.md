@@ -23,8 +23,8 @@ values (a status code, an error code, a header string, an entity path), never a 
 
 ## 3. Symbolic links (D4)
 
-- [ ] 3.1 Test first, per source (ast, doc, cfgfile, image, video, audio): a root with one regular file, one link to a file outside the root whose content is the literal `OUTSIDE-MARKER`, and one link to the regular file. Premise: the walk and read sites in design Context ("Links"). Check: entities exist for the regular file's path and the inward link's path; no entity's path, body or hash derives from `OUTSIDE-MARKER`; the skip count is 1. A second case configures the root through a link and expects the regular file's entity.
-- [ ] 3.2 Add the leaf containment helper and call it at every walk site in design Context. Check: 3.1 passes for the initial ingest.
+- [x] 3.1 Test first, per source (ast, doc, cfgfile, image, video, audio): a root with one regular file, one link to a file outside the root whose content is the literal `OUTSIDE-MARKER`, and one link to the regular file. Premise: the walk and read sites in design Context ("Links"). Check: entities exist for the regular file's path and the inward link's path; no entity's path, body or hash derives from `OUTSIDE-MARKER`; the skip count is 1. A second case configures the root through a link and expects the regular file's entity.
+- [x] 3.2 Add the leaf containment helper and call it at every walk site in design Context. Check: 3.1 passes for the initial ingest.
 - [ ] 3.3 Test first, then implement, the watch read paths. Premise: `handler/internal/fswatcher/fswatcher.go:368-376`, `handler/cfgfile/handler.go:290`, `source/ast/watcher.go:448-455`, and the media watchers (`handler/{image,video,audio}/watcher.go:113`). Check: creating an outward link in a watched root produces no change event before a later regular-file event arrives (the regular file is the synchronization point; no sleeps); run with `-race`.
 - [ ] 3.4 Test first, then implement: `sourceallow.Enforce` resolves links. Premise: `internal/sourceallow/sourceallow.go:22-48`, `:59-66`. Check: the four scenarios of the `source-lifecycle` requirement, each asserting the literal error text or nil.
 

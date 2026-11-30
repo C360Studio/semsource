@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -260,7 +262,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 
 		system := h.system(root)
 
-		walkErr := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+		skipped, walkErr := inroot.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
@@ -299,6 +301,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 		if walkErr != nil {
 			return nil, fmt.Errorf("doc handler: walk %q: %w", root, walkErr)
 		}
+		inroot.Report(slog.Default(), root, skipped)
 	}
 
 	return states, nil

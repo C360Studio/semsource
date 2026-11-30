@@ -19,6 +19,7 @@ import (
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/handler/internal/fswatcher"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // configFileNames is the set of file names that this handler processes.
@@ -93,7 +94,7 @@ func (h *ConfigHandler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([
 	var entities []handler.RawEntity
 
 	for _, root := range paths {
-		err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
 				return err
 			}
@@ -132,6 +133,7 @@ func (h *ConfigHandler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([
 		if err != nil && err != context.Canceled {
 			return nil, fmt.Errorf("cfgfile: walk %s: %w", root, err)
 		}
+		inroot.Report(h.logger, root, skipped)
 	}
 
 	return entities, nil
@@ -154,7 +156,7 @@ func (h *ConfigHandler) IngestEntityStates(ctx context.Context, cfg handler.Sour
 	var states []*handler.EntityState
 
 	for _, root := range paths {
-		err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
 				return err
 			}
@@ -193,6 +195,7 @@ func (h *ConfigHandler) IngestEntityStates(ctx context.Context, cfg handler.Sour
 		if err != nil && err != context.Canceled {
 			return nil, fmt.Errorf("cfgfile: walk %s: %w", root, err)
 		}
+		inroot.Report(h.logger, root, skipped)
 	}
 
 	return states, nil

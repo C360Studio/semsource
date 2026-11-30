@@ -10,6 +10,7 @@ import (
 	cgrammar "github.com/smacker/go-tree-sitter/c"
 
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -74,7 +75,9 @@ func (p *Parser) buildDefIndex() {
 	}
 	p.defIndex = make(map[string]defIndexEntry)
 	p.defNameFiles = make(map[string]map[string]bool)
-	_ = filepath.Walk(p.repoRoot, func(path string, info os.FileInfo, err error) error {
+	// inroot.Walk skips a link that leaves the root, as the parse walk does,
+	// so no edge can aim at a definition outside it.
+	_, _ = inroot.Walk(p.repoRoot, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
@@ -125,7 +128,7 @@ func (p *Parser) corpusHasCPP() bool {
 		return *p.hasCPP
 	}
 	found := false
-	_ = filepath.Walk(p.repoRoot, func(path string, info os.FileInfo, err error) error {
+	_, _ = inroot.Walk(p.repoRoot, func(path string, info os.FileInfo, err error) error {
 		if err != nil || found {
 			return filepath.SkipAll
 		}
