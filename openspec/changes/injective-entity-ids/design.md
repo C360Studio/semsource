@@ -91,24 +91,25 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
   for that path. That set is kept in memory and lost on restart; the seed trigger converges, as for passages.
 - Rejected: a count check like passages', which misses equal-count timestamp moves.
 
-### D6 Keyframe time: the source presentation timestamp, in microseconds (recommended)
+### D6 Keyframe time: the selected source frame's PTS, in microseconds, in every mode (recommended)
 
-- Every mode appends `showinfo` as the last filter, so each output frame logs its `pts` and the filter time base.
-  The extractor parses those lines in order and pairs record k with `frame_<k+1>`. The canonical time is
-  `floor(pts × tb_num × 10⁶ / tb_den)` in integer microseconds, from exact integer arithmetic. In scene and I-frame
-  modes this is the selected source frame's time; in interval mode it is the fps grid slot, which is that mode's
-  identity.
-- That one value forms the keyframe ID (`raw = relPath + "#" + µs`), the blob key (from the instance) and the
-  parent's reference (the keyframe ID). The timestamp fact carries it too. The index-based time and `formatTimestamp`
-  are removed from keyframe identity.
-- A time base finer than 1 µs could map two frames to one value; that extraction is `failed` (D5), not folded.
-- Rejected: `pts_time` text (about 6 significant digits); `-frame_pts` names (output time base).
+- Every mode reads with `-copyts` and writes with `-fps_mode passthrough`, so frames keep their source PTS and none
+  is duplicated or dropped. No mode uses `fps`. Interval mode becomes a select: `select='isnan(prev_selected_t)+
+  gte(floor(t/N),floor(prev_selected_t/N)+1)'` picks the first source frame in each new N-second slot. A slot with no
+  frame yields nothing, and `select` passes each source frame at most once, so no frame is ever sampled twice.
+- `showinfo` is the last filter in every mode. The extractor pairs record k with `frame_<k+1>`, and the canonical time
+  is `floor(pts × tb_num × 10⁶ / tb_den)` µs in exact integer arithmetic. Checked 2026-11-30 on 5 fps clips: per-slot
+  first frames at 0.2s/1.2s/2.2s log pts 2048/12288/22528 (tb 1/10240), against 0/10240/20480 from a clip at 0s.
+- That one value forms the keyframe ID (`raw = relPath + "#" + µs`), the blob key (from the instance), the parent's
+  reference and the timestamp fact. Neither index × interval nor `formatTimestamp` stays in identity. Two frames
+  sharing one value (a time base finer than 1 µs) make the extraction `failed` (D5).
+- Rejected: `fps` (re-times frames onto the grid; moved frames keep the old ID); `pts_time` text; `-frame_pts` names.
 
 ## Risks / Trade-offs
 
 - Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer.
-- The digest form is distinct only by SHA-256. Three media components gain similar lifecycle code.
-- The keyframe regression needs ffmpeg; CI must run it rather than skip it.
+- The digest form is distinct only by SHA-256; three media components gain similar lifecycle code; the keyframe
+  regressions need ffmpeg in CI. Interval keyframes may sit up to one frame after the slot start, not exactly on it.
 
 ## Migration Plan
 

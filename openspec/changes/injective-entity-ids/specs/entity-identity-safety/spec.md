@@ -70,7 +70,7 @@ An image, video or audio entity's instance SHALL be the encoded path relative to
 - **THEN** two image entities exist, each with its own file path and blob key
 
 ### Requirement: Keyframe identity is the frame's source presentation time
-A keyframe's canonical time SHALL be the presentation timestamp ffmpeg reports for the selected frame, converted exactly to integer microseconds, never an output index multiplied by an interval and never rounded to whole seconds. That one value MUST form the keyframe's ID, its blob key and its video's reference to it. Two selected frames of one extraction that share a canonical time MUST make that extraction failed.
+In every extraction mode, interval included, a keyframe's canonical time SHALL be the source presentation timestamp of the selected input frame, converted exactly to integer microseconds; never an output or grid time, an index times an interval, or a whole-second rounding. One source frame MUST NOT yield two keyframes. That one value MUST form the keyframe's ID, its blob key and its video's reference to it. Two selected frames of one extraction that share a canonical time MUST make that extraction failed.
 
 #### Scenario: A scene cut that moves keeps no stale identity
 - **GIVEN** a generated clip whose one scene cut is at 10s, ingested in scene mode through ffmpeg
@@ -81,3 +81,8 @@ A keyframe's canonical time SHALL be the presentation timestamp ffmpeg reports f
 - **GIVEN** a generated clip whose scene cut is at 10.2s, ingested in scene mode through ffmpeg
 - **WHEN** the clip is replaced by one whose cut is at 10.6s, with the same number of selected frames
 - **THEN** the new keyframe's ID and blob key differ from the old keyframe's
+
+#### Scenario: Interval-mode frames that move within their slots are new keyframes
+- **GIVEN** a generated 5 fps clip whose first frame in each 1-second slot is at 0s, 1s and 2s, ingested in interval mode through ffmpeg
+- **WHEN** it is replaced by a clip with the same slot count whose first frames are at 0.2s, 1.2s and 2.2s
+- **THEN** each new keyframe's ID, blob key and parent reference use 200000, 1200000 and 2200000 microseconds, and the old keyframes are marked stale
