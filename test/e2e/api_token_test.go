@@ -26,13 +26,12 @@ const e2eAPIToken = "probe-token"
 // spec: runtime-configuration / The API token guards every route on the shared HTTP server
 func TestE2E_APITokenGuardsEveryRoute(t *testing.T) {
 	natsURL, cleanup := startNATS(t)
-	defer cleanup()
+	t.Cleanup(cleanup) // registered first, so it runs after the child's stop
 	bin := buildBinary(t)
 	httpPort, wsPort := freePort(t), freePort(t)
 	configPath := writeAPITokenConfig(t, httpPort)
 
-	stop := startWithToken(t, bin, configPath, natsURL, httpPort, wsPort, e2eAPIToken)
-	defer stop()
+	startWithToken(t, bin, configPath, natsURL, httpPort, wsPort, e2eAPIToken)
 	waitForReadyWithToken(t, httpPort, 180*time.Second)
 
 	for _, path := range []string{"/source-manifest/sources", "/source-manifest/status"} {
@@ -57,7 +56,7 @@ func TestE2E_APITokenGuardsEveryRoute(t *testing.T) {
 // spec: runtime-configuration / The entity WebSocket export does not run unguarded
 func TestE2E_APITokenTurnsOffTheRetainedWebSocketExport(t *testing.T) {
 	natsURL, cleanup := startNATS(t)
-	defer cleanup()
+	t.Cleanup(cleanup) // registered first, so it runs after the child's stop
 	bin := buildBinary(t)
 	httpPort, wsPort := freePort(t), freePort(t)
 	configPath := writeAPITokenConfig(t, httpPort)
@@ -90,8 +89,7 @@ func TestE2E_APITokenTurnsOffTheRetainedWebSocketExport(t *testing.T) {
 	}
 	stop()
 
-	stop = boot("")
-	defer stop()
+	boot("")
 	if !dials(wsPort) {
 		t.Fatalf("boot 3 (token unset again): nothing listens on the WebSocket port %d", wsPort)
 	}
@@ -126,7 +124,8 @@ func writeAPITokenConfig(t *testing.T, httpPort int) string {
 }
 
 // startWithToken starts `semsource run` with SEMSOURCE_API_TOKEN set to token
-// (empty: unset) and returns a stop that interrupts it and waits.
+// (empty: unset) and returns a stop that interrupts it and waits; the same
+// stop runs at cleanup, so a failed test never leaves the child running.
 func startWithToken(t *testing.T, bin, configPath, natsURL string, httpPort, wsPort int, token string) func() {
 	t.Helper()
 	cmd := exec.Command(bin, "run", "--config", configPath, "--log-level", "info", "--nats-url", natsURL)
@@ -158,7 +157,7 @@ func startWithToken(t *testing.T, bin, configPath, natsURL string, httpPort, wsP
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	var once sync.Once
-	return func() {
+	stop := func() {
 		once.Do(func() {
 			_ = cmd.Process.Signal(os.Interrupt)
 			select {
@@ -173,6 +172,10 @@ func startWithToken(t *testing.T, bin, configPath, natsURL string, httpPort, wsP
 			}
 		})
 	}
+	// Registered before any readiness wait, so a Fatal anywhere in the test
+	// still stops the child; the explicit stops between boots stay.
+	t.Cleanup(stop)
+	return stop
 }
 
 // waitForReadyWithToken polls status with the bearer header until the phase
