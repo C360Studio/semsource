@@ -3,6 +3,8 @@
 package mediaroots
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -43,6 +45,18 @@ func ID(authority entityid.Authority, system, entityType, relPath string) (id, i
 	}
 	// The instance is the last segment: an encoded instance carries no dot.
 	return id, id[strings.LastIndexByte(id, '.')+1:], nil
+}
+
+// BlobKey returns the store key of one blob of the media entity id:
+// kind, the lowercase hex SHA-256 of the complete entity ID, and suffix. The
+// hash covers every part of the identity, system and instance included, and
+// is all lowercase, so a store that folds key case (a case-insensitive
+// filesystem) cannot give two entities one blob: systems photos and Photos,
+// or files Cover.png and cover.png, differ in their IDs and so in their keys.
+// Distinct keys rest on SHA-256, as the hashed ID form does.
+func BlobKey(kind, id, suffix string) string {
+	sum := sha256.Sum256([]byte(id))
+	return kind + "/" + hex.EncodeToString(sum[:]) + "/" + suffix
 }
 
 func absolute(p string) string {

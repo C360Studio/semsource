@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"golang.org/x/image/draw"
+
+	"github.com/c360studio/semsource/handler/internal/mediaroots"
 )
 
 // errThumbnailStore wraps a failed thumbnail write, the one thumbnail failure
@@ -31,7 +33,7 @@ const (
 // h.store. It returns the storage key on success, or an empty string when no
 // thumbnail is applicable (SVG, WebP, already-small images). The error return
 // is non-nil only for unexpected failures; callers should treat it as advisory.
-func (h *Handler) generateAndStoreThumbnail(ctx context.Context, content []byte, path, system, instance string) (string, error) {
+func (h *Handler) generateAndStoreThumbnail(ctx context.Context, content []byte, path, id string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(path))
 	// SVG is XML-based; WebP requires a non-standard decoder. Skip both.
 	if ext == ".svg" || ext == ".webp" {
@@ -70,7 +72,7 @@ func (h *Handler) generateAndStoreThumbnail(ctx context.Context, content []byte,
 		return "", fmt.Errorf("encode thumbnail: %w", err)
 	}
 
-	thumbKey := fmt.Sprintf("images/%s/%s/thumbnail", system, instance)
+	thumbKey := mediaroots.BlobKey("images", id, "thumbnail")
 	if err := h.store.Put(ctx, thumbKey, buf.Bytes()); err != nil {
 		return "", fmt.Errorf("%w: %w", errThumbnailStore, err)
 	}

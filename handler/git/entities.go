@@ -2,6 +2,7 @@ package git
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/c360studio/semengine/message"
@@ -91,10 +92,16 @@ type CommitEntity struct {
 }
 
 // newCommitEntity constructs a CommitEntity and builds its deterministic ID
-// from the full object name.
-func newCommitEntity(authority entityid.Authority, fullSHA, authorFull, subject, system string, indexedAt time.Time) *CommitEntity {
+// from the full object name. When that ID exceeds the entity-ID byte limit,
+// Build shortens the instance to a digest, and two commits could then share
+// one entity; it returns entityid.ErrInstanceTooLong instead.
+func newCommitEntity(authority entityid.Authority, fullSHA, authorFull, subject, system string, indexedAt time.Time) (*CommitEntity, error) {
+	id := authority.Build(system, "git", "commit", fullSHA)
+	if id[strings.LastIndexByte(id, '.')+1:] != fullSHA {
+		return nil, fmt.Errorf("git commit %s: %w", fullSHA, entityid.ErrInstanceTooLong)
+	}
 	return &CommitEntity{
-		ID:        authority.Build(system, "git", "commit", fullSHA),
+		ID:        id,
 		SHA:       fullSHA,
 		ShortSHA:  shortSHA(fullSHA),
 		Author:    authorFull,
@@ -103,7 +110,7 @@ func newCommitEntity(authority entityid.Authority, fullSHA, authorFull, subject,
 		Org:       authority.Org,
 		Platform:  authority.Platform,
 		IndexedAt: indexedAt,
-	}
+	}, nil
 }
 
 // Triples converts the CommitEntity to a slice of message.Triple for graph storage.

@@ -193,7 +193,7 @@ func (h *Handler) collectFrames(dir string, times []frameTime) ([]extractedFrame
 // any keyframe blob is written, and one that cannot fit fails the whole
 // extraction, so a failed extraction publishes no keyframe and writes no blob.
 // A keyframe's instance encodes the video's path and its frame time (D3, D6);
-// its blob key repeats that instance, never a frame index.
+// its blob key derives from its full ID, never a frame index.
 func (h *Handler) keyframeEntities(ctx context.Context, path, relPath, system, videoInstance string,
 	cfg handler.SourceConfig, authority entityid.Authority) (string, []handler.RawEntity) {
 	frames, status, err := h.extractKeyframes(ctx, path, keyframeMode(cfg), keyframeInterval(cfg), sceneThreshold(cfg))
@@ -202,15 +202,15 @@ func (h *Handler) keyframeEntities(ctx context.Context, path, relPath, system, v
 			"path", path, "status", status, "error", err)
 		return status, nil
 	}
-	instances := make([]string, len(frames))
+	ids, instances := make([]string, len(frames)), make([]string, len(frames))
 	for i, f := range frames {
-		_, inst, err := mediaroots.ID(authority, system, "keyframe", relPath+"#"+strconv.FormatInt(f.TimeMicros, 10))
+		id, inst, err := mediaroots.ID(authority, system, "keyframe", relPath+"#"+strconv.FormatInt(f.TimeMicros, 10))
 		if err != nil {
 			h.logger.Warn("video handler: keyframe ID cannot fit; extraction failed",
 				"path", path, "time_us", f.TimeMicros, "error", err)
 			return source.KeyframeExtractionFailed, nil
 		}
-		instances[i] = inst
+		ids[i], instances[i] = id, inst
 	}
 
 	entities := make([]handler.RawEntity, 0, len(frames))
@@ -225,7 +225,7 @@ func (h *Handler) keyframeEntities(ctx context.Context, path, relPath, system, v
 		}
 		// Store the keyframe binary when a store is configured. Non-fatal.
 		if h.store != nil {
-			key := fmt.Sprintf("videos/%s/%s", system, instances[i])
+			key := mediaroots.BlobKey("videos", ids[i], "keyframe")
 			if err := h.store.Put(ctx, key, f.Data); err != nil {
 				h.logger.Warn("video handler: failed to store keyframe",
 					"path", path, "time_us", f.TimeMicros, "error", err)

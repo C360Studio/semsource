@@ -45,12 +45,14 @@ func storedKeys(t *testing.T, s *memStore) []string {
 }
 
 // The instance is EncodeInstance("clips/a.mp3"): '/' is _2f and '.' is _2e;
-// the system is the root's base name, "sounds".
+// the system is the root's base name, "sounds". A blob key is
+// audio/<SHA-256 of the entity ID>/<suffix>; the digests are
+// `printf %s <ID> | shasum -a 256`. Sorted, B precedes A.
 const (
 	audioIDA  = "acme.test-platform.sounds.media.audio.clips_2fa_2emp3"
 	audioIDB  = "acme.test-platform.sounds.media.audio.clips_2fb_2emp3"
-	audioKeyA = "audio/sounds/clips_2fa_2emp3/original"
-	audioKeyB = "audio/sounds/clips_2fb_2emp3/original"
+	audioKeyA = "audio/ee4c2242d574b65c86cd5fc295b566fb230c7a009e8bd07dfaeee1695cac6a76/original"
+	audioKeyB = "audio/d937364bccdf6a2e27809c89409521a4b29f21d01391f62162b8485ae1d6b053/original"
 )
 
 // spec: entity-identity-safety / Media entity identity is the file's path within its root
@@ -83,7 +85,7 @@ func TestAudioIdentityIsTheRootRelativePath(t *testing.T) {
 				t.Errorf("%s storage_ref = %v, want %s", id, ref, key)
 			}
 		}
-		if keys, want := storedKeys(t, store), []string{audioKeyA, audioKeyB}; !slices.Equal(keys, want) {
+		if keys, want := storedKeys(t, store), []string{audioKeyB, audioKeyA}; !slices.Equal(keys, want) {
 			t.Errorf("stored keys = %v, want %v", keys, want)
 		}
 	})
@@ -96,7 +98,7 @@ func TestAudioIdentityIsTheRootRelativePath(t *testing.T) {
 		if got := ingest(t, root, store); len(got) != 2 || got[audioIDA] == nil || got[audioIDB] == nil {
 			t.Fatalf("got %d entities, want %s and %s", len(got), audioIDA, audioIDB)
 		}
-		if keys, want := storedKeys(t, store), []string{audioKeyA, audioKeyB}; !slices.Equal(keys, want) {
+		if keys, want := storedKeys(t, store), []string{audioKeyB, audioKeyA}; !slices.Equal(keys, want) {
 			t.Errorf("stored keys = %v, want %v", keys, want)
 		}
 	})

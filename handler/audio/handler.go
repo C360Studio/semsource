@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/c360studio/semengine/storage"
@@ -64,6 +65,9 @@ type Handler struct {
 	// authority is the effective deployment authority used when building EntityState values
 	// via IngestEntityStates and enrichEvent. Empty disables the typed path.
 	authority entityid.Authority
+	// refused counts files, on seed and on watch, skipped because their ID
+	// cannot fit the entity-ID limit even hashed (see RefusedCount).
+	refused atomic.Int64
 }
 
 // Option is a functional option for configuring an Handler.
@@ -89,6 +93,17 @@ func WithLogger(l *slog.Logger) Option {
 // values via IngestEntityStates and Watch enrichment.
 func WithAuthority(authority entityid.Authority) Option {
 	return func(h *Handler) { h.authority = authority }
+}
+
+// RefusedCount returns how many files the handler has refused because their
+// ID could not fit, so the owning component can report them: a refused file
+// publishes nothing, so no other count shows it. A nil handler has refused
+// nothing.
+func (h *Handler) RefusedCount() int64 {
+	if h == nil {
+		return 0
+	}
+	return h.refused.Load()
 }
 
 // New returns a ready-to-use Handler configured by the provided options.
@@ -198,8 +213,9 @@ func resolvePaths(cfg handler.SourceConfig) []string {
 func (h *Handler) ingestFile(ctx context.Context, path, root string, authority entityid.Authority) (handler.RawEntity, error) {
 	relPath, _ := filepath.Rel(root, path)
 	system := entityid.SystemSlug(root)
-	_, instance, err := mediaroots.ID(authority, system, "audio", relPath)
+	id, instance, err := mediaroots.ID(authority, system, "audio", relPath)
 	if err != nil {
+		h.refused.Add(1)
 		return handler.RawEntity{}, fmt.Errorf("audio %q: %w", path, err)
 	}
 
@@ -252,7 +268,7 @@ func (h *Handler) ingestFile(ctx context.Context, path, root string, authority e
 
 	// Store the original binary when a store is configured for persistence.
 	if h.store != nil {
-		storageKey := fmt.Sprintf("audio/%s/%s/original", system, instance)
+		storageKey := mediaroots.BlobKey("audio", id, "original")
 		if err := handler.StoreFile(ctx, h.store, storageKey, path); err != nil {
 			h.logger.Warn("audio handler: failed to store audio binary",
 				"path", path, "error", err)

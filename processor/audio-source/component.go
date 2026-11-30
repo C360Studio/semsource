@@ -484,8 +484,10 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		DeliveredTotal: c.publisher.Published(),
 		LostTotal:      c.publisher.Lost(),
 		SeedLost:       c.seedLoss.LostSince(c.publisher.Lost()),
-		ErrorCount:     c.ingestErrors.Load() + c.publisher.Lost(),
-		TypeCounts:     c.distinct.TypeCounts(),
+		// The handler's refusals are files whose ID cannot fit; they
+		// publish nothing, so only this count shows them.
+		ErrorCount: c.ingestErrors.Load() + c.publisher.Lost() + c.handler.RefusedCount(),
+		TypeCounts: c.distinct.TypeCounts(),
 		// Publisher distress: retrying against a refusing transport reports
 		// no drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),

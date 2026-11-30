@@ -2,6 +2,8 @@ package supersession
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,15 +38,21 @@ import (
 
 // The video is clips/v.mp4: the system is the root's base name, and the
 // instance is EncodeInstance("v.mp4") = v_2emp4 ('.' is _2e). A keyframe's raw
-// name is "v.mp4#<µs>", so its instance is v_2emp4_23<µs> ('#' is _23).
+// name is "v.mp4#<µs>", so its instance is v_2emp4_23<µs> ('#' is _23). A
+// blob key is videos/<SHA-256 of the entity ID>/<suffix>; the video's digest
+// is `printf %s <kfVideoID> | shasum -a 256`.
 const (
 	kfVideoID  = "acme.test-platform.clips.media.video.v_2emp4"
+	kfVideoKey = "videos/3e9c57dda83e8bd21568b1e683e38ae8c40b106c96c03ffcf3ec6ef68aa0b2f9/original"
 	kfIDPrefix = "acme.test-platform.clips.media.keyframe.v_2emp4_23"
-	kfKeyPfx   = "videos/clips/v_2emp4_23"
 )
 
-func kfID(micros string) string  { return kfIDPrefix + micros }
-func kfKey(micros string) string { return kfKeyPfx + micros }
+func kfID(micros string) string { return kfIDPrefix + micros }
+
+func kfKey(micros string) string {
+	sum := sha256.Sum256([]byte(kfID(micros)))
+	return "videos/" + hex.EncodeToString(sum[:]) + "/keyframe"
+}
 
 // requireFFmpeg skips without ffmpeg, except in CI, which installs it: there
 // a skip would hide the keyframe regressions entirely.
@@ -348,7 +356,7 @@ func assertKeyframes(t *testing.T, states map[string]gtypes.EntityState, keys []
 			t.Errorf("%s file path = %q, want v.mp4", kf.ID, got)
 		}
 	}
-	want := append([]string{"videos/clips/v_2emp4/original"}, wantKeys...)
+	want := append([]string{kfVideoKey}, wantKeys...)
 	slices.Sort(want)
 	if !slices.Equal(keys, want) {
 		t.Errorf("blob keys written = %v, want %v", keys, want)
@@ -496,7 +504,7 @@ func TestFailedKeyframeExtractionLeavesKeyframesAsTheyWere(t *testing.T) {
 			if got := keyframesOf(states); len(got) != 0 {
 				t.Errorf("published keyframes %v after a %s extraction", got, tc.status)
 			}
-			if !slices.Equal(keys, []string{"videos/clips/v_2emp4/original"}) {
+			if !slices.Equal(keys, []string{kfVideoKey}) {
 				t.Errorf("blob keys written = %v, want only the video's", keys)
 			}
 

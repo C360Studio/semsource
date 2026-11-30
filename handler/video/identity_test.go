@@ -46,12 +46,14 @@ func storedKeys(t *testing.T, s *memStore) []string {
 
 // The instance is EncodeInstance("v/a.mp4"): '/' is _2f and '.' is _2e; the
 // system is the root's base name, "clips". The files are not decodable video,
-// so extraction yields no keyframes and only the video entities remain.
+// so extraction yields no keyframes and only the video entities remain. A blob
+// key is videos/<SHA-256 of the entity ID>/<suffix>; the digests are
+// `printf %s <ID> | shasum -a 256`. Sorted, B precedes A.
 const (
 	videoIDA  = "acme.test-platform.clips.media.video.v_2fa_2emp4"
 	videoIDB  = "acme.test-platform.clips.media.video.v_2fb_2emp4"
-	videoKeyA = "videos/clips/v_2fa_2emp4/original"
-	videoKeyB = "videos/clips/v_2fb_2emp4/original"
+	videoKeyA = "videos/a15c375c1343701c40d86b115d24e7967daf8ab2cf7ce34edcc1157c72df1e2b/original"
+	videoKeyB = "videos/4068d4365c56cecc788d0611f693f62d82e4b2385932519746e4606314da01c2/original"
 )
 
 // spec: entity-identity-safety / Media entity identity is the file's path within its root
@@ -84,7 +86,7 @@ func TestVideoIdentityIsTheRootRelativePath(t *testing.T) {
 				t.Errorf("%s storage_ref = %v, want %s", id, ref, key)
 			}
 		}
-		if keys, want := storedKeys(t, store), []string{videoKeyA, videoKeyB}; !slices.Equal(keys, want) {
+		if keys, want := storedKeys(t, store), []string{videoKeyB, videoKeyA}; !slices.Equal(keys, want) {
 			t.Errorf("stored keys = %v, want %v", keys, want)
 		}
 	})
@@ -97,7 +99,7 @@ func TestVideoIdentityIsTheRootRelativePath(t *testing.T) {
 		if got := ingest(t, root, store); len(got) != 2 || got[videoIDA] == nil || got[videoIDB] == nil {
 			t.Fatalf("got %d entities, want %s and %s", len(got), videoIDA, videoIDB)
 		}
-		if keys, want := storedKeys(t, store), []string{videoKeyA, videoKeyB}; !slices.Equal(keys, want) {
+		if keys, want := storedKeys(t, store), []string{videoKeyB, videoKeyA}; !slices.Equal(keys, want) {
 			t.Errorf("stored keys = %v, want %v", keys, want)
 		}
 	})

@@ -42,3 +42,30 @@
 
 - [x] 5.1 `task verify`; `go test -race -tags=integration ./entityid/... ./handler/... ./internal/sourcespawn/... ./processor/image-source/... ./processor/video-source/... ./processor/audio-source/... ./processor/supersession/...`.
 - [ ] 5.2 `graph-event-reviewer` pass; review via `ateam review request`; archive after the approving record.
+
+## 6. Review round 1 (codex REQUEST CHANGES at fb6133b, PR #492 comment 7290631784)
+
+Where these fixes refine design.md text, this section is the record: design.md stays at the judged digest and
+`proposal.md`'s decisions are unchanged.
+
+- [x] 6.1 P1-1: every media blob key (original, thumbnail, keyframe) is `<kind>/<lowercase hex SHA-256 of the full
+      entity ID>/<suffix>` (`mediaroots.BlobKey`), so keys stay distinct on a case-folding store. This refines D3's
+      `<kind>/<system>/<instance>` text; the key is still derived from system and instance only.
+- [x] 6.2 P1-2 (#515): a commit whose full-SHA ID cannot fit is refused, logged and counted; no shortened commit ID
+      is published.
+- [x] 6.3 P1-3 (#518): before publishing an ok video, video-source reads the stored video by exact ID; a differing
+      listing (or failed read, or unjudged earlier change) is a change. The source polls the exact read until the
+      graph holds the new listing (bounded), then triggers the pass; a cancelled publish, superseded or unapplied
+      wait, or refused trigger leaves the change unjudged so the next publish triggers again. This replaces D5's
+      in-memory set.
+- [x] 6.4 P1-4: a listing is the references plus `source.media.keyframe-count`; a count of zero is an empty listing
+      whatever references remain (`graph.KeyframeListing`). The seed reconciles a video whose stored listing
+      differs, removing stale references; an unchanged restart still skips reconcile (#336 D4).
+- [x] 6.5 P2-5: media presence follows the media walk (`inroot`): real directories down to the file, not a
+      directory, a link only inside the root.
+- [x] 6.6 P2-6 (#517): a missing path takes a filesystem reason (`file_deleted` from a delete trigger, else
+      `path_missing`) whatever the trigger's reason; `keyframe_removed` is only for an unlisted keyframe of a present
+      video.
+- [x] 6.7 P2-7 (#516, counting half): media refusals are counted on seed and watch and shown in the source's status
+      ErrorCount.
+

@@ -10,7 +10,6 @@ import (
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"log/slog"
 	"reflect"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,7 +27,6 @@ import (
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
-	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/storage/filestore"
 )
 
@@ -111,11 +109,15 @@ type Component struct {
 	// every published state and the per-root triggers (entity-staleness).
 	lifecycle *rootlifecycle.Roots
 
-	// keyframeSets is the keyframe ID set each video, by entity ID, last
-	// published after a successful extraction. Kept in memory and lost on
-	// restart: the seed's sweep converges what a restart forgets.
-	keyframeSetMu sync.Mutex
-	keyframeSets  map[string][]string
+	// graph reads a video's stored keyframe listing back, so a changed one
+	// is judged by the staleness pass once applied (keyframes.go). Nil
+	// without a NATS client.
+	graph listingReader
+	// unjudged holds, by video ID, the generation of the change whose pass
+	// has not yet been accepted.
+	keyframeMu  sync.Mutex
+	keyframeGen uint64
+	unjudged    map[string]uint64
 
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
@@ -166,6 +168,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		// cannot hide behind healthy siblings. Registry is nil in tests.
 		entitypub.WithMetrics(deps.MetricsRegistry, config.InstanceName),
 	}
+	var reader listingReader
 	if deps.NATSClient != nil {
 		// Every video-source publish carries the entity's complete semsource set
 		// (TestWatchPublishCarriesTheSeedGroupSet); the seed and store-write
@@ -175,6 +178,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 			return nil, fmt.Errorf("create source reconciler: %w", err)
 		}
 		pubOpts = append(pubOpts, entitypub.WithReconcile(reconciler))
+		reader = reconciler
 	}
 	pub, err := entitypub.New(deps.NATSClient, deps.GetLogger(), pubOpts...)
 	if err != nil {
@@ -193,6 +197,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		handler:    h,
 		sourceCfg:  sc,
 		fileStore:  fs,
+		graph:      reader,
 	}
 
 	instance := config.InstanceName
@@ -305,6 +310,7 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		return fmt.Errorf("video handler ingest: %w", err)
 	}
 
+	var changes []*keyframeChange
 	for _, state := range states {
 		// A cancelled pass stops at the next entity rather than publishing on.
 		if err := ctx.Err(); err != nil {
@@ -320,8 +326,12 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 			continue
 		}
 		// The seed is a first pass: this process has not seen the content
-		// change, so it does not reconcile (#336, D4).
-		payload.SkipReconcile = true
+		// change, so it does not reconcile (#336, D4). A video whose stored
+		// keyframe listing differs is content it knows changed: it
+		// reconciles, since an empty listing carries no reference and so
+		// replaces none of the stored ones.
+		change := c.keyframeChangeOf(ctx, state)
+		payload.SkipReconcile = change == nil
 		if err := c.publishEntity(ctx, payload); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
 				return fmt.Errorf("video ingest: %w", err)
@@ -335,8 +345,13 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		c.entitiesPublished.Add(1)
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
+		if change != nil {
+			changes = append(changes, change)
+		}
 	}
-	c.noteKeyframeSets(ctx, states)
+	for _, change := range changes {
+		c.judgeWhenApplied(ctx, change)
+	}
 
 	return nil
 }
@@ -408,9 +423,8 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	// A watch event is content this process saw change, so it reconciles,
 	// unless a store write failed and a reference it normally carries is
 	// missing (#336). Conservative: one fault skips the whole event.
-	// The pass for a changed keyframe set fires after the republish is queued.
-	defer c.noteKeyframeSets(ctx, event.EntityStates)
 	faulted := videohandler.StoreFaulted(event.Entities)
+	var changes []*keyframeChange
 	for _, state := range event.EntityStates {
 		// A cancelled pass stops at the next entity rather than publishing on.
 		if err := ctx.Err(); err != nil {
@@ -425,6 +439,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 			c.ingestErrors.Add(1)
 			continue
 		}
+		change := c.keyframeChangeOf(ctx, state)
 		payload.SkipReconcile = faulted
 		if err := c.publishEntity(ctx, payload); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
@@ -439,62 +454,16 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		c.entitiesPublished.Add(1)
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
-	}
-}
-
-// noteKeyframeSets records each video's keyframe set after a successful
-// extraction and triggers the staleness pass for the video's root when the
-// set differs from the one last published for it.
-//
-// A keyframe an edit drops still carries the path of a video that is present,
-// so no filesystem check sees it; the pass judges it against the video's list
-// (entity-staleness, D5) and this only makes that prompt. It compares sets,
-// not counts, so a frame that moved at an equal count triggers too. The first
-// sighting of a video has nothing to compare, and a failed or skipped
-// extraction publishes no set, so neither triggers nor replaces the last one.
-func (c *Component) noteKeyframeSets(ctx context.Context, states []*handler.EntityState) {
-	for _, state := range states {
-		if state == nil || state.Root == "" || !extractionOK(state) {
-			continue
-		}
-		set := keyframeRefs(state)
-		c.keyframeSetMu.Lock()
-		if c.keyframeSets == nil {
-			c.keyframeSets = make(map[string][]string)
-		}
-		previous, seen := c.keyframeSets[state.ID]
-		c.keyframeSets[state.ID] = set
-		c.keyframeSetMu.Unlock()
-		if !seen || slices.Equal(previous, set) {
-			continue
-		}
-		root := state.Root
-		c.workers.Go(func() { c.lifecycle.Run(ctx, root, graph.LifecycleReasonKeyframeRemoved) })
-	}
-}
-
-// extractionOK reports a video state whose latest keyframe extraction was ok.
-func extractionOK(state *handler.EntityState) bool {
-	for _, tr := range state.Triples {
-		if tr.Predicate == source.MediaKeyframeExtraction {
-			return tr.Object == source.KeyframeExtractionOK
+		if change != nil {
+			changes = append(changes, change)
 		}
 	}
-	return false
-}
-
-// keyframeRefs returns the keyframe IDs a video state references, sorted.
-func keyframeRefs(state *handler.EntityState) []string {
-	refs := []string{}
-	for _, tr := range state.Triples {
-		if tr.Predicate == source.MediaKeyframe {
-			if id, ok := tr.Object.(string); ok {
-				refs = append(refs, id)
-			}
-		}
+	// A changed keyframe listing is judged once the graph holds it, not when
+	// its publish is queued; a cancelled event returned above and judges
+	// nothing, leaving its change for the video's next publish (#518).
+	for _, change := range changes {
+		c.judgeWhenApplied(ctx, change)
 	}
-	slices.Sort(refs)
-	return refs
 }
 
 // entityStateToPayload converts a handler.EntityState to a graph.EntityPayload
@@ -556,8 +525,10 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		DeliveredTotal: c.publisher.Published(),
 		LostTotal:      c.publisher.Lost(),
 		SeedLost:       c.seedLoss.LostSince(c.publisher.Lost()),
-		ErrorCount:     c.ingestErrors.Load() + c.publisher.Lost(),
-		TypeCounts:     c.distinct.TypeCounts(),
+		// The handler's refusals are files whose ID cannot fit; they
+		// publish nothing, so only this count shows them.
+		ErrorCount: c.ingestErrors.Load() + c.publisher.Lost() + c.handler.RefusedCount(),
+		TypeCounts: c.distinct.TypeCounts(),
 		// Publisher distress: retrying against a refusing transport reports
 		// no drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),

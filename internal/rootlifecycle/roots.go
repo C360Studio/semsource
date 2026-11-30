@@ -134,18 +134,20 @@ func (r *Roots) TriggerFor(ctx context.Context, path string) {
 	}
 }
 
-// Run sends one pass request and reports a failure on the transition into it:
-// while it fails, staleness marking has stopped.
-func (r *Roots) Run(ctx context.Context, root, reason string) {
+// Run sends one pass request and reports whether the staleness service
+// accepted it. A failure is reported on the transition into it: while it
+// fails, staleness marking has stopped.
+func (r *Roots) Run(ctx context.Context, root, reason string) bool {
 	runCtx, cancel := context.WithTimeout(ctx, triggerTimeout)
 	defer cancel()
 	if err := r.cfg.Publish(runCtx, r.Request(root, reason)); err != nil {
 		r.failing.Enter(r.cfg.Logger,
 			"staleness lifecycle trigger is failing — retractions may linger",
 			"root", root, "reason", reason, "error", err)
-		return
+		return false
 	}
 	r.failing.Clear(r.cfg.Logger, "staleness lifecycle trigger recovered")
+	return true
 }
 
 func absolute(p string) string {

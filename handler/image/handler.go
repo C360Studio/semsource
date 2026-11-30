@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/c360studio/semengine/storage"
 	"github.com/c360studio/semsource/entityid"
@@ -62,6 +63,21 @@ type Handler struct {
 	// authority is the effective deployment authority used when building EntityState values
 	// via IngestEntityStates and enrichEvent. Empty disables the typed path.
 	authority entityid.Authority
+
+	// refused counts files, on seed and on watch, skipped because their ID
+	// cannot fit the entity-ID limit even hashed (see RefusedCount).
+	refused atomic.Int64
+}
+
+// RefusedCount returns how many files the handler has refused because their
+// ID could not fit, so the owning component can report them: a refused file
+// publishes nothing, so no other count shows it. A nil handler has refused
+// nothing.
+func (h *Handler) RefusedCount() int64 {
+	if h == nil {
+		return 0
+	}
+	return h.refused.Load()
 }
 
 // Option is a functional option for configuring an Handler.
@@ -196,8 +212,9 @@ func (h *Handler) ingest(ctx context.Context, cfg handler.SourceConfig, authorit
 func (h *Handler) ingestFile(ctx context.Context, path, root string, authority entityid.Authority) (handler.RawEntity, error) {
 	relPath, _ := filepath.Rel(root, path)
 	system := entityid.SystemSlug(root)
-	_, instance, err := mediaroots.ID(authority, system, "image", relPath)
+	id, instance, err := mediaroots.ID(authority, system, "image", relPath)
 	if err != nil {
+		h.refused.Add(1)
 		h.logger.Warn("image handler: skipping file whose entity ID cannot fit", "path", path, "error", err)
 		return handler.RawEntity{}, fmt.Errorf("image %q: %w", path, err)
 	}
@@ -238,14 +255,14 @@ func (h *Handler) ingestFile(ctx context.Context, path, root string, authority e
 	// thumbnail generation. Both operations are non-fatal: failures are logged
 	// and the entity is still returned with its metadata properties intact.
 	if h.store != nil {
-		storageKey := fmt.Sprintf("images/%s/%s/original", system, instance)
+		storageKey := mediaroots.BlobKey("images", id, "original")
 		if err := h.store.Put(ctx, storageKey, content); err != nil {
 			h.logger.Warn("failed to store image binary", "path", path, "error", err)
 			entity.Properties[propStoreFault] = true
 		} else {
 			entity.Properties["storage_ref"] = storageKey
 
-			thumbKey, err := h.generateAndStoreThumbnail(ctx, content, path, system, instance)
+			thumbKey, err := h.generateAndStoreThumbnail(ctx, content, path, id)
 			if err == nil && thumbKey != "" {
 				entity.Properties["thumbnail_ref"] = thumbKey
 			}

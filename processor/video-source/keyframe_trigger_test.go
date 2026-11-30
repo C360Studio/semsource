@@ -45,10 +45,11 @@ func clipBytes(t *testing.T, seconds string) []byte {
 }
 
 // video-source triggers the pass for the root when a successful extraction's
-// keyframe set differs from the one it last published for that video. The
-// seed is a first sighting, an equal set is no change, and a failed
-// extraction publishes no set, so it neither triggers nor replaces the one
-// remembered.
+// keyframe set differs from the listing the graph holds for that video. The
+// seed of a video the graph has never held has nothing to judge, an equal set
+// is no change, and a failed extraction lists nothing, so it does not
+// trigger. The graph then holds no listing, so the next successful
+// extraction triggers even with the set from before the failure.
 // spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
 func TestVideoSourceTriggersThePassWhenTheKeyframeSetChanges(t *testing.T) {
 	requireFFmpeg(t)
@@ -84,7 +85,7 @@ func TestVideoSourceTriggersThePassWhenTheKeyframeSetChanges(t *testing.T) {
 		{"shorter: a keyframe dropped", two, want},
 		{"unchanged set", two, nil},
 		{"extraction fails", []byte("not a video"), nil},
-		{"the set before the failure", two, nil},
+		{"the set before the failure", two, want},
 		{"longer: a keyframe returns", three, want},
 	} {
 		f.video = step.video

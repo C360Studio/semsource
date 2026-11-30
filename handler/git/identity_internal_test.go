@@ -1,6 +1,8 @@
 package git
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +43,10 @@ func TestCommitIdentity_FullSHA(t *testing.T) {
 	seen := make(map[string]string)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			typed := newCommitEntity(authority, tt.sha, "A <a@x.com>", "subject", "repo", time.Time{})
+			typed, err := newCommitEntity(authority, tt.sha, "A <a@x.com>", "subject", "repo", time.Time{})
+			if err != nil {
+				t.Fatalf("newCommitEntity: %v", err)
+			}
 			if typed.ID != tt.wantID {
 				t.Errorf("typed commit ID = %q, want %q", typed.ID, tt.wantID)
 			}
@@ -57,5 +62,26 @@ func TestCommitIdentity_FullSHA(t *testing.T) {
 			}
 			seen[typed.ID] = tt.sha
 		})
+	}
+}
+
+// A commit ID at exactly the byte limit keeps its full object name; one byte
+// more is refused rather than shortened. "acme.semsource-abcdef." is 22 bytes
+// and ".git.commit." 12, so with a 40-hex SHA a 182-byte system makes 256.
+//
+// spec: entity-identity-safety / Git commit entity IDs carry the full object name
+func TestCommitIdentity_FitsOrIsRefused(t *testing.T) {
+	authority := entityid.Authority{Org: "acme", Platform: "semsource-abcdef"}
+	sha := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	fits := strings.Repeat("r", 182)
+	ce, err := newCommitEntity(authority, sha, "A <a@x>", "subject", fits, time.Time{})
+	if err != nil {
+		t.Fatalf("256-byte commit ID refused: %v", err)
+	}
+	if want := "acme.semsource-abcdef." + fits + ".git.commit." + sha; ce.ID != want || len(ce.ID) != 256 {
+		t.Errorf("ID = %q (%d bytes), want %q", ce.ID, len(ce.ID), want)
+	}
+	if ce, err := newCommitEntity(authority, sha, "A <a@x>", "subject", fits+"r", time.Time{}); !errors.Is(err, entityid.ErrInstanceTooLong) {
+		t.Errorf("257-byte commit ID: entity %+v, error %v; want ErrInstanceTooLong", ce, err)
 	}
 }

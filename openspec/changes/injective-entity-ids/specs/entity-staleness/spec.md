@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Media entities go stale with their file
-Image, video and audio sources SHALL attach a lifecycle owner fact to every entity they publish, and keyframe entities SHALL carry their video's file path. When watching, a media source MUST trigger the staleness pass for a root after its seed settles and on a watch delete or create under that root. The pass SHALL judge media entities by their media file path.
+Image, video and audio sources SHALL attach a lifecycle owner fact to every entity they publish, and keyframe entities SHALL carry their video's file path. When watching, a media source MUST trigger the staleness pass for a root after its seed settles and on a watch delete or create under that root. The pass SHALL judge media entities by their media file path, present only while the media walk would still ingest it. An entity whose path is missing MUST carry a filesystem reason, whatever reason the pass was triggered with.
 
 #### Scenario: Deleting a watched media file marks it stale
 - **GIVEN** a watched image root with an ingested `img/a.png`
@@ -18,8 +18,18 @@ Image, video and audio sources SHALL attach a lifecycle owner fact to every enti
 - **WHEN** the file is re-created at the same path
 - **THEN** the stale marker is cleared
 
+#### Scenario: A file the media walk no longer ingests goes stale
+- **GIVEN** an ingested `img/a.png` and `img/b.png`, and image-source stopped
+- **WHEN** `img/a.png` is replaced by a directory and `img/b.png` by a link out of the root, and image-source restarts
+- **THEN** both image entities carry the stale marker
+
+#### Scenario: A deleted video keeps the filesystem reason under another video's keyframe pass
+- **GIVEN** `A.mp4` edited to drop a keyframe while `B.mp4` is deleted
+- **WHEN** A's keyframe pass runs before B's delete pass
+- **THEN** A's dropped keyframe carries `keyframe_removed`, and B and its keyframes carry `path_missing`
+
 ### Requirement: Keyframes an edit drops go stale; a failed extraction is no evidence
-A video entity SHALL record whether its latest keyframe extraction succeeded and, only when it did, reference each current keyframe. An extraction with any missing or unreadable frame, or an untimed frame, is failed. The staleness pass MUST mark a keyframe its video's successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's keyframe set changes.
+A video entity SHALL record whether its latest keyframe extraction succeeded and, only when it did, reference each current keyframe. An extraction with any missing or unreadable frame, or an untimed frame, is failed. The staleness pass MUST mark a keyframe its video's successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's keyframe set differs from the listing the graph holds, and only once the graph holds the new listing. A successful extraction that yields no keyframe is an empty listing.
 
 #### Scenario: A shorter video drops its trailing keyframes
 - **GIVEN** a watched video ingested with keyframes at 0s, 10s and 20s
@@ -45,3 +55,18 @@ A video entity SHALL record whether its latest keyframe extraction succeeded and
 - **GIVEN** a watched video with a live keyframe at 10s and another keyframe already marked stale
 - **WHEN** it is edited and one extracted frame cannot be read
 - **THEN** the 10s keyframe stays live, the marked keyframe stays marked, and the video records a failed extraction
+
+#### Scenario: The pass judges the applied edit
+- **GIVEN** a watched video ingested with keyframes at 0s and 1s
+- **WHEN** it is edited to yield only the 0s keyframe while graph application is held, and application then resumes
+- **THEN** the 1s keyframe carries the stale marker without another edit
+
+#### Scenario: A cancelled publish triggers nothing
+- **GIVEN** a watched video ingested with keyframes at 0s and 1s
+- **WHEN** an edit to yield only the 0s keyframe is cancelled before it publishes, and the same edit is then published
+- **THEN** the cancelled edit triggers no pass and the published one triggers one
+
+#### Scenario: A restart after an extraction that yields no keyframe retires the old ones
+- **GIVEN** a watched video ingested in scene mode with a keyframe at 6s, and the source stopped
+- **WHEN** the video is replaced by a constant scene and the source restarts
+- **THEN** the 6s keyframe carries the stale marker and the video references no keyframe

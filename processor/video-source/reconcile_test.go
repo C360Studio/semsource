@@ -29,10 +29,12 @@ import (
 	"github.com/c360studio/semsource/storage/filestore"
 )
 
-// recordingStream records every message the publisher puts on the stream.
+// recordingStream records every message the publisher puts on the stream
+// and hands each to graph, which applies it as graph-ingest would.
 type recordingStream struct {
-	mu   sync.Mutex
-	msgs [][]byte
+	mu    sync.Mutex
+	msgs  [][]byte
+	graph *fakeGraph
 }
 
 func (r *recordingStream) PublishToStream(ctx context.Context, subject string, data []byte) error {
@@ -41,8 +43,11 @@ func (r *recordingStream) PublishToStream(ctx context.Context, subject string, d
 
 func (r *recordingStream) PublishToStreamWithMsgID(_ context.Context, _ string, data []byte, _ string) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.msgs = append(r.msgs, append([]byte(nil), data...))
+	r.mu.Unlock()
+	if r.graph != nil {
+		r.graph.arrive(data)
+	}
 	return nil
 }
 
@@ -136,6 +141,9 @@ type reconcileFixture struct {
 	video  []byte
 	// triggers records the staleness passes the component requests.
 	triggers *triggerRecorder
+	// graph is the stand-in for graph-ingest the stream feeds and the
+	// component reads its keyframe listings back from.
+	graph *fakeGraph
 }
 
 func newReconcileFixture(t *testing.T) *reconcileFixture {
@@ -150,7 +158,8 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 	}
 	store := &flakyStore{Store: fs}
 	authority := entityid.Authority{Org: "acme", Platform: "test-platform"}
-	stream := &recordingStream{}
+	graphState := newFakeGraph(t)
+	stream := &recordingStream{graph: graphState}
 	rec := &entitypubtest.RecordingReconciler{}
 	pub, err := entitypub.New(stream, logger, entitypub.WithReconcile(rec))
 	if err != nil {
@@ -174,8 +183,9 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 		Instance: "video-source", Org: authority.Org, Paths: []string{dir}, Watching: true,
 		System: entityid.SystemSlug, Publish: triggers.publish, Logger: logger, Workers: &c.workers,
 	})
+	useGraph(c, graphState)
 	return &reconcileFixture{
-		t: t, ctx: ctx, dir: dir, stream: stream, store: store, rec: rec, c: c, triggers: triggers,
+		t: t, ctx: ctx, dir: dir, stream: stream, store: store, rec: rec, c: c, triggers: triggers, graph: graphState,
 	}
 }
 
@@ -348,9 +358,8 @@ func TestReconcileOnlyWatchedChangesWithoutStoreFaults(t *testing.T) {
 		real bool
 	}{
 		"video Put fails": {"/original", false},
-		// A keyframe's blob key ends in its instance, the video's encoded
-		// path, '#' as _23, and its time.
-		"keyframe Put fails": {"_23", true},
+		// A keyframe's blob key is videos/<SHA-256 of its ID>/keyframe.
+		"keyframe Put fails": {"/keyframe", true},
 	}
 	for name, fault := range faults {
 		t.Run(name, func(t *testing.T) {

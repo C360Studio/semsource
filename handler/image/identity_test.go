@@ -56,11 +56,13 @@ func byID(states []*handler.EntityState) map[string]*handler.EntityState {
 }
 
 // The instance is EncodeInstance("img/a.png"): '/' is _2f and '.' is _2e.
+// A blob key is images/<SHA-256 of the entity ID>/<suffix>; the digests are
+// `printf %s <ID> | shasum -a 256`. Sorted, keyB precedes keyA.
 const (
 	idA  = "acme.test-platform.photos.media.image.img_2fa_2epng"
 	idB  = "acme.test-platform.photos.media.image.img_2fb_2epng"
-	keyA = "images/photos/img_2fa_2epng/original"
-	keyB = "images/photos/img_2fb_2epng/original"
+	keyA = "images/e279a0aaf6cda990817c99f78fa28dd45a544ed29f339df7dc21bb7e7494e96e/original"
+	keyB = "images/a29a9fd83239b5d33311ab4a86c069df864489b0b2bd38a6b767da686c598dd3/original"
 )
 
 // spec: entity-identity-safety / Media entity identity is the file's path within its root
@@ -87,7 +89,7 @@ func TestImageDistinctFilesHaveDistinctIDsAndBlobKeys(t *testing.T) {
 	}
 	keys := store.keys()
 	slices.Sort(keys)
-	if want := []string{keyA, keyB}; !slices.Equal(keys, want) {
+	if want := []string{keyB, keyA}; !slices.Equal(keys, want) {
 		t.Errorf("stored keys = %v, want %v", keys, want)
 	}
 }
@@ -143,7 +145,7 @@ func TestImageIdenticalBytesAtTwoPathsAreTwoEntities(t *testing.T) {
 	}
 	keys := store.keys()
 	slices.Sort(keys)
-	if want := []string{keyA, keyB}; !slices.Equal(keys, want) {
+	if want := []string{keyB, keyA}; !slices.Equal(keys, want) {
 		t.Errorf("stored keys = %v, want %v", keys, want)
 	}
 }
@@ -203,6 +205,9 @@ func TestImageOverLongIDIsRefusedBeforeAnyWrite(t *testing.T) {
 	}
 	if keys := store.keys(); len(keys) != 0 {
 		t.Errorf("wrote blobs %v, want none", keys)
+	}
+	if got := h.RefusedCount(); got != 1 {
+		t.Errorf("RefusedCount = %d, want 1", got)
 	}
 }
 

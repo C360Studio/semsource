@@ -76,8 +76,8 @@ type Handler struct {
 	cfg Config
 
 	// watchErrors counts errors that would otherwise be swallowed: polling
-	// loop failures (headCommitSHA, Ingest during a poll tick) and author or
-	// branch entities refused because their ID cannot fit. Readable via
+	// loop failures (headCommitSHA, Ingest during a poll tick) and commit,
+	// author or branch entities refused because their ID cannot fit. Readable via
 	// WatchErrorCount so the owning component can surface the value in its
 	// status report.
 	watchErrors atomic.Int64
@@ -94,8 +94,8 @@ func New(cfg Config) *Handler {
 }
 
 // WatchErrorCount returns the cumulative number of errors encountered by the
-// polling watch loop plus the author and branch entities refused for an ID
-// that cannot fit.
+// polling watch loop plus the commit, author and branch entities refused for
+// an ID that cannot fit.
 func (h *Handler) WatchErrorCount() int64 {
 	return h.watchErrors.Load()
 }
@@ -239,7 +239,13 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 			authorIDs[c.authorEmail] = authorID
 		}
 
-		ce := newCommitEntity(authority, c.sha, c.authorFull, c.subject, system, now)
+		// A commit whose full-SHA ID cannot fit is refused whole: no
+		// entity, and nothing else names it.
+		ce, err := newCommitEntity(authority, c.sha, c.authorFull, c.subject, system, now)
+		if err != nil {
+			h.refuse(repoPath, err)
+			continue
+		}
 		ce.TouchedFiles = c.files
 		ce.AuthorID = authorID
 		states = append(states, ce.EntityState())
@@ -255,8 +261,9 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	return states, nil
 }
 
-// refuse records an author or branch whose ID cannot fit even hashed: the
-// entity is not published, the refusal is counted and the name logged.
+// refuse records a commit whose full-SHA ID cannot fit, or an author or
+// branch whose ID cannot fit even hashed: the entity is not published, the
+// refusal is counted and the name logged.
 func (h *Handler) refuse(repoPath string, err error) {
 	h.watchErrors.Add(1)
 	h.logger().Warn("git handler: entity refused, its ID cannot fit the entity-ID limit",

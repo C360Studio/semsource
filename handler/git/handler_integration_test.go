@@ -652,8 +652,8 @@ func commitBySubject(states []*handler.EntityState, subject string) *handler.Ent
 }
 
 // TestGitHandler_IngestEntityStates_RefusesUnfittableNames: when the system
-// alone leaves no room for the hashed author or branch instance, those entities
-// are refused and counted, and no commit references the refused author.
+// alone leaves no room for the hashed author or branch instance, or for the
+// commit's full object name, those entities are refused and counted.
 //
 // spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
 func TestGitHandler_IngestEntityStates_RefusesUnfittableNames(t *testing.T) {
@@ -661,7 +661,8 @@ func TestGitHandler_IngestEntityStates_RefusesUnfittableNames(t *testing.T) {
 	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
 	// URLToSlug does not cap: a 242-byte system makes the author and branch
 	// prefixes ("acme.test-platform.<system>.git.author.") over 256 bytes on
-	// their own, so no instance fits, hashed or not.
+	// their own, so no instance fits, hashed or not. The commit ID would be
+	// 19+242+12+40 = 313 bytes.
 	src := &srcCfg{typ: "git", path: repoDir, url: "https://example.com/" + strings.Repeat("r", 230)}
 
 	states, err := h.IngestEntityStates(context.Background(), src, testAuthority("acme"))
@@ -669,7 +670,8 @@ func TestGitHandler_IngestEntityStates_RefusesUnfittableNames(t *testing.T) {
 		t.Fatalf("IngestEntityStates: %v", err)
 	}
 	for _, s := range states {
-		if strings.Contains(s.ID, ".git.author.") || strings.Contains(s.ID, ".git.branch.") {
+		if strings.Contains(s.ID, ".git.author.") || strings.Contains(s.ID, ".git.branch.") ||
+			strings.Contains(s.ID, ".git.commit.") {
 			t.Errorf("published %q although its ID cannot fit", s.ID)
 		}
 		for _, tr := range s.Triples {
@@ -678,9 +680,10 @@ func TestGitHandler_IngestEntityStates_RefusesUnfittableNames(t *testing.T) {
 			}
 		}
 	}
-	// One author (test@example.com) and one branch were refused.
-	if got := h.WatchErrorCount(); got != 2 {
-		t.Errorf("error count = %d, want 2 refusals", got)
+	// One author (test@example.com), the one commit and one branch were
+	// refused.
+	if got := h.WatchErrorCount(); got != 3 {
+		t.Errorf("error count = %d, want 3 refusals", got)
 	}
 }
 
