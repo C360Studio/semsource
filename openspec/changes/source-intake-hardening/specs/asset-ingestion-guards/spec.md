@@ -29,3 +29,9 @@ Every filesystem source (code, documents, config files, images, video, audio) SH
 - **GIVEN** a source whose configured root is a symbolic link to a directory
 - **WHEN** the source ingests the root
 - **THEN** the regular files of the linked directory produce entities
+
+#### Scenario: A root reached through a link is watched
+
+- **GIVEN** a running source with watching enabled whose configured root is a symbolic link to a directory
+- **WHEN** a file in that directory, or in a directory beneath it, is changed
+- **THEN** a change event is emitted for it under the root's own spelling

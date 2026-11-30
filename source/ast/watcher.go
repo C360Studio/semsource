@@ -89,6 +89,12 @@ type Watcher struct {
 	extensions map[string]bool // set of watched extensions
 	excludes   map[string]bool // set of excluded directory names
 
+	// physical is the directory watches are registered under: RepoRoot, or
+	// its target when RepoRoot is a link (inroot.Physical). Set by Start
+	// before the event goroutine runs; event paths are mapped back to
+	// RepoRoot's spelling.
+	physical string
+
 	// Debouncing: collect changes before processing
 	pendingMu sync.Mutex
 	pending   map[string]fsnotify.Op // path → most recent operation
@@ -208,7 +214,8 @@ func (w *Watcher) Start(ctx context.Context) error {
 	defer startCancel()
 	stopForward := context.AfterFunc(runCtx, startCancel)
 	defer stopForward()
-	if err := w.addWatchesRecursive(startCtx, w.config.RepoRoot); err != nil {
+	w.physical = inroot.Physical(w.config.RepoRoot)
+	if err := w.addWatchesRecursive(startCtx, w.physical); err != nil {
 		cancel()
 		closeErr := w.closeNative()
 		w.finish()
@@ -347,7 +354,7 @@ func (w *Watcher) processEvents(ctx context.Context) {
 
 // handleFSEvent processes a single fsnotify event
 func (w *Watcher) handleFSEvent(event fsnotify.Event) {
-	path := event.Name
+	path := inroot.Logical(w.config.RepoRoot, w.physical, event.Name)
 
 	// Check if it's a watched file extension
 	ext := filepath.Ext(path)

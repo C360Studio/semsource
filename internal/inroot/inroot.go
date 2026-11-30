@@ -58,6 +58,38 @@ func Escapes(root, path string) bool {
 	return !Inside(resolvedRoot, path)
 }
 
+// Physical returns the directory a walk or watch of root descends: root
+// itself, or its resolved location when root is a symbolic link. A notifier
+// may follow a linked watch path and name its events by the target (kqueue),
+// so a linked root is watched at its target on every platform and Logical
+// maps the names back.
+func Physical(root string) string {
+	if info, err := os.Lstat(root); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if resolved, err := Resolve(root); err == nil {
+			return resolved
+		}
+	}
+	return root
+}
+
+// Logical maps a path at or beneath physical, a value from Physical, to the
+// same place under root's own spelling, so relative paths and entity identity
+// do not depend on where a linked root points. Any other path is returned
+// unchanged.
+func Logical(root, physical, path string) string {
+	if physical == "" || physical == root {
+		return path
+	}
+	rel, err := filepath.Rel(physical, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return path
+	}
+	if rel == "." {
+		return root
+	}
+	return filepath.Join(root, rel)
+}
+
 // Walk walks root as filepath.Walk does, except that a symbolic link that
 // resolves outside root, or does not resolve, is never handed to fn: it is
 // skipped and counted in the returned total. A link that resolves inside is
@@ -71,21 +103,9 @@ func Walk(root string, fn filepath.WalkFunc) (skipped int, err error) {
 		// A root that does not resolve yields the error filepath.Walk reports.
 		return 0, filepath.Walk(root, fn)
 	}
-	walkRoot := root
-	if info, lerr := os.Lstat(root); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
-		walkRoot = resolvedRoot
-	}
+	walkRoot := Physical(root)
 	err = filepath.Walk(walkRoot, func(path string, info os.FileInfo, walkErr error) error {
-		switch {
-		case path == walkRoot:
-			path = root
-		case walkRoot != root:
-			rel, relErr := filepath.Rel(walkRoot, path)
-			if relErr != nil {
-				return relErr
-			}
-			path = filepath.Join(root, rel)
-		}
+		path = Logical(root, walkRoot, path)
 		if walkErr == nil && info.Mode()&os.ModeSymlink != 0 && !Inside(resolvedRoot, path) {
 			skipped++
 			return nil

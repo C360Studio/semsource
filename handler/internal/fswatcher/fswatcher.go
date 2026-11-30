@@ -98,6 +98,11 @@ type FSWatcher struct {
 	watcher *fsnotify.Watcher
 	logger  *slog.Logger
 
+	// physical is the directory watches are registered under: root, or its
+	// target when root is a link (inroot.Physical). Set by Start before the
+	// event goroutine runs; event paths are mapped back to root's spelling.
+	physical string
+
 	extensions map[string]bool // normalised extensions → true
 	excludes   map[string]bool // directory base names to skip
 
@@ -173,7 +178,8 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 	if err := os.MkdirAll(w.root, 0755); err != nil {
 		return err
 	}
-	if err := w.addWatchesRecursive(w.root); err != nil {
+	w.physical = inroot.Physical(w.root)
+	if err := w.addWatchesRecursive(w.physical); err != nil {
 		return err
 	}
 	go w.processEvents(ctx)
@@ -267,7 +273,7 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 // handleFSEvent inspects a raw fsnotify event. Matching files are accumulated
 // in the pending map for debounced processing; new directories are registered.
 func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
-	path := event.Name
+	path := inroot.Logical(w.root, w.physical, event.Name)
 	ext := strings.ToLower(filepath.Ext(path))
 
 	if !w.extensions[ext] {
