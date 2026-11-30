@@ -68,6 +68,23 @@ claude mcp add --transport http semsource http://<host>:8080/mcp-gateway/mcp \
 
 The token compare is constant-time; an unset/empty token disables the check entirely.
 
+With the token set, it covers every route on the SemSource HTTP port (`8080`): MCP, `/source-manifest/*` (status
+included), `/code-context/*`, `/doc-context/*`, `/supersession/versionDiff`, `/graph-gateway/graphql`, and any path no
+route serves (`401`, not `404`). A readiness poller sends the header and keeps waiting for `phase: "ready"`; a `401`
+means a credential problem. What stays open:
+
+- `/health`, `/healthz` and `/readyz`, matched exactly (component names and states; no source content).
+- The Prometheus metrics port (`9091`) and, when `--pprof-port` is set, the pprof port. Keep both off untrusted
+  networks.
+
+The `ENTITY_STATES` WebSocket export (`/ws`, port `7890`) cannot check the token, so it does not start while the
+token is set; the boot log says so. Live-state consumers query instead (graph query, MCP, or GraphQL with the header),
+which gives current state but no change frames. Unset the token and it starts again on the next boot. The bundled
+`ui` profile does not work with the token set, because the browser sends no header.
+
+The compose file passes `SEMSOURCE_API_TOKEN` from your shell or `.env` into the container, and its healthcheck sends
+it.
+
 ## 4. Tool cheat-sheet
 
 Eight tools. The five **query** tools are why an agent beats grep; the two **registration** tools let

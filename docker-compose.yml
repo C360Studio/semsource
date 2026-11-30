@@ -55,6 +55,9 @@ services:
     environment:
       - SEMSOURCE_LOG_LEVEL=${LOG_LEVEL:-info}
       - NATS_URL=${NATS_URL:-nats://nats:4222}
+      # The shared bearer token (#504): set it in your shell or .env and every
+      # route but /health, /healthz and /readyz needs it; /ws is then off.
+      - SEMSOURCE_API_TOKEN=${SEMSOURCE_API_TOKEN:-}
     command:
       - run
       - --config
@@ -65,15 +68,14 @@ services:
     # even when the long-running service is wedged — healthy was theater).
     # Readiness stays the status payload's job (ADR-066): a seeding stack is
     # healthy-but-not-ready by design.
+    # The probe sends the API token (#504); $$ leaves it for the container's
+    # shell to expand at probe time. Unset, the header is empty and the route
+    # is open.
     healthcheck:
       test:
         [
-          "CMD",
-          "wget",
-          "--quiet",
-          "--tries=1",
-          "--spider",
-          "http://localhost:8080/source-manifest/status",
+          "CMD-SHELL",
+          'wget --quiet --tries=1 --spider --header "Authorization: Bearer $$SEMSOURCE_API_TOKEN" http://localhost:8080/source-manifest/status',
         ]
       interval: 10s
       timeout: 3s
