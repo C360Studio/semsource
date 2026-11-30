@@ -28,5 +28,5 @@ values (a status code, a header string, a path), never a value computed by the c
 
 ## 5. Verify and land
 
-- [ ] 5.1 `task lint`, `go test ./...`, `go test -tags=integration ./...`, `task spec:check`, `ateam test-spec`.
+- [x] 5.1 `task lint`, `go test ./...`, `go test -tags=integration ./...`, `task spec:check`, `ateam test-spec`. Done at `0429ed9`: all pass, plus `task verify`, `task ui:image:release:test` and the CI e2e-local set with the two new tests.
 - [ ] 5.2 Archive the change after the approving review record.
