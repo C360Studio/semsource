@@ -9,7 +9,7 @@ A git commit's entity ID SHALL use the commit's full object name as its instance
 - **THEN** two distinct `git.commit` entity IDs exist, each ending in its full SHA
 
 ### Requirement: Name-derived instance segments use a reversible encoding
-An instance segment derived from a document path, object key, passage, git author, git branch, media file or keyframe SHALL use a reversible encoding: bytes in `[A-Za-z0-9-]` pass through and every other byte, the escape marker `_` included, MUST be escaped. Distinct inputs within one system SHALL never share an instance, by construction rather than by hash; the hash-suffix passthrough of `SanitizeSegment` MUST NOT be used for them.
+An instance segment derived from a document path, object key, passage, git author, git branch, media file or keyframe SHALL use a reversible encoding: bytes in `[A-Za-z0-9-]` pass through and every other byte, `_` included, MUST be escaped; a first byte that is `0` or not alphanumeric MUST be escaped behind a `0` prefix. Distinct inputs within one system SHALL never share an instance, by construction rather than by hash; `SanitizeSegment`'s hash-suffix passthrough MUST NOT be used.
 
 #### Scenario: Paths that differ only in punctuation are distinct documents
 - **GIVEN** one doc root holding `docs/a-b.md`, `docs/a/b.md`, `docs/a.b.md` and `docs/a b.md`
@@ -30,6 +30,10 @@ An instance segment derived from a document path, object key, passage, git autho
 - **WHEN** the git source ingests branch `main`
 - **THEN** the branch instance segment is `main`
 
+#### Scenario: A leading zero is escaped behind a 0 prefix
+- **WHEN** a document named `0-intro.md` is encoded
+- **THEN** its instance segment is `0_30-intro_2emd`, not `0-intro_2emd`
+
 ### Requirement: Name-derived IDs over the size limit are hashed or refused, never truncated
 When an encoded name-derived ID would exceed the entity-ID byte limit, its instance SHALL become a reserved-prefix form carrying the full SHA-256 of the raw name. That prefix MUST be one no encoded instance can start with. If that form still exceeds the limit, the producer MUST refuse the item: it publishes no entity and writes no blob for it, counts the refusal, and logs the name. Truncation that folds two names onto one ID MUST NOT occur.
 
@@ -42,10 +46,20 @@ When an encoded name-derived ID would exceed the entity-ID byte limit, its insta
 - **WHEN** a path's encoded ID is exactly the byte limit
 - **THEN** the ID uses the encoded instance, not the hashed form
 
-#### Scenario: An authority too long for the hashed form refuses the item
-- **GIVEN** an org, platform and system so long that even the hashed form exceeds the limit
-- **WHEN** a document is ingested
-- **THEN** no entity is published for it, the refusal is counted, and the path is logged
+#### Scenario: An authority with no room for the hashed form is refused at config load
+- **GIVEN** a configuration whose `namespace` plus `platform_id` total 77 bytes
+- **WHEN** the configuration is loaded or validated
+- **THEN** it is refused and no source is ingested
+
+#### Scenario: A long document name under the widest admitted authority is hashed, not refused
+- **GIVEN** a `namespace` plus `platform_id` of 76 bytes and a document whose encoded ID exceeds the limit
+- **WHEN** the doc source ingests it
+- **THEN** its ID uses the hashed form within the limit, and nothing is refused
+
+#### Scenario: A git name too long under an uncapped repository system is refused
+- **GIVEN** a git source whose repository system alone leaves no room for the hashed author or branch instance
+- **WHEN** the git source ingests the repository
+- **THEN** no author, branch or commit entity is published for it, each refusal is counted, and the name is logged
 
 ### Requirement: Media entity identity is the file's path within its root
 An image, video or audio entity's instance SHALL be the encoded path relative to its configured root, and a keyframe's SHALL be the encoded video path and its canonical frame time. The content hash SHALL remain a fact. Blob, thumbnail and keyframe storage keys MUST be derived from the entity's system and instance, never from a frame index, and the ID MUST be built before any blob is written. A media source whose roots of one kind share a system MUST be refused before ingest.

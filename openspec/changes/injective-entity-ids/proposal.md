@@ -22,14 +22,14 @@ entity, and nothing reports it. Revised after the 2026-11-30 judge rulings and r
 - A commit's ID carries its full SHA. The short SHA stays a fact.
 - A new reversible encoding builds the instance for documents, passages, object-store documents, git authors and
   branches, media files and keyframes. Letters, digits and `-` stay as they are; every other byte, the escape marker
-  `_` included, becomes `_` plus two hex digits, so two names never encode alike and `main` stays `main`. An ID
-  over 256 bytes takes a marked SHA-256 form, which a namespace plus platform ID capped at 76 bytes leaves room for;
-  a git name or commit that still cannot fit is refused loudly and nothing is published or stored for it.
+  `_` included, becomes `_` plus two hex digits, so two names never encode alike and `main` stays `main`. A leading
+  `0` or non-alphanumeric is escaped too, behind a `0`: `0-intro.md` becomes `0_30-intro_2emd`. An ID over 256
+  bytes takes a marked SHA-256 form, which a namespace plus platform ID capped at 76 bytes leaves room for; a git
+  name or commit that still cannot fit is refused loudly and nothing is published or stored for it.
 - A media file's ID comes from its path within its root. Its blob, thumbnail and keyframe keys hash the full ID,
   computed before any blob is written, so they stay distinct even on a case-insensitive store. Two roots of one
   media kind that share a directory name are refused before ingest, as other sources already are.
-- Media sources join the staleness pass: an owner fact on every entity, keyframes carry their video's path, and the
-  source triggers the pass after its seed and on a watch delete or create.
+- Media sources join the staleness pass (owner facts, keyframes carry their video's path, triggers on seed and watch).
 - A keyframe is identified by its selected source frame's presentation timestamp in microseconds, read from ffmpeg,
   in every mode, instead of output index × interval rounded to whole seconds. Interval mode picks the first source
   frame in each slot instead of re-timing frames onto a grid. Its ID, blob key and video reference use that value.
