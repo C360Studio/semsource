@@ -95,7 +95,15 @@ func (c pathSeedClient) resolveDocument(ctx context.Context, p string) (fusion.R
 	// base-name lookup for documents (an index on source.doc.file-path base names).
 	ids := make([]string, 0, len(c.systems))
 	for _, system := range c.systems {
-		ids = append(ids, handlerdoc.DocumentEntityID(c.authority, system, p))
+		id, err := handlerdoc.DocumentEntityID(c.authority, system, p)
+		if err != nil {
+			// No document is ever published under an ID that cannot be built.
+			continue
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return fusion.Resolution{}, nil
 	}
 	return c.keep(ctx, ids, func(e *fusion.Entity) bool {
 		return e.First(source.DocFilePath) == p

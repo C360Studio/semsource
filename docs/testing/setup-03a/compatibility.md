@@ -290,10 +290,11 @@ all offers were delivered and is excluded. The canonical folders are `capacity-b
 
 ## Authority bounds and remaining admission
 
-`entityid.Authority` validates the organization plus effective platform length against a 141-byte
+`entityid.Authority` validates the organization plus effective platform length against an 83-byte
 combined budget. The consumer reserves 80 bytes for system, 10 for domain, 12 for type, five separators,
-and eight hash bytes within the 256-byte ID ceiling. Declared organization plus platform stem must
-fit 134 bytes, reserving the framework's seven-byte minted suffix. This is an explicit early rejection,
+and the 66-byte hashed instance (`0h` plus a SHA-256) within the 256-byte ID ceiling, so a name too long to
+encode is hashed rather than refused (#516; beta.12 lowered this from 141). Declared organization plus
+platform stem must fit 76 bytes, reserving the framework's seven-byte minted suffix. This is an explicit early rejection,
 not truncation of an authority segment.
 
 Final executable results and independent reviewer dispositions are recorded in separate ledgers.

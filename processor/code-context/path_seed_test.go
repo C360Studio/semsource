@@ -13,7 +13,6 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
-	handlerdoc "github.com/c360studio/semsource/handler/doc"
 	"github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/fusion/fusiontest"
 	"github.com/c360studio/semsource/source/fusion/lens/code"
@@ -93,11 +92,15 @@ func TestPathSeed_CodeFile(t *testing.T) {
 // TestPathSeed_Document pins #276 for the docs lens: a path resolves to the
 // document entity a boot source system gives that logical path, and an
 // entity-ID prefix still goes to prefix search.
+//
+// spec: entity-identity-safety / Name-derived instance segments use a reversible encoding
 func TestPathSeed_Document(t *testing.T) {
 	g := &wireGraph{MemGraph: fusiontest.NewMemGraph()}
 	auth := entityid.Authority{Org: "o", Platform: "p-1"}
-	retry := handlerdoc.DocumentEntityID(auth, "docs-b", "docs/retry.md")
-	readme := handlerdoc.DocumentEntityID(auth, "docs-a", "README.md")
+	const (
+		retry  = "o.p-1.docs-b.web.doc.docs_2fretry_2emd"
+		readme = "o.p-1.docs-a.web.doc.README_2emd"
+	)
 	g.AddEntity(retry, map[string]any{source.DocFilePath: "docs/retry.md"})
 	g.AddEntity(readme, map[string]any{source.DocFilePath: "README.md"})
 	g.SetResolve("o.p-1.docs-a.web", readme)
@@ -187,10 +190,14 @@ func TestPathSeed_PathBeyondNameLimit(t *testing.T) {
 // TestPathSeed_UnreadableCandidateFailsTheLookup: a candidate the graph could
 // not read fails the lookup, alone or beside a healthy match, because its path
 // cannot be checked; only a candidate reported not found is dropped.
+//
+// spec: entity-identity-safety / Name-derived instance segments use a reversible encoding
 func TestPathSeed_UnreadableCandidateFailsTheLookup(t *testing.T) {
 	auth := entityid.Authority{Org: "o", Platform: "p"}
-	healthy := handlerdoc.DocumentEntityID(auth, "a", "docs/x.md")
-	broken := handlerdoc.DocumentEntityID(auth, "b", "docs/x.md")
+	const (
+		healthy = "o.p.a.web.doc.docs_2fx_2emd"
+		broken  = "o.p.b.web.doc.docs_2fx_2emd"
+	)
 	for _, reason := range []fusion.UnhydratedReason{fusion.UnhydratedError, fusion.UnhydratedUnknown} {
 		t.Run(string(reason), func(t *testing.T) {
 			g := &wireGraph{MemGraph: fusiontest.NewMemGraph(), unreadable: map[string]fusion.UnhydratedReason{broken: reason}}

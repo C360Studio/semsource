@@ -23,6 +23,7 @@ import (
 	audiohandler "github.com/c360studio/semsource/handler/audio"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/entitypub/entitypubtest"
+	"github.com/c360studio/semsource/internal/rootlifecycle"
 	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/storage/filestore"
 )
@@ -131,6 +132,8 @@ type reconcileFixture struct {
 	store  *flakyStore
 	rec    *entitypubtest.RecordingReconciler
 	events <-chan handler.ChangeEvent
+	// triggers records the staleness passes the component requests.
+	triggers *triggerRecorder
 }
 
 func newReconcileFixture(t *testing.T) *reconcileFixture {
@@ -155,18 +158,44 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 	t.Cleanup(func() { _ = pub.Stop(context.Background()) })
 
 	dir := t.TempDir()
-	return &reconcileFixture{
-		t: t, ctx: ctx, dir: dir, stream: stream, store: store, rec: rec,
-		c: &Component{
-			authority: authority,
-			publisher: pub,
-			distinct:  entitypub.NewDistinctTracker(),
-			logger:    logger,
-			handler: audiohandler.New(audiohandler.WithAuthority(authority),
-				audiohandler.WithStore(store), audiohandler.WithLogger(logger)),
-			sourceCfg: &sourceCfg{paths: []string{dir}, watchEnabled: true},
-		},
+	c := &Component{
+		authority: authority,
+		publisher: pub,
+		distinct:  entitypub.NewDistinctTracker(),
+		logger:    logger,
+		handler: audiohandler.New(audiohandler.WithAuthority(authority),
+			audiohandler.WithStore(store), audiohandler.WithLogger(logger)),
+		sourceCfg: &sourceCfg{paths: []string{dir}, watchEnabled: true},
 	}
+	triggers := &triggerRecorder{}
+	c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: "audio-source", Org: authority.Org, Paths: []string{dir}, Watching: true,
+		System: entityid.SystemSlug, Publish: triggers.publish, Logger: logger, Workers: &c.workers,
+	})
+	return &reconcileFixture{
+		t: t, ctx: ctx, dir: dir, stream: stream, store: store, rec: rec, c: c, triggers: triggers,
+	}
+}
+
+// triggerRecorder records every staleness pass the component requests.
+type triggerRecorder struct {
+	mu   sync.Mutex
+	reqs []graph.LifecycleRunRequest
+}
+
+func (r *triggerRecorder) publish(_ context.Context, req graph.LifecycleRunRequest) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.reqs = append(r.reqs, req)
+	return nil
+}
+
+func (r *triggerRecorder) take() []graph.LifecycleRunRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.reqs
+	r.reqs = nil
+	return out
 }
 
 // writeAudio writes bytes ffprobe cannot read, present or not, so the probed

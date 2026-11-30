@@ -56,15 +56,20 @@ fixes from dogfooding beta.11 (#391) and is tracked on
 cannot be upgraded in place. Consumers should read the
 [beta.12 adoption note](docs/integration/beta12-adoption-note.md) first.
 
-- **A third clean storage break, confined to config files.** Config dependency
-  and image IDs no longer carry a version or tag (#393). A version bump updates
-  one entity in place, several versions or tags in one manifest fold into one
-  entity with multi-valued facts, and a Gradle `:classifier` or `@ext` stays in
-  the ID so a jar and its natives variant remain two entities. IDs are never
-  aliased or rewritten, so upgrading from beta.11 means fresh NATS storage and a
-  re-ingest: `docker compose down -v`, then `docker compose up -d`. Code, doc,
-  url and media IDs are unchanged, and so are git IDs except for an install
-  that `semsource init` created in a repository with no remote (below).
+- **A third clean storage break: config-file, git, document and media IDs.**
+  Config dependency and image IDs no longer carry a version or tag (#393). A
+  version bump updates one entity in place, several versions or tags in one
+  manifest fold into one entity with multi-valued facts, and a Gradle
+  `:classifier` or `@ext` stays in the ID so a jar and its natives variant
+  remain two entities. Git commit IDs carry the full SHA (#453). Document,
+  passage, git author, git branch and media instances use a reversible
+  encoding, so names that differ only in punctuation no longer share an entity
+  (#455). Media IDs come from the file's path rather than its content, and
+  deleted media files and keyframes an edit drops are marked stale (#454). IDs
+  are never aliased or rewritten, so upgrading from beta.11 means fresh NATS
+  storage, an emptied media `file_store_root`, and a re-ingest:
+  `docker compose down -v`, then `docker compose up -d`. Code and url IDs are
+  unchanged.
 - **The `streams` config key is removed** (#395). A `semsource.json` that sets
   it fails to load with `unknown field "streams"`. `graph_stream` replaces it:
   `{"posture": "durable"|"ephemeral", "max_bytes": <optional>}`. Subjects,
@@ -312,7 +317,8 @@ cannot be upgraded in place. Consumers should read the
   stop and warm-restart fixes, #406/#403), plus the stop-path and idle-CPU
   fixes (#438, #439, #481). Config dependency and image IDs
   drop the version or tag (#393); deleting a manifest marks its entities stale
-  (#393); the `streams` config key is replaced by `graph_stream` and GRAPH is
+  (#393); git commit IDs carry the full SHA and document, author, branch and
+  media IDs are injective, with media staleness (#453, #454, #455); the `streams` config key is replaced by `graph_stream` and GRAPH is
   file-backed by default (#395); a full GRAPH stream no longer crash-loops the
   boot (#399); a repo source's `index_interval` reaches its ast child (#400);
   the periodic reindex skips unchanged folder and repo publishes (#401); the
@@ -541,7 +547,7 @@ The list below is the shape up to the latest public tag, beta.12:
 
 1. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
-   dependency and image IDs, the
+   dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
    default; a beta.11 memory GRAPH stream refuses boot), and stale-marking of a
    deleted manifest's entities. Acceptance is the PR-level proofs (#393, #395,

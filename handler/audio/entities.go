@@ -76,8 +76,9 @@ func (e *Entity) EntityState() *handler.EntityState {
 }
 
 // audioEntityFromRaw converts a RawEntity produced by ingestFile into a typed
-// Entity using canonical vocabulary predicates. The system slug is taken
-// from RawEntity.System (already set by ingestFile via slugify(root)).
+// Entity using canonical vocabulary predicates. ingestFile built the instance
+// with BuildEncoded under this authority, so the ID fits and Build passes it
+// through unchanged.
 func audioEntityFromRaw(authority entityid.Authority, storeBucket string, r handler.RawEntity, now time.Time) *Entity {
 	ae := &Entity{
 		ID:          authority.Build(r.System, "media", "audio", r.Instance),
@@ -133,16 +134,15 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	if err := authority.Validate(); err != nil {
 		return nil, err
 	}
-	rawEntities, err := h.Ingest(ctx, cfg)
+	now := time.Now().UTC()
+	var states []*handler.EntityState
+	err := h.ingest(ctx, cfg, authority, func(root string, r handler.RawEntity) {
+		state := audioEntityFromRaw(authority, h.storeBucket, r, now).EntityState()
+		state.Root = root
+		states = append(states, state)
+	})
 	if err != nil {
 		return nil, err
-	}
-
-	now := time.Now().UTC()
-	states := make([]*handler.EntityState, 0, len(rawEntities))
-	for _, r := range rawEntities {
-		ae := audioEntityFromRaw(authority, h.storeBucket, r, now)
-		states = append(states, ae.EntityState())
 	}
 	return states, nil
 }

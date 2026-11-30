@@ -75,10 +75,11 @@ func DefaultConfig() Config {
 type Handler struct {
 	cfg Config
 
-	// watchErrors counts errors observed by the polling loop that would
-	// otherwise be swallowed (headCommitSHA failures, Ingest failures during
-	// a poll tick). Readable via WatchErrorCount so the owning component can
-	// surface the value in its status report.
+	// watchErrors counts errors that would otherwise be swallowed: polling
+	// loop failures (headCommitSHA, Ingest during a poll tick) and commit,
+	// author or branch entities refused because their ID cannot fit. Readable via
+	// WatchErrorCount so the owning component can surface the value in its
+	// status report.
 	watchErrors atomic.Int64
 
 	// submodules is the latest probe result (see probeSubmodules), read by
@@ -93,8 +94,8 @@ func New(cfg Config) *Handler {
 }
 
 // WatchErrorCount returns the cumulative number of errors encountered by the
-// polling watch loop. Returns 0 before Watch() has been called or if watching
-// is disabled.
+// polling watch loop plus the commit, author and branch entities refused for
+// an ID that cannot fit.
 func (h *Handler) WatchErrorCount() int64 {
 	return h.watchErrors.Load()
 }
@@ -159,14 +160,14 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 		// Add file-touch edges.
 		for _, f := range c.files {
 			commitEntity.Edges = append(commitEntity.Edges, handler.RawEdge{
-				FromHint: shortSHA(c.sha),
+				FromHint: c.sha,
 				ToHint:   f,
 				EdgeType: "touches",
 			})
 		}
 		// Add authored-by edge.
 		commitEntity.Edges = append(commitEntity.Edges, handler.RawEdge{
-			FromHint: shortSHA(c.sha),
+			FromHint: c.sha,
 			ToHint:   c.authorEmail,
 			EdgeType: "authored_by",
 		})
@@ -221,25 +222,52 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	}
 
 	var states []*handler.EntityState
-	seenAuthors := make(map[string]bool)
+	// authorIDs maps each email to its author entity ID, or to "" when that ID
+	// was refused, so the authored-by triple names exactly the published ID.
+	authorIDs := make(map[string]string)
 
 	for _, c := range commits {
-		ce := newCommitEntity(authority, c.sha, c.authorFull, c.subject, system, now)
-		ce.TouchedFiles = c.files
-		ce.AuthorEmail = c.authorEmail
-		states = append(states, ce.EntityState())
-
-		if !seenAuthors[c.authorEmail] {
-			seenAuthors[c.authorEmail] = true
-			ae := newAuthorEntity(authority, c.authorName, c.authorEmail, system, now)
-			states = append(states, ae.EntityState())
+		authorID, seen := authorIDs[c.authorEmail]
+		if !seen {
+			ae, err := newAuthorEntity(authority, c.authorName, c.authorEmail, system, now)
+			if err != nil {
+				h.refuse(repoPath, err)
+			} else {
+				authorID = ae.ID
+				states = append(states, ae.EntityState())
+			}
+			authorIDs[c.authorEmail] = authorID
 		}
+
+		// A commit whose full-SHA ID cannot fit is refused whole: no
+		// entity, and nothing else names it.
+		ce, err := newCommitEntity(authority, c.sha, c.authorFull, c.subject, system, now)
+		if err != nil {
+			h.refuse(repoPath, err)
+			continue
+		}
+		ce.TouchedFiles = c.files
+		ce.AuthorID = authorID
+		states = append(states, ce.EntityState())
 	}
 
-	be := newBranchEntity(authority, branch, head, system, now)
-	states = append(states, be.EntityState())
+	be, err := newBranchEntity(authority, branch, head, system, now)
+	if err != nil {
+		h.refuse(repoPath, err)
+	} else {
+		states = append(states, be.EntityState())
+	}
 
 	return states, nil
+}
+
+// refuse records a commit whose full-SHA ID cannot fit, or an author or
+// branch whose ID cannot fit even hashed: the entity is not published, the
+// refusal is counted and the name logged.
+func (h *Handler) refuse(repoPath string, err error) {
+	h.watchErrors.Add(1)
+	h.logger().Warn("git handler: entity refused, its ID cannot fit the entity-ID limit",
+		"repo", repoPath, "error", err)
 }
 
 // Watch starts a polling loop that emits a ChangeEvent whenever the HEAD

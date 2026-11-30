@@ -20,7 +20,6 @@ import (
 	"github.com/c360studio/semengine/payloadregistry"
 
 	semsourcegraph "github.com/c360studio/semsource/graph"
-	dochandler "github.com/c360studio/semsource/handler/doc"
 	"github.com/c360studio/semsource/handler/objectstore"
 	"github.com/c360studio/semsource/internal/miniotest"
 	"github.com/c360studio/semsource/internal/natstest"
@@ -99,7 +98,7 @@ func TestIntegration_ObjectStoreCorpusReachesTheGraph(t *testing.T) {
 	// Identity is built from the bucket and the object key and nothing local,
 	// so the expected ID is computable here rather than discovered.
 	system := entitySystem(t, bucket)
-	q3ID := dochandler.DocumentEntityID(fixtureAuthority(), system, "reports/q3-review.md")
+	q3ID := docEntityID(t, system, "reports/q3-review.md")
 
 	stored := waitForEntityState(t, ctx, tc.Client, q3ID, 60*time.Second)
 	if stored == nil {
@@ -113,7 +112,7 @@ func TestIntegration_ObjectStoreCorpusReachesTheGraph(t *testing.T) {
 	// says nothing about the other two. Wait for each before reading the page
 	// that asserts all three: the prefix query below used to race them.
 	for _, key := range []string{"reports/q4-plan.md", "reports/notes.txt"} {
-		id := dochandler.DocumentEntityID(fixtureAuthority(), system, key)
+		id := docEntityID(t, system, key)
 		if waitForEntityState(t, ctx, tc.Client, id, 60*time.Second) == nil {
 			t.Fatalf("%q never reached ENTITY_STATES", key)
 		}

@@ -79,8 +79,8 @@ const (
 // Keyframe predicates — Phase 2.
 // Used on entities of type MediaTypeKeyframe extracted from video assets.
 const (
-	// MediaTimestamp is the position in the video at which this keyframe occurs (seconds).
-	// Phase 2: keyframe extraction only.
+	// MediaTimestamp is the source presentation time of the frame this keyframe
+	// was extracted from, in whole microseconds: the time its ID encodes.
 	MediaTimestamp = "source.media.timestamp"
 
 	// MediaFrameIndex is the zero-based frame index within the video.
@@ -90,6 +90,36 @@ const (
 	// MediaKeyframeOf links a keyframe entity to its parent video entity.
 	// Phase 2: keyframe extraction only.
 	MediaKeyframeOf = "source.media.keyframe-of"
+
+	// MediaKeyframeExtraction records the outcome of a video's latest keyframe
+	// extraction: KeyframeExtractionOK, KeyframeExtractionFailed or
+	// KeyframeExtractionSkipped. Only an ok extraction is evidence of which
+	// keyframes the video has (entity-staleness).
+	MediaKeyframeExtraction = "source.media.keyframe-extraction"
+
+	// MediaKeyframe references one current keyframe of a video. A video
+	// carries one per keyframe of its latest extraction, and only when that
+	// extraction was ok.
+	MediaKeyframe = "source.media.keyframe"
+
+	// MediaKeyframePublication names the source publish that supplied a
+	// video's stored keyframe listing: an opaque stamp, fresh for each
+	// publish that starts or continues a pending keyframe change, carried in
+	// the same write as the references and count. video-source reads it back
+	// to know the graph applied its own publish, not an earlier one with an
+	// equal listing (entity-staleness, D5).
+	MediaKeyframePublication = "source.media.keyframe-publication"
+)
+
+// Values of MediaKeyframeExtraction.
+const (
+	// KeyframeExtractionOK: every selected frame was written, read and timed.
+	KeyframeExtractionOK = "ok"
+	// KeyframeExtractionFailed: ffmpeg failed, or a frame was missing,
+	// unreadable, untimed or shared its time with another.
+	KeyframeExtractionFailed = "failed"
+	// KeyframeExtractionSkipped: ffmpeg is not installed.
+	KeyframeExtractionSkipped = "skipped"
 )
 
 // Audio-specific predicates.
@@ -230,8 +260,8 @@ func registerMediaPredicates() {
 	// --- Phase 2: keyframe predicates ---
 
 	vocabulary.Register(MediaTimestamp,
-		vocabulary.WithDescription("Position in the video where this keyframe occurs, in seconds (Phase 2: keyframe extraction only)"),
-		vocabulary.WithDataType("float"),
+		vocabulary.WithDescription("Source presentation time of the keyframe's frame, in whole microseconds"),
+		vocabulary.WithDataType("int"),
 		vocabulary.WithIRI(Namespace+"mediaTimestamp"))
 
 	vocabulary.Register(MediaFrameIndex,
@@ -243,6 +273,21 @@ func registerMediaPredicates() {
 		vocabulary.WithDescription("Links a keyframe entity to its parent video entity"),
 		vocabulary.WithDataType("entity_id"),
 		vocabulary.WithIRI(Namespace+"keyframeOf"))
+
+	vocabulary.Register(MediaKeyframeExtraction,
+		vocabulary.WithDescription("Outcome of the video's latest keyframe extraction: ok, failed, or skipped"),
+		vocabulary.WithDataType("string"),
+		vocabulary.WithIRI(Namespace+"keyframeExtraction"))
+
+	vocabulary.Register(MediaKeyframePublication,
+		vocabulary.WithDescription("Opaque stamp of the source publish that supplied the video's stored keyframe listing"),
+		vocabulary.WithDataType("string"),
+		vocabulary.WithIRI(Namespace+"keyframePublication"))
+
+	vocabulary.Register(MediaKeyframe,
+		vocabulary.WithDescription("Links a video to one keyframe of its latest successful extraction"),
+		vocabulary.WithDataType("entity_id"),
+		vocabulary.WithIRI(Namespace+"hasKeyframe"))
 
 	// --- Audio predicates ---
 

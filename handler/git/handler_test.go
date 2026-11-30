@@ -18,8 +18,8 @@ import (
 
 // entityIDSegmentRegex matches one segment of a graph-ingest-valid entity ID.
 // Mirrors the per-segment rule from semstreams/processor/graph-ingest
-// component.go's entityIDRegex. SanitizeInstance must produce output that
-// satisfies this.
+// component.go's entityIDRegex. entityid.EncodeInstance must produce output
+// that satisfies this.
 var entityIDSegmentRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
 
 // --------------------------------------------------------------------------
@@ -122,6 +122,7 @@ func TestGitHandler_Watch_ReturnsNilWhenDisabled(t *testing.T) {
 // Entity builder functions (exported for white-box tests)
 // --------------------------------------------------------------------------
 
+// spec: entity-identity-safety / Git commit entity IDs carry the full object name
 func TestBuildCommitEntity(t *testing.T) {
 	e := githandler.BuildCommitEntity("abc1234def5678", "Alice <alice@example.com>", "fix: bug", "github.com-acme-repo")
 
@@ -131,8 +132,11 @@ func TestBuildCommitEntity(t *testing.T) {
 	if e.Domain != "git" {
 		t.Errorf("Domain = %q, want git", e.Domain)
 	}
-	if e.Instance != "abc1234" {
-		t.Errorf("Instance = %q, want abc1234 (short SHA)", e.Instance)
+	if e.Instance != "abc1234def5678" {
+		t.Errorf("Instance = %q, want abc1234def5678 (the full SHA)", e.Instance)
+	}
+	if got, _ := e.Properties["short_sha"].(string); got != "abc1234" {
+		t.Errorf("Properties[short_sha] = %q, want abc1234", got)
 	}
 	if e.System != "github.com-acme-repo" {
 		t.Errorf("System = %q, want github.com-acme-repo", e.System)
@@ -226,6 +230,7 @@ func findPredicate(ts []message.Triple, predicate string) *message.Triple {
 	return nil
 }
 
+// spec: entity-identity-safety / Git commit entity IDs carry the full object name
 // spec: entity-identity-safety / Produced entity IDs satisfy the graph-ingest segment contract
 // spec: source-vocabulary-contract / Guaranteed relationships use entity-reference datatype
 // spec: source-lifecycle / A git path source reads only the repository rooted at its registered directory
@@ -272,8 +277,8 @@ func TestCommitEntity_Triples(t *testing.T) {
 	if parts[4] != "commit" {
 		t.Errorf("commit entity ID type = %q, want commit", parts[4])
 	}
-	// The instance segment is what SanitizeInstance controls — must pass
-	// graph-ingest's per-segment regex.
+	// The instance segment is the full commit SHA — must pass graph-ingest's
+	// per-segment regex.
 	if !entityIDSegmentRegex.MatchString(parts[5]) {
 		t.Errorf("commit instance segment %q is not valid", parts[5])
 	}

@@ -35,6 +35,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
+      # skip locally but fail in CI, so a missing install is never silent.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Unit tests
         run: go test -race ./...
 
@@ -48,6 +53,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+
+      # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
+      # skip locally but fail in CI, so a missing install is never silent.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # The critical-path integration suites (MCP answers, fusion pipeline,
       # versionDiff, readiness, staleness lifecycle) self-provision NATS via

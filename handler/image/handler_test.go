@@ -215,7 +215,8 @@ func TestImageHandler_Ingest_CorrectDomainAndEntityType(t *testing.T) {
 	}
 }
 
-func TestImageHandler_Ingest_InstanceIsSHA256Prefix(t *testing.T) {
+// spec: entity-identity-safety / Media entity identity is the file's path within its root
+func TestImageHandler_Ingest_InstanceIsTheEncodedPath(t *testing.T) {
 	dir := t.TempDir()
 	write1x1PNG(t, dir, "photo.png")
 
@@ -230,14 +231,9 @@ func TestImageHandler_Ingest_InstanceIsSHA256Prefix(t *testing.T) {
 		t.Fatal("no entities")
 	}
 
-	instance := entities[0].Instance
-	if len(instance) != 6 {
-		t.Errorf("Instance length = %d, want 6 (sha256[:6]): %q", len(instance), instance)
-	}
-	for _, ch := range instance {
-		if !strings.ContainsRune("0123456789abcdef", ch) {
-			t.Errorf("Instance %q contains non-hex character %q", instance, ch)
-		}
+	// EncodeInstance("photo.png"): '.' is _2e.
+	if got := entities[0].Instance; got != "photo_2epng" {
+		t.Errorf("Instance = %q, want %q", got, "photo_2epng")
 	}
 }
 
@@ -453,7 +449,8 @@ func TestImageHandler_Ingest_EmptyDir(t *testing.T) {
 	}
 }
 
-func TestImageHandler_Ingest_InstanceChangesOnModify(t *testing.T) {
+// spec: entity-identity-safety / Media entity identity is the file's path within its root
+func TestImageHandler_Ingest_InstanceSurvivesModify(t *testing.T) {
 	dir := t.TempDir()
 	path := write1x1PNG(t, dir, "photo.png")
 
@@ -484,9 +481,12 @@ func TestImageHandler_Ingest_InstanceChangesOnModify(t *testing.T) {
 	if len(entities1) == 0 || len(entities2) == 0 {
 		t.Fatal("expected entities from both ingests")
 	}
-	// Instance (sha256 prefix) must differ after content change.
-	if entities1[0].Instance == entities2[0].Instance {
-		t.Error("Instance should change when file content changes")
+	// The instance is the path, so an edit keeps it; the hash records the edit.
+	if entities1[0].Instance != entities2[0].Instance {
+		t.Errorf("Instance changed on modify: %q -> %q", entities1[0].Instance, entities2[0].Instance)
+	}
+	if entities1[0].Properties["file_hash"] == entities2[0].Properties["file_hash"] {
+		t.Error("file_hash should change when file content changes")
 	}
 }
 

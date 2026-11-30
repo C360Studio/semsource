@@ -1,6 +1,8 @@
 package git
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/c360studio/semengine/message"
@@ -11,20 +13,18 @@ import (
 )
 
 // BuildCommitEntity constructs a RawEntity for a git commit.
-// Instance is the short SHA (first 7 chars) for deterministic identity.
+// Instance is the full object name: a prefix is not unique within a repository.
 // Exported for white-box testing.
 func BuildCommitEntity(fullSHA, authorFull, subject, system string) handler.RawEntity {
-	sha := shortSHA(fullSHA)
-
 	return handler.RawEntity{
 		SourceType: handler.SourceTypeGit,
 		Domain:     handler.DomainGit,
 		System:     system,
 		EntityType: "commit",
-		Instance:   sha,
+		Instance:   fullSHA,
 		Properties: map[string]any{
 			"sha":       fullSHA,
-			"short_sha": sha,
+			"short_sha": shortSHA(fullSHA),
 			"author":    authorFull,
 			"subject":   subject,
 		},
@@ -32,18 +32,15 @@ func BuildCommitEntity(fullSHA, authorFull, subject, system string) handler.RawE
 }
 
 // BuildAuthorEntity constructs a RawEntity for a git commit author.
-// Instance is derived from the author's email for deterministic identity.
+// Instance is the reversibly encoded email, so two emails never share it.
 // Exported for white-box testing.
 func BuildAuthorEntity(name, email, system string) handler.RawEntity {
-	// Use email as the instance identifier — stable and unique per person.
-	instance := entityid.SanitizeInstance(email)
-
 	return handler.RawEntity{
 		SourceType: handler.SourceTypeGit,
 		Domain:     handler.DomainGit,
 		System:     system,
 		EntityType: "author",
-		Instance:   instance,
+		Instance:   entityid.EncodeInstance(email),
 		Properties: map[string]any{
 			"name":  name,
 			"email": email,
@@ -52,7 +49,7 @@ func BuildAuthorEntity(name, email, system string) handler.RawEntity {
 }
 
 // BuildBranchEntity constructs a RawEntity for a git branch.
-// Instance is the branch name.
+// Instance is the reversibly encoded branch name.
 // Exported for white-box testing.
 func BuildBranchEntity(branchName, headSHA, system string) handler.RawEntity {
 	sha := shortSHA(headSHA)
@@ -62,7 +59,7 @@ func BuildBranchEntity(branchName, headSHA, system string) handler.RawEntity {
 		Domain:     handler.DomainGit,
 		System:     system,
 		EntityType: "branch",
-		Instance:   entityid.SanitizeInstance(branchName),
+		Instance:   entityid.EncodeInstance(branchName),
 		Properties: map[string]any{
 			"name":     branchName,
 			"head_sha": sha,
@@ -88,25 +85,32 @@ type CommitEntity struct {
 	Platform  string
 	IndexedAt time.Time
 
-	// Relationship data used to build relationship triples.
+	// Relationship data used to build relationship triples. AuthorID is the
+	// author entity's ID, empty when that entity was refused.
 	TouchedFiles []string
-	AuthorEmail  string
+	AuthorID     string
 }
 
-// newCommitEntity constructs a CommitEntity and builds its deterministic ID.
-func newCommitEntity(authority entityid.Authority, fullSHA, authorFull, subject, system string, indexedAt time.Time) *CommitEntity {
-	sha := shortSHA(fullSHA)
+// newCommitEntity constructs a CommitEntity and builds its deterministic ID
+// from the full object name. When that ID exceeds the entity-ID byte limit,
+// Build shortens the instance to a digest, and two commits could then share
+// one entity; it returns entityid.ErrInstanceTooLong instead.
+func newCommitEntity(authority entityid.Authority, fullSHA, authorFull, subject, system string, indexedAt time.Time) (*CommitEntity, error) {
+	id := authority.Build(system, "git", "commit", fullSHA)
+	if id[strings.LastIndexByte(id, '.')+1:] != fullSHA {
+		return nil, fmt.Errorf("git commit %s: %w", fullSHA, entityid.ErrInstanceTooLong)
+	}
 	return &CommitEntity{
-		ID:        authority.Build(system, "git", "commit", sha),
+		ID:        id,
 		SHA:       fullSHA,
-		ShortSHA:  sha,
+		ShortSHA:  shortSHA(fullSHA),
 		Author:    authorFull,
 		Subject:   subject,
 		System:    system,
 		Org:       authority.Org,
 		Platform:  authority.Platform,
 		IndexedAt: indexedAt,
-	}
+	}, nil
 }
 
 // Triples converts the CommitEntity to a slice of message.Triple for graph storage.
@@ -132,12 +136,11 @@ func (e *CommitEntity) Triples() []message.Triple {
 		})
 	}
 	// Authored-by relationship triple: Object is the author entity ID.
-	if e.AuthorEmail != "" {
-		authorID := entityid.Build(e.Org, e.Platform, e.System, "git", "author", entityid.SanitizeInstance(e.AuthorEmail))
+	if e.AuthorID != "" {
 		triples = append(triples, message.Triple{
 			Subject:    e.ID,
 			Predicate:  source.GitCommitAuthoredBy,
-			Object:     authorID,
+			Object:     e.AuthorID,
 			Datatype:   message.EntityReferenceDatatype,
 			Source:     entityid.PlatformSemsource,
 			Timestamp:  now,
@@ -167,16 +170,21 @@ type AuthorEntity struct {
 	IndexedAt time.Time
 }
 
-// newAuthorEntity constructs an AuthorEntity with a deterministic ID.
-func newAuthorEntity(authority entityid.Authority, name, email, system string, indexedAt time.Time) *AuthorEntity {
+// newAuthorEntity constructs an AuthorEntity whose ID encodes the email. It
+// returns entityid.ErrInstanceTooLong when that ID cannot fit.
+func newAuthorEntity(authority entityid.Authority, name, email, system string, indexedAt time.Time) (*AuthorEntity, error) {
+	id, err := authority.BuildEncoded(system, "git", "author", email)
+	if err != nil {
+		return nil, fmt.Errorf("git author: %w", err)
+	}
 	return &AuthorEntity{
-		ID:        authority.Build(system, "git", "author", entityid.SanitizeInstance(email)),
+		ID:        id,
 		Name:      name,
 		Email:     email,
 		System:    system,
 		Org:       authority.Org,
 		IndexedAt: indexedAt,
-	}
+	}, nil
 }
 
 // Triples converts the AuthorEntity to a slice of message.Triple for graph storage.
@@ -209,16 +217,21 @@ type BranchEntity struct {
 	IndexedAt  time.Time
 }
 
-// newBranchEntity constructs a BranchEntity with a deterministic ID.
-func newBranchEntity(authority entityid.Authority, branchName, headSHA, system string, indexedAt time.Time) *BranchEntity {
+// newBranchEntity constructs a BranchEntity whose ID encodes the branch name.
+// It returns entityid.ErrInstanceTooLong when that ID cannot fit.
+func newBranchEntity(authority entityid.Authority, branchName, headSHA, system string, indexedAt time.Time) (*BranchEntity, error) {
+	id, err := authority.BuildEncoded(system, "git", "branch", branchName)
+	if err != nil {
+		return nil, fmt.Errorf("git branch: %w", err)
+	}
 	return &BranchEntity{
-		ID:         authority.Build(system, "git", "branch", entityid.SanitizeInstance(branchName)),
+		ID:         id,
 		BranchName: branchName,
 		HeadSHA:    shortSHA(headSHA),
 		System:     system,
 		Org:        authority.Org,
 		IndexedAt:  indexedAt,
-	}
+	}, nil
 }
 
 // Triples converts the BranchEntity to a slice of message.Triple for graph storage.

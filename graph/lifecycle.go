@@ -35,6 +35,11 @@ const (
 	// needs its own reason because no filesystem check can detect it: the
 	// passage carries the path of a file that is still present.
 	LifecycleReasonPassageRemoved = "passage_removed"
+	// LifecycleReasonKeyframeRemoved marks a keyframe whose video still
+	// exists but whose latest successful extraction no longer yields it: the
+	// video was edited. Like a removed passage, no filesystem check can see
+	// it, since the keyframe carries the path of a video that is present.
+	LifecycleReasonKeyframeRemoved = "keyframe_removed"
 )
 
 // lifecycleTriggerTimeout bounds one request/reply round trip to the

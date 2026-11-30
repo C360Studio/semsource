@@ -17,8 +17,8 @@ semsource: validation failed: config: parse JSON: json: unknown field "streams"
 Replace it with `graph_stream` ([below](#graph-stream-posture)), or drop it to take the defaults. Run
 `semsource validate` before you restart.
 
-**2. Provision fresh storage and re-ingest.** Config-file entity IDs changed and a server that still holds the beta.11
-`GRAPH` stream refuses boot. There is no alias, rewrite, or migration. For Compose:
+**2. Provision fresh storage and re-ingest.** Config-file, git, document and media entity IDs changed, and a server
+that still holds the beta.11 `GRAPH` stream refuses boot. There is no alias, rewrite, or migration. For Compose:
 
 ```bash
 docker compose down -v   # removes the nats-data volume
@@ -29,11 +29,14 @@ Wait for `/source-manifest/status` → `phase: "ready"`, then `index.ready: true
 not wait for entities still in flight; see the `ingestion-readiness` spec). Two reasons an in-place upgrade is not
 enough:
 
-1. Config-file dependency and image IDs changed ([next section](#entity-id-changes-since-beta11)). IDs are never
+1. Config-file, git, document and media IDs changed ([next section](#entity-id-changes-since-beta11)). IDs are never
    aliased or rewritten, so beta.11's entities stay in `ENTITY_STATES` beside the new ones, as orphans.
 2. A server still holding the beta.11 memory `GRAPH` stream refuses boot ([GRAPH stream](#graph-stream-posture)).
 
 `nats stream rm GRAPH` clears only the second. It leaves the old IDs, so it is not a substitute for the reseed.
+
+If a media source sets `file_store_root`, empty that directory along with the NATS volume. Media blob keys changed
+with the media IDs, and the old blobs are not reachable from any new entity (#454).
 
 **3. Give every git source URL an accepted form.** A `git` or `repo` source's `url` must be `https://host/path`,
 `ssh://[user@]host/path` or `git@host:path`. Configuration load, `semsource validate`, `semsource add`, and the NATS,
@@ -118,9 +121,41 @@ Beyond items 3 and 4, these changes need nothing unless you relied on the old be
 
 ## Entity-ID changes since beta.11
 
-Config-file entities change, and so do the git entities of an install that `semsource init` created in a repository
-with no remote ([item 3](#what-you-must-do)). Every other code, doc, git, url and media ID is the same as in beta.11.
-Anything that stores or hard-codes a config dependency or image ID must re-resolve it after the reseed (#393/#422).
+Config-file, git, document and media entities change, and so do the git entities of an install that `semsource init`
+created in a repository with no remote ([item 3](#what-you-must-do)). Code (AST) and url IDs are the same as in
+beta.11. Anything that stores or hard-codes one of the changed IDs must re-resolve it after the reseed
+(#393/#422, #453/#454/#455).
+
+- **Git commit IDs carry the full SHA** (#453). A 7-character prefix let two commits share one entity in a large
+  repository. The short SHA stays the `source.git.commit-short-sha` fact; an ID built from it no longer resolves.
+- **Name-derived instances use a reversible encoding** (#455). It applies to documents and their passages,
+  object-store documents, git authors and branches, and media. Letters, digits and `-` stay as they are; every other
+  byte, `_` included, becomes `_` and two hex digits. A name that starts with any other byte, or with `0`, gets a
+  leading `0`. So `docs/a.md` is `docs_2fa_2emd`, `feature/x` is `feature_2fx`, and `main` stays `main`. Paths
+  that differ only in punctuation (`docs/a-b.md`, `docs/a/b.md`, `docs/a.b.md`) are now separate documents instead
+  of one. A passage's instance encodes `<path>#<4-digit ordinal>`.
+- **Very long names get a hashed instance, never a truncated one.** An ID that would pass 256 bytes uses
+  `0h` + the SHA-256 of the name. To keep room for it, `namespace` plus `platform_id` may now total at most 76 bytes
+  (was 134); a longer pair fails `semsource validate` (#516). A git commit, author or branch ID that still cannot fit
+  under a very long repository name is refused, logged and counted, and nothing is published for it (#515).
+- **Media IDs come from the file's path within its root, not its content** (#454). Editing a file updates its entity
+  in place, two identical files at two paths are two entities, and a media source whose roots share a directory
+  name (`/a/photos`, `/b/photos`) is refused at validation. Blob keys are
+  `<kind>/<lowercase hex SHA-256 of the full entity ID>/<suffix>` (`original`, `thumbnail`, `keyframe`), so they stay
+  distinct on a case-insensitive store.
+- **Media entities go stale with their file.** Each one carries an `entity.lifecycle.owner` fact, and a deleted
+  watched file is marked stale.
+- **Keyframes are identified by the selected source frame's presentation time in microseconds,** in every extraction
+  mode. Interval mode now picks the first source frame in each slot instead of re-timing frames onto the grid. After
+  a complete extraction, a video references its current keyframes, and a keyframe an edit drops is marked stale. A
+  failed or partial extraction marks and clears nothing; the video then records `failed` and references no keyframe.
+  A video whose keyframes change also carries `source.media.keyframe-publication`, an opaque stamp naming the
+  publish that supplied its keyframe list; treat it as provenance, not content.
+- **Known limitation: two keyframe ordering races (#522).** A dropped keyframe can stay live, with nothing further
+  marking it, when a superseded publish's keyframe first applies on another graph-ingest lane after the video and its
+  staleness pass, or when the source restarts while graph-ingest lags with a first publish still queued. Neither is
+  a regression: earlier releases never marked dropped keyframes stale. The fix waits on a supported applied-through
+  signal from SemEngine (C360Studio/semengine#823).
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`
