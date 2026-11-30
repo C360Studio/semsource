@@ -118,6 +118,8 @@ type Component struct {
 	keyframeMu  sync.Mutex
 	keyframeGen uint64
 	unjudged    map[string]uint64
+	// applyRound overrides applyWaitRound; zero uses it.
+	applyRound time.Duration
 
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc

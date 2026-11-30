@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -235,5 +236,169 @@ func TestACancelledEditTriggersNothingAndItsRetryDoes(t *testing.T) {
 	f.settle()
 	if got, want := f.triggered("retried edit"), f.keyframePass(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the retried edit triggered %+v, want %+v", got, want)
+	}
+}
+
+// signalHandler is a slog handler that reports, without blocking, each record
+// whose message contains match.
+type signalHandler struct {
+	match string
+	seen  chan<- struct{}
+}
+
+func (h signalHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h signalHandler) WithAttrs([]slog.Attr) slog.Handler       { return h }
+func (h signalHandler) WithGroup(string) slog.Handler            { return h }
+func (h signalHandler) Handle(_ context.Context, r slog.Record) error {
+	if strings.Contains(r.Message, h.match) {
+		select {
+		case h.seen <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
+// stored returns the IDs of the entities the graph holds under prefix, sorted.
+func (g *fakeGraph) stored(prefix string) []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []string
+	for id := range g.states {
+		if strings.HasPrefix(id, prefix) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// A two-frame video edited to one frame while graph application is held past
+// the source's first wait round, then released with no further publish, seed
+// or other pass: the source still triggers the pass once the graph holds the
+// one-frame listing, so the dropped keyframe goes stale and the kept one stays
+// live (Q1 ruling on PR #492). The pass is judged here by its rule — a
+// keyframe its video's applied listing does not name is marked
+// keyframe_removed — against the graph at the moment the trigger is sent;
+// TestIntegration_KeyframePassJudgesTheAppliedEdit runs the real pass.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestALateAppliedEditIsStillJudged(t *testing.T) {
+	requireFFmpeg(t)
+	f := newReconcileFixture(t)
+	f.c.applyRound = time.Millisecond
+	f.video = clipBytes(t, "2")
+	f.writeVideo("a.mp4")
+	f.seed()
+	if got := f.triggered("seed"); len(got) != 0 {
+		t.Fatalf("seed triggered %+v", got)
+	}
+
+	f.graph.hold()
+	event := f.edit(clipBytes(t, "1"))
+	video := videoID(t, event)
+	keyframes := strings.Replace(video, ".media.video.", ".media.keyframe.", 1) + "_23"
+	kept, dropped := keyframes+"0", keyframes+"1000000"
+	if got, want := f.graph.stored(keyframes), []string{kept, dropped}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("stored keyframes before the edit = %v, want %v", got, want)
+	}
+
+	var marked []string
+	f.c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: "video-source", Org: "acme", Paths: []string{f.dir}, Watching: true,
+		System: entityid.SystemSlug, Logger: f.c.logger, Workers: &f.c.workers,
+		Publish: func(ctx context.Context, req graph.LifecycleRunRequest) error {
+			listed := f.graph.refs(video)
+			for _, id := range f.graph.stored(keyframes) {
+				if !slices.Contains(listed, id) {
+					marked = append(marked, id)
+				}
+			}
+			return f.triggers.publish(ctx, req)
+		},
+	})
+	expired := make(chan struct{}, 1)
+	f.c.logger = slog.New(signalHandler{match: "not applied", seen: expired})
+
+	f.c.handleChangeEvent(f.ctx, event)
+	f.settle()
+	select {
+	case <-expired:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first wait round never ended")
+	}
+	if got := f.triggers.take(); len(got) != 0 {
+		t.Fatalf("the pass was triggered before the edit applied: %+v", got)
+	}
+
+	f.graph.release()
+	if got, want := f.triggered("released"), f.keyframePass(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after a late release triggered %+v, want %+v", got, want)
+	}
+	if want := []string{dropped}; !reflect.DeepEqual(marked, want) {
+		t.Errorf("keyframe_removed marks = %v, want %v (the kept keyframe %s stays live)", marked, want, kept)
+	}
+}
+
+// A refused trigger keeps the change pending: the worker re-arms and asks
+// again, with no further publish, until the pass is accepted.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestARefusedKeyframeTriggerIsRetried(t *testing.T) {
+	requireFFmpeg(t)
+	f := newReconcileFixture(t)
+	f.c.applyRound = time.Millisecond
+	f.video = clipBytes(t, "2")
+	f.writeVideo("a.mp4")
+	f.seed()
+	if got := f.triggered("seed"); len(got) != 0 {
+		t.Fatalf("seed triggered %+v", got)
+	}
+
+	refusals := 2
+	f.c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: "video-source", Org: "acme", Paths: []string{f.dir}, Watching: true,
+		System: entityid.SystemSlug, Logger: f.c.logger, Workers: &f.c.workers,
+		Publish: func(ctx context.Context, req graph.LifecycleRunRequest) error {
+			if refusals > 0 {
+				refusals--
+				return errors.New("staleness service unavailable")
+			}
+			return f.triggers.publish(ctx, req)
+		},
+	})
+	f.c.handleChangeEvent(f.ctx, f.edit(clipBytes(t, "1")))
+	f.settle()
+	if got, want := f.triggered("edit"), f.keyframePass(); !reflect.DeepEqual(got, want) || refusals != 0 {
+		t.Fatalf("triggered %+v after %d refusals left, want %+v after none", got, refusals, want)
+	}
+}
+
+// Stopping the source ends a wait for a listing the graph has not applied:
+// its context is cancelled, the worker returns, and no pass is triggered.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestShutdownCancelsAPendingKeyframeWait(t *testing.T) {
+	requireFFmpeg(t)
+	f := newReconcileFixture(t)
+	f.c.applyRound = time.Millisecond
+	f.video = clipBytes(t, "2")
+	f.writeVideo("a.mp4")
+	f.seed()
+	if got := f.triggered("seed"); len(got) != 0 {
+		t.Fatalf("seed triggered %+v", got)
+	}
+
+	f.graph.hold()
+	expired := make(chan struct{}, 1)
+	f.c.logger = slog.New(signalHandler{match: "not applied", seen: expired})
+	watchCtx, stop := context.WithCancel(f.ctx)
+	f.c.handleChangeEvent(watchCtx, f.edit(clipBytes(t, "1")))
+	f.settle()
+	select {
+	case <-expired:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first wait round never ended")
+	}
+	stop()
+	if got := f.triggered("stopped"); len(got) != 0 {
+		t.Fatalf("a stopped wait triggered %+v", got)
 	}
 }

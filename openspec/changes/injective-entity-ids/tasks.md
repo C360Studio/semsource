@@ -74,7 +74,7 @@ Where these fixes refine design.md text, this section is the record: design.md s
 
 ## 7. Q1 ruling: eventual keyframe marking (PR #492, after the revised proposal is judged)
 
-- [ ] 7.1 Synchronized `-race` test, failing at 497004a: hold the A-only listing write past the first wait budget,
+- [x] 7.1 Synchronized `-race` test, failing at 497004a: hold the A-only listing write past the first wait budget,
       release it with no publish, seed or other pass; B gets `keyframe_removed` and A stays live.
-- [ ] 7.2 `judgeWhenApplied` re-arms with capped backoff while its change is current and the component runs, and
+- [x] 7.2 `judgeWhenApplied` re-arms with capped backoff while its change is current and the component runs, and
       retries a refused trigger; the 2-minute `// shortcut:` is removed.

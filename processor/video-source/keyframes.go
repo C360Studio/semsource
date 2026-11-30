@@ -20,12 +20,11 @@ type listingReader interface {
 }
 
 const (
-	// applyWaitBudget bounds how long a changed keyframe listing is awaited
-	// in the graph before its pass is given up until the video's next
-	// publish.
-	applyWaitBudget = 2 * time.Minute
-	applyPollStart  = 20 * time.Millisecond
-	applyPollMax    = time.Second
+	// applyWaitRound bounds one round of waiting for a changed keyframe
+	// listing to apply, and caps the delay before the next round.
+	applyWaitRound = 2 * time.Minute
+	applyPollStart = 20 * time.Millisecond
+	applyPollMax   = time.Second
 )
 
 // keyframeChange is a video publish whose keyframe listing the graph does
@@ -82,53 +81,64 @@ func (c *Component) keyframeChangeOf(ctx context.Context, state *handler.EntityS
 // judgeWhenApplied waits in the background until the graph holds change's
 // listing and then triggers the staleness pass for its root. A pass requested
 // when the publish is only queued can read the previous revision and keep a
-// dropped keyframe live (#518). A change whose wait ends unapplied, is
-// superseded, or whose trigger is refused stays unjudged, so the video's next
-// publish triggers again even with an unchanged listing.
-//
-// shortcut: a change still unapplied after applyWaitBudget, or whose trigger
-// fails, is judged only at the video's next publish or the next seed's
-// sweep; upgrade to a retrying trigger if a graph that far behind is seen.
+// dropped keyframe live (#518). The wait runs in bounded rounds and re-arms,
+// after a delay that doubles up to applyWaitRound, for as long as change is
+// the video's current one and ctx, which Stop cancels, is live; a refused
+// trigger keeps the change pending and re-arms too. So an edit the graph
+// applies late is judged with no further publish (entity-staleness, D5). A
+// newer change of the video supersedes this one and takes over.
 func (c *Component) judgeWhenApplied(ctx context.Context, change *keyframeChange) {
 	c.workers.Go(func() {
-		if !c.awaitListing(ctx, change) {
-			return
-		}
-		if !c.lifecycle.Run(ctx, change.root, graph.LifecycleReasonKeyframeRemoved) {
-			return
-		}
-		c.keyframeMu.Lock()
-		defer c.keyframeMu.Unlock()
-		if c.unjudged[change.id] == change.gen {
-			delete(c.unjudged, change.id)
+		round := c.waitRound()
+		rearm := min(applyPollMax, round)
+		for {
+			applied, live := c.awaitListing(ctx, change, round)
+			if !live {
+				return
+			}
+			if applied && c.lifecycle.Run(ctx, change.root, graph.LifecycleReasonKeyframeRemoved) {
+				c.keyframeMu.Lock()
+				if c.unjudged[change.id] == change.gen {
+					delete(c.unjudged, change.id)
+				}
+				c.keyframeMu.Unlock()
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(rearm):
+			}
+			rearm = min(2*rearm, round)
 		}
 	})
 }
 
-// awaitListing polls the stored video until it holds change's listing, and
-// reports whether it did before the budget ran out, ctx ended, or a later
-// change of the video superseded this one.
-func (c *Component) awaitListing(ctx context.Context, change *keyframeChange) bool {
-	waitCtx, cancel := context.WithTimeout(ctx, applyWaitBudget)
+// awaitListing polls the stored video for one round until it holds change's
+// listing. applied reports that it did; live is false once ctx ends or a
+// later change of the video supersedes this one, when the wait stops.
+func (c *Component) awaitListing(ctx context.Context, change *keyframeChange, round time.Duration) (applied, live bool) {
+	roundCtx, cancel := context.WithTimeout(ctx, round)
 	defer cancel()
 	wait := applyPollStart
 	for {
 		if c.supersededChange(change) {
-			return false
+			return false, false
 		}
-		stored, err := c.graph.ReadAuthoritative(waitCtx, change.id)
+		stored, err := c.graph.ReadAuthoritative(roundCtx, change.id)
 		if err == nil && stored != nil && stored.Entity != nil {
 			if held, ok := graph.KeyframeListing(stored.Entity.Triples); ok && slices.Equal(held, change.refs) {
-				return true
+				return true, true
 			}
 		}
 		select {
-		case <-waitCtx.Done():
-			if ctx.Err() == nil {
-				c.logger.Warn("video keyframe listing not applied within budget; its staleness pass waits for the video's next publish",
-					"id", change.id, "budget", applyWaitBudget)
+		case <-roundCtx.Done():
+			if ctx.Err() != nil {
+				return false, false
 			}
-			return false
+			c.logger.Warn("video keyframe listing not applied within a wait round; waiting again",
+				"id", change.id, "round", round)
+			return false, true
 		case <-time.After(wait):
 		}
 		wait = min(2*wait, applyPollMax)
@@ -145,4 +155,12 @@ func (c *Component) supersededChange(change *keyframeChange) bool {
 func isEntityNotFound(err error) bool {
 	var ce *errs.ClassifiedError
 	return errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeEntityNotFound
+}
+
+// waitRound is the length of one wait round.
+func (c *Component) waitRound() time.Duration {
+	if c.applyRound > 0 {
+		return c.applyRound
+	}
+	return applyWaitRound
 }
