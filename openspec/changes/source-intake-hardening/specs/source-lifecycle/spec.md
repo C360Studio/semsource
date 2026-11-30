@@ -17,11 +17,12 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **THEN** the request is refused with an error that names `source_roots`
 - **AND** no component configuration is written
 
-#### Scenario: A parent segment after a link is resolved from the link's target
+#### Scenario: A path with a parent segment is refused
 
-- **GIVEN** the requested path is a symbolic link inside a listed root followed by a parent segment, and the link's target is outside every root
+- **GIVEN** the requested path contains a `..` element, for example a symbolic link followed by a parent segment
 - **WHEN** a path-based source is added over HTTP or MCP
-- **THEN** the location checked is the one the operating system opens for that path, outside every root, and the request is refused
+- **THEN** the request is refused with an error that names the `..` segment and `source_roots`
+- **AND** every admitted path names the same directory, by file identity, in admission, in the spawned component configuration read lexically or physically, and after the source's own startup resolution
 
 #### Scenario: A root that is itself a link still admits its contents
 

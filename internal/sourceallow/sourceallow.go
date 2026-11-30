@@ -8,6 +8,8 @@ package sourceallow
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/internal/inroot"
@@ -19,7 +21,11 @@ import (
 // before the containment check: comparing text alone would admit a path that
 // lies beneath a root by name but is, or passes through, a link to somewhere
 // outside it. A path that does not resolve is refused; a root that does not
-// resolve admits nothing.
+// resolve admits nothing. A path with a ".." element is refused: the
+// operating system applies it after following the links before it, while the
+// sources clean it away textually (filepath.Abs, filepath.Join), so the two
+// can name different directories. Every other path names the same directory
+// both ways, and is passed on unchanged.
 func Enforce(src config.SourceEntry, roots []string) error {
 	paths := sourcePaths(src)
 	if len(paths) == 0 {
@@ -35,6 +41,10 @@ func Enforce(src config.SourceEntry, roots []string) error {
 		}
 	}
 	for _, p := range paths {
+		if hasParentElement(p) {
+			return fmt.Errorf("path %q contains a \"..\" segment; source_roots admits only a path without one, "+
+				"so the directory checked is the directory the source opens", p)
+		}
 		if _, err := inroot.Resolve(p); err != nil {
 			return fmt.Errorf("path %q does not exist or cannot be resolved; source_roots admits only existing paths", p)
 		}
@@ -43,6 +53,16 @@ func Enforce(src config.SourceEntry, roots []string) error {
 		}
 	}
 	return nil
+}
+
+// hasParentElement reports whether path has a ".." element.
+func hasParentElement(path string) bool {
+	for _, elem := range strings.Split(filepath.ToSlash(path), "/") {
+		if elem == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 func sourcePaths(src config.SourceEntry) []string {

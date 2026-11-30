@@ -36,6 +36,10 @@ func TestEnforce(t *testing.T) {
 
 	roots := []string{root, second}
 	outsideErr := func(p string) string { return `path "` + p + `" is outside the allowlisted source_roots` }
+	parentErr := func(p string) string {
+		return `path "` + p + `" contains a ".." segment; source_roots admits only a path without one, ` +
+			`so the directory checked is the directory the source opens`
+	}
 	cases := []struct {
 		name    string
 		src     config.SourceEntry
@@ -47,14 +51,14 @@ func TestEnforce(t *testing.T) {
 		{"path equal to root", config.SourceEntry{Type: "git", Path: root}, roots, ""},
 		{"path under second root", config.SourceEntry{Type: "docs", Paths: []string{second}}, roots, ""},
 		{"path outside roots", config.SourceEntry{Type: "git", Path: outside}, roots, outsideErr(outside)},
-		{"traversal escapes root", config.SourceEntry{Type: "git", Path: root + "/../outside"}, roots, outsideErr(root + "/../outside")},
+		{"traversal escapes root", config.SourceEntry{Type: "git", Path: root + "/../outside"}, roots, parentErr(root + "/../outside")},
 		{"sibling-prefix is not under root", config.SourceEntry{Type: "git", Path: filepath.Join(base, "root-evil")}, roots,
 			outsideErr(filepath.Join(base, "root-evil"))},
 		{"path is a link out of every root", config.SourceEntry{Type: "git", Path: escape}, roots, outsideErr(escape)},
 		{"path passes through a link out of every root", config.SourceEntry{Type: "docs", Paths: []string{filepath.Join(escape, "x")}}, roots,
 			outsideErr(filepath.Join(escape, "x"))},
 		{"link followed by a parent segment opens outside every root", config.SourceEntry{Type: "git", Path: escape + "/.."}, roots,
-			outsideErr(escape + "/..")},
+			parentErr(escape + "/..")},
 		{"root that is a link, path by the link's name", config.SourceEntry{Type: "ast", Path: filepath.Join(linkedRoot, "repo")},
 			[]string{linkedRoot}, ""},
 		{"root that is a link, path by the target's name", config.SourceEntry{Type: "ast", Path: filepath.Join(root, "repo")},

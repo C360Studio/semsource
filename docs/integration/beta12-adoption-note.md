@@ -81,7 +81,7 @@ Beyond items 3 and 4, these changes need nothing unless you relied on the old be
   keep them. A configured root that is itself a link to a directory is now ingested; before, it produced nothing.
 - **`source_roots` resolves links before comparing.** An HTTP or MCP registration whose path is, or passes through, a
   link to somewhere outside every listed root is refused, and so is a path that does not exist yet: create the
-  directory first.
+  directory first. A path with a `..` element is refused as well; send it without one.
 - **`POST /source-manifest/sources` requires `Content-Type: application/json`.** A request without it, or with another
   media type, gets `415` before its body is read. Parameters such as `charset=utf-8` are accepted.
 
