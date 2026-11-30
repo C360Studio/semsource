@@ -47,7 +47,10 @@ semsource: validation failed: config: sources[0]: source type "git": git url has
 
 Write `https://` in front of a URL that has no scheme (`github.com/org/repo` becomes `https://github.com/org/repo`);
 no entity ID changes, because the system slug drops the scheme. A local repository moves from `url` to `path`; to
-register it over HTTP or MCP, list its parent in `source_roots`.
+register it over HTTP or MCP, list its parent in `source_roots`. `semsource init` wrote that form in a repository with
+no remote and now writes `path` instead; move the value from `url` to `path`, or run `semsource init` again. Such an
+install's git system slug becomes the repository's directory name, so it gets new commit, author and branch entity IDs
+and re-ingests its history once.
 
 **4. Set `SEMSOURCE_GIT_TOKEN_HOSTS` if your git token is for any host other than `github.com`.**
 `SEMSOURCE_GIT_TOKEN` is now sent only over https and only to the hosts named in `SEMSOURCE_GIT_TOKEN_HOSTS`
@@ -84,8 +87,9 @@ Beyond items 3 and 4, these changes need nothing unless you relied on the old be
 
 ## Entity-ID changes since beta.11
 
-Only config-file entities change. Code, doc, git, url and media IDs are the same as in beta.11. Anything that stores
-or hard-codes a config dependency or image ID must re-resolve it after the reseed (#393/#422).
+Config-file entities change, and so do the git entities of an install that `semsource init` created in a repository
+with no remote ([item 3](#what-you-must-do)). Every other code, doc, git, url and media ID is the same as in beta.11.
+Anything that stores or hard-codes a config dependency or image ID must re-resolve it after the reseed (#393/#422).
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`

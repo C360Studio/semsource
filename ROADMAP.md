@@ -63,7 +63,8 @@ cannot be upgraded in place. Consumers should read the
   the ID so a jar and its natives variant remain two entities. IDs are never
   aliased or rewritten, so upgrading from beta.11 means fresh NATS storage and a
   re-ingest: `docker compose down -v`, then `docker compose up -d`. Code, doc,
-  git, url and media IDs are unchanged.
+  url and media IDs are unchanged, and so are git IDs except for an install
+  that `semsource init` created in a repository with no remote (below).
 - **The `streams` config key is removed** (#395). A `semsource.json` that sets
   it fails to load with `unknown field "streams"`. `graph_stream` replaces it:
   `{"posture": "durable"|"ephemeral", "max_bytes": <optional>}`. Subjects,
@@ -108,6 +109,10 @@ cannot be upgraded in place. Consumers should read the
   link that resolves outside its source root is skipped in every walk and watch
   path, `source_roots` resolves links before comparing, and
   `POST /source-manifest/sources` requires `Content-Type: application/json`.
+  `semsource init` in a repository with no remote now records it by `path`
+  instead of `url`, so such an install's git system slug becomes the directory
+  name: it gets new commit, author and branch entity IDs and re-ingests its
+  history once.
 - **Known open items.** The warm-restart fix for #403 (semengine#774, in the
   `b4def72` pin) awaits its dogfood-host re-measure before the tag. A graceful
   stop can still exit 1 at idle (#439).
