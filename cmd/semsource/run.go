@@ -31,7 +31,6 @@ import (
 	"github.com/c360studio/semengine/metric"
 	"github.com/c360studio/semengine/model"
 	"github.com/c360studio/semengine/natsclient"
-	"github.com/c360studio/semengine/output/websocket"
 	"github.com/c360studio/semengine/payloadregistry"
 	graphclustering "github.com/c360studio/semengine/processor/graph-clustering"
 	graphindex "github.com/c360studio/semengine/processor/graph-index"
@@ -316,6 +315,8 @@ type componentWiring struct {
 	// ModelRegistry is the boot-selected registry graph-embedding's tier 1
 	// embedder resolves its endpoint from.
 	ModelRegistry *model.Registry
+	// APIToken, when set, holds every WebSocket output from starting (#504).
+	APIToken string
 }
 
 // registerComponentFactories registers exactly the semstreams factories that
@@ -324,8 +325,10 @@ type componentWiring struct {
 // naming any other factory fails boot in requireRegisteredFactories.
 func registerComponentFactories(registry *component.Registry, wiring ...componentWiring) error {
 	var models *model.Registry
+	var apiToken string
 	if len(wiring) > 0 {
 		models = wiring[0].ModelRegistry
+		apiToken = wiring[0].APIToken
 	}
 	for name, register := range map[string]func(*component.Registry) error{
 		"graph-embedding":  func(r *component.Registry) error { return registerGraphEmbedding(r, models) },
@@ -336,7 +339,7 @@ func registerComponentFactories(registry *component.Registry, wiring ...componen
 		"graph-gateway":    graphgateway.Register,
 		"graph-clustering": graphclustering.Register,
 		"objectstore":      objectstore.Register,
-		"websocket":        websocket.Register,
+		"websocket":        func(r *component.Registry) error { return registerWebSocketFactory(r, apiToken) },
 	} {
 		if err := register(registry); err != nil {
 			return fmt.Errorf("register %s factory: %w", name, err)
@@ -429,6 +432,7 @@ func createServiceManager(
 	}
 
 	manager := service.NewServiceManager(serviceRegistry)
+	manager.UseHTTPMiddleware(apiTokenGuard(os.Getenv(apiTokenEnv)))
 	deps := &service.Dependencies{
 		NATSClient:        nc,
 		MetricsRegistry:   metricsRegistry,
