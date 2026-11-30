@@ -22,6 +22,14 @@ type conflictMutator struct {
 	calls     int
 }
 
+func (m *conflictMutator) ReadAuthoritative(_ context.Context, id string) (*gtypes.ExactEntity, error) {
+	e, ok := m.entities[id]
+	if !ok {
+		return nil, errors.New("entity absent")
+	}
+	return &gtypes.ExactEntity{Entity: &e, KVRevision: 1}, nil
+}
+
 func (m *conflictMutator) Reconcile(_ context.Context, r projection.ReconcileMutation) (projection.MutationReceipt, error) {
 	m.calls++
 	if m.fail != nil {
