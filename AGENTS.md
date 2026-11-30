@@ -82,8 +82,8 @@ read-only mirrors; an open-source repository does not authorize a handler to rep
 | Entity type | Identity inputs after retained org/platform |
 | --- | --- |
 | Code symbol | Source/project/version slug, language, symbol type, scoped symbol instance |
-| Git commit | Repository slug, git taxonomy, commit type, shortened commit SHA |
-| URL / document | Source slug, web taxonomy, page/doc/chunk type, canonical URL or logical-path instance |
+| Git commit | Repository slug, git taxonomy, commit type, full commit SHA |
+| URL / document | Source slug, web taxonomy, page/doc/chunk type, canonical URL or encoded logical-path instance |
 | Config entity | Source slug, config taxonomy, artifact/dependency type, type-specific stable key |
 
 ADRs 102/104 and the SemEngine substrate cutover require a clean storage break from SemStreams (`semstreams_config_<org>_<stem>` → `semengine_config_<org>_<stem>`): provision fresh owned graph storage and re-ingest;
