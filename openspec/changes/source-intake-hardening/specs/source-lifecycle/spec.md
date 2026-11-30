@@ -1,0 +1,44 @@
+## ADDED Requirements
+
+### Requirement: A path-based registration is confined to the resolved source roots
+
+The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root or that cannot be resolved.
+
+#### Scenario: A path inside a root is accepted
+
+- **GIVEN** `source_roots` lists a directory and the requested path is a real directory beneath it
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the allowlist check passes
+
+#### Scenario: A path that resolves outside every root is refused
+
+- **GIVEN** the requested path lies textually beneath a listed root but is, or passes through, a symbolic link whose target is outside every root
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the request is refused with an error that names `source_roots`
+- **AND** no component configuration is written
+
+#### Scenario: A root that is itself a link still admits its contents
+
+- **GIVEN** a `source_roots` entry that is a symbolic link to a directory
+- **WHEN** a source is added with a path inside the linked directory, by either name
+- **THEN** the allowlist check passes
+
+#### Scenario: A path that does not exist is refused
+
+- **WHEN** a path-based source is added over HTTP or MCP for a path that does not exist
+- **THEN** the request is refused
+
+### Requirement: HTTP source registration requires a JSON content type
+
+`POST /source-manifest/sources` SHALL be refused with status 415, before the body is decoded, unless the request's `Content-Type` media type is `application/json`; media-type parameters SHALL be ignored.
+
+#### Scenario: A request without a JSON content type
+
+- **WHEN** an authorized client posts a valid source body with no `Content-Type`, or with `text/plain`
+- **THEN** the response status is 415
+- **AND** no source is added
+
+#### Scenario: A JSON content type with a parameter
+
+- **WHEN** an authorized client posts a valid source body with `Content-Type: application/json; charset=utf-8`
+- **THEN** the request is processed as an add request

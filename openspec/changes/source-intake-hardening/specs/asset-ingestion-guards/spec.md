@@ -1,0 +1,31 @@
+## ADDED Requirements
+
+### Requirement: A source never reads a file that resolves outside its root
+
+Every filesystem source (code, documents, config files, images, video, audio) SHALL skip, unread, a symbolic link that resolves outside the source's resolved root or does not resolve, in the directory walk and on a watch event. A link that resolves inside the root SHALL be read under the link's own path, and a linked directory SHALL NOT be descended. Skips SHALL be counted and reported once per root per pass, never one warning per file.
+
+#### Scenario: A link to a file outside the root is skipped
+
+- **GIVEN** a source root that contains a regular document and a symbolic link to a document outside the root
+- **WHEN** the source ingests the root
+- **THEN** the regular document produces entities
+- **AND** no entity carries the path, content or content hash of the outside document
+- **AND** the pass reports one skipped link
+
+#### Scenario: A link that stays inside the root is read
+
+- **GIVEN** a source root that contains a document and a symbolic link to that document elsewhere in the same root
+- **WHEN** the source ingests the root
+- **THEN** entities are produced for both the document's path and the link's path
+
+#### Scenario: A watch event for an outward link is skipped
+
+- **GIVEN** a running source with watching enabled
+- **WHEN** a symbolic link to a file outside the root is created or changed inside the root
+- **THEN** no change event carrying that file's content is emitted
+
+#### Scenario: A root reached through a link is still ingested
+
+- **GIVEN** a source whose configured root is a symbolic link to a directory
+- **WHEN** the source ingests the root
+- **THEN** the regular files of the linked directory produce entities
