@@ -432,12 +432,14 @@ type WorktreeInfo struct {
 func ListBranches(ctx context.Context, repoPath string) ([]string, error) {
 	cmd := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads/")
 	cmd.Dir = repoPath
-	out, err := cmd.CombinedOutput()
+	out, err := gitStdout(cmd, "git for-each-ref")
 	if err != nil {
-		return nil, fmt.Errorf("workspace: git for-each-ref: %w\n%s", err, string(out))
+		return nil, err
 	}
+	// One name per line, as git stores it: a ref name holds no newline, and
+	// any other whitespace in it (a no-break space) belongs to the name.
 	var branches []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range strings.Split(strings.TrimSuffix(string(out), "\n"), "\n") {
 		if line != "" {
 			branches = append(branches, line)
 		}
@@ -445,18 +447,34 @@ func ListBranches(ctx context.Context, repoPath string) ([]string, error) {
 	return branches, nil
 }
 
+// gitStdout runs cmd and returns its standard output alone. Standard error
+// joins only the error, so a warning git prints is never parsed as data.
+func gitStdout(cmd *exec.Cmd, what string) ([]byte, error) {
+	out, err := cmd.Output()
+	if err != nil {
+		var stderr []byte
+		if ee, ok := err.(*exec.ExitError); ok {
+			stderr = ee.Stderr
+		}
+		return nil, fmt.Errorf("workspace: %s: %w\n%s", what, err, stderr)
+	}
+	return out, nil
+}
+
 // ListWorktrees returns all worktrees for the repository at repoPath.
 func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error) {
-	cmd := exec.CommandContext(ctx, "git", "worktree", "list", "--porcelain")
+	// -z ends each field with NUL: a path may hold a newline, which the
+	// line-oriented porcelain prints unquoted.
+	cmd := exec.CommandContext(ctx, "git", "worktree", "list", "--porcelain", "-z")
 	cmd.Dir = repoPath
-	out, err := cmd.CombinedOutput()
+	out, err := gitStdout(cmd, "git worktree list")
 	if err != nil {
-		return nil, fmt.Errorf("workspace: git worktree list: %w\n%s", err, string(out))
+		return nil, err
 	}
 
 	var worktrees []WorktreeInfo
 	var current WorktreeInfo
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(string(out), "\x00") {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			current = WorktreeInfo{Path: strings.TrimPrefix(line, "worktree ")}
