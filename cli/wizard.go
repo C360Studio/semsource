@@ -123,13 +123,12 @@ func buildDetectedSources(info *ProjectInfo) []config.SourceEntry {
 	var sources []config.SourceEntry
 
 	if info.HasGit {
-		if gitURL := resolvableGitURL(info.GitRemote); gitURL != "" {
-			sources = append(sources, config.SourceEntry{
-				Type:   "git",
-				URL:    gitURL,
-				Branch: "main",
-				Watch:  true,
-			})
+		src := config.SourceEntry{Type: "git", URL: info.GitRemote, Branch: "main", Watch: true}
+		if src.URL == "" {
+			src.Path = localRepoPath()
+		}
+		if src.URL != "" || src.Path != "" {
+			sources = append(sources, src)
 		}
 	}
 
