@@ -11,6 +11,19 @@ A git source registered by path SHALL ingest history only when its registered di
 - **THEN** the ingest fails with an error that names the subdirectory and the repository's top level
 - **AND** no commit, author or branch entity is produced
 
+#### Scenario: A file-configured subdirectory source keeps retrying and stays unready
+
+- **GIVEN** a git source in the configuration file whose path is a plain subdirectory of a repository
+- **WHEN** the source starts and attempts its seed
+- **THEN** the start succeeds, the seed attempt fails before any history is read or published, and `last_error` names both the subdirectory and the enclosing top level
+- **AND** the source does not report itself as ready, and a later attempt ingests once the directory has become a repository's top level
+
+#### Scenario: A poll re-ingest applies the same check
+
+- **GIVEN** a running git source whose registered directory stops being a repository's top level, so git would read an enclosing repository
+- **WHEN** the poll sees a changed HEAD and re-ingests
+- **THEN** the re-ingest fails, no change event is published, and the watch error count rises
+
 #### Scenario: A repository top level ingests
 
 - **GIVEN** a git source registered at a repository's top level, by its own path or through a symbolic link to it
@@ -79,4 +92,5 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **GIVEN** the requested path lies beneath a listed root and holds a `.git` file whose git directory or common directory resolves outside every root
 - **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
 - **THEN** the request is refused with an error that names `source_roots`
-- **AND** a linked worktree whose git directory and common directory resolve inside a root is accepted
+- **AND** a `.git` file whose git directory cannot be resolved is refused the same way, before any configuration is written
+- **AND** a linked worktree whose git directory and common directory, each resolved with links followed, lie inside a root is accepted

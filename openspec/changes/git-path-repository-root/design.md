@@ -37,31 +37,36 @@ add routes never admit history that lives outside `source_roots`. Non-goals: as 
 
 ### D1 Where the top-level check runs, and how
 
-- **A (recommended): one check in `resolveRepoPath`, for path and URL sources alike.** Run
+- **A (decided; Open Question 2 ruled its retry): one check in `resolveRepoPath`, for path and URL sources.** Run
   `git rev-parse --path-format=absolute --show-toplevel` in the directory and compare it with the directory, both
   resolved with `filepath.EvalSymlinks`; on a mismatch or on "not a git repository", return an error naming the
-  registered directory and, when there is one, the enclosing top level. Covers every route and every ingest and poll,
+  registered directory and, when there is one, the enclosing top level, before any history is read or entity
+  published. Covers every route and every ingest and poll,
   because all of them pass through `resolveRepoPath`. One new helper in `workspace` beside `IsRepoReady`.
 - B: set `GIT_CEILING_DIRECTORIES` on every git command. Touches every call site in `handler/git` and
-  `workspace/submodules.go`, leaves `.git` files
-  untouched, and turns the failure into git's own "not a git repository" with no remedy in it.
+  `workspace/submodules.go`, leaves `.git` files untouched, and turns the failure into git's own "not a git
+  repository" with no remedy in it.
 - Adopter seam: a file-configured `git` or `repo` source at a subdirectory stops ingesting history; its status shows
-  `last_error` naming the enclosing top level, retried like any failed seed. The `repo` source's AST half keeps
-  ingesting. Doing nothing after the upgrade leaves that source permanently seeding.
+  `last_error` naming both the registered directory and the enclosing top level, stays unready, and is retried like
+  any failed seed; once the directory becomes a repository's top level (a clone lands), the next attempt ingests. The
+  `repo` source's AST half keeps ingesting. Doing nothing after the upgrade leaves that source permanently seeding.
 
 ### D2 Refusal at the HTTP and MCP add routes
 
-- **A (recommended): `Enforce` takes the request context and, for a `git` or `repo` source with a path, runs D1's
+- **A (decided with D3): `Enforce` takes the request context and, for a `git` or `repo` source with a path, runs D1's
   check and refuses before anything is written** (HTTP 403 with `VALIDATION_FAILED`, as today's allowlist refusals).
 - B: leave the add routes alone and rely on D1 at seed. The caller learns of the refusal only from the status
   surface, after a component was written and spawned.
 
-### D3 A `.git` file on the add routes (the issue's open decision)
+### D3 A `.git` file on the add routes (decided: A)
 
-- **A (recommended): honour it only when the git directory and the common directory it names resolve inside a
-  `source_roots` entry** (`git rev-parse --path-format=absolute --absolute-git-dir --git-common-dir`, each checked with
-  `inroot.Inside`). A worktree or submodule of a repository under the roots passes; one pointing outside is refused
-  with an error naming `source_roots`. File and NATS sources, and SemSource's own branch worktrees, are unaffected.
+- **A (decided): honour it only when the git directory and the common directory it names resolve inside a
+  `source_roots` entry** (`git rev-parse --path-format=absolute --absolute-git-dir --git-common-dir`, each resolved
+  independently through `filepath.EvalSymlinks` and checked with `inroot.Inside`). A worktree or submodule of a
+  repository under the roots passes; one pointing outside is refused with an error naming `source_roots`. When either
+  location cannot be resolved, or the top-level check of D2 fails, the request is refused before any configuration is
+  written: the top level alone cannot say where git reads history. File and NATS sources, and SemSource's own branch
+  worktrees, are unaffected.
 - B: refuse every `.git` file on the add routes. Simpler, but refuses linked worktrees and submodules whose
   repository is already under the roots.
 - C: also enforce D3 at every ingest, carrying `source_roots` into the git-source component. Closes the window where
@@ -83,6 +88,14 @@ sources that ingest today at a top level keep their slug and commits.
 
 ## Open Questions
 
-1. D3 — which rule for a `.git` file on the add routes? **Recommended: A.**
-2. Should a file-configured subdirectory source fail its start rather than retry its seed? **Recommended: no** — the
-   directory may not be cloned yet at start, which is why readiness retries (`component.go:245-252`).
+None open. Both were ruled on PR #512 on 2026-11-30 by the design judge (codex gpt-6.2-astra, high) under
+hold-my-beer; the proposal's own approval is still owed.
+
+1. D3, the rule for a `.git` file on the add routes: **decided A** — the registered directory passes `source_roots`
+   and is the resolved top level, and the git directory and common directory, each resolved independently with
+   links followed, lie inside an allowed root; a failed or unresolvable check refuses before configuration is written.
+2. Should a file-configured subdirectory source fail its start? **Decided no** — the supervised seed retry stays,
+   because a clone or volume mount can become ready after start (`component.go:245-252`). Every attempt, and every
+   poll re-ingest, requires the registered directory to be the resolved top level before reading history or
+   publishing; while it resolves to an enclosing repository, the seed error names both paths and the source stays
+   unready.

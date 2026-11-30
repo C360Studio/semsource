@@ -19,12 +19,14 @@ so neither sees this.
 
 ## What Changes
 
-- **BREAKING: a git source ingests only when the registered directory is the top level of the repository git
-  finds there.** Checked before every ingest and poll, for every route (file, NATS, HTTP, MCP, SemSource's own branch
-  worktrees). A plain subdirectory fails its seed with an error naming the enclosing top level; nothing is published.
+- **BREAKING: a git source ingests only when the registered directory is the top level of the repository git finds
+  there.** Checked before every ingest and poll, for every route (file, NATS, HTTP, MCP, SemSource's own branch
+  worktrees). A plain subdirectory fails each seed attempt with an error naming both paths, stays unready and keeps
+  retrying; nothing is read or published.
 - **The HTTP and MCP add routes refuse it at the request**, for `git` and `repo` sources, before anything is written.
 - **On those add routes, a `.git` file is honoured only when the git directory and common directory it names resolve
-  inside a `source_roots` entry.** A linked worktree or submodule whose repository lies under the roots is accepted.
+  inside a `source_roots` entry,** each resolved with links followed; one that cannot be resolved is refused. A linked
+  worktree or submodule whose repository lies under the roots is accepted.
 - Consumers: SemTeams (its curator adds repositories over NATS), SemDragon, any operator `semsource.json` that
   registers a `repo` or `git` source at a subdirectory of a checkout.
 
@@ -39,12 +41,13 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 - When a git or repo source names a folder inside a repository rather than the repository's top folder, SemSource
   refuses it: the web and agent add routes reject the request, and a source from the configuration file reports the
-  error on its status instead of reading the enclosing repository's history. A setup that registered a subfolder of
-  a larger repository as a repo must register the code folder as a code source and the top folder as the git source.
-- When a folder registered over the web or agent add routes holds a pointer file to a repository stored elsewhere,
-  it is accepted only if that repository also lies inside the allowed source folders; a worktree or submodule whose
-  repository lives outside them is refused there. Sources from the configuration file and SemSource's own branch
-  checkouts keep working as today.
+  error on its status, naming both folders, and keeps retrying instead of reading the enclosing repository's history.
+  A setup that registered a subfolder of a larger repository as a repo must register the code folder as a code source
+  and the top folder as the git source.
+- When a folder registered over the web or agent add routes holds a pointer file to a repository stored elsewhere, it
+  is accepted only if that repository also lies inside the allowed source folders and can be found; a worktree or
+  submodule whose repository lives outside them is refused there. Sources from the configuration file and SemSource's
+  own branch checkouts keep working as today.
 - When the pointer file is changed after a source was accepted, SemSource does not re-check where it points; anyone
   able to rewrite a registered repository's git files is trusted, as they already are for the rest of its history.
 
