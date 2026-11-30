@@ -121,6 +121,21 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **WHEN** a path-based source is added over HTTP or MCP for a path that does not exist
 - **THEN** the request is refused
 
+#### Scenario: A git source at a subdirectory of a repository is refused
+
+- **GIVEN** `source_roots` lists a directory holding a git repository, and the requested path is a plain directory beneath the repository's top level
+- **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
+- **THEN** the request is refused with an error that names the repository's top level
+- **AND** no component configuration is written
+
+#### Scenario: A git source whose git data resolves outside every root is refused
+
+- **GIVEN** the requested path lies beneath a listed root and is a repository's top level, but its git directory or its common directory, each resolved with links followed, lies outside every root: through a `.git` file, through a `.git` directory that is a symbolic link, or through a git directory inside a root whose common directory is outside
+- **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
+- **THEN** the request is refused with an error that names `source_roots`
+- **AND** a `.git` file whose git directory cannot be resolved is refused the same way, before any configuration is written
+- **AND** a linked worktree whose git directory and common directory, each resolved with links followed, lie inside a root is accepted
+
 ### Requirement: HTTP source registration requires a JSON content type
 
 `POST /source-manifest/sources` SHALL be refused with status 415, before the body is decoded, unless the request's `Content-Type` media type is `application/json`; media-type parameters SHALL be ignored.
@@ -135,4 +150,53 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 
 - **WHEN** an authorized client posts a valid source body with `Content-Type: application/json; charset=utf-8`
 - **THEN** the request is processed as an add request
+
+### Requirement: A git path source reads only the repository rooted at its registered directory
+
+A git source registered by path SHALL ingest history only when its registered directory, symbolic links resolved, is the top level of the repository git finds there, and MUST refuse, before every ingest and before every poll reads HEAD, a directory that is not such a top level, on every registration route.
+
+#### Scenario: A plain subdirectory of a repository is refused, not ingested
+
+- **GIVEN** a git repository with one commit and a plain subdirectory of it holding no `.git`
+- **WHEN** a git source registered at the subdirectory ingests
+- **THEN** the ingest fails with an error that names the subdirectory and the repository's top level
+- **AND** no commit, author or branch entity is produced
+
+#### Scenario: A file-configured subdirectory source keeps retrying and stays unready
+
+- **GIVEN** a git source in the configuration file whose path is a plain subdirectory of a repository
+- **WHEN** the source starts and attempts its seed
+- **THEN** the start succeeds, the seed attempt fails before any history is read or published, and `last_error` names both the subdirectory and the enclosing top level
+- **AND** the source does not report itself as ready, and a later attempt ingests once the directory has become a repository's top level
+
+#### Scenario: The poll applies the same check before it reads HEAD
+
+- **GIVEN** a running git source whose registered directory stops being a repository's top level, so git would read an enclosing repository whose HEAD equals the SHA the poll last observed
+- **WHEN** the next poll tick runs
+- **THEN** the check fails before HEAD is read, no change event is published, the watch error count rises, and the logged error names both paths
+
+#### Scenario: A repository top level ingests
+
+- **GIVEN** a git source registered at a repository's top level, by its own path or through a symbolic link to it
+- **WHEN** the source ingests
+- **THEN** its commits are produced
+
+#### Scenario: Branch and submodule discovery refuse a subdirectory
+
+- **GIVEN** a multi-branch `repo` source whose path is a plain subdirectory of a repository with a matching branch
+- **WHEN** boot expansion or a later rescan discovers branches
+- **THEN** discovery reports `refused` with an error naming the repository's top level
+- **AND** no branch worktree and no branch child source is created, and submodule discovery at such a path holding a `.gitmodules` is refused the same way
+
+#### Scenario: A top level named relatively or with unusual bytes ingests
+
+- **GIVEN** a repository top level registered as a relative path such as `.`, or whose name ends in a space or holds a newline
+- **WHEN** the source is checked
+- **THEN** it is accepted, and the git directory and common directory are read byte for byte as git prints them
+
+#### Scenario: A linked worktree ingests
+
+- **GIVEN** a git source registered at a linked worktree, whose `.git` file names a git directory in its main checkout
+- **WHEN** the source ingests
+- **THEN** its commits are produced
 

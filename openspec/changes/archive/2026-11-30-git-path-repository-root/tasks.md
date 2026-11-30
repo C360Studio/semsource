@@ -39,4 +39,4 @@ values (an error substring, a status code, an entity count), never a value compu
 
 ## 6. Close
 
-- [ ] 6.1 After the approving review record, archive this change in a document-only commit (`openspec/changes/archive/<date>-git-path-repository-root/`, seeding `source-lifecycle`).
+- [x] 6.1 After the approving review record, archive this change in a document-only commit (`openspec/changes/archive/<date>-git-path-repository-root/`, seeding `source-lifecycle`).
