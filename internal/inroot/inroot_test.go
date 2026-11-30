@@ -239,3 +239,30 @@ func TestResolve_FollowsALinkBeforeAParentSegment(t *testing.T) {
 		t.Errorf("Inside(root, %q) = true, want false: the path opens a directory outside the root", path)
 	}
 }
+
+// TestWalk_LinkedRootReportsItsOwnName: the root callback of a root that is a
+// link describes the target's directory but under the root's own name, so a
+// callback that judges names (exclusions, hidden directories) judges the name
+// the root was configured by, as the watchers do.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestWalk_LinkedRootReportsItsOwnName(t *testing.T) {
+	base := fixture(t)
+	via := filepath.Join(base, "via")
+	var name string
+	var isDir bool
+	if _, err := Walk(via, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == via {
+			name, isDir = info.Name(), info.IsDir()
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if name != "via" || !isDir {
+		t.Errorf("root callback info = name %q, dir %v; want name \"via\", a directory", name, isDir)
+	}
+}

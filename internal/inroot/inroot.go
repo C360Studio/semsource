@@ -105,6 +105,9 @@ func Walk(root string, fn filepath.WalkFunc) (skipped int, err error) {
 	}
 	walkRoot := Physical(root)
 	err = filepath.Walk(walkRoot, func(path string, info os.FileInfo, walkErr error) error {
+		if path == walkRoot && walkRoot != root && info != nil {
+			info = namedInfo{FileInfo: info, name: filepath.Base(root)}
+		}
 		path = Logical(root, walkRoot, path)
 		if walkErr == nil && info.Mode()&os.ModeSymlink != 0 && !Inside(resolvedRoot, path) {
 			skipped++
@@ -114,6 +117,16 @@ func Walk(root string, fn filepath.WalkFunc) (skipped int, err error) {
 	})
 	return skipped, err
 }
+
+// namedInfo is a linked root's directory under the root's own name, so a
+// callback that judges names judges the one the root was configured by.
+type namedInfo struct {
+	os.FileInfo
+	name string
+}
+
+// Name returns the root's own name.
+func (n namedInfo) Name() string { return n.name }
 
 // Report writes the one summary line a pass emits for a root whose walk
 // skipped links, never one line per file. It writes nothing when none were.

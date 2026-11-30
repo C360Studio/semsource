@@ -300,8 +300,11 @@ func (w *Watcher) addWatchesRecursive(ctx context.Context, root string) error {
 			return nil
 		}
 
-		// Skip excluded and hidden directories
-		base := filepath.Base(path)
+		// Skip excluded and hidden directories. Exclusions judge the name
+		// seeding sees: under a linked root that is the root's own name, not
+		// its target's (a hidden backing directory must not leave a visible
+		// root unwatched).
+		base := filepath.Base(inroot.Logical(w.config.RepoRoot, w.physical, path))
 		if w.excludes[base] || strings.HasPrefix(base, ".") {
 			return filepath.SkipDir
 		}

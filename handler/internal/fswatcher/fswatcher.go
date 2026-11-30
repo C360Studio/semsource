@@ -224,7 +224,10 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 		if !info.IsDir() {
 			return nil
 		}
-		base := filepath.Base(path)
+		// Exclusions judge the name seeding sees: under a linked root that
+		// is the root's own name, not its target's (a hidden backing
+		// directory must not leave a visible root unwatched).
+		base := filepath.Base(inroot.Logical(w.root, w.physical, path))
 		if w.excludes[base] || (strings.HasPrefix(base, ".") && base != ".") {
 			return filepath.SkipDir
 		}

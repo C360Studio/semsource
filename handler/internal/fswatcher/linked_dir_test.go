@@ -48,22 +48,27 @@ func writeAndAwait(t *testing.T, w *fswatcher.FSWatcher, path string) []handler.
 // TestFSWatcher_WatchesARootReachedThroughALink: a watched root that is a
 // symbolic link to a directory is watched like the directory, and a change
 // is reported under the root's own spelling, at the top and one level down.
+// Exclusions apply to the root's own name, as seeding applies them, so a
+// visible root backed by a hidden directory is watched too.
 //
 // spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
 func TestFSWatcher_WatchesARootReachedThroughALink(t *testing.T) {
-	base := t.TempDir()
-	target := filepath.Join(base, "real")
-	if err := os.MkdirAll(filepath.Join(target, "sub"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	via := filepath.Join(base, "via")
-	if err := os.Symlink("real", via); err != nil {
-		t.Fatal(err)
-	}
-	w := startMarkdownWatcher(t, via)
+	for _, target := range []string{"real", ".versions"} {
+		t.Run(target, func(t *testing.T) {
+			base := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(base, target, "sub"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			via := filepath.Join(base, "via")
+			if err := os.Symlink(target, via); err != nil {
+				t.Fatal(err)
+			}
+			w := startMarkdownWatcher(t, via)
 
-	writeAndAwait(t, w, filepath.Join(via, "top.md"))
-	writeAndAwait(t, w, filepath.Join(via, "sub", "deep.md"))
+			writeAndAwait(t, w, filepath.Join(via, "top.md"))
+			writeAndAwait(t, w, filepath.Join(via, "sub", "deep.md"))
+		})
+	}
 }
 
 // TestFSWatcher_DoesNotDescendALinkedDirectory: a symbolic link to a

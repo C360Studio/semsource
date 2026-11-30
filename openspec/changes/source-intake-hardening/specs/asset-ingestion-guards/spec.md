@@ -32,9 +32,10 @@ Every filesystem source (code, documents, config files, images, video, audio) SH
 
 #### Scenario: A root reached through a link is watched
 
-- **GIVEN** a running source with watching enabled whose configured root is a symbolic link to a directory
+- **GIVEN** a running source with watching enabled whose configured root is a symbolic link to a directory, including a directory whose own name is hidden or excluded
 - **WHEN** a file in that directory, or in a directory beneath it, is changed
 - **THEN** a change event is emitted for it under the root's own spelling
+- **AND** exclusions judge the root by the name it was configured with, in seeding and in watching alike
 
 #### Scenario: A linked directory created under a watched root is not descended
 
