@@ -221,7 +221,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 // a restart empties the set, an omitted entity not yet marked is not judged,
 // and an omitted doc parent still leaves its passages without the count they
 // are judged by. Remove when SemEngine's prefix listing stops omitting
-// overwritten keys (semengine prefix-listing omission, tracked from semsource#424).
+// overwritten keys (C360Studio/semengine#821).
 func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, listed []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) ([]gtypes.EntityState, error) {
 	if len(c.staleSeen) == 0 {
 		return nil, nil
