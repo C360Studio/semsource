@@ -62,7 +62,7 @@ func TestIntegration_ASTSweepDoesNotMarkLiveDocsOfSharedProject(t *testing.T) {
 	startDocSource(t, ctx, deps, org, project, docs)
 
 	system := entityid.ScopedSystemSlug(project, "")
-	docID := dochandler.DocumentEntityID(fixtureAuthority(), system, "a.md")
+	docID := docEntityID(t, system, "a.md")
 	if waitForEntityState(t, ctx, tc.Client, docID, 30*time.Second) == nil {
 		t.Fatalf("document %s never reached ENTITY_STATES", docID)
 	}
@@ -299,8 +299,8 @@ func TestIntegration_OverlappingDocsRootsRetractBothViews(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = stopWithin(5*time.Second, docComp.Stop) })
 
-	outer := dochandler.DocumentEntityID(fixtureAuthority(), entityid.SystemSlug(root), "sub/a.md")
-	inner := dochandler.DocumentEntityID(fixtureAuthority(), entityid.SystemSlug(sub), "a.md")
+	outer := docEntityID(t, entityid.SystemSlug(root), "sub/a.md")
+	inner := docEntityID(t, entityid.SystemSlug(sub), "a.md")
 	if outer == inner {
 		t.Fatalf("fixture drift: the two views must have distinct IDs, both %s", outer)
 	}
@@ -335,9 +335,21 @@ func TestIntegration_OverlappingDocsRootsRetractBothViews(t *testing.T) {
 			outer, stale(outer), inner, stale(inner))
 	}
 	for _, id := range []string{outer, inner} {
-		passage := strings.Replace(id, ".web.doc.", ".web.chunk.", 1) + "-0000"
+		// The first passage encodes "<path>#0000": '#' is "_23".
+		passage := strings.Replace(id, ".web.doc.", ".web.chunk.", 1) + "_230000"
 		if !stale(passage) {
 			t.Errorf("passage %s of a deleted document carries no stale marker", passage)
 		}
 	}
+}
+
+// docEntityID is the ID the doc pipeline gives logicalPath under system. It is
+// a lookup key here, not the assertion: these fixtures always fit the limit.
+func docEntityID(t *testing.T, system, logicalPath string) string {
+	t.Helper()
+	id, err := dochandler.DocumentEntityID(fixtureAuthority(), system, logicalPath)
+	if err != nil {
+		t.Fatalf("DocumentEntityID(%q, %q): %v", system, logicalPath, err)
+	}
+	return id
 }
