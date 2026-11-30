@@ -39,6 +39,10 @@ type Config struct {
 	// variables. SSH URLs ignore the token and rely on the user's SSH agent.
 	Token string
 
+	// TokenHosts lists the hosts Token may be sent to, over https only
+	// (config.GitTokenHosts). Empty means the token is sent nowhere.
+	TokenHosts []string
+
 	// Authority is the effective deployment authority used when building typed EntityState values
 	// via IngestEntityStates. Required for the git-source processor's normalizer-free path.
 	Authority entityid.Authority
@@ -359,7 +363,7 @@ func (h *Handler) resolveRepoPath(ctx context.Context, cfg handler.SourceConfig)
 	if h.cfg.WorkspaceDir == "" {
 		return "", fmt.Errorf("git handler: workspace_dir required for remote repos (no local path set)")
 	}
-	opts := workspace.Options{Token: h.cfg.Token, SkipSubmodules: h.cfg.SkipSubmodules}
+	opts := workspace.Options{Token: h.cfg.Token, TokenHosts: h.cfg.TokenHosts, SkipSubmodules: h.cfg.SkipSubmodules}
 	path, err := workspace.EnsureRepo(ctx, repoURL, cfg.GetBranch(), h.cfg.WorkspaceDir, opts)
 	if err == nil {
 		h.probeSubmodules(ctx, path)

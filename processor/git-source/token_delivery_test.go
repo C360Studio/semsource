@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -32,6 +33,8 @@ func TestNewComponent_DeliversTheEnvironmentToken(t *testing.T) {
 		mu.Unlock()
 		http.NotFound(w, r)
 	}))
+	// The token goes only to listed hosts; list this loopback remote.
+	t.Setenv(srcconfig.EnvGitTokenHosts, strings.TrimPrefix(remote.URL, "https://"))
 
 	raw, err := json.Marshal(map[string]any{
 		"org":           "acme",

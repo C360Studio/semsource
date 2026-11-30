@@ -170,7 +170,7 @@ func gitComponentConfig(ctx context.Context, src config.SourceEntry, org string,
 	// --branch, and git uses the remote's actual default.
 	branch := src.Branch
 	if branch == "" && src.URL != "" && !opts.skipRemoteResolution {
-		if resolved, err := workspace.ResolveDefaultBranch(ctx, src.URL, config.GitToken()); err == nil {
+		if resolved, err := workspace.ResolveDefaultBranch(ctx, src.URL, config.GitToken(), config.GitTokenHosts()...); err == nil {
 			branch = resolved
 			slog.Debug("resolved remote default branch", "url", src.URL, "branch", resolved)
 		} else {
