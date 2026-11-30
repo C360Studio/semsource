@@ -56,10 +56,15 @@ When an encoded name-derived ID would exceed the entity-ID byte limit, its insta
 - **WHEN** the doc source ingests it
 - **THEN** its ID uses the hashed form within the limit, and nothing is refused
 
-#### Scenario: A git name too long under an uncapped repository system is refused
-- **GIVEN** a git source whose repository system alone leaves no room for the hashed author or branch instance
+#### Scenario: Under a long repository system, only the git items that cannot fit are refused
+- **GIVEN** a git repository whose system makes the author and branch prefixes 248 bytes, so branch `main` (252 bytes) and author `a_40x` (253) fit but the 40-hex commit ID (288) does not
 - **WHEN** the git source ingests the repository
-- **THEN** no author, branch or commit entity is published for it, each refusal is counted, and the name is logged
+- **THEN** the branch and author are published, the commit is not, and the one refusal is counted and logged
+
+#### Scenario: A repository system with no room for any git instance refuses each git item
+- **GIVEN** a git repository whose system alone puts the author and branch prefixes over 256 bytes
+- **WHEN** the git source ingests the repository
+- **THEN** no author, branch or commit entity is published, and each of the three refusals is counted and logged
 
 ### Requirement: Media entity identity is the file's path within its root
 An image, video or audio entity's instance SHALL be the encoded path relative to its configured root, and a keyframe's SHALL be the encoded video path and its canonical frame time. The content hash SHALL remain a fact. Blob, thumbnail and keyframe storage keys MUST be derived from the entity's system and instance, never from a frame index, and the ID MUST be built before any blob is written. A media source whose roots of one kind share a system MUST be refused before ingest.
