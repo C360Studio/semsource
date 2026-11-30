@@ -187,3 +187,52 @@ func TestReport(t *testing.T) {
 		t.Fatalf("Report output\n got: %q\nwant: %q", buf.String(), want)
 	}
 }
+
+// TestResolve_FollowsALinkBeforeAParentSegment: a parent segment after a link
+// is taken from the link's target, as the operating system takes it when a
+// process opens the path, not removed textually first. The directory Resolve
+// reports is the directory a git process given the same path would open.
+//
+// spec: source-lifecycle / A path-based registration is confined to the resolved source roots
+func TestResolve_FollowsALinkBeforeAParentSegment(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	inner := filepath.Join(base, "outside", "inner")
+	for _, dir := range []string{root, inner} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(inner, filepath.Join(root, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	// Built by concatenation: filepath.Join would clean the parent segment away.
+	path := root + string(os.PathSeparator) + "escape" + string(os.PathSeparator) + ".."
+
+	resolved, err := Resolve(path)
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	opened, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked, err := os.Stat(resolved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside, err := os.Stat(filepath.Join(base, "outside"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(checked, opened) || !os.SameFile(checked, outside) {
+		t.Errorf("Resolve(%q) = %q, which is not the directory the path opens (%s/outside)", path, resolved, base)
+	}
+	resolvedRoot, err := Resolve(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Inside(resolvedRoot, path) {
+		t.Errorf("Inside(root, %q) = true, want false: the path opens a directory outside the root", path)
+	}
+}

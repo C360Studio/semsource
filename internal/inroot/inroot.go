@@ -15,13 +15,19 @@ import (
 
 // Resolve returns root's absolute location with every symbolic link in it
 // resolved. Both sides of a containment check are resolved, because a system
-// directory can itself be a link (macOS /var and /tmp).
+// directory can itself be a link (macOS /var and /tmp). Components are taken
+// in order, as the operating system takes them when the path is opened, so a
+// parent segment after a link leaves the link's target: the path is never
+// cleaned first, which would drop "link/.." before the link is followed.
 func Resolve(root string) (string, error) {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return "", err
+	if !filepath.IsAbs(root) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		root = wd + string(os.PathSeparator) + root
 	}
-	return filepath.EvalSymlinks(abs)
+	return filepath.EvalSymlinks(root)
 }
 
 // Inside reports whether path's resolved location is resolvedRoot or lies

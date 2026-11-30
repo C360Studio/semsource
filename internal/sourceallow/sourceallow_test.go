@@ -53,6 +53,8 @@ func TestEnforce(t *testing.T) {
 		{"path is a link out of every root", config.SourceEntry{Type: "git", Path: escape}, roots, outsideErr(escape)},
 		{"path passes through a link out of every root", config.SourceEntry{Type: "docs", Paths: []string{filepath.Join(escape, "x")}}, roots,
 			outsideErr(filepath.Join(escape, "x"))},
+		{"link followed by a parent segment opens outside every root", config.SourceEntry{Type: "git", Path: escape + "/.."}, roots,
+			outsideErr(escape + "/..")},
 		{"root that is a link, path by the link's name", config.SourceEntry{Type: "ast", Path: filepath.Join(linkedRoot, "repo")},
 			[]string{linkedRoot}, ""},
 		{"root that is a link, path by the target's name", config.SourceEntry{Type: "ast", Path: filepath.Join(root, "repo")},
