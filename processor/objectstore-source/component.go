@@ -302,17 +302,17 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 
 	for i, ingested := range result.Ingested {
 		// A cancelled pass stops at the next object rather than publishing on.
-		// The handler recorded every object's token; forgetting the ones not
-		// published makes the next pass on this handler fetch them again.
+		// The handler recorded every object's token; invalidating the ones
+		// not published makes the next pass on this handler fetch them again.
 		if err := ctx.Err(); err != nil {
 			for _, rest := range result.Ingested[i:] {
-				c.handler.Forget(rest.Key)
+				c.handler.Invalidate(rest.Key)
 			}
 			return fmt.Errorf("object-store ingest: %w", err)
 		}
 		// A first pass: this process has not seen the content change (#336, D4).
 		if !c.publishDocument(ctx, ingested.Key, ingested.States, false) {
-			c.handler.Forget(ingested.Key)
+			c.handler.Invalidate(ingested.Key)
 		}
 	}
 	// A pass cut short forgets nothing: the next pass re-derives removals.
@@ -333,8 +333,8 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 // so a republish can have dropped statements worth a reconcile (#336, D4).
 //
 // It reports whether the publisher admitted every valid state. When it did
-// not — a Send refused or the context ended — the caller forgets the key so
-// change detection fetches the object again. Invalid state is not retried:
+// not — a Send refused or the context ended — the caller invalidates the key
+// so change detection fetches the object again. Invalid state is not retried:
 // the same bytes would produce it again.
 func (c *Component) publishDocument(ctx context.Context, key string, states []*handler.EntityState, reconcile bool) bool {
 	if len(states) == 0 {
@@ -482,7 +482,24 @@ func (c *Component) startPolling(ctx context.Context) context.CancelFunc {
 		"prefix", c.config.Prefix,
 		"poll_interval", c.config.PollInterval())
 
-	c.workers.JoinOnStop(func(joinCtx context.Context) error { return workerjoin.Channel(joinCtx, changeCh) })
+	// Events drained at stop are never published: invalidate their keys so
+	// the next pass fetches them again. A drained removal needs nothing — the
+	// key stays tracked, so the next pass reports it removed again.
+	c.workers.JoinOnStop(func(joinCtx context.Context) error {
+		for {
+			select {
+			case <-joinCtx.Done():
+				return joinCtx.Err()
+			case event, ok := <-changeCh:
+				if !ok {
+					return nil
+				}
+				if event.Operation != handler.OperationDelete {
+					c.handler.Invalidate(event.Path)
+				}
+			}
+		}
+	})
 	c.workers.Go(func() {
 		for {
 			select {
@@ -523,7 +540,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	// A modify is a token this process recorded and then saw move; a create
 	// is a key it never saw, whose earlier content it cannot know.
 	if !c.publishDocument(ctx, event.Path, event.EntityStates, event.Operation == handler.OperationModify) {
-		c.handler.Forget(event.Path)
+		c.handler.Invalidate(event.Path)
 	}
 }
 

@@ -153,13 +153,10 @@ func TestCancelledPassStopsPublishing(t *testing.T) {
 	}
 }
 
-// spec: entity-publish-integrity / A cancelled producer stops publishing
-func TestCancelledSeedLeavesUnpublishedObjectsForTheNextPass(t *testing.T) {
-	f := newReconcileFixture(t)
-	for i := 0; i < 6; i++ {
-		f.bucket.put(fmt.Sprintf("reports/r%d.md", i), twoSections)
-	}
-	// Every entity the bucket yields, from a handler with no history.
+// allEntityIDs is every entity ID the bucket yields, from a handler with no
+// history.
+func allEntityIDs(t *testing.T, f *reconcileFixture) map[string]bool {
+	t.Helper()
 	bodies, err := filestore.New(t.TempDir(), true)
 	if err != nil {
 		t.Fatal(err)
@@ -175,14 +172,13 @@ func TestCancelledSeedLeavesUnpublishedObjectsForTheNextPass(t *testing.T) {
 			want[state.ID] = true
 		}
 	}
+	return want
+}
 
-	_, first, _ := cancelMidIngest(t, f.c, f.c.ingestOnce)
-	if len(first) >= len(want) {
-		t.Fatalf("the first pass delivered all %d entities; the cancel came too late to test anything", len(want))
-	}
-
-	// A restart on the same handler: the next seed must fetch again what the
-	// cancelled pass never published.
+// reseed runs a seed on the component's existing handler with a live context,
+// as a restart of the source does, and returns the entity IDs it delivered.
+func reseed(t *testing.T, c *Component) []string {
+	t.Helper()
 	gate := &gateTransport{entered: make(chan struct{}), release: make(chan struct{})}
 	close(gate.release)
 	pub, err := entitypub.New(gate, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -190,16 +186,21 @@ func TestCancelledSeedLeavesUnpublishedObjectsForTheNextPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	pub.Start(context.Background())
-	f.c.publisher = pub
-	if err := f.c.ingestOnce(context.Background()); err != nil {
+	c.publisher = pub
+	if err := c.ingestOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := pub.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	return gate.ids
+}
 
+// assertAllArrived fails when an entity in want was delivered by neither pass.
+func assertAllArrived(t *testing.T, want map[string]bool, first, second []string) {
+	t.Helper()
 	got := map[string]bool{}
-	for _, id := range append(first, gate.ids...) {
+	for _, id := range append(append([]string(nil), first...), second...) {
 		got[id] = true
 	}
 	var missing []string
@@ -210,6 +211,46 @@ func TestCancelledSeedLeavesUnpublishedObjectsForTheNextPass(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		t.Errorf("%d of %d entities never arrived across both passes (first delivered %d, second %d): %v",
-			len(missing), len(want), len(first), len(gate.ids), missing)
+			len(missing), len(want), len(first), len(second), missing)
 	}
+}
+
+// spec: entity-publish-integrity / A cancelled producer stops publishing
+func TestCancelledSeedLeavesUnpublishedObjectsForTheNextPass(t *testing.T) {
+	f := newReconcileFixture(t)
+	for i := 0; i < 6; i++ {
+		f.bucket.put(fmt.Sprintf("reports/r%d.md", i), twoSections)
+	}
+	want := allEntityIDs(t, f)
+
+	_, first, _ := cancelMidIngest(t, f.c, f.c.ingestOnce)
+	if len(first) >= len(want) {
+		t.Fatalf("the first pass delivered all %d entities; the cancel came too late to test anything", len(want))
+	}
+	assertAllArrived(t, want, first, reseed(t, f.c))
+}
+
+// spec: entity-publish-integrity / A cancelled producer stops publishing
+func TestCancelledWatchBatchLeavesUnprocessedObjectsForTheNextSeed(t *testing.T) {
+	f := newReconcileFixture(t)
+	for i := 0; i < 4; i++ {
+		f.bucket.put(fmt.Sprintf("reports/r%d.md", i), twoSections)
+	}
+	want := allEntityIDs(t, f)
+
+	// The watch's first poll finds all four objects; the stream holds the
+	// first delivery, so the batch is mid-flight when the watch is stopped.
+	_, first, _ := cancelMidIngest(t, f.c, func(ctx context.Context) error {
+		stop := f.c.startPolling(ctx)
+		if stop == nil {
+			return errors.New("watch did not start")
+		}
+		<-ctx.Done()
+		stop()
+		return f.c.workers.Wait(context.Background())
+	})
+	if len(first) >= len(want) {
+		t.Fatalf("the watch delivered all %d entities; the cancel came too late to test anything", len(want))
+	}
+	assertAllArrived(t, want, first, reseed(t, f.c))
 }

@@ -173,7 +173,7 @@ func (r *Result) SkipCounts() map[string]int64 {
 // that was deleted.
 //
 // The pass records each object it ingests against the tracker. A caller whose
-// publication then fails should call Forget on that key so the next pass
+// publication then fails should call Invalidate on that key so the next pass
 // fetches it again — change detection has no other way to learn that entities
 // it produced never arrived.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig) (*Result, error) {
@@ -203,10 +203,10 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	}
 
 	// An aborted pass returns no result, so nothing it recorded will be
-	// published: forget those keys, or the next pass calls them unchanged.
+	// published: invalidate those keys, or the next pass calls them unchanged.
 	abort := func(err error) (*Result, error) {
 		for _, ingested := range result.Ingested {
-			h.tracker.Forget(ingested.Key)
+			h.tracker.Invalidate(ingested.Key)
 		}
 		return nil, err
 	}
@@ -320,9 +320,14 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 func (h *Handler) emit(ctx context.Context, events chan<- handler.ChangeEvent, result *Result) bool {
 	now := time.Now().UTC()
 
-	for _, ing := range result.Ingested {
+	for i, ing := range result.Ingested {
 		select {
 		case <-ctx.Done():
+			// The pass recorded every key; the ones never handed off will
+			// not be published, so the next pass must fetch them again.
+			for _, rest := range result.Ingested[i:] {
+				h.tracker.Invalidate(rest.Key)
+			}
 			return false
 		case events <- handler.ChangeEvent{
 			Path:         ing.Key,
@@ -369,8 +374,13 @@ func (h *Handler) System(bucket string) string {
 func (h *Handler) Record(key, token string) { h.tracker.Record(key, token) }
 
 // Forget drops a key from change detection, so the next pass treats it as new.
-// Call it after publishing a retraction, and after a publication that failed.
+// Call it after publishing a retraction.
 func (h *Handler) Forget(key string) { h.tracker.Forget(key) }
+
+// Invalidate makes the next pass fetch a key again while keeping it known to
+// removal detection. Call it for an object whose entities were not all
+// published.
+func (h *Handler) Invalidate(key string) { h.tracker.Invalidate(key) }
 
 // Tracked returns how many keys change detection is holding.
 func (h *Handler) Tracked() int { return h.tracker.Len() }

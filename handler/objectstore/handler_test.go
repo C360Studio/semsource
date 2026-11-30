@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -736,8 +737,8 @@ type cancellingStore struct {
 	cancel context.CancelFunc
 }
 
-func (c cancellingStore) Get(ctx context.Context, key string) ([]byte, error) {
-	if key == c.key {
+func (c *cancellingStore) Get(ctx context.Context, key string) ([]byte, error) {
+	if key == c.key && c.cancel != nil {
 		c.cancel()
 	}
 	return c.corpusStore.Get(ctx, key)
@@ -759,7 +760,7 @@ func TestIngest_AbortedPassForgetsWhatItRecorded(t *testing.T) {
 	defer cancel()
 	// Fetch order is the listing's sorted key order, so a and b are fetched
 	// and recorded before the cancel lands on c.
-	h := newHandler(t, cancellingStore{corpusStore: corpus, key: "reports/c.md", cancel: cancel})
+	h := newHandler(t, &cancellingStore{corpusStore: corpus, key: "reports/c.md", cancel: cancel})
 	cfg := cfgFor("artifacts", "reports/")
 
 	if result, err := h.IngestEntityStates(ctx, cfg); !errors.Is(err, context.Canceled) || result != nil {
@@ -772,5 +773,78 @@ func TestIngest_AbortedPassForgetsWhatItRecorded(t *testing.T) {
 	}
 	if len(second.Ingested) != 3 || second.Unchanged != 0 {
 		t.Errorf("second pass ingested %d, unchanged %d; want all 3 fetched again", len(second.Ingested), second.Unchanged)
+	}
+}
+
+// TestIngest_AbortedModifyPassKeepsItsKeysKnown: a pass that modified objects
+// and then aborted leaves them eligible for a retry without losing them from
+// change detection — the retry still fetches each as a modify, and an object
+// deleted before the retry is still reported removed.
+//
+// spec: entity-publish-integrity / A cancelled producer stops publishing
+func TestIngest_AbortedModifyPassKeepsItsKeysKnown(t *testing.T) {
+	cases := []struct {
+		name   string
+		delete bool
+	}{
+		{name: "retry refetches the modified objects as modifies"},
+		{name: "a deletion before the retry is still a removal", delete: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			corpus := newCorpus(t, map[string]string{
+				"reports/a.md": "# A\n\nbody\n",
+				"reports/b.md": "# B\n\nbody\n",
+				"reports/c.md": "# C\n\nbody\n",
+			})
+			store := &cancellingStore{corpusStore: corpus, key: "reports/b.md"}
+			h := newHandler(t, store)
+			cfg := cfgFor("artifacts", "reports/")
+			if _, err := h.IngestEntityStates(t.Context(), cfg); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+			for _, key := range []string{"reports/a.md", "reports/b.md", "reports/c.md"} {
+				corpus.replace(key, "# changed\n\nnew body\n", "etag-2-"+key)
+			}
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			store.cancel = cancel // a is fetched and recorded; the cancel lands on b
+			if _, err := h.IngestEntityStates(ctx, cfg); !errors.Is(err, context.Canceled) {
+				t.Fatalf("modify pass error = %v, want context.Canceled", err)
+			}
+			store.cancel = nil
+
+			want := map[string]handler.ChangeOperation{
+				"reports/a.md": handler.OperationModify,
+				"reports/b.md": handler.OperationModify,
+				"reports/c.md": handler.OperationModify,
+			}
+			if tc.delete {
+				corpus.remove("reports/a.md")
+				delete(want, "reports/a.md")
+			}
+			retry, err := h.IngestEntityStates(t.Context(), cfg)
+			if err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+			got := map[string]handler.ChangeOperation{}
+			for _, ing := range retry.Ingested {
+				got[ing.Key] = ing.Operation
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("retry ingested %v, want %v", got, want)
+			}
+			var removed []string
+			for _, r := range retry.Removed {
+				removed = append(removed, r.Key)
+			}
+			if tc.delete && !reflect.DeepEqual(removed, []string{"reports/a.md"}) {
+				t.Errorf("retry removals = %v, want [reports/a.md]", removed)
+			}
+			if !tc.delete && len(removed) != 0 {
+				t.Errorf("retry removals = %v, want none", removed)
+			}
+		})
 	}
 }
