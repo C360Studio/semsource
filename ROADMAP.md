@@ -93,14 +93,21 @@ cannot be upgraded in place. Consumers should read the
   - #405: ADR-0003 no longer says runtime add/remove republishes the manifest.
   - #406: an index backlog no longer overruns the stop deadline
     (semengine#768), and Compose gives semsource a 40 s stop grace period.
+  - #403: a warm restart reaches `index.ready` in 3 min 24 s at about 42k
+    entities, down from about 45 min (semengine#774).
+  - #438: idle instances stop re-running staleness passes that never finish
+    (#441, #448).
+  - #439: a graceful stop at idle exits 0 (#448).
+  - #481, #450, #451: publishers share one stop-flush cutoff, leaving 10 s of
+    the 30 s stop to later components; a cancelled seed stops at once (#484).
+  - #487: the remaining sources stop at the next entity once cancelled (#488).
   - #419: watched paths flush once they go quiet, capped at five delays.
   - #424: a config-file lifecycle pass retries on `revision_mismatch`.
   - #377: the fusion tools expose the substrate's `merge` answer.
   - Also internal: the `task verify` target (#410) and an image-source test
     fixture race (#412).
-- **Known open items.** The warm-restart fix for #403 (semengine#774, in the
-  `b4def72` pin) awaits its dogfood-host re-measure before the tag. A graceful
-  stop can still exit 1 at idle (#439).
+- **Known open items.** A stop that cuts off undelivered entities still exits
+  1, by design; the next start reseeds them.
   The pin adds a `GRAPH_INDEX_RECORDS` bucket (about 1,980 B per entity) that a
   restart trusts: after hand edits, two processes on one store, or a NATS power
   loss, stop SemSource and delete that bucket before restarting (see the
@@ -274,7 +281,8 @@ cannot be upgraded in place. Consumers should read the
 
 - `v1.0.0-beta.12` (breaking; fresh storage and re-ingest): the third
   SemEngine release, on `v0.1.0-alpha.8` plus untagged `b4def72` (graph-index
-  stop and warm-restart fixes, #406/#403). Config dependency and image IDs
+  stop and warm-restart fixes, #406/#403), plus the stop-path and idle-CPU
+  fixes (#438, #439, #481). Config dependency and image IDs
   drop the version or tag (#393); deleting a manifest marks its entities stale
   (#393); the `streams` config key is replaced by `graph_stream` and GRAPH is
   file-backed by default (#395); a full GRAPH stream no longer crash-loops the
