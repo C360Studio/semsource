@@ -30,13 +30,12 @@ source (MCP `add_source`, HTTP `POST /source-manifest/sources`, NATS `graph.inge
   set it, or private clones there fail authentication after the upgrade.
 - **A symbolic link that resolves outside its source root is skipped,** in the walk and in the watch path of every
   filesystem source, and the path allowlist resolves links before it compares. A link that resolves inside is read.
-- **`POST /source-manifest/sources` requires `Content-Type: application/json`.** The beta.12 adoption note, README and ROADMAP say all of the above. No entity ID changes. Consumers: SemTeams (its
+- **`POST /source-manifest/sources` requires `Content-Type: application/json`.** The beta.12 adoption note, README and ROADMAP say all of the above. One entity ID change: `init` now records a repository that has no remote by `path`, so its git system slug becomes the directory name and its commit IDs change (reseed). Consumers: SemTeams (its
   curator adds repositories over NATS), SemDragon, and any operator `semsource.json`.
 
 ## Capabilities
 
-`runtime-configuration`: the git-token requirement MODIFIED, one ADDED (git URL validation). `source-lifecycle`: two
-ADDED (resolved-path allowlist; JSON content type). `asset-ingestion-guards`: one ADDED (no read outside the root).
+`runtime-configuration`: the git-token requirement MODIFIED, one ADDED (git URL validation). `source-lifecycle`: two ADDED (resolved-path allowlist; JSON content type). `asset-ingestion-guards`: one ADDED (no read outside the root).
 
 ## Decisions you are making by approving
 
@@ -45,6 +44,8 @@ Approving accepts the recommended option of each decision unless you name anothe
 - When a git source names its remote in any form other than a secure web address or a secure-shell address,
   SemSource refuses it at validate, at boot and on every add route; a setup that wrote the remote without a
   protocol, as the README example does today, must add one before it loads again.
+- When setup runs in a repository that has no remote, it records the repository by its folder, not as a remote;
+  the history records of such an install get new identifiers, so it re-ingests them once after the upgrade.
 - When a git remote uses unencrypted web or the anonymous git protocol, it is refused too; a mirror reachable only
   that way can no longer be a source.
 - When the git token is set, it is sent only over an encrypted connection and only to the hosts you list, which is
@@ -56,5 +57,4 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 ## Non-goals
 
-Per-identity authentication and read-only roles (#200); making the API token cover the read routes; how the URL
-source's network dialer treats the unspecified address; submodule URL transports (git's defaults); hard links; SemEngine.
+Per-identity authentication and read-only roles (#200); making the API token cover the read routes; how the URL source's network dialer treats the unspecified address; submodule URL transports (git's defaults); hard links; SemEngine.

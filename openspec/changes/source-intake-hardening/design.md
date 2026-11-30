@@ -49,11 +49,11 @@ Entity IDs do not change: both slug functions drop the scheme (`entityid/entityi
   `clone` and `ls-remote`, but stays transport-agnostic. Cost: about twenty fixture lines and two doc examples move
   to `https://`; three spawn tests need a served remote. Blast radius: every admission route, and retained component
   configurations at boot. Forecloses a URL as a way to name a local repository.
-- **B.** Also gate the scheme inside `workspace`. Cost: its hermetic local-path tests need a bypass, and the bypass
-  is the hole. **C.** Only the hyphen refusal and `--`. Cost: a URL still clones a repository outside `source_roots`.
+- **B.** Also gate the scheme inside `workspace`. Cost: its hermetic local-path tests need a bypass, and the bypass is the hole. **C.** Only the hyphen refusal and `--`. Cost: a URL still clones a repository outside `source_roots`.
 - **Adopter seam.** A `semsource.json` whose git URL has no scheme, as the README and example config show today,
   stops loading; `semsource validate` names the accepted forms. Writing `https://` in front changes no entity ID.
   A deployment that passed a directory as `url` moves it to `path` and lists its parent in `source_roots`.
+  `init` and the wizard wrote that form for a repository with no remote (`cli/detect.go:118`); they now write `path`, so that install's git system slug becomes the directory name and its commit IDs change (owner ruling 2026-11-30).
 
 ### D2 Plain `http://` and `git://`
 - **A (recommended).** Refuse both. No doc, compose file or fixture uses either as a git remote; the only plain-http
