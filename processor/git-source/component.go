@@ -259,12 +259,19 @@ func (c *Component) runSeed(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return err // stopped, not failing: no retry WARN
 			}
+			// A directory inside another repository is not transient
+			// noise: show it on last_error while the retry waits for a
+			// clone to land there (#507).
+			if errors.Is(err, workspace.ErrNotRepoRoot) {
+				c.seed.RecordAttempt(err)
+			}
 			c.logger.Warn("git-source: initial ingest attempt failed — retrying",
 				"repo", repoDesc,
 				"attempt", n,
 				"error", err)
 			return err
 		}
+		c.seed.RecordAttempt(nil)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("initial git ingest failed after %d attempts: %w", attempt.Load(), err)

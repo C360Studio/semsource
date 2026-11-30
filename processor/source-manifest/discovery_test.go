@@ -314,3 +314,64 @@ func TestDiscoveryInterval(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckDiscovery_RefusedWhileRunning: a parent boot admitted branches for
+// stops being a repository's top level (its .git is removed, so git finds the
+// enclosing repository). The read-only check reports refused, each admitted
+// branch as a pending removal and restart_required; a parent with nothing
+// admitted reports refused alone (#507 review round 2).
+//
+// spec: source-discovery / A confirmed refusal retires the refused parent's sole components
+func TestCheckDiscovery_RefusedWhileRunning(t *testing.T) {
+	outer := discoveryRepo(t)
+	inner := filepath.Join(outer, "inner")
+	if err := os.Mkdir(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	discoveryGit(t, inner, "init", "-b", "main")
+	discoveryGit(t, inner, "commit", "--allow-empty", "-m", "c")
+	discoveryGit(t, inner, "branch", "feature/a")
+	if err := os.RemoveAll(filepath.Join(inner, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	before := treeOf(t, outer)
+
+	got := checkDiscovery(context.Background(), []DiscoveryWatch{branchWatch(inner, "feature/a")})
+	src := got.Sources[0]
+	want := []DiscoveryChange{{Kind: "branch", Name: "feature/a", Change: "removed"}}
+	if src.State != config.DiscoveryRefused || !strings.Contains(src.Error, "is not a repository's top level") ||
+		!got.RestartRequired || !reflect.DeepEqual(src.Pending, want) {
+		t.Errorf("got %+v; want refused, restart_required, pending %+v", got, want)
+	}
+
+	got = checkDiscovery(context.Background(), []DiscoveryWatch{branchWatch(inner)})
+	if src := got.Sources[0]; src.State != config.DiscoveryRefused || got.RestartRequired || len(src.Pending) != 0 {
+		t.Errorf("got %+v; want refused with nothing pending and no restart_required", got)
+	}
+
+	// Boot skipped feature/a, admitted feature/b and kept a prior child
+	// (Partial). A confirmed mismatch outranks the partial fallback either
+	// way: the known admission is the removal a restart makes.
+	for _, partial := range []bool{true, false} {
+		w := branchWatch(inner, "feature/b")
+		w.Skipped, w.Error, w.Partial = []string{"feature/a"}, "worktree for feature/a: exit status 128", partial
+		got := checkDiscovery(context.Background(), []DiscoveryWatch{w})
+		want := []DiscoveryChange{{Kind: "branch", Name: "feature/b", Change: "removed"}}
+		if src := got.Sources[0]; src.State != config.DiscoveryRefused || !got.RestartRequired || !reflect.DeepEqual(src.Pending, want) {
+			t.Errorf("partial=%v: got %+v; want refused, restart_required, pending %+v", partial, got, want)
+		}
+	}
+	// An unconfirmed lookup (no repository here at all) keeps the partial
+	// fallback: nothing pending, no restart.
+	w := branchWatch(t.TempDir(), "feature/b")
+	w.Skipped, w.Partial = []string{"feature/a"}, true
+	got = checkDiscovery(context.Background(), []DiscoveryWatch{w})
+	if src := got.Sources[0]; src.State != config.DiscoveryOK || got.RestartRequired || len(src.Pending) != 0 ||
+		!strings.Contains(src.Error, "boot kept components it could not list") {
+		t.Errorf("unconfirmed partial: got %+v; want the partial fallback", got)
+	}
+
+	if after := treeOf(t, outer); !reflect.DeepEqual(after, before) {
+		t.Errorf("the check changed the filesystem: %d paths before, %d after", len(before), len(after))
+	}
+}

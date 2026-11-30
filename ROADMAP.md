@@ -117,6 +117,12 @@ cannot be upgraded in place. Consumers should read the
   link that resolves outside its source root is skipped in every walk and watch
   path, `source_roots` resolves links before comparing, and
   `POST /source-manifest/sources` requires `Content-Type: application/json`.
+  A `git` or `repo` source at a subdirectory of a repository is refused instead
+  of ingesting the enclosing repository's history (#507): register the
+  subdirectory as `ast` and the top level as `git`. Over HTTP and MCP the
+  repository's git data must also lie inside `source_roots`. Discovery at such
+  a source reports `refused`, and the sources it discovered there earlier stop
+  starting at the next boot.
   `semsource init` in a repository with no remote now records it by `path`
   instead of `url`, so such an install's git system slug becomes the directory
   name: it gets new commit, author and branch entity IDs and re-ingests its

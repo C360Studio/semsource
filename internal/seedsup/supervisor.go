@@ -128,6 +128,19 @@ func (s *Supervisor) LastError() *Error {
 	return s.lastErr
 }
 
+// RecordAttempt reports a failed attempt of a seed that is still retrying,
+// so a refusal the operator must act on shows on the status surface before
+// the retries run out; nil clears it once an attempt succeeds.
+func (s *Supervisor) RecordAttempt(err error) {
+	if err == nil {
+		s.mu.Lock()
+		s.lastErr = nil
+		s.mu.Unlock()
+		return
+	}
+	s.recordError(err)
+}
+
 func (s *Supervisor) recordError(err error) {
 	now := time.Now
 	s.mu.Lock()
