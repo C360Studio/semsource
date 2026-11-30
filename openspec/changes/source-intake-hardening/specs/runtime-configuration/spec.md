@@ -82,6 +82,12 @@ SemSource SHALL accept a `git` or `repo` source URL only in the forms `https://h
 - **THEN** it fails with an error that names the accepted forms
 - **AND** no configuration file is written, and one already in place is left unchanged
 
+#### Scenario: A reused checkout fetches from the configured URL
+
+- **GIVEN** a workspace checkout made under one form of a git URL, such as `http://`
+- **WHEN** the source's URL is changed to another form that names the same checkout, such as `https://`, and the source fetches again
+- **THEN** the checkout's origin is set to the configured URL before anything is fetched, and the fetch uses it
+
 #### Scenario: A local repository is registered by path
 
 - **GIVEN** `source_roots` lists a directory that contains a git repository

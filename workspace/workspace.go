@@ -6,6 +6,7 @@ package workspace
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/exec"
@@ -58,6 +59,9 @@ func EnsureRepo(ctx context.Context, repoURL, branch, baseDir string, opts ...Op
 
 	// If .git exists, pull; otherwise clone.
 	if _, err := os.Stat(filepath.Join(localPath, ".git")); err == nil {
+		if err := reconcileOrigin(ctx, localPath, repoURL); err != nil {
+			return localPath, err
+		}
 		if err := pull(ctx, localPath, branch, opt); err != nil {
 			return localPath, err
 		}
@@ -207,6 +211,29 @@ func clone(ctx context.Context, repoURL, branch, dest string, opt Options) error
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("workspace: git clone: %w\n%s", err, string(out))
 	}
+	return nil
+}
+
+// reconcileOrigin points a reused checkout's origin at the admitted URL before
+// anything is fetched. The checkout is keyed by URLToSlug, which drops the
+// scheme, so a source moved from http:// to https:// reuses the clone made
+// under the old form; fetching its saved origin would keep the old transport.
+// The stored value is read without URL rewrites (git config, not git remote
+// get-url), and only the checkout path and the admitted URL are logged: a
+// saved origin may predate validation and carry a credential.
+func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
+	get := exec.CommandContext(ctx, "git", "config", "--get", "remote.origin.url")
+	get.Dir = repoPath
+	out, err := get.Output()
+	if err == nil && strings.TrimSpace(string(out)) == repoURL {
+		return nil
+	}
+	set := exec.CommandContext(ctx, "git", "remote", "set-url", "--", "origin", repoURL)
+	set.Dir = repoPath
+	if out, err := set.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: point origin at the configured URL: %w\n%s", err, string(out))
+	}
+	slog.Info("workspace: checkout origin set to the configured URL", "path", repoPath, "url", repoURL)
 	return nil
 }
 
