@@ -14,15 +14,20 @@ import (
 	"github.com/c360studio/semsource/workspace"
 )
 
-// savedOrigin returns the origin URL stored in the checkout at path, as
-// written, without URL rewrites.
+// savedOrigin returns the origin URL stored in the checkout at path, byte for
+// byte as written, without URL rewrites: git ends a --null value with one NUL
+// and nothing else is removed, so whitespace that belongs to the URL stays.
 func savedOrigin(t *testing.T, path string) string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", path, "config", "--get", "remote.origin.url").Output()
+	out, err := exec.Command("git", "-C", path, "config", "--null", "--get", "remote.origin.url").Output()
 	if err != nil {
 		t.Fatalf("read origin: %v", err)
 	}
-	return strings.TrimSpace(string(out))
+	value, ok := strings.CutSuffix(string(out), "\x00")
+	if !ok {
+		t.Fatalf("origin %q does not end with the NUL --null promises", out)
+	}
+	return value
 }
 
 // TestEnsureRepo_PointsAReusedCheckoutAtTheAdmittedURL: a checkout is keyed
@@ -163,12 +168,13 @@ func bareRepoWithFile(t *testing.T, dir, content string) {
 // TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository: the checkout
 // key folds case and punctuation and drops a ".git" suffix, so two distinct
 // repositories on one host share a checkout directory: widgets_core and
-// widgets-core, or widgets.git and widgets, which a git server serves as two
-// repositories. Requesting the second must not repoint, fetch into or
-// otherwise touch the first one's checkout: EnsureRepo refuses before any git
-// command changes it or reaches the network, with an error that names the
-// checkout and how to recover, and never the saved origin, which may predate
-// validation and carry a password.
+// widgets-core, widgets.git and widgets, or widgets followed by a no-break
+// space and widgets, which a git server serves as two repositories. The
+// identical URL reuses its own checkout, warm. Requesting the second must not
+// repoint, fetch into or otherwise touch the first one's checkout: EnsureRepo
+// refuses before any git command changes it or reaches the network, with an
+// error that names the checkout and how to recover, and never the saved
+// origin, which may predate validation and carry a password.
 //
 // spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository(t *testing.T) {
@@ -178,6 +184,7 @@ func TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository(t *testing.T) {
 	for name, content := range map[string]string{
 		"widgets_core": "first repository\n", "widgets-core": "second repository\n",
 		"widgets.git": "first repository\n", "widgets": "second repository\n",
+		"widgets\u00a0": "first repository\n",
 	} {
 		bareRepoWithFile(t, filepath.Join(served, "acme", name), content)
 	}
@@ -199,6 +206,8 @@ func TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository(t *testing.T) {
 			checkout: "127-0-0-1-" + port + "-acme-widgets-core", leak: "widgets_core"},
 		{name: "a .git suffix", first: "/acme/widgets.git", second: "/acme/widgets",
 			checkout: "127-0-0-1-" + port + "-acme-widgets", leak: "widgets.git"},
+		{name: "a trailing no-break space", first: "/acme/widgets\u00a0", second: "/acme/widgets",
+			checkout: "127-0-0-1-" + port + "-acme-widgets", leak: "\u00a0"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,6 +221,15 @@ func TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository(t *testing.T) {
 			}
 			if path != checkout {
 				t.Fatalf("first checkout at %q, want %q", path, checkout)
+			}
+			if _, err := workspace.EnsureRepo(context.Background(), first, "", base); err != nil {
+				t.Errorf("reuse the first checkout with its own URL: %v", err)
+			}
+			if origin := savedOrigin(t, checkout); origin != first {
+				t.Errorf("first checkout's origin after reuse = %q, want %q", origin, first)
+			}
+			if content, err := os.ReadFile(filepath.Join(checkout, "ORIGIN.txt")); err != nil || string(content) != "first repository\n" {
+				t.Errorf("first checkout's ORIGIN.txt after reuse = %q, %v; want %q", content, err, "first repository\n")
 			}
 			mu.Lock()
 			before := len(requested)

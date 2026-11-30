@@ -94,7 +94,7 @@ SemSource SHALL accept a `git` or `repo` source URL only in the forms `https://h
 - **WHEN** a source whose URL is `https://git.example.com/acme/widgets-core`, or `https://git.example.com/acme/widgets`, a different repository that maps to the same checkout directory, fetches
 - **THEN** it fails with an error that names the checkout directory and says to remove or move it or to correct the configured URL, and that does not contain the saved origin
 - **AND** the checkout's origin and working tree are unchanged, and nothing is fetched from either repository
-- **AND** a saved origin that differs from the configured URL in any other way than `http://` for `https://` is refused the same way, including another transport (`ssh://`, `git@host:path`), a `.git` suffix, a trailing slash, the host's letter case, a written-out port, a user part or a percent escape
+- **AND** a saved origin that differs from the configured URL in any other way than `http://` for `https://` is refused the same way, including another transport (`ssh://`, `git@host:path`), a `.git` suffix, a trailing slash, the host's letter case, a written-out port, a user part, a percent escape or whitespace such as a trailing no-break space; the saved origin is compared byte for byte as git stores it
 
 #### Scenario: A local repository is registered by path
 

@@ -223,17 +223,23 @@ func clone(ctx context.Context, repoURL, branch, dest string, opt Options) error
 // widgets) share one key: the origin is rewritten only when it is the admitted
 // URL over plain http (sameRepository), and anything else is refused before
 // the checkout is touched. The stored value is read without URL rewrites (git
-// config, not git remote get-url), and only the checkout path and the
-// admitted URL are logged or returned: a saved origin may predate validation
-// and carry a credential.
+// config, not git remote get-url) and without loss: --null ends it with one
+// NUL, the only byte removed, because whitespace can belong to the URL (a
+// repository named "widgets" followed by a no-break space is not "widgets").
+// Only the checkout path and the admitted URL are logged or returned: a saved
+// origin may predate validation and carry a credential.
 func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
-	get := exec.CommandContext(ctx, "git", "config", "--get", "remote.origin.url")
+	get := exec.CommandContext(ctx, "git", "config", "--null", "--get", "remote.origin.url")
 	get.Dir = repoPath
 	out, err := get.Output()
 	if err != nil {
 		return fmt.Errorf("workspace: read the origin of the checkout at %s (remove or move that checkout): %w", repoPath, err)
 	}
-	saved := strings.TrimSpace(string(out))
+	saved, terminated := strings.CutSuffix(string(out), "\x00")
+	if !terminated {
+		return fmt.Errorf("workspace: read the origin of the checkout at %s (remove or move that checkout): "+
+			"git config --null returned no terminating NUL", repoPath)
+	}
 	if saved == repoURL {
 		return nil
 	}
