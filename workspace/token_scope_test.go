@@ -28,12 +28,18 @@ type recordingRemote struct {
 
 func newRecordingRemote(t *testing.T) *recordingRemote {
 	t.Helper()
+	return newRecordingServer(t, http.NotFoundHandler())
+}
+
+// newRecordingServer is a recordingRemote that hands every request on to next.
+func newRecordingServer(t *testing.T, next http.Handler) *recordingRemote {
+	t.Helper()
 	r := &recordingRemote{}
 	srv := testutil.TLSGitServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
 		r.auth = append(r.auth, req.Header.Get("Authorization"))
 		r.mu.Unlock()
-		http.NotFound(w, req)
+		next.ServeHTTP(w, req)
 	}))
 	u, err := url.Parse(srv.URL)
 	if err != nil {
@@ -140,6 +146,39 @@ func TestTokenReachesOnlyListedHosts(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestTokenDoesNotFollowARedirect: a listed host that redirects to an unlisted
+// one must not hand it the token. Git drops the header on the redirected
+// request itself but sends it on every later request to the new location, so
+// redirects are refused wherever the token is configured; a renamed
+// repository then fails until its URL is updated.
+//
+// spec: runtime-configuration / The git token is resolved from the environment, never persisted into configuration
+func TestTokenDoesNotFollowARedirect(t *testing.T) {
+	root := t.TempDir()
+	testutil.InitGitRepo(t, filepath.Join(root, "acme", "widgets"), "main")
+	unlisted := newRecordingServer(t, testutil.GitHTTPBackend(t, root))
+	listed := newRecordingServer(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, unlisted.url+req.URL.RequestURI(), http.StatusMovedPermanently)
+	}))
+	t.Setenv(config.EnvGitToken, probeToken)
+	t.Setenv(config.EnvGitTokenHosts, listed.host)
+
+	opts := workspace.Options{Token: config.GitToken(), TokenHosts: config.GitTokenHosts()}
+	_, err := workspace.EnsureRepo(context.Background(), listed.url+"/acme/widgets", "", t.TempDir(), opts)
+
+	if got := listed.headers(t); !contains(got, "bearer probe-token") {
+		t.Fatalf("listed remote Authorization values = %q, want one to be %q", got, "bearer probe-token")
+	}
+	unlisted.mu.Lock()
+	defer unlisted.mu.Unlock()
+	if contains(unlisted.auth, "bearer probe-token") {
+		t.Errorf("the redirect target received the token; Authorization values: %q", unlisted.auth)
+	}
+	if err == nil {
+		t.Error("a token-bearing clone followed a redirect to another host")
+	}
 }
 
 func contains(values []string, want string) bool {

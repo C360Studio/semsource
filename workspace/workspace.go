@@ -251,18 +251,26 @@ func pull(ctx context.Context, repoPath, branch string, opt Options) error {
 // remote it fetches, so a remote or submodule on any other host, and every
 // plain-http or ssh transport, receives no token. The repository URL plays no
 // part, so whoever registers a source cannot choose where the token goes.
+//
+// Redirects are refused for the same hosts. Git drops the header on the
+// redirected request but sends it on every later request to the new location,
+// so following one would hand the token to a host nobody listed. A renamed
+// repository on a listed host fails until its URL is updated.
 func applyAuth(cmd *exec.Cmd, opt Options) {
 	if opt.Token == "" || len(opt.TokenHosts) == 0 {
 		return
 	}
 	env := append(os.Environ(),
-		fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(opt.TokenHosts)),
+		fmt.Sprintf("GIT_CONFIG_COUNT=%d", 2*len(opt.TokenHosts)),
 		"GIT_TERMINAL_PROMPT=0",
 	)
 	for i, host := range opt.TokenHosts {
+		header, redirects := 2*i, 2*i+1
 		env = append(env,
-			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.https://%s/.extraheader", i, host),
-			fmt.Sprintf("GIT_CONFIG_VALUE_%d=Authorization: bearer %s", i, opt.Token),
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.https://%s/.extraheader", header, host),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=Authorization: bearer %s", header, opt.Token),
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=http.https://%s/.followRedirects", redirects, host),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=false", redirects),
 		)
 	}
 	cmd.Env = env
