@@ -66,6 +66,15 @@ type Component struct {
 	// requester hears about, edge-triggered (ADR-0011).
 	lifecycle        lifecycleQueue
 	lifecycleFailing degraded.Condition
+	// staleSeen maps each entity this component believes carries
+	// entity.lifecycle.stale to the owner fact it was seen with, so a pass can
+	// judge one the prefix listing omitted (readOmittedStale, #424). Only
+	// lifecycleAttempt and what it calls touch it, always with runGate held,
+	// whose token hand-off orders one pass's accesses before the next's. It is
+	// not capped, and holds IDs and owners only: an ID leaves when a pass in
+	// its scope clears it or reads it gone or unmarked, so the IDs of a system
+	// no later pass covers stay for the life of the process.
+	staleSeen map[string]string
 	// Test seams, nil in production: onLifecyclePass observes every finished
 	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
 	// between a request's validation and its admission to the queue.

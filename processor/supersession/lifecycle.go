@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -155,15 +156,24 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	}
 	statFn = c.cancellableStat(ctx, statFn)
 	inScope := lifecycleScope(entities, systemSet, req.Owner, statFn != nil)
-	toMark, toClear, pathCount := decideLifecycleActions(inScope, req.Reason, statFn)
+	omitted, found, readErr := c.readOmittedStale(ctx, mut, entities, systemSet, req.Owner, statFn != nil)
+	if len(entities)+found > c.config.maxEntities() {
+		// The exact reads prove the graph holds more than the listing showed:
+		// a complete listing would have been refused above, so this is too.
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	judged := append(inScope, omitted...)
+	toMark, toClear, pathCount := decideLifecycleActions(judged, req.Reason, statFn)
 	if err := ctx.Err(); err != nil {
-		// Stop came during the scan: what it decided is not acted on.
+		// Stop came during the scan or the reads: what it decided is not acted on.
 		return graph.LifecycleRunResponse{}, false, err
 	}
+	owners := c.rememberMarked(judged)
 
-	resp = graph.LifecycleRunResponse{Entities: len(inScope), Paths: pathCount}
-	var failures error
-	conflictOnly = true
+	resp = graph.LifecycleRunResponse{Entities: len(judged), Paths: pathCount}
+	// A failed exact read is not a revision_mismatch, so it is never re-run.
+	failures := readErr
+	conflictOnly = readErr == nil
 
 	for _, tr := range toMark {
 		if err := ctx.Err(); err != nil {
@@ -175,6 +185,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 			continue
 		}
 		resp.Marked++
+		c.rememberStale(tr.Subject, owners[tr.Subject])
 	}
 	for _, id := range toClear {
 		if err := ctx.Err(); err != nil {
@@ -186,12 +197,100 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 			continue
 		}
 		resp.Cleared++
+		delete(c.staleSeen, id)
 	}
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
-		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared)
+		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared,
+		"omitted_judged", len(omitted))
 	return resp, conflictOnly, failures
+}
+
+// readOmittedStale reads by exact ID each entity this component remembers as
+// marked stale that falls in the pass's scope but is missing from listed, and
+// returns those that exist and are in scope, to be judged with the listed ones
+// (#424), and how many of the read entities exist, which the caller counts
+// against max_entities with the listing. graph.query.prefix answers from a key-value watcher snapshot that can
+// leave out a key overwritten while the listing runs; an exact read is a
+// direct get of the key and cannot.
+//
+// It terminates and is bounded: one read per remembered, omitted, in-scope ID
+// per attempt (so at most lifecycleAttempts per request), with no re-read and
+// no wait, and the set it walks holds only IDs believed marked. An ID is
+// forgotten when a pass clears it or an exact read shows it gone or unmarked;
+// a listing, the reader under suspicion, never removes one. A failed read is
+// joined into the pass's error as a failed mark or clear is: the pass reports
+// failing and the ID is kept, so the next pass reads it again.
+//
+// shortcut: covers only entities this process marked or saw marked in a pass;
+// a restart empties the set, an omitted entity not yet marked is not judged,
+// an omitted doc parent still leaves its passages without the count they are
+// judged by, and a remembered ID whose system no later pass covers stays in
+// the set. Remove when SemEngine's prefix listing stops omitting
+// overwritten keys (C360Studio/semengine#821).
+func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, listed []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) ([]gtypes.EntityState, int, error) {
+	if len(c.staleSeen) == 0 {
+		return nil, 0, nil
+	}
+	present := make(map[string]struct{})
+	for i := range listed {
+		if _, ok := systems[entityIDSystem(listed[i].ID)]; ok {
+			present[listed[i].ID] = struct{}{}
+		}
+	}
+	var omitted []string
+	for id, seenOwner := range c.staleSeen {
+		if _, ok := present[id]; !ok && inLifecycleScope(id, seenOwner, systems, owner, hasOracle) {
+			omitted = append(omitted, id)
+		}
+	}
+	slices.Sort(omitted)
+
+	var read []gtypes.EntityState
+	var failures error
+	for _, id := range omitted {
+		if ctx.Err() != nil {
+			break // lifecycleAttempt returns the cancellation and acts on nothing
+		}
+		exact, err := mut.ReadAuthoritative(ctx, id)
+		switch {
+		case isEntityNotFound(err):
+			delete(c.staleSeen, id)
+		case err != nil:
+			failures = errors.Join(failures, fmt.Errorf("read omitted stale entity %s: %w", id, err))
+		case isMarkedStale(exact.Entity.Triples):
+			// Refreshes the owner, so a moved entity is pre-filtered by its new one.
+			c.rememberStale(id, tripleString(exact.Entity.Triples, source.EntityLifecycleOwner))
+			read = append(read, *exact.Entity)
+		default:
+			delete(c.staleSeen, id)
+			read = append(read, *exact.Entity)
+		}
+	}
+	return lifecycleScope(read, systems, owner, hasOracle), len(read), failures
+}
+
+// rememberMarked remembers each of entities that carries the marker, with its
+// owner fact, and returns every entity's owner fact for the marks a pass is
+// about to write.
+func (c *Component) rememberMarked(entities []gtypes.EntityState) map[string]string {
+	owners := make(map[string]string, len(entities))
+	for i := range entities {
+		id, owner := entities[i].ID, tripleString(entities[i].Triples, source.EntityLifecycleOwner)
+		owners[id] = owner
+		if isMarkedStale(entities[i].Triples) {
+			c.rememberStale(id, owner)
+		}
+	}
+	return owners
+}
+
+func (c *Component) rememberStale(id, owner string) {
+	if c.staleSeen == nil {
+		c.staleSeen = make(map[string]string)
+	}
+	c.staleSeen[id] = owner
 }
 
 // cancellableStat wraps a liveness oracle so that once ctx ends no further
@@ -231,15 +330,21 @@ func isRevisionMismatch(err error) bool {
 func lifecycleScope(entities []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) []gtypes.EntityState {
 	var inScope []gtypes.EntityState
 	for i := range entities {
-		if _, ok := systems[entityIDSystem(entities[i].ID)]; !ok {
-			continue
+		entityOwner := tripleString(entities[i].Triples, source.EntityLifecycleOwner)
+		if inLifecycleScope(entities[i].ID, entityOwner, systems, owner, hasOracle) {
+			inScope = append(inScope, entities[i])
 		}
-		if hasOracle && tripleString(entities[i].Triples, source.EntityLifecycleOwner) != owner {
-			continue
-		}
-		inScope = append(inScope, entities[i])
 	}
 	return inScope
+}
+
+// inLifecycleScope is lifecycleScope's rule for one entity, given its ID and
+// its owner fact, so a remembered ID is held to the same rule without a read.
+func inLifecycleScope(id, entityOwner string, systems map[string]struct{}, owner string, hasOracle bool) bool {
+	if _, ok := systems[entityIDSystem(id)]; !ok {
+		return false
+	}
+	return !hasOracle || entityOwner == owner
 }
 
 // livenessOracle turns a request into the function that answers "is the
@@ -528,13 +633,19 @@ func clearStale(ctx context.Context, mut lifecycleMutator, id string) error {
 		},
 	})
 	if err != nil {
-		var ce *errs.ClassifiedError
-		if errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeEntityNotFound {
+		if isEntityNotFound(err) {
 			return nil
 		}
 		return fmt.Errorf("reconcile lifecycle clear on %s: %w", id, err)
 	}
 	return nil
+}
+
+// isEntityNotFound reports graph-ingest's classified entity_not_found, which
+// the mutation client passes through from its exact read.
+func isEntityNotFound(err error) bool {
+	var ce *errs.ClassifiedError
+	return errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeEntityNotFound
 }
 
 func lifecycleReason(value any) string { reason, _ := value.(string); return reason }
