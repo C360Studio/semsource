@@ -277,9 +277,11 @@ func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
 	ext := strings.ToLower(filepath.Ext(path))
 
 	if !w.extensions[ext] {
-		// Still handle directory creation so sub-trees get watched.
+		// Still handle directory creation so sub-trees get watched. Lstat, so
+		// a link to a directory is never watched: watching it would report
+		// files beneath its target, wherever that is.
 		if event.Has(fsnotify.Create) {
-			if info, err := os.Stat(path); err == nil && info.IsDir() {
+			if info, err := os.Lstat(path); err == nil && info.IsDir() {
 				w.handleNewDirectory(path)
 			}
 		}

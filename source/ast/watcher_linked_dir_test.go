@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
+
 	"github.com/c360studio/semsource/internal/testutil"
 )
 
@@ -58,5 +60,39 @@ func TestWatcher_WatchesARootReachedThroughALink(t *testing.T) {
 		if !slices.Contains(parser.paths, want) {
 			t.Errorf("parsed paths = %q, want %q among them", parser.paths, want)
 		}
+	}
+}
+
+// TestWatcher_RegistersNoWatchOnALinkedDirectory: the create event for a
+// symbolic link to a directory registers no watch, on the link or on its
+// target. The event is handed to the watcher directly, so the outcome does
+// not depend on how the platform's notifier reports a new link.
+//
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestWatcher_RegistersNoWatchOnALinkedDirectory(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "root")
+	outside := filepath.Join(base, "outside")
+	for _, dir := range []string{root, outside} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(root, "linked")
+	if err := os.Symlink(outside, linked); err != nil {
+		t.Fatal(err)
+	}
+	w, err := NewWatcherWithParser(WatcherConfig{
+		RepoRoot: root, DebounceDelay: 10 * time.Millisecond, FileExtensions: []string{".go"},
+	}, &recordingParser{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Stop(context.Background()) })
+
+	w.handleFSEvent(fsnotify.Event{Name: linked, Op: fsnotify.Create})
+
+	if got := w.watcher.WatchList(); len(got) != 0 {
+		t.Errorf("watches after a linked directory was created = %q, want none", got)
 	}
 }

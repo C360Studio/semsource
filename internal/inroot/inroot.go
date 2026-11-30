@@ -42,13 +42,13 @@ func Inside(resolvedRoot, path string) bool {
 		strings.HasPrefix(resolved, strings.TrimSuffix(resolvedRoot, string(os.PathSeparator))+string(os.PathSeparator))
 }
 
-// Escapes reports whether path is a symbolic link that resolves outside root,
-// or does not resolve, or whose root cannot be resolved. Anything that is not
-// a link, including a path that no longer exists, does not escape. Watch
-// paths call it before reading a changed file.
+// Escapes reports whether path, which exists, resolves outside root: it is a
+// link that leaves the root or does not resolve, it is reached through a
+// linked directory that leaves the root, or root cannot be resolved. A path
+// that no longer exists does not escape. Watch paths call it before reading a
+// changed file.
 func Escapes(root, path string) bool {
-	info, err := os.Lstat(path)
-	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+	if _, err := os.Lstat(path); err != nil {
 		return false
 	}
 	resolvedRoot, err := Resolve(root)

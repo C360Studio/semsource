@@ -359,9 +359,11 @@ func (w *Watcher) handleFSEvent(event fsnotify.Event) {
 	// Check if it's a watched file extension
 	ext := filepath.Ext(path)
 	if !w.extensions[ext] {
-		// But handle directory creation (for new watches)
+		// But handle directory creation (for new watches). Lstat, so a link
+		// to a directory is never watched: watching it would report files
+		// beneath its target, wherever that is.
 		if event.Has(fsnotify.Create) {
-			if info, err := os.Stat(path); err == nil && info.IsDir() {
+			if info, err := os.Lstat(path); err == nil && info.IsDir() {
 				w.handleNewDirectory(path)
 			}
 		}

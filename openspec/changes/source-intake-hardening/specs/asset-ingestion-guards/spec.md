@@ -35,3 +35,9 @@ Every filesystem source (code, documents, config files, images, video, audio) SH
 - **GIVEN** a running source with watching enabled whose configured root is a symbolic link to a directory
 - **WHEN** a file in that directory, or in a directory beneath it, is changed
 - **THEN** a change event is emitted for it under the root's own spelling
+
+#### Scenario: A linked directory created under a watched root is not descended
+
+- **GIVEN** a running source with watching enabled
+- **WHEN** a symbolic link to a directory outside the root is created inside the root and a file is then written in that directory
+- **THEN** no watch is registered on the link or its target, no change event is emitted for the file, and the file is never read

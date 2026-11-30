@@ -140,20 +140,23 @@ func TestWalk_MissingRoot(t *testing.T) {
 	}
 }
 
-// TestEscapes: only a link that leaves the root, or does not resolve, escapes.
+// TestEscapes: a link that leaves the root or does not resolve escapes, and so
+// does a regular file reached through a linked directory that leaves the
+// root; a path that stays inside, or no longer exists, does not.
 //
 // spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
 func TestEscapes(t *testing.T) {
 	base := fixture(t)
 	root := filepath.Join(base, "root")
 	cases := map[string]bool{
-		"a.txt":         false,
-		"in.txt":        false,
-		"sub/up.txt":    false,
-		"out.txt":       true,
-		"dangling.txt":  true,
-		"outdir":        true,
-		"never-existed": false,
+		"a.txt":             false,
+		"in.txt":            false,
+		"sub/up.txt":        false,
+		"out.txt":           true,
+		"dangling.txt":      true,
+		"outdir":            true,
+		"outdir/secret.txt": true,
+		"never-existed":     false,
 	}
 	for name, want := range cases {
 		for _, r := range []string{root, filepath.Join(base, "via")} {
