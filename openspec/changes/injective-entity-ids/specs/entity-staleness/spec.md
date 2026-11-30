@@ -29,7 +29,7 @@ Image, video and audio sources SHALL attach a lifecycle owner fact to every enti
 - **THEN** A's dropped keyframe carries `keyframe_removed`, and B and its keyframes carry `path_missing`
 
 ### Requirement: Keyframes an edit drops go stale; a failed extraction is no evidence
-A video entity SHALL record whether its latest keyframe extraction succeeded and, only then, reference each current keyframe; a bad frame fails it. The staleness pass MUST mark a keyframe a successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's listing differs from the graph's, once one read shows that publish's stamp and listing (however late) while it runs.
+A video entity SHALL record whether its latest keyframe extraction succeeded and only then reference each current keyframe; a bad frame fails it. The staleness pass MUST mark a keyframe it sees that a successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's listing differs from the graph's, once a read shows that publish's stamp and listing (however late) while it runs.
 
 #### Scenario: A shorter video drops its trailing keyframes
 - **GIVEN** a watched video ingested with keyframes at 0s, 10s and 20s
@@ -63,12 +63,12 @@ A video entity SHALL record whether its latest keyframe extraction succeeded and
 
 #### Scenario: Overlapping edits are judged against the publish the graph applied last
 - **GIVEN** a watched video ingested with one keyframe A
-- **WHEN**, while graph application is held, it is edited to yield keyframes A and B and then back to its original bytes yielding only A, the original stored parent is read and its revision advanced by an unrelated update, and application then resumes with every write applied in publish order (a keyframe applying after the final parent is #522)
+- **WHEN**, while graph application is held, it is edited to yield keyframes A and B and then back to its original bytes yielding only A, the original stored parent is read and its revision advanced by an unrelated update, and application then resumes with B visible when the pass enumerates keyframes (a B that lands later is #522)
 - **THEN** the parent carries the final publish's stamp and lists only A, A stays live, and B carries `keyframe_removed` with no further edit, seed or pass
 
 #### Scenario: A first publish still queued is no clean baseline
 - **GIVEN** a watched root with no stored parent for a new video, and one source process throughout (a restart with the first publish still queued is a known limitation, #522)
-- **WHEN** its first publish, yielding keyframes A and B, is held, the video is edited to yield only A while its parent still reads as missing, and application then resumes
+- **WHEN** its first publish, yielding keyframes A and B, is held, the video is edited to yield only A while its parent still reads as missing, and application then resumes with B visible when the pass enumerates keyframes (a B that lands later is #522)
 - **THEN** the parent carries the second publish's stamp and lists only A, A stays live, and B carries `keyframe_removed` with no further edit, seed or pass
 
 #### Scenario: A cancelled publish triggers nothing

@@ -80,11 +80,11 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 - Before publishing an ok video, video-source reads the stored video by exact ID; a differing listing, a failed read,
   an absent parent (its first publish may be queued) or an unjudged earlier change is a change, and a newer change
   takes over the earlier's obligation. Its worker polls in rounds of at most 2 minutes, re-arming after a delay that
-  doubles up to 2 minutes while the change is current and the component runs; shutdown cancels (the next seed's pass
-  covers it), and a frozen source starts no worker (D4). Applied means one read shows both its own stamp and the
-  expected listing; then it triggers the pass (a first publish with no predecessor clears without one), and only an
-  accepted trigger clears that generation; a refused one re-arms (Q1 and write-stamp rulings, PR #492). The stamp
-  proves the parent's write only; two ordering races remain known limitations (Risks, #522).
+  doubles up to 2 minutes while the change is current and the component runs; shutdown cancels (the next seed's
+  sweep covers it, unless it finishes before the queued listing is visible: #522), and a frozen source starts no
+  worker (D4). Applied means one read shows its own stamp and the expected listing; then it triggers the pass (a
+  first publish with no predecessor clears without one), and only an accepted trigger clears that generation; a
+  refused one re-arms (Q1 and write-stamp rulings, PR #492). The stamp proves only the parent's write (Risks, #522).
 - Rejected: listing equality alone (an earlier revision can match it), KV-revision counting (other writers and no-op
   writes move it), child presence (no fence on the parent), a fixed final retry, and a passages-style count check.
 
