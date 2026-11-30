@@ -33,8 +33,8 @@ entity, and nothing reports it. Revised after the 2026-11-30 judge rulings and r
 - A keyframe is identified by its selected source frame's presentation timestamp in microseconds, read from ffmpeg,
   in every mode, instead of output index × interval rounded to whole seconds. Interval mode picks the first source
   frame in each slot instead of re-timing frames onto a grid. Its ID, blob key and video reference use that value.
-- After a complete extraction, a video lists its current keyframes; once the graph holds that list, the pass marks
-  any keyframe it no longer lists, even at equal count. A missing or unreadable frame fails it, changing nothing.
+- After a complete extraction, a video lists its current keyframes; once the graph holds that list, however late, the
+  pass marks any keyframe it no longer lists, even at equal count. A missing or unreadable frame fails it.
 - Tests first, each failing on main: the full list is in `tasks.md` §1.
 
 ## Decisions you are making by approving
@@ -50,8 +50,8 @@ Approving accepts the recommended option of each decision unless you name anothe
   copies at two paths are two entities; a media source whose roots share a directory name will not start.
 - **Keyframe IDs follow the frame's real time,** to the microsecond, so a cut moved from 10s to 12s, or within one
   second, is a new keyframe.
-- **Deleted media files, and keyframes an edit drops, are marked stale.** Videos gain a keyframe list and an
-  extraction status fact.
+- **Deleted media files, and keyframes an edit drops, are marked stale,** even when the graph applies the edit late
+  and the video then sits idle: the source keeps waiting while it runs. Videos gain a keyframe list and status fact.
 
 ## Out of scope
 

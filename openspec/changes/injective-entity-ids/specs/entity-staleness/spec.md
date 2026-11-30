@@ -29,7 +29,7 @@ Image, video and audio sources SHALL attach a lifecycle owner fact to every enti
 - **THEN** A's dropped keyframe carries `keyframe_removed`, and B and its keyframes carry `path_missing`
 
 ### Requirement: Keyframes an edit drops go stale; a failed extraction is no evidence
-A video entity SHALL record whether its latest keyframe extraction succeeded and, only when it did, reference each current keyframe. An extraction with any missing or unreadable frame, or an untimed frame, is failed. The staleness pass MUST mark a keyframe its video's successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's keyframe set differs from the listing the graph holds, and only once the graph holds the new listing. A successful extraction that yields no keyframe is an empty listing.
+A video entity SHALL record whether its latest keyframe extraction succeeded and, only then, reference each current keyframe; a missing, unreadable or untimed frame fails it. The staleness pass MUST mark a keyframe a successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's listing differs from the graph's, once the graph holds it, however late, while the source runs.
 
 #### Scenario: A shorter video drops its trailing keyframes
 - **GIVEN** a watched video ingested with keyframes at 0s, 10s and 20s
@@ -56,10 +56,10 @@ A video entity SHALL record whether its latest keyframe extraction succeeded and
 - **WHEN** it is edited and one extracted frame cannot be read
 - **THEN** the 10s keyframe stays live, the marked keyframe stays marked, and the video records a failed extraction
 
-#### Scenario: The pass judges the applied edit
+#### Scenario: The pass judges the applied edit, however late
 - **GIVEN** a watched video ingested with keyframes at 0s and 1s
-- **WHEN** it is edited to yield only the 0s keyframe while graph application is held, and application then resumes
-- **THEN** the 1s keyframe carries the stale marker without another edit
+- **WHEN** it is edited to yield only the 0s keyframe while graph application is held past the source's first wait budget, and application then resumes with no further publish, seed or other pass
+- **THEN** the 1s keyframe carries `keyframe_removed` and the 0s keyframe stays live
 
 #### Scenario: A cancelled publish triggers nothing
 - **GIVEN** a watched video ingested with keyframes at 0s and 1s

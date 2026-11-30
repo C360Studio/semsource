@@ -16,8 +16,7 @@
   (`:261-267`). Scene and I-frame timestamps are output index × interval, not frame time (`:425-442`, `:478-485`),
   formatted to whole seconds (`:591-595`). An unreadable JPEG is skipped and the partial list returns nil
   (`:469-489`). Media systems are `SystemSlug(root)`, the root's base name (`video :199`).
-- Root refusal: `internal/sourcespawn/collisions.go` lists each media path as a root (`:177-188`) and refuses two
-  roots of one kind with one system (`:281-312`); no test covers two paths of one media source.
+- Root refusal: `internal/sourcespawn/collisions.go` refuses two roots of one kind with one system (`:177-312`).
 - Staleness: media sources have no owner fact or trigger (`processor/image-source/component.go:350-388`); `pathOf`
   reads code, doc and config paths (`processor/supersession/lifecycle.go:567-574`); passages are judged against their
   parent's count (`:442-457`). cfgfile-source is the trigger template (`processor/cfgfile-source/component.go:377-590`).
@@ -57,10 +56,9 @@ shortened commit ID, or triple naming one, is published (#515).
 ### D3 Media identity: root-relative path, encoded before any write (recommended)
 
 - Instance: `BuildEncoded` with `raw = filepath.ToSlash(relPath)`; keyframes use `raw = relPath + "#" + <D6 time>`.
-  The ID is built first; on error the file is skipped before any blob write. Every blob key is
-  `<kind>/<lowercase hex SHA-256 of the full entity ID>/<suffix>` (`original`, `thumbnail`, `keyframe`;
-  `mediaroots.BlobKey`), never a frame index. Hashing the whole ID keeps keys distinct on a case-folding store, where
-  literal `photos`/`Photos` components collide (codex round 1); distinctness rests on SHA-256, as for D2's hashed form.
+  The ID is built first; on error the file is skipped before any blob write. Every blob key is `<kind>/<lowercase hex
+  SHA-256 of the full entity ID>/<suffix>` (`original`, `thumbnail`, `keyframe`; `mediaroots.BlobKey`), never a frame
+  index, so keys stay distinct on a case-folding store where `photos`/`Photos` collide; this rests on SHA-256.
 - Roots: two roots of one media kind with one system are refused before ingest (`collisions.go`, at validate, boot
   and runtime add) and by the media handlers themselves; tested with `/a/photos` and `/b/photos` `cover.png` files.
 - Rejected: content hash (still orphans on edit, folds duplicates); adding the root path to the system (a second
@@ -88,10 +86,12 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
   not list it, mark it `keyframe_removed`; if it lists a marked keyframe, clear it; other statuses give no evidence.
   A missing path takes a filesystem reason (`file_deleted`, else `path_missing`); presence follows the media walk.
 - Before publishing an ok video, video-source reads the stored video by exact ID; a differing listing, a failed read
-  or an unjudged earlier change is a change. It polls that read until the graph holds the new listing, then triggers
-  the pass; only an accepted trigger judges the change, so a cancelled, superseded or refused one retries on the next
-  publish. Limit (`// shortcut:`): a change unapplied after 2 minutes waits for the next publish or the seed sweep.
-- Rejected: a count check like passages', which misses equal-count timestamp moves.
+  or an unjudged earlier change is a change. Its worker polls that read in rounds of at most 2 minutes, re-arming
+  after a delay that doubles up to 2 minutes while the change is the video's current one and the component runs; a
+  newer change takes over, shutdown cancels (the next seed's pass covers it). Once the graph holds the listing it
+  triggers the pass; a refused trigger keeps the change pending and re-arms. So a late-applied edit is judged with no
+  further publish, seed or pass (Q1 ruling). Rejected: a fixed final retry (same gap after its last deadline) and a
+  count check like passages' (misses equal-count timestamp moves).
 
 ### D6 Keyframe time: the selected source frame's PTS, in microseconds, in every mode (recommended)
 
@@ -111,7 +111,7 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 
 - Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer. The
   digest form is distinct only by SHA-256; keyframe regressions need ffmpeg in CI; interval keyframes may sit a frame
-  after the slot start; staleness after an edit waits on the graph applying the listing within 2 minutes (D5).
+  after the slot start; a graph that never applies a listing keeps one polling worker per pending video (D5).
 
 ## Migration Plan
 

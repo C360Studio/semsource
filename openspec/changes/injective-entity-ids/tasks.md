@@ -71,3 +71,10 @@ Where these fixes refine design.md text, this section is the record: design.md s
 - [x] 6.8 #516 (judge placement, gates #408): `MaxAuthorityPairLen` reserves the 66-byte hashed instance (83-byte
       pair, was 141), so under any validated authority a media, doc, passage or object-store name is hashed, never
       refused; refusal counts stay wired. Git systems are uncapped, so git refusals remain reachable and counted.
+
+## 7. Q1 ruling: eventual keyframe marking (PR #492, after the revised proposal is judged)
+
+- [ ] 7.1 Synchronized `-race` test, failing at 497004a: hold the A-only listing write past the first wait budget,
+      release it with no publish, seed or other pass; B gets `keyframe_removed` and A stays live.
+- [ ] 7.2 `judgeWhenApplied` re-arms with capped backoff while its change is current and the component runs, and
+      retries a refused trigger; the 2-minute `// shortcut:` is removed.
