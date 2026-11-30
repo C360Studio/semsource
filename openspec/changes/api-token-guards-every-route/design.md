@@ -39,28 +39,30 @@ stack enforces what the quickstart says. Non-goals: as `proposal.md`.
 
 ## Decisions
 
-**D1 — One guard at the middleware seam, exempting three probe paths by exact match (recommended).** A function in
-`cmd/semsource` returns `service.HTTPMiddleware`; `createServiceManager` installs it when the token is non-empty. It
+**D1 — One guard at the middleware seam, exempting three probe paths by exact match (recommended; decided,
+status guarded).** A function in `cmd/semsource` returns `service.HTTPMiddleware`; `createServiceManager` installs it when the token is non-empty. It
 answers `401` with `WWW-Authenticate: Bearer` (the MCP gateway's response) unless the path is exactly `/health`,
 `/healthz` or `/readyz` or the header matches by constant-time compare. It runs before the mux, so an unregistered
 path is refused too; that is what makes a future route covered by construction.
 - *D1-B: wrap each component's routes.* Five call sites today; the next route added without a wrapper is open again.
   Rejected: it is the failure this issue reports.
 - *D1-C: also exempt `/source-manifest/status`.* Keeps unauthenticated readiness polling working, but status reveals
-  source names and counts. Not recommended; see Open Question 1.
+  source names and counts. Rejected (Open Question 1, decided).
 - Adopter seam: a client that reads any SemSource HTTP route with the token set must send
-  `Authorization: Bearer <token>`. Doing nothing: it gets `401` after the upgrade. Without the token, no change.
+  `Authorization: Bearer <token>`; a readiness poller keeps waiting for `phase: "ready"` and treats `401` as a
+  credential problem. Doing nothing: it gets `401` after the upgrade. Without the token, no change.
 - The two per-component checks stay; they become redundant, and removing them is a separate cleanup.
 
-**D2 — The WebSocket export does not start while the token is set (recommended).** `createServiceManager` leaves out
-`websocket-output` and logs at Warn that the stream is off because it cannot check the token; an issue on
+**D2 — The WebSocket export does not start while the token is set (recommended; decided).** `createServiceManager`
+leaves out `websocket-output` and logs at Warn at startup that the stream is off because it cannot check the token; an issue on
 `C360Studio/semengine` asks for an auth seam on `output/websocket`, with the file:line evidence above.
-- *D2-B: leave it on and document it as open.* Satisfies the issue's documentation path, but the token's purpose on a
+- *D2-B: leave it on and document it as open (rejected, Open Question 2).* Satisfies the issue's documentation path, but the token's purpose on a
   LAN is defeated by the one surface that streams every entity.
 - *D2-C: refuse to boot unless `websocket_bind` is loopback.* Fails closed too, but the compose and Caddy layouts need
   a non-loopback bind, so it turns into a second knob to explain.
 - Adopter seam: a `/ws` consumer on a token-protected instance stops receiving frames. Doing nothing: the consumer
-  sees connection refused and must query instead (graph query, MCP, GraphQL with the header).
+  sees connection refused and must query instead (graph query, MCP, GraphQL with the header), which gives current
+  state but no change frames.
 
 **D3 — The UI profile is documented as unsupported with the token (recommended).** The browser sends no header,
 so every API call through Caddy is refused.
@@ -86,7 +88,16 @@ users get enforcement they were told they had. Rollback is the previous image.
 
 ## Open Questions
 
-1. Should `/source-manifest/status` stay open for readiness pollers (D1-C)? Recommended: **no**, guard it; pollers
-   that set the token can send it, and the compose healthcheck does (D4).
-2. Should the live entity stream be switched off with the token set (D2) or left on and documented open (D2-B)?
-   Recommended: **switch it off** until SemEngine has an auth seam.
+None open. Both were ruled on PR #511 by the judge (codex gpt-6.2-astra, high) at `ad622e8`, relayed by the
+coordinator; the owner's approval of this document is still pending (tasks 0.1).
+
+1. **Decided: `/source-manifest/status` is guarded (D1; D1-C rejected).** Its response carries per-source progress
+   and errors. Readiness consumers send `Authorization: Bearer <token>` and keep waiting for `phase: "ready"`; a `401`
+   means a credential problem, not "not ready". The open probes cannot establish source readiness, and direct
+   graph-query consumers still read readiness in the reply (ADR-109). Compose passes the token into the container and
+   sends it from the existing status healthcheck (D4).
+2. **Decided: the `/ws` export is off while the token is set (D2; D2-B rejected),** with the reason logged at startup.
+   Its separate listener cannot authenticate subscribers through the shared guard, and leaving it on would expose the
+   state the operator chose to protect. Live-state consumers lose push updates in this mode: authenticated HTTP or
+   MCP reads give current state but not the stream's change frames. Task 2.3 tracks authenticated WebSocket support
+   through a SemEngine issue. With the token unset, the export starts as configured.

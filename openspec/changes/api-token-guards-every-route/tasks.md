@@ -14,12 +14,12 @@ values (a status code, a header string, a path), never a value computed by the c
 ## 2. WebSocket (D2)
 
 - [ ] 2.1 Test first: the composed component set with and without the token. Premise: `cmd/semsource/run.go:590-594`. Check: a test over the components map finds no `websocket-output` key with the token set and finds it with the token empty.
-- [ ] 2.2 Implement: skip `websocket-output` and log at Warn when the token is set. Check: 2.1 passes.
-- [ ] 2.3 File the SemEngine issue (rule 2: mechanism, `output/websocket/doc.go:13-15` and `websocket.go:118-119`, reproduction, this workaround) and put a `// shortcut:` naming it on the skip.
+- [ ] 2.2 Implement: skip `websocket-output` and log the reason at Warn at startup when the token is set. Check: 2.1 passes, and the test's captured log holds one Warn record naming the token.
+- [ ] 2.3 File the SemEngine issue that tracks authenticated WebSocket support (rule 2: mechanism, `output/websocket/doc.go:13-15` and `websocket.go:118-119`, reproduction, this workaround) and put a `// shortcut:` naming it on the skip.
 
 ## 3. Compose (D4)
 
-- [ ] 3.1 Pass `SEMSOURCE_API_TOKEN` into the semsource container and send it from the healthcheck. Premise: `docker-compose.yml:54-56`, `:68-80`. Check: `docker compose config` shows the variable in the semsource environment; with the token set, the stack's semsource container reaches `healthy` and `curl -s -o /dev/null -w '%{http_code}' localhost:8080/source-manifest/sources` prints `401`.
+- [ ] 3.1 Pass `SEMSOURCE_API_TOKEN` into the semsource container and send it from the healthcheck. Premise: `docker-compose.yml:54-56`, `:68-80`. Check: `docker compose config` shows the variable in the semsource environment and the healthcheck still targets `/source-manifest/status`; with the token set, the stack's semsource container reaches `healthy` and `curl -s -o /dev/null -w '%{http_code}' localhost:8080/source-manifest/sources` prints `401`.
 
 ## 4. Docs (D1–D3)
 

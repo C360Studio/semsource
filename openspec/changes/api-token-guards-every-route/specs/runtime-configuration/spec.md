@@ -10,6 +10,12 @@ When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL refuse every request to the S
 - **WHEN** a client requests `GET /source-manifest/sources`, `GET /source-manifest/status`, `POST /code-context/search`, or `POST /graph-gateway/graphql` without the header
 - **THEN** SemSource answers `401` with `WWW-Authenticate: Bearer` and the route's handler does not run
 
+#### Scenario: A readiness poller sends the token
+
+- **GIVEN** `SEMSOURCE_API_TOKEN` is set
+- **WHEN** a client requests `GET /source-manifest/status` with `Authorization: Bearer <token>`
+- **THEN** the request reaches the status handler and its body carries the readiness `phase`
+
 #### Scenario: A route that is not registered is refused the same way
 
 - **GIVEN** `SEMSOURCE_API_TOKEN` is set
@@ -31,13 +37,14 @@ When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL refuse every request to the S
 
 ### Requirement: The entity WebSocket export does not run unguarded
 
-When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL NOT start the `ENTITY_STATES` WebSocket export, because that export cannot check the token, and MUST log at Warn level that it is off and why. When the token is unset or empty, the export starts as configured.
+When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL NOT start the `ENTITY_STATES` WebSocket export, because that export cannot check the token, and MUST log at Warn level at startup that it is off and why. When the token is unset or empty, the export starts as configured.
 
 #### Scenario: Token set
 
 - **GIVEN** `SEMSOURCE_API_TOKEN` is set
 - **WHEN** SemSource composes its components
 - **THEN** no WebSocket output component is among them
+- **AND** a Warn-level startup log line says the export is off because it cannot check the token
 
 #### Scenario: Token unset
 

@@ -2,7 +2,7 @@
 
 ### Requirement: The compose stack passes the API token to SemSource
 
-The shipped compose stack SHALL pass `SEMSOURCE_API_TOKEN` from the operator's environment into the semsource container, and its semsource healthcheck MUST send that token as a bearer header, so a token-guarded container still reports healthy.
+The shipped compose stack SHALL pass `SEMSOURCE_API_TOKEN` from the operator's environment into the semsource container, and its semsource healthcheck MUST keep probing `/source-manifest/status` and send that token as a bearer header, so a token-guarded container still reports healthy.
 
 #### Scenario: Token set in the operator's environment
 

@@ -19,11 +19,13 @@ header (`docs/integration/mcp-quickstart.md:54-56`), and its compose example nev
 - **BREAKING (token set only): one guard in front of the shared HTTP server.** SemSource installs it through
   SemEngine's single middleware seam, so it runs before routing: every request needs the bearer token except the
   three probe paths `/health`, `/healthz` and `/readyz`, matched exactly. A route added later is covered without
-  anyone registering it. Clients that read status, sources, code context or GraphQL must send the header.
+  anyone registering it. Clients that read status, sources, code context or GraphQL must send the header;
+  readiness pollers send it and keep waiting for `phase: "ready"`, and a `401` means a credential problem.
 - **BREAKING (token set only): the WebSocket export does not start while the token is set,** because SemEngine's
-  output has no way to check one. Boot logs why. An upstream issue asks SemEngine for an auth seam.
-- **Compose passes the token into the container,** and its healthcheck sends the header, so a guarded container
-  still reports healthy.
+  output has no way to check one. Boot logs why. Live-state consumers lose push updates in this mode; authenticated
+  reads give current state but no change frames. An upstream issue asks SemEngine for an auth seam.
+- **Compose passes the token into the container,** and its existing status healthcheck sends the header, so a
+  guarded container still reports healthy.
 - **Docs say exactly what the token covers** and what stays open: the three probe paths, the metrics port, and the
   pprof port when one is set. The UI profile does not work with the token set (the browser sends none).
 - With no token set, nothing changes.
