@@ -77,37 +77,6 @@ func TestGitHandler_Supports(t *testing.T) {
 }
 
 // --------------------------------------------------------------------------
-// ValidateGitURL
-// --------------------------------------------------------------------------
-
-func TestValidateGitURL(t *testing.T) {
-	tests := []struct {
-		name    string
-		url     string
-		wantErr bool
-	}{
-		{"https accepted", "https://github.com/acme/repo", false},
-		{"https with .git accepted", "https://github.com/acme/repo.git", false},
-		{"ssh URL accepted", "ssh://git@github.com/acme/repo.git", false},
-		{"git protocol accepted", "git://github.com/acme/repo.git", false},
-		{"ssh shorthand accepted", "git@github.com:acme/repo.git", false},
-		{"file:// rejected", "file:///local/repo", true},
-		{"http:// rejected", "http://github.com/acme/repo", true},
-		{"empty string rejected", "", true},
-		{"ftp:// rejected", "ftp://example.com/repo", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := githandler.ValidateGitURL(tt.url)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("ValidateGitURL(%q) error = %v, wantErr %v", tt.url, err, tt.wantErr)
-			}
-		})
-	}
-}
-
-// --------------------------------------------------------------------------
 // Watch — disabled returns nil
 // --------------------------------------------------------------------------
 

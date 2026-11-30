@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -18,13 +17,6 @@ import (
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/workspace"
 )
-
-// allowedProtocols lists git URL schemes that are permitted.
-var allowedProtocols = map[string]bool{
-	"https": true,
-	"git":   true,
-	"ssh":   true,
-}
 
 // Config controls Handler behaviour.
 type Config struct {
@@ -423,27 +415,6 @@ func SystemSlug(repoURL, repoPath, branchSlug string) string {
 // --------------------------------------------------------------------------
 // Git primitives
 // --------------------------------------------------------------------------
-
-// ValidateGitURL validates that the URL uses an allowed protocol.
-// Exported so tests can call it directly.
-func ValidateGitURL(rawURL string) error {
-	if rawURL == "" {
-		return fmt.Errorf("git URL is required")
-	}
-	// SSH shorthand: git@github.com:owner/repo.git
-	if strings.HasPrefix(rawURL, "git@") {
-		return nil
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL: %w", err)
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if !allowedProtocols[scheme] {
-		return fmt.Errorf("protocol %q not allowed (use https, git, or ssh)", scheme)
-	}
-	return nil
-}
 
 // headCommitSHA returns the full SHA of HEAD.
 func headCommitSHA(ctx context.Context, repoPath string) (string, error) {
