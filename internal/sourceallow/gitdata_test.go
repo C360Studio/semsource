@@ -97,6 +97,12 @@ func TestEnforce_GitSourceHistoryStaysInsideTheRoots(t *testing.T) {
 	wt := filepath.Join(root, "wt")
 	gitRun(t, repo, "worktree", "add", "-q", "-b", "side", wt)
 
+	// Names git prints with a trailing space or an embedded newline.
+	spaced := filepath.Join(root, "widgets ")
+	newRepo(t, spaced)
+	broken := filepath.Join(root, "wid\ngets")
+	newRepo(t, broken)
+
 	physicalRepo, err := filepath.EvalSymlinks(repo)
 	if err != nil {
 		t.Fatal(err)
@@ -129,6 +135,8 @@ func TestEnforce_GitSourceHistoryStaysInsideTheRoots(t *testing.T) {
 			[]string{split, outsideGit, "outside the allowlisted source_roots"}},
 		{"repository top level", config.SourceEntry{Type: "git", Path: repo}, nil},
 		{"linked worktree of a repository inside the root", config.SourceEntry{Type: "repo", Path: wt}, nil},
+		{"top level whose name ends in a space", config.SourceEntry{Type: "git", Path: spaced}, nil},
+		{"top level whose name holds a newline", config.SourceEntry{Type: "repo", Path: broken}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

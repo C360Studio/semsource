@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -14,24 +15,21 @@ import (
 // subdirectory would read the enclosing repository's history (#507).
 var ErrNotRepoRoot = errors.New("not a repository's top level")
 
-// RequireRepoRoot errors unless dir, links resolved, is the top level of the
-// repository git finds there. A mismatch wraps ErrNotRepoRoot and names both
-// directories; nothing else of the repository is read.
+// RequireRepoRoot errors unless dir is the top level of the repository git
+// finds there. The two are compared as directories (os.SameFile), so a
+// relative dir, a link to the top level and a name git prints byte for byte
+// all match. A mismatch wraps ErrNotRepoRoot and names both directories;
+// nothing else of the repository is read.
 func RequireRepoRoot(ctx context.Context, dir string) error {
-	want, err := filepath.EvalSymlinks(dir)
+	want, err := os.Stat(dir)
 	if err != nil {
 		return fmt.Errorf("git source %s: %w", dir, err)
 	}
-	out, err := gitOutput(ctx, dir, "rev-parse", "--path-format=absolute", "--show-toplevel")
+	top, err := gitPath(ctx, dir, "--show-toplevel")
 	if err != nil {
 		return fmt.Errorf("git source %s is not a git repository's top level: %w", dir, err)
 	}
-	top := strings.TrimSpace(out)
-	got, err := filepath.EvalSymlinks(top)
-	if err != nil {
-		got = top
-	}
-	if got != want {
+	if got, err := os.Stat(top); err != nil || !os.SameFile(want, got) {
 		return fmt.Errorf("git source %s is %w: git finds the repository rooted at %s; register that directory, or make %s a repository of its own",
 			dir, ErrNotRepoRoot, top, dir)
 	}
@@ -43,23 +41,30 @@ func RequireRepoRoot(ctx context.Context, dir string) error {
 // a .git file, a linked .git directory or a commondir file can each place it
 // outside dir.
 func GitDirs(ctx context.Context, dir string) (gitDir, commonDir string, err error) {
-	out, err := gitOutput(ctx, dir, "rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir")
-	if err != nil {
-		return "", "", fmt.Errorf("git source %s: %w", dir, err)
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 2 {
-		return "", "", fmt.Errorf("git source %s: unexpected rev-parse output %q", dir, out)
-	}
 	resolved := make([]string, 2)
-	for i, p := range lines {
-		r, err := filepath.EvalSymlinks(strings.TrimSpace(p))
+	for i, flag := range []string{"--absolute-git-dir", "--git-common-dir"} {
+		p, err := gitPath(ctx, dir, flag)
+		if err != nil {
+			return "", "", fmt.Errorf("git source %s: %w", dir, err)
+		}
+		r, err := filepath.EvalSymlinks(p)
 		if err != nil {
 			return "", "", fmt.Errorf("git source %s: git data at %s cannot be resolved: %w", dir, p, err)
 		}
 		resolved[i] = r
 	}
 	return resolved[0], resolved[1], nil
+}
+
+// gitPath asks git rev-parse for one absolute path. Git prints it raw and
+// ends it with one newline; only that newline is removed, because a
+// directory name may itself end in whitespace or hold a newline.
+func gitPath(ctx context.Context, dir, flag string) (string, error) {
+	out, err := gitOutput(ctx, dir, "rev-parse", "--path-format=absolute", flag)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(out, "\n"), nil
 }
 
 // gitOutput runs git in dir and returns stdout; a failure carries git's

@@ -22,6 +22,13 @@ values (an error substring, a status code, an entity count), never a value compu
 
 - [x] 3.1 `docs/integration/beta12-adoption-note.md` and the ROADMAP beta.12 bullets: a `git` or `repo` source at a subdirectory is refused; register the folder as `ast` and the top level as `git`. Check: `task lint`; `grep -n "subdirectory" docs/integration/beta12-adoption-note.md ROADMAP.md`.
 
-## 4. Close
+## 4. Review round 1 (REQUEST CHANGES at `d89a4da`)
 
-- [ ] 4.1 After the approving review record, archive this change in a document-only commit (`openspec/changes/archive/<date>-git-path-repository-root/`, seeding `source-lifecycle`).
+- [x] 4.1 Test first, then implement (finding 1): multi-branch discovery checks the configured path before it lists branches or worktrees, at boot and on every rescan. Premise: `config/expand.go:230` and `workspace/branchwatcher.go:67` list at the original path, and each worktree discovery adds is a top level of its own (`config/expand.go:310`), so the child's check at `handler/git/handler.go:356` passes. Fix: `workspace.ListBranches` calls `RequireRepoRoot` first; boot expansion, `BranchWatcher.Discover` (rescans) and the restart probe (`processor/source-manifest/discovery.go:136`) all start there. Check: `TestExpandRepoSources_RefusesASubdirectoryBeforeDiscovery` (listing_failed naming the top level, zero sources and watcher entries, no worktree directory) and `TestDiscover_RefusesASubdirectory` (ErrNotRepoRoot, no worktree base created).
+- [x] 4.2 Same class, found while tracing 4.1: submodule discovery (`workspace.ListSubmodules`, boot expansion via `internal/subwatch`) reads gitlinks from the enclosing index when a subdirectory holds a `.gitmodules`; it checks the top level when one is present, and a directory without one stays an empty inventory. Check: `TestListSubmodules_RefusesASubdirectory`; `go test ./internal/subwatch/` (missing checkout still expands nothing).
+- [x] 4.3 Test first, then implement (finding 2): a relative top level is accepted. Premise: `workspace/reporoot.go:21` compared a possibly relative resolved path with git's absolute one. Fix: compare directories with `os.SameFile`. Check: `TestRequireRepoRoot_AcceptsARelativeTopLevel` (`.` accepted, `notes` refused).
+- [x] 4.4 Test first, then implement (finding 3): paths are read as git writes them. Premise: `workspace/reporoot.go:29`, `:50-56` trimmed all whitespace and split two paths on newlines. Fix: one `rev-parse` per path, removing only git's terminating newline. Check: `TestRequireRepoRoot_ReadsPathsAsGitWritesThem` (`widgets ` and `wid\ngets` accepted, `GitDirs` returns `<base>/<name>/.git` byte for byte) and two admitted cases in `TestEnforce_GitSourceHistoryStaysInsideTheRoots`.
+
+## 5. Close
+
+- [ ] 5.1 After the approving review record, archive this change in a document-only commit (`openspec/changes/archive/<date>-git-path-repository-root/`, seeding `source-lifecycle`).
