@@ -26,9 +26,9 @@ under a subdirectory admitted for the enclosing repository, and boot keeps and s
 - **The HTTP and MCP add routes refuse it at the request**, for `git` and `repo` sources, before anything is written;
   there the git directory and common directory, links followed, must each lie inside a `source_roots` entry,
   whatever form `.git` takes. A linked worktree or submodule whose repository is under the roots is accepted.
-- **Branch and submodule discovery refuse a subdirectory with a new state, `refused`,** and boot retires the
-  components the previous record gave that parent alone before the service manager starts. `listing_failed` and
-  `awaiting_checkout` keep their components as before; a component the file or another parent admits stays.
+- **Branch and submodule discovery refuse a confirmed subdirectory with a new state, `refused`,** and boot retires
+  what the previous record gave that parent alone before the service manager starts; while running, status lists those
+  as pending removals with `restart_required`. An unconfirmed lookup stays `listing_failed` and keeps them, as before.
 - Consumers: SemTeams (curator adds repositories over NATS), SemDragon (reads discovery `state` on status), any
   operator `semsource.json` that registers a `repo` or `git` source at a subdirectory of a checkout.
 
@@ -50,8 +50,8 @@ Approving accepts the recommended option of each decision unless you name anothe
 - When the pointer file is changed after a source was accepted, SemSource does not re-check where it points.
 - When branch or submodule discovery finds that a source's folder is inside another repository, status reports a new
   state, `refused`, and the branch or submodule sources that discovery started for that source alone stop being
-  started at the next boot; a temporary listing failure still keeps them, and a dashboard that only knows the four
-  existing states will see a fifth.
+  started at the next boot (status asks for that restart); a listing that cannot be confirmed still keeps them, and a
+  dashboard that only knows the four existing states will see a fifth.
 
 ## Non-goals
 

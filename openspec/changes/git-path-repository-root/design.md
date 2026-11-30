@@ -10,7 +10,6 @@ Drafted-by: claude (opus, high). Lines opened at `main` `3b128a0`; D4 lines at `
   directly at start (`:273`) and on every tick (`:285`), re-ingests through `Ingest` (`:302-303`) only after the SHA
   comparison, and logs the new SHA on a failed re-ingest (`:307`). The component reaches the handler only through
   `IngestEntityStates` and `Watch` (`processor/git-source/component.go:296`, `:341`).
-- **Nothing bounds the search.** `GIT_CEILING_DIRECTORIES`, `GIT_DIR` and `--git-dir` appear nowhere in the tree.
 - **Readiness** returns nil for a directory with no `.git` and never opens a `.git` file
   (`workspace/workspace.go:142-147`); the seed retries every error persistently with a WARN per attempt
   (`processor/git-source/component.go:245-268`), which is how a failed seed is reported (`ingestion-readiness`,
@@ -61,8 +60,7 @@ add routes never admit history that lives outside `source_roots`. Non-goals: as 
 - **A (decided): `Enforce` takes the request context and, for a `git` or `repo` source with a path, keeps every
   existing path guard, then runs D1's check and D3's, and refuses before anything is written** (HTTP 403 with
   `VALIDATION_FAILED`, as today's allowlist refusals).
-- B: leave the add routes alone and rely on D1 at seed. The caller learns of the refusal only from the status
-  surface, after a component was written and spawned.
+- B: rely on D1 at seed; the caller learns of the refusal only after a component was written and spawned.
 
 ### D3 Where the git data lives, on the add routes (decided: A, for every form of `.git`)
 
@@ -80,20 +78,24 @@ add routes never admit history that lives outside `source_roots`. Non-goals: as 
 
 ### D4 A refused discovery parent at boot (review round 2, judge ruling B on #512)
 
-- **A (recommended): a new discovery state, `refused`, and retirement of the parent's sole children.** Expansion and
-  submodule planning map `errors.Is(err, workspace.ErrNotRepoRoot)` to `refused` with the error; any other listing
-  error stays `listing_failed`. The owner of a `refused` parent is not `failed`: it keeps no prior name, the next
-  record drops its names, and the existing `retires` deletes each previously recorded, enabled component that this
-  boot neither discovers for another parent nor generates from the file and that no failed parent protects, before
-  `checkBootCollisions` and the service manager read the configuration. A later boot whose discovery succeeds admits
-  them again. The runtime check (`processor/source-manifest/discovery.go:85`, `:114`) reports `refused` without
-  `restart_required`, like `listing_failed`.
+- **A (recommended): a new discovery state, `refused`, and retirement of the parent's sole children.** `refused` is
+  reserved for a confirmed mismatch: `RequireRepoRoot` wraps `ErrNotRepoRoot` only when both `os.Stat(dir)` and
+  `os.Stat(top)` succeed and `os.SameFile` is false; a failed stat or git call (a checkout moved mid-probe) is a plain
+  error, so the parent reports `listing_failed` and keeps its components. Expansion and submodule planning map
+  `errors.Is(err, workspace.ErrNotRepoRoot)` to `refused`. A `refused` owner keeps no prior name, the next record drops
+  them, and the existing `retires` deletes each previously recorded, enabled component that this boot neither
+  discovers for another parent nor generates from the file and that no kept parent protects, before
+  `checkBootCollisions` and the service manager read the configuration. A later boot that discovers them re-admits.
+- Runtime (read-only, as the `restart_required` contract requires): when a parent admitted at boot is confirmed
+  refused while running, the check (`processor/source-manifest/discovery.go:85`, `:114`) reports `refused` and each
+  branch or submodule boot admitted for it as pending `removed`, with `restart_required: true`; when boot admitted none,
+  the refusal is reported without `restart_required`. A lookup that cannot confirm reports `listing_failed` as today.
 - B: keep `listing_failed` and add a typed flag. No new state value, but the same retirement rule hides behind a
   field consumers must learn, and the spec's state list stops describing what boot does.
 - C: disable instead of delete. Discovery never re-enables a disabled component (`cmd/semsource/discovery.go:282`,
   owner ruling Q1), so a parent that becomes a top level again would stay dark.
-- Adopter seam: SemDragon and SemTeams see a fifth `state` value. Doing nothing on a kept store: the refused parent's
-  old children stop starting and its status says why.
+- Adopter seam: SemDragon and SemTeams see a fifth `state` value. On a kept store the refused parent's old children
+  stop starting, and status says why.
 
 ## Risks / Trade-offs
 
@@ -104,9 +106,8 @@ add routes never admit history that lives outside `source_roots`. Non-goals: as 
 
 ## Migration Plan
 
-The beta.12 adoption note and the ROADMAP beta.12 bullet say: a `git` or `repo` source at a subdirectory of a
-checkout is refused; register the code folder as `ast` and the checkout's top level as `git`. No entity ID changes:
-sources that ingest today at a top level keep their slug and commits.
+The beta.12 adoption note and ROADMAP: a `git` or `repo` source at a subdirectory is refused; register the folder as
+`ast` and the top level as `git`. No entity ID changes for sources that ingest today at a top level.
 
 ## Open Questions
 
@@ -115,4 +116,5 @@ Questions 1-3 were ruled on PR #512 on 2026-11-30 by design judges (codex gpt-6.
 1. D3, a `.git` file on the add routes: **decided A, widened** to every form of `.git`; unresolvable refuses.
 2. Fail a file-configured subdirectory source at start? **Decided no**: the seed retries, names both paths, unready.
 3. Guard the poll's own HEAD probe? **Decided yes**, so a refusal shows even when the enclosing HEAD equals the last.
-4. D4, a refused discovery parent's children: **recommended A** (`refused` state, retire sole children at boot).
+4. D4, a refused discovery parent's children: **recommended A**, amended per the re-approval judge (confirmed
+   mismatch only; runtime reports the pending removals with `restart_required`).
