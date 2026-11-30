@@ -12,7 +12,7 @@
 
 - [x] 3.1 Test first: a system-scoped prefix makes zero reads and reports no sibling entity. Exact reads skip any derived ID outside the configured prefix (the page validator's exact-or-dot-descendant rule, now shared as `inPrefix`); such an entry is absent by configuration.
 - [x] 3.2 Test first: with one read left, a function `Run` and a method `T.Run` in one file give the read to the lower present ID on every call, with fixed counts. Confirmation targets are sorted by present entity ID before the budget is spent.
-- [ ] 3.3 Finding 3 (an omitted true addition leaves no caveat) changes the approved note behaviour; the options are on the PR. Hold: OPEN-Q review finding 3 awaits a ruling
+- [x] 3.3 Finding 3, ruled A by the judge (PR #510 comment 7286337830; amends decision 4 at task level, digest unchanged): every listing-derived diff note carries the standing listing caveat while semengine#821 affects the pinned listing; the unconfirmed count stays a separate fragment (`N added/removed entries unconfirmed by exact read`) and an invisible symbol adds nothing to it; other fragments are kept. Test first: an omitted true addition yields the caveat, zero exact reads and no unconfirmed count. The governance integration test now checks for the missing-version fragment, not just a non-empty note.
 
 ## 2. Verify
 

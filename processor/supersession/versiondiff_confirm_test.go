@@ -34,7 +34,12 @@ const (
 	tRunV2    = "acme.semsource.svc-v2.golang.method.cmd-run-go-T-Run"
 	tsRunV1   = "acme.semsource.svc-v1.typescript.function.src-run-ts-run"
 	tsRunV2   = "acme.semsource.svc-v2.typescript.function.src-run-ts-run"
-	unconfirm = " added/removed entries unconfirmed (entity listing may omit overwritten entities); diff may be incomplete"
+	newV2     = "acme.semsource.svc-v2.golang.function.cmd-run-go-New"
+	unconfirm = " added/removed entries unconfirmed by exact read"
+
+	// wantCaveat leads every listing-derived diff note while the listing
+	// can omit an overwritten entity (C360Studio/semengine#821).
+	wantCaveat = "entity listing may omit entities overwritten while it runs (C360Studio/semengine#821); diff may be incomplete"
 )
 
 // versionedEntity is a versioned code entity as ast-source publishes it.
@@ -94,7 +99,7 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 		prefix      string // the configured enumeration prefix; "" is the whole bucket
 		wantCounts  DiffCounts
 		wantStatus  map[string]string // change name -> status (listed changes)
-		wantNote    string
+		wantNote    string            // note fragments after the standing listing caveat
 		wantReads   []string
 		wantMissing bool // the response is the missing-version answer
 	}{
@@ -183,6 +188,13 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 			wantMissing: true,
 		},
 		{
+			name:       "an omitted true addition is covered only by the listing caveat",
+			store:      []gtypes.EntityState{goFunc(runV1, "v1", "Run", "a"), goFunc(runV2, "v2", "Run", "a"), goFunc(newV2, "v2", "New", "n")},
+			omit:       []string{newV2},
+			wantCounts: DiffCounts{Unchanged: 1},
+			wantStatus: map[string]string{},
+		},
+		{
 			name:       "a failed read leaves the entry unconfirmed",
 			store:      []gtypes.EntityState{goFunc(goneV1, "v1", "Gone", "g"), goFunc(stableV1, "v1", "Stable", "s"), goFunc(stableV2, "v2", "Stable", "s")},
 			readErr:    errors.New("nats: timeout"),
@@ -232,8 +244,12 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 
 			resp, pairs := diffEntities(context.Background(), r, listed, req, tt.prefix, "", budget)
 
-			if resp.Note != tt.wantNote {
-				t.Errorf("note = %q, want %q", resp.Note, tt.wantNote)
+			wantNote := wantCaveat
+			if tt.wantNote != "" {
+				wantNote += "; " + tt.wantNote
+			}
+			if resp.Note != wantNote {
+				t.Errorf("note = %q, want %q", resp.Note, wantNote)
 			}
 			if !slices.Equal(r.reads, tt.wantReads) {
 				t.Errorf("reads = %q, want %q", r.reads, tt.wantReads)
@@ -290,7 +306,7 @@ func TestVersionDiffSpendsTheReadBudgetInIDOrder(t *testing.T) {
 		if want := (DiffCounts{Removed: 1, Changed: 1, Unchanged: 1}); resp.Counts != want {
 			t.Fatalf("call %d: counts = %+v, want %+v", i, resp.Counts, want)
 		}
-		if resp.Note != "1"+unconfirm {
+		if resp.Note != wantCaveat+"; 1"+unconfirm {
 			t.Fatalf("call %d: note = %q", i, resp.Note)
 		}
 	}

@@ -15,6 +15,13 @@ import (
 // added and removed entries; entries past it are reported unconfirmed.
 const maxConfirmReads = defaultMaxDiffSymbols
 
+// listingCaveat is the standing note on every listing-derived diff.
+//
+// shortcut: stated on every answer, because an entity the listing omits with
+// no listed counterpart cannot be detected; remove when SemEngine's prefix
+// listing stops omitting overwritten keys (C360Studio/semengine#821).
+const listingCaveat = "entity listing may omit entities overwritten while it runs (C360Studio/semengine#821); diff may be incomplete"
+
 // goDomain is the ID domain segment the Go parser writes.
 const goDomain = "golang"
 
@@ -35,15 +42,15 @@ func diffEntities(ctx context.Context, r exactReader, entities []gtypes.EntitySt
 			cands = append(cands, cand)
 		}
 	}
-	resp := VersionDiffResponse{Project: req.Project, From: req.From, To: req.To, Note: note}
+	// A symbol whose only entity the listing omitted leaves nothing to read
+	// from, so every listing-derived diff carries this caveat (#510 ruling A).
+	resp := VersionDiffResponse{Project: req.Project, From: req.From, To: req.To, Note: appendNote(note, listingCaveat)}
 
 	if r != nil {
 		var unconfirmed int
 		cands, unconfirmed = confirmOneSided(ctx, r, cands, req.Project, req.From, req.To, prefix, budget)
 		if unconfirmed > 0 {
-			resp.Note = appendNote(resp.Note, fmt.Sprintf(
-				"%d added/removed entries unconfirmed (entity listing may omit overwritten entities); diff may be incomplete",
-				unconfirmed))
+			resp.Note = appendNote(resp.Note, fmt.Sprintf("%d added/removed entries unconfirmed by exact read", unconfirmed))
 		}
 	}
 

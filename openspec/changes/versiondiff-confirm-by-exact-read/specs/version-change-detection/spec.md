@@ -31,6 +31,9 @@ read; the entry is absent by configuration. A miss SHALL confirm the
 entry only when its correspondence key determines that ID; otherwise, or when the read
 fails or the read budget is spent, the entry SHALL stay `added` or `removed` and the
 note SHALL say how many entries are unconfirmed and that the diff may be incomplete.
+While the listing can omit an overwritten entity, every diff computed from it SHALL
+carry a note saying the answer may be incomplete because the enumeration can omit an
+entity overwritten while it runs.
 
 #### Scenario: A changed symbol is reported with before and after bodies
 
@@ -100,6 +103,14 @@ note SHALL say how many entries are unconfirmed and that the diff may be incompl
 - **GIVEN** the enumeration prefix names the `from` version's system only
 - **WHEN** a version diff is requested
 - **THEN** no entity outside that prefix is read or reported
+
+#### Scenario: An omitted true addition is covered by the listing caveat
+
+- **GIVEN** a symbol present only at `to`, whose only entity the listing leaves out
+- **WHEN** a version diff is requested for that `project`, `from`, `to`
+- **THEN** no exact read is made for it and it adds nothing to the unconfirmed count,
+  and the note says the answer may be incomplete because the listing can omit
+  entities
 
 #### Scenario: An unconfirmed added or removed entry is named in the note
 
