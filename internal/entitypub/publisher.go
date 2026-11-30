@@ -292,9 +292,11 @@ func flushBound(ctx context.Context) (time.Time, bool) {
 // Stop seals producer admission and settles accepted work. Delivery ends at
 // the context's flush cutoff (WithFlushCutoff), or at once when it has
 // passed; without one, at the context's deadline; without either, settlement
-// runs to completion. Entities not delivered by then count as failed, and
-// Stop reports those lost since it began as undelivered; losses before it
-// stay in the lifetime totals only. Start and Stop are owned by the component
+// runs to completion. With a deadline but no cutoff the bound fires with the
+// deadline itself, so Stop reports "settlement incomplete" with the context's
+// error rather than an undelivered count. Entities not delivered by then
+// count as failed, and Stop reports those lost since it began as
+// undelivered; losses before it stay in the lifetime totals only. Start and Stop are owned by the component
 // lifecycle and must not overlap.
 func (p *Publisher) Stop(ctx context.Context) error {
 	base := p.Lost()
@@ -344,9 +346,11 @@ type contextWriter interface {
 // backpressure, waiting for space until the configured send timeout or until
 // ctx ends, whichever is first. A Send refused because ctx ended is not a
 // drop: the producer was cancelled, nothing was admitted, and ctx's error is
-// returned. If the buffer stays full past the timeout the entity is dropped
-// LOUDLY: the drop counter increments, a WARN names the entity, and the error
-// is returned so the caller can attribute the loss in its source status.
+// returned. A write refused because the buffer is closed (Stop has begun) is a
+// counted drop even when ctx has also ended. If the buffer stays full past
+// the timeout the entity is dropped LOUDLY: the drop counter increments, a
+// WARN names the entity, and the error is returned so the caller can
+// attribute the loss in its source status.
 func (p *Publisher) Send(ctx context.Context, payload *graph.EntityPayload) error {
 	owned, err := snapshotPayload(payload)
 	if err != nil {
