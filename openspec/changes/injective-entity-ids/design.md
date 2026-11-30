@@ -109,12 +109,12 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 
 ## Risks / Trade-offs
 
-- Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer.
-- The digest form is distinct only by SHA-256; three media components gain similar lifecycle code; the keyframe
-  regressions need ffmpeg in CI. Interval keyframes may sit up to one frame after the slot start, not exactly on it.
-  Keyframe staleness after an edit waits on the graph applying the listing within 2 minutes (D5 limit).
+- Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer. The
+  digest form is distinct only by SHA-256; keyframe regressions need ffmpeg in CI; interval keyframes may sit a frame
+  after the slot start; staleness after an edit waits on the graph applying the listing within 2 minutes (D5).
 
 ## Migration Plan
 
-Clean storage break plus reseed; no aliasing, no rewriting. The beta.12 adoption note (#408) and ROADMAP name the
-changed ID families and say to clear the media store with the graph. AGENTS.md's identity table says "full commit SHA".
+Clean storage break plus reseed; no aliasing, no rewriting. Config break (#516): `namespace` + `platform_id` over 76
+bytes (134 was allowed) now fails `semsource validate` and boot; operators shorten them before the reseed. The beta.12
+adoption note (#408) names this and the changed ID families, and says to clear the media store with the graph.
