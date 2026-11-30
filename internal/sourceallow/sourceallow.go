@@ -8,17 +8,18 @@ package sourceallow
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // Enforce rejects a path-based source whose path is not under an allowlisted
 // root. An empty allowlist refuses all path-based registrations (no arbitrary
-// host paths). filepath.Clean collapses any "../" traversal, so a prefix check
-// against the cleaned absolute path is a sound containment guard.
+// host paths). The path and every root are resolved, symbolic links included,
+// before the containment check: comparing text alone would admit a path that
+// lies beneath a root by name but is, or passes through, a link to somewhere
+// outside it. A path that does not resolve is refused; a root that does not
+// resolve admits nothing.
 func Enforce(src config.SourceEntry, roots []string) error {
 	paths := sourcePaths(src)
 	if len(paths) == 0 {
@@ -27,20 +28,17 @@ func Enforce(src config.SourceEntry, roots []string) error {
 	if len(roots) == 0 {
 		return errors.New("path-based source registration requires configured source_roots (none set)")
 	}
-	absRoots := make([]string, 0, len(roots))
+	resolvedRoots := make([]string, 0, len(roots))
 	for _, root := range roots {
-		abs, err := filepath.Abs(root)
-		if err != nil {
-			return fmt.Errorf("invalid source_root %q: %w", root, err)
+		if resolved, err := inroot.Resolve(root); err == nil {
+			resolvedRoots = append(resolvedRoots, resolved)
 		}
-		absRoots = append(absRoots, filepath.Clean(abs))
 	}
 	for _, p := range paths {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return fmt.Errorf("invalid path %q: %w", p, err)
+		if _, err := inroot.Resolve(p); err != nil {
+			return fmt.Errorf("path %q does not exist or cannot be resolved; source_roots admits only existing paths", p)
 		}
-		if !underAnyRoot(filepath.Clean(abs), absRoots) {
+		if !underAnyRoot(p, resolvedRoots) {
 			return fmt.Errorf("path %q is outside the allowlisted source_roots", p)
 		}
 	}
@@ -56,9 +54,9 @@ func sourcePaths(src config.SourceEntry) []string {
 	return out
 }
 
-func underAnyRoot(path string, roots []string) bool {
-	for _, root := range roots {
-		if path == root || strings.HasPrefix(path, root+string(os.PathSeparator)) {
+func underAnyRoot(path string, resolvedRoots []string) bool {
+	for _, root := range resolvedRoots {
+		if inroot.Inside(root, path) {
 			return true
 		}
 	}
