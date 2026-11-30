@@ -34,7 +34,7 @@ values (a status code, an error code, a header string, an entity path), never a 
 
 ## 5. Documents
 
-- [ ] 5.1 `docs/integration/beta12-adoption-note.md` "What you must do" (`:8`): the refused URL forms and the fix; `SEMSOURCE_GIT_TOKEN_HOSTS` and who must set it. `README.md`: the credentials section (`:446-456`), the `source_roots` row (`:435`) and the add example (`:123`). `ROADMAP.md`: one bullet under beta.12 (`:50`). Check: `task lint`; each document names the variable and the three accepted URL forms; no document contains a refused URL as a working example.
+- [x] 5.1 `docs/integration/beta12-adoption-note.md` "What you must do" (`:8`): the refused URL forms and the fix; `SEMSOURCE_GIT_TOKEN_HOSTS` and who must set it. `README.md`: the credentials section (`:446-456`), the `source_roots` row (`:435`) and the add example (`:123`). `ROADMAP.md`: one bullet under beta.12 (`:50`). Check: `task lint`; each document names the variable and the three accepted URL forms; no document contains a refused URL as a working example.
 
 ## 6. Verify
 

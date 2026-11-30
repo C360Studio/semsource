@@ -142,6 +142,10 @@ semsource remove
 semsource remove --index 2
 ```
 
+A `git` or `repo` source's `--url` (`url` in `semsource.json`) must be `https://host/path`,
+`ssh://[user@]host/path` or `git@host:path`. Any other form, including a URL with no scheme, `http://`, `git://`, a
+local path or a URL with an embedded password, fails validation; register a local repository with `--path`.
+
 ## Docker Compose
 
 The compose file ships a UI-free **MVP core** by default and an optional `ui` profile. The core is
@@ -432,7 +436,7 @@ Optional top-level fields:
 | `graph.lexical_search`    | `true`               | Run `graph-lexical` (Tier 0 BM25 word index); `false` is structural only. `graph.embedder_type` is refused |
 | `graph.enable_clustering` | `false`              | Enable `graph-clustering` (entity-ID prefix community grouping over `ENTITY_STATES` → `COMMUNITY_INDEX`, ADR-099)                                                                                   |
 | `model_registry`          | —                    | SemEngine model-endpoint registry, passed to the ServiceManager. Nothing at Tier 0 resolves from it; the tier 1 embedder returns with 04C (#234). See [`configs/tiers/README.md`](configs/tiers/README.md)                          |
-| `source_roots`            | —                    | Allowlist of filesystem roots under which path-based HTTP/MCP source registration is permitted (ADR-0007)                                                                                           |
+| `source_roots`            | —                    | Allowlist of filesystem roots under which path-based HTTP/MCP source registration is permitted (ADR-0007). Links in the path and the roots are resolved before the check; the path must exist        |
 | `metrics.port`            | `9091`               | Prometheus metrics port                                                                                                                                                                             |
 | `websocket_bind`          | `"0.0.0.0:7890"`     | `ENTITY_STATES` KV-watch WebSocket bind address (`put`/`delete`/`poisoned`/`synced` frames, ADR-0001)                                                                                               |
 | `websocket_path`          | `"/ws"`              | `ENTITY_STATES` KV-watch WebSocket path (`/ws` is the default and documented contract path)                                                                                                         |
@@ -453,6 +457,15 @@ The token for cloning private repositories over HTTPS is read only from the
 written to `semsource.json` or the config bucket; a file that still has
 `git_token` fails to load. Changing the variable takes effect on the next
 restart.
+
+The token is sent only over https, and only to the hosts listed in
+`SEMSOURCE_GIT_TOKEN_HOSTS` (comma-separated, `host` or `host:port`), which is
+`github.com` when unset. A value replaces that default, so list every host the
+token is for: `SEMSOURCE_GIT_TOKEN_HOSTS=github.com,git.example.com`. A fetch
+from a listed host that answers with a redirect fails instead of carrying the
+token on; update the URL of a renamed repository. Git URLs take the forms
+`https://host/path`, `ssh://[user@]host/path` and `git@host:path`; an ssh URL
+uses your SSH agent, never the token.
 
 ### Branch and submodule discovery
 

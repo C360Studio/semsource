@@ -98,6 +98,16 @@ cannot be upgraded in place. Consumers should read the
   - #377: the fusion tools expose the substrate's `merge` answer.
   - Also internal: the `task verify` target (#410) and an image-source test
     fixture race (#412).
+- **Source intake stays inside its trust boundary** (OpenSpec
+  `source-intake-hardening`). A git source URL must be `https://host/path`,
+  `ssh://[user@]host/path` or `git@host:path`; every other form, a URL with no
+  scheme included, fails validation and every add route before git runs, and
+  git commands end option parsing before the URL. `SEMSOURCE_GIT_TOKEN` is sent
+  over https only, to the hosts in `SEMSOURCE_GIT_TOKEN_HOSTS` (default
+  `github.com`), and a fetch carrying it no longer follows redirects. A symbolic
+  link that resolves outside its source root is skipped in every walk and watch
+  path, `source_roots` resolves links before comparing, and
+  `POST /source-manifest/sources` requires `Content-Type: application/json`.
 - **Known open items.** The warm-restart fix for #403 (semengine#774, in the
   `b4def72` pin) awaits its dogfood-host re-measure before the tag. A graceful
   stop can still exit 1 at idle (#439).
