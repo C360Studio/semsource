@@ -2,7 +2,6 @@ package doc_test
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -74,27 +73,31 @@ func TestIngest_PunctuationPathsAreDistinctDocuments(t *testing.T) {
 	}
 }
 
-// maxAuthority is an org/platform pair at the 141-byte authority budget.
-// With an 80-byte system the doc prefix is 232 bytes and the chunk prefix 234,
-// so the 66-byte hashed instance can never fit.
-var maxAuthority = entityid.Authority{Org: strings.Repeat("o", 70), Platform: strings.Repeat("p", 71)}
+// maxAuthority is the widest org/platform pair Validate accepts. With an
+// 80-byte system the doc prefix is 174 bytes and the chunk prefix 176, so the
+// 66-byte hashed instance always fits (#516).
+var maxAuthority = entityid.Authority{Org: strings.Repeat("o", entityid.MaxOrgLen), Platform: strings.Repeat("p", entityid.MaxAuthorityPairLen-entityid.MaxOrgLen)}
 
 // maxSystem is a system at the 80-byte system-slug cap.
 var maxSystem = strings.Repeat("f", 80)
 
-// TestIngestContent_RefusesIDsThatCannotFit: a document whose parent or any
-// passage ID cannot fit even hashed is refused whole: no state is returned and
-// no passage body is written.
+// TestIngestContent_LongNamesUnderTheWidestAuthorityAreHashedNotRefused: under
+// the widest authority and system, a document whose parent or passage ID is too
+// long to encode is published with that ID hashed, every ID within the limit,
+// and every passage body written.
 //
 // spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
-func TestIngestContent_RefusesIDsThatCannotFit(t *testing.T) {
-	tests := []struct{ name, path string }{
-		// Encoded doc instance is 52 bytes: 232 + 52 > 256, and 232 + 66 > 256.
-		{"neither parent nor passage fits", "docs/" + strings.Repeat("x", 40) + ".md"},
-		// "abcdefghijklmnopqrs_2emd" is 24 bytes: the parent ID is exactly 256
-		// and fits, but the passage instance adds "_230000" and its hashed form
-		// is 300 bytes.
-		{"parent fits exactly, passage does not", "abcdefghijklmnopqrs.md"},
+func TestIngestContent_LongNamesUnderTheWidestAuthorityAreHashedNotRefused(t *testing.T) {
+	docPrefix := maxAuthority.Org + "." + maxAuthority.Platform + "." + maxSystem + ".web.doc."
+	chunkPrefix := maxAuthority.Org + "." + maxAuthority.Platform + "." + maxSystem + ".web.chunk."
+	exact := strings.Repeat("a", 77) + ".md"
+	tests := []struct{ name, path, wantDoc string }{
+		// The encoded doc instance is 92 bytes: 174 + 92 > 256, so both the
+		// parent and its passage are hashed.
+		{"neither parent nor passage fits encoded", "docs/" + strings.Repeat("x", 80) + ".md", docPrefix + "0h"},
+		// The encoded instance is 82 bytes, so the parent ID is exactly 256
+		// and keeps it; the passage adds "_230000" and is hashed.
+		{"parent fits exactly, passage does not", exact, docPrefix + strings.Repeat("a", 77) + "_2emd"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,28 +105,45 @@ func TestIngestContent_RefusesIDsThatCannotFit(t *testing.T) {
 			h := dochandler.New(dochandler.WithBodyStore(store, bodyStoreInstance))
 			states, err := h.IngestContentEntityStates(context.Background(),
 				[]byte("# Title\n\nA passage body.\n"), tt.path, maxSystem, maxAuthority, time.Now())
-			if !errors.Is(err, entityid.ErrInstanceTooLong) {
-				t.Errorf("error = %v, want ErrInstanceTooLong", err)
+			if err != nil {
+				t.Fatalf("IngestContentEntityStates: %v", err)
 			}
-			if len(states) != 0 {
-				t.Errorf("returned %d states for a refused document", len(states))
+			if len(states) < 2 {
+				t.Fatalf("returned %d states, want the document and its passages", len(states))
 			}
-			if keys, _ := store.List(context.Background(), ""); len(keys) != 0 {
-				t.Errorf("wrote %d passage bodies for a refused document", len(keys))
+			if got := states[0].ID; !strings.HasPrefix(got, tt.wantDoc) {
+				t.Errorf("document ID = %q, want prefix %q", got, tt.wantDoc)
+			}
+			for _, s := range states {
+				if len(s.ID) > 256 {
+					t.Errorf("ID %q is %d bytes, over the limit", s.ID, len(s.ID))
+				}
+			}
+			for _, s := range states[1:] {
+				if !strings.HasPrefix(s.ID, chunkPrefix+"0h") {
+					t.Errorf("passage ID = %q, want the hashed form", s.ID)
+				}
+			}
+			if keys := mustList(t, store); len(keys) != len(states)-1 {
+				t.Errorf("wrote %d passage bodies, want %d", len(keys), len(states)-1)
 			}
 		})
 	}
+	if got := len(docPrefix) + len(strings.Repeat("a", 77)+"_2emd"); got != 256 {
+		t.Fatalf("fixture: exact-limit ID is %d bytes, want 256", got)
+	}
 }
 
-// TestIngest_RefusedDocumentIsCountedAndSkipped: the walk refuses the one
-// document whose ID cannot fit, counts it, and still ingests its neighbour.
+// TestIngest_LongDocumentUnderTheWidestAuthorityIsHashedNotRefused: the walk
+// publishes a document too long to encode under its hashed ID beside its
+// neighbour, writes its body, and counts no refusal.
 //
 // spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
-func TestIngest_RefusedDocumentIsCountedAndSkipped(t *testing.T) {
-	long := "docs/" + strings.Repeat("x", 40) + ".md"
+func TestIngest_LongDocumentUnderTheWidestAuthorityIsHashedNotRefused(t *testing.T) {
+	long := "docs/" + strings.Repeat("x", 80) + ".md"
 	dir := t.TempDir()
 	writeDocAt(t, dir, "ok.md", "# Ok\n\nKept body.\n")
-	writeDocAt(t, dir, long, "# Long\n\nRefused body.\n")
+	writeDocAt(t, dir, long, "# Long\n\nHashed body.\n")
 
 	store := newMemStore()
 	h := dochandler.New(dochandler.WithBodyStore(store, bodyStoreInstance), dochandler.WithProject(maxSystem))
@@ -132,26 +152,30 @@ func TestIngest_RefusedDocumentIsCountedAndSkipped(t *testing.T) {
 		t.Fatalf("IngestEntityStates: %v", err)
 	}
 
-	wantDoc := maxAuthority.Org + "." + maxAuthority.Platform + "." + maxSystem + ".web.doc.ok_2emd"
-	var docs []string
+	docPrefix := maxAuthority.Org + "." + maxAuthority.Platform + "." + maxSystem + ".web.doc."
+	docs := map[any]string{}
 	for _, s := range states {
-		if factOf(s, source.DocFilePath) == long {
-			t.Errorf("published %q for the refused document", s.ID)
+		if len(s.ID) > 256 {
+			t.Errorf("ID %q is %d bytes, over the limit", s.ID, len(s.ID))
 		}
 		if factOf(s, source.DocType) == "document" {
-			docs = append(docs, s.ID)
+			docs[factOf(s, source.DocFilePath)] = s.ID
 		}
 	}
-	if len(docs) != 1 || docs[0] != wantDoc {
-		t.Errorf("documents = %v, want [%s]", docs, wantDoc)
+	if len(docs) != 2 || docs["ok.md"] != docPrefix+"ok_2emd" || !strings.HasPrefix(docs[long], docPrefix+"0h") {
+		t.Errorf("documents = %v, want ok.md encoded and %s hashed", docs, long)
 	}
+	var hashedBody bool
 	for _, key := range mustList(t, store) {
-		if body, _ := store.Get(context.Background(), key); strings.Contains(string(body), "Refused") {
-			t.Errorf("wrote the refused document's body under %q", key)
+		if body, _ := store.Get(context.Background(), key); strings.Contains(string(body), "Hashed body") {
+			hashedBody = true
 		}
 	}
-	if got := h.RefusedCount(); got != 1 {
-		t.Errorf("RefusedCount = %d, want 1", got)
+	if !hashedBody {
+		t.Error("the long document's passage body was not written")
+	}
+	if got := h.RefusedCount(); got != 0 {
+		t.Errorf("RefusedCount = %d, want 0", got)
 	}
 }
 

@@ -68,4 +68,6 @@ Where these fixes refine design.md text, this section is the record: design.md s
       video.
 - [x] 6.7 P2-7 (#516, counting half): media refusals are counted on seed and watch and shown in the source's status
       ErrorCount.
-
+- [x] 6.8 #516 (judge placement, gates #408): `MaxAuthorityPairLen` reserves the 66-byte hashed instance (83-byte
+      pair, was 141), so under any validated authority a media, doc, passage or object-store name is hashed, never
+      refused; refusal counts stay wired. Git systems are uncapped, so git refusals remain reachable and counted.

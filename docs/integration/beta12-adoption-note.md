@@ -135,8 +135,9 @@ beta.11. Anything that stores or hard-codes one of the changed IDs must re-resol
   that differ only in punctuation (`docs/a-b.md`, `docs/a/b.md`, `docs/a.b.md`) are now separate documents instead
   of one. A passage's instance encodes `<path>#<4-digit ordinal>`.
 - **Very long names get a hashed instance, never a truncated one.** An ID that would pass 256 bytes uses
-  `0h` + the SHA-256 of the name. If even that cannot fit, the item is refused and logged, and nothing is published
-  for it.
+  `0h` + the SHA-256 of the name. To keep room for it, `namespace` plus `platform_id` may now total at most 76 bytes
+  (was 134); a longer pair fails `semsource validate` (#516). A git commit, author or branch ID that still cannot fit
+  under a very long repository name is refused, logged and counted, and nothing is published for it (#515).
 - **Media IDs come from the file's path within its root, not its content** (#454). Editing a file updates its entity
   in place, two identical files at two paths are two entities, and a media source whose roots share a directory
   name (`/a/photos`, `/b/photos`) is refused at validation. Blob keys are `<kind>/<system>/<instance>/...`.

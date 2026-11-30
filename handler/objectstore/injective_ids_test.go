@@ -49,31 +49,57 @@ func TestIngest_PunctuationKeysAreDistinctDocuments(t *testing.T) {
 	}
 }
 
-// TestIngest_UnfittableKeyIsRefused: an object whose ID cannot fit even
-// hashed is skipped as id_too_long, with no state for it, while its neighbour
-// is ingested.
+// TestIngest_LongKeyUnderTheWidestAuthorityIsHashedNotRefused: under the
+// widest authority Validate accepts and an 80-byte bucket system, an object
+// key too long to encode is ingested under its hashed ID beside its
+// neighbour, its body is written, and nothing is skipped as id_too_long.
 //
 // spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
-func TestIngest_UnfittableKeyIsRefused(t *testing.T) {
-	// A 141-byte authority and an 80-byte bucket system leave 24 bytes for
-	// the doc instance: "ok.md" fits, and no hashed instance (66 bytes) does.
-	authority := entityid.Authority{Org: strings.Repeat("o", 70), Platform: strings.Repeat("p", 71)}
+func TestIngest_LongKeyUnderTheWidestAuthorityIsHashedNotRefused(t *testing.T) {
+	// 83 bytes of authority and an 80-byte bucket system leave 82 bytes for
+	// the doc instance: "ok.md" fits encoded, the long key's 98-byte encoding
+	// does not, and its 66-byte hashed form does.
+	authority := entityid.Authority{Org: strings.Repeat("o", entityid.MaxOrgLen), Platform: strings.Repeat("p", entityid.MaxAuthorityPairLen-entityid.MaxOrgLen)}
 	bucket := strings.Repeat("b", 80)
-	long := "reports/" + strings.Repeat("x", 40) + ".md"
+	long := "reports/" + strings.Repeat("x", 80) + ".md"
 	store := newCorpus(t, map[string]string{
 		"ok.md": "# Ok\n\nKept.\n",
-		long:    "# Long\n\nRefused.\n",
+		long:    "# Long\n\nHashed.\n",
 	})
-	h := objectstore.New(store, doc.New(doc.WithBodyStore(bodyStore(t), "test-bodies")), authority)
+	bodies := bodyStore(t)
+	h := objectstore.New(store, doc.New(doc.WithBodyStore(bodies, "test-bodies")), authority)
 
 	result, err := h.IngestEntityStates(t.Context(), cfgFor(bucket, ""))
 	if err != nil {
 		t.Fatalf("IngestEntityStates: %v", err)
 	}
-	if len(result.Ingested) != 1 || result.Ingested[0].Key != "ok.md" {
-		t.Errorf("ingested %+v, want only ok.md", result.Ingested)
+	docPrefix := authority.Org + "." + authority.Platform + "." + bucket + ".web.doc."
+	ids := map[string]string{}
+	for _, ing := range result.Ingested {
+		ids[ing.Key] = ing.States[0].ID
+		for _, s := range ing.States {
+			if len(s.ID) > 256 {
+				t.Errorf("ID %q is %d bytes, over the limit", s.ID, len(s.ID))
+			}
+		}
 	}
-	if counts := result.SkipCounts(); counts["id_too_long"] != 1 {
-		t.Errorf("SkipCounts = %v, want one id_too_long", counts)
+	if len(ids) != 2 || ids["ok.md"] != docPrefix+"ok_2emd" || !strings.HasPrefix(ids[long], docPrefix+"0h") {
+		t.Errorf("ingested %v, want ok.md encoded and %s hashed", ids, long)
+	}
+	if counts := result.SkipCounts(); counts["id_too_long"] != 0 {
+		t.Errorf("SkipCounts = %v, want no id_too_long", counts)
+	}
+	keys, err := bodies.List(t.Context(), "")
+	if err != nil {
+		t.Fatalf("List bodies: %v", err)
+	}
+	var hashedBody bool
+	for _, key := range keys {
+		if body, _ := bodies.Get(t.Context(), key); strings.Contains(string(body), "Hashed.") {
+			hashedBody = true
+		}
+	}
+	if !hashedBody {
+		t.Error("the long key's passage body was not written")
 	}
 }

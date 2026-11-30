@@ -23,9 +23,11 @@ import (
 const PlatformSemsource = "semsource"
 
 // MaxAuthorityPairLen reserves room for the source slug, taxonomy, type,
-// separators, and an eight-byte instance digest. Declared stems additionally
-// reserve the framework's seven-byte minted suffix at configuration load.
-const MaxAuthorityPairLen = semtypes.MaxEntityIDBytes - maxSystemSlugLen - 10 - 12 - 5 - 8
+// separators, and BuildEncoded's hashed instance (digestPrefix plus 64 hex),
+// so a name too long to encode is hashed, never refused, under any authority
+// Validate accepts (#516). Declared stems additionally reserve the
+// framework's seven-byte minted suffix at configuration load.
+const MaxAuthorityPairLen = semtypes.MaxEntityIDBytes - maxSystemSlugLen - 10 - 12 - 5 - (len(digestPrefix) + 64)
 
 // Authority is the effective deployment identity established at boot. Pass it
 // explicitly from the composition root; builders never mint or rewrite it.

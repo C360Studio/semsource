@@ -183,16 +183,16 @@ func TestImageHandlerRefusesTwoRootsWithOneSystem(t *testing.T) {
 	}
 }
 
-// An ID that does not fit even in its hashed form is refused: no entity and
-// no blob, rather than a truncated ID that two paths could share.
+// Under the widest authority Validate accepts, a name too long to encode is
+// published under its hashed form, not refused (#516).
 // spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
-func TestImageOverLongIDIsRefusedBeforeAnyWrite(t *testing.T) {
-	// 141 bytes of org+platform (the authority budget) and an 80-byte system
-	// leave 20 bytes for the instance; the encoded name needs 28 and the
-	// hashed form 66.
-	authority := entityid.Authority{Org: strings.Repeat("o", 70), Platform: strings.Repeat("p", 71)}
+func TestImageLongNameUnderTheWidestAuthorityIsHashedNotRefused(t *testing.T) {
+	authority := entityid.Authority{Org: strings.Repeat("o", entityid.MaxOrgLen), Platform: strings.Repeat("p", entityid.MaxAuthorityPairLen-entityid.MaxOrgLen)}
+	if err := authority.Validate(); err != nil {
+		t.Fatalf("widest authority refused: %v", err)
+	}
 	root := filepath.Join(t.TempDir(), strings.Repeat("s", 80))
-	writeBytes(t, filepath.Join(root, "a-very-long-cover-name.png"), []byte("bytes"))
+	writeBytes(t, filepath.Join(root, strings.Repeat("deep/", 20)+"a-very-long-cover-name.png"), []byte("bytes"))
 
 	store := newMemStore()
 	h := imagehandler.New(imagehandler.WithStore(store))
@@ -200,14 +200,18 @@ func TestImageOverLongIDIsRefusedBeforeAnyWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("IngestEntityStates: %v", err)
 	}
-	if len(states) != 0 {
-		t.Errorf("published %v, want nothing", idsOf(states))
+	if len(states) != 1 {
+		t.Fatalf("published %v, want one image", idsOf(states))
 	}
-	if keys := store.keys(); len(keys) != 0 {
-		t.Errorf("wrote blobs %v, want none", keys)
+	id := states[0].ID
+	if len(id) > 256 || !strings.Contains(id, ".media.image.0h") {
+		t.Errorf("id %q (len %d), want the hashed form within 256 bytes", id, len(id))
 	}
-	if got := h.RefusedCount(); got != 1 {
-		t.Errorf("RefusedCount = %d, want 1", got)
+	if got := h.RefusedCount(); got != 0 {
+		t.Errorf("RefusedCount = %d, want 0", got)
+	}
+	if keys := store.keys(); len(keys) != 1 {
+		t.Errorf("blobs %v, want the one original", keys)
 	}
 }
 

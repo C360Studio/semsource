@@ -132,3 +132,29 @@ func TestBuildEncodedSizeBoundary(t *testing.T) {
 		t.Fatalf("oversized authority: err %v, want ErrInstanceTooLong", err)
 	}
 }
+
+// spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
+func TestMaxAuthorityLeavesRoomForTheHashedForm(t *testing.T) {
+	// The widest authority Validate accepts, the widest system SystemSlug
+	// emits (80 bytes), a 10-byte domain and a 12-byte type: a name too long to
+	// encode must still get the 66-byte hashed form, never ErrInstanceTooLong
+	// (#516). 256 = pair + 1 + 80 + 1 + 10 + 1 + 12 + 1 + 66 ⇒ pair ≤ 84 - 1 = 83.
+	if MaxAuthorityPairLen != 83 {
+		t.Fatalf("MaxAuthorityPairLen = %d, want 83", MaxAuthorityPairLen)
+	}
+	authority := Authority{Org: strings.Repeat("o", MaxOrgLen), Platform: strings.Repeat("p", MaxAuthorityPairLen-MaxOrgLen)}
+	if err := authority.Validate(); err != nil {
+		t.Fatalf("widest authority refused: %v", err)
+	}
+	system := strings.Repeat("s", maxSystemSlugLen)
+	id, err := authority.BuildEncoded(system, strings.Repeat("d", 10), strings.Repeat("t", 12), strings.Repeat("img/", 100)+"a.png")
+	if err != nil {
+		t.Fatalf("long name under the widest authority: %v, want the hashed form", err)
+	}
+	if len(id) != semtypes.MaxEntityIDBytes || !strings.Contains(id, "."+digestPrefix) {
+		t.Fatalf("id %q (len %d), want a 256-byte hashed-form ID", id, len(id))
+	}
+	if err := (Authority{Org: authority.Org, Platform: authority.Platform + "p"}).Validate(); err == nil {
+		t.Fatal("an authority one byte past the budget validated")
+	}
+}
