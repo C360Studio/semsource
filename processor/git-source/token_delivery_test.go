@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/types"
 	srcconfig "github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
 // TestNewComponent_DeliversTheEnvironmentToken: the token is no longer in the
@@ -26,13 +26,12 @@ func TestNewComponent_DeliversTheEnvironmentToken(t *testing.T) {
 
 	var mu sync.Mutex
 	var auth []string
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	remote := testutil.TLSGitServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		auth = append(auth, r.Header.Get("Authorization"))
 		mu.Unlock()
 		http.NotFound(w, r)
 	}))
-	defer remote.Close()
 
 	raw, err := json.Marshal(map[string]any{
 		"org":           "acme",

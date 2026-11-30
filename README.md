@@ -120,7 +120,7 @@ semsource version                     Print version
 ```bash
 # Add sources (non-interactive)
 semsource add ast --path ./src --language go
-semsource add repo --url github.com/org/repo --branch main
+semsource add repo --url https://github.com/org/repo --branch main
 semsource add docs --paths "docs/,README.md"
 semsource add url --urls "https://api.example.com/docs" --poll-interval 10m
 

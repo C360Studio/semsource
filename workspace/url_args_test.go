@@ -7,24 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/c360studio/semsource/internal/testutil"
 	"github.com/c360studio/semsource/workspace"
 )
-
-// stubGit puts a fake git first on PATH. It appends each argument it is run
-// with, one per line, to the returned record file and exits non-zero, so no
-// real git runs and nothing is contacted. The record file exists only once
-// the stub has run.
-func stubGit(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	record := filepath.Join(dir, "record")
-	script := "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + record + "'; done\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return record
-}
 
 // TestRefusesAHyphenLedURLBeforeGitRuns: git parses an argument beginning with
 // a hyphen as an option, so such a URL is refused before any git process
@@ -47,7 +32,7 @@ func TestRefusesAHyphenLedURLBeforeGitRuns(t *testing.T) {
 	}
 	for name, call := range cases {
 		t.Run(name, func(t *testing.T) {
-			record := stubGit(t)
+			record := testutil.StubGit(t)
 			err := call()
 			if err == nil || err.Error() != want {
 				t.Fatalf("%s error = %v, want %q", name, err, want)
@@ -92,7 +77,7 @@ func TestSeparatesTheURLFromOptions(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			record := stubGit(t)
+			record := testutil.StubGit(t)
 			if err := tc.call(); err == nil {
 				t.Fatal("the stub git exits non-zero, but the call reported success")
 			}

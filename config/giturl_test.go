@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/c360studio/semsource/config"
@@ -59,5 +60,37 @@ func TestValidateGitURL(t *testing.T) {
 				t.Fatalf("ValidateGitURL(%q) error\n got: %s\nwant: %s", tc.url, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestLoadConfig_RefusesASchemelessGitURL: a semsource.json whose git source
+// URL has no scheme, as the README example once showed, no longer loads, and
+// the error names the accepted forms.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
+func TestLoadConfig_RefusesASchemelessGitURL(t *testing.T) {
+	const input = `{"namespace": "acme", "sources": [{"type": "git", "url": "example.com/acme/widgets"}]}`
+	const want = `config: sources[0]: source type "git": git url has no scheme; ` +
+		"accepted forms are https://host/path, ssh://[user@]host/path and git@host:path; " +
+		"a local repository is registered with path"
+
+	_, err := config.LoadConfigFromReader(strings.NewReader(input))
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadConfigFromReader error\n got: %v\nwant: %s", err, want)
+	}
+}
+
+// TestLoadConfig_AcceptsTheThreeGitURLForms: each accepted remote form loads
+// as a git and as a repo source.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
+func TestLoadConfig_AcceptsTheThreeGitURLForms(t *testing.T) {
+	const input = `{"namespace": "acme", "sources": [
+		{"type": "git", "url": "https://github.com/acme/widgets.git"},
+		{"type": "git", "url": "ssh://git@github.com/acme/widgets.git"},
+		{"type": "repo", "url": "git@github.com:acme/widgets.git"}
+	]}`
+	if _, err := config.LoadConfigFromReader(strings.NewReader(input)); err != nil {
+		t.Fatalf("LoadConfigFromReader: %v", err)
 	}
 }

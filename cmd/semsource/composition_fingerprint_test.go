@@ -18,10 +18,13 @@ import (
 var compositionFingerprints = map[int]string{
 	3: "0a998ae19901b05af18e26f70fbbb105aa49f94817485dfb7eb8e3268ed4ca08",
 	4: "7115044e7482f2710561d33dcb41b11b31e33dba9a8eea31776aa00e31575075",
-	5: "cb3737fb36bdc0d16cf26b02c85b79c5f584b958ffd4a1e1a438ff87e3d0bad9",
+	// 5 and 6 were re-recorded when the fixture's git URL gained its https
+	// scheme (source-intake-hardening refuses a schemeless URL). The fixture's
+	// input changed, not the generator, so the generation did not move.
+	5: "e1a67374c175791a98d32ec8b27868b69853fe2277219bc11bb05d0b324b679a",
 	// 6 added the opt-in tier 1 composition and left tier 0 unchanged, so it
 	// records generation 5's fingerprint (TestTierZeroWiringUnchangedByTierOne).
-	6: "cb3737fb36bdc0d16cf26b02c85b79c5f584b958ffd4a1e1a438ff87e3d0bad9",
+	6: "e1a67374c175791a98d32ec8b27868b69853fe2277219bc11bb05d0b324b679a",
 }
 
 // tierOneCompositionFingerprints records, per composition generation from 6,
@@ -29,7 +32,9 @@ var compositionFingerprints = map[int]string{
 // tierOneFingerprintFixture, so a change to the tier 1 wiring needs a
 // generation bump as a tier 0 change does.
 var tierOneCompositionFingerprints = map[int]string{
-	6: "ba28af1e051ba4f705cd57331211ef26dfa27d700f25f5b57003ebe9ea1d9b7b",
+	// Re-recorded with tier 0's entries when the fixture's git URL gained its
+	// https scheme; the generator did not change.
+	6: "48de937d72e5653504746477c53cbabc09ba98865cd31987c75d27ef9155611a",
 }
 
 // fingerprintFixture is a fixed configuration with every field the generator
@@ -51,7 +56,7 @@ func fingerprintFixture() *config.Config {
 		WebSocketPath: "/ws",
 		Sources: []config.SourceEntry{
 			{Type: "ast", Path: "./src", Language: "go", Watch: true},
-			{Type: "git", URL: "github.com/acme/widgets", Branch: "main", Watch: true},
+			{Type: "git", URL: "https://github.com/acme/widgets", Branch: "main", Watch: true},
 			{Type: "docs", Paths: []string{"docs/", "README.md"}, Watch: true},
 			{Type: "config", Paths: []string{"go.mod"}, Watch: true},
 			{Type: "url", URLs: []string{"https://docs.acme.example/widgets"}, PollInterval: "300s"},
