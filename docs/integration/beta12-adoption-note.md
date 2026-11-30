@@ -76,6 +76,15 @@ listed host that answers with a redirect now fails instead of following it, beca
 the redirect target; update the URL of a repository that was renamed or moved. There is no value meaning "no hosts":
 to send the token nowhere, unset it.
 
+**5. If you set `SEMSOURCE_API_TOKEN`, send it on every HTTP read.** The token now guards every route on the HTTP port,
+not only MCP and source mutation (#504): status, the source list, code and doc context, version diff and GraphQL
+answer `401` without `Authorization: Bearer <token>`, and so does a path no route serves. Only `/health`, `/healthz`
+and `/readyz` stay open. A readiness poller sends the header and keeps waiting for `phase: "ready"`. While the token
+is set the `/ws` WebSocket export does not start (it cannot check the token), the `ui` profile does not work, and
+live-state consumers query instead. Under Compose the token now reaches the container: before, the compose file
+dropped it, so a stack started with the token set was not guarded at all. Without the token nothing changes. The
+[MCP quickstart](mcp-quickstart.md#3-optional-enable-the-bearer-token) lists what stays open.
+
 ## Source intake hardening
 
 Beyond items 3 and 4, these changes need nothing unless you relied on the old behaviour:
