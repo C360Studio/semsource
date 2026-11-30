@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,8 +147,10 @@ func TestIntegration_VersionDiff(t *testing.T) {
 
 	// Honest missing-version envelope: an unknown `to` is not a giant "removed" diff.
 	missing := requestDiff(t, ctx, tc.Client, proj, "v1.9.0", "v99.0.0")
-	if len(missing.Changes) != 0 || missing.Note == "" {
-		t.Errorf("unknown version should return empty changes + a note; got %d changes, note=%q",
+	// Every diff note now leads with the listing caveat (#494), so a non-empty
+	// note alone no longer proves the missing-version fragment is there.
+	if len(missing.Changes) != 0 || !strings.Contains(missing.Note, `no indexed entities for project`) {
+		t.Errorf("unknown version should return empty changes + the missing-version note; got %d changes, note=%q",
 			len(missing.Changes), missing.Note)
 	}
 }
