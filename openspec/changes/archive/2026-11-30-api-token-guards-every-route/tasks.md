@@ -38,4 +38,4 @@ values (a status code, a header string, a path), never a value computed by the c
 
 - [x] 7.1 The smokes clear the token only for their generated fixture. Premise: `scripts/core-profile-smoke.sh:104` and `scripts/ui-profile-smoke.sh:89` cleared it for a caller's `SEMSOURCE_SMOKE_WORKSPACE` too, whose tree the published ports then served unauthenticated. Done: with a caller's workspace and a token Compose would use (shell or `.env`, read from `docker compose config --format json`), both refuse before startup. Check: core and ui smokes with a disposable shell token and with a `.env` token, each with a temporary custom workspace, exit 1 with the refusal and leave no container; renders show `""` for the fixture path over a `.env` and shell token, and no refusal for a custom workspace without a token; `task ui:image:release:test`.
 
-- [ ] 5.2 Archive the change after the approving review record.
+- [x] 5.2 Archive the change after the approving review record (APPROVE at `6dd4b55`).
