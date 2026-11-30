@@ -22,7 +22,8 @@ header (`docs/integration/mcp-quickstart.md:54-56`), and its compose example nev
   anyone registering it. Clients that read status, sources, code context or GraphQL must send the header;
   readiness pollers send it and keep waiting for `phase: "ready"`, and a `401` means a credential problem.
 - **BREAKING (token set only): the WebSocket export does not start while the token is set,** because SemEngine's
-  output has no way to check one. Boot logs why. Live-state consumers lose push updates in this mode; authenticated
+  output has no way to check one, including one kept in retained configuration from an earlier boot; unsetting the
+  token brings it back. Boot logs why. Live-state consumers lose push updates in this mode; authenticated
   reads give current state but no change frames. An upstream issue asks SemEngine for an auth seam.
 - **Compose passes the token into the container,** and its existing status healthcheck sends the header, so a
   guarded container still reports healthy.

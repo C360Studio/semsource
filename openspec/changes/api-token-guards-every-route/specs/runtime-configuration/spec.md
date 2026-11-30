@@ -37,17 +37,25 @@ When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL refuse every request to the S
 
 ### Requirement: The entity WebSocket export does not run unguarded
 
-When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL NOT start the `ENTITY_STATES` WebSocket export, because that export cannot check the token, and MUST log at Warn level at startup that it is off and why. When the token is unset or empty, the export starts as configured.
+When `SEMSOURCE_API_TOKEN` is set, SemSource SHALL NOT bind a listener or open a subscription for any component built by the WebSocket output factory, whether the component came from the configuration file or from retained configuration, because that output cannot check the token, and MUST log at Warn level at startup, once per such component, that it is off and why. The rest of the service MUST run. When the token is unset or empty, the export starts as configured, including after a boot that had the token set.
 
-#### Scenario: Token set
+#### Scenario: Token set on a fresh deployment
 
-- **GIVEN** `SEMSOURCE_API_TOKEN` is set
-- **WHEN** SemSource composes its components
-- **THEN** no WebSocket output component is among them
+- **GIVEN** `SEMSOURCE_API_TOKEN` is set and the configuration enables the WebSocket export
+- **WHEN** SemSource boots
+- **THEN** nothing listens on the WebSocket bind address
 - **AND** a Warn-level startup log line says the export is off because it cannot check the token
+- **AND** an authenticated `GET /source-manifest/status` is answered `200`
 
-#### Scenario: Token unset
+#### Scenario: Token set on a restart over retained configuration
 
-- **GIVEN** `SEMSOURCE_API_TOKEN` is unset
-- **WHEN** SemSource composes its components
-- **THEN** the WebSocket output component is among them
+- **GIVEN** SemSource booted with the WebSocket export enabled and no token, and its configuration is retained
+- **WHEN** it restarts against the same storage and the same configuration version with `SEMSOURCE_API_TOKEN` set
+- **THEN** nothing listens on the WebSocket bind address
+- **AND** an authenticated `GET /source-manifest/status` is answered `200` and an unauthenticated one `401`
+
+#### Scenario: Token unset again
+
+- **GIVEN** SemSource booted with `SEMSOURCE_API_TOKEN` set
+- **WHEN** it restarts against the same storage and configuration version with the token unset
+- **THEN** the WebSocket export listens on its configured bind address
