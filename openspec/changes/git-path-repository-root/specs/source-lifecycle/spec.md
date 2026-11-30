@@ -2,7 +2,7 @@
 
 ### Requirement: A git path source reads only the repository rooted at its registered directory
 
-A git source registered by path SHALL ingest history only when its registered directory, symbolic links resolved, is the top level of the repository git finds there, and MUST refuse, before every ingest and every poll re-ingest, a directory that is not such a top level, on every registration route.
+A git source registered by path SHALL ingest history only when its registered directory, symbolic links resolved, is the top level of the repository git finds there, and MUST refuse, before every ingest and before every poll reads HEAD, a directory that is not such a top level, on every registration route.
 
 #### Scenario: A plain subdirectory of a repository is refused, not ingested
 
@@ -18,11 +18,11 @@ A git source registered by path SHALL ingest history only when its registered di
 - **THEN** the start succeeds, the seed attempt fails before any history is read or published, and `last_error` names both the subdirectory and the enclosing top level
 - **AND** the source does not report itself as ready, and a later attempt ingests once the directory has become a repository's top level
 
-#### Scenario: A poll re-ingest applies the same check
+#### Scenario: The poll applies the same check before it reads HEAD
 
-- **GIVEN** a running git source whose registered directory stops being a repository's top level, so git would read an enclosing repository
-- **WHEN** the poll sees a changed HEAD and re-ingests
-- **THEN** the re-ingest fails, no change event is published, and the watch error count rises
+- **GIVEN** a running git source whose registered directory stops being a repository's top level, so git would read an enclosing repository whose HEAD equals the SHA the poll last observed
+- **WHEN** the next poll tick runs
+- **THEN** the check fails before HEAD is read, no change event is published, the watch error count rises, and the logged error names both paths
 
 #### Scenario: A repository top level ingests
 
@@ -87,9 +87,9 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **THEN** the request is refused with an error that names the repository's top level
 - **AND** no component configuration is written
 
-#### Scenario: A git source whose .git file names a repository outside every root is refused
+#### Scenario: A git source whose git data resolves outside every root is refused
 
-- **GIVEN** the requested path lies beneath a listed root and holds a `.git` file whose git directory or common directory resolves outside every root
+- **GIVEN** the requested path lies beneath a listed root and is a repository's top level, but its git directory or its common directory, each resolved with links followed, lies outside every root: through a `.git` file, through a `.git` directory that is a symbolic link, or through a git directory inside a root whose common directory is outside
 - **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
 - **THEN** the request is refused with an error that names `source_roots`
 - **AND** a `.git` file whose git directory cannot be resolved is refused the same way, before any configuration is written
