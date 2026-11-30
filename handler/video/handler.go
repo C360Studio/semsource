@@ -62,6 +62,8 @@ type Handler struct {
 	// authority is the effective deployment authority used when building EntityState values
 	// via IngestEntityStates and enrichEvent. Empty disables the typed path.
 	authority entityid.Authority
+	// readFrame reads one extracted keyframe JPEG; WithFrameReader replaces it.
+	readFrame func(path string) ([]byte, error)
 }
 
 // Option is a functional option for configuring a Handler.
@@ -87,6 +89,13 @@ func WithLogger(l *slog.Logger) Option {
 // values via IngestEntityStates and Watch enrichment.
 func WithAuthority(authority entityid.Authority) Option {
 	return func(h *Handler) { h.authority = authority }
+}
+
+// WithFrameReader replaces how the handler reads each JPEG ffmpeg extracts,
+// os.ReadFile by default. It is the seam through which a test makes one frame
+// unreadable; a read that fails makes the whole extraction failed.
+func WithFrameReader(read func(path string) ([]byte, error)) Option {
+	return func(h *Handler) { h.readFrame = read }
 }
 
 // New returns a ready-to-use Handler configured by the provided options.
@@ -263,57 +272,11 @@ func (h *Handler) ingestFile(ctx context.Context, path, root string, cfg handler
 		}
 	}
 
-	// Extract keyframes. Non-fatal: log and continue with zero keyframes.
-	mode := keyframeMode(cfg)
-	interval := keyframeInterval(cfg)
-	threshold := sceneThreshold(cfg)
-	keyframes, kfErr := h.extractKeyframes(ctx, path, mode, interval, threshold)
-	if kfErr != nil {
-		h.logger.Warn("video handler: keyframe extraction failed",
-			"path", path, "error", kfErr)
-	}
-
-	// Record the keyframe count now that we know it.
-	videoEntity.Properties["keyframe_count"] = len(keyframes)
-
-	// Build a RawEntity per keyframe.
-	var keyframeEntities []handler.RawEntity
-	for _, kf := range keyframes {
-		kfInstance := fmt.Sprintf("%s-%s", hash[:6], formatTimestamp(kf.Timestamp))
-
-		kfProps := map[string]any{
-			"media_type":  "keyframe",
-			"timestamp":   formatTimestamp(kf.Timestamp),
-			"frame_index": kf.Index,
-			"width":       kf.Width,
-			"height":      kf.Height,
-		}
-
-		// Store keyframe binary when a store is configured. Non-fatal.
-		if h.store != nil && len(kf.Data) > 0 {
-			kfKey := fmt.Sprintf("videos/%s/%s/keyframe-%04d", system, instance, kf.Index)
-			if err := h.store.Put(ctx, kfKey, kf.Data); err != nil {
-				h.logger.Warn("video handler: failed to store keyframe",
-					"path", path, "frame", kf.Index, "error", err)
-				kfProps[propStoreFault] = true
-			} else {
-				kfProps["storage_ref"] = kfKey
-			}
-		}
-
-		kfEntity := handler.RawEntity{
-			SourceType: handler.SourceTypeVideo,
-			Domain:     handler.DomainMedia,
-			System:     system,
-			EntityType: "keyframe",
-			Instance:   kfInstance,
-			Properties: kfProps,
-			Edges: []handler.RawEdge{
-				{FromHint: kfInstance, ToHint: instance, EdgeType: "keyframe_of", ToType: "video"},
-			},
-		}
-		keyframeEntities = append(keyframeEntities, kfEntity)
-	}
+	// Keyframes never fail the video: a failed or skipped extraction is
+	// recorded on it and publishes no keyframe (D5).
+	status, keyframeEntities := h.keyframeEntities(ctx, path, relPath, system, instance, cfg, authority)
+	videoEntity.Properties["keyframe_extraction"] = status
+	videoEntity.Properties["keyframe_count"] = len(keyframeEntities)
 
 	return videoEntity, keyframeEntities, nil
 }
@@ -417,118 +380,6 @@ func parseFrameRate(s string) float64 {
 	return num / den
 }
 
-// keyframeResult holds the data for a single extracted keyframe.
-type keyframeResult struct {
-	Index     int
-	Timestamp time.Duration // derived from frame index × interval
-	Data      []byte        // JPEG image data
-	Width     int
-	Height    int
-}
-
-// extractKeyframes runs ffmpeg to extract keyframes from path into a temp
-// directory, then reads the resulting JPEG files. The mode selects the
-// extraction strategy: "interval" (default), "scene", or "iframes".
-func (h *Handler) extractKeyframes(ctx context.Context, path, mode, interval string, threshold float64) ([]keyframeResult, error) {
-	// ffprobe / ffmpeg must be available; skip gracefully when they are not.
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		return nil, fmt.Errorf("ffmpeg not found in PATH: %w", err)
-	}
-
-	tmpDir, err := os.MkdirTemp("", "semsource-video-*")
-	if err != nil {
-		return nil, fmt.Errorf("create temp dir: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	outPattern := filepath.Join(tmpDir, "frame_%04d.jpg")
-
-	var vf string
-	switch mode {
-	case "scene":
-		// Select frames where the scene change score exceeds the threshold.
-		vf = fmt.Sprintf("select='gt(scene,%g)',showinfo", threshold)
-	case "iframes":
-		// Select only I-frames (intra-coded frames).
-		vf = "select='eq(pict_type,I)'"
-	default:
-		// Interval mode: extract one frame every N seconds (default 30s).
-		secs := intervalSeconds(interval)
-		vf = fmt.Sprintf("fps=1/%d", secs)
-	}
-
-	args := []string{"-i", path, "-vf", vf}
-
-	// Use variable frame rate to avoid duplicate frames for scene/iframe modes.
-	if mode == "scene" || mode == "iframes" {
-		args = append(args, "-fps_mode", "vfr")
-	}
-
-	// Force full-range pixel format for MJPEG compatibility.
-	args = append(args, "-pix_fmt", "yuvj420p", "-q:v", "2", outPattern)
-
-	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("ffmpeg extract: %w\noutput: %s", err, string(out))
-	}
-
-	// Read the generated JPEG files and build keyframeResult values.
-	secs := intervalSeconds(interval)
-	entries, err := os.ReadDir(tmpDir)
-	if err != nil {
-		return nil, fmt.Errorf("read temp dir: %w", err)
-	}
-
-	var results []keyframeResult
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if !strings.HasSuffix(strings.ToLower(name), ".jpg") {
-			continue
-		}
-
-		// Parse the 1-based frame index from the filename (frame_NNNN.jpg).
-		idx := parseFrameIndex(name)
-		data, readErr := os.ReadFile(filepath.Join(tmpDir, name))
-		if readErr != nil {
-			h.logger.Warn("video handler: failed to read keyframe file",
-				"name", name, "error", readErr)
-			continue
-		}
-
-		// Derive timestamp from frame index and interval for interval mode.
-		// For scene/iframes modes, index-based approximation is acceptable at MVP.
-		ts := time.Duration(idx*secs) * time.Second
-
-		results = append(results, keyframeResult{
-			Index:     idx,
-			Timestamp: ts,
-			Data:      data,
-		})
-	}
-
-	return results, nil
-}
-
-// parseFrameIndex extracts the numeric index from a filename like "frame_0003.jpg".
-// Returns 0 if the filename does not match the expected pattern.
-func parseFrameIndex(name string) int {
-	// Strip extension and "frame_" prefix.
-	base := strings.TrimSuffix(name, filepath.Ext(name))
-	base = strings.TrimPrefix(base, "frame_")
-	n, err := strconv.Atoi(base)
-	if err != nil {
-		return 0
-	}
-	// ffmpeg frame filenames are 1-based; convert to 0-based.
-	if n > 0 {
-		return n - 1
-	}
-	return 0
-}
-
 // intervalSeconds parses an interval string like "30s", "1m", "90s" and
 // returns the equivalent number of whole seconds. Falls back to 30 on error.
 func intervalSeconds(s string) int {
@@ -609,12 +460,6 @@ func formatForExt(ext string) string {
 	default:
 		return strings.TrimPrefix(strings.ToLower(ext), ".")
 	}
-}
-
-// formatTimestamp converts a duration to a compact human-readable string
-// truncated to whole seconds: "0s", "15s", "1m30s", etc.
-func formatTimestamp(d time.Duration) string {
-	return d.Truncate(time.Second).String()
 }
 
 // slugify converts a filesystem path into a slug safe for use in entity IDs.

@@ -210,8 +210,8 @@ func (f *reconcileFixture) writeVideo(name string) {
 	}
 }
 
-// useRealVideo swaps in a one-second video ffmpeg can extract keyframes
-// from, skipping when ffmpeg is not installed (it is not on CI).
+// useRealVideo swaps in a two-second video ffmpeg can extract keyframes
+// from, skipping when ffmpeg is not installed (CI installs it).
 func (f *reconcileFixture) useRealVideo() {
 	f.t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
@@ -347,8 +347,10 @@ func TestReconcileOnlyWatchedChangesWithoutStoreFaults(t *testing.T) {
 		part string
 		real bool
 	}{
-		"video Put fails":    {"/original", false},
-		"keyframe Put fails": {"/keyframe-", true},
+		"video Put fails": {"/original", false},
+		// A keyframe's blob key ends in its instance, the video's encoded
+		// path, '#' as _23, and its time.
+		"keyframe Put fails": {"_23", true},
 	}
 	for name, fault := range faults {
 		t.Run(name, func(t *testing.T) {

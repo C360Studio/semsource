@@ -132,17 +132,7 @@ func (h *Handler) enrichEvent(ctx context.Context, ev handler.ChangeEvent, root 
 	if err == nil {
 		ev.Entities = append([]handler.RawEntity{videoEntity}, keyframeEntities...)
 		if h.authority.Org != "" {
-			now := time.Now().UTC()
-			ve := videoEntityFromRaw(h.authority, h.storeBucket, videoEntity, now)
-			vs := ve.EntityState()
-			vs.Root = root
-			states := []*handler.EntityState{vs}
-			for _, kf := range keyframeEntities {
-				ks := keyframeEntityFromRaw(h.authority, ve.ID, h.storeBucket, kf, now).EntityState()
-				ks.Root = root
-				states = append(states, ks)
-			}
-			ev.EntityStates = states
+			ev.EntityStates = entityStates(h.authority, h.storeBucket, root, videoEntity, keyframeEntities, time.Now().UTC())
 		}
 	}
 	ev.Timestamp = time.Now()

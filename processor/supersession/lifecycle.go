@@ -420,6 +420,7 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 			parentCounts[entity.ID] = n
 		}
 	}
+	videos := keyframeListings(inScope)
 	byPath := make(map[string][]gtypes.EntityState)
 	for i := range inScope {
 		p, ok := pathOf(inScope[i].Triples)
@@ -450,6 +451,16 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 			if isSourceRemoved(group[i].Triples) {
 				continue
 			}
+			if parent, ok := keyframeParent(group[i].Triples); ok {
+				mark, unmark := judgeKeyframe(group[i], parent, videos)
+				if mark {
+					toMark = append(toMark, staleTriple(group[i].ID, graph.LifecycleReasonKeyframeRemoved))
+				}
+				if unmark {
+					toClear = append(toClear, group[i].ID)
+				}
+				continue
+			}
 			liveCount, haveCount := passageParentCount(group[i], parentCounts)
 			marked := isMarkedStale(group[i].Triples)
 			vanished := haveCount && isVanishedPassage(group[i].Triples, liveCount)
@@ -470,6 +481,65 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		}
 	}
 	return toMark, toClear, pathCount
+}
+
+// keyframeListing is what a video says about its keyframes: the outcome of
+// its latest extraction and, when that was ok, the keyframes it yielded.
+type keyframeListing struct {
+	status string
+	refs   map[string]bool
+}
+
+// keyframeListings collects the keyframe listing of every video in entities,
+// keyed by video ID.
+func keyframeListings(entities []gtypes.EntityState) map[string]keyframeListing {
+	videos := make(map[string]keyframeListing)
+	for i := range entities {
+		status := tripleString(entities[i].Triples, source.MediaKeyframeExtraction)
+		if status == "" {
+			continue
+		}
+		refs := make(map[string]bool)
+		for _, tr := range entities[i].Triples {
+			if tr.Predicate == source.MediaKeyframe {
+				if id, ok := tr.Object.(string); ok {
+					refs[id] = true
+				}
+			}
+		}
+		videos[entities[i].ID] = keyframeListing{status: status, refs: refs}
+	}
+	return videos
+}
+
+// keyframeParent returns the video a keyframe belongs to, through its typed
+// keyframe-of edge; ok is false for an entity that is not a keyframe.
+func keyframeParent(triples []message.Triple) (string, bool) {
+	for _, tr := range triples {
+		if tr.Predicate == source.MediaKeyframeOf && tr.Datatype == message.EntityReferenceDatatype {
+			if id, ok := tr.Object.(string); ok && id != "" {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}
+
+// judgeKeyframe decides a keyframe whose video file is present against its
+// video's latest extraction (entity-staleness, D5). Only an ok extraction is
+// evidence: one that does not list the keyframe marks it, one that lists it
+// clears it. A failed or skipped extraction, or a video missing from the
+// listing, is no evidence either way, so the keyframe is left as it is. The
+// pass compares IDs, not counts, so a frame that moved at an equal count is
+// still caught.
+func judgeKeyframe(keyframe gtypes.EntityState, parent string, videos map[string]keyframeListing) (mark, unmark bool) {
+	video, ok := videos[parent]
+	if !ok || video.status != source.KeyframeExtractionOK {
+		return false, false
+	}
+	marked := isMarkedStale(keyframe.Triples)
+	listed := video.refs[keyframe.ID]
+	return !listed && !marked, listed && marked
 }
 
 // passageParentCount uses the producer's exact typed parent edge. Sharing a path

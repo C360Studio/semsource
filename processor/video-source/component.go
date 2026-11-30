@@ -10,6 +10,7 @@ import (
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
+	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/storage/filestore"
 )
 
@@ -108,6 +110,12 @@ type Component struct {
 	// lifecycle joins this source to the staleness pass: the owner fact on
 	// every published state and the per-root triggers (entity-staleness).
 	lifecycle *rootlifecycle.Roots
+
+	// keyframeSets is the keyframe ID set each video, by entity ID, last
+	// published after a successful extraction. Kept in memory and lost on
+	// restart: the seed's sweep converges what a restart forgets.
+	keyframeSetMu sync.Mutex
+	keyframeSets  map[string][]string
 
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
@@ -328,6 +336,7 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
 	}
+	c.noteKeyframeSets(ctx, states)
 
 	return nil
 }
@@ -399,6 +408,8 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	// A watch event is content this process saw change, so it reconciles,
 	// unless a store write failed and a reference it normally carries is
 	// missing (#336). Conservative: one fault skips the whole event.
+	// The pass for a changed keyframe set fires after the republish is queued.
+	defer c.noteKeyframeSets(ctx, event.EntityStates)
 	faulted := videohandler.StoreFaulted(event.Entities)
 	for _, state := range event.EntityStates {
 		// A cancelled pass stops at the next entity rather than publishing on.
@@ -429,6 +440,61 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
 	}
+}
+
+// noteKeyframeSets records each video's keyframe set after a successful
+// extraction and triggers the staleness pass for the video's root when the
+// set differs from the one last published for it.
+//
+// A keyframe an edit drops still carries the path of a video that is present,
+// so no filesystem check sees it; the pass judges it against the video's list
+// (entity-staleness, D5) and this only makes that prompt. It compares sets,
+// not counts, so a frame that moved at an equal count triggers too. The first
+// sighting of a video has nothing to compare, and a failed or skipped
+// extraction publishes no set, so neither triggers nor replaces the last one.
+func (c *Component) noteKeyframeSets(ctx context.Context, states []*handler.EntityState) {
+	for _, state := range states {
+		if state == nil || state.Root == "" || !extractionOK(state) {
+			continue
+		}
+		set := keyframeRefs(state)
+		c.keyframeSetMu.Lock()
+		if c.keyframeSets == nil {
+			c.keyframeSets = make(map[string][]string)
+		}
+		previous, seen := c.keyframeSets[state.ID]
+		c.keyframeSets[state.ID] = set
+		c.keyframeSetMu.Unlock()
+		if !seen || slices.Equal(previous, set) {
+			continue
+		}
+		root := state.Root
+		c.workers.Go(func() { c.lifecycle.Run(ctx, root, graph.LifecycleReasonKeyframeRemoved) })
+	}
+}
+
+// extractionOK reports a video state whose latest keyframe extraction was ok.
+func extractionOK(state *handler.EntityState) bool {
+	for _, tr := range state.Triples {
+		if tr.Predicate == source.MediaKeyframeExtraction {
+			return tr.Object == source.KeyframeExtractionOK
+		}
+	}
+	return false
+}
+
+// keyframeRefs returns the keyframe IDs a video state references, sorted.
+func keyframeRefs(state *handler.EntityState) []string {
+	refs := []string{}
+	for _, tr := range state.Triples {
+		if tr.Predicate == source.MediaKeyframe {
+			if id, ok := tr.Object.(string); ok {
+				refs = append(refs, id)
+			}
+		}
+	}
+	slices.Sort(refs)
+	return refs
 }
 
 // entityStateToPayload converts a handler.EntityState to a graph.EntityPayload
