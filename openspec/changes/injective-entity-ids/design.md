@@ -2,24 +2,17 @@
 
 ## Context
 
-- Git: `shortSHA` returns `sha[:7]` (`handler/git/handler.go:530-535`). It builds the commit ID (`entities.go:17`,
-  `:98-100`) and the RawEntity edge hints (`handler.go:162`, `:169`). Authors and branches use `SanitizeInstance`
-  (`entities.go:39`, `:65`, `:136`, `:173`, `:215`).
-- `SanitizeInstance` (`entityid/entityid.go:318`) is lossy; its only callers are those git sites and the doc sites
-  below. `SanitizeSegment` (`:363`) passes a valid input through and hash-suffixes an altered one, so the literal
-  `feature-x-217d2bf5` and the altered `feature/x` meet. `Build` truncates over 256 bytes (`:69-88`).
-- Docs: `DocumentEntityID` (`handler/doc/entities.go:87`), also called by `handler/objectstore/handler.go:250` and
-  `processor/code-context/path_seed.go:98`, and `chunkInstance` (`:144`).
-- Media: `instance := hash[:6]` (`handler/image/handler.go:184`; video and audio `:193`). Blob keys use
-  `slugify(root)` for images (`image :216`) and the system for video and audio (`:233`). Keyframes are
-  `hash[:6]-<timestamp>` (`video :259`) with blobs keyed by frame index (`video :271`) and carry no file path
-  (`:261-267`). Scene and I-frame timestamps are output index × interval, not frame time (`:425-442`, `:478-485`),
-  formatted to whole seconds (`:591-595`). An unreadable JPEG is skipped and the partial list returns nil
-  (`:469-489`). Media systems are `SystemSlug(root)`, the root's base name (`video :199`).
-- Root refusal: `internal/sourcespawn/collisions.go` refuses two roots of one kind with one system (`:177-312`).
-- Staleness: media sources have no owner fact or trigger (`processor/image-source/component.go:350-388`); `pathOf`
-  reads code, doc and config paths (`processor/supersession/lifecycle.go:567-574`); passages are judged against their
-  parent's count (`:442-457`). cfgfile-source is the trigger template (`processor/cfgfile-source/component.go:377-590`).
+- Git: `shortSHA` (`sha[:7]`, `handler/git/handler.go:530`) builds the commit ID and edge hints; authors and branches
+  use `SanitizeInstance` (`entities.go:39-215`).
+- `SanitizeInstance` (`entityid/entityid.go:318`) is lossy. `SanitizeSegment` (`:363`) passes a valid input through
+  and hash-suffixes an altered one, so `feature-x-217d2bf5` and `feature/x` meet. `Build` truncates past 256 bytes.
+- Docs: `DocumentEntityID` (`handler/doc/entities.go:87`, also objectstore and code-context) and `chunkInstance`.
+- Media: `instance := hash[:6]` (`handler/image/handler.go:184`; video and audio `:193`); blob keys use the root or
+  system. Keyframes are `hash[:6]-<timestamp>` (`video :259`), blobs keyed by frame index, with no file path; scene
+  and I-frame times are output index × interval in whole seconds (`:425-595`); an unreadable JPEG is skipped and the
+  partial list returns nil (`:469-489`). Media systems are `SystemSlug(root)`, the root's base name (`video :199`).
+- Staleness: media sources have no owner fact or trigger; `pathOf` reads code, doc and config paths
+  (`processor/supersession/lifecycle.go:567`); passages are judged by their parent's count; cfgfile is the template.
 
 ## Goals / Non-Goals
 
@@ -75,23 +68,29 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 - After a successful extraction, the video entity carries `source.media.keyframe-extraction = ok` and one
   `source.media.keyframe` entity reference per current frame. After a failed one, it carries `failed` and no
   references, and the extraction publishes no keyframe entity and writes no keyframe blob. Without ffmpeg it carries
-  `skipped`. Both predicates are registered in `source/vocabulary/media.go`.
+  `skipped`. The predicates are registered in `source/vocabulary/media.go`.
 - **Success** means all of these hold: ffmpeg exits 0; the JPEGs are exactly `frame_0001` … `frame_N`; N equals the
   number of `showinfo` frame records; every JPEG reads; every frame has a D6 time; and no two frames share one.
   Anything else, a partial read included, is `failed`. Zero frames under all of these is a successful empty set.
 - A listing is the references plus `source.media.keyframe-count`; a count of zero is an empty listing whatever
   references an earlier write left (`graph.KeyframeListing`, read by the source and the pass). The seed reconciles a
-  video whose stored listing differs, removing stale references; an unchanged restart still skips reconcile (#336).
+  video whose stored listing differs, or a failed or skipped one over stored references, removing them; an unchanged
+  restart still skips reconcile (#336).
 - The pass, for a keyframe whose path is present: if the parent (via `source.media.keyframe-of`) says `ok` and does
   not list it, mark it `keyframe_removed`; if it lists a marked keyframe, clear it; other statuses give no evidence.
   A missing path takes a filesystem reason (`file_deleted`, else `path_missing`); presence follows the media walk.
-- Before publishing an ok video, video-source reads the stored video by exact ID; a differing listing, a failed read
-  or an unjudged earlier change is a change. Its worker polls that read in rounds of at most 2 minutes, re-arming
-  after a delay that doubles up to 2 minutes while the change is the video's current one and the component runs; a
-  newer change takes over, shutdown cancels (the next seed's pass covers it). Once the graph holds the listing it
-  triggers the pass; a refused trigger keeps the change pending and re-arms. So a late-applied edit is judged with no
-  further publish, seed or pass (Q1 ruling). Rejected: a fixed final retry (same gap after its last deadline) and a
-  count check like passages' (misses equal-count timestamp moves).
+- A publish that starts or continues a pending change carries `source.media.keyframe-publication`: one opaque stamp,
+  fresh per publish (a per-process random prefix and a counter, so distinct across restarts; a redelivery keeps it),
+  in the same parent write and envelope as the references and count; a settled, unchanged seed carries no new stamp.
+- Before publishing an ok video, video-source reads the stored video by exact ID; a differing listing, a failed read,
+  an absent parent (its first publish may be queued) or an unjudged earlier change is a change, and a newer change
+  takes over the earlier's obligation. Its worker polls in rounds of at most 2 minutes, re-arming after a delay that
+  doubles up to 2 minutes while the change is current and the component runs; shutdown cancels (the next seed's pass
+  covers it), and a frozen source starts no worker (D4). Applied means one read shows both its own stamp and the
+  expected listing; then it triggers the pass (a first publish with no predecessor clears without one), and only an
+  accepted trigger clears that generation; a refused one re-arms (Q1 and write-stamp rulings, PR #492).
+- Rejected: listing equality alone (an earlier revision can match it), KV-revision counting (other writers and no-op
+  writes move it), child presence (no fence on the parent), a fixed final retry, and a passages-style count check.
 
 ### D6 Keyframe time: the selected source frame's PTS, in microseconds, in every mode (recommended)
 
@@ -111,7 +110,8 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 
 - Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer. The
   digest form is distinct only by SHA-256; keyframe regressions need ffmpeg in CI; interval keyframes may sit a frame
-  after the slot start; a graph that never applies a listing keeps one polling worker per pending video (D5).
+  after the slot start; a graph that never applies a listing keeps one polling worker per pending video (D5); the
+  publication stamp replaces one fact per changed publish, so the parent changes even when its listing returns.
 
 ## Migration Plan
 

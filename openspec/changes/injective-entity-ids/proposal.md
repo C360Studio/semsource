@@ -1,7 +1,6 @@
 # Injective commit, media and document entity IDs
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:6c4f0735f109
 
 Track: design (identity break riding the beta.12 reseed; touches entity-identity-safety and entity-staleness).
 
@@ -30,12 +29,11 @@ entity, and nothing reports it. Revised after the 2026-11-30 judge rulings and r
 - A media file's ID comes from its path within its root. Its blob, thumbnail and keyframe keys hash the full ID,
   computed before any blob is written, so they stay distinct even on a case-insensitive store. Two roots of one
   media kind that share a directory name are refused before ingest, as other sources already are.
-- Media sources join the staleness pass (owner facts, keyframes carry their video's path, triggers on seed and watch).
-- A keyframe is identified by its selected source frame's presentation timestamp in microseconds, read from ffmpeg,
-  in every mode, instead of output index × interval rounded to whole seconds. Interval mode picks the first source
-  frame in each slot instead of re-timing frames onto a grid. Its ID, blob key and video reference use that value.
-- After a complete extraction, a video lists its current keyframes; once the graph holds that list, however late, the
-  pass marks any keyframe it no longer lists, even at equal count. A missing or unreadable frame fails it.
+- Media sources join the staleness pass (owner facts, keyframes carry video paths, triggers on seed and watch).
+- A keyframe is identified by its source frame's presentation time in microseconds in every mode, not index ×
+  interval in whole seconds; interval mode picks each slot's first source frame. ID, blob key and reference use it.
+- A complete extraction lists a video's keyframes with a stamp naming the publish; once the graph holds that publish,
+  however late or overlapped, the pass marks keyframes no longer listed. An unreadable frame fails the extraction.
 - Tests first, each failing on main: the full list is in `tasks.md` §1.
 
 ## Decisions you are making by approving
@@ -51,8 +49,9 @@ Approving accepts the recommended option of each decision unless you name anothe
   copies at two paths are two entities; a media source whose roots share a directory name will not start.
 - **Keyframe IDs follow the frame's real time,** to the microsecond, so a cut moved from 10s to 12s, or within one
   second, is a new keyframe.
-- **Deleted media files, and keyframes an edit drops, are marked stale,** even when the graph applies the edit late
-  and the video then sits idle: the source keeps waiting while it runs. Videos gain a keyframe list and status fact.
+- **Deleted media files, and keyframes an edit drops, are marked stale,** even when edits overlap or the graph applies
+  them late while the video sits idle. Videos gain a keyframe list, an extraction status and a publication stamp
+  (so a changed video's entity changes on each publish, even when its list returns to an earlier one).
 
 ## Out of scope
 

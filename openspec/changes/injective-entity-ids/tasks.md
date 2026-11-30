@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [x] 0.1 Revised proposal and design judged at sha256:6c4f0735f109.
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval (judged at sha256:6c4f0735f109; D5 revised for the write-stamp ruling, §8)
 
 ## 1. Repro (each fails on main)
 
@@ -78,3 +78,13 @@ Where these fixes refine design.md text, this section is the record: design.md s
       release it with no publish, seed or other pass; B gets `keyframe_removed` and A stays live.
 - [x] 7.2 `judgeWhenApplied` re-arms with capped backoff while its change is current and the component runs, and
       retries a refused trigger; the 2-minute `// shortcut:` is removed.
+
+## 8. Codex round 2 and the write-stamp ruling (PR #492)
+
+- [x] 8.1 A seed whose extraction failed or was skipped reconciles stored keyframe edges away and triggers no pass;
+      real-NATS test fails at c120e65.
+- [x] 8.2 A watch-disabled source triggers no keyframe pass from its seed (D4); component test fails at c120e65.
+- [x] 8.3 Adoption note shows the digest blob-key layout; PR body names the NATS keyframe tests.
+- [ ] 8.4 Tests for both write-stamp scenarios (1 -> 2 -> 1 with an unrelated revision bump while held; a missing
+      parent with its first publish held), each failing at c120e65.
+- [ ] 8.5 `source.media.keyframe-publication` stamp and the applied-means-own-stamp-and-listing rule (D5).
