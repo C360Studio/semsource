@@ -30,7 +30,7 @@ values (a status code, an error code, a header string, an entity path), never a 
 
 ## 4. HTTP content type (D5)
 
-- [ ] 4.1 Test first, then implement. Premise: `processor/source-manifest/http_sources.go:44-58` decodes without reading `Content-Type`; the test helper `doJSON` (`http_sources_test.go`) sets none. Check: no header and `text/plain` return 415 and the fake store has zero writes; `application/json; charset=utf-8` returns 200; an unauthenticated request still returns 401.
+- [x] 4.1 Test first, then implement. Premise: `processor/source-manifest/http_sources.go:44-58` decodes without reading `Content-Type`; the test helper `doJSON` (`http_sources_test.go`) sets none. Check: no header and `text/plain` return 415 and the fake store has zero writes; `application/json; charset=utf-8` returns 200; an unauthenticated request still returns 401.
 
 ## 5. Documents
 

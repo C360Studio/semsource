@@ -53,6 +53,9 @@ func doJSON(t *testing.T, mux *http.ServeMux, method, path string, body any, hea
 		}
 	}
 	req := httptest.NewRequest(method, path, &buf)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
