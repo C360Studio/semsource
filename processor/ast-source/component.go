@@ -1290,10 +1290,15 @@ func (c *Component) Stop(ctx context.Context) error {
 	for _, cancel := range cancels {
 		cancel()
 	}
-	for _, pw := range c.watchers {
-		if pw.watcher != nil {
-			if err := pw.watcher.Stop(ctx); err != nil {
-				result = errors.Join(result, fmt.Errorf("stop file watcher: %w", err))
+	// The seed builds the watchers. One that has not joined may still be
+	// writing them, so they are left for a retry Stop; the publisher below
+	// is stopped regardless.
+	if !c.seed.Running() {
+		for _, pw := range c.watchers {
+			if pw.watcher != nil {
+				if err := pw.watcher.Stop(ctx); err != nil {
+					result = errors.Join(result, fmt.Errorf("stop file watcher: %w", err))
+				}
 			}
 		}
 	}
