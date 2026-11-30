@@ -10,7 +10,6 @@ correspondence to classify each symbol added / removed / changed / unchanged /
 indeterminate with verbatim before/after bodies. It is a read over already-retained
 data — no deletion, no model. It does not correspond renames/moves and does not
 model commit-level changesets (both deferred).
-
 ## Requirements
 ### Requirement: Version changeset query
 
@@ -32,6 +31,20 @@ The query SHALL be exposed over NATS request/reply (`graph.query.versionDiff`) a
 HTTP, and as an MCP tool (`code_changes`). The result SHALL carry per-status counts;
 by default it SHALL list the added/removed/changed/indeterminate symbols and omit the
 (bulk) unchanged symbols, which remain reflected in the counts.
+
+The entity listing the query enumerates can leave out an entity that is overwritten
+while the listing runs (C360Studio/semengine#821). Before reporting a symbol as
+`added` or `removed`, including when one version listed no entities, the system SHALL
+read by exact ID the ID its other side would carry, in ascending order of the present
+entity's ID, and an entity found there SHALL be corresponded and classified as if the
+listing had named it. An ID outside the configured enumeration prefix SHALL NOT be
+read; the entry is absent by configuration. A miss SHALL confirm the
+entry only when its correspondence key determines that ID; otherwise, or when the read
+fails or the read budget is spent, the entry SHALL stay `added` or `removed` and the
+note SHALL say how many entries are unconfirmed and that the diff may be incomplete.
+While the listing can omit an overwritten entity, every diff computed from it SHALL
+carry a note saying the answer may be incomplete because the enumeration can omit an
+entity overwritten while it runs.
 
 #### Scenario: A changed symbol is reported with before and after bodies
 
@@ -62,7 +75,8 @@ by default it SHALL list the added/removed/changed/indeterminate symbols and omi
 
 #### Scenario: A missing version yields an honest empty, not a false diff
 
-- **WHEN** either `from` or `to` resolves to no entities for the project
+- **WHEN** either `from` or `to` resolves to no entities for the project, even after
+  the exact reads
 - **THEN** the response is empty with a note identifying the missing version, and is
   distinguishable from a genuine "nothing changed" result
 
@@ -71,6 +85,50 @@ by default it SHALL list the added/removed/changed/indeterminate symbols and omi
 - **WHEN** the changeset (with bodies) would exceed the configured symbol/byte budget
 - **THEN** the response is truncated to the budget, flags itself as truncated, and
   reports how many symbols were dropped — it does not silently omit changes
+
+#### Scenario: An entity the listing left out is not reported as added or removed
+
+- **GIVEN** a symbol exists at both `from` and `to`, and the listing names only its
+  `from` entity
+- **WHEN** a version diff is requested for that `project`, `from`, `to`
+- **THEN** the symbol is classified by comparing both bodies, as if the listing had
+  named both, and it is not counted as `removed`
+
+#### Scenario: A miss confirms only where the key determines the ID
+
+- **GIVEN** a Go method `Get` on receiver `A` at `from` that moved to receiver `B` in
+  the same file at `to`, and the listing leaves out the `to` method
+- **WHEN** a version diff is requested for that `project`, `from`, `to`
+- **THEN** `Get` is reported `removed` and counted unconfirmed in the note, because
+  the receiver is in the ID but not in the correspondence key
+
+#### Scenario: A version whose only entity was left out is recovered
+
+- **GIVEN** a version with one symbol whose entity the listing leaves out
+- **WHEN** a version diff names that version
+- **THEN** the exact read finds the entity and the diff is computed, instead of a
+  note saying the version has no entities
+
+#### Scenario: Exact reads stay inside the configured prefix
+
+- **GIVEN** the enumeration prefix names the `from` version's system only
+- **WHEN** a version diff is requested
+- **THEN** no entity outside that prefix is read or reported
+
+#### Scenario: An omitted true addition is covered by the listing caveat
+
+- **GIVEN** a symbol present only at `to`, whose only entity the listing leaves out
+- **WHEN** a version diff is requested for that `project`, `from`, `to`
+- **THEN** no exact read is made for it and it adds nothing to the unconfirmed count,
+  and the note says the answer may be incomplete because the listing can omit
+  entities
+
+#### Scenario: An unconfirmed added or removed entry is named in the note
+
+- **WHEN** a symbol present on one side only cannot be confirmed (its key does not
+  determine the other-side ID, the read fails, or the budget is spent)
+- **THEN** it stays `added` or `removed`, and the note gives the number of
+  unconfirmed entries and says the diff may be incomplete
 
 ### Requirement: Renames are not corresponded
 
@@ -83,7 +141,6 @@ rename or move of the same logical symbol.
 - **WHEN** a symbol is renamed or moved between `from` and `to`
 - **THEN** it is reported as one `removed` (the old identity) and one `added` (the new
   identity), not as a single `changed` symbol
-
 
 ### Requirement: Version diff distinguishes storage failure from absence
 
@@ -105,3 +162,4 @@ reachability cannot silently regress again.
 
 - **WHEN** the fixture's two versions are ingested and `code_changes` is called for the pair
 - **THEN** added/removed/changed/unchanged counts match the fixture's known diff
+

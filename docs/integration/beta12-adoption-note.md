@@ -79,6 +79,15 @@ listed host that answers with a redirect now fails instead of following it, beca
 the redirect target; update the URL of a repository that was renamed or moved. There is no value meaning "no hosts":
 to send the token nowhere, unset it.
 
+**5. If you set `SEMSOURCE_API_TOKEN`, send it on every HTTP read.** The token now guards every route on the HTTP port,
+not only MCP and source mutation (#504): status, the source list, code and doc context, version diff and GraphQL
+answer `401` without `Authorization: Bearer <token>`, and so does a path no route serves. Only `/health`, `/healthz`
+and `/readyz` stay open. A readiness poller sends the header and keeps waiting for `phase: "ready"`. While the token
+is set the `/ws` WebSocket export does not start (it cannot check the token), the `ui` profile does not work, and
+live-state consumers query instead. Under Compose the token now reaches the container: before, the compose file
+dropped it, so a stack started with the token set was not guarded at all. Without the token nothing changes. The
+[MCP quickstart](mcp-quickstart.md#3-optional-enable-the-bearer-token) lists what stays open.
+
 ## Source intake hardening
 
 Beyond items 3 and 4, these changes need nothing unless you relied on the old behaviour:
@@ -95,6 +104,18 @@ Beyond items 3 and 4, these changes need nothing unless you relied on the old be
   directory first. A path with a `..` element is refused as well; send it without one. So is a path holding a glob
   character (`*`, `?`, `[` or `\`), which the AST source would expand as a pattern at startup and so could index a
   sibling directory instead; a glob in `semsource.json` still expands.
+- **A `git` or `repo` source must name a repository's top level** (#507). Git looks for a repository in the
+  registered directory and then in each parent, so a source at a subdirectory read the enclosing repository's
+  history under the subdirectory's name. Before every ingest and every poll, SemSource now checks that the registered
+  directory, links resolved, is the top level git finds there. A source from `semsource.json` that fails the check
+  keeps retrying its seed and stays unready, its `last_error` naming the registered directory and the enclosing top
+  level; once a clone lands there, the next attempt ingests. Over HTTP or MCP the add is refused before anything is
+  written, and the repository's git directory and common directory, links followed, must also lie inside a listed
+  root, whether `.git` is a directory, a link to one or a `gitdir:` file. A linked worktree or submodule whose
+  repository is under the roots is accepted. To index a subdirectory of a larger checkout, register it as `ast` and
+  register the checkout's top level as `git`. Branch and submodule discovery at such a source reports a new state,
+  `refused`; the branch or submodule sources an earlier build discovered for it alone stop starting at the next boot,
+  and while running status lists them as pending removals with `restart_required`.
 - **`POST /source-manifest/sources` requires `Content-Type: application/json`.** A request without it, or with another
   media type, gets `415` before its body is read. Parameters such as `charset=utf-8` are accepted.
 

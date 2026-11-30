@@ -122,10 +122,23 @@ cannot be upgraded in place. Consumers should read the
   link that resolves outside its source root is skipped in every walk and watch
   path, `source_roots` resolves links before comparing, and
   `POST /source-manifest/sources` requires `Content-Type: application/json`.
+  A `git` or `repo` source at a subdirectory of a repository is refused instead
+  of ingesting the enclosing repository's history (#507): register the
+  subdirectory as `ast` and the top level as `git`. Over HTTP and MCP the
+  repository's git data must also lie inside `source_roots`. Discovery at such
+  a source reports `refused`, and the sources it discovered there earlier stop
+  starting at the next boot.
   `semsource init` in a repository with no remote now records it by `path`
   instead of `url`, so such an install's git system slug becomes the directory
   name: it gets new commit, author and branch entity IDs and re-ingests its
   history once.
+- **`SEMSOURCE_API_TOKEN` guards every HTTP route** (#504, OpenSpec
+  `api-token-guards-every-route`). One check runs before routing, so status,
+  the source list, code and doc context, version diff and GraphQL need the
+  bearer header too; only `/health`, `/healthz` and `/readyz` stay open. The
+  `/ws` export does not start while the token is set, including from retained
+  configuration. The compose file now passes the token into the container (it
+  never did) and its healthcheck sends it.
 - **Known open items.** A stop that cuts off undelivered entities still exits
   1, by design; the next start reseeds them.
   The pin adds a `GRAPH_INDEX_RECORDS` bucket (about 1,980 B per entity) that a

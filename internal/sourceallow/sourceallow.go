@@ -6,6 +6,7 @@
 package sourceallow
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/internal/inroot"
+	"github.com/c360studio/semsource/workspace"
 )
 
 // globChars are the characters a glob reads as pattern syntax rather than as
@@ -36,7 +38,9 @@ const globChars = `*?[\`
 // than the one checked. Glob paths stay available to the configuration file.
 // Every other path names the same directory at every stage, and is passed on
 // unchanged.
-func Enforce(src config.SourceEntry, roots []string) error {
+// A git or repo source is admitted only at a repository's top level whose
+// git directory and common directory also lie under a root (enforceGitData).
+func Enforce(ctx context.Context, src config.SourceEntry, roots []string) error {
 	paths := sourcePaths(src)
 	if len(paths) == 0 {
 		return nil // url-only source — allowlist not applicable
@@ -64,6 +68,34 @@ func Enforce(src config.SourceEntry, roots []string) error {
 		}
 		if !underAnyRoot(p, resolvedRoots) {
 			return fmt.Errorf("path %q is outside the allowlisted source_roots", p)
+		}
+	}
+	if (src.Type == "git" || src.Type == "repo") && src.Path != "" {
+		return enforceGitData(ctx, src.Path, resolvedRoots)
+	}
+	return nil
+}
+
+// enforceGitData admits a git or repo source only at a repository's top
+// level whose git directory and common directory, links followed, both lie
+// under a root. Git searches parents for a repository and follows a .git
+// file, a linked .git directory and a commondir file, so the registered
+// directory alone does not say where history is read from (#507).
+//
+// shortcut: checked at admission only; git data rewritten afterwards (a .git
+// file, commondir, objects/info/alternates) is trusted. Re-check at every
+// ingest if untrusted callers gain write access to the roots.
+func enforceGitData(ctx context.Context, path string, resolvedRoots []string) error {
+	if err := workspace.RequireRepoRoot(ctx, path); err != nil {
+		return fmt.Errorf("path %q is refused: %w; source_roots admits a git source only at a repository's top level", path, err)
+	}
+	gitDir, commonDir, err := workspace.GitDirs(ctx, path)
+	if err != nil {
+		return fmt.Errorf("path %q is refused: %w; source_roots admits a git source only when its git data can be resolved", path, err)
+	}
+	for _, dir := range []string{gitDir, commonDir} {
+		if !underAnyRoot(dir, resolvedRoots) {
+			return fmt.Errorf("path %q keeps its git data at %s, outside the allowlisted source_roots", path, dir)
 		}
 	}
 	return nil

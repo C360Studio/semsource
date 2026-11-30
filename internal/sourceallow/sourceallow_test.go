@@ -31,6 +31,8 @@ func TestEnforce(t *testing.T) {
 		}
 		return name
 	}
+	// A git source is admitted only at a repository's top level (#507).
+	newRepo(t, filepath.Join(root, "repo"))
 	escape := link(outside, filepath.Join(root, "escape"))
 	linkedRoot := link(root, filepath.Join(base, "linked-root"))
 
@@ -48,7 +50,7 @@ func TestEnforce(t *testing.T) {
 	}{
 		{"url source ignores allowlist", config.SourceEntry{Type: "git", URL: "https://x/y.git"}, roots, ""},
 		{"path under root", config.SourceEntry{Type: "git", Path: filepath.Join(root, "repo")}, roots, ""},
-		{"path equal to root", config.SourceEntry{Type: "git", Path: root}, roots, ""},
+		{"path equal to root", config.SourceEntry{Type: "ast", Path: root}, roots, ""},
 		{"path under second root", config.SourceEntry{Type: "docs", Paths: []string{second}}, roots, ""},
 		{"path outside roots", config.SourceEntry{Type: "git", Path: outside}, roots, outsideErr(outside)},
 		{"traversal escapes root", config.SourceEntry{Type: "git", Path: root + "/../outside"}, roots, parentErr(root + "/../outside")},
@@ -70,7 +72,7 @@ func TestEnforce(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := Enforce(tc.src, tc.roots)
+			err := Enforce(t.Context(), tc.src, tc.roots)
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Fatalf("Enforce = %v, want nil", err)

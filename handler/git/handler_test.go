@@ -2,6 +2,8 @@ package git_test
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -23,6 +25,31 @@ var entityIDSegmentRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
 // --------------------------------------------------------------------------
 // Test helpers
 // --------------------------------------------------------------------------
+
+// scratchRepo returns a repository's top level with one commit touching one
+// file. A git source reads only the repository rooted at its own directory
+// (#507), so these tests can no longer ingest the package directory.
+func scratchRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available in PATH")
+	}
+	dir := filepath.Join(t.TempDir(), "widgets")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "main.go"}, {"commit", "-q", "-m", "initial commit"}} {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=Test User", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return dir
+}
 
 // srcCfg builds a minimal SourceConfig for testing.
 type srcCfg struct {
@@ -204,15 +231,14 @@ func findPredicate(ts []message.Triple, predicate string) *message.Triple {
 }
 
 // spec: entity-identity-safety / Git commit entity IDs carry the full object name
+// spec: entity-identity-safety / Produced entity IDs satisfy the graph-ingest segment contract
+// spec: source-vocabulary-contract / Guaranteed relationships use entity-reference datatype
+// spec: source-lifecycle / A git path source reads only the repository rooted at its registered directory
 func TestCommitEntity_Triples(t *testing.T) {
-	repoPath, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatalf("filepath.Abs() error = %v", err)
-	}
 	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
 	states, err := h.IngestEntityStates(context.Background(), &srcCfg{
 		typ:  "git",
-		path: repoPath, // current repo — always has at least one commit in CI
+		path: scratchRepo(t),
 	}, testAuthority("acme"))
 	if err != nil {
 		t.Fatalf("IngestEntityStates() error = %v", err)
@@ -240,8 +266,13 @@ func TestCommitEntity_Triples(t *testing.T) {
 	if parts[0] != "acme" {
 		t.Errorf("commit entity ID org = %q, want acme", parts[0])
 	}
-	if parts[2] != "git" {
-		t.Errorf("commit entity ID domain = %q, want git", parts[2])
+	// The system is the repository directory's basename (scratchRepo
+	// names it widgets); the domain follows it.
+	if parts[2] != "widgets" {
+		t.Errorf("commit entity ID system = %q, want widgets", parts[2])
+	}
+	if parts[3] != "git" {
+		t.Errorf("commit entity ID domain = %q, want git", parts[3])
 	}
 	if parts[4] != "commit" {
 		t.Errorf("commit entity ID type = %q, want commit", parts[4])
@@ -277,11 +308,12 @@ func TestCommitEntity_Triples(t *testing.T) {
 	}
 }
 
+// spec: source-lifecycle / A git path source reads only the repository rooted at its registered directory
 func TestAuthorEntity_Triples(t *testing.T) {
 	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
 	states, err := h.IngestEntityStates(context.Background(), &srcCfg{
 		typ:  "git",
-		path: ".",
+		path: scratchRepo(t),
 	}, testAuthority("acme"))
 	if err != nil {
 		t.Fatalf("IngestEntityStates() error = %v", err)
@@ -316,11 +348,12 @@ func TestAuthorEntity_Triples(t *testing.T) {
 	}
 }
 
+// spec: source-lifecycle / A git path source reads only the repository rooted at its registered directory
 func TestBranchEntity_Triples(t *testing.T) {
 	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
 	states, err := h.IngestEntityStates(context.Background(), &srcCfg{
 		typ:  "git",
-		path: ".",
+		path: scratchRepo(t),
 	}, testAuthority("acme"))
 	if err != nil {
 		t.Fatalf("IngestEntityStates() error = %v", err)
@@ -355,11 +388,13 @@ func TestBranchEntity_Triples(t *testing.T) {
 	}
 }
 
+// spec: entity-identity-safety / Produced entity IDs satisfy the graph-ingest segment contract
+// spec: source-lifecycle / A git path source reads only the repository rooted at its registered directory
 func TestGitHandler_IngestEntityStates_TriplesAreSelfSubject(t *testing.T) {
 	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
 	states, err := h.IngestEntityStates(context.Background(), &srcCfg{
 		typ:  "git",
-		path: ".",
+		path: scratchRepo(t),
 	}, testAuthority("acme"))
 	if err != nil {
 		t.Fatalf("IngestEntityStates() error = %v", err)

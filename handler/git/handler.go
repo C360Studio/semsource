@@ -291,7 +291,7 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 	logger := h.logger()
 
 	// Record initial HEAD so we only fire on changes.
-	lastSHA, initErr := headCommitSHA(ctx, repoPath)
+	lastSHA, initErr := rootedHead(ctx, repoPath)
 	if initErr != nil {
 		h.watchErrors.Add(1)
 		logger.Warn("git watch: failed to read initial HEAD",
@@ -303,7 +303,7 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			currentSHA, err := headCommitSHA(ctx, repoPath)
+			currentSHA, err := rootedHead(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)
 				logger.Warn("git watch: failed to read HEAD on tick",
@@ -374,6 +374,9 @@ func (c *localCfg) GetSceneThreshold() float64  { return 0 }
 // into WorkspaceDir and returns the resulting path.
 func (h *Handler) resolveRepoPath(ctx context.Context, cfg handler.SourceConfig) (string, error) {
 	if p := cfg.GetPath(); p != "" {
+		if err := workspace.RequireRepoRoot(ctx, p); err != nil {
+			return "", err
+		}
 		h.probeSubmodules(ctx, p)
 		return p, nil
 	}
@@ -386,10 +389,14 @@ func (h *Handler) resolveRepoPath(ctx context.Context, cfg handler.SourceConfig)
 	}
 	opts := workspace.Options{Token: h.cfg.Token, TokenHosts: h.cfg.TokenHosts, SkipSubmodules: h.cfg.SkipSubmodules}
 	path, err := workspace.EnsureRepo(ctx, repoURL, cfg.GetBranch(), h.cfg.WorkspaceDir, opts)
-	if err == nil {
-		h.probeSubmodules(ctx, path)
+	if err != nil {
+		return path, err
 	}
-	return path, err
+	if err := workspace.RequireRepoRoot(ctx, path); err != nil {
+		return "", err
+	}
+	h.probeSubmodules(ctx, path)
+	return path, nil
 }
 
 // probeSubmodules refreshes the submodule inventory after every successful
@@ -450,6 +457,17 @@ func headCommitSHA(ctx context.Context, repoPath string) (string, error) {
 		return "", fmt.Errorf("git rev-parse HEAD: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// rootedHead returns HEAD's SHA only while repoPath is still the top level
+// of the repository git finds there: the poll reads HEAD before any
+// re-ingest, so without the check it would read an enclosing repository
+// once repoPath stopped being one (#507).
+func rootedHead(ctx context.Context, repoPath string) (string, error) {
+	if err := workspace.RequireRepoRoot(ctx, repoPath); err != nil {
+		return "", err
+	}
+	return headCommitSHA(ctx, repoPath)
 }
 
 // currentBranch returns the current branch name.
