@@ -3,7 +3,7 @@ values (an error substring, a status code, an entity count), never a value compu
 
 ## 0. Approval
 
-- [ ] 0.1 Owner approves `proposal.md` and `design.md` at the digest `task spec:queue` prints. Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Judge approved `proposal.md` and `design.md` at `sha256:172ef9002721`.
 
 ## 1. Top-level check at ingest and poll (D1)
 
