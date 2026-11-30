@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/c360studio/semengine/storage"
 	"github.com/c360studio/semsource/entityid"
@@ -37,6 +38,20 @@ type Handler struct {
 	// body via the shared StoreRegistry — ADR-063). When nil, content stays inline.
 	bodyStore    storage.Store
 	bodyInstance string
+
+	// refused counts documents the walk skipped because one of their IDs
+	// cannot fit the entity-ID limit even hashed (see RefusedCount).
+	refused atomic.Int64
+}
+
+// RefusedCount returns how many documents IngestEntityStates has refused
+// because an ID could not fit, so the owning component can count them. A nil
+// handler has refused nothing.
+func (h *Handler) RefusedCount() int64 {
+	if h == nil {
+		return 0
+	}
+	return h.refused.Load()
 }
 
 // Option is a functional option for configuring a Handler.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -216,6 +217,14 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 		}
 
 		states, err := h.ingestObject(ctx, info.Key, system, now)
+		if errors.Is(err, entityid.ErrInstanceTooLong) {
+			// No ID can be built for this key, so nothing is published or
+			// stored for it; the skip count reaches the status surface.
+			slog.Default().Warn("objectstore handler: object refused, its ID cannot fit the entity-ID limit",
+				"bucket", bucket, "key", info.Key, "error", err)
+			result.Skipped = append(result.Skipped, Skip{Key: info.Key, Reason: SkipIDTooLong})
+			continue
+		}
 		if err != nil {
 			// An unreadable object is one document's problem: skip it and say
 			// so. A body store that cannot be written to is the deployment's
@@ -245,10 +254,13 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	}
 
 	for _, key := range plan.Removed {
-		result.Removed = append(result.Removed, Removal{
-			Key:      key,
-			EntityID: doc.DocumentEntityID(h.authority, system, key),
-		})
+		id, err := doc.DocumentEntityID(h.authority, system, key)
+		if err != nil {
+			// A key whose ID cannot be built was refused on ingest and never
+			// published, so there is nothing to retract.
+			continue
+		}
+		result.Removed = append(result.Removed, Removal{Key: key, EntityID: id})
 	}
 	return result, nil
 }

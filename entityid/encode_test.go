@@ -71,8 +71,8 @@ func TestEncodeInstance(t *testing.T) {
 
 // spec: entity-identity-safety / Name-derived instance segments use a reversible encoding
 func TestEncodeInstanceDistinguishesFoldingNames(t *testing.T) {
-	// Every pair here folded onto one instance under SanitizeInstance or
-	// SanitizeSegment (#455, and the PR #492 judge ruling's literal pair).
+	// Every pair here folded onto one instance under the retired lossy
+	// instance sanitizer or SanitizeSegment (#455, and the PR #492 judge ruling's literal pair).
 	groups := [][]string{
 		{"docs/a-b.md", "docs/a/b.md", "docs/a.b.md", "docs/a b.md"},
 		{"2024.01/r.md", "2024-01/r.md"},

@@ -135,10 +135,12 @@ func TestDocHandler_Passages_ParentChunkCountMatchesPassages(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestDocHandler_Passages_IDShape pins the passage ID: a 6-part ID whose type
-// segment is "chunk" and whose instance ends in the zero-padded ordinal, with
-// ordinals contiguous from 0. The padding is what keeps passage 10 from sorting
-// before passage 2, and contiguity is what makes the DocChunkCount comparison a
-// plain integer test.
+// segment is "chunk" and whose instance ends in the encoded '#' ("_23") and the
+// zero-padded ordinal, with ordinals contiguous from 0. The padding is what
+// keeps passage 10 from sorting before passage 2, and contiguity is what makes
+// the DocChunkCount comparison a plain integer test.
+//
+// spec: entity-identity-safety / Name-derived instance segments use a reversible encoding
 func TestDocHandler_Passages_IDShape(t *testing.T) {
 	dir := t.TempDir()
 	writeMD(t, dir, "guide.md", "# Guide\n\n"+prose("intro", 4)+
@@ -162,9 +164,9 @@ func TestDocHandler_Passages_IDShape(t *testing.T) {
 		}
 
 		instance := parts[5]
-		if len(instance) < 5 || instance[len(instance)-5] != '-' {
-			t.Fatalf("passage instance %q does not end in %q, want a 4-digit ordinal after a hyphen (ID %q)",
-				instance, "-NNNN", passage.ID)
+		if len(instance) < 7 || instance[len(instance)-7:len(instance)-4] != "_23" {
+			t.Fatalf("passage instance %q does not end in %q, want a 4-digit ordinal after the encoded '#' (ID %q)",
+				instance, "_23NNNN", passage.ID)
 		}
 		ordinal := instance[len(instance)-4:]
 		if !allDigits(ordinal) {
