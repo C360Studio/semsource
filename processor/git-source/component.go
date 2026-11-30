@@ -255,6 +255,9 @@ func (c *Component) runSeed(ctx context.Context) error {
 			}
 		}
 		if err := c.ingestOnce(ctx); err != nil {
+			if ctx.Err() != nil {
+				return err // stopped, not failing: no retry WARN
+			}
 			c.logger.Warn("git-source: initial ingest attempt failed — retrying",
 				"repo", repoDesc,
 				"attempt", n,
@@ -296,6 +299,10 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	}
 
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("git ingest: %w", err)
+		}
 		payload, err := entitypub.PayloadFromState(state)
 		if err != nil {
 			c.logger.Warn("Invalid git entity state",
@@ -306,6 +313,9 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		}
 
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return fmt.Errorf("git ingest: %w", err)
+			}
 			c.logger.Warn("Failed to publish git entity",
 				"id", state.ID,
 				"error", err)
@@ -376,6 +386,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"entity_states", len(event.EntityStates))
 
 	for _, state := range event.EntityStates {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return
+		}
 		payload, err := entitypub.PayloadFromState(state)
 		if err != nil {
 			c.logger.Warn("Invalid git entity state on change",
@@ -386,6 +400,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		}
 
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return
+			}
 			c.logger.Warn("Failed to publish git entity on change",
 				"id", state.ID,
 				"error", err)

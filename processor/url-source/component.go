@@ -246,6 +246,10 @@ func (c *Component) runSeed(ctx context.Context) error {
 // IngestEntityStates (bypassing the normalizer).
 func (c *Component) ingestAll(ctx context.Context) error {
 	for _, rawURL := range c.config.URLs {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("url ingest: %w", err)
+		}
 		sc := &sourceCfg{
 			rawURL:       rawURL,
 			pollInterval: c.config.PollInterval,
@@ -254,6 +258,10 @@ func (c *Component) ingestAll(ctx context.Context) error {
 
 		states, err := c.handler.IngestEntityStates(ctx, sc, c.authority)
 		if err != nil {
+			// A fetch cut short by the stop is not a failing URL.
+			if ctx.Err() != nil {
+				return fmt.Errorf("url ingest: %w", ctx.Err())
+			}
 			c.logger.Warn("URL ingest failed",
 				"url", rawURL,
 				"error", err)
@@ -262,6 +270,10 @@ func (c *Component) ingestAll(ctx context.Context) error {
 		}
 
 		for _, state := range states {
+			// A cancelled pass stops at the next entity rather than publishing on.
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("url ingest: %w", err)
+			}
 			payload, err := entitypub.PayloadFromState(state)
 			if err != nil {
 				c.logger.Warn("Invalid URL entity state",
@@ -272,6 +284,9 @@ func (c *Component) ingestAll(ctx context.Context) error {
 				continue
 			}
 			if err := c.publishEntity(ctx, payload); err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+					return fmt.Errorf("url ingest: %w", err)
+				}
 				c.logger.Warn("Failed to publish URL entity",
 					"url", rawURL,
 					"id", state.ID,
@@ -348,6 +363,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	// Prefer pre-built EntityStates — no normalizer pass required.
 	if len(event.EntityStates) > 0 {
 		for _, state := range event.EntityStates {
+			// A cancelled pass stops at the next entity rather than publishing on.
+			if err := ctx.Err(); err != nil {
+				return
+			}
 			payload, err := entitypub.PayloadFromState(state)
 			if err != nil {
 				stateID := ""
@@ -362,6 +381,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 				continue
 			}
 			if err := c.publishEntity(ctx, payload); err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+					return
+				}
 				c.logger.Warn("Failed to publish URL entity on change",
 					"url", event.Path,
 					"id", state.ID,

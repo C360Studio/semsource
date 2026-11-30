@@ -301,8 +301,16 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	c.recordSkips(result)
 
 	for _, ingested := range result.Ingested {
+		// A cancelled pass stops at the next object rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("object-store ingest: %w", err)
+		}
 		// A first pass: this process has not seen the content change (#336, D4).
 		c.publishDocument(ctx, ingested.Key, ingested.States, false)
+	}
+	// A pass cut short forgets nothing: the next pass re-derives removals.
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("object-store ingest: %w", err)
 	}
 	c.retract(ctx, result.Removed)
 	return nil
@@ -326,6 +334,10 @@ func (c *Component) publishDocument(ctx context.Context, key string, states []*h
 
 	owner := c.owner()
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return
+		}
 		if state != nil {
 			state.Triples = append(state.Triples, graph.LifecycleOwnerTriple(state.ID, owner, state.UpdatedAt))
 		}
@@ -342,6 +354,9 @@ func (c *Component) publishDocument(ctx context.Context, key string, states []*h
 		}
 		payload.SkipReconcile = !reconcile
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return
+			}
 			c.logger.Warn("Failed to publish object-store entity",
 				"key", key, "id", state.ID, "error", err)
 			c.ingestErrors.Add(1)
