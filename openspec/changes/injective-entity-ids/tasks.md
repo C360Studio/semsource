@@ -6,39 +6,39 @@
 
 ## 1. Repro (each fails on main)
 
-- [ ] 1.1 Git: SHAs sharing seven characters give two commit IDs; `feature/x` and `feature-x-217d2bf5`, and `a.b@x.com` and `a-b@x.com`, stay distinct; `main` keeps its instance (`handler/git/handler.go:530`, `entities.go:39-215`).
-- [ ] 1.2 Doc and object store: the four folding paths and `2024.01/r.md` against `2024-01/r.md` give distinct document and passage IDs (`handler/doc/entities.go:87`, `:144`; `handler/objectstore/handler.go:250`).
-- [ ] 1.3 Size boundary: an ID at exactly 256 bytes stays encoded; two 300-byte-prefix paths stay distinct and within the limit; an over-long authority refuses the item with a count and a log (`entityid/entityid.go:69-88`).
-- [ ] 1.4 Media identity: two different images get distinct IDs and blob keys; an edit keeps one entity with the new hash; identical bytes at two paths are two entities (`handler/image/handler.go:184-216`, video and audio `:193-233`).
-- [ ] 1.5 Media roots: `/a/photos` and `/b/photos` in one image source, each with a `cover.png` of different bytes, are refused at validate, at runtime add, and by the handler, before any write (`internal/sourcespawn/collisions.go:177-312`).
-- [ ] 1.6 Media staleness: deleting a watched image marks it stale and re-creating it clears the mark; a deleted video marks its keyframes stale.
-- [ ] 1.7 Keyframes through the real extraction path (ffmpeg on generated clips, not timestamp lists injected into the reconciler): a shorter video marks the dropped frame stale; a scene cut moved 10s→12s, and 10.2s→10.6s, at the same frame count marks the old frame and gives the new one its own ID and blob key; in interval mode, a clip whose per-slot first frames move from 0s/1s/2s to 0.2s/1.2s/2.2s at equal count marks the old keyframes stale, and the new blob keys and parent references carry the moved times; a returning frame is cleared (`handler/video/handler.go:243-290`, `:425-489`).
-- [ ] 1.8 Extraction failure: a failed ffmpeg run, and an unreadable frame JPEG, leave a live keyframe live and a marked one marked, with the video recording `failed` (`handler/video/handler.go:469-489`).
+- [x] 1.1 Git: SHAs sharing seven characters give two commit IDs; `feature/x` and `feature-x-217d2bf5`, and `a.b@x.com` and `a-b@x.com`, stay distinct; `main` keeps its instance (`handler/git/handler.go:530`, `entities.go:39-215`).
+- [x] 1.2 Doc and object store: the four folding paths and `2024.01/r.md` against `2024-01/r.md` give distinct document and passage IDs (`handler/doc/entities.go:87`, `:144`; `handler/objectstore/handler.go:250`).
+- [x] 1.3 Size boundary: an ID at exactly 256 bytes stays encoded; two 300-byte-prefix paths stay distinct and within the limit; an over-long authority refuses the item with a count and a log (`entityid/entityid.go:69-88`).
+- [x] 1.4 Media identity: two different images get distinct IDs and blob keys; an edit keeps one entity with the new hash; identical bytes at two paths are two entities (`handler/image/handler.go:184-216`, video and audio `:193-233`).
+- [x] 1.5 Media roots: `/a/photos` and `/b/photos` in one image source, each with a `cover.png` of different bytes, are refused at validate, at runtime add, and by the handler, before any write (`internal/sourcespawn/collisions.go:177-312`).
+- [x] 1.6 Media staleness: deleting a watched image marks it stale and re-creating it clears the mark; a deleted video marks its keyframes stale.
+- [x] 1.7 Keyframes through the real extraction path (ffmpeg on generated clips, not timestamp lists injected into the reconciler): a shorter video marks the dropped frame stale; a scene cut moved 10s→12s, and 10.2s→10.6s, at the same frame count marks the old frame and gives the new one its own ID and blob key; in interval mode, a clip whose per-slot first frames move from 0s/1s/2s to 0.2s/1.2s/2.2s at equal count marks the old keyframes stale, and the new blob keys and parent references carry the moved times; a returning frame is cleared (`handler/video/handler.go:243-290`, `:425-489`).
+- [x] 1.8 Extraction failure: a failed ffmpeg run, and an unreadable frame JPEG, leave a live keyframe live and a marked one marked, with the video recording `failed` (`handler/video/handler.go:469-489`).
 
 ## 2. Encoding (D1, D2)
 
-- [ ] 2.1 `entityid.EncodeInstance` and `BuildEncoded` (with the `Authority` method): escape rules, the `0` prefix, the `0h` SHA-256 form, an error past the limit; unit tests round-trip through a test-owned decoder and cover the `0`, `_`, `-` and empty cases.
-- [ ] 2.2 Commit instance is the full SHA on both builder paths and the edge hints; `shortSHA` stays for the two facts.
-- [ ] 2.3 Doc parent, passage, git author and git branch builders use `BuildEncoded` and refuse on error with a count and a log; delete `SanitizeInstance` and its tests.
+- [x] 2.1 `entityid.EncodeInstance` and `BuildEncoded` (with the `Authority` method): escape rules, the `0` prefix, the `0h` SHA-256 form, an error past the limit; unit tests round-trip through a test-owned decoder and cover the `0`, `_`, `-` and empty cases.
+- [x] 2.2 Commit instance is the full SHA on both builder paths and the edge hints; `shortSHA` stays for the two facts.
+- [x] 2.3 Doc parent, passage, git author and git branch builders use `BuildEncoded` and refuse on error with a count and a log; delete `SanitizeInstance` and its tests.
 
 ## 3. Media (D3, D4, D5)
 
-- [ ] 3.1 Image, video and audio build the ID before any write; blob, thumbnail and keyframe keys come from system and instance; images drop `slugify(root)`.
-- [ ] 3.2 Media handlers refuse two roots with one system; add the sourcespawn test for one source's two paths.
-- [ ] 3.3 Owner triple on every media state; keyframes carry the video's file path; `pathOf` reads `source.MediaFilePath` (`processor/supersession/lifecycle.go:567`).
-- [ ] 3.4 Per-root lifecycle triggers after the seed (when watching) and on watch delete or create (template `processor/cfgfile-source/component.go:377-590`).
-- [ ] 3.5 Register `source.media.keyframe-extraction` and `source.media.keyframe` (`source/vocabulary/media.go`); the video publishes them per D5.
-- [ ] 3.6 Pass judgement for keyframes against the parent's list (`lifecycle.go:442-457` pattern); video-source triggers the pass when the published ID set changes.
-- [ ] 3.7 D6: `-copyts` and `-fps_mode passthrough` in every mode; interval mode uses the slot `select` instead of `fps`; append `showinfo` in every mode, parse `pts` and the time base, pair record k with `frame_<k+1>`, compute integer microseconds; the ID, blob key, reference and timestamp fact use it; drop the index × interval time and `formatTimestamp` from identity.
-- [ ] 3.8 D5 success check: contiguous frame files, count equal to `showinfo` records, every read succeeds, every frame timed, no shared time; otherwise `failed` with no keyframe entity or blob published.
-- [ ] 3.9 CI runs the 1.7 and 1.8 tests with ffmpeg present (install it in the test job if the runner lacks it; then run `task ui:image:release:test`).
+- [x] 3.1 Image, video and audio build the ID before any write; blob, thumbnail and keyframe keys come from system and instance; images drop `slugify(root)`.
+- [x] 3.2 Media handlers refuse two roots with one system; add the sourcespawn test for one source's two paths.
+- [x] 3.3 Owner triple on every media state; keyframes carry the video's file path; `pathOf` reads `source.MediaFilePath` (`processor/supersession/lifecycle.go:567`).
+- [x] 3.4 Per-root lifecycle triggers after the seed (when watching) and on watch delete or create (template `processor/cfgfile-source/component.go:377-590`).
+- [x] 3.5 Register `source.media.keyframe-extraction` and `source.media.keyframe` (`source/vocabulary/media.go`); the video publishes them per D5.
+- [x] 3.6 Pass judgement for keyframes against the parent's list (`lifecycle.go:442-457` pattern); video-source triggers the pass when the published ID set changes.
+- [x] 3.7 D6: `-copyts` and `-fps_mode passthrough` in every mode; interval mode uses the slot `select` instead of `fps`; append `showinfo` in every mode, parse `pts` and the time base, pair record k with `frame_<k+1>`, compute integer microseconds; the ID, blob key, reference and timestamp fact use it; drop the index × interval time and `formatTimestamp` from identity.
+- [x] 3.8 D5 success check: contiguous frame files, count equal to `showinfo` records, every read succeeds, every frame timed, no shared time; otherwise `failed` with no keyframe entity or blob published.
+- [x] 3.9 CI runs the 1.7 and 1.8 tests with ffmpeg present (install it in the test job if the runner lacks it; then run `task ui:image:release:test`).
 
 ## 4. Docs
 
-- [ ] 4.1 AGENTS.md identity table: "shortened commit SHA" becomes "full commit SHA"; the URL/document row names the encoded logical path.
-- [ ] 4.2 Identity-break and reseed note on #408 (commit, document, passage, author, branch, media and keyframe IDs; clear the media store).
+- [x] 4.1 AGENTS.md identity table: "shortened commit SHA" becomes "full commit SHA"; the URL/document row names the encoded logical path.
+- [x] 4.2 Identity-break and reseed note on #408 (commit, document, passage, author, branch, media and keyframe IDs; clear the media store).
 
 ## 5. Gates
 
-- [ ] 5.1 `task verify`; `go test -race -tags=integration ./entityid/... ./handler/... ./internal/sourcespawn/... ./processor/image-source/... ./processor/video-source/... ./processor/audio-source/... ./processor/supersession/...`.
+- [x] 5.1 `task verify`; `go test -race -tags=integration ./entityid/... ./handler/... ./internal/sourcespawn/... ./processor/image-source/... ./processor/video-source/... ./processor/audio-source/... ./processor/supersession/...`.
 - [ ] 5.2 `graph-event-reviewer` pass; review via `ateam review request`; archive after the approving record.
