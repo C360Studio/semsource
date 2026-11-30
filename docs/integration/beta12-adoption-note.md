@@ -149,6 +149,8 @@ beta.11. Anything that stores or hard-codes one of the changed IDs must re-resol
   mode. Interval mode now picks the first source frame in each slot instead of re-timing frames onto the grid. After
   a complete extraction, a video references its current keyframes, and a keyframe an edit drops is marked stale. A
   failed or partial extraction marks and clears nothing; the video then records `failed` and references no keyframe.
+  A video whose keyframes change also carries `source.media.keyframe-publication`, an opaque stamp naming the
+  publish that supplied its keyframe list; treat it as provenance, not content.
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`

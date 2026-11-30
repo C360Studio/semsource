@@ -101,6 +101,14 @@ const (
 	// carries one per keyframe of its latest extraction, and only when that
 	// extraction was ok.
 	MediaKeyframe = "source.media.keyframe"
+
+	// MediaKeyframePublication names the source publish that supplied a
+	// video's stored keyframe listing: an opaque stamp, fresh for each
+	// publish that starts or continues a pending keyframe change, carried in
+	// the same write as the references and count. video-source reads it back
+	// to know the graph applied its own publish, not an earlier one with an
+	// equal listing (entity-staleness, D5).
+	MediaKeyframePublication = "source.media.keyframe-publication"
 )
 
 // Values of MediaKeyframeExtraction.
@@ -270,6 +278,11 @@ func registerMediaPredicates() {
 		vocabulary.WithDescription("Outcome of the video's latest keyframe extraction: ok, failed, or skipped"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(Namespace+"keyframeExtraction"))
+
+	vocabulary.Register(MediaKeyframePublication,
+		vocabulary.WithDescription("Opaque stamp of the source publish that supplied the video's stored keyframe listing"),
+		vocabulary.WithDataType("string"),
+		vocabulary.WithIRI(Namespace+"keyframePublication"))
 
 	vocabulary.Register(MediaKeyframe,
 		vocabulary.WithDescription("Links a video to one keyframe of its latest successful extraction"),

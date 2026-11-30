@@ -58,8 +58,10 @@ func (r *recordingStream) reset() {
 }
 
 // groupStatements returns, per subject, the sorted group-`source` statements
-// recorded since the last reset. Media triples carry no wall-clock value, so
-// nothing is excluded.
+// recorded since the last reset. Media triples carry no wall-clock value; only
+// the keyframe publication stamp is excluded, since it names the publish
+// itself and only a publish that starts or continues a keyframe change
+// carries it (entity-staleness, D5).
 func (r *recordingStream) groupStatements(t *testing.T) map[string][]string {
 	t.Helper()
 	owned := map[string]bool{}
@@ -76,7 +78,7 @@ func (r *recordingStream) groupStatements(t *testing.T) map[string][]string {
 			t.Fatalf("decode published message: %v", err)
 		}
 		walkTriples(v, func(subject, predicate string, object any) {
-			if owned[predicate] {
+			if owned[predicate] && predicate != source.MediaKeyframePublication {
 				out[subject] = append(out[subject], fmt.Sprintf("%s=%v", predicate, object))
 			}
 		})

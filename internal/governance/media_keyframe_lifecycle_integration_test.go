@@ -281,6 +281,70 @@ func TestIntegration_RestartAfterAnEmptyExtractionRetiresTheOldKeyframes(t *test
 	waitPredicateAbsent(t, ctx, tc.Client, lcVideoID, source.MediaKeyframe, 30*time.Second)
 }
 
+// One slot, then two, then back to the original one while graph application
+// is held: the stored one-slot parent matches the final listing all along,
+// so only the final publish's stamp tells the source its write applied. Once
+// application resumes, the real pass marks the intermediate keyframe.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestIntegration_OverlappingEditsAreJudgedAgainstTheLastPublish(t *testing.T) {
+	requireFFmpegBinaries(t)
+	ctx := context.Background()
+	tc := startStalenessStack(t, ctx)
+	root := filepath.Join(t.TempDir(), "clips")
+	video := filepath.Join(root, "v.mp4")
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=1")
+	startVideoSource(t, ctx, tc, root, map[string]any{"keyframe_interval": "1s"})
+	kept, dropped := lcKeyframeID+"0", lcKeyframeID+"1000000"
+	waitTriple(t, ctx, tc.Client, lcVideoID, source.MediaKeyframe, kept, 60*time.Second)
+
+	consumers := newGraphConsumers(t, ctx, tc)
+	consumers.pause()
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=2")
+	consumers.waitHeld(3, 30*time.Second) // the video and its two keyframes
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=1")
+	consumers.waitHeld(5, 30*time.Second) // and the video and its one keyframe again
+	consumers.resume()
+
+	waitTriple(t, ctx, tc.Client, dropped, source.EntityLifecycleStale,
+		semsourcegraph.LifecycleReasonKeyframeRemoved, 60*time.Second)
+	if e, ok := fetchEntity(ctx, tc.Client, kept); !ok {
+		t.Error("the kept keyframe is gone")
+	} else if n := countPredicate(e, source.EntityLifecycleStale); n != 0 {
+		t.Errorf("the kept keyframe carries %d stale markers", n)
+	}
+}
+
+// A video's first publish, of two slots, is held, and the video is edited to
+// one slot while its parent still reads as missing: the second publish takes
+// over the first's obligation, so once application resumes the real pass
+// marks the dropped keyframe.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestIntegration_AQueuedFirstPublishIsNoCleanBaseline(t *testing.T) {
+	requireFFmpegBinaries(t)
+	ctx := context.Background()
+	tc := startStalenessStack(t, ctx)
+	root := filepath.Join(t.TempDir(), "clips")
+	video := filepath.Join(root, "v.mp4")
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=2")
+
+	consumers := newGraphConsumers(t, ctx, tc)
+	consumers.pause()
+	startVideoSource(t, ctx, tc, root, map[string]any{"keyframe_interval": "1s"})
+	consumers.waitHeld(3, 60*time.Second) // the video and its two keyframes
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=1")
+	consumers.waitHeld(5, 30*time.Second) // and the video and its one keyframe again
+	consumers.resume()
+
+	kept, dropped := lcKeyframeID+"0", lcKeyframeID+"1000000"
+	waitTriple(t, ctx, tc.Client, dropped, source.EntityLifecycleStale,
+		semsourcegraph.LifecycleReasonKeyframeRemoved, 60*time.Second)
+	if e, ok := fetchEntity(ctx, tc.Client, kept); !ok {
+		t.Error("the kept keyframe is gone")
+	} else if n := countPredicate(e, source.EntityLifecycleStale); n != 0 {
+		t.Errorf("the kept keyframe carries %d stale markers", n)
+	}
+}
+
 // A video whose keyframe extraction fails on restart lists no keyframe: the
 // seed drops the parent's old source.media.keyframe edges, and since a failed
 // extraction is no evidence, every keyframe keeps the marker it had.

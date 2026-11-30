@@ -120,6 +120,8 @@ type Component struct {
 	unjudged    map[string]uint64
 	// applyRound overrides applyWaitRound; zero uses it.
 	applyRound time.Duration
+	// stampPrefix is this process's random keyframe publication stamp prefix.
+	stampPrefix string
 
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
@@ -334,7 +336,10 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		// replaces none of the stored ones. So does a failed or skipped
 		// extraction over stored keyframe edges: it references none.
 		change := c.keyframeChangeOf(ctx, state)
-		payload.SkipReconcile = change == nil && !c.dropsStoredKeyframes(ctx, state)
+		if change != nil {
+			payload.TripleData = append(payload.TripleData, change.stampTriple())
+		}
+		payload.SkipReconcile = (change == nil || !change.needsPass) && !c.dropsStoredKeyframes(ctx, state)
 		if err := c.publishEntity(ctx, payload); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
 				return fmt.Errorf("video ingest: %w", err)
@@ -443,6 +448,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 			continue
 		}
 		change := c.keyframeChangeOf(ctx, state)
+		if change != nil {
+			payload.TripleData = append(payload.TripleData, change.stampTriple())
+		}
 		payload.SkipReconcile = faulted
 		if err := c.publishEntity(ctx, payload); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {

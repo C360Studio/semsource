@@ -33,6 +33,11 @@ type fakeGraph struct {
 	held   bool
 	queued [][]byte
 	states map[string][]message.Triple
+	// While lock names an entity, each exact read of it first hands a token
+	// to the test over step, until unlocked closes.
+	lock     string
+	step     chan struct{}
+	unlocked chan struct{}
 }
 
 // useGraph makes g the graph c reads its applied keyframe listings from.
@@ -97,6 +102,16 @@ func (g *fakeGraph) apply(data []byte) {
 }
 
 func (g *fakeGraph) ReadAuthoritative(_ context.Context, id string) (*gtypes.ExactEntity, error) {
+	g.mu.Lock()
+	step, unlocked := g.step, g.unlocked
+	locked := g.lock == id
+	g.mu.Unlock()
+	if locked {
+		select {
+		case step <- struct{}{}:
+		case <-unlocked:
+		}
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	triples, ok := g.states[id]
@@ -436,5 +451,157 @@ func TestAFrozenSeedTriggersNoKeyframePass(t *testing.T) {
 	}
 	if got := f.graph.refs(video); len(got) != 1 {
 		t.Errorf("stored listing after the changed seed = %v, want the one-frame listing", got)
+	}
+}
+
+// touch applies an unrelated update to id at once, held or not, as another
+// writer advancing the stored revision would.
+func (g *fakeGraph) touch(id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.states[id] = append(g.states[id], message.Triple{Subject: id, Predicate: "test.unrelated.update", Object: len(g.states[id])})
+}
+
+// lockstep makes every later exact read of id wait until the test takes it
+// with nextRead, so the test knows each read a worker makes.
+func (g *fakeGraph) lockstep(id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.lock, g.step, g.unlocked = id, make(chan struct{}), make(chan struct{})
+}
+
+// unlock ends lockstep and lets any waiting read through.
+func (g *fakeGraph) unlock() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.unlocked != nil {
+		close(g.unlocked)
+	}
+	g.lock, g.step, g.unlocked = "", nil, nil
+}
+
+// nextRead takes the next locked read, failing if no worker reads.
+func (g *fakeGraph) nextRead(step string) {
+	g.t.Helper()
+	g.mu.Lock()
+	ch := g.step
+	g.mu.Unlock()
+	select {
+	case <-ch:
+	case <-time.After(10 * time.Second):
+		g.t.Fatalf("%s: no worker read the parent; the change is no longer pending", step)
+	}
+}
+
+// judgeByListing installs a lifecycle whose trigger records the request and
+// judges the stored keyframes under prefix by the pass's rule at that moment:
+// a keyframe the stored parent does not list is marked keyframe_removed.
+func (f *reconcileFixture) judgeByListing(video, prefix string) *[]string {
+	var marked []string
+	f.c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: "video-source", Org: "acme", Paths: []string{f.dir}, Watching: true,
+		System: entityid.SystemSlug, Logger: f.c.logger, Workers: &f.c.workers,
+		Publish: func(ctx context.Context, req graph.LifecycleRunRequest) error {
+			listed := f.graph.refs(video)
+			for _, id := range f.graph.stored(prefix) {
+				if !slices.Contains(listed, id) {
+					marked = append(marked, id)
+				}
+			}
+			return f.triggers.publish(ctx, req)
+		},
+	})
+	return &marked
+}
+
+// One frame, then two, then back to the original one while application is
+// held, with the stored one-frame parent read and its revision advanced by an
+// unrelated update meanwhile: neither the matching earlier listing nor the
+// bumped revision ends the wait. Only the graph holding the final publish
+// does, and then the intermediate frame goes stale (write-stamp ruling).
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestOverlappingEditsAreJudgedAgainstTheLastPublish(t *testing.T) {
+	requireFFmpeg(t)
+	f := newReconcileFixture(t)
+	original := clipBytes(t, "1")
+	f.video = original
+	f.writeVideo("a.mp4")
+	f.seed()
+	if got := f.triggered("seed"); len(got) != 0 {
+		t.Fatalf("seed triggered %+v", got)
+	}
+
+	f.graph.hold()
+	first := f.edit(clipBytes(t, "2"))
+	video := videoID(t, first)
+	keyframes := strings.Replace(video, ".media.video.", ".media.keyframe.", 1) + "_23"
+	kept, dropped := keyframes+"0", keyframes+"1000000"
+	marked := f.judgeByListing(video, keyframes)
+	f.c.handleChangeEvent(f.ctx, first)
+	f.settle()
+	f.c.handleChangeEvent(f.ctx, f.edit(original))
+	f.settle()
+
+	// Every read now is the final change's worker's: the first one's was
+	// superseded when the final publish claimed the change.
+	f.graph.lockstep(video)
+	f.graph.nextRead("original listing exposed")
+	f.graph.touch(video)
+	f.graph.nextRead("revision advanced")
+	f.graph.nextRead("after both reads")
+	if got := f.triggers.take(); len(got) != 0 {
+		t.Fatalf("the pass was triggered before the final publish applied: %+v", got)
+	}
+	f.graph.unlock()
+
+	f.graph.release()
+	if got, want := f.triggered("released"), f.keyframePass(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after release triggered %+v, want %+v", got, want)
+	}
+	if got := f.graph.refs(video); !reflect.DeepEqual(got, []string{kept}) {
+		t.Errorf("final parent lists %v, want only %s", got, kept)
+	}
+	if want := []string{dropped}; !reflect.DeepEqual(*marked, want) {
+		t.Errorf("keyframe_removed marks = %v, want %v (the kept keyframe %s stays live)", *marked, want, kept)
+	}
+}
+
+// A video's first publish, of two frames, is held; the video is edited to one
+// frame while its parent still reads as missing. Absence is no clean baseline:
+// the second publish takes over the first's obligation, and once the graph
+// holds it the dropped frame goes stale (write-stamp ruling).
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestAQueuedFirstPublishIsNoCleanBaseline(t *testing.T) {
+	requireFFmpeg(t)
+	f := newReconcileFixture(t)
+	f.graph.hold()
+	f.video = clipBytes(t, "2")
+	f.writeVideo("a.mp4")
+	f.seed()
+
+	event := f.edit(clipBytes(t, "1"))
+	video := videoID(t, event)
+	keyframes := strings.Replace(video, ".media.video.", ".media.keyframe.", 1) + "_23"
+	kept, dropped := keyframes+"0", keyframes+"1000000"
+	marked := f.judgeByListing(video, keyframes)
+	f.c.handleChangeEvent(f.ctx, event)
+	f.settle()
+	f.graph.lockstep(video)
+	f.graph.nextRead("parent missing")
+	f.graph.nextRead("parent still missing")
+	if got := f.triggers.take(); len(got) != 0 {
+		t.Fatalf("the pass was triggered before any publish applied: %+v", got)
+	}
+	f.graph.unlock()
+
+	f.graph.release()
+	if got, want := f.triggered("released"), f.keyframePass(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after release triggered %+v, want %+v", got, want)
+	}
+	if got := f.graph.refs(video); !reflect.DeepEqual(got, []string{kept}) {
+		t.Errorf("final parent lists %v, want only %s", got, kept)
+	}
+	if want := []string{dropped}; !reflect.DeepEqual(*marked, want) {
+		t.Errorf("keyframe_removed marks = %v, want %v (the kept keyframe %s stays live)", *marked, want, kept)
 	}
 }

@@ -85,6 +85,6 @@ Where these fixes refine design.md text, this section is the record: design.md s
       real-NATS test fails at c120e65.
 - [x] 8.2 A watch-disabled source triggers no keyframe pass from its seed (D4); component test fails at c120e65.
 - [x] 8.3 Adoption note shows the digest blob-key layout; PR body names the NATS keyframe tests.
-- [ ] 8.4 Tests for both write-stamp scenarios (1 -> 2 -> 1 with an unrelated revision bump while held; a missing
+- [x] 8.4 Tests for both write-stamp scenarios (1 -> 2 -> 1 with an unrelated revision bump while held; a missing
       parent with its first publish held), each failing at c120e65.
-- [ ] 8.5 `source.media.keyframe-publication` stamp and the applied-means-own-stamp-and-listing rule (D5).
+- [x] 8.5 `source.media.keyframe-publication` stamp and the applied-means-own-stamp-and-listing rule (D5).
