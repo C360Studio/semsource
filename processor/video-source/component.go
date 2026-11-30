@@ -331,9 +331,10 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		// change, so it does not reconcile (#336, D4). A video whose stored
 		// keyframe listing differs is content it knows changed: it
 		// reconciles, since an empty listing carries no reference and so
-		// replaces none of the stored ones.
+		// replaces none of the stored ones. So does a failed or skipped
+		// extraction over stored keyframe edges: it references none.
 		change := c.keyframeChangeOf(ctx, state)
-		payload.SkipReconcile = change == nil
+		payload.SkipReconcile = change == nil && !c.dropsStoredKeyframes(ctx, state)
 		if err := c.publishEntity(ctx, payload); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
 				return fmt.Errorf("video ingest: %w", err)

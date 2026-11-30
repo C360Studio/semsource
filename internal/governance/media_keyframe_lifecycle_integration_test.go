@@ -281,6 +281,52 @@ func TestIntegration_RestartAfterAnEmptyExtractionRetiresTheOldKeyframes(t *test
 	waitPredicateAbsent(t, ctx, tc.Client, lcVideoID, source.MediaKeyframe, 30*time.Second)
 }
 
+// A video whose keyframe extraction fails on restart lists no keyframe: the
+// seed drops the parent's old source.media.keyframe edges, and since a failed
+// extraction is no evidence, every keyframe keeps the marker it had.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestIntegration_RestartAfterAFailedExtractionDropsTheOldEdges(t *testing.T) {
+	requireFFmpegBinaries(t)
+	ctx := context.Background()
+	tc := startStalenessStack(t, ctx)
+	root := filepath.Join(t.TempDir(), "clips")
+	video := filepath.Join(root, "v.mp4")
+	interval := map[string]any{"keyframe_interval": "1s"}
+	// 5 fps for 2s: the first frames of the 1s slots are at 0s and 1s.
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=2")
+	stop := startVideoSource(t, ctx, tc, root, interval)
+	kept, dropped := lcKeyframeID+"0", lcKeyframeID+"1000000"
+	waitTriple(t, ctx, tc.Client, lcVideoID, source.MediaKeyframe, dropped, 60*time.Second)
+	// A live edit to one slot marks the 1s keyframe, so there is a marker to keep.
+	writeVideoClip(t, video, "testsrc=s=64x48:r=5:d=1")
+	waitTriple(t, ctx, tc.Client, dropped, source.EntityLifecycleStale,
+		semsourcegraph.LifecycleReasonKeyframeRemoved, 60*time.Second)
+	stop()
+
+	staged := video + ".part"
+	if err := os.WriteFile(staged, []byte("not a video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(staged, video); err != nil {
+		t.Fatal(err)
+	}
+	stop = startVideoSource(t, ctx, tc, root, interval)
+	waitTriple(t, ctx, tc.Client, lcVideoID, source.MediaKeyframeExtraction, source.KeyframeExtractionFailed, 60*time.Second)
+	waitPredicateAbsent(t, ctx, tc.Client, lcVideoID, source.MediaKeyframe, 30*time.Second)
+	stop()
+
+	for id, want := range map[string]int{kept: 0, dropped: 1} {
+		e, ok := fetchEntity(ctx, tc.Client, id)
+		if !ok {
+			t.Errorf("keyframe %s is gone", id)
+			continue
+		}
+		if n := countPredicate(e, source.EntityLifecycleStale); n != want {
+			t.Errorf("keyframe %s carries %d stale markers after the failed restart, want %d", id, n, want)
+		}
+	}
+}
+
 // countPredicate counts e's triples with predicate.
 func countPredicate(e *semgraph.EntityState, predicate string) int {
 	n := 0

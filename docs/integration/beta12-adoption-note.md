@@ -140,13 +140,15 @@ beta.11. Anything that stores or hard-codes one of the changed IDs must re-resol
   under a very long repository name is refused, logged and counted, and nothing is published for it (#515).
 - **Media IDs come from the file's path within its root, not its content** (#454). Editing a file updates its entity
   in place, two identical files at two paths are two entities, and a media source whose roots share a directory
-  name (`/a/photos`, `/b/photos`) is refused at validation. Blob keys are `<kind>/<system>/<instance>/...`.
+  name (`/a/photos`, `/b/photos`) is refused at validation. Blob keys are
+  `<kind>/<lowercase hex SHA-256 of the full entity ID>/<suffix>` (`original`, `thumbnail`, `keyframe`), so they stay
+  distinct on a case-insensitive store.
 - **Media entities go stale with their file.** Each one carries an `entity.lifecycle.owner` fact, and a deleted
   watched file is marked stale.
 - **Keyframes are identified by the selected source frame's presentation time in microseconds,** in every extraction
   mode. Interval mode now picks the first source frame in each slot instead of re-timing frames onto the grid. After
   a complete extraction, a video references its current keyframes, and a keyframe an edit drops is marked stale. A
-  failed or partial extraction changes nothing.
+  failed or partial extraction marks and clears nothing; the video then records `failed` and references no keyframe.
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`

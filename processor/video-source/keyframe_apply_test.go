@@ -402,3 +402,39 @@ func TestShutdownCancelsAPendingKeyframeWait(t *testing.T) {
 		t.Fatalf("a stopped wait triggered %+v", got)
 	}
 }
+
+// A frozen source (watch disabled) whose restart finds a video's keyframes
+// changed still publishes the new listing but triggers no pass: a frozen
+// snapshot runs no lifecycle pass, which would judge every file of the root.
+// spec: entity-staleness / Keyframes an edit drops go stale; a failed extraction is no evidence
+func TestAFrozenSeedTriggersNoKeyframePass(t *testing.T) {
+	requireFFmpeg(t)
+	f := newReconcileFixture(t)
+	f.c.sourceCfg.watchEnabled = false
+	f.c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: "video-source", Org: "acme", Paths: []string{f.dir}, Watching: false,
+		System: entityid.SystemSlug, Publish: f.triggers.publish, Logger: f.c.logger, Workers: &f.c.workers,
+	})
+	f.video = clipBytes(t, "2")
+	f.writeVideo("a.mp4")
+	f.seed()
+	if got := f.triggered("first seed"); len(got) != 0 {
+		t.Fatalf("first seed triggered %+v", got)
+	}
+
+	f.video = clipBytes(t, "1")
+	f.writeVideo("a.mp4")
+	f.seed()
+	if got := f.triggered("changed seed"); len(got) != 0 {
+		t.Errorf("a frozen source's changed seed triggered %+v", got)
+	}
+	video := ""
+	for _, id := range f.graph.stored("") {
+		if strings.Contains(id, ".media.video.") {
+			video = id
+		}
+	}
+	if got := f.graph.refs(video); len(got) != 1 {
+		t.Errorf("stored listing after the changed seed = %v, want the one-frame listing", got)
+	}
+}

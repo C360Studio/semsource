@@ -7,10 +7,12 @@ import (
 	"time"
 
 	gtypes "github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/errs"
 
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/handler"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // listingReader reads one entity's stored state by exact ID: a direct get of
@@ -78,6 +80,34 @@ func (c *Component) keyframeChangeOf(ctx context.Context, state *handler.EntityS
 	return &keyframeChange{id: state.ID, root: state.Root, refs: refs, gen: c.keyframeGen}
 }
 
+// dropsStoredKeyframes reports whether state, a video whose latest extraction
+// failed or was skipped, would leave keyframe edges an earlier extraction
+// stored. A failed or skipped extraction references no keyframe (D5), so its
+// publish must reconcile those edges away even on a seed, which otherwise
+// skips reconcile (#336 D4); it triggers no pass, so every keyframe keeps its
+// marker. A failed read counts: dropping edges no extraction vouches for is
+// always right.
+func (c *Component) dropsStoredKeyframes(ctx context.Context, state *handler.EntityState) bool {
+	if c.graph == nil || state == nil || !slices.ContainsFunc(state.Triples, func(tr message.Triple) bool {
+		return tr.Predicate == source.MediaKeyframeExtraction
+	}) {
+		return false
+	}
+	if _, ok := graph.KeyframeListing(state.Triples); ok {
+		return false
+	}
+	stored, err := c.graph.ReadAuthoritative(ctx, state.ID)
+	switch {
+	case isEntityNotFound(err):
+		return false
+	case err != nil || stored == nil || stored.Entity == nil:
+		return true
+	}
+	return slices.ContainsFunc(stored.Entity.Triples, func(tr message.Triple) bool {
+		return tr.Predicate == source.MediaKeyframe
+	})
+}
+
 // judgeWhenApplied waits in the background until the graph holds change's
 // listing and then triggers the staleness pass for its root. A pass requested
 // when the publish is only queued can read the previous revision and keep a
@@ -88,6 +118,11 @@ func (c *Component) keyframeChangeOf(ctx context.Context, state *handler.EntityS
 // applies late is judged with no further publish (entity-staleness, D5). A
 // newer change of the video supersedes this one and takes over.
 func (c *Component) judgeWhenApplied(ctx context.Context, change *keyframeChange) {
+	// A frozen (watch-disabled) source runs no lifecycle pass: one would judge
+	// every file of the root against a snapshot (D4).
+	if !c.sourceCfg.watchEnabled {
+		return
+	}
 	c.workers.Go(func() {
 		round := c.waitRound()
 		rearm := min(applyPollMax, round)
