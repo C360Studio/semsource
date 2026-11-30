@@ -29,8 +29,8 @@ func TestExpandRepoSources_RefusesASubdirectoryBeforeDiscovery(t *testing.T) {
 		t.Fatalf("expansion failed boot: %v", err)
 	}
 	st := res.Discovery[0]
-	if st.State != DiscoveryListingFailed || !strings.Contains(st.Error, "is not a repository's top level") {
-		t.Errorf("discovery state %+v; want listing_failed naming the top level", st)
+	if st.State != DiscoveryRefused || !strings.Contains(st.Error, "is not a repository's top level") {
+		t.Errorf("discovery state %+v; want refused naming the top level", st)
 	}
 	if len(res.Sources) != 0 || len(res.Watchers[0].Entries) != 0 {
 		t.Errorf("expansion emitted %d sources and %d watcher entries; want none", len(res.Sources), len(res.Watchers[0].Entries))

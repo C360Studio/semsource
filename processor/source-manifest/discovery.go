@@ -77,7 +77,8 @@ type DiscoveryChange struct {
 // checkDiscovery compares what each watch's boot admitted with what a restart
 // would find now. It only lists refs and submodule pins: it creates no
 // worktree and writes no configuration. A listing failure reports
-// listing_failed without restart_required (owner ruling Q2).
+// listing_failed without restart_required (owner ruling Q2); a confirmed
+// refusal reports what boot admitted as pending removals.
 func checkDiscovery(ctx context.Context, watches []DiscoveryWatch) *DiscoveryStatus {
 	out := &DiscoveryStatus{Sources: []DiscoverySourceStatus{}}
 	for _, w := range watches {
@@ -110,10 +111,15 @@ func checkDiscovery(ctx context.Context, watches []DiscoveryWatch) *DiscoverySta
 				src.State = config.DiscoveryCapped
 			}
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, workspace.ErrNotRepoRoot) {
 			src.State, src.Error, src.NotAdmitted = config.DiscoveryListingFailed, err.Error(), 0
 			out.Sources = append(out.Sources, src)
 			continue
+		}
+		if err != nil {
+			// Confirmed refused: the next boot retires everything boot
+			// admitted for this parent, so each is a pending removal.
+			src.State, src.Error, src.NotAdmitted, now = config.DiscoveryRefused, err.Error(), 0, nil
 		}
 		src.Pending = diffAdmitted(w.Kind, w.Admitted, now)
 		if len(w.Skipped) > 0 {

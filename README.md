@@ -478,7 +478,9 @@ is gone. A remote source's submodules arrive at the boot after its first clone.
 While running, `discovery` on `/source-manifest/status` (`status.discovery` on
 `source_status`) reports `restart_required: true` and the pending branches or
 submodules when a restart would change them; a source whose listing fails
-reports `listing_failed` and keeps what it had.
+reports `listing_failed` and keeps what it had. A source whose path is a
+subdirectory of another repository reports `refused`: the branches and
+submodules discovered for it alone stop starting at the next boot.
 
 ### Changing configuration on an existing deployment
 

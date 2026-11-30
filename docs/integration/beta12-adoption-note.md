@@ -110,7 +110,9 @@ Beyond items 3 and 4, these changes need nothing unless you relied on the old be
   written, and the repository's git directory and common directory, links followed, must also lie inside a listed
   root, whether `.git` is a directory, a link to one or a `gitdir:` file. A linked worktree or submodule whose
   repository is under the roots is accepted. To index a subdirectory of a larger checkout, register it as `ast` and
-  register the checkout's top level as `git`.
+  register the checkout's top level as `git`. Branch and submodule discovery at such a source reports a new state,
+  `refused`; the branch or submodule sources an earlier build discovered for it alone stop starting at the next boot,
+  and while running status lists them as pending removals with `restart_required`.
 - **`POST /source-manifest/sources` requires `Content-Type: application/json`.** A request without it, or with another
   media type, gets `415` before its body is read. Parameters such as `charset=utf-8` are accepted.
 

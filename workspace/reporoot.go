@@ -18,8 +18,8 @@ var ErrNotRepoRoot = errors.New("not a repository's top level")
 // RequireRepoRoot errors unless dir is the top level of the repository git
 // finds there. The two are compared as directories (os.SameFile), so a
 // relative dir, a link to the top level and a name git prints byte for byte
-// all match. A mismatch wraps ErrNotRepoRoot and names both directories;
-// nothing else of the repository is read.
+// all match. A confirmed mismatch (both directories exist and differ) wraps
+// ErrNotRepoRoot and names both; nothing else of the repository is read.
 func RequireRepoRoot(ctx context.Context, dir string) error {
 	want, err := os.Stat(dir)
 	if err != nil {
@@ -29,7 +29,13 @@ func RequireRepoRoot(ctx context.Context, dir string) error {
 	if err != nil {
 		return fmt.Errorf("git source %s is not a git repository's top level: %w", dir, err)
 	}
-	if got, err := os.Stat(top); err != nil || !os.SameFile(want, got) {
+	got, err := os.Stat(top)
+	if err != nil {
+		// Unconfirmed (the checkout may have moved mid-probe): a plain
+		// error, never ErrNotRepoRoot, which retires discovered children.
+		return fmt.Errorf("git source %s: git reports the top level %s, which cannot be read: %w", dir, top, err)
+	}
+	if !os.SameFile(want, got) {
 		return fmt.Errorf("git source %s is %w: git finds the repository rooted at %s; register that directory, or make %s a repository of its own",
 			dir, ErrNotRepoRoot, top, dir)
 	}
