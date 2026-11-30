@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/c360studio/semengine/component"
+	srcconfig "github.com/c360studio/semsource/config"
 )
 
 // Config holds configuration for the git-source processor component.
@@ -18,10 +19,11 @@ type Config struct {
 	// Either RepoPath or RepoURL must be provided.
 	RepoPath string `json:"repo_path" schema:"type:string,description:Local path to git repository (use instead of repo_url for local repos),category:basic"`
 
-	// RepoURL is the remote URL to clone (https/git/ssh).
+	// RepoURL is the remote URL to clone: https://host/path,
+	// ssh://[user@]host/path or git@host:path (config.ValidateGitURL).
 	// Either RepoPath or RepoURL must be provided.
 	// When set, WorkspaceDir is required.
-	RepoURL string `json:"repo_url" schema:"type:string,description:Remote git repository URL to clone (https/git/ssh),category:basic"`
+	RepoURL string `json:"repo_url" schema:"type:string,description:Remote git repository URL to clone (https or ssh),category:basic"`
 
 	// Org is the organization namespace used in entity ID construction.
 	Org string `json:"org" schema:"type:string,description:Organization namespace for entity IDs (e.g. acme),category:basic,required"`
@@ -64,6 +66,13 @@ type Config struct {
 func (c *Config) Validate() error {
 	if c.RepoPath == "" && c.RepoURL == "" {
 		return fmt.Errorf("either repo_path or repo_url is required")
+	}
+	if c.RepoURL != "" {
+		// A retained component configuration reaches here at boot without
+		// crossing SourceEntry.Validate, so the URL is checked again.
+		if err := srcconfig.ValidateGitURL(c.RepoURL); err != nil {
+			return fmt.Errorf("repo_url: %w", err)
+		}
 	}
 	if c.RepoURL != "" && c.RepoPath == "" && c.WorkspaceDir == "" {
 		return fmt.Errorf("workspace_dir is required when using repo_url without repo_path")

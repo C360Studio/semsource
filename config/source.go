@@ -264,6 +264,19 @@ func validatePositiveDuration(field, value string) error {
 	return nil
 }
 
+// validateGitURL refuses a git or repo url that is not an accepted remote
+// form, before any route can hand it to git. A local repository is
+// registered with path, which source_roots governs.
+func (s SourceEntry) validateGitURL() error {
+	if s.URL == "" {
+		return nil
+	}
+	if err := ValidateGitURL(s.URL); err != nil {
+		return fmt.Errorf("source type %q: %w", s.Type, err)
+	}
+	return nil
+}
+
 // Validate checks that the SourceEntry has the required fields for its type.
 func (s SourceEntry) Validate() error {
 	if !validSourceTypes[s.Type] {
@@ -286,9 +299,15 @@ func (s SourceEntry) Validate() error {
 		if s.URL == "" && s.Path == "" {
 			return fmt.Errorf("source type %q: url or path is required", s.Type)
 		}
+		if err := s.validateGitURL(); err != nil {
+			return err
+		}
 	case "repo":
 		if s.URL == "" && s.Path == "" {
 			return fmt.Errorf("source type %q: url or path is required", s.Type)
+		}
+		if err := s.validateGitURL(); err != nil {
+			return err
 		}
 		if len(s.Branches) > 0 && s.Branch != "" {
 			return fmt.Errorf("source type %q: cannot set both branch and branches", s.Type)

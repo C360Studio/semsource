@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -254,26 +255,48 @@ func parseASTFlags(args []string) (*config.SourceEntry, error) {
 
 func parseGitFlags(args []string) (*config.SourceEntry, error) {
 	fs := flag.NewFlagSet("add git", flag.ContinueOnError)
-	url := fs.String("url", "", "repository path or URL")
+	url := fs.String("url", "", "remote repository URL (https://, ssh:// or git@host:path)")
+	path := fs.String("path", "", "local repository directory, read in place")
 	branch := fs.String("branch", "main", "branch to track")
 	watch := fs.Bool("watch", true, "watch for new commits")
 	if err := parseFlags(fs, args); err != nil {
 		return nil, err
 	}
-	if *url == "" {
-		return nil, fmt.Errorf("git source requires --url")
+	repoURL, repoPath, err := repoLocation("git", *url, *path)
+	if err != nil {
+		return nil, err
 	}
 	return &config.SourceEntry{
 		Type:   "git",
-		URL:    *url,
+		URL:    repoURL,
+		Path:   repoPath,
 		Branch: *branch,
 		Watch:  *watch,
 	}, nil
 }
 
+// repoLocation checks a git or repo source's --url and --path: exactly one is
+// required. A path is stored absolute, so the system slug is the repository's
+// directory name whatever the daemon's working directory ("." alone would
+// slug to "-").
+func repoLocation(kind, url, path string) (repoURL, repoPath string, err error) {
+	if (url == "") == (path == "") {
+		return "", "", fmt.Errorf("%s source requires exactly one of --url and --path", kind)
+	}
+	if url != "" {
+		return url, "", nil
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", "", fmt.Errorf("%s source --path %q: %w", kind, path, err)
+	}
+	return "", abs, nil
+}
+
 func parseRepoFlags(args []string) (*config.SourceEntry, error) {
 	fs := flag.NewFlagSet("add repo", flag.ContinueOnError)
 	url := fs.String("url", "", "remote repository URL to clone and analyze")
+	path := fs.String("path", "", "local repository directory to analyze in place")
 	branch := fs.String("branch", "", "branch (default: remote default)")
 	language := fs.String("language", "", "primary language (go, java, python, typescript, or leave blank to auto-detect)")
 	watch := fs.Bool("watch", true, "watch for changes")
@@ -284,12 +307,14 @@ func parseRepoFlags(args []string) (*config.SourceEntry, error) {
 	if err := parseFlags(fs, args); err != nil {
 		return nil, err
 	}
-	if *url == "" {
-		return nil, fmt.Errorf("repo source requires --url")
+	repoURL, repoPath, err := repoLocation("repo", *url, *path)
+	if err != nil {
+		return nil, err
 	}
 	return &config.SourceEntry{
 		Type:     "repo",
-		URL:      *url,
+		URL:      repoURL,
+		Path:     repoPath,
 		Branch:   *branch,
 		Language: *language,
 		Watch:    *watch,

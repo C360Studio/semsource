@@ -2,7 +2,6 @@ package python
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -110,7 +109,7 @@ func (p *Parser) moduleFuncs(relPath string) map[string]bool {
 		return cached
 	}
 	funcs := make(map[string]bool)
-	if content, err := os.ReadFile(filepath.Join(p.repoRoot, relPath)); err == nil {
+	if content, err := ast.ReadInRoot(p.repoRoot, filepath.Join(p.repoRoot, relPath)); err == nil {
 		mp := sitter.NewParser()
 		mp.SetLanguage(python.GetLanguage())
 		if tree, terr := mp.ParseCtx(context.Background(), nil, content); terr == nil {

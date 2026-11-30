@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -60,6 +61,11 @@ func (p *Parser) packageFuncs(dirRel string) map[string]string {
 // never shadow the production definition it doubles.
 func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	absDir := filepath.Join(p.repoRoot, dir)
+	// A package directory reached through a link out of the root is never
+	// scanned: the walk never reads it, so its names are not definitions.
+	if inroot.Escapes(p.repoRoot, absDir) {
+		return pkgTypesEntry{}
+	}
 	entries, err := os.ReadDir(absDir)
 	if err != nil {
 		return pkgTypesEntry{}
@@ -69,6 +75,11 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	var sig strings.Builder
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		// The walk skips a link that leaves the root; harvesting names from it
+		// would read outside the root and aim edges at entities never minted.
+		if e.Type()&os.ModeSymlink != 0 && inroot.Escapes(p.repoRoot, filepath.Join(absDir, e.Name())) {
 			continue
 		}
 		goFiles = append(goFiles, e)

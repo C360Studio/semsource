@@ -497,6 +497,10 @@ func TestE2E_Validate(t *testing.T) {
 	t.Logf("validate output: %s", strings.TrimSpace(string(out)))
 }
 
+// TestE2E_NativeQuickStart: init --quick in a repository without a remote
+// writes a configuration that validates, boots and ingests git history.
+//
+// spec: cli-onboarding / Default init produces sources that actually ingest
 func TestE2E_NativeQuickStart(t *testing.T) {
 	natsURL, cleanup := startNATS(t)
 	defer cleanup()
@@ -575,11 +579,11 @@ func TestE2E_NativeQuickStart(t *testing.T) {
 		t.Fatalf("manifest sources count = %d, want at least 3", len(manifest.Sources))
 	}
 	manifestTypes := map[string]bool{}
-	gitURL := ""
+	var gitSource manifestSource
 	for _, source := range manifest.Sources {
 		manifestTypes[source.Type] = true
 		if source.Type == "git" {
-			gitURL = source.URL
+			gitSource = source
 		}
 	}
 	for _, want := range []string{"ast", "docs", "config", "git"} {
@@ -587,8 +591,14 @@ func TestE2E_NativeQuickStart(t *testing.T) {
 			t.Fatalf("manifest missing source type %q: %+v", want, manifest.Sources)
 		}
 	}
-	if gitURL == "." || gitURL == "" {
-		t.Fatalf("git source URL = %q; init must derive a resolvable identity, never \".\"", gitURL)
+	// The fixture repository has no remote, so init records it by its
+	// absolute path (a url names only a remote), which gives the system slug
+	// "quickstart" — never one derived from ".".
+	gotPath, _ := filepath.EvalSymlinks(gitSource.Path)
+	wantPath, _ := filepath.EvalSymlinks(fixtureDir)
+	if gitSource.URL != "" || gitSource.Path == "" || gotPath != wantPath {
+		t.Fatalf("git source url = %q, path = %q; init must record a repository without a remote by its path %q",
+			gitSource.URL, gitSource.Path, fixtureDir)
 	}
 
 	status := waitForNonEmptyStatus(t, httpPort, 90*time.Second)

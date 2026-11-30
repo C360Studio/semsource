@@ -19,6 +19,7 @@ import (
 	"github.com/c360studio/semengine/storage"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // sourceTypeKey is the config source type key for image sources.
@@ -137,7 +138,7 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 	var entities []handler.RawEntity
 
 	for _, root := range roots {
-		if err := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+		skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
@@ -160,9 +161,11 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 			}
 			entities = append(entities, entity)
 			return nil
-		}); err != nil {
+		})
+		if err != nil {
 			return nil, fmt.Errorf("image handler: walk %q: %w", root, err)
 		}
+		inroot.Report(h.logger, root, skipped)
 	}
 
 	return entities, nil

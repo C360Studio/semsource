@@ -10,12 +10,13 @@ import (
 	"github.com/c360studio/semsource/config"
 )
 
+// spec: advertised-surface-coverage / README CLI examples are command-tested
 func TestSourcesListsConfiguredEntries(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "semsource.json")
 	writeSourcesConfig(t, cfgPath, []config.SourceEntry{
 		{Type: "ast", Path: "./src", Language: "go", Watch: true},
-		{Type: "repo", URL: "github.com/org/repo", Branch: "main", Watch: true},
+		{Type: "repo", URL: "https://github.com/org/repo", Branch: "main", Watch: true},
 		{Type: "docs", Paths: []string{"docs/", "README.md"}, Watch: true},
 		{Type: "url", URLs: []string{"https://api.example.com/docs"}, PollInterval: "10m"},
 	})

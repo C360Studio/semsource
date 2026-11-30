@@ -3,6 +3,7 @@ package sourcemanifest
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -44,6 +45,16 @@ func (c *Component) ingestConfig() *IngestHandlerConfig {
 func (c *Component) handleAddHTTP(w http.ResponseWriter, r *http.Request) {
 	cfg, ok := c.authorizedIngest(w, r)
 	if !ok {
+		return
+	}
+
+	// Only a declared JSON body reaches the decoder: a cross-site form can
+	// post text/plain or form bodies without a preflight, never JSON.
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, &AddReply{
+			Error:     &IngestError{Code: CodeValidationFailed, Message: "Content-Type must be application/json"},
+			Timestamp: time.Now(),
+		})
 		return
 	}
 

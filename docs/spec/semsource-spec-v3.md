@@ -495,7 +495,7 @@ North star. MVP uses a config file but the cognitive model should match this.
 
 ```
 $ semspec init
-> GitHub repo?   github.com/acme/gcs
+> GitHub repo?   https://github.com/acme/gcs
 > Docs/URLs?     docs.acme.io/gcs  (optional)
 > Anything else? (enter to skip)
 
@@ -525,7 +525,7 @@ flow:
 
 sources:
   - type: git
-    url: github.com/acme/gcs
+    url: https://github.com/acme/gcs
     branch: main
     watch: true
 
