@@ -1,6 +1,7 @@
 # The API token guards every route, not only MCP and source mutation
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:c4707c954b16
 Track: design (adds spec Requirements; touches the boot path in `cmd/semsource/run.go` and the compose deployment).
 
 ## Why

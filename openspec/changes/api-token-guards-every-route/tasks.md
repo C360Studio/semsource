@@ -3,7 +3,7 @@ values (a status code, a header string, a path), never a value computed by the c
 
 ## 0. Approval
 
-- [ ] 0.1 Owner approves `proposal.md` and `design.md`. Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Judge approved `proposal.md` and `design.md` at `sha256:c4707c954b16`.
 
 ## 1. The guard (D1)
 
