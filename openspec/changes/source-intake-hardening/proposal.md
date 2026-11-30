@@ -1,6 +1,6 @@
 # Source intake hardening: git URLs, the git token, and symbolic links stay inside their trust boundary
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-11-30) sha256:8fda1ff1f2a5
 Track: design (adds spec Requirements in three capabilities; changes which configurations load and where a credential is sent).
 
 ## Why

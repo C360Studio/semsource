@@ -3,7 +3,7 @@ values (a status code, an error code, a header string, an entity path), never a 
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. Premise: `proposal.md` has an empty `Approved-by:` line and `design.md` has three open questions with recommended answers. Check: `task spec:queue` shows no hold on this change.
+- [x] 0.1 Owner approved 2026-11-30 in the Enjoy conversation, accepting the recommended answer to each of the three open questions in `design.md` (refuse a schemeless URL; test redirects first; refuse an embedded password); the Approved-by line was entered at their instruction (#329 precedent).
 
 ## 1. Git URL validation (D1, D2)
 
