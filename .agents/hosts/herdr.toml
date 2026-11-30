@@ -10,7 +10,7 @@
 # The new pane opens in the requester's checkout, so --env ATEAM_ROLE=review
 # keeps the reviewer's hooks off that checkout's writer lease (#315).
 #
-# SemSource: copied from ateam v0.4.10 with three changes, all from the first
+# SemSource: copied from ateam v0.4.10 with four changes, all from the first
 # live run on #486:
 # 1. The notify runs scripts/ateam, not a bare ateam, because this repo keeps
 #    the pinned binary in the main checkout's .tools/bin and off PATH (as
@@ -22,11 +22,15 @@
 #    wakes the requester over the herdr socket. Anything the sandbox still
 #    blocks fails back to codex instead of prompting.
 # 3. codex runs repo skills as $name and rejects /review-pr as an unknown
-#    command, so the prompt's leading / becomes $ for codex. herdr's
+#    command, so the prompt's leading / becomes $ for codex.
+# 4. The notify names its host and the reviewer's pane: .codex/config.toml
+#    runs codex shells with inherit = "core", which drops HERDR_*, so ateam
+#    resolved the host as cli and refused to send. The herdr CLI still finds
+#    its socket at the default path. herdr's
 # manifest has not been run live upstream (ateam#299); #485 pilots it.
 
 [launch]
-tool = "run herdr pane split --pane {return_to} --direction right --no-focus --env ATEAM_ROLE=review and read the new pane id; then herdr agent start review-pr-{pr} --kind {agent} --pane <new pane id> -- <{agent}'s own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex -m M -c model_reasoning_effort=E -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam --add-dir <go env GOCACHE> --add-dir <go env GOMODCACHE> where C is the absolute path of git rev-parse --git-common-dir and R is its parent, gemini -m M (no CLI effort flag)>; then herdr agent prompt <new pane id> '<{prompt}, with its leading / written as $ when the agent is codex>; launch settings reported by the herdr host for this pane: provider {agent}, model {model}, reasoning effort {effort} (except when provider is gemini, where gemini -m M has no CLI effort flag and runs at its CLI default effort rather than {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with scripts/ateam review notify --record <record file> --return-to {return_to} {pr}'"
+tool = "run herdr pane split --pane {return_to} --direction right --no-focus --env ATEAM_ROLE=review and read the new pane id; then herdr agent start review-pr-{pr} --kind {agent} --pane <new pane id> -- <{agent}'s own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex -m M -c model_reasoning_effort=E -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam --add-dir <go env GOCACHE> --add-dir <go env GOMODCACHE> where C is the absolute path of git rev-parse --git-common-dir and R is its parent, gemini -m M (no CLI effort flag)>; then herdr agent prompt <new pane id> '<{prompt}, with its leading / written as $ when the agent is codex>; launch settings reported by the herdr host for this pane: provider {agent}, model {model}, reasoning effort {effort} (except when provider is gemini, where gemini -m M has no CLI effort flag and runs at its CLI default effort rather than {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with ATEAM_HOST=herdr scripts/ateam review notify --record <record file> --from <new pane id> --return-to {return_to} {pr}'"
 
 # The fixed message is appended as the last argument, never substituted.
 [notify]
