@@ -19,6 +19,7 @@ func (stopTransport) PublishToStreamWithMsgID(ctx context.Context, _ string, _ [
 	return ctx.Err()
 }
 
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestStopJoinsProducerBeforePublisherSettlement(t *testing.T) {
 	pub, err := entitypub.New(stopTransport{}, slog.Default())
 	if err != nil {
@@ -30,7 +31,7 @@ func TestStopJoinsProducerBeforePublisherSettlement(t *testing.T) {
 	c.workers.Go(func() {
 		<-canceled
 		<-release
-		produced <- pub.Send(&graph.EntityPayload{ID: "acme.test.docs.web.doc.tail", IndexingProfileHint: graph.IndexingProfileContent})
+		produced <- pub.Send(context.Background(), &graph.EntityPayload{ID: "acme.test.docs.web.doc.tail", IndexingProfileHint: graph.IndexingProfileContent})
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -58,6 +59,7 @@ func TestStopJoinsProducerBeforePublisherSettlement(t *testing.T) {
 	}
 }
 
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestStartContextCancelDoesNotDropEntitiesBeforeStop(t *testing.T) {
 	pub, err := entitypub.New(stopTransport{}, slog.Default())
 	if err != nil {
@@ -80,7 +82,7 @@ func TestStartContextCancelDoesNotDropEntitiesBeforeStop(t *testing.T) {
 	// Cancel startCtx (simulating SIGTERM cancelling StartAll's signalCtx before StopAll).
 	startCancel()
 
-	if err := pub.Send(&graph.EntityPayload{
+	if err := pub.Send(context.Background(), &graph.EntityPayload{
 		ID:                  "acme.test.docs.web.doc.after-sigterm",
 		IndexingProfileHint: graph.IndexingProfileContent,
 	}); err != nil {

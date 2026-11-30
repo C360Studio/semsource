@@ -142,6 +142,8 @@ func TestSourceProjectionPortsAreDeclaredWithCustomOutputs(t *testing.T) {
 		}
 	}
 }
+
+// spec: entity-staleness / Stop ends a running staleness pass
 func TestLegacyLifecycleFailureAndSharedCancellation(t *testing.T) {
 	a := replayEntity("acme.semsource.docs.web.doc.a", "")
 	p := &replayRequester{pages: map[string]gtypes.PrefixQueryResponse{"": {Entities: []gtypes.EntityState{a}}}}
@@ -162,7 +164,7 @@ func TestLegacyLifecycleFailureAndSharedCancellation(t *testing.T) {
 	if _, err := c.runLifecyclePass(ctx, req); !errors.Is(err, context.Canceled) {
 		t.Fatalf("legacy gate ignored cancellation: %v", err)
 	}
-	if _, err := c.runPass(ctx); !errors.Is(err, context.Canceled) {
+	if _, err := c.runPass(ctx, ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("lineage gate ignored cancellation: %v", err)
 	}
 }

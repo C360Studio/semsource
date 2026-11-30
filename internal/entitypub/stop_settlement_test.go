@@ -38,6 +38,8 @@ func (p *settlementPublisher) PublishToStreamWithMsgID(ctx context.Context, _ st
 		return ctx.Err()
 	}
 }
+
+// spec: entity-publish-integrity / A stop flush leaves the shared stop deadline to later components
 func TestStopSettlesAcceptedBatch(t *testing.T) {
 	transport := &settlementPublisher{entered: make(chan context.Context, 1), release: make(chan struct{})}
 	const total = defaultBatchSize + 2
@@ -45,7 +47,7 @@ func TestStopSettlesAcceptedBatch(t *testing.T) {
 	sealed := make(chan struct{})
 	p.buf = &notifyingBuffer{Buffer: p.buf, sealed: sealed}
 	for i := 0; i < total; i++ {
-		if err := p.Send(payloadN(strconv.Itoa(i))); err != nil {
+		if err := p.Send(context.Background(), payloadN(strconv.Itoa(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -79,14 +81,16 @@ func TestStopSettlesAcceptedBatch(t *testing.T) {
 	if p.Published() != total || p.Lost() != 0 || p.Pending() != 0 {
 		t.Fatalf("settlement: delivered=%d lost=%d pending=%d", p.Published(), p.Lost(), p.Pending())
 	}
-	if err := p.Send(payloadN("late")); err == nil {
+	if err := p.Send(context.Background(), payloadN("late")); err == nil {
 		t.Fatal("stop accepted a late producer")
 	}
 }
+
+// spec: entity-publish-integrity / A stop flush leaves the shared stop deadline to later components
 func TestStopDeadlineReportsIncompleteSettlement(t *testing.T) {
 	transport := &settlementPublisher{entered: make(chan context.Context, 1), release: make(chan struct{})}
 	p, _ := newTestPublisher(t, transport)
-	if err := p.Send(payloadN("one")); err != nil {
+	if err := p.Send(context.Background(), payloadN("one")); err != nil {
 		t.Fatal(err)
 	}
 	p.Start(context.Background())
@@ -117,7 +121,7 @@ func TestStartContextCancellationDoesNotLoseQueuedEntities(t *testing.T) {
 	// Simulate SIGTERM cancelling the StartAll signalCtx before StopAll runs.
 	startCancel()
 
-	if err := p.Send(payloadN("after-start-cancel")); err != nil {
+	if err := p.Send(context.Background(), payloadN("after-start-cancel")); err != nil {
 		t.Fatalf("Send after startCtx cancel: %v", err)
 	}
 	stopCtx, stopCancel := context.WithTimeout(context.Background(), 2*time.Second)
