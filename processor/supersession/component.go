@@ -150,7 +150,7 @@ func (c *Component) Start(ctx context.Context) error {
 		return fmt.Errorf("build body resolver: %w", err)
 	}
 
-	sub, diffSub, lifecycleSub, err := c.subscribeHandlers(ctx)
+	sub, diffSub, lifecycleSub, err := c.subscribeHandlers(ctx, runCtx)
 	if err != nil {
 		cancel()
 		return err
@@ -186,11 +186,12 @@ func (c *Component) Start(ctx context.Context) error {
 // needs (the correspondence-pass trigger, the version-diff query, and the
 // staleness lifecycle-run and source projection triggers). Each acquired handle
 // remains owned by the component if a later acquisition fails; the manager cancels failed Start and
-// calls Stop to drain those handles within its cleanup deadline.
-func (c *Component) subscribeHandlers(ctx context.Context) (sub, diffSub, lifecycleSub *natsclient.Subscription, err error) {
+// calls Stop to drain those handles within its cleanup deadline. runCtx is the
+// component's run context, which a triggered pass publishes under.
+func (c *Component) subscribeHandlers(ctx, runCtx context.Context) (sub, diffSub, lifecycleSub *natsclient.Subscription, err error) {
 	subject := c.config.triggerSubject()
 	sub, err = c.client.SubscribeForRequests(ctx, subject, func(reqCtx context.Context, _ []byte) ([]byte, error) {
-		stats, runErr := c.runPass(reqCtx)
+		stats, runErr := c.runPass(reqCtx, runCtx)
 		if runErr != nil {
 			return nil, runErr
 		}
@@ -246,7 +247,7 @@ func (c *Component) periodic(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := c.runPass(ctx); err != nil {
+			if _, err := c.runPass(ctx, ctx); err != nil {
 				c.logger.Warn("supersession periodic pass failed", "error", err)
 			}
 		}
@@ -256,8 +257,11 @@ func (c *Component) periodic(ctx context.Context, interval time.Duration) {
 // runPass executes one correspondence + supersession pass: enumerate versioned
 // code entities, group and order them, compute lineage edges, and publish only
 // the additive delta. Read-and-append only — never retracts or overwrites — and
-// idempotent via diffNew. Passes are serialized (runGate).
-func (c *Component) runPass(ctx context.Context) (passStats, error) {
+// idempotent via diffNew. Passes are serialized (runGate). ctx bounds the
+// pass's admission and enumeration; runCtx, the component's run context, is
+// the one its edge publishes wait on, so a caller's deadline ending on a full
+// buffer cannot refuse edges uncounted — only Stop ends those waits.
+func (c *Component) runPass(ctx, runCtx context.Context) (passStats, error) {
 	release, err := c.runGate.acquire(ctx)
 	if err != nil {
 		return passStats{}, err
@@ -297,7 +301,7 @@ func (c *Component) runPass(ctx context.Context) (passStats, error) {
 	stats.Truncated = truncated
 
 	delta := diffNew(desired, existing)
-	updated := c.publishDelta(ctx, delta)
+	updated := c.publishDelta(runCtx, delta)
 
 	c.mu.Lock()
 	c.lastRun = time.Now()
