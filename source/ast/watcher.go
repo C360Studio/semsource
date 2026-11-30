@@ -14,6 +14,7 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -414,6 +415,7 @@ func (w *Watcher) flushPending(ctx context.Context) {
 	w.pendingMu.Unlock()
 
 	// Process each change
+	skipped := 0
 	for path, op := range toProcess {
 		select {
 		case <-ctx.Done():
@@ -429,6 +431,17 @@ func (w *Watcher) flushPending(ctx context.Context) {
 		}
 
 		relPath, _ := filepath.Rel(w.config.RepoRoot, path)
+
+		// A link that resolves outside the root is never parsed. Its cached
+		// hash is dropped so a regular file later written there is new.
+		if inroot.Escapes(w.config.RepoRoot, path) {
+			skipped++
+			w.hashMu.Lock()
+			delete(w.hashes, relPath)
+			w.hashMu.Unlock()
+			continue
+		}
+
 		event := WatchEvent{Path: relPath}
 
 		if op.Has(fsnotify.Remove) || op.Has(fsnotify.Rename) {
@@ -478,6 +491,7 @@ func (w *Watcher) flushPending(ctx context.Context) {
 
 		w.sendEvent(event)
 	}
+	inroot.Report(w.logger, w.config.RepoRoot, skipped)
 }
 
 // sendEvent sends an event to the output channel

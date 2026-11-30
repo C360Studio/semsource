@@ -22,6 +22,7 @@ import (
 
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -334,6 +335,7 @@ func (w *FSWatcher) flushPending(ctx context.Context) {
 		return
 	}
 
+	skipped := 0
 	for path, op := range toProcess {
 		select {
 		case <-ctx.Done():
@@ -346,8 +348,18 @@ func (w *FSWatcher) flushPending(ctx context.Context) {
 		if gitboundary.Under(w.root, path) {
 			continue
 		}
+		// A link that resolves outside the root is never read. Its cached
+		// hash is dropped so a regular file later written there is new.
+		if inroot.Escapes(w.root, path) {
+			skipped++
+			w.hashMu.Lock()
+			delete(w.hashes, path)
+			w.hashMu.Unlock()
+			continue
+		}
 		w.processOne(path, op)
 	}
+	inroot.Report(w.logger, w.root, skipped)
 }
 
 // processOne resolves a single pending file change into a ChangeEvent and

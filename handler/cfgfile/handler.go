@@ -282,7 +282,10 @@ func (h *ConfigHandler) fanOut(ctx context.Context, root string, in <-chan handl
 			if !configFileNames[base] {
 				continue
 			}
-			if ev.Operation == handler.OperationDelete {
+			// A manifest that is now a link out of the root is gone as far as
+			// this source is concerned: forward a delete, never its content.
+			if ev.Operation == handler.OperationDelete || inroot.Escapes(root, ev.Path) {
+				ev.Operation = handler.OperationDelete
 				select {
 				case out <- ev:
 				case <-ctx.Done():
