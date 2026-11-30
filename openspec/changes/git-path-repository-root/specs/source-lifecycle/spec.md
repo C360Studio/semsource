@@ -1,0 +1,82 @@
+## ADDED Requirements
+
+### Requirement: A git path source reads only the repository rooted at its registered directory
+
+A git source registered by path SHALL ingest history only when its registered directory, symbolic links resolved, is the top level of the repository git finds there, and MUST refuse, before every ingest and every poll re-ingest, a directory that is not such a top level, on every registration route.
+
+#### Scenario: A plain subdirectory of a repository is refused, not ingested
+
+- **GIVEN** a git repository with one commit and a plain subdirectory of it holding no `.git`
+- **WHEN** a git source registered at the subdirectory ingests
+- **THEN** the ingest fails with an error that names the subdirectory and the repository's top level
+- **AND** no commit, author or branch entity is produced
+
+#### Scenario: A repository top level ingests
+
+- **GIVEN** a git source registered at a repository's top level, by its own path or through a symbolic link to it
+- **WHEN** the source ingests
+- **THEN** its commits are produced
+
+#### Scenario: A linked worktree ingests
+
+- **GIVEN** a git source registered at a linked worktree, whose `.git` file names a git directory in its main checkout
+- **WHEN** the source ingests
+- **THEN** its commits are produced
+
+## MODIFIED Requirements
+
+### Requirement: A path-based registration is confined to the resolved source roots
+
+The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root or that cannot be resolved.
+
+#### Scenario: A path inside a root is accepted
+
+- **GIVEN** `source_roots` lists a directory and the requested path is a real directory beneath it
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the allowlist check passes
+
+#### Scenario: A path that resolves outside every root is refused
+
+- **GIVEN** the requested path lies textually beneath a listed root but is, or passes through, a symbolic link whose target is outside every root
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the request is refused with an error that names `source_roots`
+- **AND** no component configuration is written
+
+#### Scenario: A path with a parent segment is refused
+
+- **GIVEN** the requested path contains a `..` element, for example a symbolic link followed by a parent segment
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the request is refused with an error that names the `..` segment and `source_roots`
+- **AND** every admitted path names the same directory, by file identity, in admission, in the spawned component configuration read lexically or physically, and after the source's own startup resolution
+
+#### Scenario: A path holding a glob character is refused
+
+- **GIVEN** the requested path contains `*`, `?`, `[` or `\`, for example a directory literally named `service[v1]` beside a directory named `service1`
+- **WHEN** a path-based source of any kind is added over HTTP or MCP, including an `ast` source or a `repo` source that expands into one
+- **THEN** the request is refused with an error that names the glob characters and `source_roots`
+- **AND** the AST source never expands the registered path as a pattern, so it cannot index `service1` in place of `service[v1]`
+
+#### Scenario: A root that is itself a link still admits its contents
+
+- **GIVEN** a `source_roots` entry that is a symbolic link to a directory
+- **WHEN** a source is added with a path inside the linked directory, by either name
+- **THEN** the allowlist check passes
+
+#### Scenario: A path that does not exist is refused
+
+- **WHEN** a path-based source is added over HTTP or MCP for a path that does not exist
+- **THEN** the request is refused
+
+#### Scenario: A git source at a subdirectory of a repository is refused
+
+- **GIVEN** `source_roots` lists a directory holding a git repository, and the requested path is a plain directory beneath the repository's top level
+- **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
+- **THEN** the request is refused with an error that names the repository's top level
+- **AND** no component configuration is written
+
+#### Scenario: A git source whose .git file names a repository outside every root is refused
+
+- **GIVEN** the requested path lies beneath a listed root and holds a `.git` file whose git directory or common directory resolves outside every root
+- **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
+- **THEN** the request is refused with an error that names `source_roots`
+- **AND** a linked worktree whose git directory and common directory resolve inside a root is accepted
