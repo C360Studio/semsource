@@ -17,4 +17,4 @@
 ## 2. Verify
 
 - [x] 2.1 `task verify`; `go test -race -count=1 ./processor/supersession/...`; `go test -race -count=1 -tags=integration ./processor/supersession/...`; `ateam test-spec`.
-- [ ] 2.2 Archive this change after the approving review record.
+- [x] 2.2 Archive this change after the approving review record.
