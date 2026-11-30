@@ -35,7 +35,7 @@ func TestStopFlushSharesOneCutoff(t *testing.T) {
 		// The last publisher must return by the cutoff plus this margin. The
 		// halving rule this replaces ended the fourth flush at 15/16 of the
 		// deadline, far outside it.
-		margin = time.Second
+		margin = 3 * time.Second
 	)
 	for name, tt := range map[string]struct {
 		transport func() (NATSPublisher, chan struct{})

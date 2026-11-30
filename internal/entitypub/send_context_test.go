@@ -16,7 +16,13 @@ func TestSendReturnsWhenItsContextEnds(t *testing.T) {
 		full bool
 	}{
 		"cancelled while waiting for space": {
-			ctx:  func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
+			// Cancelled on a timer, as the sibling's deadline is, so Send is
+			// already parked on the full buffer when it fires.
+			ctx: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancel(context.Background())
+				timer := time.AfterFunc(50*time.Millisecond, cancel)
+				return ctx, func() { timer.Stop(); cancel() }
+			},
 			want: context.Canceled, full: true,
 		},
 		"deadline passes while waiting for space": {
@@ -47,9 +53,6 @@ func TestSendReturnsWhenItsContextEnds(t *testing.T) {
 			defer cancel()
 			sent := make(chan error, 1)
 			go func() { sent <- p.Send(ctx, payloadN("blocked")) }()
-			if tt.want == context.Canceled {
-				cancel()
-			}
 			var err error
 			select {
 			case err = <-sent:

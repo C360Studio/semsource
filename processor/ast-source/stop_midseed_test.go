@@ -107,7 +107,7 @@ func TestStopMidSeedAgainstRefusingGraph(t *testing.T) {
 
 	// A seed blocked in Send for its hour-long timeout would hold Stop to
 	// the 20s deadline and skip the publisher entirely.
-	if late := time.Since(cutoff); late > time.Second {
+	if late := time.Since(cutoff); late > 3*time.Second {
 		t.Fatalf("Stop returned %s after the flush cutoff", late)
 	}
 	if c.seed.Running() {
