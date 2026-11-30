@@ -41,12 +41,12 @@ values (a status code, an error code, a header string, an entity path), never a 
 
 ## 6. Verify
 
-- [ ] 6.1 `task lint`; `go test ./...`; `go test -race -count=1 -tags=integration ./config/... ./workspace/... ./internal/sourceallow/... ./internal/sourcespawn/... ./handler/... ./source/ast/... ./processor/ast-source/... ./processor/git-source/... ./processor/source-manifest/... ./processor/mcp-gateway/... ./cmd/semsource/...`; `task verify` (spec citations); `go test -tags=e2e ./test/e2e/`. Check: all exit 0, output quoted on the PR.
+- [x] 6.1 `task lint`; `go test ./...`; `go test -race -count=1 -tags=integration ./config/... ./workspace/... ./internal/sourceallow/... ./internal/sourcespawn/... ./handler/... ./source/ast/... ./processor/ast-source/... ./processor/git-source/... ./processor/source-manifest/... ./processor/mcp-gateway/... ./cmd/semsource/...`; `task verify` (spec citations); `go test -tags=e2e ./test/e2e/`. Check: all exit 0, output quoted on the PR. Done at `c4f8b7d`: the developer runs passed lint, unit and the race-enabled integration packages; the reviewer's record on PR #483 quotes `task verify` exit 0 and `go test -tags=e2e ./test/e2e/` `ok … 239.382s`; CI `Required` (lint, test, test-integration, ui-quality, e2e-local) is green.
 - [x] 6.2 `openspec validate source-intake-hardening --strict` and `task spec:check`. Check: both exit 0.
 
 ## 7. Archive
 
-- [ ] 7.1 Archive the change in a document-only commit after the approving review record: sync the three spec deltas, widen the `asset-ingestion-guards` Purpose beyond the AST source, `git mv` to `openspec/changes/archive/`. Check: `openspec validate --all --strict`.
+- [x] 7.1 Archive the change in a document-only commit after the approving review record: sync the three spec deltas, widen the `asset-ingestion-guards` Purpose beyond the AST source, `git mv` to `openspec/changes/archive/`. Check: `openspec validate --all --strict`.
 
 ## 8. Review round 1
 
