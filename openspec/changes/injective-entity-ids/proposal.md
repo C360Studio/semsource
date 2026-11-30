@@ -1,6 +1,7 @@
 # Injective commit, media and document entity IDs
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:6c4f0735f109
 
 Track: design (identity break riding the beta.12 reseed; touches entity-identity-safety and entity-staleness).
 

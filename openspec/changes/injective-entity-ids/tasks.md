@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval (first judged at sha256:1a9804782cff; D1-D3 and D5 revised after review round 1, §6)
+- [x] 0.1 Revised proposal and design judged at sha256:6c4f0735f109.
 
 ## 1. Repro (each fails on main)
 
