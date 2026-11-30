@@ -1,8 +1,5 @@
 # Design
 
-Revised 2026-11-30 after the judge ruling on PR #492: D1 and D4 accepted; D2 is now option C with an escape
-namespace and a size rule; D3 adds the encoding, key order and root refusal; Open Question 1 is resolved as D5.
-
 ## Context
 
 - Git: `shortSHA` returns `sha[:7]` (`handler/git/handler.go:530-535`). It builds the commit ID (`entities.go:17`,
@@ -10,15 +7,15 @@ namespace and a size rule; D3 adds the encoding, key order and root refusal; Ope
   (`entities.go:39`, `:65`, `:136`, `:173`, `:215`).
 - `SanitizeInstance` (`entityid/entityid.go:318`) is lossy; its only callers are those git sites and the doc sites
   below. `SanitizeSegment` (`:363`) passes a valid input through and hash-suffixes an altered one, so the literal
-  `feature-x-217d2bf5` and the altered `feature/x` meet. `Build` truncates an over-256-byte ID and hashes it again
-  (`:69-84`, `boundInstance :88`).
-- Docs: `DocumentEntityID` (`handler/doc/entities.go:87`) and `chunkInstance` (`:144`). Object-store retraction
-  (`handler/objectstore/handler.go:250`) and the code-context path seed (`processor/code-context/path_seed.go:98`)
-  call `DocumentEntityID`.
+  `feature-x-217d2bf5` and the altered `feature/x` meet. `Build` truncates over 256 bytes (`:69-88`).
+- Docs: `DocumentEntityID` (`handler/doc/entities.go:87`), also called by `handler/objectstore/handler.go:250` and
+  `processor/code-context/path_seed.go:98`, and `chunkInstance` (`:144`).
 - Media: `instance := hash[:6]` (`handler/image/handler.go:184`; video and audio `:193`). Blob keys use
   `slugify(root)` for images (`image :216`) and the system for video and audio (`:233`). Keyframes are
   `hash[:6]-<timestamp>` (`video :259`) with blobs keyed by frame index (`video :271`) and carry no file path
-  (`:261-267`). Media systems are `SystemSlug(root)`, the root's base name (`video :199`).
+  (`:261-267`). Scene and I-frame timestamps are output index × interval, not frame time (`:425-442`, `:478-485`),
+  formatted to whole seconds (`:591-595`). An unreadable JPEG is logged and skipped, and the partial list returns a
+  nil error (`:469-489`). Media systems are `SystemSlug(root)`, the root's base name (`video :199`).
 - Root refusal: `internal/sourcespawn/collisions.go` lists each media path as a root (`:177-188`) and refuses two
   roots of one kind with one system (`:281-312`); no test covers two paths of one media source.
 - Staleness: media sources have no owner fact or trigger (`processor/image-source/component.go:350-388`); `pathOf`
@@ -58,7 +55,7 @@ short-SHA and branch `head_sha` facts. A consumer that built IDs from short SHAs
 
 ### D3 Media identity: root-relative path, encoded before any write (recommended)
 
-- Instance: `BuildEncoded` with `raw = filepath.ToSlash(relPath)`; keyframes use `raw = relPath + "#" + timestamp`.
+- Instance: `BuildEncoded` with `raw = filepath.ToSlash(relPath)`; keyframes use `raw = relPath + "#" + <D6 time>`.
   The ID is built first; on error the file is skipped before any blob write. Blob keys are
   `<kind>/<system>/<instance>/original`, thumbnails `.../thumbnail`, and keyframes `videos/<system>/<kf instance>`,
   never a frame index. Images switch from `slugify(root)` to the system, so every key repeats the ID's injective parts.
@@ -80,8 +77,12 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 
 - After a successful extraction, the video entity carries `source.media.keyframe-extraction = ok` and one
   `source.media.keyframe` entity reference per current frame. After a failed one, it carries `failed` and no
-  references. Without ffmpeg or a store, it carries `skipped`. Both predicates are registered in
-  `source/vocabulary/media.go`.
+  references, and the extraction publishes no keyframe entity and writes no keyframe blob. Without ffmpeg it carries
+  `skipped`. Both predicates are registered in `source/vocabulary/media.go`.
+- **Success** means all of these hold: ffmpeg exits 0; the JPEGs are exactly `frame_0001` … `frame_N`; N equals the
+  number of `showinfo` frame records; every JPEG reads; every frame has a D6 time; and no two frames share one.
+  Anything else, a partial read included, counts as `failed`. Zero frames under all of these holds is a successful
+  empty set.
 - The pass, for a keyframe whose path is present: if the parent (via `source.media.keyframe-of`) says `ok` and does
   not list the keyframe, mark it with reason `keyframe-removed`; if it lists a marked keyframe, clear it; any other
   status gives no evidence, so nothing changes. Equal-count timestamp moves are caught because the pass compares
@@ -90,12 +91,24 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
   for that path. That set is kept in memory and lost on restart; the seed trigger converges, as for passages.
 - Rejected: a count check like passages', which misses equal-count timestamp moves.
 
+### D6 Keyframe time: the source presentation timestamp, in microseconds (recommended)
+
+- Every mode appends `showinfo` as the last filter, so each output frame logs its `pts` and the filter time base.
+  The extractor parses those lines in order and pairs record k with `frame_<k+1>`. The canonical time is
+  `floor(pts × tb_num × 10⁶ / tb_den)` in integer microseconds, from exact integer arithmetic. In scene and I-frame
+  modes this is the selected source frame's time; in interval mode it is the fps grid slot, which is that mode's
+  identity.
+- That one value forms the keyframe ID (`raw = relPath + "#" + µs`), the blob key (from the instance) and the
+  parent's reference (the keyframe ID). The timestamp fact carries it too. The index-based time and `formatTimestamp`
+  are removed from keyframe identity.
+- A time base finer than 1 µs could map two frames to one value; that extraction is `failed` (D5), not folded.
+- Rejected: `pts_time` text (about 6 significant digits); `-frame_pts` names (output time base).
+
 ## Risks / Trade-offs
 
-- Every git commit, document, passage, author, branch and media ID changes once; most get longer and less readable.
-  This rides the beta.12 reseed.
-- The digest form is distinct only by SHA-256, not by construction.
-- Three media components gain similar lifecycle code, following the existing per-source pattern.
+- Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer.
+- The digest form is distinct only by SHA-256. Three media components gain similar lifecycle code.
+- The keyframe regression needs ffmpeg; CI must run it rather than skip it.
 
 ## Migration Plan
 
@@ -104,4 +117,4 @@ changed ID families and say to clear the media store with the graph. AGENTS.md's
 
 ## Open Questions
 
-None. The keyframe question is resolved by D5, per the 2026-11-30 judge ruling.
+None. The 2026-11-30 judge rulings on PR #492 resolved keyframes as D5 and D6.

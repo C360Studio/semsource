@@ -48,7 +48,7 @@ When an encoded name-derived ID would exceed the entity-ID byte limit, its insta
 - **THEN** no entity is published for it, the refusal is counted, and the path is logged
 
 ### Requirement: Media entity identity is the file's path within its root
-An image, video or audio entity's instance SHALL be the encoded path relative to its configured root, and a keyframe's SHALL be the encoded video path and timestamp. The content hash SHALL remain a fact. Blob, thumbnail and keyframe storage keys MUST be derived from the entity's system and instance, never from a frame index, and the ID MUST be built before any blob is written. A media source whose roots of one kind share a system MUST be refused before ingest.
+An image, video or audio entity's instance SHALL be the encoded path relative to its configured root, and a keyframe's SHALL be the encoded video path and its canonical frame time. The content hash SHALL remain a fact. Blob, thumbnail and keyframe storage keys MUST be derived from the entity's system and instance, never from a frame index, and the ID MUST be built before any blob is written. A media source whose roots of one kind share a system MUST be refused before ingest.
 
 #### Scenario: Distinct files never share an entity or a blob key
 - **GIVEN** two different image files in one root
@@ -68,3 +68,16 @@ An image, video or audio entity's instance SHALL be the encoded path relative to
 #### Scenario: Identical files at two paths are two entities
 - **WHEN** byte-identical files exist at `img/a.png` and `img/b.png` in one root
 - **THEN** two image entities exist, each with its own file path and blob key
+
+### Requirement: Keyframe identity is the frame's source presentation time
+A keyframe's canonical time SHALL be the presentation timestamp ffmpeg reports for the selected frame, converted exactly to integer microseconds, never an output index multiplied by an interval and never rounded to whole seconds. That one value MUST form the keyframe's ID, its blob key and its video's reference to it. Two selected frames of one extraction that share a canonical time MUST make that extraction failed.
+
+#### Scenario: A scene cut that moves keeps no stale identity
+- **GIVEN** a generated clip whose one scene cut is at 10s, ingested in scene mode through ffmpeg
+- **WHEN** the clip is replaced by one whose cut is at 12s, with the same number of selected frames
+- **THEN** the new keyframe's ID and blob key differ from the old keyframe's
+
+#### Scenario: A move within one second is a new keyframe
+- **GIVEN** a generated clip whose scene cut is at 10.2s, ingested in scene mode through ffmpeg
+- **WHEN** the clip is replaced by one whose cut is at 10.6s, with the same number of selected frames
+- **THEN** the new keyframe's ID and blob key differ from the old keyframe's

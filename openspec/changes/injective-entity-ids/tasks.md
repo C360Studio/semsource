@@ -12,7 +12,8 @@
 - [ ] 1.4 Media identity: two different images get distinct IDs and blob keys; an edit keeps one entity with the new hash; identical bytes at two paths are two entities (`handler/image/handler.go:184-216`, video and audio `:193-233`).
 - [ ] 1.5 Media roots: `/a/photos` and `/b/photos` in one image source, each with a `cover.png` of different bytes, are refused at validate, at runtime add, and by the handler, before any write (`internal/sourcespawn/collisions.go:177-312`).
 - [ ] 1.6 Media staleness: deleting a watched image marks it stale and re-creating it clears the mark; a deleted video marks its keyframes stale.
-- [ ] 1.7 Keyframes: a shorter video marks the dropped frame stale; an equal-count timestamp shift marks the old frame and gives the new one its own blob key; a failed extraction marks nothing (`handler/video/handler.go:243-290`).
+- [ ] 1.7 Keyframes through the real extraction path (ffmpeg on generated clips, not timestamp lists injected into the reconciler): a shorter video marks the dropped frame stale; a scene cut moved 10s→12s, and 10.2s→10.6s, at the same frame count marks the old frame and gives the new one its own ID and blob key; a returning frame is cleared (`handler/video/handler.go:243-290`, `:425-489`).
+- [ ] 1.8 Extraction failure: a failed ffmpeg run, and an unreadable frame JPEG, leave a live keyframe live and a marked one marked, with the video recording `failed` (`handler/video/handler.go:469-489`).
 
 ## 2. Encoding (D1, D2)
 
@@ -28,6 +29,9 @@
 - [ ] 3.4 Per-root lifecycle triggers after the seed (when watching) and on watch delete or create (template `processor/cfgfile-source/component.go:377-590`).
 - [ ] 3.5 Register `source.media.keyframe-extraction` and `source.media.keyframe` (`source/vocabulary/media.go`); the video publishes them per D5.
 - [ ] 3.6 Pass judgement for keyframes against the parent's list (`lifecycle.go:442-457` pattern); video-source triggers the pass when the published ID set changes.
+- [ ] 3.7 D6: append `showinfo` in every mode, parse `pts` and the time base, pair record k with `frame_<k+1>`, compute integer microseconds; the ID, blob key, reference and timestamp fact use it; drop the index × interval time and `formatTimestamp` from identity.
+- [ ] 3.8 D5 success check: contiguous frame files, count equal to `showinfo` records, every read succeeds, every frame timed, no shared time; otherwise `failed` with no keyframe entity or blob published.
+- [ ] 3.9 CI runs the 1.7 and 1.8 tests with ffmpeg present (install it in the test job if the runner lacks it; then run `task ui:image:release:test`).
 
 ## 4. Docs
 

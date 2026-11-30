@@ -19,7 +19,7 @@ Image, video and audio sources SHALL attach a lifecycle owner fact to every enti
 - **THEN** the stale marker is cleared
 
 ### Requirement: Keyframes an edit drops go stale; a failed extraction is no evidence
-After a successful keyframe extraction a video entity SHALL record success and reference each current keyframe; after a failed or skipped one it SHALL record that status and reference none. The staleness pass MUST mark a keyframe stale when its video's latest extraction succeeded without referencing it, and MUST NOT mark or clear keyframes of a video whose latest extraction failed or was skipped. A video source SHALL trigger the pass when a successful extraction's keyframe set changes.
+A video entity SHALL record whether its latest keyframe extraction succeeded and, only when it did, reference each current keyframe. An extraction with any missing or unreadable frame, or an untimed frame, is failed. The staleness pass MUST mark a keyframe its video's successful extraction does not reference, and MUST NOT mark or clear keyframes after a failed or skipped one. A video source SHALL trigger the pass when a successful extraction's keyframe set changes.
 
 #### Scenario: A shorter video drops its trailing keyframes
 - **GIVEN** a watched video ingested with keyframes at 0s, 10s and 20s
@@ -27,8 +27,8 @@ After a successful keyframe extraction a video entity SHALL record success and r
 - **THEN** the 20s keyframe carries the stale marker and the others do not
 
 #### Scenario: An equal-count timestamp shift is caught
-- **GIVEN** a watched video ingested with keyframes at 0s and 10s
-- **WHEN** it is edited to yield keyframes at 0s and 12s
+- **GIVEN** a watched video ingested in scene mode through ffmpeg with selected frames at 0s and 10s
+- **WHEN** it is replaced by a clip whose selected frames are at 0s and 12s
 - **THEN** the 10s keyframe carries the stale marker, and the 12s keyframe has its own entity and blob key
 
 #### Scenario: A failed extraction marks nothing
@@ -40,3 +40,8 @@ After a successful keyframe extraction a video entity SHALL record success and r
 - **GIVEN** a keyframe marked stale because an edit dropped it
 - **WHEN** a later successful extraction of the same video yields that keyframe again
 - **THEN** its stale marker is cleared
+
+#### Scenario: An unreadable frame leaves earlier keyframes as they were
+- **GIVEN** a watched video with a live keyframe at 10s and another keyframe already marked stale
+- **WHEN** it is edited and one extracted frame cannot be read
+- **THEN** the 10s keyframe stays live, the marked keyframe stays marked, and the video records a failed extraction
