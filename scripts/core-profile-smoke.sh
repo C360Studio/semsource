@@ -97,11 +97,16 @@ export SEMSOURCE_TARGET="$smoke_workspace"
 export SEMSOURCE_HTTP_PORT="${SEMSOURCE_HTTP_PORT:-28080}"
 export NATS_HOST_PORT="${NATS_HOST_PORT:-24222}"
 export NATS_MONITOR_HOST_PORT="${NATS_MONITOR_HOST_PORT:-28222}"
-# Credential policy (#504): this smoke exercises the open, token-free default.
-# An exported empty value outranks a SEMSOURCE_API_TOKEN from the parent shell
-# or the project's .env, which Compose would otherwise forward into the
-# container and so guard every route this smoke calls without a header.
-export SEMSOURCE_API_TOKEN=
+# Credential policy (#504): this smoke calls every route without a header.
+# For the generated fixture, an exported empty token outranks one from the
+# parent shell or the project's .env. A caller's own workspace keeps the token
+# Compose would use, so the smoke refuses before startup instead of serving
+# that tree unauthenticated on the published ports.
+if [ "$created_workspace" = "1" ]; then
+	export SEMSOURCE_API_TOKEN=
+elif docker compose config --format json | grep -q '"SEMSOURCE_API_TOKEN": "[^"]'; then
+	fail "SEMSOURCE_API_TOKEN is set (shell or .env) and SEMSOURCE_SMOKE_WORKSPACE names your own workspace; this smoke sends no token, so unset it or use the built-in fixture"
+fi
 
 status_url="http://127.0.0.1:${SEMSOURCE_HTTP_PORT}/source-manifest/status"
 sources_url="http://127.0.0.1:${SEMSOURCE_HTTP_PORT}/source-manifest/sources"
