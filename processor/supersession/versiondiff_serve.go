@@ -85,7 +85,7 @@ func (c *Component) serveDiff(ctx context.Context, body []byte) ([]byte, error) 
 		note = appendNote(note, "enumeration hit max_entities; result may be incomplete")
 	}
 
-	resp, pairs := diffEntities(ctx, mut, entities, req, note, maxConfirmReads)
+	resp, pairs := diffEntities(ctx, mut, entities, req, c.config.Prefix, note, maxConfirmReads)
 	resp.Ready = ready
 	if pairs == nil {
 		return json.Marshal(resp)

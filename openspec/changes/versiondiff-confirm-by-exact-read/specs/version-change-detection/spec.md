@@ -24,8 +24,10 @@ by default it SHALL list the added/removed/changed/indeterminate symbols and omi
 The entity listing the query enumerates can leave out an entity that is overwritten
 while the listing runs (C360Studio/semengine#821). Before reporting a symbol as
 `added` or `removed`, including when one version listed no entities, the system SHALL
-read by exact ID the ID its other side would carry, and an entity found there SHALL be
-corresponded and classified as if the listing had named it. A miss SHALL confirm the
+read by exact ID the ID its other side would carry, in ascending order of the present
+entity's ID, and an entity found there SHALL be corresponded and classified as if the
+listing had named it. An ID outside the configured enumeration prefix SHALL NOT be
+read; the entry is absent by configuration. A miss SHALL confirm the
 entry only when its correspondence key determines that ID; otherwise, or when the read
 fails or the read budget is spent, the entry SHALL stay `added` or `removed` and the
 note SHALL say how many entries are unconfirmed and that the diff may be incomplete.
@@ -92,6 +94,12 @@ note SHALL say how many entries are unconfirmed and that the diff may be incompl
 - **WHEN** a version diff names that version
 - **THEN** the exact read finds the entity and the diff is computed, instead of a
   note saying the version has no entities
+
+#### Scenario: Exact reads stay inside the configured prefix
+
+- **GIVEN** the enumeration prefix names the `from` version's system only
+- **WHEN** a version diff is requested
+- **THEN** no entity outside that prefix is read or reported
 
 #### Scenario: An unconfirmed added or removed entry is named in the note
 

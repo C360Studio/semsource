@@ -28,7 +28,7 @@ type exactReader interface {
 // entries by exact read, and diffs the two versions. It returns the response
 // without bodies or readiness, and the pairs for body hydration; nil pairs
 // mean the response is the missing-version answer.
-func diffEntities(ctx context.Context, r exactReader, entities []gtypes.EntityState, req VersionDiffRequest, note string, budget int) (VersionDiffResponse, map[string]sidePair) {
+func diffEntities(ctx context.Context, r exactReader, entities []gtypes.EntityState, req VersionDiffRequest, prefix, note string, budget int) (VersionDiffResponse, map[string]sidePair) {
 	cands := make([]candidate, 0, len(entities))
 	for i := range entities {
 		if cand, ok := candidateFromEntity(entities[i]); ok && cand.project == req.Project {
@@ -39,7 +39,7 @@ func diffEntities(ctx context.Context, r exactReader, entities []gtypes.EntitySt
 
 	if r != nil {
 		var unconfirmed int
-		cands, unconfirmed = confirmOneSided(ctx, r, cands, req.Project, req.From, req.To, budget)
+		cands, unconfirmed = confirmOneSided(ctx, r, cands, req.Project, req.From, req.To, prefix, budget)
 		if unconfirmed > 0 {
 			resp.Note = appendNote(resp.Note, fmt.Sprintf(
 				"%d added/removed entries unconfirmed (entity listing may omit overwritten entities); diff may be incomplete",
@@ -83,27 +83,42 @@ func diffEntities(ctx context.Context, r exactReader, entities []gtypes.EntitySt
 // sequential and capped at budget. Remove when SemEngine's prefix listing stops
 // omitting overwritten keys (C360Studio/semengine#821); extend absenceProvable
 // to another language once its parser is shown to build IDs from the key alone.
-func confirmOneSided(ctx context.Context, r exactReader, cands []candidate, project, from, to string, budget int) ([]candidate, int) {
+func confirmOneSided(ctx context.Context, r exactReader, cands []candidate, project, from, to, prefix string, budget int) ([]candidate, int) {
 	changes, _, pairs := diffCandidates(cands, project, from, to)
 	listed := make(map[string]bool, len(cands))
 	for i := range cands {
 		listed[cands[i].id] = true
 	}
+	// The budget is spent in present-ID order: change order ties (a function
+	// and a method of one name in one file), and map order must not pick
+	// which of them gets the last read.
+	type oneSided struct {
+		present *candidate
+		other   string
+	}
+	var targets []oneSided
+	for _, ch := range changes {
+		switch ch.Status {
+		case statusAdded:
+			targets = append(targets, oneSided{pairs[changeID(ch)].to, from})
+		case statusRemoved:
+			targets = append(targets, oneSided{pairs[changeID(ch)].from, to})
+		}
+	}
+	slices.SortFunc(targets, func(a, b oneSided) int { return strings.Compare(a.present.id, b.present.id) })
+
 	confirmed := make(map[string]bool)
 	var recovered []candidate
 	reads := 0
-	for _, ch := range changes {
-		var present *candidate
-		var other string
-		switch ch.Status {
-		case statusAdded:
-			present, other = pairs[changeID(ch)].to, from
-		case statusRemoved:
-			present, other = pairs[changeID(ch)].from, to
-		default:
+	for _, t := range targets {
+		present, other := t.present, t.other
+		id, ok := otherSideID(*present, other)
+		if ok && !inPrefix(id, prefix) {
+			// Outside the configured scope the diff covers nothing, so there is
+			// nothing to omit: absent by configuration, never read.
+			confirmed[present.id] = true
 			continue
 		}
-		id, ok := otherSideID(*present, other)
 		if !ok || listed[id] || reads >= budget || ctx.Err() != nil {
 			continue
 		}
@@ -134,6 +149,13 @@ func confirmOneSided(ctx context.Context, r exactReader, cands []candidate, proj
 		}
 	}
 	return all, unconfirmed
+}
+
+// inPrefix applies the prefix listing's scope rule (prefixquery.go): an ID is
+// in scope when the prefix is empty, equals it, or is a dot-descendant of it.
+func inPrefix(id, prefix string) bool {
+	boundary := strings.TrimSuffix(prefix, ".")
+	return boundary == "" || id == boundary || strings.HasPrefix(id, boundary+".")
 }
 
 // otherSideID is c's ID with its system segment rebuilt for version other.

@@ -30,6 +30,8 @@ const (
 	getBV2    = "acme.semsource.svc-v2.golang.method.cmd-run-go-B-Get"
 	getV1     = "acme.semsource.svc-v1.golang.method.cmd-run-go-Get" // a method whose receiver gave no scope
 	getV2     = "acme.semsource.svc-v2.golang.method.cmd-run-go-Get"
+	tRunV1    = "acme.semsource.svc-v1.golang.method.cmd-run-go-T-Run"
+	tRunV2    = "acme.semsource.svc-v2.golang.method.cmd-run-go-T-Run"
 	tsRunV1   = "acme.semsource.svc-v1.typescript.function.src-run-ts-run"
 	tsRunV2   = "acme.semsource.svc-v2.typescript.function.src-run-ts-run"
 	unconfirm = " added/removed entries unconfirmed (entity listing may omit overwritten entities); diff may be incomplete"
@@ -89,6 +91,7 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 		omit        []string             // the listing leaves these out
 		readErr     error
 		budget      int
+		prefix      string // the configured enumeration prefix; "" is the whole bucket
 		wantCounts  DiffCounts
 		wantStatus  map[string]string // change name -> status (listed changes)
 		wantNote    string
@@ -172,6 +175,14 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 			wantMissing: true,
 		},
 		{
+			name:        "a system-scoped prefix reads nothing outside it",
+			store:       []gtypes.EntityState{goFunc(runV1, "v1", "Run", "a"), goFunc(runV2, "v2", "Run", "b")},
+			prefix:      "acme.semsource.svc-v1",
+			wantNote:    `no indexed entities for project "svc" at version "v2" (to)`,
+			wantStatus:  map[string]string{},
+			wantMissing: true,
+		},
+		{
 			name:       "a failed read leaves the entry unconfirmed",
 			store:      []gtypes.EntityState{goFunc(goneV1, "v1", "Gone", "g"), goFunc(stableV1, "v1", "Stable", "s"), goFunc(stableV2, "v2", "Stable", "s")},
 			readErr:    errors.New("nats: timeout"),
@@ -208,7 +219,8 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 			var listed []gtypes.EntityState
 			for _, e := range tt.store {
 				r.store[e.ID] = e
-				if !slices.Contains(tt.omit, e.ID) {
+				inScope := tt.prefix == "" || e.ID == tt.prefix || strings.HasPrefix(e.ID, tt.prefix+".")
+				if inScope && !slices.Contains(tt.omit, e.ID) {
 					listed = append(listed, e)
 				}
 			}
@@ -218,7 +230,7 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 			}
 			req := VersionDiffRequest{Project: "svc", From: "v1", To: "v2"}
 
-			resp, pairs := diffEntities(context.Background(), r, listed, req, "", budget)
+			resp, pairs := diffEntities(context.Background(), r, listed, req, tt.prefix, "", budget)
 
 			if resp.Note != tt.wantNote {
 				t.Errorf("note = %q, want %q", resp.Note, tt.wantNote)
@@ -247,5 +259,39 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// spec: version-change-detection / Version changeset query
+func TestVersionDiffSpendsTheReadBudgetInIDOrder(t *testing.T) {
+	// A package function Run and a method T.Run in one file tie on every
+	// change sort field; with one read left, the read must go to the lower ID
+	// (…function… < …method…) on every call, not to whichever map order picks.
+	store := []gtypes.EntityState{
+		goFunc(runV1, "v1", "Run", "a"), goFunc(runV2, "v2", "Run", "b"),
+		versionedEntity(tRunV1, "v1", "cmd/run.go", "Run", "method", "main", "m"),
+		versionedEntity(tRunV2, "v2", "cmd/run.go", "Run", "method", "main", "m"),
+		goFunc(stableV1, "v1", "Stable", "s"), goFunc(stableV2, "v2", "Stable", "s"),
+	}
+	req := VersionDiffRequest{Project: "svc", From: "v1", To: "v2"}
+	for i := 0; i < 50; i++ {
+		r := &storeReader{store: map[string]gtypes.EntityState{}}
+		var listed []gtypes.EntityState
+		for _, e := range store {
+			r.store[e.ID] = e
+			if e.ID != runV2 && e.ID != tRunV2 {
+				listed = append(listed, e)
+			}
+		}
+		resp, _ := diffEntities(context.Background(), r, listed, req, "", "", 1)
+		if !slices.Equal(r.reads, []string{runV2}) {
+			t.Fatalf("call %d: reads = %q, want [%s]", i, r.reads, runV2)
+		}
+		if want := (DiffCounts{Removed: 1, Changed: 1, Unchanged: 1}); resp.Counts != want {
+			t.Fatalf("call %d: counts = %+v, want %+v", i, resp.Counts, want)
+		}
+		if resp.Note != "1"+unconfirm {
+			t.Fatalf("call %d: note = %q", i, resp.Note)
+		}
 	}
 }
