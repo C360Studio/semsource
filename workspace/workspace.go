@@ -218,13 +218,14 @@ func clone(ctx context.Context, repoURL, branch, dest string, opt Options) error
 // anything is fetched. The checkout is keyed by URLToSlug, which drops the
 // scheme, so a source moved from http:// to https:// reuses the clone made
 // under the old form; fetching its saved origin would keep the old transport.
-// The slug also folds case and punctuation, so two distinct repositories
-// (widgets_core, widgets-core) share one key: the origin is rewritten only
-// when it names the same repository as the admitted URL (sameRepository), and
-// anything else is refused before the checkout is touched. The stored value
-// is read without URL rewrites (git config, not git remote get-url), and only
-// the checkout path and the admitted URL are logged or returned: a saved
-// origin may predate validation and carry a credential.
+// The slug also folds case and punctuation and drops a ".git" suffix, so two
+// distinct repositories (widgets_core and widgets-core, widgets.git and
+// widgets) share one key: the origin is rewritten only when it is the admitted
+// URL over plain http (sameRepository), and anything else is refused before
+// the checkout is touched. The stored value is read without URL rewrites (git
+// config, not git remote get-url), and only the checkout path and the
+// admitted URL are logged or returned: a saved origin may predate validation
+// and carry a credential.
 func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
 	get := exec.CommandContext(ctx, "git", "config", "--get", "remote.origin.url")
 	get.Dir = repoPath
@@ -249,48 +250,17 @@ func reconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
 	return nil
 }
 
-// sameRepository reports whether two git URLs name one repository in
-// different forms: http://, https://, ssh:// or the scp-like [user@]host:path,
-// with the same host compared without case, the same port, and the same path
-// once a trailing slash and ".git" are dropped. The user names an account, not
-// a repository, and is ignored. Any other form names no comparable repository.
-func sameRepository(a, b string) bool {
-	keyA, okA := repositoryKey(a)
-	keyB, okB := repositoryKey(b)
-	return okA && okB && keyA == keyB
-}
-
-// repositoryKey reduces a git URL in one of the forms sameRepository accepts
-// to its lower-cased host (with any port) and its path.
-func repositoryKey(raw string) (string, bool) {
-	var host, path string
-	if strings.Contains(raw, "://") {
-		u, err := url.Parse(raw)
-		if err != nil {
-			return "", false
-		}
-		switch u.Scheme {
-		case "http", "https", "ssh":
-		default:
-			return "", false
-		}
-		host, path = u.Host, u.Path
-	} else {
-		// scp-like: git reads a colon before the first slash as host:path.
-		authority, rest, ok := strings.Cut(raw, ":")
-		if !ok || strings.Contains(authority, "/") {
-			return "", false
-		}
-		host, path = authority[strings.LastIndex(authority, "@")+1:], rest
-	}
-	path = strings.TrimSuffix(strings.TrimSuffix(path, "/"), ".git")
-	// A URL path is absolute and an scp-like one is not; both name the same
-	// repository on a hosting service.
-	path = strings.Trim(path, "/")
-	if host == "" || path == "" {
-		return "", false
-	}
-	return strings.ToLower(host) + "/" + path, true
+// sameRepository reports whether a checkout's saved origin names the
+// configured repository: the same URL, or the configured https URL written
+// with http://, identical after the scheme. No other difference is treated as
+// another form of one repository, because on some git server each can name a
+// distinct one: a ".git" suffix or a trailing slash is another path, an ssh or
+// scp-like path is resolved by the ssh server (home-relative or absolute)
+// rather than the web server, a user part selects an account, and a host,
+// port or percent escape is compared as written.
+func sameRepository(saved, configured string) bool {
+	rest, isHTTPS := strings.CutPrefix(configured, "https://")
+	return saved == configured || isHTTPS && saved == "http://"+rest
 }
 
 func pull(ctx context.Context, repoPath, branch string, opt Options) error {

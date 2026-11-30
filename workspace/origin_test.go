@@ -73,48 +73,64 @@ func TestEnsureRepo_PointsAReusedCheckoutAtTheAdmittedURL(t *testing.T) {
 }
 
 // TestSameRepository_AcceptsOnlyAnotherFormOfOneRepository: a reused
-// checkout's saved origin is rewritten only when it names the configured
-// repository in another form. The first group does; the second names another
-// repository (a folded name, path case, another host or port) or a form that
-// is not http, https, ssh or scp-like.
+// checkout's saved origin is rewritten only when it is the configured https
+// URL written with http://, byte for byte after the scheme. Every other
+// difference can name a distinct repository on some git server, so none is
+// treated as another form: a ".git" suffix and a trailing slash name other
+// paths, ssh and scp-like paths are resolved by the ssh server (home-relative
+// or absolute) rather than the web server, the user part selects an account,
+// a written port and host spelling are compared as written, and a percent
+// escape is not decoded.
 //
 // spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestSameRepository_AcceptsOnlyAnotherFormOfOneRepository(t *testing.T) {
 	const configured = "https://git.example.com/acme/widgets"
 	cases := []struct {
-		saved string
-		want  bool
+		saved, configured string
+		want              bool
 	}{
-		{"http://git.example.com/acme/widgets", true},
-		{"https://git.example.com/acme/widgets.git", true},
-		{"https://git.example.com/acme/widgets/", true},
-		{"https://Git.Example.COM/acme/widgets", true},
-		{"HTTPS://git.example.com/acme/widgets", true},
-		{"https://user:secret@git.example.com/acme/widgets", true},
-		{"ssh://git@git.example.com/acme/widgets.git", true},
-		{"git@git.example.com:acme/widgets.git", true},
-		{"git.example.com:acme/widgets", true},
+		{"https://git.example.com/acme/widgets", configured, true},
+		{"http://git.example.com/acme/widgets", configured, true},
+		{"http://git.example.com:8443/acme/widgets.git", "https://git.example.com:8443/acme/widgets.git", true},
 
-		{"https://git.example.com/acme/widgets_core", false},
-		{"https://git.example.com/acme/widgets-core", false},
-		{"https://git.example.com/Acme/Widgets", false},
-		{"https://git.example.com/acme/widgets/extra", false},
-		{"https://mirror.example.com/acme/widgets", false},
-		{"https://git.example.com:8443/acme/widgets", false},
-		{"https://git.example.com/8443/acme/widgets", false},
-		{"git://git.example.com/acme/widgets", false},
-		{"file:///git.example.com/acme/widgets", false},
-		{"/srv/git.example.com/acme/widgets", false},
-		{"git.example.com/acme/widgets", false},
-		{"", false},
+		{"https://git.example.com/acme/widgets.git", configured, false},
+		{"http://git.example.com/acme/widgets.git", configured, false},
+		{"https://git.example.com/acme/widgets", "https://git.example.com/acme/widgets.git", false},
+		{"https://git.example.com/acme/widgets/", configured, false},
+		{"https://Git.Example.COM/acme/widgets", configured, false},
+		{"HTTPS://git.example.com/acme/widgets", configured, false},
+		{"HTTP://git.example.com/acme/widgets", configured, false},
+		{"https://user:secret@git.example.com/acme/widgets", configured, false},
+		{"http://user@git.example.com/acme/widgets", configured, false},
+		{"https://git.example.com:443/acme/widgets", configured, false},
+		{"http://git.example.com:80/acme/widgets", configured, false},
+		{"https://git.example.com/acme/w%69dgets", configured, false},
+		{"https://git.example.com/acme%2Fwidgets", configured, false},
+		{"ssh://git@git.example.com/acme/widgets", configured, false},
+		{"git@git.example.com:acme/widgets", configured, false},
+		{"git@git.example.com:/acme/widgets", configured, false},
+		{"ssh://git@git.example.com:8443/acme/widgets", "https://git.example.com:8443/acme/widgets", false},
+		{"git@git.example.com:acme/widgets", "ssh://git@git.example.com/acme/widgets", false},
+		{"ssh://alice@git.example.com/acme/widgets", "ssh://git@git.example.com/acme/widgets", false},
+		{"https://git.example.com/acme/widgets", "http://git.example.com/acme/widgets", false},
+		{"https://git.example.com/acme/widgets_core", configured, false},
+		{"https://git.example.com/acme/widgets-core", configured, false},
+		{"https://git.example.com/Acme/Widgets", configured, false},
+		{"https://git.example.com/acme/widgets/extra", configured, false},
+		{"https://mirror.example.com/acme/widgets", configured, false},
+		{"https://git.example.com:8443/acme/widgets", configured, false},
+		{"https://git.example.com/8443/acme/widgets", configured, false},
+		{"git://git.example.com/acme/widgets", configured, false},
+		{"file:///git.example.com/acme/widgets", configured, false},
+		{"/srv/git.example.com/acme/widgets", configured, false},
+		{"git.example.com/acme/widgets", configured, false},
+		{"https://git.example.com/acme/widgets ", configured, false},
+		{"", configured, false},
 	}
 	for _, tc := range cases {
-		if got := workspace.SameRepository(tc.saved, configured); got != tc.want {
-			t.Errorf("SameRepository(%q, %q) = %v, want %v", tc.saved, configured, got, tc.want)
+		if got := workspace.SameRepository(tc.saved, tc.configured); got != tc.want {
+			t.Errorf("SameRepository(%q, %q) = %v, want %v", tc.saved, tc.configured, got, tc.want)
 		}
-	}
-	if !workspace.SameRepository("ssh://git@git.example.com:8443/acme/widgets", "https://git.example.com:8443/acme/widgets") {
-		t.Error("the same port under two schemes is not the same repository")
 	}
 }
 
@@ -145,20 +161,26 @@ func bareRepoWithFile(t *testing.T, dir, content string) {
 }
 
 // TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository: the checkout
-// key folds case and punctuation, so two distinct repositories on one host,
-// widgets_core and widgets-core, share a checkout directory. Requesting the
-// second must not repoint, fetch into or otherwise touch the first one's
-// checkout: EnsureRepo refuses before any git command changes it, with an
-// error that names the checkout and how to recover, and never the saved
-// origin, which may predate validation and carry a password.
+// key folds case and punctuation and drops a ".git" suffix, so two distinct
+// repositories on one host share a checkout directory: widgets_core and
+// widgets-core, or widgets.git and widgets, which a git server serves as two
+// repositories. Requesting the second must not repoint, fetch into or
+// otherwise touch the first one's checkout: EnsureRepo refuses before any git
+// command changes it or reaches the network, with an error that names the
+// checkout and how to recover, and never the saved origin, which may predate
+// validation and carry a password.
 //
 // spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	served := t.TempDir()
-	bareRepoWithFile(t, filepath.Join(served, "acme", "widgets_core"), "first repository\n")
-	bareRepoWithFile(t, filepath.Join(served, "acme", "widgets-core"), "second repository\n")
+	for name, content := range map[string]string{
+		"widgets_core": "first repository\n", "widgets-core": "second repository\n",
+		"widgets.git": "first repository\n", "widgets": "second repository\n",
+	} {
+		bareRepoWithFile(t, filepath.Join(served, "acme", name), content)
+	}
 	backend := testutil.GitHTTPBackend(t, served)
 	var mu sync.Mutex
 	var requested []string
@@ -168,45 +190,58 @@ func TestEnsureRepo_RefusesACheckoutClonedFromAnotherRepository(t *testing.T) {
 		mu.Unlock()
 		backend.ServeHTTP(w, r)
 	}))
-	first := remote.url + "/acme/widgets_core"
-	second := remote.url + "/acme/widgets-core"
-	base := t.TempDir()
-	checkout := filepath.Join(base, "127-0-0-1-"+strings.TrimPrefix(remote.host, "127.0.0.1:")+"-acme-widgets-core")
+	port := strings.TrimPrefix(remote.host, "127.0.0.1:")
 
-	path, err := workspace.EnsureRepo(context.Background(), first, "", base)
-	if err != nil {
-		t.Fatalf("clone the first repository: %v", err)
+	cases := []struct {
+		name, first, second, checkout, leak string
+	}{
+		{name: "names that fold to one slug", first: "/acme/widgets_core", second: "/acme/widgets-core",
+			checkout: "127-0-0-1-" + port + "-acme-widgets-core", leak: "widgets_core"},
+		{name: "a .git suffix", first: "/acme/widgets.git", second: "/acme/widgets",
+			checkout: "127-0-0-1-" + port + "-acme-widgets", leak: "widgets.git"},
 	}
-	if path != checkout {
-		t.Fatalf("first checkout at %q, want %q", path, checkout)
-	}
-	mu.Lock()
-	before := len(requested)
-	mu.Unlock()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			first, second := remote.url+tc.first, remote.url+tc.second
+			base := t.TempDir()
+			checkout := filepath.Join(base, tc.checkout)
 
-	got, err := workspace.EnsureRepo(context.Background(), second, "", base)
-	want := "workspace: the checkout at " + checkout + " was cloned from a different repository than the " +
-		"configured URL names; remove or move that checkout, or correct the configured URL"
-	if err == nil || err.Error() != want {
-		t.Errorf("EnsureRepo(second) = %q, %v; want the error %q", got, err, want)
-	}
-	if err != nil && strings.Contains(err.Error(), "widgets_core") {
-		t.Errorf("the error prints the saved origin: %q", err.Error())
-	}
-	if origin := savedOrigin(t, checkout); origin != first {
-		t.Errorf("first checkout's origin = %q, want it unchanged at %q", origin, first)
-	}
-	content, err := os.ReadFile(filepath.Join(checkout, "ORIGIN.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != "first repository\n" {
-		t.Errorf("first checkout's ORIGIN.txt = %q, want %q", content, "first repository\n")
-	}
-	mu.Lock()
-	after := append([]string(nil), requested[before:]...)
-	mu.Unlock()
-	if len(after) != 0 {
-		t.Errorf("the refused request reached the remote: %q", after)
+			path, err := workspace.EnsureRepo(context.Background(), first, "", base)
+			if err != nil {
+				t.Fatalf("clone the first repository: %v", err)
+			}
+			if path != checkout {
+				t.Fatalf("first checkout at %q, want %q", path, checkout)
+			}
+			mu.Lock()
+			before := len(requested)
+			mu.Unlock()
+
+			got, err := workspace.EnsureRepo(context.Background(), second, "", base)
+			want := "workspace: the checkout at " + checkout + " was cloned from a different repository than the " +
+				"configured URL names; remove or move that checkout, or correct the configured URL"
+			if err == nil || err.Error() != want {
+				t.Errorf("EnsureRepo(second) = %q, %v; want the error %q", got, err, want)
+			}
+			if err != nil && strings.Contains(err.Error(), tc.leak) {
+				t.Errorf("the error prints the saved origin: %q", err.Error())
+			}
+			if origin := savedOrigin(t, checkout); origin != first {
+				t.Errorf("first checkout's origin = %q, want it unchanged at %q", origin, first)
+			}
+			content, err := os.ReadFile(filepath.Join(checkout, "ORIGIN.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(content) != "first repository\n" {
+				t.Errorf("first checkout's ORIGIN.txt = %q, want %q", content, "first repository\n")
+			}
+			mu.Lock()
+			after := append([]string(nil), requested[before:]...)
+			mu.Unlock()
+			if len(after) != 0 {
+				t.Errorf("the refused request reached the remote: %q", after)
+			}
+		})
 	}
 }

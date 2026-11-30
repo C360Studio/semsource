@@ -46,12 +46,14 @@ semsource: validation failed: config: sources[0]: source type "git": git url has
 ```
 
 Write `https://` in front of a URL that has no scheme (`github.com/org/repo` becomes `https://github.com/org/repo`);
-no entity ID changes, because the system slug drops the scheme. A workspace checkout made under another form of the
-same repository (`http://`, `ssh://` or `git@host:path`, same host and path) is reused, and its origin is set to the
-configured URL before its next fetch. A checkout cloned from a different repository whose name maps to the same
-checkout directory, such as `widgets_core` and `widgets-core` on one host, is left untouched and the source fails with
-an error naming that directory: remove or move the checkout, or correct the URL. A local repository moves from `url`
-to `path`; to register it over HTTP or MCP, list its parent in `source_roots`. `semsource init` wrote that form in a
+no entity ID changes, because the system slug drops the scheme. A workspace checkout cloned from the `http://` form of
+the same URL is reused, and its origin is set to the `https://` URL before its next fetch. A checkout whose saved
+origin differs from the configured URL in any other way is left untouched and the source fails with an error naming
+that directory: remove or move the checkout, or correct the URL. That covers another transport (`ssh://` or
+`git@host:path`), a `.git` suffix, a trailing slash, host letter case, a written-out port and a user part, as well as
+distinct repositories whose names map to one checkout directory, such as `widgets_core` and `widgets-core`, or
+`widgets.git` and `widgets`, on one host. A local repository moves from `url` to `path`; to register it over HTTP or
+MCP, list its parent in `source_roots`. `semsource init` wrote that form in a
 repository with no remote and now writes `path` instead; move the value from `url` to `path`, or run `semsource init`
 again. Such an install's git system slug becomes the repository's directory name, so it gets new commit, author and
 branch entity IDs and re-ingests its history once.
