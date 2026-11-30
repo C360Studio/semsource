@@ -41,7 +41,7 @@
 ## 5. Gates
 
 - [x] 5.1 `task verify`; `go test -race -tags=integration ./entityid/... ./handler/... ./internal/sourcespawn/... ./processor/image-source/... ./processor/video-source/... ./processor/audio-source/... ./processor/supersession/...`.
-- [ ] 5.2 `graph-event-reviewer` pass; review via `ateam review request`; archive after the approving record.
+- [x] 5.2 `graph-event-reviewer` pass; review via `ateam review request`; archive after the approving record.
 
 ## 6. Review round 1 (codex REQUEST CHANGES at fb6133b, PR #492 comment 7290631784)
 
