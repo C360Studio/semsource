@@ -348,6 +348,29 @@ func TestCheckDiscovery_RefusedWhileRunning(t *testing.T) {
 	if src := got.Sources[0]; src.State != config.DiscoveryRefused || got.RestartRequired || len(src.Pending) != 0 {
 		t.Errorf("got %+v; want refused with nothing pending and no restart_required", got)
 	}
+
+	// Boot skipped feature/a, admitted feature/b and kept a prior child
+	// (Partial). A confirmed mismatch outranks the partial fallback either
+	// way: the known admission is the removal a restart makes.
+	for _, partial := range []bool{true, false} {
+		w := branchWatch(inner, "feature/b")
+		w.Skipped, w.Error, w.Partial = []string{"feature/a"}, "worktree for feature/a: exit status 128", partial
+		got := checkDiscovery(context.Background(), []DiscoveryWatch{w})
+		want := []DiscoveryChange{{Kind: "branch", Name: "feature/b", Change: "removed"}}
+		if src := got.Sources[0]; src.State != config.DiscoveryRefused || !got.RestartRequired || !reflect.DeepEqual(src.Pending, want) {
+			t.Errorf("partial=%v: got %+v; want refused, restart_required, pending %+v", partial, got, want)
+		}
+	}
+	// An unconfirmed lookup (no repository here at all) keeps the partial
+	// fallback: nothing pending, no restart.
+	w := branchWatch(t.TempDir(), "feature/b")
+	w.Skipped, w.Partial = []string{"feature/a"}, true
+	got = checkDiscovery(context.Background(), []DiscoveryWatch{w})
+	if src := got.Sources[0]; src.State != config.DiscoveryOK || got.RestartRequired || len(src.Pending) != 0 ||
+		!strings.Contains(src.Error, "boot kept components it could not list") {
+		t.Errorf("unconfirmed partial: got %+v; want the partial fallback", got)
+	}
+
 	if after := treeOf(t, outer); !reflect.DeepEqual(after, before) {
 		t.Errorf("the check changed the filesystem: %d paths before, %d after", len(before), len(after))
 	}

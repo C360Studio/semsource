@@ -29,7 +29,8 @@ type DiscoveryWatch struct {
 	// Partial is set when boot kept this parent's previously admitted
 	// components without listing them (a missing checkout or a skipped
 	// branch): Admitted is then not the whole admitted set, so there is
-	// nothing exact to compare and nothing is reported pending.
+	// nothing exact to compare and nothing is reported pending, unless the
+	// path is confirmed refused: the known admissions are then removals.
 	Partial bool
 }
 
@@ -91,25 +92,27 @@ func checkDiscovery(ctx context.Context, watches []DiscoveryWatch) *DiscoverySta
 			out.Sources = append(out.Sources, src)
 			continue
 		}
-		if w.Partial {
-			src.State, src.Error = w.State, "boot kept components it could not list; a restart rediscovers this source"
+		_, statErr := os.Stat(w.RepoPath)
+		missing := errors.Is(statErr, fs.ErrNotExist)
+		var now map[string]string
+		var err error
+		if !missing {
+			now, src.NotAdmitted, err = listNow(ctx, w)
+		}
+		// A confirmed refusal outranks the partial fallback: the next boot
+		// retires the known admissions whatever else boot kept.
+		if w.Partial && !errors.Is(err, workspace.ErrNotRepoRoot) {
+			src.State, src.Error, src.NotAdmitted = w.State, "boot kept components it could not list; a restart rediscovers this source", 0
 			out.Sources = append(out.Sources, src)
 			continue
 		}
-		var now map[string]string
-		var err error
-		if _, statErr := os.Stat(w.RepoPath); errors.Is(statErr, fs.ErrNotExist) {
+		if missing {
 			src.State = config.DiscoveryAwaitingCheckout
 			out.Sources = append(out.Sources, src)
 			continue
 		}
-		if w.Kind == "submodule" {
-			now, err = subwatch.Pins(ctx, w.RepoPath)
-		} else {
-			now, src.NotAdmitted, err = restartBranches(ctx, w)
-			if src.NotAdmitted > 0 {
-				src.State = config.DiscoveryCapped
-			}
+		if src.NotAdmitted > 0 {
+			src.State = config.DiscoveryCapped
 		}
 		if err != nil && !errors.Is(err, workspace.ErrNotRepoRoot) {
 			src.State, src.Error, src.NotAdmitted = config.DiscoveryListingFailed, err.Error(), 0
@@ -129,6 +132,16 @@ func checkDiscovery(ctx context.Context, watches []DiscoveryWatch) *DiscoverySta
 		out.Sources = append(out.Sources, src)
 	}
 	return out
+}
+
+// listNow is what a restart would find for w now: submodule pins, or the
+// branch set and how many matches the cap leaves out.
+func listNow(ctx context.Context, w DiscoveryWatch) (map[string]string, int, error) {
+	if w.Kind == "submodule" {
+		now, err := subwatch.Pins(ctx, w.RepoPath)
+		return now, 0, err
+	}
+	return restartBranches(ctx, w)
 }
 
 // restartBranches is the branch set the next boot would admit: the matching
