@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/c360studio/semsource/config"
@@ -158,6 +160,50 @@ func TestHandleAddHTTP_PathThroughALinkOutOfTheRootsRejected(t *testing.T) {
 	}
 	if want := `path "` + escape + `" is outside the allowlisted source_roots`; reply.Error == nil || reply.Error.Message != want {
 		t.Fatalf("reply error = %+v, want message %q", reply.Error, want)
+	}
+	if store.puts != 0 {
+		t.Fatalf("a refused add wrote %d component configurations", store.puts)
+	}
+}
+
+// TestHandleAddHTTP_GitSourceAtASubdirectoryRejected: a git source at a
+// plain subdirectory of a repository inside the roots would read the
+// enclosing repository's history, so the add is refused before anything is
+// written (#507).
+//
+// spec: source-lifecycle / A path-based registration is confined to the resolved source roots
+func TestHandleAddHTTP_GitSourceAtASubdirectoryRejected(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available in PATH")
+	}
+	root := t.TempDir()
+	cmd := exec.Command("git", "init", "-q", root)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	notes := filepath.Join(root, "notes")
+	if err := os.Mkdir(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store := &countingStore{}
+	cfg := stubIngestCfg()
+	cfg.Store = store
+	cfg.AllowedRoots = []string{root}
+	mux := newHTTPComponent(t, cfg, nil)
+
+	req := AddRequest{Source: config.SourceEntry{Type: "git", Path: notes, Branch: "main"}}
+	rec := doJSON(t, mux, http.MethodPost, "/source-manifest/sources", req, nil)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body=%s", rec.Code, rec.Body.String())
+	}
+	var reply AddReply
+	if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
+		t.Fatalf("decode reply: %v", err)
+	}
+	if reply.Error == nil || reply.Error.Code != CodeValidationFailed ||
+		!strings.Contains(reply.Error.Message, "is not a repository's top level") {
+		t.Fatalf("reply error = %+v, want VALIDATION_FAILED naming the top level", reply.Error)
 	}
 	if store.puts != 0 {
 		t.Fatalf("a refused add wrote %d component configurations", store.puts)

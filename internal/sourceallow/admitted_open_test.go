@@ -3,6 +3,7 @@ package sourceallow_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -83,6 +84,18 @@ func TestAdmittedPathOpensTheDirectoryAdmissionChecked(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sub, "main.go"), []byte("package main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// sub is a repository's top level: a git or repo source is admitted
+	// only there (#507).
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available in PATH")
+	}
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "main.go"}, {"commit", "-q", "-m", "c"}} {
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		cmd.Dir = sub
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
 	// A link outside the root that points into it. Through it, "link/.."
 	// is the root itself to the operating system but other/ to a lexical
 	// clean.
@@ -124,7 +137,7 @@ func TestAdmittedPathOpensTheDirectoryAdmissionChecked(t *testing.T) {
 				case "docs", "config", "image", "video", "audio":
 					src = config.SourceEntry{Type: kind, Paths: []string{tc.path}}
 				}
-				err := sourceallow.Enforce(src, []string{root})
+				err := sourceallow.Enforce(t.Context(), src, []string{root})
 				if err != nil {
 					if err.Error() != tc.wantErr {
 						t.Fatalf("Enforce = %v, want %q", err, tc.wantErr)
