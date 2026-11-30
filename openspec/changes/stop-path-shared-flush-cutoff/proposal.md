@@ -1,6 +1,6 @@
 # Publishers share one stop-flush cutoff; a cancelled producer stops publishing; Stop reports only its own losses
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-11-30) sha256:521dfe8964cb
 Track: design (changes the stop contract of entitypub and of every source; tag blocker for beta.12).
 
 ## Why
