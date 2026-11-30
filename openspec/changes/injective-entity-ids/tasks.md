@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [x] 0.1 Revised proposal and design judged at sha256:0181684a06b1 (D5 write-stamp ruling, §8).
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval (judged at sha256:0181684a06b1; D4/D5 add the application fence after the round-3 ruling, §9)
 
 ## 1. Repro (each fails on main)
 
@@ -88,3 +88,11 @@ Where these fixes refine design.md text, this section is the record: design.md s
 - [x] 8.4 Tests for both write-stamp scenarios (1 -> 2 -> 1 with an unrelated revision bump while held; a missing
       parent with its first publish held), each failing at c120e65.
 - [x] 8.5 `source.media.keyframe-publication` stamp and the applied-means-own-stamp-and-listing rule (D5).
+
+## 9. Round-3 ruling: the application fence (PR #492)
+
+- [ ] 9.1 Tests, each failing at ffed4ad: a dropped keyframe whose first write applies after the final parent and the
+      first pass (lane-ordered component test); a restart with writes still queued, against retained NATS, plus the
+      frozen-source guard.
+- [ ] 9.2 The fence (GRAPH last sequence after settle, graph-ingest consumers' ack floor) gates the keyframe worker's
+      pass and the settled seed's sweep; upstream ask for a SemEngine applied watermark.

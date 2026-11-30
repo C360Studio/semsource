@@ -1,7 +1,6 @@
 # Injective commit, media and document entity IDs
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:0181684a06b1
 
 Track: design (identity break riding the beta.12 reseed; touches entity-identity-safety and entity-staleness).
 
@@ -33,8 +32,8 @@ entity, and nothing reports it. Revised after the 2026-11-30 judge rulings and r
 - Media sources join the staleness pass (owner facts, keyframes carry video paths, triggers on seed and watch).
 - A keyframe is identified by its source frame's presentation time in microseconds in every mode, not index ×
   interval in whole seconds; interval mode picks each slot's first source frame. ID, blob key and reference use it.
-- A complete extraction lists a video's keyframes with a stamp naming the publish; once the graph holds that publish,
-  however late or overlapped, the pass marks keyframes no longer listed. An unreadable frame fails the extraction.
+- A complete extraction lists a video's keyframes with a stamp naming the publish; once the graph holds it and has
+  applied every earlier write, the pass marks keyframes no longer listed. An unreadable frame fails the extraction.
 - Tests first, each failing on main: the full list is in `tasks.md` §1.
 
 ## Decisions you are making by approving
@@ -50,9 +49,9 @@ Approving accepts the recommended option of each decision unless you name anothe
   copies at two paths are two entities; a media source whose roots share a directory name will not start.
 - **Keyframe IDs follow the frame's real time,** to the microsecond, so a cut moved from 10s to 12s, or within one
   second, is a new keyframe.
-- **Deleted media files, and keyframes an edit drops, are marked stale,** even when edits overlap or the graph applies
-  them late while the video sits idle. Videos gain a keyframe list, an extraction status and a publication stamp
-  (so a changed video's entity changes on each publish, even when its list returns to an earlier one).
+- **Deleted media files, and keyframes an edit drops, are marked stale,** even when edits overlap, arrive late or
+  out of order, or outlive a restart. Video-source reads graph-ingest's stream progress to know this, and videos
+  gain a keyframe list, an extraction status and a publication stamp that changes the entity on each changed publish.
 
 ## Out of scope
 

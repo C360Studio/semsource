@@ -24,9 +24,8 @@ obsolete entity; a failed extraction marks nothing. Non-goals: AST (#380), media
 ### D1 Commit identity: the full SHA (accepted)
 
 Instance = full object name (40 or 64 hex) on both builder paths and edge hints; `shortSHA` stays only for the
-short-SHA and branch `head_sha` facts. A consumer that built IDs from short SHAs gets not-found, never a wrong commit.
-Git systems are uncapped, so `newCommitEntity` refuses, logs and counts a commit whose ID `Build` would shorten; no
-shortened commit ID, or triple naming one, is published (#515).
+short-SHA and branch `head_sha` facts, so a short-SHA ID gets not-found, never a wrong commit. `newCommitEntity`
+refuses, logs and counts a commit whose ID `Build` would shorten; nothing naming it is published (#515).
 
 ### D2 Name-derived instances: reversible escape encoding (option C, recommended)
 
@@ -41,10 +40,8 @@ shortened commit ID, or triple naming one, is published (#515).
 - Budget (#516): `MaxAuthorityPairLen` (83, was 141) reserves that 66-byte instance beside an 80-byte system, 10-byte
   domain and 12-byte type; config load refuses `namespace` + `platform_id` over 76. Doc, object-store and media
   systems are capped at 80, so their names always hash; only git, whose systems are uncapped, can still refuse.
-- Call sites: doc parent `raw = path`; passage `raw = path + "#" + %04d ordinal` (the last `#` splits, since an
-  ordinal has no `#`); git author `raw = email`; branch `raw = name`. `SanitizeInstance` is deleted.
-- Rejected: A (`SanitizeSegment`), because of the literal-output collision above. B (a fold guard), because it
-  refuses ordinary object keys (`2024.01/r.md` against `2024-01/r.md`) depending on walk order. IDs stay opaque.
+- Call sites: doc `raw = path`; passage `path + "#" + %04d ordinal`; author `email`; branch `name`. No `SanitizeInstance`.
+- Rejected: A (`SanitizeSegment`: the literal collision); B (a fold guard: refuses `2024.01/r.md` by walk order).
 
 ### D3 Media identity: root-relative path, encoded before any write (recommended)
 
@@ -54,14 +51,14 @@ shortened commit ID, or triple naming one, is published (#515).
   index, so keys stay distinct on a case-folding store where `photos`/`Photos` collide; this rests on SHA-256.
 - Roots: two roots of one media kind with one system are refused before ingest (`collisions.go`, at validate, boot
   and runtime add) and by the media handlers themselves; tested with `/a/photos` and `/b/photos` `cover.png` files.
-- Rejected: content hash (still orphans on edit, folds duplicates); adding the root path to the system (a second
-  system-slug break, against the #349 ruling that the root never enters the ID).
+- Rejected: content hash (orphans on edit, folds duplicates); the root path in the system (a slug break, #349).
 
 ### D4 Media staleness: join the pass as cfgfile did (accepted)
 
 Every media state gets `graph.LifecycleOwnerTriple`; keyframes carry their video's `source.media.file-path`;
 `pathOf` reads `source.MediaFilePath`; each media source triggers `graph.PublishLifecycleTrigger` per root after
-its seed (only when watching) and on a watch delete or create. Re-creating a file clears the mark.
+its seed (only when watching, once D5's fence passes the seed's writes) and on a watch delete or create.
+Re-creating a file clears the mark.
 
 ### D5 Keyframes an edit drops: reconcile frame identities (recommended)
 
@@ -86,21 +83,24 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
   an absent parent (its first publish may be queued) or an unjudged earlier change is a change, and a newer change
   takes over the earlier's obligation. Its worker polls in rounds of at most 2 minutes, re-arming after a delay that
   doubles up to 2 minutes while the change is current and the component runs; shutdown cancels (the next seed's pass
-  covers it), and a frozen source starts no worker (D4). Applied means one read shows both its own stamp and the
-  expected listing; then it triggers the pass (a first publish with no predecessor clears without one), and only an
-  accepted trigger clears that generation; a refused one re-arms (Q1 and write-stamp rulings, PR #492).
-- Rejected: listing equality alone (an earlier revision can match it), KV-revision counting (other writers and no-op
-  writes move it), child presence (no fence on the parent), a fixed final retry, and a passages-style count check.
+  covers it), and a frozen source starts no worker (D4). Applied means one read shows its own stamp and the expected
+  listing and the fence has passed its publish; then it triggers the pass (a first publish with no predecessor clears
+  without one), and only an accepted trigger clears that generation; a refused one re-arms (rulings on PR #492).
+- Fence: graph-ingest applies a video and its keyframes on independent lanes, so a stamped parent proves nothing of a
+  child's first write or of writes a stopped process left queued. After a publish settles, the source reads the GRAPH
+  stream's last sequence; the fence passes once every graph-ingest consumer's ack floor reaches it: every earlier
+  write, any lane, any process, is applied. The settled seed's sweep waits on it too. `// shortcut:` reads
+  graph-ingest's consumer info; upgrade to a SemEngine applied watermark (upstream ask).
+- Rejected: listing equality, KV-revision counting, child presence or an obligation journal (blind to a stopped
+  process's late children), gating parents on child application (stalls ingest), a final retry, a count check.
 
 ### D6 Keyframe time: the selected source frame's PTS, in microseconds, in every mode (recommended)
 
-- Every mode reads with `-copyts` and writes with `-fps_mode passthrough`, so frames keep their source PTS and none
-  is duplicated or dropped. No mode uses `fps`. Interval mode becomes a select: `select='isnan(prev_selected_t)+
-  gte(floor(t/N),floor(prev_selected_t/N)+1)'` picks the first source frame in each new N-second slot. A slot with no
-  frame yields nothing, and `select` passes each source frame at most once, so no frame is ever sampled twice.
-- `showinfo` is the last filter in every mode. The extractor pairs record k with `frame_<k+1>`, and the canonical time
-  is `floor(pts × tb_num × 10⁶ / tb_den)` µs in exact integer arithmetic. Checked 2026-11-30 on 5 fps clips: per-slot
-  first frames at 0.2s/1.2s/2.2s log pts 2048/12288/22528 (tb 1/10240), against 0/10240/20480 from a clip at 0s.
+- Every mode reads with `-copyts` and writes with `-fps_mode passthrough`, keeping source PTS; none uses `fps`.
+  Interval mode selects `isnan(prev_selected_t)+gte(floor(t/N),floor(prev_selected_t/N)+1)`: the first source frame
+  of each new N-second slot. An empty slot yields nothing, and no frame is ever sampled twice.
+- `showinfo` is the last filter in every mode; record k pairs with `frame_<k+1>`, and the canonical time is
+  `floor(pts × tb_num × 10⁶ / tb_den)` µs in exact integers (checked 2026-11-30 on 5 fps clips offset by 0.2s).
 - That one value forms the keyframe ID (`raw = relPath + "#" + µs`), the blob key (from the ID), the parent's
   reference and the timestamp fact. Neither index × interval nor `formatTimestamp` stays in identity. Two frames
   sharing one value (a time base finer than 1 µs) make the extraction `failed` (D5).
@@ -110,8 +110,8 @@ its seed (only when watching) and on a watch delete or create. Re-creating a fil
 
 - Every commit, document, passage, author, branch and media ID changes once (beta.12 reseed); most get longer. The
   digest form is distinct only by SHA-256; keyframe regressions need ffmpeg in CI; interval keyframes may sit a frame
-  after the slot start; a graph that never applies a listing keeps one polling worker per pending video (D5); the
-  publication stamp replaces one fact per changed publish, so the parent changes even when its listing returns.
+  after the slot start; a stalled graph-ingest consumer keeps one polling worker per pending video and delays the
+  seed sweep (D5); the stamp changes the parent on each changed publish, even when its listing returns.
 
 ## Migration Plan
 
