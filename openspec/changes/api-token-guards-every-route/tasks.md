@@ -29,4 +29,9 @@ values (a status code, a header string, a path), never a value computed by the c
 ## 5. Verify and land
 
 - [x] 5.1 `task lint`, `go test ./...`, `go test -tags=integration ./...`, `task spec:check`, `ateam test-spec`. Done at `0429ed9`: all pass, plus `task verify`, `task ui:image:release:test` and the CI e2e-local set with the two new tests.
+## 6. Review round 1 (REQUEST CHANGES at `f33e335`)
+
+- [x] 6.1 The compose smokes get an explicit credential policy. Premise: Compose now forwards `SEMSOURCE_API_TOKEN` from the shell or `.env` (`docker-compose.yml:60`) and `scripts/core-profile-smoke.sh:170` and every later request send no header. Done: `scripts/core-profile-smoke.sh` and `scripts/ui-profile-smoke.sh` export an empty token, which outranks the shell and `.env` (`docker compose config` renders `""` with `SEMSOURCE_API_TOKEN=from-dotenv` in `.env`). Check: `./scripts/core-profile-smoke.sh` with a disposable `SEMSOURCE_API_TOKEN` in the parent environment, and without one; `task ui:image:release:test`.
+- [x] 6.2 The token e2e tests register the child's idempotent stop as cleanup at launch, before any readiness wait, and NATS teardown as cleanup first, so it runs last. Check: an overlay forcing `t.Fatal` in place of the first readiness wait leaves no `semsource run` process and no e2e NATS container; the unmodified tests pass.
+
 - [ ] 5.2 Archive the change after the approving review record.
