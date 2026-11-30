@@ -23,12 +23,12 @@ by default it SHALL list the added/removed/changed/indeterminate symbols and omi
 
 The entity listing the query enumerates can leave out an entity that is overwritten
 while the listing runs (C360Studio/semengine#821). Before reporting a symbol as
-`added` or `removed`, the system SHALL read the entity ID its other side would carry
-by exact ID; an entity found there SHALL be corresponded and classified as if the
-listing had named it. When that ID cannot be derived, or the read fails, or the
-confirmation budget is spent, the symbol SHALL stay `added` or `removed` and the
-response note SHALL say how many such entries are unconfirmed and that the diff may
-be incomplete.
+`added` or `removed`, including when one version listed no entities, the system SHALL
+read by exact ID the ID its other side would carry, and an entity found there SHALL be
+corresponded and classified as if the listing had named it. A miss SHALL confirm the
+entry only when its correspondence key determines that ID; otherwise, or when the read
+fails or the read budget is spent, the entry SHALL stay `added` or `removed` and the
+note SHALL say how many entries are unconfirmed and that the diff may be incomplete.
 
 #### Scenario: A changed symbol is reported with before and after bodies
 
@@ -59,7 +59,8 @@ be incomplete.
 
 #### Scenario: A missing version yields an honest empty, not a false diff
 
-- **WHEN** either `from` or `to` resolves to no entities for the project
+- **WHEN** either `from` or `to` resolves to no entities for the project, even after
+  the exact reads
 - **THEN** the response is empty with a note identifying the missing version, and is
   distinguishable from a genuine "nothing changed" result
 
@@ -77,10 +78,24 @@ be incomplete.
 - **THEN** the symbol is classified by comparing both bodies, as if the listing had
   named both, and it is not counted as `removed`
 
+#### Scenario: A miss confirms only where the key determines the ID
+
+- **GIVEN** a Go method `Get` on receiver `A` at `from` that moved to receiver `B` in
+  the same file at `to`, and the listing leaves out the `to` method
+- **WHEN** a version diff is requested for that `project`, `from`, `to`
+- **THEN** `Get` is reported `removed` and counted unconfirmed in the note, because
+  the receiver is in the ID but not in the correspondence key
+
+#### Scenario: A version whose only entity was left out is recovered
+
+- **GIVEN** a version with one symbol whose entity the listing leaves out
+- **WHEN** a version diff names that version
+- **THEN** the exact read finds the entity and the diff is computed, instead of a
+  note saying the version has no entities
+
 #### Scenario: An unconfirmed added or removed entry is named in the note
 
-- **WHEN** a symbol present on one side only cannot be confirmed by an exact read
-  (its other-side ID cannot be derived, the read fails, or the budget is spent)
+- **WHEN** a symbol present on one side only cannot be confirmed (its key does not
+  determine the other-side ID, the read fails, or the budget is spent)
 - **THEN** it stays `added` or `removed`, and the note gives the number of
   unconfirmed entries and says the diff may be incomplete
-

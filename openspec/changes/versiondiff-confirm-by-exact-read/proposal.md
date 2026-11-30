@@ -15,30 +15,31 @@ semengine#821's 20,000-read control (row C3); #493 already relies on it for stal
 
 ## What Changes
 
-- After the listing is diffed, each `added` or `removed` entry's other-side ID is derived from its present entity: the
-  same ID with the system segment replaced by `entityid.ScopedSystemSlug(project, otherVersion)`. Code-symbol IDs are
-  built that way (`source/ast/entities.go:124-128`, `processor/ast-source/component.go:342`); the instance segment does
-  not depend on the version.
-- Each derived ID is read with the exact-ID read the lifecycle pass uses (`mutClient.ReadAuthoritative`). An entity
-  found there is added to the candidates and the diff is computed once more, so the pair is classified from both
-  bodies. Not found confirms the entry.
-- An entry stays `added`/`removed` but **unconfirmed** when its ID cannot be derived (the present ID's system segment
-  is not `ScopedSystemSlug(project, version)`, or either ID is at the length cap where `entityid.Build` hashes the
-  instance), its read fails, or the read budget is spent. The note then says
+- **Recovery.** Each `added`/`removed` entry's present ID, with its system segment replaced by
+  `entityid.ScopedSystemSlug(project, otherVersion)`, is read with the lifecycle pass's exact read
+  (`mutClient.ReadAuthoritative`). A hit is a real entity the listing left out: it joins the candidates and the diff is
+  computed once more. This also runs when one version listed no entities at all, before the missing-version note
+  (`versiondiff_serve.go:107-113`), so a version whose only entity was left out is recovered.
+- **Proof of absence.** A miss proves absence only at the ID read. It confirms the entry only when the correspondence
+  key determines the other side's ID: the present entity is a Go symbol other than a method (the Go parser builds
+  those IDs from path, name and type alone, `source/ast/golang/parser.go:355-427`; it scopes only methods, `:280-294`),
+  and both the present ID and the derived one equal `entityid.Build` of that key without shortening. Every other entry
+  stays `added`/`removed` but **unconfirmed**, as do failed reads and entries past the budget; the note then says
   `N added/removed entries unconfirmed (entity listing may omit overwritten entities); diff may be incomplete`.
 - The interim carries a `// shortcut:` naming semengine#821; it goes when the listing stops omitting keys.
 
 ## Capabilities
 
-`version-change-detection`: MODIFIED `Version changeset query` (one paragraph, two scenarios).
+`version-change-detection`: MODIFIED `Version changeset query` (one paragraph, four scenarios).
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Derive the other side's ID rather than re-list.** Recommended: derive and read by exact ID. A second listing can
-  omit the same key again, so it can only lower the rate, never confirm. Deriving trusts how code IDs are built today;
-  where the present ID does not match that shape the entry is reported unconfirmed, never silently trusted.
+- **Absence is proved only where the key fixes the ID** (judge ruling on #510). Recommended. Scopes (receivers,
+  classes, Svelte namespaces) and overload suffixes are in IDs but not in the key, so a Go method moved from `A.Get` to
+  `B.Get`, or an ID shortened at the cap, would be falsely confirmed by a miss. Today only non-method Go symbols are
+  provably fixed; other languages' entries are reported unconfirmed until their parsers are checked the same way.
 - **Read budget: at most 2,000 exact reads per request** (the default `max_symbols`), sequential, inside the existing
   30 s request deadline. Recommended. A diff between distant versions with more added/removed entries than that is
   answered with the rest unconfirmed and named in the note, instead of running past the deadline.
@@ -49,7 +50,7 @@ Approving accepts the recommended option of each decision unless you name anothe
   parsing the note.
 - **A found entity is used even if it lands in a different correspondence key** (same instance, different package).
   It exists and was left out, so it joins the diff; any `added`/`removed` entry that only appears in the second pass
-  is counted unconfirmed, since its own other side was not read. Recommended; no second round of reads.
+  is counted unconfirmed, and the original entry still needs its own proof of absence. Recommended; no second round.
 
 ## Non-goals
 
