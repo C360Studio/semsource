@@ -1,4 +1,4 @@
-Drafted-by: claude (opus, high). Lines opened at `main` `3b128a0`.
+Drafted-by: claude (opus, high). Lines opened at `main` `3b128a0`; D4 lines at `0103545`.
 
 ## Context
 
@@ -22,13 +22,18 @@ Drafted-by: claude (opus, high). Lines opened at `main` `3b128a0`.
 - **`.git` files SemSource itself creates.** A multi-branch source's git entries are linked worktrees
   (`config/expand.go:306-313`, `workspace/workspace.go:535`), whose `.git` file points into the base checkout under
   `workspace_dir`. A `repo` source expands to a git entry with the same path (`config/expand.go:141-150`).
-- **A precedent for "where in the checkout".** The collision guard already asks git for the prefix of an AST root
-  inside its checkout (`internal/sourcespawn/collisions.go:374-394`).
-- **Git behaviour, run with git 2.50.1 in a scratch directory:** from a plain subdirectory `--show-toplevel` names the
-  parent repository; with `GIT_CEILING_DIRECTORIES` set to the directory's parent git reports "not a git repository";
-  a `.git` file naming another repository's git directory gives `--show-toplevel` = the registered directory and
-  `git log` = the other repository's history; a linked worktree reports its own top level and its main checkout's
-  common directory. The image installs Alpine's git (`Dockerfile:27`), which supports `--path-format=absolute`.
+- **Boot reconciliation.** Discovery lists at the parent's path through `workspace.ListBranches`
+  (`config/expand.go:230`, rescans `workspace/branchwatcher.go:67`) and `ListSubmodules`
+  (`cmd/semsource/discovery.go:164`); both now refuse a non-top-level path with `ErrNotRepoRoot`
+  (`workspace/workspace.go:436`), which expansion reports as `listing_failed` (`config/expand.go:232`). A failed owner
+  keeps every name its previous record holds (`cmd/semsource/discovery.go:118`, `:197-205`) and `retires` never
+  deletes a protected name (`:311`); the service manager then starts the configuration in effect
+  (`cmd/semsource/run.go:174-195`). A record written by discovery before this fix can name a child whose path is the
+  enclosing checkout or its worktree, a real top level.
+- **Git behaviour, git 2.50.1 in a scratch directory:** a plain subdirectory's `--show-toplevel` is the parent
+  repository; a `.git` file naming another repository's git directory keeps `--show-toplevel` at the registered
+  directory while `git log` reads the other; a linked worktree reports its own top level and its main checkout's
+  common directory. The image's Alpine git (`Dockerfile:27`) supports `--path-format=absolute`.
 
 ## Goals / Non-Goals
 
@@ -40,16 +45,12 @@ add routes never admit history that lives outside `source_roots`. Non-goals: as 
 ### D1 Where the top-level check runs, and how
 
 - **A (decided; Open Question 2 ruled its retry, Open Question 3 its poll guard): one helper, called in
-  `resolveRepoPath` and before each poll HEAD read.** Run `git rev-parse --path-format=absolute --show-toplevel` in
-  the directory and compare it with the directory, both resolved with `filepath.EvalSymlinks`; on a mismatch or on
-  "not a git repository", return an error naming the registered directory and, when there is one, the enclosing top
-  level, before any history or HEAD is read or any entity published. `resolveRepoPath` covers every ingest on every
-  route, path and URL sources alike; the poll loop calls the helper before its initial HEAD read (`:273`) and before
-  every tick's (`:285`), and on refusal counts a watch error, logs both paths and no SHA, and sends no event. One new
-  helper in `workspace` beside `IsRepoReady`.
-- B: set `GIT_CEILING_DIRECTORIES` on every git command. Touches every call site in `handler/git` and
-  `workspace/submodules.go`, leaves `.git` files untouched, and turns the failure into git's own "not a git
-  repository" with no remedy in it.
+  `resolveRepoPath`, before each poll HEAD read, and in `ListBranches` and `ListSubmodules`.** Run `git rev-parse
+  --path-format=absolute --show-toplevel` and compare it with the directory as files (`os.SameFile`, so a relative or
+  linked path matches), removing only git's terminating newline. On a mismatch, wrap `ErrNotRepoRoot` and name both
+  directories, before any history, HEAD or ref is read. The poll's initial (`:273`) and per-tick (`:285`) HEAD reads
+  count a watch error, log both paths and no SHA, and send no event. Discovery is covered at boot and on every rescan.
+- B: set `GIT_CEILING_DIRECTORIES` on every git command: every call site, `.git` files untouched, no remedy named.
 - Adopter seam: a file-configured `git` or `repo` source at a subdirectory stops ingesting history; its status shows
   `last_error` naming both the registered directory and the enclosing top level, stays unready, and is retried like
   any failed seed; once the directory becomes a repository's top level (a clone lands), the next attempt ingests. The
@@ -74,19 +75,32 @@ add routes never admit history that lives outside `source_roots`. Non-goals: as 
   pointing outside is refused with an error naming `source_roots`. When either location cannot be resolved, or D1's
   check fails, the request is refused before any configuration is written: the top level alone cannot say where git
   reads history. File and NATS sources, and SemSource's own branch worktrees, are unaffected.
-- B: refuse every `.git` file on the add routes. Simpler, but refuses linked worktrees and submodules whose
-  repository is already under the roots.
-- C: also enforce D3 at every ingest, carrying `source_roots` into the git-source component. Closes the window where
-  the file is rewritten after admission, but breaks file-configured worktrees whose repository lies outside the
-  roots (the roots govern only the external routes today), and still trusts `objects/info/alternates` and
-  `commondir`, which point git elsewhere just as well.
+- B: refuse every `.git` file on the add routes; refuses worktrees and submodules already under the roots.
+- C: also enforce D3 at every ingest; breaks file-configured worktrees outside the roots, still trusts `alternates`.
+
+### D4 A refused discovery parent at boot (review round 2, judge ruling B on #512)
+
+- **A (recommended): a new discovery state, `refused`, and retirement of the parent's sole children.** Expansion and
+  submodule planning map `errors.Is(err, workspace.ErrNotRepoRoot)` to `refused` with the error; any other listing
+  error stays `listing_failed`. The owner of a `refused` parent is not `failed`: it keeps no prior name, the next
+  record drops its names, and the existing `retires` deletes each previously recorded, enabled component that this
+  boot neither discovers for another parent nor generates from the file and that no failed parent protects, before
+  `checkBootCollisions` and the service manager read the configuration. A later boot whose discovery succeeds admits
+  them again. The runtime check (`processor/source-manifest/discovery.go:85`, `:114`) reports `refused` without
+  `restart_required`, like `listing_failed`.
+- B: keep `listing_failed` and add a typed flag. No new state value, but the same retirement rule hides behind a
+  field consumers must learn, and the spec's state list stops describing what boot does.
+- C: disable instead of delete. Discovery never re-enables a disabled component (`cmd/semsource/discovery.go:282`,
+  owner ruling Q1), so a parent that becomes a top level again would stay dark.
+- Adopter seam: SemDragon and SemTeams see a fifth `state` value. Doing nothing on a kept store: the refused parent's
+  old children stop starting and its status says why.
 
 ## Risks / Trade-offs
 
 - A writer who can change a registered repository's git files after admission can still redirect history (D3-A);
   marked `// shortcut:` at the check, upgrade path D3-C plus alternates if a consumer grants write access to roots.
-- One extra `git rev-parse` per ingest and per poll tick (default every 30 s, `handler/git/handler.go:68`);
-  negligible beside `git log`.
+- One extra `git rev-parse` per ingest, poll tick (default 30 s) and listing; negligible beside `git log`.
+- D4 retires on a refusal that is wrong only if git misreports the top level; the next good boot re-admits.
 
 ## Migration Plan
 
@@ -96,19 +110,9 @@ sources that ingest today at a top level keep their slug and commits.
 
 ## Open Questions
 
-None open. All were ruled on PR #512 on 2026-11-30 by design judges (codex gpt-6.2-astra, high) under
-hold-my-beer; the proposal's own approval is still owed.
+Questions 1-3 were ruled on PR #512 on 2026-11-30 by design judges (codex gpt-6.2-astra, high), hold-my-beer.
 
-1. D3, the rule for a `.git` file on the add routes: **decided A**, then **widened** by the approval judge to every
-   path-based `git` or `repo` add whatever form `.git` takes — the registered directory passes every existing
-   `source_roots` guard and is the resolved top level, and the git directory and common directory, each resolved
-   independently with links followed, lie inside an allowed root; a failed or unresolvable check refuses before
-   configuration is written.
-2. Should a file-configured subdirectory source fail its start? **Decided no** — the supervised seed retry stays,
-   because a clone or volume mount can become ready after start (`component.go:245-252`). Every attempt, and every
-   poll re-ingest, requires the registered directory to be the resolved top level before reading history or
-   publishing; while it resolves to an enclosing repository, the seed error names both paths and the source stays
-   unready.
-3. Does the poll's own HEAD probe need the check? **Decided yes** (approval judge): the poll reads HEAD before any
-   re-ingest, so the check runs before that read too, and a refusal is detected even when the enclosing repository's
-   HEAD equals the SHA last observed.
+1. D3, a `.git` file on the add routes: **decided A, widened** to every form of `.git`; unresolvable refuses.
+2. Fail a file-configured subdirectory source at start? **Decided no**: the seed retries, names both paths, unready.
+3. Guard the poll's own HEAD probe? **Decided yes**, so a refusal shows even when the enclosing HEAD equals the last.
+4. D4, a refused discovery parent's children: **recommended A** (`refused` state, retire sole children at boot).

@@ -34,7 +34,7 @@ A git source registered by path SHALL ingest history only when its registered di
 
 - **GIVEN** a multi-branch `repo` source whose path is a plain subdirectory of a repository with a matching branch
 - **WHEN** boot expansion or a later rescan discovers branches
-- **THEN** discovery reports listing_failed with an error naming the repository's top level
+- **THEN** discovery reports `refused` with an error naming the repository's top level
 - **AND** no branch worktree and no branch child source is created, and submodule discovery at such a path holding a `.gitmodules` is refused the same way
 
 #### Scenario: A top level named relatively or with unusual bytes ingests
