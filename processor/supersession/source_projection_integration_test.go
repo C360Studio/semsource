@@ -22,7 +22,7 @@ func TestIntegrationSourceProjectionOwnsRefusalRPC(t *testing.T) {
 	mut := &replayMutator{entities: map[string]gtypes.EntityState{e.ID: e}}
 	c := replayComponent(queries, mut)
 	c.client = tc.Client
-	if _, _, _, err := c.subscribeHandlers(ctx); err != nil {
+	if _, _, _, err := c.subscribeHandlers(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
 	if c.sourceSub == nil {

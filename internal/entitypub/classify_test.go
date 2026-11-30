@@ -160,13 +160,14 @@ func TestPublishOne_TerminalWording(t *testing.T) {
 
 // TestDrainBatch_FailureFloodAggregates (#176 / ADR-0011): N terminal failures
 // are ONE default-level entry plus a recovery line — never N lines.
+// spec: entity-publish-integrity / Failure logging aggregates; floods never spray
 func TestDrainBatch_FailureFloodAggregates(t *testing.T) {
 	client := &capturingPublisher{failN: 50, failErr: errors.New("invalid subject")}
 	p, h := newTestPublisher(t, client, WithCapacity(64))
 
 	ctx := context.Background()
 	for i := 0; i < 50; i++ {
-		if err := p.Send(payloadN(fmt.Sprintf("f%d", i))); err != nil {
+		if err := p.Send(context.Background(), payloadN(fmt.Sprintf("f%d", i))); err != nil {
 			t.Fatalf("Send: %v", err)
 		}
 	}

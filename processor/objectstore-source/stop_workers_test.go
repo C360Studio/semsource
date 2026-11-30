@@ -17,6 +17,7 @@ func (stopTransport) PublishToStreamWithMsgID(context.Context, string, []byte, s
 	return nil
 }
 
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestStopJoinsProducerBeforePublisherSettlement(t *testing.T) {
 	pub, err := entitypub.New(stopTransport{}, slog.Default())
 	if err != nil {
@@ -28,7 +29,7 @@ func TestStopJoinsProducerBeforePublisherSettlement(t *testing.T) {
 	c.workers.Go(func() {
 		<-canceled
 		<-release
-		produced <- pub.Send(&graph.EntityPayload{ID: "acme.test.docs.web.doc.tail", IndexingProfileHint: graph.IndexingProfileContent})
+		produced <- pub.Send(context.Background(), &graph.EntityPayload{ID: "acme.test.docs.web.doc.tail", IndexingProfileHint: graph.IndexingProfileContent})
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

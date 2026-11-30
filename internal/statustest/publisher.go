@@ -64,7 +64,7 @@ func LossyPublisher(t *testing.T, n int) (*entitypub.Publisher, int64) {
 
 	var accepted int64
 	for i := 0; i < n; i++ {
-		if pub.Send(&graph.EntityPayload{
+		if pub.Send(context.Background(), &graph.EntityPayload{
 			ID:                  "org.semsource.golang.sys.function.statustest",
 			UpdatedAt:           time.Now(),
 			IndexingProfileHint: graph.IndexingProfileContent,

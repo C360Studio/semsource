@@ -93,6 +93,7 @@ func payload(id string) *graph.EntityPayload {
 // publisher retrying against a refusing transport must show retries WITHOUT
 // showing failures or drops. Folding retries into failures — or not exporting
 // them — is what made a stalled publisher indistinguishable from a healthy one.
+// spec: entity-publish-integrity / Backpressure is visible even when nothing is lost
 func TestRetryPressureIsDistinctFromFailure(t *testing.T) {
 	client := &breakerPublisher{openCalls: 3}
 	p, _ := newTestPublisher(t, client, fastBackoff())
@@ -101,7 +102,7 @@ func TestRetryPressureIsDistinctFromFailure(t *testing.T) {
 	defer cancel()
 	p.Start(ctx)
 	t.Cleanup(func() { _ = p.Stop(context.Background()) })
-	if err := p.Send(payload("e1")); err != nil {
+	if err := p.Send(context.Background(), payload("e1")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,6 +122,7 @@ func TestRetryPressureIsDistinctFromFailure(t *testing.T) {
 // TestBackpressureLogsOnceAndReportsRecovery pins the transition contract: a
 // sustained condition costs ONE line, not one per attempt, and clearing it is
 // reported. Logging per attempt is what forced this signal down to Debug.
+// spec: entity-publish-integrity / Backpressure is visible even when nothing is lost
 func TestBackpressureLogsOnceAndReportsRecovery(t *testing.T) {
 	client := &breakerPublisher{openCalls: 3}
 	p, h := newTestPublisher(t, client, fastBackoff())
@@ -129,7 +131,7 @@ func TestBackpressureLogsOnceAndReportsRecovery(t *testing.T) {
 	defer cancel()
 	p.Start(ctx)
 	t.Cleanup(func() { _ = p.Stop(context.Background()) })
-	if err := p.Send(payload("e1")); err != nil {
+	if err := p.Send(context.Background(), payload("e1")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -157,6 +159,7 @@ func TestBackpressureLogsOnceAndReportsRecovery(t *testing.T) {
 // TestBackpressureStateIsObservableWhileActive proves the condition is readable
 // from outside the process while it is happening — the question that could not
 // be answered during the incident.
+// spec: entity-publish-integrity / Backpressure is visible even when nothing is lost
 func TestBackpressureStateIsObservableWhileActive(t *testing.T) {
 	// Never recovers within the test window.
 	client := &breakerPublisher{openCalls: 1 << 30}
@@ -170,7 +173,7 @@ func TestBackpressureStateIsObservableWhileActive(t *testing.T) {
 		stopCancel()
 		_ = p.Stop(stopCtx)
 	})
-	if err := p.Send(payload("e1")); err != nil {
+	if err := p.Send(context.Background(), payload("e1")); err != nil {
 		t.Fatal(err)
 	}
 
