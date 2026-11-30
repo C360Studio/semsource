@@ -3,7 +3,7 @@ values (a status code, an error code, a header string, an entity path), never a 
 
 ## 0. Approval
 
-- [x] 0.1 Owner approved 2026-11-30 in the Enjoy conversation, accepting the recommended answer to each of the three open questions in `design.md` (refuse a schemeless URL; test redirects first; refuse an embedded password); the Approved-by line was entered at their instruction (#329 precedent).
+- [x] 0.1 Owner approved 2026-11-30 in the Enjoy conversation, accepting the recommended answer to each of the three open questions in `design.md` (refuse a schemeless URL; test redirects first; refuse an embedded password); the Approved-by line was entered at their instruction (#329 precedent). Re-approved the same day at `sha256:22764a7b3c89` after the ruling that `init` records a no-remote repository by `path` was written into `proposal.md` and `design.md`.
 
 ## 1. Git URL validation (D1, D2)
 
