@@ -76,6 +76,12 @@ SemSource SHALL accept a `git` or `repo` source URL only in the forms `https://h
 - **THEN** the reply carries `VALIDATION_FAILED`, with HTTP status 400 on the HTTP route
 - **AND** no component configuration is written and no git process is started
 
+#### Scenario: Init writes no configuration that names a refused URL
+
+- **WHEN** `semsource init` or `semsource init --quick` would write a git or repo source whose URL is in a refused form, whether detected from the repository's origin remote or typed into a wizard
+- **THEN** it fails with an error that names the accepted forms
+- **AND** no configuration file is written, and one already in place is left unchanged
+
 #### Scenario: A local repository is registered by path
 
 - **GIVEN** `source_roots` lists a directory that contains a git repository

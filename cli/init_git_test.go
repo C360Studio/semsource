@@ -203,3 +203,102 @@ func TestInit_WritesNothingWhenTheGitWizardRefusesAURL(t *testing.T) {
 		t.Fatalf("config file stat = %v, want it not to exist", statErr)
 	}
 }
+
+// priorConfig is a configuration file already in place when init runs.
+const priorConfig = `{
+  "namespace": "prior",
+  "sources": [
+    {"type": "git", "url": "https://git.example.com/prior/app.git"}
+  ]
+}
+`
+
+// assertPriorConfigKept fails unless the file at path still holds priorConfig
+// byte for byte.
+func assertPriorConfigKept(t *testing.T, path string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	if string(got) != priorConfig {
+		t.Errorf("config file was replaced:\n%s\nwant it unchanged:\n%s", got, priorConfig)
+	}
+}
+
+// TestInitQuick_WritesNothingForARefusedOrigin: when the repository's origin
+// remote is in a form a git source refuses, init --quick fails with the
+// validator's message, and a configuration file already in place is left
+// byte for byte, even after the operator agreed to overwrite it. The
+// password case uses an obviously fake credential, and the message does not
+// repeat the URL.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
+func TestInitQuick_WritesNothingForARefusedOrigin(t *testing.T) {
+	const forms = "accepted forms are https://host/path, ssh://[user@]host/path and git@host:path; " +
+		"a local repository is registered with path"
+	cases := []struct {
+		name, origin, wantErr string
+	}{
+		{
+			name:    "plain http origin",
+			origin:  "http://git.example.com/acme/widgets.git",
+			wantErr: `config: sources[0]: source type "git": git url uses the "http" scheme; ` + forms,
+		},
+		{
+			name:    "origin with an embedded password",
+			origin:  "https://user:fake-password@git.example.com/acme/widgets.git",
+			wantErr: `config: sources[0]: source type "git": git url embeds a password; ` + forms,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base, _ := isolatedRepo(t, tc.origin)
+			cfgPath := filepath.Join(base, "semsource.json")
+			if err := os.WriteFile(cfgPath, []byte(priorConfig), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			term, _ := newTestTerm("y\n") // overwrite the existing file
+			err := InitQuick(term, cfgPath)
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("InitQuick error = %v, want %q", err, tc.wantErr)
+			}
+			assertPriorConfigKept(t, cfgPath)
+		})
+	}
+}
+
+// TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL: the interactive
+// repo wizard does not check its URL itself; init refuses to write the
+// configuration it would produce, with the validator's message, and the file
+// already in place is left byte for byte.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
+func TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL(t *testing.T) {
+	base := t.TempDir()
+	cfgPath := filepath.Join(base, "semsource.json")
+	if err := os.WriteFile(cfgPath, []byte(priorConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	repoIndex := 0
+	for i, w := range Wizards() {
+		if w.TypeKey() == "repo" {
+			repoIndex = i + 1
+		}
+	}
+	if repoIndex == 0 {
+		t.Fatal("repo wizard is not registered")
+	}
+	// overwrite, namespace, select repo, done, url, branch, language, watch
+	input := fmt.Sprintf("y\ntestorg\n%d\ndone\nhttp://git.example.com/acme/widgets.git\n\n\ny\n", repoIndex)
+	term, _ := newTestTerm(input)
+
+	err := Init(term, cfgPath, &ProjectInfo{})
+	want := `config: sources[0]: source type "repo": git url uses the "http" scheme; accepted forms are ` +
+		`https://host/path, ssh://[user@]host/path and git@host:path; a local repository is registered with path`
+	if err == nil || err.Error() != want {
+		t.Fatalf("Init error = %v, want %q", err, want)
+	}
+	assertPriorConfigKept(t, cfgPath)
+}
