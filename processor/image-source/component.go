@@ -270,6 +270,10 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	}
 
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("image ingest: %w", err)
+		}
 		payload, err := entityStateToPayload(state)
 		if err != nil {
 			c.logger.Warn("Invalid image entity state",
@@ -282,6 +286,9 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		// change, so it does not reconcile (#336, D4).
 		payload.SkipReconcile = true
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return fmt.Errorf("image ingest: %w", err)
+			}
 			c.logger.Warn("Failed to publish image entity",
 				"id", state.ID,
 				"error", err)
@@ -351,6 +358,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	// missing (#336). Conservative: one fault skips the whole event.
 	faulted := imghandler.StoreFaulted(event.Entities)
 	for _, state := range event.EntityStates {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return
+		}
 		payload, err := entityStateToPayload(state)
 		if err != nil {
 			c.logger.Warn("Invalid image entity state on change",
@@ -361,6 +372,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		}
 		payload.SkipReconcile = faulted
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return
+			}
 			c.logger.Warn("Failed to publish image entity on change",
 				"id", state.ID,
 				"error", err)

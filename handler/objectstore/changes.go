@@ -190,6 +190,17 @@ func (t *Tracker) Forget(key string) {
 	delete(t.observed, key)
 }
 
+// Invalidate keeps a key known but clears its token, for an object whose
+// entities were not all published. The next pass fetches it again — as a
+// modify, since it stays known — and a pass that no longer lists it still
+// reports it removed. The empty token never matches: ChangeToken is never
+// empty.
+func (t *Tracker) Invalidate(key string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.observed[key] = ""
+}
+
 // Len returns how many keys are currently tracked.
 func (t *Tracker) Len() int {
 	t.mu.RLock()
