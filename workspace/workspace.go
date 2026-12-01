@@ -428,8 +428,14 @@ type WorktreeInfo struct {
 	Branch string // branch name (empty for detached HEAD)
 }
 
-// ListBranches returns all local branch names in the repository at repoPath.
+// ListBranches returns all local branch names in the repository at repoPath,
+// which must be that repository's top level: git would otherwise list an
+// enclosing repository's branches, and every discovery path (boot expansion,
+// the watcher's rescans, the restart probe) starts here (#507).
 func ListBranches(ctx context.Context, repoPath string) ([]string, error) {
+	if err := RequireRepoRoot(ctx, repoPath); err != nil {
+		return nil, err
+	}
 	cmd := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads/")
 	cmd.Dir = repoPath
 	out, err := gitStdout(cmd, "git for-each-ref")

@@ -41,6 +41,9 @@ const (
 	DiscoveryAwaitingCheckout = "awaiting_checkout"
 	DiscoveryListingFailed    = "listing_failed"
 	DiscoveryCapped           = "capped"
+	// DiscoveryRefused: the path is confirmed not to be the top level of the
+	// repository git finds there (#507); the parent's sole children retire.
+	DiscoveryRefused = "refused"
 )
 
 // DiscoveryState is one discovering source's boot-time discovery outcome.
@@ -229,7 +232,7 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 	}
 	branches, err := workspace.ListBranches(ctx, repoPath)
 	if err != nil {
-		state.State, state.Error = DiscoveryListingFailed, err.Error()
+		state.State, state.Error = listingState(err), err.Error()
 		return nil, ref, state
 	}
 	matchedNames := workspace.MatchBranches(branches, src.Branches)
@@ -243,7 +246,7 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 	})
 	added, _, err := bw.Discover(ctx)
 	if err != nil {
-		state.State, state.Error = DiscoveryListingFailed, err.Error()
+		state.State, state.Error = listingState(err), err.Error()
 		return nil, ref, state
 	}
 	limit := src.MaxBranches
@@ -268,6 +271,15 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 		state.Error = fmt.Sprintf("no worktree could be created for %s", strings.Join(state.Skipped, ", "))
 	}
 	return entries, ref, state
+}
+
+// listingState is the state a failed listing reports: refused for a
+// confirmed subdirectory of another repository, listing_failed otherwise.
+func listingState(err error) string {
+	if errors.Is(err, workspace.ErrNotRepoRoot) {
+		return DiscoveryRefused
+	}
+	return DiscoveryListingFailed
 }
 
 // skippedBranches replays the cap the branch watcher applied over matched

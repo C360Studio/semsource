@@ -35,7 +35,9 @@ func TestListBranches_ReturnsNamesAsGitStoresThem(t *testing.T) {
 // spec: source-discovery / Discovery takes effect at the boot that finds it
 func TestListBranches_ReadsOnlyGitsStandardOutput(t *testing.T) {
 	bin := t.TempDir()
-	script := "#!/bin/sh\nprintf 'warning: ignoring broken ref refs/heads/broken\\n' >&2\nprintf 'main\\n'\n"
+	// rev-parse answers the top-level check that precedes the listing.
+	script := "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then pwd; exit 0; fi\n" +
+		"printf 'warning: ignoring broken ref refs/heads/broken\\n' >&2\nprintf 'main\\n'\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

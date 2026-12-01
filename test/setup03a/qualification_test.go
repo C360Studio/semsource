@@ -1025,11 +1025,11 @@ func (h *harness) queries(stage string) {
 		parentQuery := ""
 		if h.result.Profile == "foundation" {
 			docQuery = "setup03a.semsource.web.setup03a-docs"
-			parentQuery = "setup03a.semsource.web.setup03a-docs.doc.routing-md"
+			parentQuery = "setup03a.semsource.web.setup03a-docs.doc.routing_2emd"
 			if os.Getenv("SETUP03A_IDENTITY") == "governed" {
 				platform := strings.Split(h.ids["run"], ".")[1]
 				docQuery = "setup03a." + platform + ".setup03a-docs.web"
-				parentQuery = docQuery + ".doc.routing-md"
+				parentQuery = docQuery + ".doc.routing_2emd"
 			}
 			parentFused, parentErr := h.fuse("doc", "context", parentQuery, 10)
 			if parentErr != nil {

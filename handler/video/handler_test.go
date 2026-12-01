@@ -163,37 +163,12 @@ func TestVideoHandler_Watch_WatchDisabledReturnsNil(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// formatTimestamp — table-driven
-// ---------------------------------------------------------------------------
-
-func TestVideoHandler_FormatTimestamp(t *testing.T) {
-	tests := []struct {
-		d    time.Duration
-		want string
-	}{
-		{0, "0s"},
-		{15 * time.Second, "15s"},
-		{90 * time.Second, "1m30s"},
-		{3600 * time.Second, "1h0m0s"},
-		// Sub-second durations are truncated to whole seconds.
-		{500 * time.Millisecond, "0s"},
-		{1*time.Second + 999*time.Millisecond, "1s"},
-	}
-
-	for _, tt := range tests {
-		got := videohandler.FormatTimestamp(tt.d)
-		if got != tt.want {
-			t.Errorf("FormatTimestamp(%v) = %q, want %q", tt.d, got, tt.want)
-		}
-	}
-}
-
+// spec: openspec/specs/semstreams-governance/spec.md#Requirement: Source entities declare indexing intent
 func TestKeyframeEntityState_IndexingProfileTrace(t *testing.T) {
 	now := time.Now().UTC()
 	keyframe := &videohandler.KeyframeEntity{
 		ID:         "acme.test-platform.videos.media.keyframe.demo-1s",
-		Timestamp:  "1s",
+		TimeMicros: 1000000,
 		FrameIndex: 1,
 		Width:      160,
 		Height:     120,

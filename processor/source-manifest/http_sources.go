@@ -70,7 +70,7 @@ func (c *Component) handleAddHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Path allowlist (ADR-0007 §3): a path-based source over HTTP must resolve
 	// under an allowlisted root; arbitrary host paths are rejected.
-	if err := sourceallow.Enforce(req.Source, cfg.AllowedRoots); err != nil {
+	if err := sourceallow.Enforce(r.Context(), req.Source, cfg.AllowedRoots); err != nil {
 		writeJSON(w, http.StatusForbidden, &AddReply{
 			Error:     &IngestError{Code: CodeValidationFailed, Message: err.Error()},
 			Timestamp: time.Now(),

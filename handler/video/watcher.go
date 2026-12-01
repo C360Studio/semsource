@@ -2,13 +2,16 @@ package video
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sync"
 	"time"
 
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/handler/internal/fswatcher"
+	"github.com/c360studio/semsource/handler/internal/mediaroots"
 	"github.com/c360studio/semsource/internal/inroot"
 )
 
@@ -25,6 +28,9 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	roots := resolvePaths(cfg)
 	if len(roots) == 0 {
 		return nil, fmt.Errorf("video handler: Watch requires at least one configured path")
+	}
+	if err := mediaroots.CheckSystems("video", roots); err != nil {
+		return nil, err
 	}
 
 	wcfg := fswatcher.WatchConfig{
@@ -119,18 +125,14 @@ func (h *Handler) enrichEvent(ctx context.Context, ev handler.ChangeEvent, root 
 		return ev
 	}
 
-	videoEntity, keyframeEntities, err := h.ingestFile(ctx, ev.Path, root, cfg)
+	videoEntity, keyframeEntities, err := h.ingestFile(ctx, ev.Path, root, cfg, h.authority)
+	if errors.Is(err, entityid.ErrInstanceTooLong) {
+		h.logger.Warn("video handler: skipping file whose entity ID cannot fit", "path", ev.Path, "error", err)
+	}
 	if err == nil {
 		ev.Entities = append([]handler.RawEntity{videoEntity}, keyframeEntities...)
 		if h.authority.Org != "" {
-			now := time.Now().UTC()
-			ve := videoEntityFromRaw(h.authority, h.storeBucket, videoEntity, now)
-			states := []*handler.EntityState{ve.EntityState()}
-			for _, kf := range keyframeEntities {
-				ke := keyframeEntityFromRaw(h.authority, ve.ID, h.storeBucket, kf, now)
-				states = append(states, ke.EntityState())
-			}
-			ev.EntityStates = states
+			ev.EntityStates = entityStates(h.authority, h.storeBucket, root, videoEntity, keyframeEntities, time.Now().UTC())
 		}
 	}
 	ev.Timestamp = time.Now()

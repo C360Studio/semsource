@@ -59,3 +59,25 @@ func TestConfigValidate_RejectsInvalidNamespace(t *testing.T) {
 		t.Errorf("error lacks value/alphabet guidance: %v", err)
 	}
 }
+
+// TestConfigValidate_AuthorityBudgetLeavesRoomForTheHashedInstance pins #516
+// at load: the declared namespace plus platform_id, plus the framework's
+// seven-byte minted suffix, must leave room for the 66-byte hashed instance,
+// so the widest accepted pair is 76 bytes (83 - 7) and one more byte is
+// refused before anything starts, instead of a long name being refused later.
+// spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
+func TestConfigValidate_AuthorityBudgetLeavesRoomForTheHashedInstance(t *testing.T) {
+	sources := []SourceEntry{{Type: "docs", Paths: []string{"./docs"}}}
+	widest := &Config{Namespace: strings.Repeat("o", 64), PlatformID: strings.Repeat("p", 12), Sources: sources}
+	if err := widest.Validate(); err != nil {
+		t.Fatalf("a 76-byte namespace+platform_id was refused: %v", err)
+	}
+	over := &Config{Namespace: strings.Repeat("o", 64), PlatformID: strings.Repeat("p", 13), Sources: sources}
+	err := over.Validate()
+	if err == nil {
+		t.Fatal("a 77-byte namespace+platform_id was accepted")
+	}
+	if !strings.Contains(err.Error(), "maximum combined length 76") {
+		t.Errorf("error does not name the 76-byte limit: %v", err)
+	}
+}

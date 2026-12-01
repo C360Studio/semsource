@@ -184,7 +184,9 @@ func newReplayQualification(t *testing.T, runtimeAdded bool) *replayQualificatio
 	}
 	p.platform = strings.Split(h.ids["run"], ".")[1]
 	prefix := "setup03a." + p.platform + "." + replayTargetProject + ".web."
-	p.targetIDs = []string{prefix + "doc.a-md", prefix + "chunk.a-md-0000", prefix + "doc.b-md", prefix + "chunk.b-md-0000"}
+	// Instances are the encoded paths: "a.md" is "a_2emd", and passage 0 of it
+	// encodes "a.md#0000" as "a_2emd_230000".
+	p.targetIDs = []string{prefix + "doc.a_2emd", prefix + "chunk.a_2emd_230000", prefix + "doc.b_2emd", prefix + "chunk.b_2emd_230000"}
 	sort.Strings(p.targetIDs)
 	if runtimeAdded {
 		p.add("runtime_add_receipt")

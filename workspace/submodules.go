@@ -66,6 +66,14 @@ type SubmoduleInventory struct {
 // network and never mutates the repo: declarations come from .gitmodules,
 // pinned SHAs from the index, materialization from the working tree.
 func ListSubmodules(ctx context.Context, repoPath string) (*SubmoduleInventory, error) {
+	// The index git lists gitlinks from is the enclosing repository's when
+	// repoPath is not a top level (#507). Without a .gitmodules nothing is
+	// read, and a missing checkout stays an empty inventory.
+	if _, err := os.Stat(filepath.Join(repoPath, ".gitmodules")); err == nil {
+		if err := RequireRepoRoot(ctx, repoPath); err != nil {
+			return nil, err
+		}
+	}
 	return listSubmodules(ctx, repoPath, MaxSubmoduleDepth)
 }
 

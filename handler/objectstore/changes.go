@@ -32,6 +32,11 @@ const (
 	// counted so a prefix that has quietly become unreadable does not present
 	// as a prefix with nothing in it.
 	SkipUnreadable SkipReason = "unreadable"
+
+	// SkipIDTooLong is an object whose document or passage ID cannot fit the
+	// entity-ID limit even in hashed form. It is refused whole: no entity is
+	// published and no body stored for it.
+	SkipIDTooLong SkipReason = "id_too_long"
 )
 
 // Skip is one object the pass declined to ingest, and why.

@@ -23,9 +23,11 @@ import (
 const PlatformSemsource = "semsource"
 
 // MaxAuthorityPairLen reserves room for the source slug, taxonomy, type,
-// separators, and an eight-byte instance digest. Declared stems additionally
-// reserve the framework's seven-byte minted suffix at configuration load.
-const MaxAuthorityPairLen = semtypes.MaxEntityIDBytes - maxSystemSlugLen - 10 - 12 - 5 - 8
+// separators, and BuildEncoded's hashed instance (digestPrefix plus 64 hex),
+// so a name too long to encode is hashed, never refused, under any authority
+// Validate accepts (#516). Declared stems additionally reserve the
+// framework's seven-byte minted suffix at configuration load.
+const MaxAuthorityPairLen = semtypes.MaxEntityIDBytes - maxSystemSlugLen - 10 - 12 - 5 - (len(digestPrefix) + 64)
 
 // Authority is the effective deployment identity established at boot. Pass it
 // explicitly from the composition root; builders never mint or rewrite it.
@@ -299,61 +301,14 @@ func IsPublicNamespace(org string) bool {
 	return org == "public"
 }
 
-// maxInstanceLen caps the sanitized instance segment. Combined with the other
-// five segments and their dot separators, keeps total entity IDs well under
-// semtypes.MaxEntityIDBytes.
-const maxInstanceLen = 60
-
-// SanitizeInstance converts an arbitrary string into a segment that satisfies
-// the graph-ingest entity-ID regex ^[a-zA-Z0-9][a-zA-Z0-9_-]*$.
-//
-// Runes outside [a-zA-Z0-9_-] are replaced with '-', consecutive dashes are
-// collapsed, and any non-alphanumeric characters are trimmed from both ends
-// so the result starts (and ends) with an alphanumeric. Inputs that sanitize
-// to empty fall back to a short SHA-256 hash of the original so IDs remain
-// deterministic. Overlong results are truncated with an 8-char content-hash
-// suffix to preserve uniqueness across near-identical long inputs.
-//
-// Case is preserved so human-readable names like "featureAuth" stay legible.
-func SanitizeInstance(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		if isAllowedInstanceRune(r) {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune('-')
-		}
-	}
-	out := b.String()
-	for strings.Contains(out, "--") {
-		out = strings.ReplaceAll(out, "--", "-")
-	}
-	out = strings.TrimFunc(out, func(r rune) bool { return !isASCIIAlnum(r) })
-
-	if out == "" {
-		return shortHash(s)
-	}
-	if len(out) > maxInstanceLen {
-		suffix := shortHash(s)
-		prefix := strings.TrimRightFunc(out[:maxInstanceLen-len(suffix)-1],
-			func(r rune) bool { return !isASCIIAlnum(r) })
-		if prefix == "" {
-			return suffix
-		}
-		return prefix + "-" + suffix
-	}
-	return out
-}
-
 // SanitizeSegment makes an ID-segment fragment safe for the graph-ingest
 // per-segment contract (^[a-zA-Z0-9][a-zA-Z0-9_-]*$ per segment): every rune
 // outside [a-zA-Z0-9_-] maps to '-', then leading non-alphanumeric runes are
 // trimmed so the fragment can never break a segment's required alphanumeric
 // first byte.
 //
-// Unlike SanitizeInstance it applies NO dash collapsing, NO trailing trim, and
-// NO length cap: any fragment that is already contract-valid passes through
+// It applies NO dash collapsing, NO trailing trim, and NO length cap: any
+// fragment that is already contract-valid passes through
 // byte-for-byte, keeping every previously-valid entity ID stable. When
 // sanitization alters the input, a short content hash of the original is
 // appended so distinct raw inputs that map to the same string (e.g. "+page"

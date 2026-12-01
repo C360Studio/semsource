@@ -74,7 +74,7 @@ func (c *Component) addSource(ctx context.Context, _ *mcp.CallToolRequest, in Ad
 	}
 	src := sourceEntryFromAddInput(in)
 	// Boundary guard: a path-based source must resolve under an allowlisted root.
-	if err := sourceallow.Enforce(src, c.config.AllowedRoots); err != nil {
+	if err := sourceallow.Enforce(ctx, src, c.config.AllowedRoots); err != nil {
 		return nil, nil, err
 	}
 
