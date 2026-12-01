@@ -270,12 +270,12 @@ func (p *Parser) resolveTSModulePath(spec, fromRelPath string) (relPath string, 
 		return "", false
 	}
 	for _, ext := range tsExtensions {
-		if cand := joined + ext; ast.FileExists(filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
+		if cand := joined + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
 			return filepath.FromSlash(cand), true
 		}
 	}
 	for _, ext := range tsExtensions {
-		if cand := path.Join(joined, "index"+ext); ast.FileExists(filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
+		if cand := path.Join(joined, "index"+ext); ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
 			return filepath.FromSlash(cand), true
 		}
 	}

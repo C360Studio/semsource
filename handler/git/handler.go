@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -18,13 +17,6 @@ import (
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/workspace"
 )
-
-// allowedProtocols lists git URL schemes that are permitted.
-var allowedProtocols = map[string]bool{
-	"https": true,
-	"git":   true,
-	"ssh":   true,
-}
 
 // Config controls Handler behaviour.
 type Config struct {
@@ -46,6 +38,10 @@ type Config struct {
 	// it is passed to the workspace package via GIT_CONFIG environment
 	// variables. SSH URLs ignore the token and rely on the user's SSH agent.
 	Token string
+
+	// TokenHosts lists the hosts Token may be sent to, over https only
+	// (config.GitTokenHosts). Empty means the token is sent nowhere.
+	TokenHosts []string
 
 	// Authority is the effective deployment authority used when building typed EntityState values
 	// via IngestEntityStates. Required for the git-source processor's normalizer-free path.
@@ -79,10 +75,11 @@ func DefaultConfig() Config {
 type Handler struct {
 	cfg Config
 
-	// watchErrors counts errors observed by the polling loop that would
-	// otherwise be swallowed (headCommitSHA failures, Ingest failures during
-	// a poll tick). Readable via WatchErrorCount so the owning component can
-	// surface the value in its status report.
+	// watchErrors counts errors that would otherwise be swallowed: polling
+	// loop failures (headCommitSHA, Ingest during a poll tick) and commit,
+	// author or branch entities refused because their ID cannot fit. Readable via
+	// WatchErrorCount so the owning component can surface the value in its
+	// status report.
 	watchErrors atomic.Int64
 
 	// submodules is the latest probe result (see probeSubmodules), read by
@@ -97,8 +94,8 @@ func New(cfg Config) *Handler {
 }
 
 // WatchErrorCount returns the cumulative number of errors encountered by the
-// polling watch loop. Returns 0 before Watch() has been called or if watching
-// is disabled.
+// polling watch loop plus the commit, author and branch entities refused for
+// an ID that cannot fit.
 func (h *Handler) WatchErrorCount() int64 {
 	return h.watchErrors.Load()
 }
@@ -163,14 +160,14 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 		// Add file-touch edges.
 		for _, f := range c.files {
 			commitEntity.Edges = append(commitEntity.Edges, handler.RawEdge{
-				FromHint: shortSHA(c.sha),
+				FromHint: c.sha,
 				ToHint:   f,
 				EdgeType: "touches",
 			})
 		}
 		// Add authored-by edge.
 		commitEntity.Edges = append(commitEntity.Edges, handler.RawEdge{
-			FromHint: shortSHA(c.sha),
+			FromHint: c.sha,
 			ToHint:   c.authorEmail,
 			EdgeType: "authored_by",
 		})
@@ -225,25 +222,52 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 	}
 
 	var states []*handler.EntityState
-	seenAuthors := make(map[string]bool)
+	// authorIDs maps each email to its author entity ID, or to "" when that ID
+	// was refused, so the authored-by triple names exactly the published ID.
+	authorIDs := make(map[string]string)
 
 	for _, c := range commits {
-		ce := newCommitEntity(authority, c.sha, c.authorFull, c.subject, system, now)
-		ce.TouchedFiles = c.files
-		ce.AuthorEmail = c.authorEmail
-		states = append(states, ce.EntityState())
-
-		if !seenAuthors[c.authorEmail] {
-			seenAuthors[c.authorEmail] = true
-			ae := newAuthorEntity(authority, c.authorName, c.authorEmail, system, now)
-			states = append(states, ae.EntityState())
+		authorID, seen := authorIDs[c.authorEmail]
+		if !seen {
+			ae, err := newAuthorEntity(authority, c.authorName, c.authorEmail, system, now)
+			if err != nil {
+				h.refuse(repoPath, err)
+			} else {
+				authorID = ae.ID
+				states = append(states, ae.EntityState())
+			}
+			authorIDs[c.authorEmail] = authorID
 		}
+
+		// A commit whose full-SHA ID cannot fit is refused whole: no
+		// entity, and nothing else names it.
+		ce, err := newCommitEntity(authority, c.sha, c.authorFull, c.subject, system, now)
+		if err != nil {
+			h.refuse(repoPath, err)
+			continue
+		}
+		ce.TouchedFiles = c.files
+		ce.AuthorID = authorID
+		states = append(states, ce.EntityState())
 	}
 
-	be := newBranchEntity(authority, branch, head, system, now)
-	states = append(states, be.EntityState())
+	be, err := newBranchEntity(authority, branch, head, system, now)
+	if err != nil {
+		h.refuse(repoPath, err)
+	} else {
+		states = append(states, be.EntityState())
+	}
 
 	return states, nil
+}
+
+// refuse records a commit whose full-SHA ID cannot fit, or an author or
+// branch whose ID cannot fit even hashed: the entity is not published, the
+// refusal is counted and the name logged.
+func (h *Handler) refuse(repoPath string, err error) {
+	h.watchErrors.Add(1)
+	h.logger().Warn("git handler: entity refused, its ID cannot fit the entity-ID limit",
+		"repo", repoPath, "error", err)
 }
 
 // Watch starts a polling loop that emits a ChangeEvent whenever the HEAD
@@ -274,7 +298,7 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 	logger := h.logger()
 
 	// Record initial HEAD so we only fire on changes.
-	lastSHA, initErr := headCommitSHA(ctx, repoPath)
+	lastSHA, initErr := rootedHead(ctx, repoPath)
 	if initErr != nil {
 		h.watchErrors.Add(1)
 		logger.Warn("git watch: failed to read initial HEAD",
@@ -286,7 +310,7 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			currentSHA, err := headCommitSHA(ctx, repoPath)
+			currentSHA, err := rootedHead(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)
 				logger.Warn("git watch: failed to read HEAD on tick",
@@ -357,6 +381,9 @@ func (c *localCfg) GetSceneThreshold() float64  { return 0 }
 // into WorkspaceDir and returns the resulting path.
 func (h *Handler) resolveRepoPath(ctx context.Context, cfg handler.SourceConfig) (string, error) {
 	if p := cfg.GetPath(); p != "" {
+		if err := workspace.RequireRepoRoot(ctx, p); err != nil {
+			return "", err
+		}
 		h.probeSubmodules(ctx, p)
 		return p, nil
 	}
@@ -367,12 +394,16 @@ func (h *Handler) resolveRepoPath(ctx context.Context, cfg handler.SourceConfig)
 	if h.cfg.WorkspaceDir == "" {
 		return "", fmt.Errorf("git handler: workspace_dir required for remote repos (no local path set)")
 	}
-	opts := workspace.Options{Token: h.cfg.Token, SkipSubmodules: h.cfg.SkipSubmodules}
+	opts := workspace.Options{Token: h.cfg.Token, TokenHosts: h.cfg.TokenHosts, SkipSubmodules: h.cfg.SkipSubmodules}
 	path, err := workspace.EnsureRepo(ctx, repoURL, cfg.GetBranch(), h.cfg.WorkspaceDir, opts)
-	if err == nil {
-		h.probeSubmodules(ctx, path)
+	if err != nil {
+		return path, err
 	}
-	return path, err
+	if err := workspace.RequireRepoRoot(ctx, path); err != nil {
+		return "", err
+	}
+	h.probeSubmodules(ctx, path)
+	return path, nil
 }
 
 // probeSubmodules refreshes the submodule inventory after every successful
@@ -424,27 +455,6 @@ func SystemSlug(repoURL, repoPath, branchSlug string) string {
 // Git primitives
 // --------------------------------------------------------------------------
 
-// ValidateGitURL validates that the URL uses an allowed protocol.
-// Exported so tests can call it directly.
-func ValidateGitURL(rawURL string) error {
-	if rawURL == "" {
-		return fmt.Errorf("git URL is required")
-	}
-	// SSH shorthand: git@github.com:owner/repo.git
-	if strings.HasPrefix(rawURL, "git@") {
-		return nil
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL: %w", err)
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if !allowedProtocols[scheme] {
-		return fmt.Errorf("protocol %q not allowed (use https, git, or ssh)", scheme)
-	}
-	return nil
-}
-
 // headCommitSHA returns the full SHA of HEAD.
 func headCommitSHA(ctx context.Context, repoPath string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
@@ -454,6 +464,17 @@ func headCommitSHA(ctx context.Context, repoPath string) (string, error) {
 		return "", fmt.Errorf("git rev-parse HEAD: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// rootedHead returns HEAD's SHA only while repoPath is still the top level
+// of the repository git finds there: the poll reads HEAD before any
+// re-ingest, so without the check it would read an enclosing repository
+// once repoPath stopped being one (#507).
+func rootedHead(ctx context.Context, repoPath string) (string, error) {
+	if err := workspace.RequireRepoRoot(ctx, repoPath); err != nil {
+		return "", err
+	}
+	return headCommitSHA(ctx, repoPath)
 }
 
 // currentBranch returns the current branch name.

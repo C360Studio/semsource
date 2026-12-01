@@ -32,6 +32,11 @@ const (
 	// counted so a prefix that has quietly become unreadable does not present
 	// as a prefix with nothing in it.
 	SkipUnreadable SkipReason = "unreadable"
+
+	// SkipIDTooLong is an object whose document or passage ID cannot fit the
+	// entity-ID limit even in hashed form. It is refused whole: no entity is
+	// published and no body stored for it.
+	SkipIDTooLong SkipReason = "id_too_long"
 )
 
 // Skip is one object the pass declined to ingest, and why.
@@ -188,6 +193,17 @@ func (t *Tracker) Forget(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	delete(t.observed, key)
+}
+
+// Invalidate keeps a key known but clears its token, for an object whose
+// entities were not all published. The next pass fetches it again — as a
+// modify, since it stays known — and a pass that no longer lists it still
+// reports it removed. The empty token never matches: ChangeToken is never
+// empty.
+func (t *Tracker) Invalidate(key string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.observed[key] = ""
 }
 
 // Len returns how many keys are currently tracked.

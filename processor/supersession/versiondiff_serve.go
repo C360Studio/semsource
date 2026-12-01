@@ -68,6 +68,7 @@ func (c *Component) serveDiff(ctx context.Context, body []byte) ([]byte, error) 
 
 	c.mu.RLock()
 	q := c.queryClient
+	mut := c.mutClient
 	resolver := c.bodyResolver
 	c.mu.RUnlock()
 	if q == nil {
@@ -84,34 +85,12 @@ func (c *Component) serveDiff(ctx context.Context, body []byte) ([]byte, error) 
 		note = appendNote(note, "enumeration hit max_entities; result may be incomplete")
 	}
 
-	cands := make([]candidate, 0, len(entities))
-	var fromCount, toCount int
-	for i := range entities {
-		cand, ok := candidateFromEntity(entities[i])
-		if !ok || cand.project != req.Project {
-			continue
-		}
-		if cand.version == req.From {
-			fromCount++
-		}
-		if cand.version == req.To {
-			toCount++
-		}
-		cands = append(cands, cand)
-	}
-
-	resp := VersionDiffResponse{Project: req.Project, From: req.From, To: req.To, Ready: ready, Note: note}
-
-	// A wholly-missing version is not a diff — say so, don't emit a giant
-	// added/removed list that reads as a real changeset.
-	if fromCount == 0 || toCount == 0 {
-		resp.Note = appendNote(resp.Note, missingVersionNote(req, fromCount, toCount))
-		resp.Changes = []Change{}
+	resp, pairs := diffEntities(ctx, mut, entities, req, c.config.Prefix, note, maxConfirmReads)
+	resp.Ready = ready
+	if pairs == nil {
 		return json.Marshal(resp)
 	}
-
-	changes, counts, pairs := diffCandidates(cands, req.Project, req.From, req.To)
-	resp.Counts = counts
+	changes := resp.Changes
 
 	if limit := req.maxSymbols(); len(changes) > limit {
 		resp.DroppedSymbols = len(changes) - limit

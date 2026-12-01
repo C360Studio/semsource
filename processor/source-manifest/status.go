@@ -357,6 +357,7 @@ var explicitRoles = map[string]string{
 	source.GitCommitAuthoredBy: RoleRelationship,
 	source.GitCommitTouches:    RoleRelationship,
 	source.MediaKeyframeOf:     RoleRelationship,
+	source.MediaKeyframe:       RoleRelationship,
 }
 
 // patternRole classifies predicates by their dotted-notation category segment.

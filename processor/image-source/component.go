@@ -3,6 +3,7 @@ package imagesource
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
@@ -22,6 +23,7 @@ import (
 	imghandler "github.com/c360studio/semsource/handler/image"
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
+	"github.com/c360studio/semsource/internal/rootlifecycle"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -100,6 +102,10 @@ type Component struct {
 	// (publish counters inflate under periodic reindex — audit 2026-07-19).
 	distinct *entitypub.DistinctTracker
 
+	// lifecycle joins this source to the staleness pass: the owner fact on
+	// every published state and the per-root triggers (entity-staleness).
+	lifecycle *rootlifecycle.Roots
+
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
 	workers     workerjoin.Group
@@ -174,6 +180,21 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		sourceCfg:  sc,
 		fileStore:  fs,
 	}
+
+	instance := config.InstanceName
+	if instance == "" {
+		instance = "image-source"
+	}
+	c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: instance,
+		Org:      authority.Org,
+		Paths:    config.Paths,
+		Watching: config.WatchEnabled,
+		System:   entityid.SystemSlug,
+		Publish:  rootlifecycle.NATSPublisher(deps.NATSClient),
+		Logger:   c.logger,
+		Workers:  &c.workers,
+	})
 
 	return c, nil
 }
@@ -269,6 +290,11 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	}
 
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("image ingest: %w", err)
+		}
+		c.lifecycle.Stamp(state)
 		payload, err := entityStateToPayload(state)
 		if err != nil {
 			c.logger.Warn("Invalid image entity state",
@@ -281,6 +307,9 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		// change, so it does not reconcile (#336, D4).
 		payload.SkipReconcile = true
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return fmt.Errorf("image ingest: %w", err)
+			}
 			c.logger.Warn("Failed to publish image entity",
 				"id", state.ID,
 				"error", err)
@@ -345,11 +374,30 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"operation", event.Operation,
 		"entity_states", len(event.EntityStates))
 
+	// A deleted file's entity stays in the graph; the staleness pass marks
+	// it once it finds the file gone, and a create (a re-created file, or an
+	// editor's save by rename) clears that mark. A plain modify needs no
+	// pass: the file is still there.
+	if event.Operation == handler.OperationDelete {
+		c.lifecycle.TriggerFor(ctx, event.Path)
+		return
+	}
+	// The create's pass fires after its republish is queued, narrowing the
+	// window in which the pass races this event's own writes.
+	if event.Operation == handler.OperationCreate {
+		defer c.lifecycle.TriggerFor(ctx, event.Path)
+	}
+
 	// A watch event is content this process saw change, so it reconciles,
 	// unless a store write failed and a reference it normally carries is
 	// missing (#336). Conservative: one fault skips the whole event.
 	faulted := imghandler.StoreFaulted(event.Entities)
 	for _, state := range event.EntityStates {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return
+		}
+		c.lifecycle.Stamp(state)
 		payload, err := entityStateToPayload(state)
 		if err != nil {
 			c.logger.Warn("Invalid image entity state on change",
@@ -360,6 +408,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		}
 		payload.SkipReconcile = faulted
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return
+			}
 			c.logger.Warn("Failed to publish image entity on change",
 				"id", state.ID,
 				"error", err)
@@ -379,8 +430,8 @@ func entityStateToPayload(state *handler.EntityState) (*graph.EntityPayload, err
 }
 
 // publishEntity enqueues an EntityPayload for buffered publishing via the entity publisher.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
-	return c.publisher.Send(payload)
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	return c.publisher.Send(ctx, payload)
 }
 
 // updateLastActivity safely updates the last activity timestamp.
@@ -431,8 +482,10 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		DeliveredTotal: c.publisher.Published(),
 		LostTotal:      c.publisher.Lost(),
 		SeedLost:       c.seedLoss.LostSince(c.publisher.Lost()),
-		ErrorCount:     c.ingestErrors.Load() + c.publisher.Lost(),
-		TypeCounts:     c.distinct.TypeCounts(),
+		// The handler's refusals are files whose ID cannot fit; they
+		// publish nothing, so only this count shows them.
+		ErrorCount: c.ingestErrors.Load() + c.publisher.Lost() + c.handler.RefusedCount(),
+		TypeCounts: c.distinct.TypeCounts(),
 		// Publisher distress: retrying against a refusing transport reports
 		// no drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),
@@ -446,11 +499,16 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 // after the last Send, so it can carry delivered < offered; without this the
 // figures correct only on the periodic tick (#284). ctx is the seed context,
 // which Stop cancels before it joins the workers.
+//
+// Once settled, a watching source also sweeps every root, so a file deleted
+// while this process was down is marked and one re-created is cleared.
 func (c *Component) reportWhenSettled(ctx context.Context) {
 	c.workers.Go(func() {
-		if c.publisher.WaitSettled(ctx) == nil {
-			c.publishStatusReport(ctx, c.currentPhase())
+		if c.publisher.WaitSettled(ctx) != nil {
+			return
 		}
+		c.publishStatusReport(ctx, c.currentPhase())
+		c.lifecycle.Sweep(ctx)
 	})
 }
 
@@ -506,9 +564,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -519,10 +581,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

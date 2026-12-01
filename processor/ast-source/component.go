@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/internal/sourceauthority"
 	"github.com/c360studio/semsource/internal/workerjoin"
@@ -31,6 +32,7 @@ import (
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -554,6 +556,10 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 	pw.filesMu.Unlock()
 
 	for _, result := range results {
+		// A cancelled seed stops at the next file rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return 0, fmt.Errorf("initial index of %s: %w", pw.root, err)
+		}
 		if err := c.publishParseResult(ctx, result, pw, false); err != nil {
 			c.logger.Warn("Failed to publish parse result",
 				"path", result.Path,
@@ -728,6 +734,9 @@ func (c *Component) performFullIndex(ctx context.Context) {
 	published := 0
 	for _, pw := range c.watchers {
 		scanned, pub, err := c.reindexPath(ctx, pw)
+		if err != nil && ctx.Err() != nil {
+			return // stopped mid-sweep: a shutdown, not a failed reindex
+		}
 		if err != nil {
 			c.logger.Error("Periodic reindex failed",
 				"path", pw.root,
@@ -807,6 +816,9 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 	pw.filesMu.Unlock()
 
 	for _, result := range results {
+		if err := ctx.Err(); err != nil {
+			return scanned, published, err
+		}
 		scanned++
 
 		// A file the fold no longer covers (its survivor is gone) was
@@ -887,7 +899,9 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
 		defer cancel()
 		if err := send(runCtx, req); err != nil {
-			// The next sweep retries: a failed pass marked nothing.
+			// The request was refused or unanswered, so no pass is queued
+			// and the next sweep retries. A pass that fails after being
+			// accepted is not seen here; the resync retries it.
 			pw.lifecycleCurrent.Store(false)
 			// "degraded" is in the original message: when this fails, staleness
 			// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
@@ -906,7 +920,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 	var results []*semsourceast.ParseResult
 	failed := map[string]bool{}
 
-	err := filepath.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
+	skipped, err := inroot.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -948,6 +962,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 	if err != nil {
 		return nil, fmt.Errorf("walk directory: %w", err)
 	}
+	inroot.Report(c.logger, pw.root, skipped)
 
 	pw.parseFailed = failed
 	return results, nil
@@ -1015,6 +1030,9 @@ func (c *Component) publishParseResult(ctx context.Context, result *semsourceast
 	c.dropDuplicateIDs([]*semsourceast.ParseResult{result}, nil)
 	bodies := c.bodiesForResult(ctx, result, pw.root)
 	for _, entity := range result.Entities {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		// Stamp raw source identity + version (ADR-0008 #2) so the entity's triple
 		// builder emits code.artifact.project / code.artifact.version. These come
 		// from the watch-path config; the parser only sees the folded system slug.
@@ -1069,8 +1087,8 @@ func (c *Component) ownerInstance() string {
 }
 
 // publishEntity enqueues an EntityPayload for buffered publishing via the entity publisher.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
-	return c.publisher.Send(payload)
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	return c.publisher.Send(ctx, payload)
 }
 
 // updateLastActivity safely updates the last activity timestamp.
@@ -1259,9 +1277,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -1270,18 +1292,26 @@ func (c *Component) Stop(ctx context.Context) error {
 	for _, cancel := range cancels {
 		cancel()
 	}
-	for _, pw := range c.watchers {
-		if pw.watcher != nil {
-			if err := pw.watcher.Stop(ctx); err != nil {
-				return fmt.Errorf("stop file watcher: %w", err)
+	// The seed builds the watchers. One that has not joined may still be
+	// writing them, so they are left for a retry Stop; the publisher below
+	// is stopped regardless.
+	if !c.seed.Running() {
+		for _, pw := range c.watchers {
+			if pw.watcher != nil {
+				if err := pw.watcher.Stop(ctx); err != nil {
+					result = errors.Join(result, fmt.Errorf("stop file watcher: %w", err))
+				}
 			}
 		}
 	}
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

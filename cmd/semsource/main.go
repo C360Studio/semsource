@@ -114,7 +114,7 @@ Commands:
 Examples:
   semsource init --quick              Auto-detect and configure with defaults
   semsource add ast --path ./src --language go
-  semsource add repo --url github.com/org/repo
+  semsource add repo --url https://github.com/org/repo
   semsource remove                    Interactive source removal
   semsource remove --manifest <name>  Remove a runtime-added source while the service is stopped
   semsource sources                   Show what's configured

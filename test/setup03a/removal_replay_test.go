@@ -128,6 +128,7 @@ func TestRemovalReplayReaddBeforeRestart(t *testing.T) {
 	}
 }
 
+// spec: openspec/specs/source-lifecycle/spec.md#Requirement: Removal is real and observable
 func TestRemovalReplaySelectiveReactivation(t *testing.T) {
 	p := newReplayQualification(t, false)
 	removal := p.remove()
@@ -146,7 +147,7 @@ func TestRemovalReplaySelectiveReactivation(t *testing.T) {
 	p.settled("selective_readd_admitted", true)
 	var current, historical []string
 	for _, id := range p.targetIDs {
-		if strings.HasSuffix(id, ".a-md") || strings.HasSuffix(id, ".a-md-0000") {
+		if strings.HasSuffix(id, ".a_2emd") || strings.HasSuffix(id, ".a_2emd_230000") {
 			current = append(current, id)
 		} else {
 			historical = append(historical, id)

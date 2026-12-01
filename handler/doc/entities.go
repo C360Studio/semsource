@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -54,22 +56,26 @@ type Entity struct {
 }
 
 // newEntity constructs a Entity with a deterministic 6-part ID. The instance
-// is the sanitized relative file path (entity-staleness spec D3 — mirrors the
+// is the encoded relative file path (entity-staleness spec D3 — mirrors the
 // code-file convention: source/ast.BuildInstanceID uses the path, not a
 // content hash). This makes doc identity STABLE across edits: an edit
 // re-ingests the SAME entity ID, so the substrate's per-predicate replace
 // updates content triples in place instead of minting an orphaned sibling
 // entity every save. The content hash still travels as the DocFileHash triple
 // for change detection — it just no longer feeds identity.
-func newEntity(authority entityid.Authority, title, filePath, mimeType, contentHash, system string, indexedAt time.Time) *Entity {
+func newEntity(authority entityid.Authority, title, filePath, mimeType, contentHash, system string, indexedAt time.Time) (*Entity, error) {
+	id, err := DocumentEntityID(authority, system, filePath)
+	if err != nil {
+		return nil, err
+	}
 	return &Entity{
-		ID:          DocumentEntityID(authority, system, filePath),
+		ID:          id,
 		Title:       title,
 		FilePath:    filePath,
 		MimeType:    mimeType,
 		ContentHash: contentHash,
 		IndexedAt:   indexedAt,
-	}
+	}, nil
 }
 
 // DocumentEntityID returns the entity ID of the document at logicalPath.
@@ -81,9 +87,12 @@ func newEntity(authority entityid.Authority, title, filePath, mimeType, contentH
 // day the two disagree is the day retraction starts missing its target
 // silently. The ingest path calls this too, so there is only ever one.
 //
-// logicalPath must be slash-delimited — see IngestContentEntityStates.
-func DocumentEntityID(authority entityid.Authority, system, logicalPath string) string {
-	return authority.Build(system, "web", "doc", entityid.SanitizeInstance(logicalPath))
+// logicalPath must be slash-delimited — see IngestContentEntityStates. The
+// instance is its reversible encoding, so two paths never share an ID. It
+// returns entityid.ErrInstanceTooLong when the ID cannot fit even hashed; no
+// such document is ever published.
+func DocumentEntityID(authority entityid.Authority, system, logicalPath string) (string, error) {
+	return authority.BuildEncoded(system, "web", "doc", logicalPath)
 }
 
 // Triples converts the Entity to a slice of message.Triple using canonical
@@ -134,13 +143,14 @@ type PassageEntity struct {
 	bodyKey      string
 }
 
-// chunkInstance builds a passage's instance segment from its parent's path and
-// its ordinal. Identity is derivable from (path, ordinal) alone — never from
-// content, timestamp, or insertion order — so re-ingesting an unchanged document
+// passageEntityID builds a passage's ID from its parent's path and its ordinal.
+// Identity is derivable from (path, ordinal) alone — never from content,
+// timestamp, or insertion order — so re-ingesting an unchanged document
 // reproduces byte-identical passage IDs, and a heading rename does not orphan a
-// passage the way a content-derived or heading-derived ID would.
-func chunkInstance(filePath string, ordinal int) string {
-	return fmt.Sprintf("%s-%04d", entityid.SanitizeInstance(filePath), ordinal)
+// passage the way a content-derived or heading-derived ID would. The raw name
+// splits at its last '#', since an ordinal has none.
+func passageEntityID(authority entityid.Authority, system, filePath string, ordinal int) (string, error) {
+	return authority.BuildEncoded(system, "web", "chunk", filePath+"#"+fmt.Sprintf("%04d", ordinal))
 }
 
 // passageTitle qualifies a passage's title with its parent's and the passage's
@@ -173,9 +183,13 @@ func passageTitle(parentTitle string, path []string, ordinal int) string {
 }
 
 // newPassageEntity builds a passage entity for one split of a document.
-func newPassageEntity(authority entityid.Authority, system, parentID, parentTitle, filePath, mimeType string, p passage, indexedAt time.Time) *PassageEntity {
+func newPassageEntity(authority entityid.Authority, system, parentID, parentTitle, filePath, mimeType string, p passage, indexedAt time.Time) (*PassageEntity, error) {
+	id, err := passageEntityID(authority, system, filePath, p.Ordinal)
+	if err != nil {
+		return nil, err
+	}
 	return &PassageEntity{
-		ID:        authority.Build(system, "web", "chunk", chunkInstance(filePath, p.Ordinal)),
+		ID:        id,
 		ParentID:  parentID,
 		Title:     passageTitle(parentTitle, p.headingPath(), p.Ordinal),
 		Section:   p.Heading,
@@ -184,7 +198,7 @@ func newPassageEntity(authority entityid.Authority, system, parentID, parentTitl
 		MimeType:  mimeType,
 		Body:      p.Body,
 		IndexedAt: indexedAt,
-	}
+	}, nil
 }
 
 // Triples builds the passage's typed facts. DocChunkIndex is 0-indexed so the
@@ -260,7 +274,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 
 		system := h.system(root)
 
-		walkErr := filepath.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
+		skipped, walkErr := inroot.Walk(root, func(path string, info os.FileInfo, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
@@ -283,6 +297,11 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 
 			fileStates, err := h.ingestFileEntityStates(ctx, path, root, system, authority, now)
 			if err != nil {
+				if errors.Is(err, entityid.ErrInstanceTooLong) {
+					h.refused.Add(1)
+					logRefused(path, err)
+					return nil
+				}
 				// An unreadable file is one document's problem: skip it. A body
 				// store that cannot be written to is the deployment's problem,
 				// and every document after this one would fail the same way —
@@ -299,6 +318,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 		if walkErr != nil {
 			return nil, fmt.Errorf("doc handler: walk %q: %w", root, walkErr)
 		}
+		inroot.Report(slog.Default(), root, skipped)
 	}
 
 	return states, nil
@@ -354,19 +374,37 @@ func (h *Handler) IngestContentEntityStates(ctx context.Context, content []byte,
 	mime := mimeForExt(ext)
 	passages := splitPassages(content, format)
 
-	parent := newEntity(authority, title, logicalPath, mime, hash, system, now)
+	// Every ID is built before any body is written: a document with one ID
+	// that cannot fit is refused whole, leaving no blob and no state behind.
+	parent, err := newEntity(authority, title, logicalPath, mime, hash, system, now)
+	if err != nil {
+		return nil, fmt.Errorf("doc handler: document: %w", err)
+	}
 	parent.ChunkCount = len(passages)
+	entities := make([]*PassageEntity, 0, len(passages))
+	for _, p := range passages {
+		pe, err := newPassageEntity(authority, system, parent.ID, title, logicalPath, mime, p, now)
+		if err != nil {
+			return nil, fmt.Errorf("doc handler: passage: %w", err)
+		}
+		entities = append(entities, pe)
+	}
 
 	states := make([]*handler.EntityState, 0, len(passages)+1)
 	states = append(states, parent.EntityState())
-	for _, p := range passages {
-		pe := newPassageEntity(authority, system, parent.ID, title, logicalPath, mime, p, now)
+	for _, pe := range entities {
 		if err := offloadPassageBody(ctx, pe, h.bodyStore, h.bodyInstance); err != nil {
 			return nil, err
 		}
 		states = append(states, pe.EntityState())
 	}
 	return states, nil
+}
+
+// logRefused logs a document refused because one of its IDs cannot fit.
+func logRefused(path string, err error) {
+	slog.Default().Warn("doc handler: document refused, its ID cannot fit the entity-ID limit",
+		"path", path, "error", err)
 }
 
 // offloadPassageBody stores a passage's verbatim body and stamps the handle.
@@ -441,6 +479,9 @@ func (h *Handler) enrichEventEntityStates(ctx context.Context, ev handler.Change
 	states, err := h.ingestFileEntityStates(ctx, ev.Path, root, system, authority, now)
 	if err == nil {
 		ev.EntityStates = states
+	} else if errors.Is(err, entityid.ErrInstanceTooLong) {
+		// The consumer counts an event with no states as an error.
+		logRefused(ev.Path, err)
 	}
 	return ev
 }

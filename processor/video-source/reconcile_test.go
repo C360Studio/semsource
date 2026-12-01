@@ -24,14 +24,17 @@ import (
 	videohandler "github.com/c360studio/semsource/handler/video"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/entitypub/entitypubtest"
+	"github.com/c360studio/semsource/internal/rootlifecycle"
 	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/storage/filestore"
 )
 
-// recordingStream records every message the publisher puts on the stream.
+// recordingStream records every message the publisher puts on the stream
+// and hands each to graph, which applies it as graph-ingest would.
 type recordingStream struct {
-	mu   sync.Mutex
-	msgs [][]byte
+	mu    sync.Mutex
+	msgs  [][]byte
+	graph *fakeGraph
 }
 
 func (r *recordingStream) PublishToStream(ctx context.Context, subject string, data []byte) error {
@@ -40,8 +43,11 @@ func (r *recordingStream) PublishToStream(ctx context.Context, subject string, d
 
 func (r *recordingStream) PublishToStreamWithMsgID(_ context.Context, _ string, data []byte, _ string) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.msgs = append(r.msgs, append([]byte(nil), data...))
+	r.mu.Unlock()
+	if r.graph != nil {
+		r.graph.arrive(data)
+	}
 	return nil
 }
 
@@ -52,8 +58,10 @@ func (r *recordingStream) reset() {
 }
 
 // groupStatements returns, per subject, the sorted group-`source` statements
-// recorded since the last reset. Media triples carry no wall-clock value, so
-// nothing is excluded.
+// recorded since the last reset. Media triples carry no wall-clock value; only
+// the keyframe publication stamp is excluded, since it names the publish
+// itself and only a publish that starts or continues a keyframe change
+// carries it (entity-staleness, D5).
 func (r *recordingStream) groupStatements(t *testing.T) map[string][]string {
 	t.Helper()
 	owned := map[string]bool{}
@@ -70,7 +78,7 @@ func (r *recordingStream) groupStatements(t *testing.T) map[string][]string {
 			t.Fatalf("decode published message: %v", err)
 		}
 		walkTriples(v, func(subject, predicate string, object any) {
-			if owned[predicate] {
+			if owned[predicate] && predicate != source.MediaKeyframePublication {
 				out[subject] = append(out[subject], fmt.Sprintf("%s=%v", predicate, object))
 			}
 		})
@@ -133,6 +141,11 @@ type reconcileFixture struct {
 	rec    *entitypubtest.RecordingReconciler
 	events <-chan handler.ChangeEvent
 	video  []byte
+	// triggers records the staleness passes the component requests.
+	triggers *triggerRecorder
+	// graph is the stand-in for graph-ingest the stream feeds and the
+	// component reads its keyframe listings back from.
+	graph *fakeGraph
 }
 
 func newReconcileFixture(t *testing.T) *reconcileFixture {
@@ -147,7 +160,8 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 	}
 	store := &flakyStore{Store: fs}
 	authority := entityid.Authority{Org: "acme", Platform: "test-platform"}
-	stream := &recordingStream{}
+	graphState := newFakeGraph(t)
+	stream := &recordingStream{graph: graphState}
 	rec := &entitypubtest.RecordingReconciler{}
 	pub, err := entitypub.New(stream, logger, entitypub.WithReconcile(rec))
 	if err != nil {
@@ -157,19 +171,45 @@ func newReconcileFixture(t *testing.T) *reconcileFixture {
 	t.Cleanup(func() { _ = pub.Stop(context.Background()) })
 
 	dir := t.TempDir()
-	return &reconcileFixture{
-		t: t, ctx: ctx, dir: dir, stream: stream, store: store, rec: rec,
-		video: []byte("not really video"),
-		c: &Component{
-			authority: authority,
-			publisher: pub,
-			distinct:  entitypub.NewDistinctTracker(),
-			logger:    logger,
-			handler: videohandler.New(videohandler.WithAuthority(authority),
-				videohandler.WithStore(store), videohandler.WithLogger(logger)),
-			sourceCfg: &sourceCfg{paths: []string{dir}, watchEnabled: true, keyframeInterval: "1s"},
-		},
+	c := &Component{
+		authority: authority,
+		publisher: pub,
+		distinct:  entitypub.NewDistinctTracker(),
+		logger:    logger,
+		handler: videohandler.New(videohandler.WithAuthority(authority),
+			videohandler.WithStore(store), videohandler.WithLogger(logger)),
+		sourceCfg: &sourceCfg{paths: []string{dir}, watchEnabled: true, keyframeInterval: "1s"},
 	}
+	triggers := &triggerRecorder{}
+	c.lifecycle = rootlifecycle.New(rootlifecycle.Config{
+		Instance: "video-source", Org: authority.Org, Paths: []string{dir}, Watching: true,
+		System: entityid.SystemSlug, Publish: triggers.publish, Logger: logger, Workers: &c.workers,
+	})
+	useGraph(c, graphState)
+	return &reconcileFixture{
+		t: t, ctx: ctx, dir: dir, stream: stream, store: store, rec: rec, c: c, triggers: triggers, graph: graphState,
+	}
+}
+
+// triggerRecorder records every staleness pass the component requests.
+type triggerRecorder struct {
+	mu   sync.Mutex
+	reqs []graph.LifecycleRunRequest
+}
+
+func (r *triggerRecorder) publish(_ context.Context, req graph.LifecycleRunRequest) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.reqs = append(r.reqs, req)
+	return nil
+}
+
+func (r *triggerRecorder) take() []graph.LifecycleRunRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.reqs
+	r.reqs = nil
+	return out
 }
 
 // writeVideo writes the fixture's video bytes. By default they are bytes
@@ -182,8 +222,8 @@ func (f *reconcileFixture) writeVideo(name string) {
 	}
 }
 
-// useRealVideo swaps in a one-second video ffmpeg can extract keyframes
-// from, skipping when ffmpeg is not installed (it is not on CI).
+// useRealVideo swaps in a two-second video ffmpeg can extract keyframes
+// from, skipping when ffmpeg is not installed (CI installs it).
 func (f *reconcileFixture) useRealVideo() {
 	f.t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
@@ -319,8 +359,9 @@ func TestReconcileOnlyWatchedChangesWithoutStoreFaults(t *testing.T) {
 		part string
 		real bool
 	}{
-		"video Put fails":    {"/original", false},
-		"keyframe Put fails": {"/keyframe-", true},
+		"video Put fails": {"/original", false},
+		// A keyframe's blob key is videos/<SHA-256 of its ID>/keyframe.
+		"keyframe Put fails": {"/keyframe", true},
 	}
 	for name, fault := range faults {
 		t.Run(name, func(t *testing.T) {

@@ -20,6 +20,7 @@ import (
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semengine/storage/storeregistry"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/graphstatus"
 )
@@ -59,6 +60,27 @@ type Component struct {
 	// runGate serializes every lifecycle owner with cancellation-aware admission.
 	runGate requestGate
 	workers workerjoin.Group
+
+	// lifecycle holds accepted lifecycle requests for the one worker Start
+	// runs (design D2); lifecycleFailing reports a failing pass, which no
+	// requester hears about, edge-triggered (ADR-0011).
+	lifecycle        lifecycleQueue
+	lifecycleFailing degraded.Condition
+	// staleSeen maps each entity this component believes carries
+	// entity.lifecycle.stale to the owner fact it was seen with, so a pass can
+	// judge one the prefix listing omitted (readOmittedStale, #424). Only
+	// lifecycleAttempt and what it calls touch it, always with runGate held,
+	// whose token hand-off orders one pass's accesses before the next's. It is
+	// not capped, and holds IDs and owners only: an ID leaves when a pass in
+	// its scope clears it or reads it gone or unmarked, so the IDs of a system
+	// no later pass covers stay for the life of the process.
+	staleSeen map[string]string
+	// Test seams, nil in production: onLifecyclePass observes every finished
+	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
+	// between a request's validation and its admission to the queue.
+	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
+	onLifecycleStat      func(path string)
+	beforeLifecycleAdmit func()
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -103,6 +125,11 @@ func (c *Component) Start(ctx context.Context) error {
 		c.mu.Unlock()
 		return fmt.Errorf("component already running")
 	}
+	// Requests left from a previous run were discarded with it (design D4).
+	// Reopened before the lifecycle subscription exists, so nothing accepted
+	// at this boot is lost.
+	c.lifecycle.open()
+	c.stopping = false
 	c.mu.Unlock()
 
 	pub, err := entitypub.New(c.client, c.logger)
@@ -132,7 +159,7 @@ func (c *Component) Start(ctx context.Context) error {
 		return fmt.Errorf("build body resolver: %w", err)
 	}
 
-	sub, diffSub, lifecycleSub, err := c.subscribeHandlers(ctx)
+	sub, diffSub, lifecycleSub, err := c.subscribeHandlers(ctx, runCtx)
 	if err != nil {
 		cancel()
 		return err
@@ -148,13 +175,14 @@ func (c *Component) Start(ctx context.Context) error {
 	c.bodyResolver = resolver
 	c.cancel = cancel
 	c.running = true
-	c.stopping = false
 	c.startTime = time.Now()
 	c.mu.Unlock()
 
 	c.logger.Info("supersession listening for run requests", "subject", c.config.triggerSubject())
 	c.logger.Info("supersession listening for version-diff queries", "subject", versionDiffSubject)
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
+
+	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {
 		c.workers.Go(func() { c.periodic(runCtx, d) })
@@ -167,11 +195,12 @@ func (c *Component) Start(ctx context.Context) error {
 // needs (the correspondence-pass trigger, the version-diff query, and the
 // staleness lifecycle-run and source projection triggers). Each acquired handle
 // remains owned by the component if a later acquisition fails; the manager cancels failed Start and
-// calls Stop to drain those handles within its cleanup deadline.
-func (c *Component) subscribeHandlers(ctx context.Context) (sub, diffSub, lifecycleSub *natsclient.Subscription, err error) {
+// calls Stop to drain those handles within its cleanup deadline. runCtx is the
+// component's run context, which a triggered pass publishes under.
+func (c *Component) subscribeHandlers(ctx, runCtx context.Context) (sub, diffSub, lifecycleSub *natsclient.Subscription, err error) {
 	subject := c.config.triggerSubject()
 	sub, err = c.client.SubscribeForRequests(ctx, subject, func(reqCtx context.Context, _ []byte) ([]byte, error) {
-		stats, runErr := c.runPass(reqCtx)
+		stats, runErr := c.runPass(reqCtx, runCtx)
 		if runErr != nil {
 			return nil, runErr
 		}
@@ -227,7 +256,7 @@ func (c *Component) periodic(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := c.runPass(ctx); err != nil {
+			if _, err := c.runPass(ctx, ctx); err != nil {
 				c.logger.Warn("supersession periodic pass failed", "error", err)
 			}
 		}
@@ -237,8 +266,11 @@ func (c *Component) periodic(ctx context.Context, interval time.Duration) {
 // runPass executes one correspondence + supersession pass: enumerate versioned
 // code entities, group and order them, compute lineage edges, and publish only
 // the additive delta. Read-and-append only — never retracts or overwrites — and
-// idempotent via diffNew. Passes are serialized (runGate).
-func (c *Component) runPass(ctx context.Context) (passStats, error) {
+// idempotent via diffNew. Passes are serialized (runGate). ctx bounds the
+// pass's admission and enumeration; runCtx, the component's run context, is
+// the one its edge publishes wait on, so a caller's deadline ending on a full
+// buffer cannot refuse edges uncounted — only Stop ends those waits.
+func (c *Component) runPass(ctx, runCtx context.Context) (passStats, error) {
 	release, err := c.runGate.acquire(ctx)
 	if err != nil {
 		return passStats{}, err
@@ -278,7 +310,7 @@ func (c *Component) runPass(ctx context.Context) (passStats, error) {
 	stats.Truncated = truncated
 
 	delta := diffNew(desired, existing)
-	updated := c.publishDelta(delta)
+	updated := c.publishDelta(runCtx, delta)
 
 	c.mu.Lock()
 	c.lastRun = time.Now()
@@ -301,7 +333,7 @@ func (c *Component) runPass(ctx context.Context) (passStats, error) {
 // carries only the delta triples — no ontology re-stamp (the target is already
 // classified) and an operational indexing profile (the ingest merge keeps the
 // target's original profile). Returns the number of entities updated.
-func (c *Component) publishDelta(delta map[string][]message.Triple) int {
+func (c *Component) publishDelta(ctx context.Context, delta map[string][]message.Triple) int {
 	c.mu.RLock()
 	pub := c.publisher
 	c.mu.RUnlock()
@@ -321,7 +353,7 @@ func (c *Component) publishDelta(delta map[string][]message.Triple) int {
 			c.logger.Warn("invalid supersession edge payload; skipping", "id", id, "error", err)
 			continue
 		}
-		if err := pub.Send(payload); err != nil {
+		if err := pub.Send(ctx, payload); err != nil {
 			c.logger.Warn("supersession edge publish dropped", "id", id, "error", err)
 			continue
 		}
@@ -338,6 +370,9 @@ func (c *Component) Stop(ctx context.Context) error {
 	subs := []*natsclient.Subscription{c.diffSub, c.lifecycleSub, c.sourceSub, c.triggerSub}
 	pub := c.publisher
 	c.mu.Unlock()
+	// Sealed before the worker is cancelled: from here a lifecycle request is
+	// refused rather than accepted into a queue nothing will run.
+	c.lifecycle.close()
 	if cancel != nil {
 		cancel()
 	}
@@ -347,23 +382,23 @@ func (c *Component) Stop(ctx context.Context) error {
 			result = errors.Join(result, sub.Drain(ctx))
 		}
 	}
-	if result != nil {
-		return result
-	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451).
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join supersession worker: %w", err)
+		result = errors.Join(result, fmt.Errorf("join supersession worker: %w", err))
 	}
 	// Direct projectors are synchronous callers, outside subscription/worker
 	// ownership. After sealing admission, this gate joins every accepted call.
-	release, err := c.runGate.acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("join supersession projection: %w", err)
+	if release, err := c.runGate.acquire(ctx); err != nil {
+		result = errors.Join(result, fmt.Errorf("join supersession projection: %w", err))
+	} else {
+		defer release()
 	}
-	defer release()
 	if pub != nil {
-		if err := pub.Stop(ctx); err != nil {
-			return err
-		}
+		result = errors.Join(result, pub.Stop(ctx))
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.cancel = nil

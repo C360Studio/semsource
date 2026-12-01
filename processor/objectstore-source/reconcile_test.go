@@ -270,7 +270,8 @@ func TestReconcileOnlyModifiedObjects(t *testing.T) {
 	if op := f.putAndPoll("reports/q3.md", "# Q3\n\n## Revenue\n\nRevenue grew.\n"); op != handler.OperationModify {
 		t.Fatalf("edited key polled as %v, want modify", op)
 	}
-	doc := dochandler.DocumentEntityID(f.authority, f.c.system, "reports/q3.md")
+	// acme/test authority, system "artifacts", encoded "reports/q3.md".
+	const doc = "acme.test.artifacts.web.doc.reports_2fq3_2emd"
 	ids := f.rec.IDs()
 	found := false
 	for _, id := range ids {

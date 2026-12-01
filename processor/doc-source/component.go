@@ -3,6 +3,7 @@ package docsource
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/internal/sourceauthority"
 	"github.com/c360studio/semsource/internal/workerjoin"
@@ -323,6 +324,10 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	}
 
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("doc ingest: %w", err)
+		}
 		c.stampOwner(state)
 		payload, err := entitypub.PayloadFromState(state)
 		if err != nil {
@@ -476,8 +481,8 @@ func (c *Component) stampOwner(state *handler.EntityState) {
 }
 
 // publishEntity enqueues an EntityPayload for buffered publishing via entitypub.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
-	return c.publisher.Send(payload)
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	return c.publisher.Send(ctx, payload)
 }
 
 // notePassageCount records how many passages a document just published and
@@ -655,8 +660,10 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		DeliveredTotal: c.publisher.Published(),
 		LostTotal:      c.publisher.Lost(),
 		SeedLost:       c.seedLoss.LostSince(c.publisher.Lost()),
-		ErrorCount:     c.ingestErrors.Load() + c.publisher.Lost(),
-		TypeCounts:     c.distinct.TypeCounts(),
+		// The handler's refusals are documents whose ID cannot fit; they
+		// publish nothing, so only this count shows them.
+		ErrorCount: c.ingestErrors.Load() + c.publisher.Lost() + c.handler.RefusedCount(),
+		TypeCounts: c.distinct.TypeCounts(),
 		// Publisher distress: retrying against a refusing transport reports
 		// no drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),
@@ -730,9 +737,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -743,10 +754,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

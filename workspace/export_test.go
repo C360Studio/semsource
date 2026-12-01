@@ -10,3 +10,7 @@ func ListSubmodulesCapped(ctx context.Context, repoPath string, maxDepth int) (*
 
 // ResolveSubmoduleURL exposes relative-URL resolution to external tests.
 var ResolveSubmoduleURL = resolveSubmoduleURL
+
+// SameRepository exposes the reused-checkout origin comparison to external
+// tests, which cover the ssh forms no loopback remote serves.
+var SameRepository = sameRepository

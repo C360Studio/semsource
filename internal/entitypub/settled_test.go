@@ -56,7 +56,7 @@ func TestWaitSettled_WaitsForTheEntityTheDrainLoopHolds(t *testing.T) {
 		_ = pub.Stop(context.Background())
 	}()
 
-	if err := pub.Send(payloadN("held")); err != nil {
+	if err := pub.Send(context.Background(), payloadN("held")); err != nil {
 		t.Fatal(err)
 	}
 	<-ep.entered // the drain loop has read the entity and is publishing it
@@ -143,7 +143,7 @@ func TestWaitSettled_RecoveryStateSettlesWithDelivery(t *testing.T) {
 		_ = pub.Stop(context.Background())
 	}()
 
-	if err := pub.Send(payloadN("recovers")); err != nil {
+	if err := pub.Send(context.Background(), payloadN("recovers")); err != nil {
 		t.Fatal(err)
 	}
 	<-paused.reached // delivered and counted; the publisher is held here

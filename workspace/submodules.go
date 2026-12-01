@@ -66,6 +66,14 @@ type SubmoduleInventory struct {
 // network and never mutates the repo: declarations come from .gitmodules,
 // pinned SHAs from the index, materialization from the working tree.
 func ListSubmodules(ctx context.Context, repoPath string) (*SubmoduleInventory, error) {
+	// The index git lists gitlinks from is the enclosing repository's when
+	// repoPath is not a top level (#507). Without a .gitmodules nothing is
+	// read, and a missing checkout stays an empty inventory.
+	if _, err := os.Stat(filepath.Join(repoPath, ".gitmodules")); err == nil {
+		if err := RequireRepoRoot(ctx, repoPath); err != nil {
+			return nil, err
+		}
+	}
 	return listSubmodules(ctx, repoPath, MaxSubmoduleDepth)
 }
 
@@ -139,7 +147,10 @@ func declaredSubmodules(ctx context.Context, repoPath string) ([]declaredSubmodu
 		return nil, nil
 	}
 
-	cmd := exec.CommandContext(ctx, "git", "config", "--file", ".gitmodules", "--get-regexp", `^submodule\.`)
+	// --null ends each entry with NUL and splits key from value with a
+	// newline: a submodule name may hold a space, which the default output
+	// also uses to separate the two.
+	cmd := exec.CommandContext(ctx, "git", "config", "--null", "--file", ".gitmodules", "--get-regexp", `^submodule\.`)
 	cmd.Dir = repoPath
 	out, err := cmd.Output()
 	if err != nil {
@@ -155,8 +166,8 @@ func declaredSubmodules(ctx context.Context, repoPath string) ([]declaredSubmodu
 	// itself may contain dots — split on the LAST dot for the field name.
 	byName := map[string]*declaredSubmodule{}
 	var order []string
-	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
-		key, value, ok := strings.Cut(line, " ")
+	for entry := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		key, value, ok := strings.Cut(entry, "\n")
 		if !ok {
 			continue
 		}
@@ -195,7 +206,9 @@ func declaredSubmodules(ctx context.Context, repoPath string) ([]declaredSubmodu
 // index (ls-files mode 160000). A declared path with no gitlink is simply
 // absent from the result — the stale-.gitmodules case.
 func gitlinkSHAs(ctx context.Context, repoPath string, declared []declaredSubmodule) (map[string]string, error) {
-	args := []string{"ls-files", "-s", "--"}
+	// Each declared path is matched literally, never as a pathspec pattern
+	// ("café[1]" is not "café1"), and -z prints it unquoted, as declared.
+	args := []string{"--literal-pathspecs", "ls-files", "-s", "-z", "--"}
 	for _, d := range declared {
 		args = append(args, d.path)
 	}
@@ -207,9 +220,9 @@ func gitlinkSHAs(ctx context.Context, repoPath string, declared []declaredSubmod
 	}
 
 	shas := map[string]string{}
-	for line := range strings.SplitSeq(strings.TrimRight(string(out), "\n"), "\n") {
+	for entry := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
 		// Format: "<mode> <sha> <stage>\t<path>"
-		meta, p, ok := strings.Cut(line, "\t")
+		meta, p, ok := strings.Cut(entry, "\t")
 		if !ok {
 			continue
 		}

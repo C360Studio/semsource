@@ -31,7 +31,6 @@ import (
 	"github.com/c360studio/semengine/metric"
 	"github.com/c360studio/semengine/model"
 	"github.com/c360studio/semengine/natsclient"
-	"github.com/c360studio/semengine/output/websocket"
 	"github.com/c360studio/semengine/payloadregistry"
 	graphclustering "github.com/c360studio/semengine/processor/graph-clustering"
 	graphindex "github.com/c360studio/semengine/processor/graph-index"
@@ -43,6 +42,7 @@ import (
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/entitypub"
 	semgovernance "github.com/c360studio/semsource/internal/governance"
 	"github.com/c360studio/semsource/internal/sourcespawn"
 	astsource "github.com/c360studio/semsource/processor/ast-source"
@@ -200,6 +200,15 @@ func runCmd(args []string) (runErr error) {
 	return serveUntilSignal(signalCtx, manager, logger)
 }
 
+const (
+	// stopBudget bounds StopAll, which stops components one after another.
+	stopBudget = 30 * time.Second
+	// stopFlushCutoff is when every entity publisher's stop flush ends,
+	// measured from the start of the stop; the rest of stopBudget is left to
+	// the components stopped after the publishers.
+	stopFlushCutoff = 20 * time.Second
+)
+
 // serveUntilSignal starts all services, then blocks until signalCtx is
 // cancelled (shutdown signal or broker-loss watchdog) and drains the manager.
 // Discovery happened at boot (admitDiscovered); nothing is admitted here. The
@@ -216,8 +225,11 @@ func serveUntilSignal(signalCtx context.Context, manager *service.Manager, logge
 	// The signal is cancelled; the runtime stays live while shutdown uses bounded
 	// authority (semengine ADR-113 caller-owned lifecycle contract). Background is
 	// allowed only here, at the process composition root.
-	stopCtx, cancelStop := context.WithTimeout(context.Background(), 30*time.Second)
+	stopCtx, cancelStop := context.WithTimeout(context.Background(), stopBudget)
 	defer cancelStop()
+	// Every publisher's flush ends at this one instant, so the bound cannot
+	// compound across components stopped in sequence (#481).
+	stopCtx = entitypub.WithFlushCutoff(stopCtx, time.Now().Add(stopFlushCutoff))
 	if err := manager.StopAll(stopCtx); err != nil {
 		logger.Error("error stopping services", "error", err)
 		return fmt.Errorf("stop services: %w", err)
@@ -303,6 +315,8 @@ type componentWiring struct {
 	// ModelRegistry is the boot-selected registry graph-embedding's tier 1
 	// embedder resolves its endpoint from.
 	ModelRegistry *model.Registry
+	// APIToken, when set, holds every WebSocket output from starting (#504).
+	APIToken string
 }
 
 // registerComponentFactories registers exactly the semstreams factories that
@@ -311,8 +325,10 @@ type componentWiring struct {
 // naming any other factory fails boot in requireRegisteredFactories.
 func registerComponentFactories(registry *component.Registry, wiring ...componentWiring) error {
 	var models *model.Registry
+	var apiToken string
 	if len(wiring) > 0 {
 		models = wiring[0].ModelRegistry
+		apiToken = wiring[0].APIToken
 	}
 	for name, register := range map[string]func(*component.Registry) error{
 		"graph-embedding":  func(r *component.Registry) error { return registerGraphEmbedding(r, models) },
@@ -323,7 +339,7 @@ func registerComponentFactories(registry *component.Registry, wiring ...componen
 		"graph-gateway":    graphgateway.Register,
 		"graph-clustering": graphclustering.Register,
 		"objectstore":      objectstore.Register,
-		"websocket":        websocket.Register,
+		"websocket":        func(r *component.Registry) error { return registerWebSocketFactory(r, apiToken) },
 	} {
 		if err := register(registry); err != nil {
 			return fmt.Errorf("register %s factory: %w", name, err)
@@ -416,6 +432,7 @@ func createServiceManager(
 	}
 
 	manager := service.NewServiceManager(serviceRegistry)
+	manager.UseHTTPMiddleware(apiTokenGuard(os.Getenv(apiTokenEnv)))
 	deps := &service.Dependencies{
 		NATSClient:        nc,
 		MetricsRegistry:   metricsRegistry,

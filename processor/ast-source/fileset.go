@@ -160,6 +160,11 @@ func (c *Component) publishContainers(ctx context.Context, pw *pathWatcher, chan
 	pw.pendingContainers = nil
 	failed := false
 	for _, p := range planContainers(pw.files, changed, all, reconcile, c.authority, pw.scopedSystem) {
+		// Cancelled: keep the changes pending rather than publish on.
+		if ctx.Err() != nil {
+			failed = true
+			break
+		}
 		if !c.publishContainer(ctx, p.entity, p.skipReconcile, skipUnchanged) {
 			failed = true
 		}

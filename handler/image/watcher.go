@@ -9,6 +9,8 @@ import (
 
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/handler/internal/fswatcher"
+	"github.com/c360studio/semsource/handler/internal/mediaroots"
+	"github.com/c360studio/semsource/internal/inroot"
 )
 
 // Watch starts one FSWatcher per root path in cfg and fans all change events
@@ -24,6 +26,9 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	roots, err := resolvePaths(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("image handler: Watch: %w", err)
+	}
+	if err := mediaroots.CheckSystems("image", roots); err != nil {
+		return nil, err
 	}
 
 	wcfg := fswatcher.WatchConfig{
@@ -109,19 +114,22 @@ func (h *Handler) enrichEvent(ctx context.Context, ev handler.ChangeEvent, root 
 		return ev
 	}
 
-	// Check file is readable before calling ingestFile (which reads it again).
-	if _, err := os.Stat(ev.Path); os.IsNotExist(err) {
+	// A file removed since the event, or one that is now a link out of the
+	// root, is gone as far as this source is concerned: emit a delete,
+	// never the content behind the link.
+	if _, err := os.Stat(ev.Path); os.IsNotExist(err) || inroot.Escapes(root, ev.Path) {
 		ev.Operation = handler.OperationDelete
 		ev.Timestamp = time.Now()
 		return ev
 	}
 
-	entity, err := h.ingestFile(ctx, ev.Path, root)
+	entity, err := h.ingestFile(ctx, ev.Path, root, h.authority)
 	if err == nil {
 		ev.Entities = []handler.RawEntity{entity}
 		if h.authority.Org != "" {
-			ie := imageEntityFromRaw(h.authority, h.storeBucket, entity, time.Now().UTC())
-			ev.EntityStates = []*handler.EntityState{ie.EntityState()}
+			state := imageEntityFromRaw(h.authority, h.storeBucket, entity, time.Now().UTC()).EntityState()
+			state.Root = root
+			ev.EntityStates = []*handler.EntityState{state}
 		}
 	}
 	ev.Timestamp = time.Now()

@@ -17,8 +17,8 @@ semsource: validation failed: config: parse JSON: json: unknown field "streams"
 Replace it with `graph_stream` ([below](#graph-stream-posture)), or drop it to take the defaults. Run
 `semsource validate` before you restart.
 
-**2. Provision fresh storage and re-ingest.** Config-file entity IDs changed and a server that still holds the beta.11
-`GRAPH` stream refuses boot. There is no alias, rewrite, or migration. For Compose:
+**2. Provision fresh storage and re-ingest.** Config-file, git, document and media entity IDs changed, and a server
+that still holds the beta.11 `GRAPH` stream refuses boot. There is no alias, rewrite, or migration. For Compose:
 
 ```bash
 docker compose down -v   # removes the nats-data volume
@@ -29,16 +29,133 @@ Wait for `/source-manifest/status` → `phase: "ready"`, then `index.ready: true
 not wait for entities still in flight; see the `ingestion-readiness` spec). Two reasons an in-place upgrade is not
 enough:
 
-1. Config-file dependency and image IDs changed ([next section](#entity-id-changes-since-beta11)). IDs are never
+1. Config-file, git, document and media IDs changed ([next section](#entity-id-changes-since-beta11)). IDs are never
    aliased or rewritten, so beta.11's entities stay in `ENTITY_STATES` beside the new ones, as orphans.
 2. A server still holding the beta.11 memory `GRAPH` stream refuses boot ([GRAPH stream](#graph-stream-posture)).
 
 `nats stream rm GRAPH` clears only the second. It leaves the old IDs, so it is not a substitute for the reseed.
 
+If a media source sets `file_store_root`, empty that directory along with the NATS volume. Media blob keys changed
+with the media IDs, and the old blobs are not reachable from any new entity (#454).
+
+**3. Give every git source URL an accepted form.** A `git` or `repo` source's `url` must be `https://host/path`,
+`ssh://[user@]host/path` or `git@host:path`. Configuration load, `semsource validate`, `semsource add`, and the NATS,
+HTTP and MCP add routes refuse anything else with `VALIDATION_FAILED`, before any git command runs: a URL with no
+scheme, `http://`, `git://`, `file://`, a filesystem path, a URL beginning with a hyphen, one that embeds a
+password, or one holding whitespace (a space, a no-break space), a control character or an invisible formatting
+character (a zero-width space, a bidirectional override); write a space in an https path as `%20`. `semsource
+validate` prints, for a URL with no scheme:
+
+```text
+semsource: validation failed: config: sources[0]: source type "git": git url has no scheme; accepted forms are https://host/path, ssh://[user@]host/path and git@host:path; a local repository is registered with path
+```
+
+Write `https://` in front of a URL that has no scheme (`github.com/org/repo` becomes `https://github.com/org/repo`);
+no entity ID changes, because the system slug drops the scheme. A workspace checkout cloned from the `http://` form of
+the same URL is reused, and its origin is set to the `https://` URL before its next fetch. A checkout whose saved
+origin differs from the configured URL in any other way is left untouched and the source fails with an error naming
+that directory: remove or move the checkout, or correct the URL. That covers another transport (`ssh://` or
+`git@host:path`), a `.git` suffix, a trailing slash, host letter case, a written-out port and a user part, as well as
+distinct repositories whose names map to one checkout directory, such as `widgets_core` and `widgets-core`, or
+`widgets.git` and `widgets`, on one host. A local repository moves from `url` to `path`; to register it over HTTP or
+MCP, list its parent in `source_roots`. `semsource init` wrote that form in a
+repository with no remote and now writes `path` instead; move the value from `url` to `path`, or run `semsource init`
+again. Such an install's git system slug becomes the repository's directory name, so it gets new commit, author and
+branch entity IDs and re-ingests its history once.
+
+**4. Set `SEMSOURCE_GIT_TOKEN_HOSTS` if your git token is for any host other than `github.com`.**
+`SEMSOURCE_GIT_TOKEN` is now sent only over https and only to the hosts named in `SEMSOURCE_GIT_TOKEN_HOSTS`
+(comma-separated, `host` or `host:port`, read from the environment like the token and never persisted). Unset or
+empty, it is `github.com`. A value replaces that default, so a deployment that clones from `github.com` and from its
+own host lists both:
+
+```bash
+SEMSOURCE_GIT_TOKEN_HOSTS=github.com,git.example.com
+```
+
+A deployment on GitHub Enterprise, GitLab, Gitea or any other host that does not set it keeps cloning public
+repositories, but its private clones fail authentication at the first clone or pull after the upgrade. A fetch from a
+listed host that answers with a redirect now fails instead of following it, because git would send the token on to
+the redirect target; update the URL of a repository that was renamed or moved. There is no value meaning "no hosts":
+to send the token nowhere, unset it.
+
+**5. If you set `SEMSOURCE_API_TOKEN`, send it on every HTTP read.** The token now guards every route on the HTTP port,
+not only MCP and source mutation (#504): status, the source list, code and doc context, version diff and GraphQL
+answer `401` without `Authorization: Bearer <token>`, and so does a path no route serves. Only `/health`, `/healthz`
+and `/readyz` stay open. A readiness poller sends the header and keeps waiting for `phase: "ready"`. While the token
+is set the `/ws` WebSocket export does not start (it cannot check the token), the `ui` profile does not work, and
+live-state consumers query instead. Under Compose the token now reaches the container: before, the compose file
+dropped it, so a stack started with the token set was not guarded at all. Without the token nothing changes. The
+[MCP quickstart](mcp-quickstart.md#3-optional-enable-the-bearer-token) lists what stays open.
+
+## Source intake hardening
+
+Beyond items 3 and 4, these changes need nothing unless you relied on the old behaviour:
+
+- **A symbolic link that resolves outside its source root is skipped.** Every filesystem source (code, documents,
+  config files, images, video, audio) skips such a link unread, in the walk and on a watch event, as it does a link
+  that does not resolve. Each pass logs one warning per root that skipped any,
+  `skipped symbolic links that do not resolve inside the source root`, with the count. A link that stays inside the
+  root is still read under its own path, and linked directories are still not descended. Files reached only through
+  an outward link leave the graph through the normal staleness pass; register their directory as its own source to
+  keep them. A configured root that is itself a link to a directory is now ingested; before, it produced nothing.
+- **`source_roots` resolves links before comparing.** An HTTP or MCP registration whose path is, or passes through, a
+  link to somewhere outside every listed root is refused, and so is a path that does not exist yet: create the
+  directory first. A path with a `..` element is refused as well; send it without one. So is a path holding a glob
+  character (`*`, `?`, `[` or `\`), which the AST source would expand as a pattern at startup and so could index a
+  sibling directory instead; a glob in `semsource.json` still expands.
+- **A `git` or `repo` source must name a repository's top level** (#507). Git looks for a repository in the
+  registered directory and then in each parent, so a source at a subdirectory read the enclosing repository's
+  history under the subdirectory's name. Before every ingest and every poll, SemSource now checks that the registered
+  directory, links resolved, is the top level git finds there. A source from `semsource.json` that fails the check
+  keeps retrying its seed and stays unready, its `last_error` naming the registered directory and the enclosing top
+  level; once a clone lands there, the next attempt ingests. Over HTTP or MCP the add is refused before anything is
+  written, and the repository's git directory and common directory, links followed, must also lie inside a listed
+  root, whether `.git` is a directory, a link to one or a `gitdir:` file. A linked worktree or submodule whose
+  repository is under the roots is accepted. To index a subdirectory of a larger checkout, register it as `ast` and
+  register the checkout's top level as `git`. Branch and submodule discovery at such a source reports a new state,
+  `refused`; the branch or submodule sources an earlier build discovered for it alone stop starting at the next boot,
+  and while running status lists them as pending removals with `restart_required`.
+- **`POST /source-manifest/sources` requires `Content-Type: application/json`.** A request without it, or with another
+  media type, gets `415` before its body is read. Parameters such as `charset=utf-8` are accepted.
+
 ## Entity-ID changes since beta.11
 
-Only config-file entities change. Code, doc, git, url and media IDs are the same as in beta.11. Anything that stores
-or hard-codes a config dependency or image ID must re-resolve it after the reseed (#393/#422).
+Config-file, git, document and media entities change, and so do the git entities of an install that `semsource init`
+created in a repository with no remote ([item 3](#what-you-must-do)). Code (AST) and url IDs are the same as in
+beta.11. Anything that stores or hard-codes one of the changed IDs must re-resolve it after the reseed
+(#393/#422, #453/#454/#455).
+
+- **Git commit IDs carry the full SHA** (#453). A 7-character prefix let two commits share one entity in a large
+  repository. The short SHA stays the `source.git.commit-short-sha` fact; an ID built from it no longer resolves.
+- **Name-derived instances use a reversible encoding** (#455). It applies to documents and their passages,
+  object-store documents, git authors and branches, and media. Letters, digits and `-` stay as they are; every other
+  byte, `_` included, becomes `_` and two hex digits. A name that starts with any other byte, or with `0`, gets a
+  leading `0`. So `docs/a.md` is `docs_2fa_2emd`, `feature/x` is `feature_2fx`, and `main` stays `main`. Paths
+  that differ only in punctuation (`docs/a-b.md`, `docs/a/b.md`, `docs/a.b.md`) are now separate documents instead
+  of one. A passage's instance encodes `<path>#<4-digit ordinal>`.
+- **Very long names get a hashed instance, never a truncated one.** An ID that would pass 256 bytes uses
+  `0h` + the SHA-256 of the name. To keep room for it, `namespace` plus `platform_id` may now total at most 76 bytes
+  (was 134); a longer pair fails `semsource validate` (#516). A git commit, author or branch ID that still cannot fit
+  under a very long repository name is refused, logged and counted, and nothing is published for it (#515).
+- **Media IDs come from the file's path within its root, not its content** (#454). Editing a file updates its entity
+  in place, two identical files at two paths are two entities, and a media source whose roots share a directory
+  name (`/a/photos`, `/b/photos`) is refused at validation. Blob keys are
+  `<kind>/<lowercase hex SHA-256 of the full entity ID>/<suffix>` (`original`, `thumbnail`, `keyframe`), so they stay
+  distinct on a case-insensitive store.
+- **Media entities go stale with their file.** Each one carries an `entity.lifecycle.owner` fact, and a deleted
+  watched file is marked stale.
+- **Keyframes are identified by the selected source frame's presentation time in microseconds,** in every extraction
+  mode. Interval mode now picks the first source frame in each slot instead of re-timing frames onto the grid. After
+  a complete extraction, a video references its current keyframes, and a keyframe an edit drops is marked stale. A
+  failed or partial extraction marks and clears nothing; the video then records `failed` and references no keyframe.
+  A video whose keyframes change also carries `source.media.keyframe-publication`, an opaque stamp naming the
+  publish that supplied its keyframe list; treat it as provenance, not content.
+- **Known limitation: two keyframe ordering races (#522).** A dropped keyframe can stay live, with nothing further
+  marking it, when a superseded publish's keyframe first applies on another graph-ingest lane after the video and its
+  staleness pass, or when the source restarts while graph-ingest lags with a first publish still queued. Neither is
+  a regression: earlier releases never marked dropped keyframes stale. The fix waits on a supported applied-through
+  signal from SemEngine (C360Studio/semengine#823).
 
 - **Dependency IDs no longer carry the version.** The instance is `hash(coordinate)-hash(declaring file)`: the
   coordinate is the Go module path, the npm package name, the Maven `groupId:artifactId` (plus `:type:classifier`
@@ -167,7 +284,7 @@ None of these changes an ID or a config key.
 - **#406**: graph-index's `Stop` drops queued index work instead of draining it (semengine#768, #428), so an index
   backlog no longer uses up the 30 s stop deadline; the next boot replays the store anyway. Compose also sets
   `stop_grace_period: 40s` for `semsource`, so Docker's 10 s SIGKILL (exit 137) no longer pre-empts the process's
-  own deadline. A graceful stop can still exit 1, even at idle (#439, below).
+  own deadline. The remaining stop-path fixes are #439 and #481, below.
 - **#419**: the doc, config, image, video and audio watchers flush a path once it goes quiet for the debounce delay,
   or five delays after its first pending event. A burst no longer emits one event per tick boundary. A single save
   now lands about one delay later (500 ms by default). The ast watcher is separate and unchanged.
@@ -176,6 +293,23 @@ None of these changes an ID or a config key.
   returns at once.
 - **#377**: `code_search`, `code_context` and `doc_context` expose the substrate's `merge` answer, and the tool
   descriptions name `merge.honoured`. A test pins it at Tier 1 (merged and provider down) and absent at Tier 0.
+- **#403**: a warm restart of a large corpus reaches `index.ready` in about 3.5 minutes. The `b4def72` pin
+  (semengine#774) replaces graph-index's per-entity `PREDICATE_INDEX` listing with a record per entity in
+  `GRAPH_INDEX_RECORDS`. Measured on the dogfood host (about 42k entities): 3 min 24 s, down from 38 min on the
+  `3d823c8` pin and about 45 min at beta.11, with zero `_INBOX` slow-consumer drops (about 106k before).
+- **#438**: an idle instance no longer re-runs staleness passes it never finishes. The ast periodic sweep runs a pass
+  only after boot, a change, or a 30-minute resync (#441). supersession queues lifecycle requests and runs each pass
+  on its own context, so a pass at 42k entities is no longer cut off at 30 s and re-sent every sweep (#448).
+- **#439**: a graceful stop at idle exits 0. Stop ends a running staleness pass instead of waiting it out (#448).
+  Measured on the dogfood host: an idle stop takes 0.25 s.
+- **#481, #450, #451**: a stop during a backed-up reseed no longer runs every later component out of time. All
+  publishers stop flushing at one shared cutoff, 20 s into the 30 s stop, leaving 10 s for the components stopped after
+  them. A cancelled seed stops sending at once, every source stops its publisher, and a stop reports only the entities
+  lost during that stop (#484). Measured on the dogfood host: such a stop took 20.3 s (30.3 s before) with no deadline
+  errors in any component.
+- **#487**: the git, url, objectstore and media sources also stop at the next entity once cancelled, without a warning
+  per remaining entity. An object-store object left unpublished by an interrupted pass is fetched again on the next
+  one, and an interrupted edit is reconciled when it is retried (#488).
 
 ## Behavior you can observe
 
@@ -188,17 +322,16 @@ None of these changes an ID or a config key.
 - **Fewer idle writes.** After the first reindex an idle tree no longer rewrites every folder and repo entity each
   `index_interval` (#401). Idle `ENTITY_STATES` write rate and CPU on the released image are measured under #407.
 
+- **A stop that cuts off undelivered entities still exits 1.** When GRAPH refuses writes at shutdown, the entities
+  still buffered at the flush cutoff are counted as lost, and the stop fails with `entitypub stopped with N undelivered
+  entities`. The next start reseeds them. Components stop one at a time, so a source's seed keeps publishing until its
+  own stop begins.
+- **The lifecycle trigger reply means "accepted", not "done"** (#448). A request on `graph.LifecycleTriggerSubject`
+  that passes validation is queued and answered `{"accepted": true}`; its counts are no longer filled in. A failed pass
+  is reported in supersession's log.
+
 ## Known open items
 
-- **#403, pending re-measure** ([semengine#750](https://github.com/C360Studio/semengine/issues/750),
-  [#765](https://github.com/C360Studio/semengine/issues/765)): after a warm restart of a large corpus, graph-index
-  took about 45 minutes to reach `index.ready` at beta.11, and 38 minutes on the `3d823c8` pin (42k entities, #437).
-  The remaining cause was graph-index's owner reconcile listing `PREDICATE_INDEX` once per entity. The `b4def72` pin
-  carries semengine#774, which replaces those listings with a per-entity record in a new `GRAPH_INDEX_RECORDS`
-  bucket (upstream measured a 14.7 s warm restart at 40k entities). It has not been re-measured on the dogfood host
-  yet; the result will be recorded on #403 before the tag. Until then, gate queries on `index.ready`.
-- **#439**: a graceful stop can exit 1 even at idle, because objectstore's and graph-index's consumer drains overrun
-  the 30 s stop deadline. Under investigation; the exit code is the only effect seen so far.
 - **Untagged SemEngine pin.** beta.12 builds on SemEngine commit `b4def72` (`v0.1.0-alpha.8.0.20261127190819-b4def727267a`),
   not a tag. `go.sum` fixes it exactly; the next SemSource release moves to the first SemEngine tag that carries it.
 - **#421**: a dependency a manifest stops declaring is not marked stale (above).

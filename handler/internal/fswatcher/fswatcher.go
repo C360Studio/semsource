@@ -22,6 +22,7 @@ import (
 
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -96,6 +97,11 @@ type FSWatcher struct {
 	root    string
 	watcher *fsnotify.Watcher
 	logger  *slog.Logger
+
+	// physical is the directory watches are registered under: root, or its
+	// target when root is a link (inroot.Physical). Set by Start before the
+	// event goroutine runs; event paths are mapped back to root's spelling.
+	physical string
 
 	extensions map[string]bool // normalised extensions → true
 	excludes   map[string]bool // directory base names to skip
@@ -172,7 +178,8 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 	if err := os.MkdirAll(w.root, 0755); err != nil {
 		return err
 	}
-	if err := w.addWatchesRecursive(w.root); err != nil {
+	w.physical = inroot.Physical(w.root)
+	if err := w.addWatchesRecursive(w.physical); err != nil {
 		return err
 	}
 	go w.processEvents(ctx)
@@ -217,7 +224,10 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 		if !info.IsDir() {
 			return nil
 		}
-		base := filepath.Base(path)
+		// Exclusions judge the name seeding sees: under a linked root that
+		// is the root's own name, not its target's (a hidden backing
+		// directory must not leave a visible root unwatched).
+		base := filepath.Base(inroot.Logical(w.root, w.physical, path))
 		if w.excludes[base] || (strings.HasPrefix(base, ".") && base != ".") {
 			return filepath.SkipDir
 		}
@@ -266,13 +276,15 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 // handleFSEvent inspects a raw fsnotify event. Matching files are accumulated
 // in the pending map for debounced processing; new directories are registered.
 func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
-	path := event.Name
+	path := inroot.Logical(w.root, w.physical, event.Name)
 	ext := strings.ToLower(filepath.Ext(path))
 
 	if !w.extensions[ext] {
-		// Still handle directory creation so sub-trees get watched.
+		// Still handle directory creation so sub-trees get watched. Lstat, so
+		// a link to a directory is never watched: watching it would report
+		// files beneath its target, wherever that is.
 		if event.Has(fsnotify.Create) {
-			if info, err := os.Stat(path); err == nil && info.IsDir() {
+			if info, err := os.Lstat(path); err == nil && info.IsDir() {
 				w.handleNewDirectory(path)
 			}
 		}
@@ -334,6 +346,7 @@ func (w *FSWatcher) flushPending(ctx context.Context) {
 		return
 	}
 
+	skipped := 0
 	for path, op := range toProcess {
 		select {
 		case <-ctx.Done():
@@ -346,8 +359,18 @@ func (w *FSWatcher) flushPending(ctx context.Context) {
 		if gitboundary.Under(w.root, path) {
 			continue
 		}
+		// A link that resolves outside the root is never read. Its cached
+		// hash is dropped so a regular file later written there is new.
+		if inroot.Escapes(w.root, path) {
+			skipped++
+			w.hashMu.Lock()
+			delete(w.hashes, path)
+			w.hashMu.Unlock()
+			continue
+		}
 		w.processOne(path, op)
 	}
+	inroot.Report(w.logger, w.root, skipped)
 }
 
 // processOne resolves a single pending file change into a ChangeEvent and

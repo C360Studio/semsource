@@ -56,14 +56,20 @@ fixes from dogfooding beta.11 (#391) and is tracked on
 cannot be upgraded in place. Consumers should read the
 [beta.12 adoption note](docs/integration/beta12-adoption-note.md) first.
 
-- **A third clean storage break, confined to config files.** Config dependency
-  and image IDs no longer carry a version or tag (#393). A version bump updates
-  one entity in place, several versions or tags in one manifest fold into one
-  entity with multi-valued facts, and a Gradle `:classifier` or `@ext` stays in
-  the ID so a jar and its natives variant remain two entities. IDs are never
-  aliased or rewritten, so upgrading from beta.11 means fresh NATS storage and a
-  re-ingest: `docker compose down -v`, then `docker compose up -d`. Code, doc,
-  git, url and media IDs are unchanged.
+- **A third clean storage break: config-file, git, document and media IDs.**
+  Config dependency and image IDs no longer carry a version or tag (#393). A
+  version bump updates one entity in place, several versions or tags in one
+  manifest fold into one entity with multi-valued facts, and a Gradle
+  `:classifier` or `@ext` stays in the ID so a jar and its natives variant
+  remain two entities. Git commit IDs carry the full SHA (#453). Document,
+  passage, git author, git branch and media instances use a reversible
+  encoding, so names that differ only in punctuation no longer share an entity
+  (#455). Media IDs come from the file's path rather than its content, and
+  deleted media files and keyframes an edit drops are marked stale (#454). IDs
+  are never aliased or rewritten, so upgrading from beta.11 means fresh NATS
+  storage, an emptied media `file_store_root`, and a re-ingest:
+  `docker compose down -v`, then `docker compose up -d`. Code and url IDs are
+  unchanged.
 - **The `streams` config key is removed** (#395). A `semsource.json` that sets
   it fails to load with `unknown field "streams"`. `graph_stream` replaces it:
   `{"posture": "durable"|"ephemeral", "max_bytes": <optional>}`. Subjects,
@@ -93,14 +99,48 @@ cannot be upgraded in place. Consumers should read the
   - #405: ADR-0003 no longer says runtime add/remove republishes the manifest.
   - #406: an index backlog no longer overruns the stop deadline
     (semengine#768), and Compose gives semsource a 40 s stop grace period.
+  - #403: a warm restart reaches `index.ready` in 3 min 24 s at about 42k
+    entities, down from about 45 min (semengine#774).
+  - #438: idle instances stop re-running staleness passes that never finish
+    (#441, #448).
+  - #439: a graceful stop at idle exits 0 (#448).
+  - #481, #450, #451: publishers share one stop-flush cutoff, leaving 10 s of
+    the 30 s stop to later components; a cancelled seed stops at once (#484).
+  - #487: the remaining sources stop at the next entity once cancelled (#488).
   - #419: watched paths flush once they go quiet, capped at five delays.
   - #424: a config-file lifecycle pass retries on `revision_mismatch`.
   - #377: the fusion tools expose the substrate's `merge` answer.
   - Also internal: the `task verify` target (#410) and an image-source test
     fixture race (#412).
-- **Known open items.** The warm-restart fix for #403 (semengine#774, in the
-  `b4def72` pin) awaits its dogfood-host re-measure before the tag. A graceful
-  stop can still exit 1 at idle (#439).
+- **Source intake stays inside its trust boundary** (OpenSpec
+  `source-intake-hardening`). A git source URL must be `https://host/path`,
+  `ssh://[user@]host/path` or `git@host:path`; every other form, a URL with no
+  scheme included, fails validation and every add route before git runs, and
+  git commands end option parsing before the URL. `SEMSOURCE_GIT_TOKEN` is sent
+  over https only, to the hosts in `SEMSOURCE_GIT_TOKEN_HOSTS` (default
+  `github.com`), and a fetch carrying it no longer follows redirects. A symbolic
+  link that resolves outside its source root is skipped in every walk and watch
+  path, `source_roots` resolves links before comparing, and
+  `POST /source-manifest/sources` requires `Content-Type: application/json`.
+  A `git` or `repo` source at a subdirectory of a repository is refused instead
+  of ingesting the enclosing repository's history (#507): register the
+  subdirectory as `ast` and the top level as `git`. Over HTTP and MCP the
+  repository's git data must also lie inside `source_roots`. Discovery at such
+  a source reports `refused`, and the sources it discovered there earlier stop
+  starting at the next boot.
+  `semsource init` in a repository with no remote now records it by `path`
+  instead of `url`, so such an install's git system slug becomes the directory
+  name: it gets new commit, author and branch entity IDs and re-ingests its
+  history once.
+- **`SEMSOURCE_API_TOKEN` guards every HTTP route** (#504, OpenSpec
+  `api-token-guards-every-route`). One check runs before routing, so status,
+  the source list, code and doc context, version diff and GraphQL need the
+  bearer header too; only `/health`, `/healthz` and `/readyz` stay open. The
+  `/ws` export does not start while the token is set, including from retained
+  configuration. The compose file now passes the token into the container (it
+  never did) and its healthcheck sends it.
+- **Known open items.** A stop that cuts off undelivered entities still exits
+  1, by design; the next start reseeds them.
   The pin adds a `GRAPH_INDEX_RECORDS` bucket (about 1,980 B per entity) that a
   restart trusts: after hand edits, two processes on one store, or a NATS power
   loss, stop SemSource and delete that bucket before restarting (see the
@@ -274,9 +314,11 @@ cannot be upgraded in place. Consumers should read the
 
 - `v1.0.0-beta.12` (breaking; fresh storage and re-ingest): the third
   SemEngine release, on `v0.1.0-alpha.8` plus untagged `b4def72` (graph-index
-  stop and warm-restart fixes, #406/#403). Config dependency and image IDs
+  stop and warm-restart fixes, #406/#403), plus the stop-path and idle-CPU
+  fixes (#438, #439, #481). Config dependency and image IDs
   drop the version or tag (#393); deleting a manifest marks its entities stale
-  (#393); the `streams` config key is replaced by `graph_stream` and GRAPH is
+  (#393); git commit IDs carry the full SHA and document, author, branch and
+  media IDs are injective, with media staleness (#453, #454, #455); the `streams` config key is replaced by `graph_stream` and GRAPH is
   file-backed by default (#395); a full GRAPH stream no longer crash-loops the
   boot (#399); a repo source's `index_interval` reaches its ast child (#400);
   the periodic reindex skips unchanged folder and repo publishes (#401); the
@@ -505,7 +547,7 @@ The list below is the shape up to the latest public tag, beta.12:
 
 1. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
-   dependency and image IDs, the
+   dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
    default; a beta.11 memory GRAPH stream refuses boot), and stale-marking of a
    deleted manifest's entities. Acceptance is the PR-level proofs (#393, #395,

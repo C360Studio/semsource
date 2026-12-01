@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/inroot"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
@@ -37,16 +39,51 @@ const lifecycleEdgeSource = "lifecycle"
 // root path explicitly in a graph.LifecycleRunRequest. Whole-source removal is unavailable.
 
 // handleLifecycleRun is the NATS request handler for graph.LifecycleTriggerSubject.
-func (c *Component) handleLifecycleRun(ctx context.Context, data []byte) ([]byte, error) {
+// It refuses a request that fails validateLifecycleRequest with an error reply
+// and otherwise queues it and replies accepted at once, without waiting for
+// the pass (design D1): a pass over a large graph outlasts any request
+// timeout, and the handler's context is not one Stop can cancel.
+func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, error) {
 	var req graph.LifecycleRunRequest
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, fmt.Errorf("decode lifecycle run request: %w", err)
 	}
-	resp, err := c.runLifecyclePass(ctx, req)
+	if err := c.validateLifecycleRequest(req); err != nil {
+		return nil, err
+	}
+	if hook := c.beforeLifecycleAdmit; hook != nil {
+		hook()
+	}
+	// Refused with errLifecycleStopping once Stop has sealed the queue.
+	merged, err := c.lifecycle.push(normalizeLifecycleRequest(req))
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(resp)
+	if merged {
+		c.logger.Debug("lifecycle request merged into an identical pending one",
+			"systems", req.Systems, "root_path", req.RootPath, "reason", req.Reason)
+	}
+	return json.Marshal(graph.LifecycleRunResponse{Accepted: true})
+}
+
+// validateLifecycleRequest makes every check on a request that can fail
+// without touching the graph. The handler and the queued pass both call it,
+// so what is refused at the door and what a pass refuses cannot drift apart.
+func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) error {
+	if req.Reason == graph.LifecycleReasonSourceRemoved {
+		return fmt.Errorf("SOURCE_LIFECYCLE_UNAVAILABLE: source lifecycle projection is unavailable")
+	}
+	if req.Org == "" || len(req.Systems) == 0 {
+		return fmt.Errorf("lifecycle run: org and systems are required")
+	}
+	if req.Reason == "" {
+		return fmt.Errorf("lifecycle run: reason is required")
+	}
+	if req.Org != c.authority.Org {
+		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
+	}
+	_, err := livenessOracle(req)
+	return err
 }
 
 // runLifecyclePass enumerates every entity in req.Org+req.Systems' scope and
@@ -57,8 +94,8 @@ func (c *Component) handleLifecycleRun(ctx context.Context, data []byte) ([]byte
 // serialized against the correspondence pass via runGate. Read-then-write-only-
 // the-delta, so re-running converges rather than duplicating markers.
 func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRunRequest) (graph.LifecycleRunResponse, error) {
-	if req.Reason == graph.LifecycleReasonSourceRemoved {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("SOURCE_LIFECYCLE_UNAVAILABLE: source lifecycle projection is unavailable")
+	if err := c.validateLifecycleRequest(req); err != nil {
+		return graph.LifecycleRunResponse{}, err
 	}
 	release, err := c.runGate.acquire(ctx)
 	if err != nil {
@@ -66,23 +103,12 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	}
 	defer release()
 
-	if req.Org == "" || len(req.Systems) == 0 {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("lifecycle run: org and systems are required")
-	}
-	if req.Reason == "" {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("lifecycle run: reason is required")
-	}
-
 	c.mu.RLock()
 	q := c.queryClient
 	mut := c.mutClient
 	c.mu.RUnlock()
 	if q == nil || mut == nil {
 		return graph.LifecycleRunResponse{}, fmt.Errorf("supersession not started")
-	}
-
-	if req.Org != c.authority.Org {
-		return graph.LifecycleRunResponse{}, fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
 	}
 
 	// A source's own republish can land between a mutation's authoritative
@@ -129,34 +155,164 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	if err != nil {
 		return graph.LifecycleRunResponse{}, false, err
 	}
+	statFn = c.cancellableStat(ctx, statFn)
 	inScope := lifecycleScope(entities, systemSet, req.Owner, statFn != nil)
-	toMark, toClear, pathCount := decideLifecycleActions(inScope, req.Reason, statFn)
+	omitted, found, readErr := c.readOmittedStale(ctx, mut, entities, systemSet, req.Owner, statFn != nil)
+	if len(entities)+found > c.config.maxEntities() {
+		// The exact reads prove the graph holds more than the listing showed:
+		// a complete listing would have been refused above, so this is too.
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	judged := append(inScope, omitted...)
+	toMark, toClear, pathCount := decideLifecycleActions(judged, req.Reason, statFn)
+	if err := ctx.Err(); err != nil {
+		// Stop came during the scan or the reads: what it decided is not acted on.
+		return graph.LifecycleRunResponse{}, false, err
+	}
+	owners := c.rememberMarked(judged)
 
-	resp = graph.LifecycleRunResponse{Entities: len(inScope), Paths: pathCount}
-	var failures error
-	conflictOnly = true
+	resp = graph.LifecycleRunResponse{Entities: len(judged), Paths: pathCount}
+	// A failed exact read is not a revision_mismatch, so it is never re-run.
+	failures := readErr
+	conflictOnly = readErr == nil
 
 	for _, tr := range toMark {
+		if err := ctx.Err(); err != nil {
+			return resp, false, err
+		}
 		if err := markStale(ctx, mut, tr); err != nil {
 			failures = errors.Join(failures, err)
 			conflictOnly = conflictOnly && isRevisionMismatch(err)
 			continue
 		}
 		resp.Marked++
+		c.rememberStale(tr.Subject, owners[tr.Subject])
 	}
 	for _, id := range toClear {
+		if err := ctx.Err(); err != nil {
+			return resp, false, err
+		}
 		if err := clearStale(ctx, mut, id); err != nil {
 			failures = errors.Join(failures, err)
 			conflictOnly = conflictOnly && isRevisionMismatch(err)
 			continue
 		}
 		resp.Cleared++
+		delete(c.staleSeen, id)
 	}
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
-		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared)
+		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared,
+		"omitted_judged", len(omitted))
 	return resp, conflictOnly, failures
+}
+
+// readOmittedStale reads by exact ID each entity this component remembers as
+// marked stale that falls in the pass's scope but is missing from listed, and
+// returns those that exist and are in scope, to be judged with the listed ones
+// (#424), and how many of the read entities exist, which the caller counts
+// against max_entities with the listing. graph.query.prefix answers from a key-value watcher snapshot that can
+// leave out a key overwritten while the listing runs; an exact read is a
+// direct get of the key and cannot.
+//
+// It terminates and is bounded: one read per remembered, omitted, in-scope ID
+// per attempt (so at most lifecycleAttempts per request), with no re-read and
+// no wait, and the set it walks holds only IDs believed marked. An ID is
+// forgotten when a pass clears it or an exact read shows it gone or unmarked;
+// a listing, the reader under suspicion, never removes one. A failed read is
+// joined into the pass's error as a failed mark or clear is: the pass reports
+// failing and the ID is kept, so the next pass reads it again.
+//
+// shortcut: covers only entities this process marked or saw marked in a pass;
+// a restart empties the set, an omitted entity not yet marked is not judged,
+// an omitted doc parent still leaves its passages without the count they are
+// judged by, and a remembered ID whose system no later pass covers stays in
+// the set. Remove when SemEngine's prefix listing stops omitting
+// overwritten keys (C360Studio/semengine#821).
+func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, listed []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) ([]gtypes.EntityState, int, error) {
+	if len(c.staleSeen) == 0 {
+		return nil, 0, nil
+	}
+	present := make(map[string]struct{})
+	for i := range listed {
+		if _, ok := systems[entityIDSystem(listed[i].ID)]; ok {
+			present[listed[i].ID] = struct{}{}
+		}
+	}
+	var omitted []string
+	for id, seenOwner := range c.staleSeen {
+		if _, ok := present[id]; !ok && inLifecycleScope(id, seenOwner, systems, owner, hasOracle) {
+			omitted = append(omitted, id)
+		}
+	}
+	slices.Sort(omitted)
+
+	var read []gtypes.EntityState
+	var failures error
+	for _, id := range omitted {
+		if ctx.Err() != nil {
+			break // lifecycleAttempt returns the cancellation and acts on nothing
+		}
+		exact, err := mut.ReadAuthoritative(ctx, id)
+		switch {
+		case isEntityNotFound(err):
+			delete(c.staleSeen, id)
+		case err != nil:
+			failures = errors.Join(failures, fmt.Errorf("read omitted stale entity %s: %w", id, err))
+		case isMarkedStale(exact.Entity.Triples):
+			// Refreshes the owner, so a moved entity is pre-filtered by its new one.
+			c.rememberStale(id, tripleString(exact.Entity.Triples, source.EntityLifecycleOwner))
+			read = append(read, *exact.Entity)
+		default:
+			delete(c.staleSeen, id)
+			read = append(read, *exact.Entity)
+		}
+	}
+	return lifecycleScope(read, systems, owner, hasOracle), len(read), failures
+}
+
+// rememberMarked remembers each of entities that carries the marker, with its
+// owner fact, and returns every entity's owner fact for the marks a pass is
+// about to write.
+func (c *Component) rememberMarked(entities []gtypes.EntityState) map[string]string {
+	owners := make(map[string]string, len(entities))
+	for i := range entities {
+		id, owner := entities[i].ID, tripleString(entities[i].Triples, source.EntityLifecycleOwner)
+		owners[id] = owner
+		if isMarkedStale(entities[i].Triples) {
+			c.rememberStale(id, owner)
+		}
+	}
+	return owners
+}
+
+func (c *Component) rememberStale(id, owner string) {
+	if c.staleSeen == nil {
+		c.staleSeen = make(map[string]string)
+	}
+	c.staleSeen[id] = owner
+}
+
+// cancellableStat wraps a liveness oracle so that once ctx ends no further
+// path is probed: a scan over a slow mount must not spend Stop's deadline on
+// filesystem calls whose answers will be thrown away. A probe skipped this way
+// answers "present"; lifecycleAttempt discards the scan's decisions when ctx
+// has ended, so the answer is never acted on.
+func (c *Component) cancellableStat(ctx context.Context, stat func(string) bool) func(string) bool {
+	if stat == nil {
+		return nil
+	}
+	hook := c.onLifecycleStat
+	return func(path string) bool {
+		if ctx.Err() != nil {
+			return true
+		}
+		if hook != nil {
+			hook(path)
+		}
+		return stat(path)
+	}
 }
 
 // isRevisionMismatch reports graph-ingest's classified revision_mismatch
@@ -175,15 +331,21 @@ func isRevisionMismatch(err error) bool {
 func lifecycleScope(entities []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) []gtypes.EntityState {
 	var inScope []gtypes.EntityState
 	for i := range entities {
-		if _, ok := systems[entityIDSystem(entities[i].ID)]; !ok {
-			continue
+		entityOwner := tripleString(entities[i].Triples, source.EntityLifecycleOwner)
+		if inLifecycleScope(entities[i].ID, entityOwner, systems, owner, hasOracle) {
+			inScope = append(inScope, entities[i])
 		}
-		if hasOracle && tripleString(entities[i].Triples, source.EntityLifecycleOwner) != owner {
-			continue
-		}
-		inScope = append(inScope, entities[i])
 	}
 	return inScope
+}
+
+// inLifecycleScope is lifecycleScope's rule for one entity, given its ID and
+// its owner fact, so a remembered ID is held to the same rule without a read.
+func inLifecycleScope(id, entityOwner string, systems map[string]struct{}, owner string, hasOracle bool) bool {
+	if _, ok := systems[entityIDSystem(id)]; !ok {
+		return false
+	}
+	return !hasOracle || entityOwner == owner
 }
 
 // livenessOracle turns a request into the function that answers "is the
@@ -204,8 +366,12 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 
 	if req.RootPath != "" {
 		return func(path string) bool {
-			// Code and doc paths are root-relative; a config file's path fact
-			// is absolute (#393), and joining it to the root would never stat.
+			if rel, media := strings.CutPrefix(path, mediaPathMark); media {
+				return mediaPresent(req.RootPath, rel)
+			}
+			// Code, doc and media paths are root-relative; a config file's
+			// path fact is absolute (#393), and joining it to the root would
+			// never stat.
 			if !filepath.IsAbs(path) {
 				path = filepath.Join(req.RootPath, path)
 			}
@@ -224,12 +390,79 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 			absent[path] = struct{}{}
 		}
 		return func(path string) bool {
-			_, gone := absent[path]
+			_, gone := absent[strings.TrimPrefix(path, mediaPathMark)]
 			return !gone
 		}, nil
 	}
 
 	return nil, nil
+}
+
+// mediaPathMark prefixes a media entity's path in the pass's path index, so
+// the root oracle judges it by the media walk's rules rather than by a plain
+// stat. A NUL byte never occurs in a path, so no other path carries it.
+const mediaPathMark = "\x00media\x00"
+
+// presenceKey returns the path an entity's liveness is judged by: its path
+// fact, marked when it is a media path.
+func presenceKey(triples []message.Triple) (string, bool) {
+	if p := tripleString(triples, source.MediaFilePath); p != "" {
+		return mediaPathMark + p, true
+	}
+	return pathOf(triples)
+}
+
+// mediaPresent reports whether the media walk would still ingest rel under
+// root, as the image, video and audio handlers walk and watch (inroot): every
+// directory between the root and the file is a real directory, since the walk
+// does not descend through a link; the file is not a directory; and a link
+// resolves inside the root to something that is not a directory. A file the
+// walk would skip, or a link the watcher would treat as deleted, is absent.
+// The extension check is not repeated: the path is the one the walk ingested.
+func mediaPresent(root, rel string) bool {
+	resolvedRoot, err := inroot.Resolve(root)
+	if err != nil {
+		return false
+	}
+	path := inroot.Physical(root)
+	parts := strings.Split(filepath.FromSlash(rel), string(filepath.Separator))
+	for i, part := range parts {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if err != nil {
+			return false
+		}
+		if i < len(parts)-1 {
+			if !info.IsDir() {
+				return false
+			}
+			continue
+		}
+		if info.IsDir() {
+			return false
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if !inroot.Inside(resolvedRoot, path) {
+				return false
+			}
+			if target, err := os.Stat(path); err != nil || target.IsDir() {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// missingPathReason is the reason a pass stamps on an entity whose path is
+// gone: the request's own when it is a filesystem reason, path_missing
+// otherwise. A passage or keyframe reason is evidence about a file that is
+// present, so it never describes a missing one, whichever pass finds it
+// (#517).
+func missingPathReason(reason string) string {
+	if reason == graph.LifecycleReasonFileDeleted {
+		return reason
+	}
+	return graph.LifecycleReasonPathMissing
 }
 
 // decideLifecycleActions is the pure diff/converge core, isolated from all
@@ -258,9 +491,10 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 			parentCounts[entity.ID] = n
 		}
 	}
+	videos := keyframeListings(inScope)
 	byPath := make(map[string][]gtypes.EntityState)
 	for i := range inScope {
-		p, ok := pathOf(inScope[i].Triples)
+		p, ok := presenceKey(inScope[i].Triples)
 		if !ok {
 			continue // no path predicate — can't determine liveness
 		}
@@ -273,7 +507,7 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		if !present {
 			for i := range group {
 				if !isMarkedStale(group[i].Triples) {
-					toMark = append(toMark, staleTriple(group[i].ID, reason))
+					toMark = append(toMark, staleTriple(group[i].ID, missingPathReason(reason)))
 				}
 			}
 			continue
@@ -286,6 +520,16 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		// index < count rather than stat().
 		for i := range group {
 			if isSourceRemoved(group[i].Triples) {
+				continue
+			}
+			if parent, ok := keyframeParent(group[i].Triples); ok {
+				mark, unmark := judgeKeyframe(group[i], parent, videos)
+				if mark {
+					toMark = append(toMark, staleTriple(group[i].ID, graph.LifecycleReasonKeyframeRemoved))
+				}
+				if unmark {
+					toClear = append(toClear, group[i].ID)
+				}
 				continue
 			}
 			liveCount, haveCount := passageParentCount(group[i], parentCounts)
@@ -308,6 +552,56 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		}
 	}
 	return toMark, toClear, pathCount
+}
+
+// keyframeListings collects, keyed by video ID, the keyframes every video in
+// entities lists after a successful extraction (graph.KeyframeListing). A
+// video whose latest extraction failed or was skipped lists nothing and is
+// left out: it is no evidence.
+func keyframeListings(entities []gtypes.EntityState) map[string]map[string]bool {
+	videos := make(map[string]map[string]bool)
+	for i := range entities {
+		refs, ok := graph.KeyframeListing(entities[i].Triples)
+		if !ok {
+			continue
+		}
+		listed := make(map[string]bool, len(refs))
+		for _, id := range refs {
+			listed[id] = true
+		}
+		videos[entities[i].ID] = listed
+	}
+	return videos
+}
+
+// keyframeParent returns the video a keyframe belongs to, through its typed
+// keyframe-of edge; ok is false for an entity that is not a keyframe.
+func keyframeParent(triples []message.Triple) (string, bool) {
+	for _, tr := range triples {
+		if tr.Predicate == source.MediaKeyframeOf && tr.Datatype == message.EntityReferenceDatatype {
+			if id, ok := tr.Object.(string); ok && id != "" {
+				return id, true
+			}
+		}
+	}
+	return "", false
+}
+
+// judgeKeyframe decides a keyframe whose video file is present against its
+// video's latest extraction (entity-staleness, D5). Only an ok extraction is
+// evidence: one that does not list the keyframe marks it, one that lists it
+// clears it. A failed or skipped extraction, or a video missing from the
+// listing, is no evidence either way, so the keyframe is left as it is. The
+// pass compares IDs, not counts, so a frame that moved at an equal count is
+// still caught.
+func judgeKeyframe(keyframe gtypes.EntityState, parent string, videos map[string]map[string]bool) (mark, unmark bool) {
+	listing, ok := videos[parent]
+	if !ok {
+		return false, false
+	}
+	marked := isMarkedStale(keyframe.Triples)
+	listed := listing[keyframe.ID]
+	return !listed && !marked, listed && marked
 }
 
 // passageParentCount uses the producer's exact typed parent edge. Sharing a path
@@ -402,9 +696,9 @@ func isMarkedStale(triples []message.Triple) bool {
 }
 
 // pathOf returns an entity's backing artifact path, checked across the code,
-// doc and config-file path predicates (an entity carries at most one).
+// doc, config-file and media path predicates (an entity carries at most one).
 func pathOf(triples []message.Triple) (string, bool) {
-	for _, pred := range []string{semsourceast.CodePath, source.DocFilePath, source.ConfigFilePath} {
+	for _, pred := range []string{semsourceast.CodePath, source.DocFilePath, source.ConfigFilePath, source.MediaFilePath} {
 		if p := tripleString(triples, pred); p != "" {
 			return p, true
 		}
@@ -472,13 +766,19 @@ func clearStale(ctx context.Context, mut lifecycleMutator, id string) error {
 		},
 	})
 	if err != nil {
-		var ce *errs.ClassifiedError
-		if errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeEntityNotFound {
+		if isEntityNotFound(err) {
 			return nil
 		}
 		return fmt.Errorf("reconcile lifecycle clear on %s: %w", id, err)
 	}
 	return nil
+}
+
+// isEntityNotFound reports graph-ingest's classified entity_not_found, which
+// the mutation client passes through from its exact read.
+func isEntityNotFound(err error) bool {
+	var ce *errs.ClassifiedError
+	return errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeEntityNotFound
 }
 
 func lifecycleReason(value any) string { reason, _ := value.(string); return reason }

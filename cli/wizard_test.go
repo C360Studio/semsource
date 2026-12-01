@@ -188,19 +188,20 @@ func TestAddNonInteractiveAST(t *testing.T) {
 	}
 }
 
+// spec: advertised-surface-coverage / README CLI examples are command-tested
 func TestAddNonInteractiveRepo(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "semsource.json")
 	writeMinimalConfig(t, cfgPath, "myorg")
 
 	term, _ := newTestTerm("")
-	args := []string{"repo", "--url", "github.com/org/repo", "--branch", "main"}
+	args := []string{"repo", "--url", "https://github.com/org/repo", "--branch", "main"}
 	if err := Add(term, cfgPath, args); err != nil {
 		t.Fatalf("Add failed: %v", err)
 	}
 
 	source := requireSource(t, loadConfig(t, cfgPath), "repo")
-	if source.URL != "github.com/org/repo" || source.Branch != "main" || !source.Watch {
+	if source.URL != "https://github.com/org/repo" || source.Branch != "main" || !source.Watch {
 		t.Fatalf("repo source mismatch: %+v", source)
 	}
 }

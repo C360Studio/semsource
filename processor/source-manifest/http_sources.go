@@ -3,6 +3,7 @@ package sourcemanifest
 import (
 	"crypto/subtle"
 	"encoding/json"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -47,6 +48,16 @@ func (c *Component) handleAddHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Only a declared JSON body reaches the decoder: a cross-site form can
+	// post text/plain or form bodies without a preflight, never JSON.
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, &AddReply{
+			Error:     &IngestError{Code: CodeValidationFailed, Message: "Content-Type must be application/json"},
+			Timestamp: time.Now(),
+		})
+		return
+	}
+
 	var req AddRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAddBodyBytes))
 	if err := dec.Decode(&req); err != nil {
@@ -59,7 +70,7 @@ func (c *Component) handleAddHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Path allowlist (ADR-0007 §3): a path-based source over HTTP must resolve
 	// under an allowlisted root; arbitrary host paths are rejected.
-	if err := sourceallow.Enforce(req.Source, cfg.AllowedRoots); err != nil {
+	if err := sourceallow.Enforce(r.Context(), req.Source, cfg.AllowedRoots); err != nil {
 		writeJSON(w, http.StatusForbidden, &AddReply{
 			Error:     &IngestError{Code: CodeValidationFailed, Message: err.Error()},
 			Timestamp: time.Now(),

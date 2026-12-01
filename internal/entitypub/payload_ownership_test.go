@@ -22,6 +22,7 @@ func (p wirePublisher) PublishToStreamWithMsgID(_ context.Context, _ string, dat
 	return nil
 }
 
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestAcceptedPayloadOwnsQueuedWireData(t *testing.T) {
 	transport := wirePublisher{messages: make(chan []byte, 1)}
 	p, _ := newTestPublisher(t, transport)
@@ -37,7 +38,7 @@ func TestAcceptedPayloadOwnsQueuedWireData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Send(payload); err != nil {
+	if err := p.Send(context.Background(), payload); err != nil {
 		t.Fatal(err)
 	}
 	// Reusing producer-owned memory after admission must not alter eventual
@@ -69,6 +70,7 @@ func TestAcceptedPayloadOwnsQueuedWireData(t *testing.T) {
 	}
 }
 
+// spec: entity-publish-integrity / The publisher never drops silently
 func TestUnrepresentablePayloadRejectedBeforeAdmission(t *testing.T) {
 	for _, name := range []string{"nil", "invalid object"} {
 		t.Run(name, func(t *testing.T) {
@@ -79,7 +81,7 @@ func TestUnrepresentablePayloadRejectedBeforeAdmission(t *testing.T) {
 				payload = payloadN("invalid")
 				payload.TripleData = []message.Triple{{Subject: payload.ID, Predicate: source.DocChunkCount, Object: make(chan int)}}
 			}
-			if err := p.Send(payload); err == nil {
+			if err := p.Send(context.Background(), payload); err == nil {
 				t.Fatal("accepted a payload that cannot be owned as wire data")
 			}
 			if p.Pending() != 0 || p.Published() != 0 || p.Dropped() != 1 || p.Failed() != 0 {

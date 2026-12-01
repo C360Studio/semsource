@@ -4,12 +4,14 @@ package ts
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/javascript"
@@ -254,7 +256,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 func (p *Parser) ParseDirectory(ctx context.Context, dirPath string) ([]*ast.ParseResult, error) {
 	var results []*ast.ParseResult
 
-	err := filepath.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
+	skipped, err := inroot.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -295,6 +297,7 @@ func (p *Parser) ParseDirectory(ctx context.Context, dirPath string) ([]*ast.Par
 	if err != nil {
 		return nil, fmt.Errorf("walk directory: %w", err)
 	}
+	inroot.Report(slog.Default(), dirPath, skipped)
 
 	return results, nil
 }

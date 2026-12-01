@@ -12,7 +12,7 @@ import (
 
 // entityIDSegmentRegex mirrors the per-segment rule enforced by
 // semstreams/processor/graph-ingest/component.go's entityIDRegex.
-// Keep this identical — it is the contract SanitizeInstance must satisfy.
+// Keep this identical — it is the contract every segment builder must satisfy.
 var entityIDSegmentRegex = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
 
 func TestParts(t *testing.T) {
@@ -252,82 +252,6 @@ func TestValidateNATSKVKey(t *testing.T) {
 	}
 }
 
-func TestSanitizeInstance(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"simple branch", "main", "main"},
-		{"branch with slash", "feature/auth", "feature-auth"},
-		{"branch with dots", "v1.0.0", "v1-0-0"},
-		{"reported failing branch",
-			"semspec/requirement-requirement.ec55314ae0f5.1",
-			"semspec-requirement-requirement-ec55314ae0f5-1"},
-		{"github noreply email",
-			"43158+cglusky@users.noreply.github.com",
-			"43158-cglusky-users-noreply-github-com"},
-		{"plain email", "alice@example.com", "alice-example-com"},
-		{"preserves case", "FeatureAuth", "FeatureAuth"},
-		{"keeps hyphens and underscores", "my-branch_name", "my-branch_name"},
-		{"collapses runs of separators", "foo///...bar", "foo-bar"},
-		{"trims leading underscore", "_leading", "leading"},
-		{"trims trailing underscore", "trailing_", "trailing"},
-		{"space", "with space", "with-space"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := entityid.SanitizeInstance(tt.input)
-			if got != tt.want {
-				t.Errorf("SanitizeInstance(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-			if !entityIDSegmentRegex.MatchString(got) {
-				t.Errorf("SanitizeInstance(%q) = %q, does not match entity-ID segment regex",
-					tt.input, got)
-			}
-		})
-	}
-}
-
-func TestSanitizeInstance_FallbackHash(t *testing.T) {
-	// Degenerate inputs that sanitize to nothing must still yield a valid
-	// alphanumeric segment (the deterministic content hash).
-	inputs := []string{"", "---", "...", "/.//", "___"}
-	for _, input := range inputs {
-		got := entityid.SanitizeInstance(input)
-		if !entityIDSegmentRegex.MatchString(got) {
-			t.Errorf("SanitizeInstance(%q) = %q, not a valid segment", input, got)
-		}
-	}
-}
-
-func TestSanitizeInstance_DeterministicForSameInput(t *testing.T) {
-	input := "feature/auth.v2"
-	a := entityid.SanitizeInstance(input)
-	b := entityid.SanitizeInstance(input)
-	if a != b {
-		t.Errorf("SanitizeInstance not deterministic: %q vs %q", a, b)
-	}
-}
-
-func TestSanitizeInstance_LengthCapPreservesUniqueness(t *testing.T) {
-	// Two near-identical long inputs that share a long prefix must sanitize
-	// to distinct segments (the hash suffix guarantees this).
-	longA := strings.Repeat("a", 100) + "-suffix-A"
-	longB := strings.Repeat("a", 100) + "-suffix-B"
-	a := entityid.SanitizeInstance(longA)
-	b := entityid.SanitizeInstance(longB)
-	if a == b {
-		t.Errorf("long inputs collided: both sanitize to %q", a)
-	}
-	if !entityIDSegmentRegex.MatchString(a) || !entityIDSegmentRegex.MatchString(b) {
-		t.Errorf("long-input sanitization failed regex: %q / %q", a, b)
-	}
-	if len(a) > 60 || len(b) > 60 {
-		t.Errorf("length cap exceeded: %d / %d", len(a), len(b))
-	}
-}
-
 // TestBuild_BoundsTotalIDLength pins the guarantee that closes the
 // over-length entity-ID class: Build never returns an ID that graph-ingest
 // will reject for size. The AST path composes an instance segment from a path
@@ -335,6 +259,8 @@ func TestSanitizeInstance_LengthCapPreservesUniqueness(t *testing.T) {
 // nested symbol (or one long JS destructuring pattern) can push the assembled
 // ID past MaxEntityIDBytes. Every producer funnels through Build, so bounding
 // it here is what makes the class unreachable rather than merely unlikely.
+//
+// spec: entity-identity-safety / Produced entity IDs satisfy the graph-ingest segment contract
 func TestBuild_BoundsTotalIDLength(t *testing.T) {
 	// Faithful to the shape observed in the field: a JS destructuring const
 	// whose name is the entire pattern, under a deep node_modules path.
@@ -474,10 +400,12 @@ func TestBranchScopedSlug_BoundsAssembledID(t *testing.T) {
 // TestWorstCaseSegmentsLeaveInstanceBudget pins the arithmetic MaxOrgLen
 // documents, so the three caps cannot drift apart silently. Compose the worst
 // legal case for all five non-instance segments and assert the instance still
-// gets a usable budget — above maxInstanceLen (60), so every
-// SanitizeInstance-derived ID fits untruncated and AST instances degrade to a
-// readable prefix rather than a bare hash. If a future cap is raised without
-// re-checking the sum, this fails rather than resurfacing as rejected entities.
+// gets a usable budget — at least 60 bytes, so short encoded names fit
+// unhashed and AST instances degrade to a readable prefix rather than a bare
+// hash. If a future cap is raised without re-checking the sum, this fails
+// rather than resurfacing as rejected entities.
+//
+// spec: entity-identity-safety / Produced entity IDs satisfy the graph-ingest segment contract
 func TestWorstCaseSegmentsLeaveInstanceBudget(t *testing.T) {
 	org := strings.Repeat("o", entityid.MaxOrgLen)
 	system := entityid.SystemSlug(strings.Repeat("s", 200)) // saturates the 80-char cap

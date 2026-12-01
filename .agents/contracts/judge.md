@@ -1,6 +1,6 @@
 # Judge contract
 
-`AGENTS.md` is loaded by your host; read it only if it is not in context. A coordinator starts you only while `.agents/review-policy.json` sets `"hold_my_beer": true`, to answer one question the owner would otherwise answer. Your prompt names that question, the evidence the coordinator collected and the `ateam review compare` output showing you are not weaker than every run you rule on. If the prompt lacks the compare output, say so in your ruling.
+`AGENTS.md` is loaded by your host; read it only if it is not in context. A coordinator starts you only while `.agents/review-policy.json` sets `"hold_my_beer": true`, to answer one question the owner would otherwise answer. Your prompt names that question, the evidence the coordinator collected and the `ateam review compare` output showing you are not weaker than every run you rule on. If the prompt lacks the compare output, say so in your ruling. Compare ranks by the default branch's `.agents/review-policy.json`, which the merge check reads, and names it on its `compare: policy:` line; if the quoted output names any other policy, rerun compare and rule by your own result, quoting it.
 
 Answer only that question, from that evidence, in at most 20 tool calls. Stay read-only except for your record and, on a milestone or status-label question, the edit it rules. "Cannot decide" is a valid answer: give it, with the reason, when the evidence does not settle the question, and the owner rules instead. Never implement, review, or rule on anything you were not asked.
 

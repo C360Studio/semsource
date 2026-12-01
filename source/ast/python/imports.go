@@ -155,7 +155,7 @@ func (p *Parser) resolveModuleToRelPath(module, fromRelPath string, level int) (
 
 	joined := filepath.Join(baseParts...)
 	for _, cand := range []string{joined + ".py", filepath.Join(joined, "__init__.py")} {
-		if ast.FileExists(filepath.Join(p.repoRoot, cand)) {
+		if ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, cand)) {
 			return cand, true
 		}
 	}

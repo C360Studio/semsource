@@ -165,10 +165,15 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 			RepoPath: repoPath, ParentSlug: parentSlug, Languages: src.EffectiveLanguages(), Watch: src.Watch,
 		}); err != nil {
 			state.State, state.Error = config.DiscoveryListingFailed, err.Error()
+			if errors.Is(err, workspace.ErrNotRepoRoot) {
+				state.State = config.DiscoveryRefused
+			}
 		} else {
 			state.Admitted, entries = pins, expanded
 		}
-		o := plan.owner(state.Source, "submodule", state.State != config.DiscoveryOK)
+		// A refused parent keeps nothing it recorded: its children retire.
+		o := plan.owner(state.Source, "submodule",
+			state.State == config.DiscoveryListingFailed || state.State == config.DiscoveryAwaitingCheckout)
 		for _, entry := range entries {
 			if err := plan.add(o, entry, opts); err != nil {
 				return nil, fmt.Errorf("submodule source %s: %w", entry.Path, err)

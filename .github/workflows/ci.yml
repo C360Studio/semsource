@@ -35,6 +35,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
+      # skip locally but fail in CI, so a missing install is never silent.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Unit tests
         run: go test -race ./...
 
@@ -48,6 +53,11 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+
+      # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
+      # skip locally but fail in CI, so a missing install is never silent.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # The critical-path integration suites (MCP answers, fusion pipeline,
       # versionDiff, readiness, staleness lifecycle) self-provision NATS via
@@ -220,7 +230,7 @@ jobs:
       - name: Black-box e2e (no external clones)
         run: |
           go test -tags=e2e -v -timeout 10m ./test/e2e/ \
-            -run 'TestE2E_Version|TestE2E_Validate|TestE2E_NativeQuickStart|TestE2E_RunStartsAndPublishesEntities|TestE2E_RunFailsGracefullyWithoutNATS|TestE2E_RuntimeSourceAdd|TestE2E_UpgradePathRehearsal|TestE2E_DiscoveryAcrossRestarts|TestE2E_WarmRestartWithinStreamWindow|TestE2E_LimitsGraphStreamRefusesBoot|TestE2E_BootIntoFullGraphStream'
+            -run 'TestE2E_Version|TestE2E_Validate|TestE2E_NativeQuickStart|TestE2E_RunStartsAndPublishesEntities|TestE2E_RunFailsGracefullyWithoutNATS|TestE2E_RuntimeSourceAdd|TestE2E_UpgradePathRehearsal|TestE2E_DiscoveryAcrossRestarts|TestE2E_WarmRestartWithinStreamWindow|TestE2E_LimitsGraphStreamRefusesBoot|TestE2E_BootIntoFullGraphStream|TestE2E_APITokenGuardsEveryRoute|TestE2E_APITokenTurnsOffTheRetainedWebSocketExport'
 
 
       - name: Desired source lifecycle without private recovery

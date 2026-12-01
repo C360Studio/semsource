@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,34 +24,40 @@ func (w *gitWizard) Prompts(term *Term) (*config.SourceEntry, error) {
 	term.Header("Git history source")
 
 	// Default to a RESOLVABLE identity for the current repo: the origin
-	// remote, else the absolute path — never "." (empty system segment; the
-	// audit's zero-git-history default).
-	defaultURL := ""
+	// remote, else the absolute path — never "." (see localRepoPath).
+	defaultLocation := ""
 	if _, err := os.Stat(".git"); err == nil {
-		defaultURL = resolvableGitURL(detectGitRemote("."))
+		if defaultLocation = detectGitRemote("."); defaultLocation == "" {
+			defaultLocation = localRepoPath()
+		}
 	}
 
-	var repoURL string
-	for repoURL == "" {
-		repoURL = term.Prompt("Repository path or URL", defaultURL)
-		if repoURL == "" {
+	var location string
+	for location == "" {
+		location = term.Prompt("Repository path or URL", defaultLocation)
+		if location == "" {
 			term.Info("  A repository path or URL is required.")
 		}
 	}
-	// Normalize relative paths (including ".") to absolute so the source
-	// identity does not depend on the daemon's working directory.
-	if !strings.Contains(repoURL, "://") && !strings.Contains(repoURL, "@") {
-		if abs, err := filepath.Abs(repoURL); err == nil {
-			repoURL = abs
-		}
-	}
-	branch := term.Prompt("Branch to track", "main")
-	watch := term.Confirm("Watch for new commits?", true)
 
-	return &config.SourceEntry{
-		Type:   "git",
-		URL:    repoURL,
-		Branch: branch,
-		Watch:  watch,
-	}, nil
+	entry := &config.SourceEntry{Type: "git"}
+	if strings.Contains(location, "://") || strings.Contains(location, "@") {
+		// A remote is written only in a form the configuration accepts.
+		if err := config.ValidateGitURL(location); err != nil {
+			return nil, err
+		}
+		entry.URL = location
+	} else {
+		// A local repository is read in place. The path is absolute so the
+		// system slug is its directory name whatever the daemon's working
+		// directory.
+		abs, err := filepath.Abs(location)
+		if err != nil {
+			return nil, fmt.Errorf("repository path %q: %w", location, err)
+		}
+		entry.Path = abs
+	}
+	entry.Branch = term.Prompt("Branch to track", "main")
+	entry.Watch = term.Confirm("Watch for new commits?", true)
+	return entry, nil
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,13 +124,12 @@ func buildDetectedSources(info *ProjectInfo) []config.SourceEntry {
 	var sources []config.SourceEntry
 
 	if info.HasGit {
-		if gitURL := resolvableGitURL(info.GitRemote); gitURL != "" {
-			sources = append(sources, config.SourceEntry{
-				Type:   "git",
-				URL:    gitURL,
-				Branch: "main",
-				Watch:  true,
-			})
+		src := config.SourceEntry{Type: "git", URL: info.GitRemote, Branch: "main", Watch: true}
+		if src.URL == "" {
+			src.Path = localRepoPath()
+		}
+		if src.URL != "" || src.Path != "" {
+			sources = append(sources, src)
 		}
 	}
 
@@ -314,6 +314,14 @@ func writeAndSummarize(term *Term, configPath string, cfg *config.Config) error 
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal config: %w", err)
+	}
+
+	// Load what is about to be written, as `semsource run` will: a file that
+	// cannot load is never written, and one already in place is left as it is.
+	// This is where a detected origin, or a wizard's URL, in a refused form
+	// stops.
+	if _, err := config.LoadConfigFromReader(bytes.NewReader(data)); err != nil {
+		return err
 	}
 
 	if err := os.WriteFile(configPath, append(data, '\n'), 0644); err != nil {

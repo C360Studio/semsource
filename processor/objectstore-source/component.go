@@ -3,6 +3,7 @@ package objectstoresource
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
@@ -299,9 +300,28 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 
 	c.recordSkips(result)
 
-	for _, ingested := range result.Ingested {
-		// A first pass: this process has not seen the content change (#336, D4).
-		c.publishDocument(ctx, ingested.Key, ingested.States, false)
+	for i, ingested := range result.Ingested {
+		// A cancelled pass stops at the next object rather than publishing on.
+		// The handler recorded every object's token; invalidating the ones
+		// not published makes the next pass on this handler fetch them again.
+		if err := ctx.Err(); err != nil {
+			for _, rest := range result.Ingested[i:] {
+				c.handler.Invalidate(rest.Key)
+			}
+			return fmt.Errorf("object-store ingest: %w", err)
+		}
+		// A key first seen by this pass publishes without reconcile: this
+		// process has not seen its content change (#336, D4). A modify is a
+		// key this handler already published — an interrupted edit it
+		// invalidated — so a statement the edit dropped needs the reconcile.
+		reconcile := ingested.Operation == handler.OperationModify
+		if !c.publishDocument(ctx, ingested.Key, ingested.States, reconcile) {
+			c.handler.Invalidate(ingested.Key)
+		}
+	}
+	// A pass cut short forgets nothing: the next pass re-derives removals.
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("object-store ingest: %w", err)
 	}
 	c.retract(ctx, result.Removed)
 	return nil
@@ -315,16 +335,26 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 //
 // reconcile is true only when this process saw the object's content change,
 // so a republish can have dropped statements worth a reconcile (#336, D4).
-func (c *Component) publishDocument(ctx context.Context, key string, states []*handler.EntityState, reconcile bool) {
+//
+// It reports whether the publisher admitted every valid state. When it did
+// not — a Send refused or the context ended — the caller invalidates the key
+// so change detection fetches the object again. Invalid state is not retried:
+// the same bytes would produce it again.
+func (c *Component) publishDocument(ctx context.Context, key string, states []*handler.EntityState, reconcile bool) bool {
 	if len(states) == 0 {
 		c.ingestErrors.Add(1)
 		c.logger.Warn("Objectstore-source produced no entity states for an object",
 			"bucket", c.config.Bucket, "key", key)
-		return
+		return true
 	}
+	admitted := true
 
 	owner := c.owner()
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return false
+		}
 		if state != nil {
 			state.Triples = append(state.Triples, graph.LifecycleOwnerTriple(state.ID, owner, state.UpdatedAt))
 		}
@@ -341,15 +371,20 @@ func (c *Component) publishDocument(ctx context.Context, key string, states []*h
 		}
 		payload.SkipReconcile = !reconcile
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return false
+			}
 			c.logger.Warn("Failed to publish object-store entity",
 				"key", key, "id", state.ID, "error", err)
 			c.ingestErrors.Add(1)
+			admitted = false
 			continue
 		}
 		c.entitiesPublished.Add(1)
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
 	}
+	return admitted
 }
 
 // owner is this source's lifecycle owner key: one bucket, one owner.
@@ -451,7 +486,24 @@ func (c *Component) startPolling(ctx context.Context) context.CancelFunc {
 		"prefix", c.config.Prefix,
 		"poll_interval", c.config.PollInterval())
 
-	c.workers.JoinOnStop(func(joinCtx context.Context) error { return workerjoin.Channel(joinCtx, changeCh) })
+	// Events drained at stop are never published: invalidate their keys so
+	// the next pass fetches them again. A drained removal needs nothing — the
+	// key stays tracked, so the next pass reports it removed again.
+	c.workers.JoinOnStop(func(joinCtx context.Context) error {
+		for {
+			select {
+			case <-joinCtx.Done():
+				return joinCtx.Err()
+			case event, ok := <-changeCh:
+				if !ok {
+					return nil
+				}
+				if event.Operation != handler.OperationDelete {
+					c.handler.Invalidate(event.Path)
+				}
+			}
+		}
+	})
 	c.workers.Go(func() {
 		for {
 			select {
@@ -491,12 +543,14 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	}
 	// A modify is a token this process recorded and then saw move; a create
 	// is a key it never saw, whose earlier content it cannot know.
-	c.publishDocument(ctx, event.Path, event.EntityStates, event.Operation == handler.OperationModify)
+	if !c.publishDocument(ctx, event.Path, event.EntityStates, event.Operation == handler.OperationModify) {
+		c.handler.Invalidate(event.Path)
+	}
 }
 
 // publishEntity enqueues an EntityPayload for buffered publishing.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
-	return c.publisher.Send(payload)
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	return c.publisher.Send(ctx, payload)
 }
 
 // recordSkips replaces the skip counts with this pass's.
@@ -636,9 +690,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -649,10 +707,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

@@ -3,15 +3,8 @@
 package video
 
 import (
-	"time"
-
 	"github.com/c360studio/semsource/handler"
 )
-
-// FormatTimestamp exposes formatTimestamp for table-driven unit tests.
-func FormatTimestamp(d time.Duration) string {
-	return formatTimestamp(d)
-}
 
 // MimeForExt exposes mimeForExt for table-driven unit tests.
 func MimeForExt(ext string) string {

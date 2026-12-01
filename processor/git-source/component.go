@@ -3,6 +3,7 @@ package gitsource
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
@@ -131,6 +132,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		WorkspaceDir: config.WorkspaceDir,
 		// Read here, never carried in the configuration (#272).
 		Token:          srcconfig.GitToken(),
+		TokenHosts:     srcconfig.GitTokenHosts(),
 		Authority:      authority,
 		BranchSlug:     config.BranchSlug,
 		SkipSubmodules: config.Submodules != nil && !*config.Submodules,
@@ -254,12 +256,22 @@ func (c *Component) runSeed(ctx context.Context) error {
 			}
 		}
 		if err := c.ingestOnce(ctx); err != nil {
+			if ctx.Err() != nil {
+				return err // stopped, not failing: no retry WARN
+			}
+			// A directory inside another repository is not transient
+			// noise: show it on last_error while the retry waits for a
+			// clone to land there (#507).
+			if errors.Is(err, workspace.ErrNotRepoRoot) {
+				c.seed.RecordAttempt(err)
+			}
 			c.logger.Warn("git-source: initial ingest attempt failed — retrying",
 				"repo", repoDesc,
 				"attempt", n,
 				"error", err)
 			return err
 		}
+		c.seed.RecordAttempt(nil)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("initial git ingest failed after %d attempts: %w", attempt.Load(), err)
@@ -295,6 +307,10 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	}
 
 	for _, state := range states {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("git ingest: %w", err)
+		}
 		payload, err := entitypub.PayloadFromState(state)
 		if err != nil {
 			c.logger.Warn("Invalid git entity state",
@@ -305,6 +321,9 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		}
 
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return fmt.Errorf("git ingest: %w", err)
+			}
 			c.logger.Warn("Failed to publish git entity",
 				"id", state.ID,
 				"error", err)
@@ -375,6 +394,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"entity_states", len(event.EntityStates))
 
 	for _, state := range event.EntityStates {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return
+		}
 		payload, err := entitypub.PayloadFromState(state)
 		if err != nil {
 			c.logger.Warn("Invalid git entity state on change",
@@ -385,6 +408,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		}
 
 		if err := c.publishEntity(ctx, payload); err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+				return
+			}
 			c.logger.Warn("Failed to publish git entity on change",
 				"id", state.ID,
 				"error", err)
@@ -399,9 +425,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 }
 
 // publishEntity enqueues an EntityPayload for buffered delivery to NATS.
-// Send is non-blocking; the publisher's circular buffer absorbs backpressure.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
-	return c.publisher.Send(payload)
+// Send waits for buffer space until the send timeout or ctx ends.
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	return c.publisher.Send(ctx, payload)
 }
 
 // updateLastActivity safely updates the last activity timestamp.
@@ -572,9 +598,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -585,10 +615,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

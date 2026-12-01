@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourceauthority"
@@ -245,6 +246,10 @@ func (c *Component) runSeed(ctx context.Context) error {
 // IngestEntityStates (bypassing the normalizer).
 func (c *Component) ingestAll(ctx context.Context) error {
 	for _, rawURL := range c.config.URLs {
+		// A cancelled pass stops at the next entity rather than publishing on.
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("url ingest: %w", err)
+		}
 		sc := &sourceCfg{
 			rawURL:       rawURL,
 			pollInterval: c.config.PollInterval,
@@ -253,6 +258,10 @@ func (c *Component) ingestAll(ctx context.Context) error {
 
 		states, err := c.handler.IngestEntityStates(ctx, sc, c.authority)
 		if err != nil {
+			// A fetch cut short by the stop is not a failing URL.
+			if ctx.Err() != nil {
+				return fmt.Errorf("url ingest: %w", ctx.Err())
+			}
 			c.logger.Warn("URL ingest failed",
 				"url", rawURL,
 				"error", err)
@@ -261,6 +270,10 @@ func (c *Component) ingestAll(ctx context.Context) error {
 		}
 
 		for _, state := range states {
+			// A cancelled pass stops at the next entity rather than publishing on.
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("url ingest: %w", err)
+			}
 			payload, err := entitypub.PayloadFromState(state)
 			if err != nil {
 				c.logger.Warn("Invalid URL entity state",
@@ -271,6 +284,9 @@ func (c *Component) ingestAll(ctx context.Context) error {
 				continue
 			}
 			if err := c.publishEntity(ctx, payload); err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+					return fmt.Errorf("url ingest: %w", err)
+				}
 				c.logger.Warn("Failed to publish URL entity",
 					"url", rawURL,
 					"id", state.ID,
@@ -347,6 +363,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 	// Prefer pre-built EntityStates — no normalizer pass required.
 	if len(event.EntityStates) > 0 {
 		for _, state := range event.EntityStates {
+			// A cancelled pass stops at the next entity rather than publishing on.
+			if err := ctx.Err(); err != nil {
+				return
+			}
 			payload, err := entitypub.PayloadFromState(state)
 			if err != nil {
 				stateID := ""
@@ -361,6 +381,9 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 				continue
 			}
 			if err := c.publishEntity(ctx, payload); err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+					return
+				}
 				c.logger.Warn("Failed to publish URL entity on change",
 					"url", event.Path,
 					"id", state.ID,
@@ -386,10 +409,10 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 // page with different statements (owner ruling, #336 task 5.2): the first
 // pass after a start, and the watcher's first fetch, publish with
 // SkipReconcile unless the content differs from what this process sent.
-func (c *Component) publishEntity(_ context.Context, payload *graph.EntityPayload) error {
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
 	sum := fingerprint(payload.TripleData)
 	payload.SkipReconcile = !c.sent.differs(payload.ID, sum)
-	if err := c.publisher.Send(payload); err != nil {
+	if err := c.publisher.Send(ctx, payload); err != nil {
 		return err
 	}
 	c.sent.record(payload.ID, sum)
@@ -555,9 +578,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	if !running {
 		return nil
 	}
+	// No step returns early: the publisher is stopped whatever came before,
+	// so what it still holds is counted rather than abandoned (#451). An
+	// expired ctx makes its flush bound fire at once.
+	var result error
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("join seed: %w", err)
+		result = errors.Join(result, fmt.Errorf("join seed: %w", err))
 	}
 	c.mu.Lock()
 	cancels := c.cancelFuncs
@@ -568,10 +595,13 @@ func (c *Component) Stop(ctx context.Context) error {
 	}
 
 	if err := c.workers.Wait(ctx); err != nil {
-		return fmt.Errorf("join source workers: %w", err)
+		result = errors.Join(result, fmt.Errorf("join source workers: %w", err))
 	}
 	if err := c.publisher.Stop(ctx); err != nil {
-		return err
+		result = errors.Join(result, err)
+	}
+	if result != nil {
+		return result
 	}
 	c.mu.Lock()
 	c.running = false

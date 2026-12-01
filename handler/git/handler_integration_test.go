@@ -549,3 +549,173 @@ func TestSystemSlug_MatchesMintedSystem(t *testing.T) {
 		})
 	}
 }
+
+// gitRun runs a git command in dir and fails the test on error.
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, out)
+	}
+}
+
+// commitAs writes a file and commits it under the given author.
+func commitAs(t *testing.T, dir, file, subject, author string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(file), 0644); err != nil {
+		t.Fatalf("write %s: %v", file, err)
+	}
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "--author", author, "-m", subject)
+}
+
+// widgetsURL fixes the system segment: URLToSlug gives "github-com-acme-widgets".
+const widgetsURL = "https://github.com/acme/widgets.git"
+
+// TestGitHandler_IngestEntityStates_NameIDsStayDistinct: a branch whose name
+// is another branch's old sanitized form, and two emails that folded onto one
+// instance, give distinct IDs; a plain branch name keeps its instance; and
+// each commit's authored-by object is byte-for-byte its author's entity ID.
+//
+// spec: entity-identity-safety / Name-derived instance segments use a reversible encoding
+func TestGitHandler_IngestEntityStates_NameIDsStayDistinct(t *testing.T) {
+	repoDir := initTempRepo(t)
+	commitAs(t, repoDir, "dot.go", "by dot", "Dot <a.b@x.com>")
+	commitAs(t, repoDir, "dash.go", "by dash", "Dash <a-b@x.com>")
+
+	const prefix = "acme.test-platform.github-com-acme-widgets.git."
+	wantAuthorBySubject := map[string]string{
+		"initial commit": prefix + "author.test_40example_2ecom",
+		"by dot":         prefix + "author.a_2eb_40x_2ecom",
+		"by dash":        prefix + "author.a-b_40x_2ecom",
+	}
+
+	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
+	src := &srcCfg{typ: "git", path: repoDir, url: widgetsURL}
+	branches := []struct{ name, wantID string }{
+		{"main", prefix + "branch.main"},
+		{"feature/x", prefix + "branch.feature_2fx"},
+		{"feature-x-217d2bf5", prefix + "branch.feature-x-217d2bf5"},
+	}
+	for _, b := range branches {
+		gitRun(t, repoDir, "checkout", "-q", "-B", b.name)
+		states, err := h.IngestEntityStates(context.Background(), src, testAuthority("acme"))
+		if err != nil {
+			t.Fatalf("IngestEntityStates on %q: %v", b.name, err)
+		}
+		ids := make(map[string]*handler.EntityState, len(states))
+		var branchIDs []string
+		for _, s := range states {
+			ids[s.ID] = s
+			if strings.Contains(s.ID, ".git.branch.") {
+				branchIDs = append(branchIDs, s.ID)
+			}
+		}
+		if len(branchIDs) != 1 || branchIDs[0] != b.wantID {
+			t.Errorf("branch %q: branch IDs = %v, want [%s]", b.name, branchIDs, b.wantID)
+		}
+		for subject, wantAuthor := range wantAuthorBySubject {
+			if ids[wantAuthor] == nil {
+				t.Errorf("branch %q: no author entity %q", b.name, wantAuthor)
+			}
+			commit := commitBySubject(states, subject)
+			if commit == nil {
+				t.Fatalf("branch %q: no commit %q", b.name, subject)
+			}
+			var objects []any
+			for _, tr := range commit.Triples {
+				if tr.Predicate == "source.git.commit-authored-by" {
+					objects = append(objects, tr.Object)
+				}
+			}
+			if len(objects) != 1 || objects[0] != wantAuthor {
+				t.Errorf("commit %q authored-by objects = %v, want [%s]", subject, objects, wantAuthor)
+			}
+		}
+	}
+}
+
+// commitBySubject returns the commit state whose subject fact is subject.
+func commitBySubject(states []*handler.EntityState, subject string) *handler.EntityState {
+	for _, s := range states {
+		if !strings.Contains(s.ID, ".git.commit.") {
+			continue
+		}
+		for _, tr := range s.Triples {
+			if tr.Predicate == "source.git.commit-subject" && tr.Object == subject {
+				return s
+			}
+		}
+	}
+	return nil
+}
+
+// TestGitHandler_IngestEntityStates_RefusesUnfittableNames: when the system
+// alone leaves no room for the hashed author or branch instance, or for the
+// commit's full object name, those entities are refused and counted.
+//
+// spec: entity-identity-safety / Name-derived IDs over the size limit are hashed or refused, never truncated
+func TestGitHandler_IngestEntityStates_RefusesUnfittableNames(t *testing.T) {
+	repoDir := initTempRepo(t)
+	h := githandler.New(githandler.Config{Authority: testAuthority("acme")})
+	// URLToSlug does not cap: a 242-byte system makes the author and branch
+	// prefixes ("acme.test-platform.<system>.git.author.") over 256 bytes on
+	// their own, so no instance fits, hashed or not. The commit ID would be
+	// 19+242+12+40 = 313 bytes.
+	src := &srcCfg{typ: "git", path: repoDir, url: "https://example.com/" + strings.Repeat("r", 230)}
+
+	states, err := h.IngestEntityStates(context.Background(), src, testAuthority("acme"))
+	if err != nil {
+		t.Fatalf("IngestEntityStates: %v", err)
+	}
+	for _, s := range states {
+		if strings.Contains(s.ID, ".git.author.") || strings.Contains(s.ID, ".git.branch.") ||
+			strings.Contains(s.ID, ".git.commit.") {
+			t.Errorf("published %q although its ID cannot fit", s.ID)
+		}
+		for _, tr := range s.Triples {
+			if tr.Predicate == "source.git.commit-authored-by" {
+				t.Errorf("%s references refused author %v", s.ID, tr.Object)
+			}
+		}
+	}
+	// One author (test@example.com), the one commit and one branch were
+	// refused.
+	if got := h.WatchErrorCount(); got != 3 {
+		t.Errorf("error count = %d, want 3 refusals", got)
+	}
+}
+
+// TestGitHandler_Ingest_CommitInstanceIsFullSHA: the RawEntity path carries the
+// full SHA as the commit instance and as every edge's FromHint.
+//
+// spec: entity-identity-safety / Git commit entity IDs carry the full object name
+func TestGitHandler_Ingest_CommitInstanceIsFullSHA(t *testing.T) {
+	repoDir := initTempRepo(t)
+	h := githandler.New(githandler.DefaultConfig())
+
+	entities, err := h.Ingest(context.Background(), &srcCfg{typ: "git", path: repoDir})
+	if err != nil {
+		t.Fatalf("Ingest() error = %v", err)
+	}
+	full := regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+	var commits int
+	for _, e := range entities {
+		if e.EntityType != "commit" {
+			continue
+		}
+		commits++
+		if sha, _ := e.Properties["sha"].(string); e.Instance != sha || !full.MatchString(e.Instance) {
+			t.Errorf("commit Instance = %q, want the full SHA %q", e.Instance, sha)
+		}
+		for _, edge := range e.Edges {
+			if edge.FromHint != e.Instance {
+				t.Errorf("%s edge FromHint = %q, want the full SHA %q", edge.EdgeType, edge.FromHint, e.Instance)
+			}
+		}
+	}
+	if commits == 0 {
+		t.Fatal("no commit entity")
+	}
+}
