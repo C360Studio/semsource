@@ -29,6 +29,14 @@ docker compose -p dogfood-semembed -f deploy/dogfood/semembed.compose.yml up -d
 docker compose --env-file deploy/dogfood/sem.env -f deploy/dogfood/compose.yml up -d
 ```
 
+To run a local pre-release build instead of the released image, set `SEMSOURCE_IMAGE` in
+the shell for every Compose command on that instance (the shell wins over `--env-file`):
+
+```bash
+SEMSOURCE_IMAGE=semsource-dogfood:<sha> docker compose --env-file deploy/dogfood/sem.env -f deploy/dogfood/compose.yml up -d
+# check which image a command resolves: the same command with `config --images`
+```
+
 First seeds run one at a time: start instance 2 only after instance 1 reports
 `phase: "ready"` **and** `index.ready: true`.
 
@@ -42,10 +50,17 @@ curl -s localhost:18080/source-manifest/status | jq '{phase, index: .index.ready
 
 ## First query (from another LAN machine)
 
+After `index.ready: true`, ask for a symbol from the `semsource` source. A working graph
+returns its node from `cmd/semsource/run.go`; an empty `nodes` list means the graph is not
+answering, whatever the manifest phase says.
+
 ```bash
-curl -s http://<mini-lan-ip>:18080/source-manifest/status | jq .phase
-# MCP gateway for an agent: http://<mini-lan-ip>:18080/mcp-gateway/mcp
+curl -sf --max-time 10 -X POST http://<mini-lan-ip>:18080/code-context/context \
+  -H 'Content-Type: application/json' -d '{"query":"buildPayloadRegistry"}' \
+  | jq '.nodes[0] | {name, kind, path}'
 ```
+
+Agents connect to the MCP gateway at `http://<mini-lan-ip>:18080/mcp-gateway/mcp`.
 
 ## Measure
 
