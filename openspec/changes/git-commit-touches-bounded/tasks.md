@@ -32,6 +32,10 @@
 - [x] 5.5 Test first: a `git fast-import` fixture whose root adds files named `FE`, `FF` and the literal `"\376"`, plus `日本.txt` and `a b`. Premise: `parseGitLog` assigns the raw token (`handler/git/handler.go`, `rec.files = append(...)`), and the publisher encodes it with `json.Marshal` (`internal/entitypub/publisher.go:552`). Check: `go test -run TestIngest_NonUTF8NamesStayDistinct ./handler/git/` decodes the marshalled message and finds the touches objects exactly `"\376"`, `"\377"`, `"\"\\376\""`, `日本.txt`, `a b`, each `strconv.Unquote`-ing (quoted ones) to the stored bytes; the round-1 odd-names case now expects `" "` unquoted and `"\nlead"` quoted.
 - [x] 5.6 Implement D5: quote a path at the parse boundary only when it is not valid UTF-8 or holds `"`, `\` or a control byte; count the bounds on the raw bytes before quoting. Check: 5.5 passes; mutation on the quoting predicate and escapes; `task verify`. Done: `publishedPath` applied after `touchedPaths`; `TestPublishedPath_Escapes` (hand-derived table), `FuzzPublishedPath` (valid UTF-8, leading quote iff quoted, `strconv.Unquote` round trip; 20 s, 271k execs) and an at-bound fixture (512 x 512 raw bytes each holding a control byte keep all 512, so the bounds count raw bytes); 14 mutants detected.
 
-## 6. Close
+## 6. Review round 3 (REQUEST CHANGES at `d34dc69`, https://github.com/C360Studio/semsource/pull/525#issuecomment-7346428770; judge: blocking, `review-rounds-continue: 3`, https://github.com/C360Studio/semsource/pull/525#issuecomment-7346493422)
 
-- [ ] 6.1 Archive the change once the review record approves.
+- [x] 6.1 Test first, then implement: pass the shallow snapshot to git by absolute path. Premise: `os.CreateTemp` under a relative `TMPDIR` returns a name relative to SemSource's working directory, and git runs in the source checkout, so `git log` exited 128 (`handler/git/handler.go:577`, `:671` at `d34dc69`). Fix: `filepath.Abs(snap.Name())` in `listCommits`, its error returned. Check: `TestIngest_ShallowSnapshotUnderRelativeTempDir` (`t.Chdir` into a scratch app directory with a writable `tmp`, `TMPDIR=tmp`, a depth-one clone elsewhere carries the `shallow-boundary` marker) failed first with exit 128; the mutant passing the relative name is detected.
+
+## 7. Close
+
+- [ ] 7.1 Archive the change once the review record approves.

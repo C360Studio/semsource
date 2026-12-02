@@ -469,3 +469,31 @@ func TestIngest_NonUTF8NamesStayDistinct(t *testing.T) {
 		}
 	}
 }
+
+// TestIngest_ShallowSnapshotUnderRelativeTempDir: the shallow snapshot is
+// handed to a git process running in the source checkout, so its path must
+// be absolute. Under a relative TMPDIR, os.CreateTemp returns a name relative
+// to SemSource's own working directory, which git could not find there
+// (#525 review round 3).
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func TestIngest_ShallowSnapshotUnderRelativeTempDir(t *testing.T) {
+	src := newRepo(t, "upstream")
+	commitFiles(t, src, "add a", []string{"a.txt"}, 1)
+	commitFiles(t, src, "add b", []string{"b.txt"}, 1)
+	base := t.TempDir()
+	clone := filepath.Join(base, "clone")
+	runGit(t, base, "clone", "-q", "--depth", "1", "file://"+src, clone)
+
+	app := t.TempDir()
+	if err := os.Mkdir(filepath.Join(app, "tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(app)
+	t.Setenv("TMPDIR", "tmp")
+
+	got := commitsBySubject(t, clone)["add b"]
+	if len(got.touches) != 0 || strings.Join(got.omitted, ",") != "shallow-boundary" {
+		t.Errorf("add b: touches %v omitted %v; want none and exactly [shallow-boundary]", got.touches, got.omitted)
+	}
+}

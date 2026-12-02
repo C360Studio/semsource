@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -587,7 +588,13 @@ func listCommits(ctx context.Context, repoPath string, limit int) ([]commitRecor
 		return nil, fmt.Errorf("shallow snapshot: %w", werr)
 	}
 
-	out, err := gitLog(ctx, repoPath, limit, snap.Name())
+	// git runs in repoPath, so a name relative to SemSource's own working
+	// directory (a relative TMPDIR) would not be found there.
+	snapPath, err := filepath.Abs(snap.Name())
+	if err != nil {
+		return nil, fmt.Errorf("shallow snapshot: %w", err)
+	}
+	out, err := gitLog(ctx, repoPath, limit, snapPath)
 	if err != nil {
 		return nil, err
 	}
