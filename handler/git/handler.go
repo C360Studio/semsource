@@ -561,60 +561,61 @@ func shallowFile(ctx context.Context, repoPath string) (string, error) {
 	return string(data), nil
 }
 
-// maxBoundaryAttempts bounds how often a walk is retried because a fetch
-// moved the shallow boundary while it ran.
-const maxBoundaryAttempts = 3
-
 // listCommits walks the repo log and returns commit records, each with its
 // bounded changed-path set. limit == 0 means return all commits.
 //
-// The shallow file is read before and after the walk; the walk is used only
-// when both reads agree, so the paths git listed and the boundary they are
-// classified against come from one state of the repository (#525 review).
+// The shallow file is read once, and that snapshot is both handed to the walk
+// (GIT_SHALLOW_FILE) and used to classify its commits, so a fetch that moves
+// the boundary at any point cannot pair a whole-tree listing with another
+// boundary state (#525 review rounds 1 and 2).
 func listCommits(ctx context.Context, repoPath string, limit int) ([]commitRecord, error) {
-	for attempt := 1; ; attempt++ {
-		before, err := shallowFile(ctx, repoPath)
-		if err != nil {
-			return nil, err
-		}
-		out, err := gitLog(ctx, repoPath, limit)
-		if err != nil {
-			return nil, err
-		}
-		after, err := shallowFile(ctx, repoPath)
-		if err != nil {
-			return nil, err
-		}
-		if before != after {
-			if attempt == maxBoundaryAttempts {
-				return nil, fmt.Errorf("git log: the shallow boundary changed during each of %d walks", attempt)
-			}
-			continue
-		}
-		records, err := parseGitLog(out)
-		if err != nil {
-			return nil, err
-		}
-		shallow := make(map[string]bool)
-		for _, sha := range strings.Fields(before) {
-			shallow[sha] = true
-		}
-		for i := range records {
-			records[i].files, records[i].touchesOmitted = touchedPaths(records[i].files, shallow[records[i].sha])
-		}
-		return records, nil
+	snapshot, err := shallowFile(ctx, repoPath)
+	if err != nil {
+		return nil, err
 	}
+	snap, err := os.CreateTemp("", "semsource-shallow-*")
+	if err != nil {
+		return nil, fmt.Errorf("shallow snapshot: %w", err)
+	}
+	defer os.Remove(snap.Name())
+	_, werr := snap.WriteString(snapshot)
+	if cerr := snap.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return nil, fmt.Errorf("shallow snapshot: %w", werr)
+	}
+
+	out, err := gitLog(ctx, repoPath, limit, snap.Name())
+	if err != nil {
+		return nil, err
+	}
+	records, err := parseGitLog(out)
+	if err != nil {
+		return nil, err
+	}
+	shallow := make(map[string]bool)
+	for _, sha := range strings.Fields(snapshot) {
+		shallow[sha] = true
+	}
+	for i := range records {
+		records[i].files, records[i].touchesOmitted = touchedPaths(records[i].files, shallow[records[i].sha])
+	}
+	return records, nil
 }
 
-// gitLog runs the history walk. -z frames every field and path with NUL and
-// writes paths raw (no core.quotePath quoting, whitespace kept); --raw gives
-// each path a fixed-shape status token before it, so a path is never read as
-// a header; --root, --no-renames, --no-color and --no-show-signature make the
-// listing independent of log.showRoot, diff.renames, color and
-// log.showSignature configuration.
-func gitLog(ctx context.Context, repoPath string, limit int) (string, error) {
+// gitLog runs the history walk with the shallow boundary read from
+// shallowSnapshot (an empty file walks a full history). -z frames every field
+// and path with NUL and writes paths raw (no core.quotePath quoting,
+// whitespace kept); --raw gives each path a fixed-shape status token before
+// it, so a path is never read as a header; --root, --no-renames,
+// --ignore-submodules=none, --no-color and --no-show-signature make the
+// listing independent of log.showRoot, diff.renames, diff.ignoreSubmodules,
+// color and log.showSignature configuration.
+func gitLog(ctx context.Context, repoPath string, limit int, shallowSnapshot string) (string, error) {
 	args := []string{
-		"log", "-z", "--raw", "--no-abbrev", "--root", "--no-renames", "--no-color", "--no-show-signature", "--no-merges",
+		"log", "-z", "--raw", "--no-abbrev", "--root", "--no-renames", "--ignore-submodules=none",
+		"--no-color", "--no-show-signature", "--no-merges",
 		"--format=" + logHeader + "%H%x00%aN%x00%aE%x00%s",
 	}
 	if limit > 0 {
@@ -622,6 +623,7 @@ func gitLog(ctx context.Context, repoPath string, limit int) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = repoPath
+	cmd.Env = append(os.Environ(), "GIT_SHALLOW_FILE="+shallowSnapshot)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git log: %w", err)

@@ -205,6 +205,16 @@ func TestIngest_CommitTouchesBound(t *testing.T) {
 		t.Errorf("rename b: touches %v omitted %v, want [b.go c.go] and no marker", got.touches, got.omitted)
 	}
 
+	// A gitlink is a changed path even where diff.ignoreSubmodules hides it.
+	sub := newRepo(t, "superproject")
+	runGit(t, sub, "config", "diff.ignoreSubmodules", "all")
+	commitFiles(t, sub, "root", []string{"README"}, 1)
+	runGit(t, sub, "update-index", "--add", "--cacheinfo", "160000,"+runGit(t, sub, "rev-parse", "HEAD")+",module")
+	runGit(t, sub, "commit", "-q", "-m", "add module")
+	if got := commitsBySubject(t, sub)["add module"]; strings.Join(got.touches, ",") != "module" || len(got.omitted) != 0 {
+		t.Errorf("add module: touches %v omitted %v, want [module] and no marker", got.touches, got.omitted)
+	}
+
 	over := newRepo(t, "over")
 	commitFiles(t, over, "root", []string{"README"}, 1)
 	commitFiles(t, over, "vendor", numbered(1001), 1)
@@ -288,9 +298,11 @@ func TestIngest_CommitTouchesCountRawPaths(t *testing.T) {
 // TestIngest_ShallowBoundaryMovedDuringWalk: a fetch that moves the shallow
 // boundary while the history is walked must not pair a whole-tree listing
 // with a boundary read from another state (#525 review). A stub git on PATH
-// fetches once, exactly around the first walk: "deepen" unshallows a
-// depth-one clone after the walk, "shallow" cuts a full clone to depth one
-// before it.
+// fetches exactly around the first walk: "deepen" unshallows a depth-one
+// clone after the walk, "shallow" cuts a full clone to depth one before it,
+// and "both" cuts a full clone to depth one before the walk and unshallows it
+// after, so a read of the boundary before and after the walk sees a full
+// clone both times (round 2).
 //
 // spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
 func TestIngest_ShallowBoundaryMovedDuringWalk(t *testing.T) {
@@ -303,12 +315,14 @@ func TestIngest_ShallowBoundaryMovedDuringWalk(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
+	// The stub's fetches stand for another process, so they do not inherit
+	// the walk's GIT_SHALLOW_FILE.
 	stub := "#!/bin/sh\n" +
 		"if [ \"$1\" != log ] || [ -e \"$STUB_MARK\" ]; then exec \"$REAL_GIT\" \"$@\"; fi\n" +
 		": > \"$STUB_MARK\"\n" +
-		"if [ \"$STUB_MODE\" = shallow ]; then \"$REAL_GIT\" -C \"$STUB_DIR\" fetch -q --depth=1 >/dev/null 2>&1 || exit 97; fi\n" +
+		"if [ \"$STUB_MODE\" = shallow ] || [ \"$STUB_MODE\" = both ]; then env -u GIT_SHALLOW_FILE \"$REAL_GIT\" -C \"$STUB_DIR\" fetch -q --depth=1 >/dev/null 2>&1 || exit 97; fi\n" +
 		"\"$REAL_GIT\" \"$@\"\nrc=$?\n" +
-		"if [ \"$STUB_MODE\" = deepen ]; then \"$REAL_GIT\" -C \"$STUB_DIR\" fetch -q --unshallow >/dev/null 2>&1 || exit 97; fi\n" +
+		"if [ \"$STUB_MODE\" = deepen ] || [ \"$STUB_MODE\" = both ]; then env -u GIT_SHALLOW_FILE \"$REAL_GIT\" -C \"$STUB_DIR\" fetch -q --unshallow >/dev/null 2>&1 || exit 97; fi\n" +
 		"exit $rc\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
@@ -320,6 +334,7 @@ func TestIngest_ShallowBoundaryMovedDuringWalk(t *testing.T) {
 	}{
 		{"deepen", "--depth=1", false},
 		{"shallow", "--no-local", true},
+		{"both", "--no-local", false},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			base := t.TempDir()

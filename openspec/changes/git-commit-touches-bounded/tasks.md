@@ -23,6 +23,12 @@
 - [x] 4.3 Test first, then implement (finding 3): `--root` (with `--no-renames`, `--no-color`, `--no-show-signature`), so `log.showRoot`, `diff.renames`, color and `log.showSignature` do not change the listing. Check: `TestIngest_CommitTouchesBound` under `log.showRoot=false` and `diff.renames=true`: the genuine root touches `[a.go b.go]`, a rename touches `[b.go c.go]`.
 - [x] 4.4 Non-blocking: the bounds govern raw path bytes; JSON escaping can grow a path up to sixfold (1,000 paths of 200 ampersands, 203,000 raw bytes, marshalled to 1,425,113 bytes), so the ~520 KiB worst case in design D3 holds only for paths JSON writes unescaped, and such a commit, like one with a subject over about 500 KiB, can still exceed `max_payload`. Recorded in the `// shortcut:` beside the bound and the spec delta. `design.md` itself is unchanged: editing it stales the approved digest and fails `task spec:check`; correcting D3's text there needs a fresh approval.
 
-## 5. Close
+## 5. Review round 2 (REQUEST CHANGES at `86f46ef`, https://github.com/C360Studio/semsource/pull/525#issuecomment-7345679046)
 
-- [ ] 5.1 Archive the change once the review record approves.
+- [x] 5.1 Test first, then implement (finding 2): pin the walk to the classified boundary. Premise: 4.2's before/after compare accepts a walk when a fetch cuts a full clone to depth one just before it and unshallows it just after, since both reads see a full clone (`handler/git/handler.go:575` at `86f46ef`). Fix: read the shallow file once, hand that snapshot to the walk as `GIT_SHALLOW_FILE` (an empty file for a full clone) and classify against the same snapshot; the compare and retry are removed. Check: `TestIngest_ShallowBoundaryMovedDuringWalk/both` (exactly `[c.txt]` or the marker alone), with `deepen` and `shallow` unchanged.
+- [x] 5.2 Test first, then implement (finding 3): `--ignore-submodules=none`, so `diff.ignoreSubmodules=all` does not hide a changed gitlink. Check: `TestIngest_CommitTouchesBound` adds a gitlink `module` under that setting and asserts touches exactly `[module]`.
+- [ ] 5.3 Finding 1, open: a non-UTF-8 name (bytes `FE`, `FF`) becomes U+FFFD in the JSON message, so two names collapse into one. Choosing a reversible string form is a design question, posted on #525 for a ruling; once ruled, `design.md` takes it and needs a fresh approval.
+
+## 6. Close
+
+- [ ] 6.1 Archive the change once the review record approves.

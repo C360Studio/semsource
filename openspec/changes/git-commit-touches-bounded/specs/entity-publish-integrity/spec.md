@@ -60,10 +60,11 @@ A git commit entity SHALL still be published when its changed paths are omitted.
 - **GIVEN** a full repository with `log.showRoot` off and rename detection on, whose genuine root adds `a.go` and `b.go` and whose later commit renames `b.go` to `c.go`
 - **WHEN** the git source ingests it
 - **THEN** the root touches `a.go` and `b.go`, and the rename touches `b.go` and `c.go`
+- **AND** with `diff.ignoreSubmodules` set to `all`, a commit adding a gitlink `module` touches exactly `module`
 
 #### Scenario: A boundary that moves during the walk is not mixed with it
 
-- **GIVEN** a clone whose shallow boundary a fetch moves while the git source walks its history
+- **GIVEN** a clone whose shallow boundary a fetch moves while the git source walks its history, including a fetch that makes a full clone shallow just before the walk and another that unshallows it just after
 - **WHEN** the git source ingests it
 - **THEN** each commit's paths are classified against the boundary the walk itself saw: a boundary commit carries only the `shallow-boundary` marker, or, once deepened, exactly the paths it changed
 
