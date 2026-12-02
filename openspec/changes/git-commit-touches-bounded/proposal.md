@@ -1,6 +1,6 @@
 # A git commit entity states only the files it knows it touched, within a bounded path count and size
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-02) sha256:cf1d1bef6e3b
 Track: design (adds a spec Requirement and a registered predicate).
 
 ## Why
