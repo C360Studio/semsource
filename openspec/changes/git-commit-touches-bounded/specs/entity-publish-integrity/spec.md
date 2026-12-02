@@ -2,7 +2,7 @@
 
 ### Requirement: A git commit entity states only the files it changed, within a bounded path count and size
 
-A git commit entity SHALL still be published when its changed paths are omitted. When the commit is a shallow boundary of the repository it MUST carry no `source.git.commit-touches` triple and exactly one `source.git.commit-touches-omitted` triple with the object `shallow-boundary`, whatever its size. For every other commit, a genuine root included, whose changed paths number at most 1,000 and total at most 262,144 bytes, it MUST carry every changed path as `source.git.commit-touches` and no `source.git.commit-touches-omitted` triple; when either limit is exceeded it MUST carry no `touches` triple and exactly one `source.git.commit-touches-omitted` triple with the object `over-limit`.
+A git commit entity SHALL still be published when its changed paths are omitted. When the commit is a shallow boundary of the repository it MUST carry no `source.git.commit-touches` triple and exactly one `source.git.commit-touches-omitted` triple with the object `shallow-boundary`, whatever its size. For every other commit, a genuine root included, whose changed paths number at most 1,000 and total at most 262,144 bytes, it MUST carry every changed path as `source.git.commit-touches` and no `source.git.commit-touches-omitted` triple; when either limit is exceeded it MUST carry no `touches` triple and exactly one `source.git.commit-touches-omitted` triple with the object `over-limit`. Each `touches` object SHALL be the path as git stores it when that path is valid UTF-8 with no `"`, `\` or control byte, and otherwise git's C-quoted form of it; the limits count the bytes git stores.
 
 #### Scenario: A shallow clone's boundary commit does not claim its whole tree
 
@@ -73,3 +73,10 @@ A git commit entity SHALL still be published when its changed paths are omitted.
 - **GIVEN** a commit within both bounds whose paths JSON escapes heavily, or whose subject is longer than about 500 KiB
 - **WHEN** the git source publishes its entity
 - **THEN** the entity carries its complete path set, and its message can still exceed NATS `max_payload`; this residual loss is recorded, not prevented
+
+#### Scenario: Names that are not valid UTF-8 stay distinct and recoverable
+
+- **GIVEN** a commit whose tree adds three files named by the single byte `FE`, the single byte `FF`, and the literal six characters `"\376"`
+- **WHEN** the git source publishes its entity and the message is decoded from JSON
+- **THEN** its `source.git.commit-touches` objects are exactly `"\376"`, `"\377"` and `"\"\\376\""`, three distinct strings, each of which unquotes to the bytes git stores
+- **AND** a commit adding `日本.txt` and `a b` touches exactly those two strings, unquoted

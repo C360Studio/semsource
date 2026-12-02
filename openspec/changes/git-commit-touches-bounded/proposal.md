@@ -1,7 +1,6 @@
 # A git commit entity states only the files it knows it touched, within a bounded path count and size
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:4e3d8d943852
 Track: design (adds a spec Requirement and a registered predicate).
 
 ## Why
@@ -43,6 +42,9 @@ judge ruling on #525 (https://github.com/C360Studio/semsource/pull/525#issuecomm
   changed files rather than with the first part of the list; a file-history question will not find that commit.
 - Both cases are marked on the commit with a new fact, `commit-touches-omitted`, saying which case applied, so a reader
   can tell "not listed" from "changed nothing". This adds one predicate to the vocabulary #444 is moving.
+- A file name that is not valid UTF-8, or holds a quote, backslash or control character, is stored in git's own quoted
+  form (for example `"\376"`), so two such names stay distinct and a reader can recover the bytes; every other name is
+  stored exactly as git keeps it.
 
 ## Non-goals
 

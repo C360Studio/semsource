@@ -1,6 +1,6 @@
 ## 0. Approval
 
-- [x] 0.1 Judge approved the proposal and design.
+- [x] 0.1 Judge approved the proposal and design at `sha256:4e3d8d943852` (https://github.com/C360Studio/semsource/pull/525#issuecomment-7344540317). Superseded by the D5 ruling in 5.3: its `Judged-by:` line was removed when D5 changed `design.md`, and 5.4 holds for the owner's approval.
 
 ## 1. Shallow-boundary commits (D1)
 
@@ -27,7 +27,10 @@
 
 - [x] 5.1 Test first, then implement (finding 2): pin the walk to the classified boundary. Premise: 4.2's before/after compare accepts a walk when a fetch cuts a full clone to depth one just before it and unshallows it just after, since both reads see a full clone (`handler/git/handler.go:575` at `86f46ef`). Fix: read the shallow file once, hand that snapshot to the walk as `GIT_SHALLOW_FILE` (an empty file for a full clone) and classify against the same snapshot; the compare and retry are removed. Check: `TestIngest_ShallowBoundaryMovedDuringWalk/both` (exactly `[c.txt]` or the marker alone), with `deepen` and `shallow` unchanged.
 - [x] 5.2 Test first, then implement (finding 3): `--ignore-submodules=none`, so `diff.ignoreSubmodules=all` does not hide a changed gitlink. Check: `TestIngest_CommitTouchesBound` adds a gitlink `module` under that setting and asserts touches exactly `[module]`.
-- [ ] 5.3 Finding 1, open: a non-UTF-8 name (bytes `FE`, `FF`) becomes U+FFFD in the JSON message, so two names collapse into one. Choosing a reversible string form is a design question, posted on #525 for a ruling; once ruled, `design.md` takes it and needs a fresh approval.
+- [x] 5.3 Finding 1: a non-UTF-8 name (bytes `FE`, `FF`) becomes U+FFFD in the JSON message, so two names collapse into one. Asked on #525 (https://github.com/C360Studio/semsource/pull/525#issuecomment-7345839219); owner ruling relayed by the coordinator on 2026-12-02 for question https://github.com/C360Studio/semsource/pull/525#issuecomment-7345839219: option A. Written into `design.md` D5, the decisions in `proposal.md`, and the spec delta (requirement sentence and scenario); round 1's D3 size qualification (4.4) folded into `design.md` D3 and Risks at the same time.
+- [ ] 5.4 Hold: OPEN-Q proposal awaits owner approval
+- [ ] 5.5 Test first: a `git fast-import` fixture whose root adds files named `FE`, `FF` and the literal `"\376"`, plus `日本.txt` and `a b`. Premise: `parseGitLog` assigns the raw token (`handler/git/handler.go`, `rec.files = append(...)`), and the publisher encodes it with `json.Marshal` (`internal/entitypub/publisher.go:552`). Check: `go test -run TestIngest_NonUTF8NamesStayDistinct ./handler/git/` decodes the marshalled message and finds the touches objects exactly `"\376"`, `"\377"`, `"\"\\376\""`, `日本.txt`, `a b`, each `strconv.Unquote`-ing (quoted ones) to the stored bytes; the round-1 odd-names case now expects `" "` unquoted and `"\nlead"` quoted.
+- [ ] 5.6 Implement D5: quote a path at the parse boundary only when it is not valid UTF-8 or holds `"`, `\` or a control byte; count the bounds on the raw bytes before quoting. Check: 5.5 passes; mutation on the quoting predicate and escapes; `task verify`.
 
 ## 6. Close
 
