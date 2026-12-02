@@ -83,7 +83,7 @@ url = "http://<mini-lan-ip>:18080/mcp-gateway/mcp"
 ```
 
 ```json
-// Gemini CLI: .gemini/settings.json
+// Gemini CLI: .gemini/settings.json (untested here; Claude Code and Codex configs are checked)
 { "mcpServers": { "semsource": { "httpUrl": "http://<mini-lan-ip>:18080/mcp-gateway/mcp" } } }
 ```
 
