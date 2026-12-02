@@ -409,7 +409,9 @@ func (c *Component) handleStatusReport(ctx context.Context, data []byte) {
 		return
 	}
 	wasComplete := c.seedComplete
-	wasDegraded := c.aggregator.degraded
+	// The previous phase was degraded through the sticky loss/timeout flag or
+	// through an errored source, which degrades without setting that flag.
+	wasDegraded := c.aggregator.degraded || c.aggregator.anyErrored()
 	c.aggregator.update(&report)
 	// Seed-complete means SEEDED (every source watching/idle), not merely
 	// all-reported — components report "ingesting" at Start, and treating

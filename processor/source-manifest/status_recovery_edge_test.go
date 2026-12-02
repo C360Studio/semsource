@@ -177,3 +177,42 @@ func equalPhases(got, want []string) bool {
 	}
 	return true
 }
+
+// TestComponent_ErroredSourceRecoveryAnnouncedOnce is the review finding on
+// #526: an errored source degrades the aggregate without setting the sticky
+// loss/timeout flag, so a guard reading only that flag missed the errored ->
+// ready edge, and a subscriber that saw a degraded heartbeat had to wait for
+// the next heartbeat to see recovery. Expected publications: ready at seed
+// complete, degraded from the heartbeat while the source is errored, then one
+// ready recovery when it reports watching. The second watching report
+// announces nothing.
+//
+// spec: runtime-telemetry / Log severity is chosen by consequence, not by volume
+func TestComponent_ErroredSourceRecoveryAnnouncedOnce(t *testing.T) {
+	c := slowSeedComponent(t)
+	p := newRecoveryProbe(t, c)
+	ctx := context.Background()
+
+	c.handleStatusReport(ctx, seedReport("ast-source-a", SourcePhaseWatching))
+	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseWatching))
+	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseErrored))
+	if got := statusPhase(t, c); got != PhaseDegraded {
+		t.Fatalf("with an errored source: phase = %q, want %q", got, PhaseDegraded)
+	}
+	// What one heartbeat tick does.
+	if err := c.publishPayload(ctx, StatusType, c.refreshStatus(), statusSubject); err != nil {
+		t.Fatalf("heartbeat publish: %v", err)
+	}
+
+	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseWatching))
+	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseWatching))
+	if got := statusPhase(t, c); got != PhaseReady {
+		t.Fatalf("after the source recovered: phase = %q, want %q", got, PhaseReady)
+	}
+	if n := p.recoveries(); n != 1 {
+		t.Errorf("logged %q %d times, want 1", recoveryLine, n)
+	}
+	if got, want := p.phases(), []string{PhaseReady, PhaseDegraded, PhaseReady}; !equalPhases(got, want) {
+		t.Errorf("published %v, want %v", got, want)
+	}
+}
