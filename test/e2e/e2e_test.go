@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -305,16 +306,38 @@ func buildBinary(t *testing.T) string {
 	return binPath
 }
 
-// freePort returns an available TCP port.
+// Ports handed to the binary come from below the ephemeral ranges (Linux
+// 32768+, macOS 49152+), so an outbound socket opened between freePort's probe
+// and the binary's bind cannot be assigned the same port (#530). The start
+// is offset by PID so concurrent test processes rarely probe the same ports.
+const portLow, portHigh = 20000, 32000
+
+var (
+	portMu   sync.Mutex
+	nextPort = portLow + os.Getpid()%(portHigh-portLow)
+)
+
+// freePort returns a TCP port that is free on 127.0.0.1, below the ephemeral
+// range, and not handed out before in this process.
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("freePort: %v", err)
+	portMu.Lock()
+	defer portMu.Unlock()
+	for range portHigh - portLow {
+		port := nextPort
+		nextPort++
+		if nextPort == portHigh {
+			nextPort = portLow
+		}
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			continue
+		}
+		l.Close()
+		return port
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
-	return port
+	t.Fatalf("freePort: no free port in %d-%d", portLow, portHigh)
+	return 0
 }
 
 // startNATS starts a NATS container on a random port and returns the URL and
