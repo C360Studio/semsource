@@ -1,7 +1,7 @@
 # Dogfood host runbook (#391)
 
 Two SemSource instances on the 2018 Intel Mac mini (i7-8700B, 32 GB, Docker
-Desktop amd64), booting the released `1.0.0-beta.11` image. No secrets live
+Desktop amd64), booting the released `1.0.0-beta.12` image. No secrets live
 here; every source is a public `C360Studio/*` repository.
 
 | Instance | Compose project | Env file | Config | HTTP/MCP | NATS (loopback) | NATS monitor (loopback) |
@@ -60,7 +60,48 @@ curl -sf --max-time 10 -X POST http://<mini-lan-ip>:18080/code-context/context \
   | jq '.nodes[0] | {name, kind, path}'
 ```
 
-Agents connect to the MCP gateway at `http://<mini-lan-ip>:18080/mcp-gateway/mcp`.
+## LAN agents
+
+Agents working in the sem\* repositories on another LAN machine query instance 1 over MCP
+(streamable HTTP, no auth):
+
+```text
+http://<mini-lan-ip>:18080/mcp-gateway/mcp
+```
+
+Setup for one repository, run from its root:
+
+```bash
+# Claude Code (writes .mcp.json, so the whole team shares it)
+claude mcp add --transport http --scope project semsource http://<mini-lan-ip>:18080/mcp-gateway/mcp
+```
+
+```toml
+# Codex: ~/.codex/config.toml
+[mcp_servers.semsource]
+url = "http://<mini-lan-ip>:18080/mcp-gateway/mcp"
+```
+
+```json
+// Gemini CLI: .gemini/settings.json
+{ "mcpServers": { "semsource": { "httpUrl": "http://<mini-lan-ip>:18080/mcp-gateway/mcp" } } }
+```
+
+Rules for agents:
+
+- Call `source_status` first. Lookups need `index.ready: true`; `code_search` and the
+  embedding side of `doc_context` need `embedding.ready: true`. A miss before then means "not
+  indexed yet", not "absent".
+- Read tools: `code_context` (definition, body, callers/callees), `code_impact` (what breaks if
+  a symbol changes), `code_search` (natural-language code search), `doc_context` (READMEs/ADRs),
+  `graph_search` (word search across code, docs, config and commits), `code_changes` (what
+  changed between two versions).
+- **Never call `add_source` or `remove_source`.** The instance has no `SEMSOURCE_API_TOKEN`,
+  so the write tools are open to the whole LAN. The source set is the owner's (#390).
+- The graph tracks each repository's `main`, polled every 5 minutes. Unpushed local changes and
+  feature branches are not in it; read your checkout for those.
+- File feedback, both wrong answers and wins, as an issue on `C360Studio/semsource` with the
+  `dogfood` label. Include the tool, the exact arguments, what came back, and what you expected.
 
 ## Measure
 
