@@ -1,0 +1,48 @@
+# A git commit entity states only the files it knows it touched, and always fits one publish
+
+Approved-by:
+Track: design (adds a spec Requirement and a registered predicate).
+
+## Why
+
+A remote `repo` source is cloned with `--depth 1` (`workspace/workspace.go:200`), so the first-cloned HEAD is a
+shallow boundary: git has no parent for it and `git log --name-only` (`handler/git/handler.go:503`) lists its whole
+tree. `IngestEntityStates` copies that list into `TouchedFiles` (`:249`) and `CommitEntity.Triples` emits one
+`source.git.commit-touches` triple per path (`handler/git/entities.go:128`). On the mini (#523, #407) semengine's
+boundary commit `32c14eca` touches 1 file on GitHub but "touches" 3,475 here; the message passes NATS `max_payload`
+(1 MiB), the publish is terminal, `seed_lost: 1` holds the manifest at `degraded`
+(`processor/source-manifest/status.go:138`) and every consumer gating on `ready` (ADR-109) waits forever. Measured on
+this tree: a commit message is about 2 KiB plus about 260 bytes and the path per `touches` triple, so any commit over
+roughly 3,500 paths (a genuine root, a vendoring commit, a mass reformat) is lost the same way in a full clone.
+
+## What Changes
+
+- **A shallow-boundary commit emits no `touches`.** Its parent is unknown, not empty; the commit entity is still
+  published with its SHA, author, subject and authored-by.
+- **A commit whose touched paths exceed 1,000 paths or 256 KiB of path text emits no `touches`.** Every commit entity
+  then fits one publish whatever the repository holds.
+- **Either omission is stated** by a new string predicate `source.git.commit-touches-omitted`, object
+  `shallow-boundary` or `over-limit`; a commit that carries `touches` carries its complete set.
+- Consumers: SemTeams and SemDragon read commit history through graph query and MCP; a query for the commits that
+  touched a file no longer returns a shallow-boundary or bulk commit, and can see why from the marker.
+
+## Capabilities
+
+`entity-publish-integrity`: one ADDED requirement.
+
+## Decisions you are making by approving
+
+Approving accepts the recommended option of each decision unless you name another.
+
+- When SemSource's own shallow clone (or any shallow checkout) reaches its first commit, that commit is stored without
+  a list of changed files, instead of claiming it changed every file in the repository.
+- When one commit changes more than 1,000 files, or more than 256 KiB of file names, it is stored without any list of
+  changed files rather than with the first part of the list; a file-history question will not find that commit.
+- Both cases are marked on the commit with a new fact, `commit-touches-omitted`, saying which case applied, so a reader
+  can tell "not listed" from "changed nothing". This adds one predicate to the vocabulary #444 is moving.
+
+## Non-goals
+
+Deepening or unshallowing clones; a general size guard in the publisher for every handler; removing `touches` already
+stored for a small shallow-boundary commit (beta.12 already requires a fresh reseed, #453); SemEngine. Every new or
+modified test carries a `// spec:` citation and asserts literal expected values.

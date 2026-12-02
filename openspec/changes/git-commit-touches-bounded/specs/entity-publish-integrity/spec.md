@@ -1,0 +1,37 @@
+## ADDED Requirements
+
+### Requirement: A git commit entity states only the files it changed and always fits one publish
+
+A git commit entity SHALL carry `source.git.commit-touches` only for a commit whose parent is present in the repository and whose changed paths number at most 1,000 and total at most 262,144 bytes, and then MUST carry every such path; otherwise it MUST carry no `touches` triple and SHALL carry `source.git.commit-touches-omitted` with the object `shallow-boundary` (the commit is a shallow boundary) or `over-limit`.
+
+#### Scenario: A shallow clone's boundary commit does not claim its whole tree
+
+- **GIVEN** a repository of three commits, each adding one file, cloned with `--depth 1`
+- **WHEN** the git source ingests the clone
+- **THEN** the boundary commit's entity has no `source.git.commit-touches` triple and one `source.git.commit-touches-omitted` triple with the object `shallow-boundary`
+- **AND** the entity still carries its SHA, subject and authored-by triples
+
+#### Scenario: A commit with more paths than the bound is published without them
+
+- **GIVEN** a full repository whose second commit adds 1,001 files
+- **WHEN** the git source ingests it
+- **THEN** that commit's entity has no `source.git.commit-touches` triple and one `source.git.commit-touches-omitted` triple with the object `over-limit`
+- **AND** its marshalled entity message is smaller than 1,048,576 bytes
+
+#### Scenario: A commit at the bound keeps its complete set
+
+- **GIVEN** a full repository whose second commit adds exactly 1,000 files with short names
+- **WHEN** the git source ingests it
+- **THEN** that commit's entity has 1,000 `source.git.commit-touches` triples naming exactly those files and no `source.git.commit-touches-omitted` triple
+
+#### Scenario: Long paths reach the byte bound before the count bound
+
+- **GIVEN** a commit whose changed paths number fewer than 1,000 but total more than 262,144 bytes
+- **WHEN** the git source ingests it
+- **THEN** its entity has no `source.git.commit-touches` triple and is marked `over-limit`
+
+#### Scenario: An ordinary commit is unchanged
+
+- **GIVEN** a full repository whose root commit adds two files and whose second commit modifies one
+- **WHEN** the git source ingests it
+- **THEN** the root commit touches both files, the second touches the one file, and neither carries `source.git.commit-touches-omitted`
