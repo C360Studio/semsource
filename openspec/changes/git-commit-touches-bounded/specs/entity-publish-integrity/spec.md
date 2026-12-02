@@ -1,8 +1,8 @@
 ## ADDED Requirements
 
-### Requirement: A git commit entity states only the files it changed and always fits one publish
+### Requirement: A git commit entity states only the files it changed, within a bounded path count and size
 
-A git commit entity SHALL carry `source.git.commit-touches` only for a commit whose parent is present in the repository and whose changed paths number at most 1,000 and total at most 262,144 bytes, and then MUST carry every such path; otherwise the entity SHALL still be published, MUST carry no `touches` triple, and SHALL carry exactly one `source.git.commit-touches-omitted` triple whose object is `shallow-boundary` when the commit is a shallow boundary, whatever its size, and `over-limit` otherwise.
+A git commit entity SHALL still be published when its changed paths are omitted. When the commit is a shallow boundary of the repository it MUST carry no `source.git.commit-touches` triple and exactly one `source.git.commit-touches-omitted` triple with the object `shallow-boundary`, whatever its size. For every other commit, a genuine root included, whose changed paths number at most 1,000 and total at most 262,144 bytes, it MUST carry every changed path as `source.git.commit-touches` and no `source.git.commit-touches-omitted` triple; when either limit is exceeded it MUST carry no `touches` triple and exactly one `source.git.commit-touches-omitted` triple with the object `over-limit`.
 
 #### Scenario: A shallow clone's boundary commit does not claim its whole tree
 
@@ -44,6 +44,6 @@ A git commit entity SHALL carry `source.git.commit-touches` only for a commit wh
 
 #### Scenario: An ordinary commit is unchanged
 
-- **GIVEN** a full repository whose root commit adds two files and whose second commit modifies one
+- **GIVEN** a full repository whose genuine root commit adds two files and whose second commit modifies one
 - **WHEN** the git source ingests it
 - **THEN** the root commit touches both files, the second touches the one file, and neither carries `source.git.commit-touches-omitted`

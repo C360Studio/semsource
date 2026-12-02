@@ -25,8 +25,8 @@ Drafted-by: claude (opus, high). Lines opened at `main` `5986b22`. Open Question
 
 ## Goals / Non-Goals
 
-Goals: a commit entity never states paths it did not change, never exceeds one publish, and says when its path list is
-omitted. Non-goals are listed in `proposal.md`.
+Goals: a commit entity never states paths it did not change, carries a changed-path list bounded in count and summed
+bytes, and says when its path list is omitted. Bounding the whole entity (a long subject) is not a goal. Non-goals are listed in `proposal.md`.
 
 ## Decisions
 

@@ -1,4 +1,4 @@
-# A git commit entity states only the files it knows it touched, and always fits one publish
+# A git commit entity states only the files it knows it touched, within a bounded path count and size
 
 Approved-by:
 Track: design (adds a spec Requirement and a registered predicate).
@@ -20,8 +20,8 @@ roughly 3,500 paths (a genuine root, a vendoring commit, a mass reformat) is los
 - **A shallow-boundary commit emits no `touches`.** Its parent is unknown, not empty; the commit entity is still
   published with its SHA, author, subject and authored-by. This reason takes precedence over size.
 - **A commit with more than 1,000 paths or more than 262,144 bytes of summed path text emits no `touches`**
-  (equality is within bounds). Every commit entity
-  then fits one publish whatever the repository holds.
+  (equality is within bounds), including a genuine root commit. The changed-path list a commit entity carries is then
+  bounded in count and summed bytes whatever the repository holds; a commit subject is not bounded (design Risks).
 - **Either omission is stated** by a new string predicate `source.git.commit-touches-omitted`, object
   `shallow-boundary` or `over-limit`; a commit that carries `touches` carries its complete set.
 - Consumers: SemTeams and SemDragon read commit history through graph query and MCP; a query for the commits that
