@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
@@ -600,8 +601,53 @@ func listCommits(ctx context.Context, repoPath string, limit int) ([]commitRecor
 	}
 	for i := range records {
 		records[i].files, records[i].touchesOmitted = touchedPaths(records[i].files, shallow[records[i].sha])
+		for j, f := range records[i].files {
+			records[i].files[j] = publishedPath(f)
+		}
 	}
 	return records, nil
+}
+
+// publishedPath writes a path git stores as a touches object (design D5). A
+// path that is valid UTF-8 with no '"', '\' or control byte is itself. Any
+// other path takes git's C-quoted form: wrapped in '"', with \" \\ \a \b \t
+// \n \v \f \r, and a three-digit octal escape for every other control byte
+// and every byte outside a valid UTF-8 sequence. JSON carries only UTF-8, so
+// raw invalid bytes would all become U+FFFD; every quoted form begins with '"'
+// and no plain one does, so strconv.Unquote or git recovers the bytes.
+func publishedPath(p string) string {
+	if utf8.ValidString(p) && !strings.ContainsFunc(p, func(r rune) bool {
+		return r < 0x20 || r == 0x7f || r == '"' || r == '\\'
+	}) {
+		return p
+	}
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(p); {
+		c := p[i]
+		if c >= utf8.RuneSelf {
+			if r, size := utf8.DecodeRuneInString(p[i:]); r != utf8.RuneError || size > 1 {
+				b.WriteString(p[i : i+size])
+				i += size
+				continue
+			}
+		}
+		switch {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c >= 0x07 && c <= 0x0d:
+			b.WriteByte('\\')
+			b.WriteByte("abtnvfr"[c-0x07])
+		case c < 0x20 || c >= 0x7f:
+			fmt.Fprintf(&b, "\\%03o", c)
+		default:
+			b.WriteByte(c)
+		}
+		i++
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // gitLog runs the history walk with the shallow boundary read from

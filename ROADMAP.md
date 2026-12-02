@@ -139,7 +139,9 @@ cannot be upgraded in place. Consumers should read the
   `degraded`. It now carries no `source.git.commit-touches`, and neither does a
   commit with more than 1,000 changed paths or 262,144 bytes of path text; each
   carries one `source.git.commit-touches-omitted` (`shallow-boundary` or
-  `over-limit`). A commit that lists touches lists all of them.
+  `over-limit`). A commit that lists touches lists all of them, as git stores
+  them; a name that is not valid UTF-8, or holds a quote, backslash or control
+  character, is written in git's C-quoted form (`"\376"`).
 - **`SEMSOURCE_API_TOKEN` guards every HTTP route** (#504, OpenSpec
   `api-token-guards-every-route`). One check runs before routing, so status,
   the source list, code and doc context, version diff and GraphQL need the

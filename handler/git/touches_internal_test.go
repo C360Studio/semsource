@@ -1,8 +1,10 @@
 package git
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // TestTouchedPaths_Bounds: the byte bound is checked on summed path text,
@@ -78,4 +80,62 @@ func TestParseGitLog_RefusesWhatItCannotFrame(t *testing.T) {
 			t.Errorf("%s: parsed as %+v, want an error", name, recs)
 		}
 	}
+}
+
+// TestPublishedPath_Escapes: each escape class of design D5, derived by hand
+// from git's quote_c_style table, with valid UTF-8 above ASCII left literal.
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func TestPublishedPath_Escapes(t *testing.T) {
+	for raw, want := range map[string]string{
+		"plain/file.go":   "plain/file.go",
+		"a b":             "a b",
+		"日本.txt":          "日本.txt",
+		"\uFFFD":          "\uFFFD",          // a literal U+FFFD is valid UTF-8
+		"\uFFFD\xfe":      "\"\uFFFD\\376\"", // and stays literal inside a quoted path
+		"\xfe":            `"\376"`,
+		"é\xc3":           `"é\303"`, // valid é, then a truncated sequence
+		`a"b`:             `"a\"b"`,
+		`a\b`:             `"a\\b"`,
+		"\a\b\t\n\v\f\r":  `"\a\b\t\n\v\f\r"`,
+		"\x01\x1f\x7f":    `"\001\037\177"`,
+		"a\x7f":           `"a\177"`, // DEL alone triggers quoting
+		`"\376"`:          `"\"\\376\""`,
+		"\xed\xa0\x80.go": `"\355\240\200.go"`, // an encoded surrogate is not valid UTF-8
+	} {
+		if got := publishedPath(raw); got != want {
+			t.Errorf("publishedPath(%q) = %s, want %s", raw, got, want)
+		}
+	}
+}
+
+// FuzzPublishedPath: the D5 laws for any byte string. The written form is
+// valid UTF-8 (so JSON keeps it); it begins with '"' exactly when it is
+// quoted; a quoted form unquotes to the stored bytes, so two paths never
+// share a form.
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func FuzzPublishedPath(f *testing.F) {
+	for _, seed := range []string{"", "a", "\xfe", "\xff", `"\376"`, "日本\x00", "\uFFFD", "é\xc3", `\`, "\r\n"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		got := publishedPath(raw)
+		if !utf8.ValidString(got) {
+			t.Fatalf("publishedPath(%q) = %q is not valid UTF-8", raw, got)
+		}
+		if got == raw {
+			if strings.HasPrefix(raw, `"`) {
+				t.Fatalf("publishedPath(%q) left a leading quote unquoted", raw)
+			}
+			return
+		}
+		if !strings.HasPrefix(got, `"`) {
+			t.Fatalf("publishedPath(%q) = %q changed the path without quoting it", raw, got)
+		}
+		back, err := strconv.Unquote(got)
+		if err != nil || back != raw {
+			t.Fatalf("strconv.Unquote(%s) = %q, %v; want %q", got, back, err, raw)
+		}
+	})
 }

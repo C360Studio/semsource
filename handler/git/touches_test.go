@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -289,9 +290,11 @@ func TestIngest_CommitTouchesCountRawPaths(t *testing.T) {
 		t.Fatalf("odd names: %d commit entities, want 1", len(commits))
 	}
 	got = commits["odd names"]
-	sort.Strings(oddNames)
-	if fmt.Sprintf("%q", got.touches) != fmt.Sprintf("%q", oddNames) || len(got.omitted) != 0 {
-		t.Errorf("odd names: touches %q omitted %v, want %q and no marker", got.touches, got.omitted, oddNames)
+	// Published forms (design D5): a name with a control byte is C-quoted;
+	// the space and the framing lookalikes are valid UTF-8 and stay as is.
+	wantOdd := []string{" ", "\"\\nlead\"", ":100644 100644 x y M", "COMMIT 0123456789012345678901234567890123456789"}
+	if fmt.Sprintf("%q", got.touches) != fmt.Sprintf("%q", wantOdd) || len(got.omitted) != 0 {
+		t.Errorf("odd names: touches %q omitted %v, want %q and no marker", got.touches, got.omitted, wantOdd)
 	}
 }
 
@@ -360,5 +363,109 @@ func TestIngest_ShallowBoundaryMovedDuringWalk(t *testing.T) {
 				t.Errorf("add c: touches %v omitted %v; want the shallow-boundary marker alone, or exactly [c.txt] and no marker", got.touches, got.omitted)
 			}
 		})
+	}
+}
+
+// fastImport writes stream into repo with git fast-import.
+func fastImport(t *testing.T, repo, stream string) {
+	t.Helper()
+	cmd := exec.Command("git", "fast-import", "--quiet")
+	cmd.Dir = repo
+	cmd.Stdin = strings.NewReader(stream)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git fast-import: %v\n%s", err, out)
+	}
+}
+
+// decodedTouches marshals state as the publisher does, decodes the JSON and
+// returns the sorted commit-touches objects found anywhere in it.
+func decodedTouches(t *testing.T, state *handler.EntityState) []string {
+	t.Helper()
+	payload, err := entitypub.PayloadFromState(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(message.NewBaseMessage(graph.EntityType, payload, "semsource"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded any
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	var objects []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if v["predicate"] == "source.git.commit-touches" {
+				objects = append(objects, v["object"].(string))
+				return
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(decoded)
+	sort.Strings(objects)
+	return objects
+}
+
+// TestIngest_NonUTF8NamesStayDistinct: JSON carries only UTF-8, and the
+// publisher's encoding turned the names FE and FF into one string, U+FFFD
+// (#525 review round 2). A name that is not valid UTF-8, or holds a quote,
+// backslash or control byte, is published in git's C-quoted form (design D5),
+// so the decoded message keeps every name distinct and recoverable. The tree
+// is written with git fast-import, so no file system has to hold the names.
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func TestIngest_NonUTF8NamesStayDistinct(t *testing.T) {
+	repo := newRepo(t, "names")
+	// fast-import reads C-quoted paths: "\376" is the byte FE, and
+	// "\"\\376\"" is the six characters "\376" with their quotes.
+	stream := "commit refs/heads/main\n" +
+		"committer Test User <test@example.com> 0 +0000\n" +
+		"data 5\nnames\n"
+	for _, path := range []string{`"\376"`, `"\377"`, `"\"\\376\""`, `"日本.txt"`, `"a b"`} {
+		stream += "M 100644 inline " + path + "\ndata 2\nx\n\n"
+	}
+	fastImport(t, repo, stream)
+	// Premise: git stores the raw bytes.
+	if got := runGit(t, repo, "-c", "core.quotePath=true", "ls-tree", "--name-only", "HEAD"); got != `"\"\\376\""`+"\na b\n"+`"\346\227\245\346\234\254.txt"`+"\n"+`"\376"`+"\n"+`"\377"` {
+		t.Fatalf("premise: tree lists %q", got)
+	}
+
+	state := commitsBySubject(t, repo)["names"].state
+	if state == nil {
+		t.Fatal("no commit entity with subject \"names\"")
+	}
+	objects := decodedTouches(t, state)
+
+	want := []string{`"\"\\376\""`, `"\376"`, `"\377"`, "a b", "日本.txt"}
+	if fmt.Sprintf("%q", objects) != fmt.Sprintf("%q", want) {
+		t.Fatalf("decoded touches objects %q, want %q", objects, want)
+	}
+	// The bounds count the bytes git stores, not the quoted form: 512 names
+	// of 512 bytes, each holding a control byte, are exactly 262,144 bytes
+	// raw and more once quoted ("\001" plus the quotes), and keep all 512.
+	at := newRepo(t, "at-bound")
+	stream = "commit refs/heads/main\ncommitter Test User <test@example.com> 0 +0000\ndata 5\nbound\n"
+	for i := 0; i < 512; i++ {
+		stream += fmt.Sprintf("M 100644 inline \"%03d\\001%s\"\ndata 2\nx\n\n", i, strings.Repeat("x", 508))
+	}
+	fastImport(t, at, stream)
+	if got := commitsBySubject(t, at)["bound"]; len(got.touches) != 512 || len(got.omitted) != 0 {
+		t.Errorf("512 x 512 raw bytes needing quotes: %d touches, omitted %v; want 512 and no marker", len(got.touches), got.omitted)
+	}
+
+	for quoted, raw := range map[string]string{`"\376"`: "\xfe", `"\377"`: "\xff", `"\"\\376\""`: `"\376"`} {
+		if got, err := strconv.Unquote(quoted); err != nil || got != raw {
+			t.Errorf("strconv.Unquote(%s) = %q, %v; want %q", quoted, got, err, raw)
+		}
 	}
 }
