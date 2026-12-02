@@ -1,6 +1,7 @@
 # A git commit entity states only the files it knows it touched, within a bounded path count and size
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:4e3d8d943852
 Track: design (adds a spec Requirement and a registered predicate).
 
 ## Why
