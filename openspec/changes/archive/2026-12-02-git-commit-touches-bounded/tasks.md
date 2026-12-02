@@ -38,4 +38,4 @@
 
 ## 7. Close
 
-- [ ] 7.1 Archive the change once the review record approves.
+- [x] 7.1 Archive the change once the review record approves.
