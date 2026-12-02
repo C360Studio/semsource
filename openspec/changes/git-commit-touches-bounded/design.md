@@ -1,4 +1,4 @@
-Drafted-by: claude (opus, high). Lines opened at `main` `5986b22`.
+Drafted-by: claude (opus, high). Lines opened at `main` `5986b22`. Open Questions 1-3 decided by the judge ruling on #525 (https://github.com/C360Studio/semsource/pull/525#issuecomment-7344419543).
 
 ## Context
 
@@ -30,24 +30,28 @@ omitted. Non-goals are listed in `proposal.md`.
 
 ## Decisions
 
-### D1 A shallow-boundary commit (Open Question 1)
+### D1 A shallow-boundary commit (decided: no `touches`, marked; precedence over size)
 
 `listCommits` reads the shallow file once per ingest (missing file: not shallow; any other read error fails the ingest,
 as a `git log` failure does today) and marks each record whose SHA it lists. Such a record keeps its entity and
-authored-by but gets no `TouchedFiles`, and the entity carries `commit-touches-omitted` = `shallow-boundary`.
+authored-by but gets no `TouchedFiles`, and the entity carries exactly one `commit-touches-omitted` = `shallow-boundary`.
+This reason takes precedence over size: a boundary commit is never marked `over-limit`, however many paths git lists
+for it. A genuine root commit in a full clone has a known initial tree and follows D2/D3 like any other commit.
 Rejected: diffing against the boundary's real parent (not in the clone; would need a network fetch per seed);
 skipping the commit entity (it is a real commit and HEAD on the first seed).
 
-### D2 A commit over the bound (Open Question 2)
+### D2 A commit over the bound (decided: A)
 
-Recommended (A): emit no `touches` and mark `over-limit`. A present `touches` set is then always the commit's whole
+Decided (A): emit no `touches` and exactly one marker `over-limit`. A present `touches` set is then always the commit's whole
 set, so "which commits touched X" never returns an arbitrary part. (B): keep the first 1,000 paths in `git log` order
 and mark `over-limit`; finds more of a bulk commit's files, but a consumer cannot tell which are missing. (C): omit
 silently; no new predicate, but "not listed" reads as "changed nothing".
 
-### D3 The bound (Open Question 3)
+### D3 The bound (decided)
 
-Recommended: more than 1,000 paths, or more than 262,144 bytes of path text summed, is over. Worst case under the bound
+Decided: more than 1,000 paths, or more than 262,144 bytes of path text summed across all changed paths, is over.
+Equality is within bounds: exactly 1,000 paths, or exactly 262,144 bytes, publishes `touches` when the other limit
+also holds. Worst case under the bound
 is about 2 KiB + 1,000 × 259 B + 256 KiB ≈ 520 KiB, half of `max_payload`, which leaves room for a long subject (sent
 twice, as title and subject). Constants in `handler/git`, not configuration. Alternative: one byte budget computed from
 the marshalled size; rejected as coupling the handler to the envelope encoding.
@@ -72,6 +76,8 @@ beta.12 bullet names the marker.
 
 ## Open Questions
 
-1. Shallow-boundary commit: **(recommended) no `touches`, marked `shallow-boundary`**; or no commit entity at all.
-2. Over-bound commit: **(recommended) A, no `touches`, marked**; B, first 1,000 paths, marked; C, none, unmarked.
-3. Bound: **(recommended) 1,000 paths or 256 KiB of path text**; or name other numbers.
+All decided by the judge ruling on #525 (https://github.com/C360Studio/semsource/pull/525#issuecomment-7344419543):
+
+1. Shallow-boundary commit: keep the entity, zero `touches`, one marker `shallow-boundary`, taking precedence over size.
+2. Over-bound commit: A, keep the entity, zero `touches`, one marker `over-limit`.
+3. Bound: over is more than 1,000 paths or more than 262,144 bytes of summed path text; equality is within bounds.

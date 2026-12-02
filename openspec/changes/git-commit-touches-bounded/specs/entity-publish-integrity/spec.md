@@ -2,7 +2,7 @@
 
 ### Requirement: A git commit entity states only the files it changed and always fits one publish
 
-A git commit entity SHALL carry `source.git.commit-touches` only for a commit whose parent is present in the repository and whose changed paths number at most 1,000 and total at most 262,144 bytes, and then MUST carry every such path; otherwise it MUST carry no `touches` triple and SHALL carry `source.git.commit-touches-omitted` with the object `shallow-boundary` (the commit is a shallow boundary) or `over-limit`.
+A git commit entity SHALL carry `source.git.commit-touches` only for a commit whose parent is present in the repository and whose changed paths number at most 1,000 and total at most 262,144 bytes, and then MUST carry every such path; otherwise the entity SHALL still be published, MUST carry no `touches` triple, and SHALL carry exactly one `source.git.commit-touches-omitted` triple whose object is `shallow-boundary` when the commit is a shallow boundary, whatever its size, and `over-limit` otherwise.
 
 #### Scenario: A shallow clone's boundary commit does not claim its whole tree
 
@@ -10,6 +10,12 @@ A git commit entity SHALL carry `source.git.commit-touches` only for a commit wh
 - **WHEN** the git source ingests the clone
 - **THEN** the boundary commit's entity has no `source.git.commit-touches` triple and one `source.git.commit-touches-omitted` triple with the object `shallow-boundary`
 - **AND** the entity still carries its SHA, subject and authored-by triples
+
+#### Scenario: A shallow boundary takes precedence over size
+
+- **GIVEN** a repository whose latest commit modifies one file in a tree of 1,001 files, cloned with `--depth 1`
+- **WHEN** the git source ingests the clone
+- **THEN** the boundary commit's entity has no `source.git.commit-touches` triple and exactly one `source.git.commit-touches-omitted` triple, with the object `shallow-boundary`
 
 #### Scenario: A commit with more paths than the bound is published without them
 
@@ -24,9 +30,15 @@ A git commit entity SHALL carry `source.git.commit-touches` only for a commit wh
 - **WHEN** the git source ingests it
 - **THEN** that commit's entity has 1,000 `source.git.commit-touches` triples naming exactly those files and no `source.git.commit-touches-omitted` triple
 
+#### Scenario: Paths totalling exactly the byte bound keep their complete set
+
+- **GIVEN** a commit whose changed paths number fewer than 1,000 and total exactly 262,144 bytes
+- **WHEN** the git source ingests it
+- **THEN** its entity carries every one of those paths as `source.git.commit-touches` and no `source.git.commit-touches-omitted` triple
+
 #### Scenario: Long paths reach the byte bound before the count bound
 
-- **GIVEN** a commit whose changed paths number fewer than 1,000 but total more than 262,144 bytes
+- **GIVEN** a commit whose changed paths number fewer than 1,000 but total 262,145 bytes
 - **WHEN** the git source ingests it
 - **THEN** its entity has no `source.git.commit-touches` triple and is marked `over-limit`
 
