@@ -312,32 +312,60 @@ func buildBinary(t *testing.T) string {
 // is offset by PID so concurrent test processes rarely probe the same ports.
 const portLow, portHigh = 20000, 32000
 
-var (
-	portMu   sync.Mutex
-	nextPort = portLow + os.Getpid()%(portHigh-portLow)
-)
+var testPorts = newPortAllocator(portLow, portHigh, os.Getpid(), bindable)
 
 // freePort returns a TCP port that is free on 127.0.0.1, below the ephemeral
-// range, and not handed out before in this process.
+// range, and never handed out before in this process.
 func freePort(t *testing.T) int {
 	t.Helper()
-	portMu.Lock()
-	defer portMu.Unlock()
-	for range portHigh - portLow {
-		port := nextPort
-		nextPort++
-		if nextPort == portHigh {
-			nextPort = portLow
+	port, err := testPorts.take()
+	if err != nil {
+		t.Fatalf("freePort: %v", err)
+	}
+	return port
+}
+
+// portAllocator hands out each port in [low, high) at most once per process.
+type portAllocator struct {
+	mu        sync.Mutex
+	low, high int
+	next      int
+	used      map[int]bool
+	probe     func(port int) bool
+}
+
+func newPortAllocator(low, high, seed int, probe func(int) bool) *portAllocator {
+	return &portAllocator{low: low, high: high, next: low + seed%(high-low), used: map[int]bool{}, probe: probe}
+}
+
+// take returns the next port that was never handed out and passes probe,
+// trying each port in the range at most once per call.
+func (a *portAllocator) take() (int, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for range a.high - a.low {
+		port := a.next
+		a.next++
+		if a.next == a.high {
+			a.next = a.low
 		}
-		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-		if err != nil {
+		if a.used[port] || !a.probe(port) {
 			continue
 		}
-		l.Close()
-		return port
+		a.used[port] = true
+		return port, nil
 	}
-	t.Fatalf("freePort: no free port in %d-%d", portLow, portHigh)
-	return 0
+	return 0, fmt.Errorf("no port left in %d-%d (%d handed out)", a.low, a.high, len(a.used))
+}
+
+// bindable reports whether 127.0.0.1:port can be bound right now.
+func bindable(port int) bool {
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
 }
 
 // startNATS starts a NATS container on a random port and returns the URL and
