@@ -419,13 +419,10 @@ func (c *Component) handleStatusReport(ctx context.Context, data []byte) {
 	nowComplete := c.aggregator.allSeeded() && !c.aggregator.anyErrored()
 	if nowComplete {
 		c.seedComplete = true
-		// Clear the sticky degraded flag — a late source finally reporting
-		// means we recovered. The aggregator already returns PhaseReady in
-		// this case, but leaving degraded=true on the record would confuse
-		// any future buildStatus call that happened when reports drop below
-		// expectedCount again.
-		c.aggregator.degraded = false
 	}
+	// buildStatus owns the sticky degraded flag: it clears it when the phase
+	// is ready and keeps it set while a seed pass's loss holds the phase at
+	// degraded.
 	status := c.aggregator.buildStatus(c.config.Namespace)
 	c.storeStatusLocked(status)
 	c.statusMu.Unlock()
@@ -433,8 +430,11 @@ func (c *Component) handleStatusReport(ctx context.Context, data []byte) {
 	// Publish the phase transition to consumers. Recovery (degraded → ready)
 	// must be checked first because wasComplete is also false in that case
 	// (we intentionally don't set seedComplete on the degraded timeout).
+	// Recovery keys on the phase actually built, not on nowComplete: seed
+	// loss keeps a fully seeded aggregate degraded, and announcing recovery
+	// on every report while it does flooded the log (#524).
 	switch {
-	case nowComplete && wasDegraded:
+	case wasDegraded && status.Phase == PhaseReady:
 		c.logger.Info("late source reported — recovered from degraded",
 			"total_entities", status.TotalEntities,
 			"sources", len(status.Sources))
