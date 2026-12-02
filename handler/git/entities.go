@@ -89,6 +89,9 @@ type CommitEntity struct {
 	// author entity's ID, empty when that entity was refused.
 	TouchedFiles []string
 	AuthorID     string
+	// TouchesOmitted, when set, is why TouchedFiles is empty: the object of
+	// the single commit-touches-omitted triple.
+	TouchesOmitted string
 }
 
 // newCommitEntity constructs a CommitEntity and builds its deterministic ID
@@ -130,6 +133,16 @@ func (e *CommitEntity) Triples() []message.Triple {
 			Subject:    e.ID,
 			Predicate:  source.GitCommitTouches,
 			Object:     f,
+			Source:     entityid.PlatformSemsource,
+			Timestamp:  now,
+			Confidence: 1.0,
+		})
+	}
+	if e.TouchesOmitted != "" {
+		triples = append(triples, message.Triple{
+			Subject:    e.ID,
+			Predicate:  source.GitCommitTouchesOmitted,
+			Object:     e.TouchesOmitted,
 			Source:     entityid.PlatformSemsource,
 			Timestamp:  now,
 			Confidence: 1.0,

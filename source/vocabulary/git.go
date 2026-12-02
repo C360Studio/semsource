@@ -122,6 +122,12 @@ const (
 	// Object is the file path string, not an entity ID.
 	GitCommitTouches = "source.git.commit-touches"
 
+	// GitCommitTouchesOmitted says why a commit entity carries no
+	// GitCommitTouches: TouchesOmittedShallowBoundary or
+	// TouchesOmittedOverLimit. A commit that carries touches carries its
+	// complete set and no such triple.
+	GitCommitTouchesOmitted = "source.git.commit-touches-omitted"
+
 	// GitCommitAuthoredBy is a relationship predicate linking a commit entity
 	// to its author entity.
 	GitCommitAuthoredBy = "source.git.commit-authored-by"
@@ -138,6 +144,16 @@ const (
 
 	// GitBranchHeadSHA is the abbreviated SHA of the branch's HEAD commit.
 	GitBranchHeadSHA = "source.git.branch-head-sha"
+)
+
+// Objects of GitCommitTouchesOmitted.
+const (
+	// TouchesOmittedShallowBoundary: the commit is a shallow boundary of the
+	// clone, so its parent, and with it the paths it changed, is unknown.
+	TouchesOmittedShallowBoundary = "shallow-boundary"
+	// TouchesOmittedOverLimit: the commit changed more paths, or more bytes
+	// of path text, than one commit entity carries.
+	TouchesOmittedOverLimit = "over-limit"
 )
 
 // Git decision class IRIs for RDF mapping.
@@ -246,6 +262,11 @@ func registerGitEntityPredicates() {
 		vocabulary.WithDescription("Relationship: commit touches a file path (object is the file path string)"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(Namespace+"commitTouches"))
+
+	vocabulary.Register(GitCommitTouchesOmitted,
+		vocabulary.WithDescription("Why a commit carries no commit-touches: shallow-boundary (parent unknown) or over-limit (too many changed paths)"),
+		vocabulary.WithDataType("string"),
+		vocabulary.WithIRI(Namespace+"commitTouchesOmitted"))
 
 	vocabulary.Register(GitCommitAuthoredBy,
 		vocabulary.WithDescription("Relationship: commit was authored by a git author entity"),
