@@ -132,6 +132,14 @@ cannot be upgraded in place. Consumers should read the
   instead of `url`, so such an install's git system slug becomes the directory
   name: it gets new commit, author and branch entity IDs and re-ingests its
   history once.
+- **A git commit lists only the files it changed, within a bound** (#523,
+  OpenSpec `git-commit-touches-bounded`). A shallow clone's first commit, whose
+  parent git does not have, used to list its whole tree as touched; on
+  semengine that overflowed NATS `max_payload` and held the manifest at
+  `degraded`. It now carries no `source.git.commit-touches`, and neither does a
+  commit with more than 1,000 changed paths or 262,144 bytes of path text; each
+  carries one `source.git.commit-touches-omitted` (`shallow-boundary` or
+  `over-limit`). A commit that lists touches lists all of them.
 - **`SEMSOURCE_API_TOKEN` guards every HTTP route** (#504, OpenSpec
   `api-token-guards-every-route`). One check runs before routing, so status,
   the source list, code and doc context, version diff and GraphQL need the

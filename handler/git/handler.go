@@ -5,8 +5,11 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
+	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/workspace"
 )
 
@@ -247,6 +251,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 			continue
 		}
 		ce.TouchedFiles = c.files
+		ce.TouchesOmitted = c.touchesOmitted
 		ce.AuthorID = authorID
 		states = append(states, ce.EntityState())
 	}
@@ -495,7 +500,66 @@ type commitRecord struct {
 	authorEmail string
 	authorFull  string
 	subject     string
-	files       []string
+	// files is the commit's complete changed-path set, or empty with
+	// touchesOmitted naming why (touchedPaths).
+	files          []string
+	touchesOmitted string
+}
+
+// The bound on one commit's changed-path list (#523). At about 259 bytes of
+// message per touches triple plus the path, the worst case under both is
+// about 520 KiB, half of NATS's default 1 MiB max_payload.
+//
+// shortcut: bounds only the path list; a commit subject over about 500 KiB
+// (sent as title and subject) can still overflow, upgrade if one is seen.
+const (
+	maxTouchedPaths     = 1000
+	maxTouchedPathBytes = 262144
+)
+
+// touchedPaths returns the paths a commit entity carries: all of files, or
+// none with the reason. A shallow boundary's parent is unknown, so git lists
+// its whole tree; that reason wins over size. Every other commit, a genuine
+// root included, keeps its set when within both bounds (equality included).
+func touchedPaths(files []string, shallowBoundary bool) ([]string, string) {
+	if shallowBoundary {
+		return nil, source.TouchesOmittedShallowBoundary
+	}
+	if len(files) > maxTouchedPaths {
+		return nil, source.TouchesOmittedOverLimit
+	}
+	n := 0
+	for _, f := range files {
+		n += len(f)
+	}
+	if n > maxTouchedPathBytes {
+		return nil, source.TouchesOmittedOverLimit
+	}
+	return files, ""
+}
+
+// shallowCommits returns the shallow-boundary commits git records for the
+// repository (the common directory's shallow file, from a linked worktree
+// too). No file means the repository is not shallow.
+func shallowCommits(ctx context.Context, repoPath string) (map[string]bool, error) {
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-path", "shallow")
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("git rev-parse --git-path shallow: %w", err)
+	}
+	data, err := os.ReadFile(strings.TrimSuffix(string(out), "\n"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read shallow file: %w", err)
+	}
+	set := make(map[string]bool)
+	for _, sha := range strings.Fields(string(data)) {
+		set[sha] = true
+	}
+	return set, nil
 }
 
 // listCommits walks the repo log and returns commit records.
@@ -520,7 +584,15 @@ func listCommits(ctx context.Context, repoPath string, limit int) ([]commitRecor
 		return nil, fmt.Errorf("git log: %w", err)
 	}
 
-	return parseGitLog(string(out)), nil
+	shallow, err := shallowCommits(ctx, repoPath)
+	if err != nil {
+		return nil, err
+	}
+	records := parseGitLog(string(out))
+	for i := range records {
+		records[i].files, records[i].touchesOmitted = touchedPaths(records[i].files, shallow[records[i].sha])
+	}
+	return records, nil
 }
 
 // parseGitLog parses the output of our custom git log format.

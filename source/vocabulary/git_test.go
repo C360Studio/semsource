@@ -146,6 +146,7 @@ func TestDecisionClassIRIs(t *testing.T) {
 	}
 }
 
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
 func TestGitEntityPredicatesRegistered(t *testing.T) {
 	predicates := []string{
 		GitCommitSHA,
@@ -153,6 +154,7 @@ func TestGitEntityPredicatesRegistered(t *testing.T) {
 		GitCommitAuthor,
 		GitCommitSubject,
 		GitCommitTouches,
+		GitCommitTouchesOmitted,
 		GitCommitAuthoredBy,
 		GitAuthorName,
 		GitAuthorEmail,
@@ -173,6 +175,7 @@ func TestGitEntityPredicatesRegistered(t *testing.T) {
 	}
 }
 
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
 func TestGitEntityPredicateDataTypes(t *testing.T) {
 	tests := []struct {
 		predicate    string
@@ -183,6 +186,7 @@ func TestGitEntityPredicateDataTypes(t *testing.T) {
 		{GitCommitAuthor, "string"},
 		{GitCommitSubject, "string"},
 		{GitCommitTouches, "string"},
+		{GitCommitTouchesOmitted, "string"},
 		{GitCommitAuthoredBy, "entity_id"},
 		{GitAuthorName, "string"},
 		{GitAuthorEmail, "string"},
