@@ -47,3 +47,28 @@ A git commit entity SHALL still be published when its changed paths are omitted.
 - **GIVEN** a full repository whose genuine root commit adds two files and whose second commit modifies one
 - **WHEN** the git source ingests it
 - **THEN** the root commit touches both files, the second touches the one file, and neither carries `source.git.commit-touches-omitted`
+
+#### Scenario: Paths are counted and published as git stores them
+
+- **GIVEN** a root commit adding 400 files, each named three digits and 60 copies of `日` (73,200 bytes in all), in a repository with `core.quotePath` on
+- **WHEN** the git source ingests it
+- **THEN** that commit's entity carries those 400 names, unquoted, as `source.git.commit-touches` and no `source.git.commit-touches-omitted` triple
+- **AND** a commit adding 1,000 files and one named a single space is marked `over-limit`
+
+#### Scenario: Git display configuration does not change a commit's paths
+
+- **GIVEN** a full repository with `log.showRoot` off and rename detection on, whose genuine root adds `a.go` and `b.go` and whose later commit renames `b.go` to `c.go`
+- **WHEN** the git source ingests it
+- **THEN** the root touches `a.go` and `b.go`, and the rename touches `b.go` and `c.go`
+
+#### Scenario: A boundary that moves during the walk is not mixed with it
+
+- **GIVEN** a clone whose shallow boundary a fetch moves while the git source walks its history
+- **WHEN** the git source ingests it
+- **THEN** each commit's paths are classified against the boundary the walk itself saw: a boundary commit carries only the `shallow-boundary` marker, or, once deepened, exactly the paths it changed
+
+#### Scenario: The bounds govern raw path bytes, not the message
+
+- **GIVEN** a commit within both bounds whose paths JSON escapes heavily, or whose subject is longer than about 500 KiB
+- **WHEN** the git source publishes its entity
+- **THEN** the entity carries its complete path set, and its message can still exceed NATS `max_payload`; this residual loss is recorded, not prevented

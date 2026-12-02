@@ -184,15 +184,25 @@ func TestIngest_ShallowBoundaryCommitClaimsNoTouches(t *testing.T) {
 //
 // spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
 func TestIngest_CommitTouchesBound(t *testing.T) {
+	// Display configuration must not change what a commit lists: with
+	// log.showRoot off, git log shows no root diff unless asked (--root), and
+	// with renames detected it names only a rename's new path.
 	ordinary := newRepo(t, "ordinary")
+	runGit(t, ordinary, "config", "log.showRoot", "false")
+	runGit(t, ordinary, "config", "diff.renames", "true")
 	commitFiles(t, ordinary, "root", []string{"a.go", "b.go"}, 1)
 	commitFiles(t, ordinary, "edit a", []string{"a.go"}, 2)
+	runGit(t, ordinary, "mv", "b.go", "c.go")
+	runGit(t, ordinary, "commit", "-q", "-m", "rename b")
 	commits := commitsBySubject(t, ordinary)
 	if got := commits["root"]; strings.Join(got.touches, ",") != "a.go,b.go" || len(got.omitted) != 0 {
 		t.Errorf("genuine root: touches %v omitted %v, want [a.go b.go] and no marker", got.touches, got.omitted)
 	}
 	if got := commits["edit a"]; strings.Join(got.touches, ",") != "a.go" || len(got.omitted) != 0 {
 		t.Errorf("edit a: touches %v omitted %v, want [a.go] and no marker", got.touches, got.omitted)
+	}
+	if got := commits["rename b"]; strings.Join(got.touches, ",") != "b.go,c.go" || len(got.omitted) != 0 {
+		t.Errorf("rename b: touches %v omitted %v, want [b.go c.go] and no marker", got.touches, got.omitted)
 	}
 
 	over := newRepo(t, "over")
@@ -223,5 +233,117 @@ func TestIngest_CommitTouchesBound(t *testing.T) {
 	}
 	if want := numbered(1000); strings.Join(got.touches, ",") != strings.Join(want, ",") {
 		t.Errorf("1,000 files: %d touches, want exactly f0000.txt..f0999.txt", len(got.touches))
+	}
+}
+
+// TestIngest_CommitTouchesCountRawPaths: the bounds and the published paths
+// are the bytes git stores, not its quoted, trimmed display lines (#525
+// review). With core.quotePath on, 400 names of 3 digits and 60 x 日 (183
+// bytes each, 73,200 in all) display as 725 characters each, 290,000 in all,
+// over the byte bound; a file named one space displays as an empty line.
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func TestIngest_CommitTouchesCountRawPaths(t *testing.T) {
+	wide := newRepo(t, "wide")
+	runGit(t, wide, "config", "core.quotePath", "true")
+	names := make([]string, 400)
+	for i := range names {
+		names[i] = fmt.Sprintf("%03d", i) + strings.Repeat("日", 60)
+	}
+	commitFiles(t, wide, "wide names", names, 1)
+	got := commitsBySubject(t, wide)["wide names"]
+	if len(got.omitted) != 0 || len(got.touches) != 400 {
+		t.Fatalf("400 wide names: %d touches, omitted %v; want 400 and no marker", len(got.touches), got.omitted)
+	}
+	sort.Strings(names)
+	for i := range names {
+		if got.touches[i] != names[i] {
+			t.Fatalf("touch %d = %q, want %q", i, got.touches[i], names[i])
+		}
+	}
+
+	space := newRepo(t, "space")
+	commitFiles(t, space, "root", []string{"README"}, 1)
+	commitFiles(t, space, "vendor", append(numbered(1000), " "), 1)
+	got = commitsBySubject(t, space)["vendor"]
+	if len(got.touches) != 0 || strings.Join(got.omitted, ",") != "over-limit" {
+		t.Errorf("1,000 files and one named a space: touches %d, omitted %v; want 0 and exactly [over-limit]", len(got.touches), got.omitted)
+	}
+
+	// Names shaped like the walk's own framing are paths, not records.
+	odd := newRepo(t, "odd")
+	oddNames := []string{" ", "\nlead", "COMMIT 0123456789012345678901234567890123456789", ":100644 100644 x y M"}
+	commitFiles(t, odd, "odd names", oddNames, 1)
+	commits := commitsBySubject(t, odd)
+	if len(commits) != 1 {
+		t.Fatalf("odd names: %d commit entities, want 1", len(commits))
+	}
+	got = commits["odd names"]
+	sort.Strings(oddNames)
+	if fmt.Sprintf("%q", got.touches) != fmt.Sprintf("%q", oddNames) || len(got.omitted) != 0 {
+		t.Errorf("odd names: touches %q omitted %v, want %q and no marker", got.touches, got.omitted, oddNames)
+	}
+}
+
+// TestIngest_ShallowBoundaryMovedDuringWalk: a fetch that moves the shallow
+// boundary while the history is walked must not pair a whole-tree listing
+// with a boundary read from another state (#525 review). A stub git on PATH
+// fetches once, exactly around the first walk: "deepen" unshallows a
+// depth-one clone after the walk, "shallow" cuts a full clone to depth one
+// before it.
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func TestIngest_ShallowBoundaryMovedDuringWalk(t *testing.T) {
+	src := newRepo(t, "upstream")
+	commitFiles(t, src, "add a", []string{"a.txt"}, 1)
+	commitFiles(t, src, "add b", []string{"b.txt"}, 1)
+	commitFiles(t, src, "add c", []string{"c.txt"}, 1)
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	stub := "#!/bin/sh\n" +
+		"if [ \"$1\" != log ] || [ -e \"$STUB_MARK\" ]; then exec \"$REAL_GIT\" \"$@\"; fi\n" +
+		": > \"$STUB_MARK\"\n" +
+		"if [ \"$STUB_MODE\" = shallow ]; then \"$REAL_GIT\" -C \"$STUB_DIR\" fetch -q --depth=1 >/dev/null 2>&1 || exit 97; fi\n" +
+		"\"$REAL_GIT\" \"$@\"\nrc=$?\n" +
+		"if [ \"$STUB_MODE\" = deepen ]; then \"$REAL_GIT\" -C \"$STUB_DIR\" fetch -q --unshallow >/dev/null 2>&1 || exit 97; fi\n" +
+		"exit $rc\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		mode, depth  string
+		shallowAfter bool
+	}{
+		{"deepen", "--depth=1", false},
+		{"shallow", "--no-local", true},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			base := t.TempDir()
+			clone := filepath.Join(base, "clone")
+			runGit(t, base, "clone", "-q", tc.depth, "file://"+src, clone)
+			mark := filepath.Join(base, "fetched")
+			t.Setenv("REAL_GIT", realGit)
+			t.Setenv("STUB_MARK", mark)
+			t.Setenv("STUB_MODE", tc.mode)
+			t.Setenv("STUB_DIR", clone)
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+			got := commitsBySubject(t, clone)["add c"]
+			if _, err := os.Stat(mark); err != nil {
+				t.Fatalf("premise: the stub never fetched: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(clone, ".git", "shallow")); (err == nil) != tc.shallowAfter {
+				t.Fatalf("premise: shallow after the stub's fetch = %v, want %v", err == nil, tc.shallowAfter)
+			}
+			boundary := len(got.touches) == 0 && strings.Join(got.omitted, ",") == "shallow-boundary"
+			exact := strings.Join(got.touches, ",") == "c.txt" && len(got.omitted) == 0
+			if !boundary && !exact {
+				t.Errorf("add c: touches %v omitted %v; want the shallow-boundary marker alone, or exactly [c.txt] and no marker", got.touches, got.omitted)
+			}
+		})
 	}
 }

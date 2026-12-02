@@ -47,3 +47,35 @@ func TestTouchedPaths_Bounds(t *testing.T) {
 		})
 	}
 }
+
+// TestParseGitLog_RefusesWhatItCannotFrame: the walk's output is parsed by
+// position, and anything that is not a header, a raw status token or the path
+// after one is an error, never skipped or guessed (#525 review).
+//
+// spec: entity-publish-integrity / A git commit entity states only the files it changed, within a bounded path count and size
+func TestParseGitLog_RefusesWhatItCannotFrame(t *testing.T) {
+	const header = "COMMIT 0123456789012345678901234567890123456789\x00Ann\x00ann@example.com\x00subject\x00"
+	const status = ":100644 100644 1111111111111111111111111111111111111111 2222222222222222222222222222222222222222 M\x00"
+
+	recs, err := parseGitLog(header + "\n" + status + " a b \x00" + status + "c\x00" + header)
+	if err != nil {
+		t.Fatalf("well-framed output: %v", err)
+	}
+	if len(recs) != 2 || len(recs[0].files) != 2 || recs[0].files[0] != " a b " || recs[0].files[1] != "c" || len(recs[1].files) != 0 {
+		t.Fatalf("well-framed output parsed as %+v, want two commits, the first touching [\" a b \" \"c\"]", recs)
+	}
+	if recs[0].sha != "0123456789012345678901234567890123456789" || recs[0].authorFull != "Ann <ann@example.com>" || recs[0].subject != "subject" {
+		t.Errorf("header parsed as sha %q author %q subject %q", recs[0].sha, recs[0].authorFull, recs[0].subject)
+	}
+
+	for name, out := range map[string]string{
+		"an unknown record after a header":   header + "garbage\x00",
+		"a colon token that is not a status": header + "\n:bogus\x00path\x00",
+		"a status with no path":              header + "\n" + strings.TrimSuffix(status, "\x00"),
+		"a truncated header":                 "COMMIT 0123\x00Ann\x00",
+	} {
+		if recs, err := parseGitLog(out); err == nil {
+			t.Errorf("%s: parsed as %+v, want an error", name, recs)
+		}
+	}
+}

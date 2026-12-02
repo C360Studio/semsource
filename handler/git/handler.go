@@ -506,12 +506,16 @@ type commitRecord struct {
 	touchesOmitted string
 }
 
-// The bound on one commit's changed-path list (#523). At about 259 bytes of
-// message per touches triple plus the path, the worst case under both is
-// about 520 KiB, half of NATS's default 1 MiB max_payload.
+// The bound on one commit's changed-path list (#523), on the raw path bytes
+// git stores. The message carries about 259 bytes per touches triple plus the
+// path as JSON, so plain paths under both bounds stay near 520 KiB.
 //
-// shortcut: bounds only the path list; a commit subject over about 500 KiB
-// (sent as title and subject) can still overflow, upgrade if one is seen.
+// shortcut: bounds the raw path list only. JSON escaping can grow a path up to
+// sixfold (\u0026 for &, \u00XX for a control byte; 1,000 paths of 200
+// ampersands marshal to about 1.4 MB, reviewer's measure on #525), and a commit
+// subject over about 500 KiB (sent as title and subject) is not bounded; such
+// a commit can still exceed max_payload. Upgrade to a bound on the marshalled
+// size if one is seen.
 const (
 	maxTouchedPaths     = 1000
 	maxTouchedPathBytes = 262144
@@ -538,95 +542,137 @@ func touchedPaths(files []string, shallowBoundary bool) ([]string, string) {
 	return files, ""
 }
 
-// shallowCommits returns the shallow-boundary commits git records for the
-// repository (the common directory's shallow file, from a linked worktree
-// too). No file means the repository is not shallow.
-func shallowCommits(ctx context.Context, repoPath string) (map[string]bool, error) {
+// shallowFile returns the content of the repository's shallow file (the
+// common directory's, from a linked worktree too); "" means not shallow.
+func shallowFile(ctx context.Context, repoPath string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--path-format=absolute", "--git-path", "shallow")
 	cmd.Dir = repoPath
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git rev-parse --git-path shallow: %w", err)
+		return "", fmt.Errorf("git rev-parse --git-path shallow: %w", err)
 	}
 	data, err := os.ReadFile(strings.TrimSuffix(string(out), "\n"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return "", nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read shallow file: %w", err)
+		return "", fmt.Errorf("read shallow file: %w", err)
 	}
-	set := make(map[string]bool)
-	for _, sha := range strings.Fields(string(data)) {
-		set[sha] = true
-	}
-	return set, nil
+	return string(data), nil
 }
 
-// listCommits walks the repo log and returns commit records.
-// limit == 0 means return all commits.
+// maxBoundaryAttempts bounds how often a walk is retried because a fetch
+// moved the shallow boundary while it ran.
+const maxBoundaryAttempts = 3
+
+// listCommits walks the repo log and returns commit records, each with its
+// bounded changed-path set. limit == 0 means return all commits.
+//
+// The shallow file is read before and after the walk; the walk is used only
+// when both reads agree, so the paths git listed and the boundary they are
+// classified against come from one state of the repository (#525 review).
 func listCommits(ctx context.Context, repoPath string, limit int) ([]commitRecord, error) {
-	// Use a custom format: SHA|AuthorName|AuthorEmail|Subject
-	// Followed by a blank line, then the --name-only file list, then a separator.
+	for attempt := 1; ; attempt++ {
+		before, err := shallowFile(ctx, repoPath)
+		if err != nil {
+			return nil, err
+		}
+		out, err := gitLog(ctx, repoPath, limit)
+		if err != nil {
+			return nil, err
+		}
+		after, err := shallowFile(ctx, repoPath)
+		if err != nil {
+			return nil, err
+		}
+		if before != after {
+			if attempt == maxBoundaryAttempts {
+				return nil, fmt.Errorf("git log: the shallow boundary changed during each of %d walks", attempt)
+			}
+			continue
+		}
+		records, err := parseGitLog(out)
+		if err != nil {
+			return nil, err
+		}
+		shallow := make(map[string]bool)
+		for _, sha := range strings.Fields(before) {
+			shallow[sha] = true
+		}
+		for i := range records {
+			records[i].files, records[i].touchesOmitted = touchedPaths(records[i].files, shallow[records[i].sha])
+		}
+		return records, nil
+	}
+}
+
+// gitLog runs the history walk. -z frames every field and path with NUL and
+// writes paths raw (no core.quotePath quoting, whitespace kept); --raw gives
+// each path a fixed-shape status token before it, so a path is never read as
+// a header; --root, --no-renames, --no-color and --no-show-signature make the
+// listing independent of log.showRoot, diff.renames, color and
+// log.showSignature configuration.
+func gitLog(ctx context.Context, repoPath string, limit int) (string, error) {
 	args := []string{
-		"log",
-		"--format=COMMIT:%H|%aN|%aE|%s",
-		"--name-only",
-		"--no-merges",
+		"log", "-z", "--raw", "--no-abbrev", "--root", "--no-renames", "--no-color", "--no-show-signature", "--no-merges",
+		"--format=" + logHeader + "%H%x00%aN%x00%aE%x00%s",
 	}
 	if limit > 0 {
 		args = append(args, fmt.Sprintf("-n%d", limit))
 	}
-
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = repoPath
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git log: %w", err)
+		return "", fmt.Errorf("git log: %w", err)
 	}
+	return string(out), nil
+}
 
-	shallow, err := shallowCommits(ctx, repoPath)
-	if err != nil {
-		return nil, err
-	}
-	records := parseGitLog(string(out))
-	for i := range records {
-		records[i].files, records[i].touchesOmitted = touchedPaths(records[i].files, shallow[records[i].sha])
+// logHeader opens each commit record in gitLog's output.
+const logHeader = "COMMIT "
+
+// parseGitLog reads gitLog's output: per commit four NUL-terminated header
+// fields (logHeader+SHA, author name, author email, subject), then per
+// changed path a raw status token (":<modes> <oids> <status>", the first one
+// after a newline) and the path. --no-renames leaves no rename or copy, whose
+// second path would make the parse fail. Anything else is an error rather
+// than a guess.
+func parseGitLog(output string) ([]commitRecord, error) {
+	tokens := strings.Split(output, "\x00")
+	var records []commitRecord
+	i := 0
+	for i < len(tokens) {
+		if tokens[i] == "" && i == len(tokens)-1 {
+			break
+		}
+		if !strings.HasPrefix(tokens[i], logHeader) || i+3 >= len(tokens) {
+			return nil, fmt.Errorf("git log: unexpected record at field %d: %q", i, tokens[i])
+		}
+		rec := commitRecord{
+			sha:         strings.TrimPrefix(tokens[i], logHeader),
+			authorName:  tokens[i+1],
+			authorEmail: tokens[i+2],
+			subject:     tokens[i+3],
+		}
+		rec.authorFull = rec.authorName + " <" + rec.authorEmail + ">"
+		i += 4
+		// A status with no path after it falls out here and is refused as an
+		// unexpected record.
+		for i+1 < len(tokens) && isRawStatus(tokens[i]) {
+			rec.files = append(rec.files, tokens[i+1])
+			i += 2
+		}
+		records = append(records, rec)
 	}
 	return records, nil
 }
 
-// parseGitLog parses the output of our custom git log format.
-func parseGitLog(output string) []commitRecord {
-	var records []commitRecord
-	var current *commitRecord
-
-	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(line, "COMMIT:") {
-			if current != nil {
-				records = append(records, *current)
-			}
-			parts := strings.SplitN(strings.TrimPrefix(line, "COMMIT:"), "|", 4)
-			if len(parts) != 4 {
-				continue
-			}
-			current = &commitRecord{
-				sha:         parts[0],
-				authorName:  parts[1],
-				authorEmail: parts[2],
-				authorFull:  parts[1] + " <" + parts[2] + ">",
-				subject:     parts[3],
-			}
-			continue
-		}
-		// Non-empty lines after a COMMIT header are file names.
-		if current != nil && strings.TrimSpace(line) != "" {
-			current.files = append(current.files, strings.TrimSpace(line))
-		}
-	}
-	if current != nil {
-		records = append(records, *current)
-	}
-	return records
+// isRawStatus reports whether tok is a --raw status token. The first token
+// of a commit's list follows a newline.
+func isRawStatus(tok string) bool {
+	tok = strings.TrimPrefix(tok, "\n")
+	return strings.HasPrefix(tok, ":") && len(strings.Fields(tok)) == 5
 }
 
 // repoSlug converts a local repo path into a NATS-safe system slug.

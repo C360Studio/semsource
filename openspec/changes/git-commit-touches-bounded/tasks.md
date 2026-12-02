@@ -16,6 +16,13 @@
 
 - [x] 3.1 ROADMAP beta.12 bullet: a shallow-boundary or bulk commit carries no `touches` and is marked. Check: `task lint`, `task spec:check`, `go test ./...`.
 
-## 4. Close
+## 4. Review round 1 (REQUEST CHANGES at `cfeeb6b`, https://github.com/C360Studio/semsource/pull/525#issuecomment-7345125458)
 
-- [ ] 4.1 Archive the change once the review record approves.
+- [x] 4.1 Test first, then implement (finding 1): count and publish the paths git stores. Premise: `parseGitLog` read `--name-only` display lines, quoted under `core.quotePath` and whitespace-trimmed (`handler/git/handler.go:593`, `:603` at `cfeeb6b`). Fix: `git log -z --raw --no-abbrev` with NUL-separated header fields; each path is the token after a fixed-shape raw status token, so a path is never read as a header; anything else fails the parse. Check: `TestIngest_CommitTouchesCountRawPaths` (400 names of 3 digits + 60 x 日 under `core.quotePath=true`, 73,200 raw bytes: 400 touches, no marker; 1,000 numbered files plus one named a space: `over-limit`; names ` `, `\nlead`, `COMMIT <40 hex>`, `:100644 100644 x y M`: one commit touching exactly those) and `TestParseGitLog_RefusesWhatItCannotFrame`.
+- [x] 4.2 Test first, then implement (finding 2): one boundary state for walk and classification. Premise: the shallow file was read once, after the walk (`:587`). Fix: read it before and after; use the walk only when both agree, else retry, failing after 3 walks. Check: `TestIngest_ShallowBoundaryMovedDuringWalk` with a stub git on `PATH` that unshallows a depth-one clone right after the first walk (`deepen`) or cuts a full clone to depth one right before it (`shallow`); `add c` is the marker alone or exactly `[c.txt]`.
+- [x] 4.3 Test first, then implement (finding 3): `--root` (with `--no-renames`, `--no-color`, `--no-show-signature`), so `log.showRoot`, `diff.renames`, color and `log.showSignature` do not change the listing. Check: `TestIngest_CommitTouchesBound` under `log.showRoot=false` and `diff.renames=true`: the genuine root touches `[a.go b.go]`, a rename touches `[b.go c.go]`.
+- [x] 4.4 Non-blocking: the bounds govern raw path bytes; JSON escaping can grow a path up to sixfold (1,000 paths of 200 ampersands, 203,000 raw bytes, marshalled to 1,425,113 bytes), so the ~520 KiB worst case in design D3 holds only for paths JSON writes unescaped, and such a commit, like one with a subject over about 500 KiB, can still exceed `max_payload`. Recorded in the `// shortcut:` beside the bound and the spec delta. `design.md` itself is unchanged: editing it stales the approved digest and fails `task spec:check`; correcting D3's text there needs a fresh approval.
+
+## 5. Close
+
+- [ ] 5.1 Archive the change once the review record approves.
