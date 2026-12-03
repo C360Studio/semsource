@@ -112,7 +112,7 @@ type Component struct {
 	// marshalHTTPResponse is a test seam for the otherwise-infallible concrete
 	// fusion.Response encoding path. Production leaves it nil and uses
 	// json.Marshal.
-	marshalHTTPResponse func(fusion.Response) ([]byte, error)
+	marshalHTTPResponse func(reply) ([]byte, error)
 
 	mu        sync.RWMutex
 	running   bool
@@ -290,11 +290,14 @@ func (c *Component) subscribeVerb(ctx context.Context, verb string) error {
 // engine populates the Paths/Impact facets on the response itself when the
 // request Wants them (beta.123, semstreams#409) — no local extension.
 func (c *Component) serve(ctx context.Context, verb string, body []byte) ([]byte, error) {
-	var req fusion.Request
+	var req request
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &req); err != nil {
 			return nil, fmt.Errorf("decode request: %w", err)
 		}
+	}
+	if err := req.Dependents.validate(verb); err != nil {
+		return nil, errs.ClassifiedCode(errs.ErrorInvalid, "invalid_request", err)
 	}
 	resp, err := c.fuse(ctx, verb, req)
 	if err != nil {
@@ -306,15 +309,17 @@ func (c *Component) serve(ctx context.Context, verb string, body []byte) ([]byte
 // fuse applies the product defaults and runs the shared SemStreams engine. It
 // returns the typed response so the HTTP adapter can keep dependency and local
 // serialization failures in separate stages; NATS serve still marshals the same
-// response bytes as before.
-func (c *Component) fuse(ctx context.Context, verb string, req fusion.Request) (fusion.Response, error) {
+// response bytes as before. A validated dependents page adds each seed's direct
+// dependents to the reply (D3).
+func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, error) {
 	if verb == "search" && c.searchDisabled {
 		// Without a search index the lexical seed has no responder, which the
 		// substrate reports as a transient outage; a caller would retry a
 		// verb this composition can never answer.
-		return fusion.Response{}, errs.ClassifiedCode(errs.ErrorInvalid, semgraph.ErrorCodeNotEnabled,
+		return reply{}, errs.ClassifiedCode(errs.ErrorInvalid, semgraph.ErrorCodeNotEnabled,
 			errors.New("search is not enabled in this composition"))
 	}
+	req := r.Request
 	lens := c.lensFor()
 	if len(req.Want) == 0 {
 		req.Want = defaultWants(verb)
@@ -326,19 +331,23 @@ func (c *Component) fuse(ctx context.Context, verb string, req fusion.Request) (
 	if len(req.Scope) == 0 {
 		req.Scope = c.defaultScope()
 		if c.org != "" && c.platform != "" && len(req.Scope) == 0 {
-			return fusion.Response{}, fmt.Errorf("no boot sources configured for %s retrieval", c.lensKind)
+			return reply{}, fmt.Errorf("no boot sources configured for %s retrieval", c.lensKind)
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	resp, err := c.engineFor(verb).Fuse(ctx, req, lens)
 	if err != nil {
-		return fusion.Response{}, err
+		return reply{}, err
 	}
 	if c.lensKind == "docs" {
 		resp.Nodes = dropNavigationalNodes(resp.Nodes)
 	}
-	return resp, nil
+	out := reply{Response: resp}
+	if r.Dependents != nil {
+		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.Dependents)
+	}
+	return out, nil
 }
 
 // dropNavigationalNodes removes parent-document nodes that carry no body from a
@@ -492,13 +501,17 @@ func (c *Component) handleHTTP(w http.ResponseWriter, r *http.Request, verb stri
 		writeFusionHTTPError(w, invalidJSONError())
 		return
 	}
-	var req fusion.Request
+	var req request
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeFusionHTTPError(w, invalidJSONError())
 		return
 	}
 	if strings.TrimSpace(req.Query) == "" {
 		writeFusionHTTPError(w, invalidRequestError())
+		return
+	}
+	if err := req.Dependents.validate(verb); err != nil {
+		writeFusionHTTPError(w, invalidDependentsPageError())
 		return
 	}
 	resp, err := c.fuse(r.Context(), verb, req)

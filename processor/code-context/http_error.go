@@ -146,6 +146,15 @@ func invalidRequestError() fusionHTTPError {
 	}
 }
 
+func invalidDependentsPageError() fusionHTTPError {
+	return fusionHTTPError{
+		status:  http.StatusBadRequest,
+		code:    "invalid_request",
+		class:   "invalid",
+		message: errDependentsPage.Error(),
+	}
+}
+
 func componentNotReadyError() fusionHTTPError {
 	return fusionHTTPError{
 		status:    http.StatusServiceUnavailable,

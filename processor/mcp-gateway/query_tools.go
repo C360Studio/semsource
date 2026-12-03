@@ -19,6 +19,14 @@ type QueryInput struct {
 	Query string `json:"query" jsonschema:"the query — a symbol name (e.g. registerProvidedStores) for context/impact, or a natural-language phrase for search"`
 }
 
+// ImpactInput is the code_impact argument: a symbol name and a page of each
+// resolved symbol's direct dependents.
+type ImpactInput struct {
+	Query  string `json:"query" jsonschema:"a symbol name, e.g. NewDecoder"`
+	Offset int    `json:"offset,omitempty" jsonschema:"dependents to skip (default 0)"`
+	Limit  *int   `json:"limit,omitempty" jsonschema:"dependents per page, 1-100 (default 25)"`
+}
+
 // GraphSearchInput is the graph_search argument: a natural-language question
 // about the corpus as a whole, not a symbol name.
 type GraphSearchInput struct {
@@ -59,9 +67,22 @@ func (c *Component) codeContext(ctx context.Context, _ *mcp.CallToolRequest, in 
 }
 
 // codeImpact returns the reverse-dependency closure of a symbol: what depends on
-// it, i.e. what would break if you change it. The query grep cannot answer.
-func (c *Component) codeImpact(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.impact", in.Query)
+// it, i.e. what would break if you change it. The query grep cannot answer. It
+// always asks for a page of each seed's direct dependents and leaves relations
+// out, so its nodes do not carry the engine's 12-per-role refs (D3).
+func (c *Component) codeImpact(ctx context.Context, _ *mcp.CallToolRequest, in ImpactInput) (*mcp.CallToolResult, any, error) {
+	limit := 25
+	if in.Limit != nil {
+		limit = *in.Limit
+	}
+	if in.Offset < 0 || limit < 1 || limit > 100 {
+		return nil, nil, fmt.Errorf("offset must be >= 0 and limit 1-100")
+	}
+	return c.fusionRequest(ctx, "code.v1.impact", in.Query, map[string]any{
+		"query":      in.Query,
+		"want":       []string{"body", "impact"},
+		"dependents": map[string]int{"offset": in.Offset, "limit": limit},
+	})
 }
 
 // codeSearch does semantic/natural-language discovery over the indexed code —
@@ -124,10 +145,16 @@ func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 // doc-context verb subject and returns the fusion.Response JSON verbatim. Each
 // verb applies its own default facet set server-side when Want is omitted.
 func (c *Component) fusionQuery(ctx context.Context, subject, query string) (*mcp.CallToolResult, any, error) {
+	return c.fusionRequest(ctx, subject, query, map[string]string{"query": query})
+}
+
+// fusionRequest sends body to a code-context / doc-context verb subject once
+// query is known to be non-empty, and returns the reply verbatim.
+func (c *Component) fusionRequest(ctx context.Context, subject, query string, body any) (*mcp.CallToolResult, any, error) {
 	if query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
-	data, err := json.Marshal(map[string]string{"query": query})
+	data, err := json.Marshal(body)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}

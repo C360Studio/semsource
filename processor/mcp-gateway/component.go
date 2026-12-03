@@ -33,6 +33,9 @@ type Component struct {
 	apiToken    string
 	server      *mcp.Server
 	logger      *slog.Logger
+	// requestFn is a test seam replacing the NATS request/reply. Production
+	// leaves it nil.
+	requestFn func(ctx context.Context, subject string, data []byte) ([]byte, error)
 
 	mu        sync.RWMutex
 	running   bool
@@ -94,7 +97,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_impact",
-		Description: "Reverse-dependency closure of a symbol — what depends on it, i.e. what would break if you change it. Answers questions grep cannot. Symbol lookup is byte-exact on the name (a case lookalike is a different symbol; a miss suggests near matches). Besides closure counts (impact.nodes/files, truncated = lower bound), each resolved node NAMES its direct dependents in relations (caller, extended_by, implemented_by, referenced_by, embedded_by — up to 12 per role). If it misses while index.ready is false (check source_status), the structural index is still catching up — retry once ready.",
+		Description: "Reverse-dependency closure of a symbol: what breaks if you change it. Symbol lookup is byte-exact on the name (a miss suggests near matches). Returns closure counts (impact.nodes/files; truncated = lower bound) and, per resolved node handle, a page of its direct dependents in `dependents`: production before tests, each with role, path, line, handle, repository and test. Follow next_offset for the rest; complete false means a read left some out. A miss while index.ready is false (source_status) means the index is catching up.",
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
@@ -186,6 +189,9 @@ func (c *Component) authMiddleware(next http.Handler) http.Handler {
 // failure arrived as a SUCCESSFUL tool answer, detectable only by the missing
 // contract_version (audit 2026-07-19, honest-readiness-and-errors).
 func (c *Component) request(ctx context.Context, subject string, data []byte) ([]byte, error) {
+	if c.requestFn != nil {
+		return c.requestFn(ctx, subject, data)
+	}
 	if c.client == nil {
 		return nil, fmt.Errorf("no NATS client")
 	}
