@@ -20,4 +20,4 @@
 
 ## 4. Close
 
-- [ ] 4.1 Archive the change once the review record approves.
+- [x] 4.1 Archive the change once the review record approves.
