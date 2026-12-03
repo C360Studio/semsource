@@ -17,7 +17,7 @@ its value is a resolvable **entity ID**; a raw name dangles and is dropped.
 
 | Language | Calls | Extends | Implements | Embeds | References | Returns / Params / Receiver | Resolution strategy |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| **Go** | ✅ | — | — | ✅ | ✅ | ✅ | `typeNameToEntityID` — package ↔ directory is deterministic |
+| **Go** | ✅ | — | — | ✅ | ✅ | ✅ | `typeNameToEntityID` — package ↔ directory is deterministic; method calls partial, see below |
 | **Java** | ✅ | ✅ | ✅ | — | ✅ | ✅ | declared receiver types + `resolveJavaType`; ancestor walk for inherited methods |
 | **Python** | ✅ | ✅ | — | — | ✅ | ✅ | `typeNameToEntityID` — module ↔ file is deterministic |
 | **TypeScript/JS** | ❌ | ✅ | ✅ | — | ❌ | ✅ | `hierarchyRefID` via import specifiers |
@@ -30,6 +30,29 @@ its value is a resolvable **entity ID**; a raw name dangles and is dropped.
 from *type hierarchy alone*: a method called by fifty others reports the callers
 it inherits from, not the callers that invoke it. That is a much narrower question
 than the tool's name suggests, and it remains the largest gap in this table.
+
+## How Go resolves calls, and what it drops
+
+A call to a package function resolves by name: in the same package (any file of the
+directory) or, through an import, in another package of the same source root. Anything
+imported from outside the root stays an `external:` marker.
+
+A **method** call resolves only when its receiver's type is written down where the
+parser can read it (`go-method-call-edges`, #532):
+
+- the receiver starts at the enclosing method's receiver or at a parameter with a written
+  named type (`c.M()`, `deps.M()`), function-literal parameters included;
+- it may then go through struct fields declared directly on each type, in the same
+  package or an in-repo import (`c.natsClient.RequestClassified()`,
+  `deps.Manager.Started()`), an embedded field named explicitly (`w.Client.M()`) included;
+- the method must be declared directly on the final type.
+
+Everything else is dropped, never guessed: calls on local variables (`kv := New(); kv.M()`),
+promoted methods (`s.Close()` where `Close` comes from an embedded struct), calls through
+interfaces, type parameters, external types, and anything inside a generic function or a
+method of a generic type. `code_impact` on a Go method therefore lists the callers that
+hold the concrete type in a receiver, parameter or field; zero callers is not proof of
+none, and the tool description says so.
 
 ## How Java resolves calls, and how well
 

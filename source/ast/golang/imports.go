@@ -28,10 +28,17 @@ type goLocalType struct {
 // type declarations and package-level functions (go-callgraph-recall D1): funcs
 // maps a `Recv == nil` FuncDecl's name to its defining relPath so calls resolve
 // to the definition's own entity ID, cross-file and cross-package alike.
+//
+// methods maps a receiver type name to its directly declared methods (name ->
+// defining relPath), and fields maps a non-generic struct type name to its
+// directly declared fields' written types, embedded fields under their type
+// name (go-method-call-edges D1-D3). Neither records promotion.
 type pkgTypesEntry struct {
-	sig   string
-	types map[string]goLocalType
-	funcs map[string]string
+	sig     string
+	types   map[string]goLocalType
+	funcs   map[string]string
+	methods map[string]map[string]string
+	fields  map[string]map[string]goDeclType
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -95,8 +102,13 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 		return cached
 	}
 
-	types := make(map[string]goLocalType)
-	funcs := make(map[string]string)
+	entry := pkgTypesEntry{
+		sig:     sig.String(),
+		types:   make(map[string]goLocalType),
+		funcs:   make(map[string]string),
+		methods: make(map[string]map[string]string),
+		fields:  make(map[string]map[string]goDeclType),
+	}
 	fset := token.NewFileSet()
 	for _, e := range goFiles {
 		abs := filepath.Join(absDir, e.Name())
@@ -108,32 +120,8 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 		if rerr != nil {
 			rel = abs
 		}
-		for _, decl := range f.Decls {
-			switch d := decl.(type) {
-			case *goast.GenDecl:
-				if d.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range d.Specs {
-					ts, ok := spec.(*goast.TypeSpec)
-					if !ok {
-						continue
-					}
-					if _, exists := types[ts.Name.Name]; !exists {
-						types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
-					}
-				}
-			case *goast.FuncDecl:
-				if d.Recv != nil || d.Name == nil {
-					continue
-				}
-				if _, exists := funcs[d.Name.Name]; !exists {
-					funcs[d.Name.Name] = rel
-				}
-			}
-		}
+		entry.harvest(f, rel)
 	}
-	entry := pkgTypesEntry{sig: sig.String(), types: types, funcs: funcs}
 	p.pkgTypesCache[dir] = entry
 	return entry
 }
@@ -148,5 +136,87 @@ func goTypeKind(expr goast.Expr) ast.CodeEntityType {
 		return ast.TypeInterface
 	default:
 		return ast.TypeType
+	}
+}
+
+// harvest records one file's top-level declarations; the first declaration
+// of a name wins.
+func (entry pkgTypesEntry) harvest(f *goast.File, rel string) {
+	imports := fileImports(f)
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *goast.GenDecl:
+			if d.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range d.Specs {
+				ts, ok := spec.(*goast.TypeSpec)
+				if !ok {
+					continue
+				}
+				if _, exists := entry.types[ts.Name.Name]; !exists {
+					entry.types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
+					harvestFields(entry.fields, ts, imports, rel)
+				}
+			}
+		case *goast.FuncDecl:
+			if d.Name == nil {
+				continue
+			}
+			if d.Recv != nil {
+				harvestMethod(entry.methods, d, rel)
+				continue
+			}
+			if _, exists := entry.funcs[d.Name.Name]; !exists {
+				entry.funcs[d.Name.Name] = rel
+			}
+		}
+	}
+}
+
+// harvestFields records the directly declared fields of a non-generic struct
+// type: each named field under its name, an embedded field under its type
+// name, with the written type when it is a named type (see declaredType).
+func harvestFields(fields map[string]map[string]goDeclType, ts *goast.TypeSpec, imports map[string]string, rel string) {
+	st, ok := ts.Type.(*goast.StructType)
+	if !ok || ts.TypeParams != nil || st.Fields == nil {
+		return
+	}
+	m := make(map[string]goDeclType)
+	for _, field := range st.Fields.List {
+		t, ok := declaredType(field.Type, imports, rel)
+		if !ok {
+			continue
+		}
+		if len(field.Names) == 0 {
+			m[t.name] = t
+			continue
+		}
+		for _, n := range field.Names {
+			m[n.Name] = t
+		}
+	}
+	fields[ts.Name.Name] = m
+}
+
+// harvestMethod records a method under its receiver's type name. A method on
+// a generic type, or a blank method, is not recorded.
+func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string) {
+	if len(d.Recv.List) == 0 || d.Name.Name == "_" || genericReceiver(d.Recv.List[0].Type) {
+		return
+	}
+	recv := d.Recv.List[0].Type
+	if s, ok := recv.(*goast.StarExpr); ok {
+		recv = s.X
+	}
+	id, ok := recv.(*goast.Ident)
+	if !ok {
+		return
+	}
+	if methods[id.Name] == nil {
+		methods[id.Name] = make(map[string]string)
+	}
+	if _, exists := methods[id.Name][d.Name.Name]; !exists {
+		methods[id.Name][d.Name.Name] = rel
 	}
 }
