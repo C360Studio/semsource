@@ -2,8 +2,11 @@ package golang
 
 import (
 	goast "go/ast"
+	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/c360studio/semsource/internal/gitboundary"
 
 	"github.com/c360studio/semsource/source/ast"
 )
@@ -126,18 +129,57 @@ func (p *Parser) typeDir(t goDeclType) (string, bool) {
 // no lookup reaches a declaration the walk never publishes (D1). Without an
 // admission rule every in-root directory is admitted.
 func (p *Parser) admitsDir(dir string) bool {
-	if p.admitDir == nil {
-		return true
-	}
 	if p.memo == nil {
-		return p.admitDir(dir)
+		return p.dirAdmitted(dir)
 	}
 	ok, seen := p.memo.admits[dir]
 	if !seen {
-		ok = p.admitDir(dir)
+		ok = p.dirAdmitted(dir)
 		p.memo.admits[dir] = ok
 	}
 	return ok
+}
+
+// dirAdmitted applies the walk rules to dir. Every walk here (filepath.Walk
+// under inroot.Walk) lists an in-root link to a directory without descending
+// it, so a directory reached through a linked segment is never indexed. Past
+// that, the owning source's rule decides; without one, the rule of this
+// parser's own ParseDirectory: no path containing "vendor/", no nested git
+// root.
+func (p *Parser) dirAdmitted(dir string) bool {
+	dir = filepath.Clean(dir)
+	if dir == "." {
+		return true
+	}
+	if p.admitDir == nil && strings.Contains(filepath.ToSlash(dir)+"/", "vendor/") {
+		return false
+	}
+	cur := p.repoRoot
+	for _, seg := range strings.Split(filepath.ToSlash(dir), "/") {
+		cur = filepath.Join(cur, seg)
+		info, err := os.Lstat(cur)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return false
+		}
+		if p.admitDir == nil && gitboundary.IsBoundary(cur) {
+			return false
+		}
+	}
+	return p.admitDir == nil || p.admitDir(dir)
+}
+
+// admitsFile reports whether the owning source publishes the symbols of the
+// repo-relative file rel, which declares symbols of them (a per-file cap or
+// an asset guard can publish its file entity only). Without a rule, all are.
+func (p *Parser) admitsFile(rel string, symbols int) bool {
+	return p.admitFile == nil || p.admitFile(rel, symbols)
+}
+
+// SetFileAdmission installs the owning source's file admission rule: admit
+// reports whether it publishes the symbols of the repo-relative file rel,
+// which declares symbols of them.
+func (p *Parser) SetFileAdmission(admit func(rel string, symbols int) bool) {
+	p.admitFile = admit
 }
 
 // parseMemo holds directory answers for the file being parsed: a package's
@@ -263,8 +305,15 @@ func (p *Parser) resolveMethodCall(sel *goast.SelectorExpr, params map[*goast.Fi
 	if !ok {
 		return ""
 	}
-	def := p.packageScan(dir).methods[t.name][sel.Sel.Name]
-	if def == "" { // absent, or declared in competing files (build variants)
+	scan := p.packageScan(dir)
+	if scan.ambiguousTypes[t.name] { // the receiver type differs between builds
+		return ""
+	}
+	def := scan.methods[t.name][sel.Sel.Name]
+	if def == "" { // absent, or declared in competing or constrained files
+		return ""
+	}
+	if !p.admitsFile(def, scan.symbols[def]) { // its symbols are never published
 		return ""
 	}
 	return ast.NewScopedCodeEntity(p.authority, "golang", p.project, ast.TypeMethod, []string{t.name}, sel.Sel.Name, def).ID

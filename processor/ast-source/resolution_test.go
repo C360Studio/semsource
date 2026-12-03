@@ -61,6 +61,7 @@ func newGoFixture(t *testing.T) *foldFixture {
 		fileHashes: make(map[string]string),
 		watchers:   []*pathWatcher{f.pw},
 	}
+	f.c.admitLookups(f.pw, parser)
 	return f
 }
 
@@ -153,5 +154,112 @@ func TestPathWatcher_AdmitsDirMatchesTheWalk(t *testing.T) {
 		if got := pw.admitsDir(dir); got != want {
 			t.Errorf("admitsDir(%q) = %v, want %v", dir, got, want)
 		}
+	}
+}
+
+// goFixtureIDs are the caller and the two candidate targets of newGoFixture.
+func goFixtureIDs() (caller, runA, runB string) {
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	return semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "Call", "caller/caller.go").ID,
+		semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"A"}, "Run", "dep/types.go").ID,
+		semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"B"}, "Run", "dep/types.go").ID
+}
+
+// TestWatchThenSweep_EditRevertHistoryEndsOnTheCurrentTarget — seed X→A, move
+// the dependency to B, edit and restore X through watch events (publishing X→B),
+// restore the dependency to A, then sweep: X's restored bytes equal its seed
+// bytes, but the recorded fingerprint names what watch last published, so the
+// sweep republishes X→A (review round 2, finding 4).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestWatchThenSweep_EditRevertHistoryEndsOnTheCurrentTarget(t *testing.T) {
+	f := newGoFixture(t)
+	rec := f.withReconcile()
+	caller, runA, runB := goFixtureIDs()
+	original := "package caller\nimport \"example.com/app/dep\"\nfunc Call(d dep.Deps) { d.Client.Run() }\n"
+
+	f.seed()
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *B }\n")
+	f.watchModify("dep/deps.go")
+	f.write("caller/caller.go", original+"// edited\n")
+	f.watchModify("caller/caller.go")
+	f.write("caller/caller.go", original)
+	f.watchModify("caller/caller.go")
+	f.settle()
+	if got := f.lastCalls(caller); !slices.Contains(got, runB) {
+		t.Fatalf("after the watch edits the caller calls %v, want %s", got, runB)
+	}
+
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *A }\n")
+	f.watchModify("dep/deps.go")
+	before := len(rec.reconciled())
+	f.reindex()
+	f.settle()
+	got := f.lastCalls(caller)
+	if !slices.Contains(got, runA) || slices.Contains(got, runB) {
+		t.Errorf("after restoring the dependency and sweeping, the caller calls %v, want %s only", got, runA)
+	}
+	if !slices.Contains(rec.reconciled()[before:], caller) {
+		t.Errorf("the sweep did not reconcile the caller: %v", rec.reconciled()[before:])
+	}
+}
+
+// TestSweep_RefusedEnqueueIsRetriedWithReconcile — a sweep whose publication
+// of a changed caller is refused partway leaves it pending; the next healthy
+// sweep republishes and reconciles it onto the new target (finding 4).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestSweep_RefusedEnqueueIsRetriedWithReconcile(t *testing.T) {
+	f := newGoFixture(t)
+	caller, runA, runB := goFixtureIDs()
+	f.seed()
+	f.settle()
+
+	// An unstarted publisher with room for one entity and a 1ms wait refuses
+	// the rest of the sweep.
+	refusing, err := entitypub.New(f.client, f.c.logger, entitypub.WithCapacity(1), entitypub.WithSendTimeout(time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthy := f.c.publisher
+	f.c.publisher = refusing
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *B }\n")
+	if _, _, err := f.c.reindexPath(f.ctx, f.pw); err != nil {
+		t.Fatal(err)
+	}
+	if fp, _ := f.c.getFileHash(f.pw, "caller/caller.go"); fp != pendingReconcile {
+		t.Fatalf("a refused changed caller recorded %q, want the pending marker", fp)
+	}
+
+	f.c.publisher = healthy
+	rec := f.withReconcile()
+	f.reindex()
+	f.settle()
+	if !slices.Contains(rec.reconciled(), caller) {
+		t.Errorf("the retry did not reconcile the caller: %v", rec.reconciled())
+	}
+	if got := f.lastCalls(caller); !slices.Contains(got, runB) || slices.Contains(got, runA) {
+		t.Errorf("after the retry the caller calls %v, want %s only", got, runB)
+	}
+}
+
+// TestSeed_SymbolCapRemovesMethodTargets — with a per-file cap below the
+// dependency file's symbol count, the source publishes that file's entity only,
+// so no caller names a method in it (finding 5).
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestSeed_SymbolCapRemovesMethodTargets(t *testing.T) {
+	f := newGoFixture(t)
+	f.c.config.MaxSymbolsPerFile = 2 // dep/types.go declares four
+	caller, runA, runB := goFixtureIDs()
+	f.seed()
+	f.settle()
+	if got := f.lastCalls(caller); slices.Contains(got, runA) || slices.Contains(got, runB) {
+		t.Errorf("caller names a capped method: %v", got)
+	}
+	// The oracle that the cap applied: no entity is published under the
+	// method's own ID.
+	if n := len(f.client.containing(`"payload":{"id":"` + runA + `"`)); n != 0 {
+		t.Fatalf("the cap did not strip %s (%d publications); the fixture is vacuous", runA, n)
 	}
 }

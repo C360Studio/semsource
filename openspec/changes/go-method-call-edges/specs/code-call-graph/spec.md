@@ -36,7 +36,8 @@ edge.
 #### Scenario: A dependency edit moves the caller's edge
 
 - **GIVEN** an unchanged caller `func Call(d dep.Deps) { d.Client.Run() }` and `Deps.Client` edited from `*A` to `*B`
-- **WHEN** the periodic sweep runs
+- **WHEN** the periodic sweep runs, including after watch events published the caller under another target, or
+  after an earlier sweep's publication of it was refused
 - **THEN** the caller is republished and reconciled, and its edge names `B`'s `Run` and no longer `A`'s
 
 #### Scenario: Promoted method gives no edge
@@ -71,7 +72,8 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 #### Scenario: Competing declarations give no edge
 
 - **WHEN** two build-variant files each declare the method, or each declare the struct whose field a chain
-  follows
+  follows or the receiver type itself, or the method is declared only in a build-constrained file (a
+  `//go:build` line or a GOOS/GOARCH file name)
 - **THEN** no `code.relationship.calls` edge is emitted for that call
 
 #### Scenario: A shadowed or foreign type name is not the package type
@@ -84,11 +86,13 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 
 - **WHEN** a file blank-imports `example.org/probe/actual` and imports `example.org/probe/v2`, whose package is
   named `actual`, and calls a method through `actual.T`
-- **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package
+- **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package;
+  an ignored `package main` generator beside the package's files does not change its name
 
 #### Scenario: Packages the source walk skips supply no target
 
-- **WHEN** the method's package lies in an excluded or hidden directory or under a nested git root
+- **WHEN** the method's package lies in an excluded or hidden directory, under a nested git root, behind a linked
+  directory, or in a nested module, or its file's symbols are not published (a per-file cap or asset guard)
 - **THEN** no `code.relationship.calls` edge is emitted for that call
 
 #### Scenario: Shadowed receivers spelled alike reach distinct methods

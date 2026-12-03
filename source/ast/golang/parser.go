@@ -52,6 +52,10 @@ type Parser struct {
 	// indexes a repo-relative directory; lookups never target one it skips.
 	admitDir func(dir string) bool
 
+	// admitFile, when set by the owning source, reports whether it publishes
+	// a file's symbols (a per-file cap or asset guard may not).
+	admitFile func(rel string, symbols int) bool
+
 	// memo holds directory answers for the duration of one ParseFile.
 	memo *parseMemo
 

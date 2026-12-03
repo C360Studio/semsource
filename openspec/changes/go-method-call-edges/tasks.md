@@ -42,6 +42,13 @@
 - [x] 5.4 The sweep compares content hash plus resolved call targets, so an unchanged caller whose targets moved is republished and reconciled (`processor/ast-source/resolution.go`). Test: `TestReindex_DependencyEditReconcilesUnchangedCaller`.
 - [x] 5.5 The source hands the parser its walk admission (excludes, hidden, nested git roots), applied to method, field and in-repo function lookups. Tests: `TestPathWatcher_AdmitsDirMatchesTheWalk`, `TestGoParser_AdmissionGatesLookups`.
 
-## 6. Archive
+## 6. Review round 2 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7385606023)
 
-- [ ] 6.1 Archive the change after the approving review record.
+- [x] 6.1 Build variants at the receiver: the terminal hop checks type ambiguity; a declaration in a build-constrained file (`//go:build`, `// +build`, GOOS/GOARCH name) never resolves; `_`/`.` files are not the package (`source/ast/golang/buildconstraint.go`, `imports.go`). Test: `TestGoParser_BuildVariantsAtTheReceiver` (compiles for linux and darwin).
+- [x] 6.2 Package and module identity: the package name comes from files every build compiles; a target directory in another module is declined (`gomod.go` `inRepoImportDir`). Tests: `TestGoParser_GeneratorBesideLibraryKeepsBinding`, `TestGoParser_NestedModuleIsNotThisModule` (checked against `go list`).
+- [x] 6.3 Stale callers: `publishAndRecord` enqueues and records per path for seed, watch and sweep; a refused changed publication stays pending with reconcile; the scan signs a file link's target. Tests: `TestWatchThenSweep_EditRevertHistoryEndsOnTheCurrentTarget`, `TestSweep_RefusedEnqueueIsRetriedWithReconcile`, `TestGoParser_LinkedFileEditRebuildsScan`.
+- [x] 6.4 Admission agrees with the walk and retained symbols: linked directory segments are declined; the source's file rule applies the symbol cap and asset guard; without a source rule the parser uses its own ParseDirectory rule (standalone `handler/ast`). Tests: `TestGoParser_LinkedDirectoriesSupplyNoTarget`, `TestGoParser_FileAdmissionGatesMethodTargets`, `TestSeed_SymbolCapRemovesMethodTargets`, `TestGoParser_DirectoryParseHasNoDanglingMethodTargets`.
+
+## 7. Archive
+
+- [ ] 7.1 Archive the change after the approving review record.

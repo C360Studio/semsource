@@ -216,6 +216,9 @@ type Component struct {
 	// Content hashes for change detection during periodic reindex
 	fileHashes   map[string]string // fileHashKey(watch root, relative path) → parseFingerprint (content hash + call targets)
 	fileHashesMu sync.RWMutex
+	// publishLocks holds one mutex per fileHashKey: publishAndRecord enqueues
+	// a file and records its fingerprint under it.
+	publishLocks sync.Map
 
 	// sentContainers gates the reindex's folder and repo republishes (#401).
 	sentContainers containerSums
@@ -374,9 +377,7 @@ func (c *Component) initializeWatchers() error {
 			if err != nil {
 				return fmt.Errorf("create parser for %s: %w", lang, err)
 			}
-			if a, ok := parser.(dirAdmitter); ok {
-				a.SetDirAdmission(pw.admitsDir)
-			}
+			c.admitLookups(pw, parser)
 			pw.parsers[lang] = parser
 		}
 
@@ -565,14 +566,11 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 		if err := ctx.Err(); err != nil {
 			return 0, fmt.Errorf("initial index of %s: %w", pw.root, err)
 		}
-		if err := c.publishParseResult(ctx, result, pw, false); err != nil {
+		if err := c.publishAndRecord(ctx, pw, result, fps[result], false); err != nil {
 			c.logger.Warn("Failed to publish parse result",
 				"path", result.Path,
 				"error", err)
 			c.incrementErrors()
-		}
-		if fp := fps[result]; fp != "" {
-			c.setFileHash(pw, result.Path, fp)
 		}
 	}
 	return len(results), nil
@@ -678,7 +676,7 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				})
 			}
 
-			if err := c.publishParseResult(ctx, event.Result, pw, true); err != nil {
+			if err := c.publishAndRecord(ctx, pw, event.Result, parseFingerprint(event.Result), true); err != nil {
 				c.logger.Warn("Failed to publish parse result",
 					"path", event.Path,
 					"error", err)
@@ -838,11 +836,8 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 		fp := fps[result]
 		old, known := c.getFileHash(pw, result.Path)
 		changed := known && fp != "" && old != fp
-		if fp != "" {
-			c.setFileHash(pw, result.Path, fp)
-		}
 
-		if err := c.publishParseResult(ctx, result, pw, changed); err != nil {
+		if err := c.publishAndRecord(ctx, pw, result, fp, changed); err != nil {
 			c.logger.Warn("Failed to publish parse result during reindex",
 				"path", result.Path,
 				"error", err)
