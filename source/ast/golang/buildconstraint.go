@@ -3,7 +3,6 @@ package golang
 import (
 	goast "go/ast"
 	"go/build/constraint"
-	"slices"
 	"strings"
 )
 
@@ -64,12 +63,15 @@ func setOf(names ...string) map[string]bool {
 	return m
 }
 
-// ignoredGenerator reports a file no build selects because its constraint
-// requires the `ignore` tag, the convention for a `go run` generator: no
-// assignment of the other tags satisfies it with `ignore` unset. A constraint
-// that merely mentions the tag (`!ignore`, `linux || ignore`) is a library
-// file some build compiles.
-func ignoredGenerator(f *goast.File) bool {
+// generatorSignal reports a file shaped like a `go run` generator: it
+// declares `package main` and its build constraint mentions the `ignore` tag.
+// It only breaks a tie in the package-name vote (packageName), so no
+// constraint is ever solved: a library file that mentions `ignore` (`!ignore`,
+// `linux || ignore`) keeps winning, since no import binds a `package main`.
+func generatorSignal(f *goast.File) bool {
+	if f.Name == nil || f.Name.Name != "main" {
+		return false
+	}
 	for _, g := range f.Comments {
 		if g.Pos() >= f.Package {
 			break
@@ -79,92 +81,18 @@ func ignoredGenerator(f *goast.File) bool {
 				continue
 			}
 			expr, err := constraint.Parse(c.Text)
-			if err == nil && requiresIgnore(expr) {
+			if err != nil {
+				continue
+			}
+			mentions := false
+			expr.Eval(func(tag string) bool { // Eval visits every tag
+				mentions = mentions || tag == "ignore"
+				return false
+			})
+			if mentions {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-// maxIgnoreTags bounds the tag assignments requiresIgnore enumerates.
-const maxIgnoreTags = 12
-
-// requiresIgnore reports whether expr is unsatisfiable with the `ignore` tag
-// unset. It first folds in what ignore=false forces (an AND with a false side
-// is false, an OR with a true side is true), so `ignore && (13 tags)` is
-// decided without enumerating anything; only the tags left undecided are then
-// tried in every assignment. A remainder with more than maxIgnoreTags tags is
-// assumed satisfiable, so its file keeps its vote.
-//
-// shortcut: a remainder past the cap that is itself unsatisfiable (x && !x and
-// 12 more tags) keeps its vote; add a solver if a real generator writes one.
-func requiresIgnore(expr constraint.Expr) bool {
-	rest, val, decided := foldIgnoreUnset(expr)
-	if decided {
-		return !val
-	}
-	var tags []string
-	seen := make(map[string]bool)
-	rest.Eval(func(tag string) bool {
-		if !seen[tag] {
-			seen[tag] = true
-			tags = append(tags, tag)
-		}
-		return false
-	})
-	if len(tags) > maxIgnoreTags {
-		return false
-	}
-	for mask := 0; mask < 1<<len(tags); mask++ {
-		if rest.Eval(func(tag string) bool {
-			i := slices.Index(tags, tag)
-			return i >= 0 && mask&(1<<i) != 0
-		}) {
-			return false
-		}
-	}
-	return true
-}
-
-// foldIgnoreUnset simplifies expr with the `ignore` tag unset. It returns the
-// expression's value when that alone decides it (decided), or else the
-// remainder, which no longer mentions `ignore`.
-func foldIgnoreUnset(expr constraint.Expr) (rest constraint.Expr, val, decided bool) {
-	switch e := expr.(type) {
-	case *constraint.TagExpr:
-		if e.Tag == "ignore" {
-			return nil, false, true
-		}
-		return e, false, false
-	case *constraint.NotExpr:
-		x, v, ok := foldIgnoreUnset(e.X)
-		if ok {
-			return nil, !v, true
-		}
-		return &constraint.NotExpr{X: x}, false, false
-	case *constraint.AndExpr:
-		return foldBinary(e.X, e.Y, false, func(x, y constraint.Expr) constraint.Expr { return &constraint.AndExpr{X: x, Y: y} })
-	case *constraint.OrExpr:
-		return foldBinary(e.X, e.Y, true, func(x, y constraint.Expr) constraint.Expr { return &constraint.OrExpr{X: x, Y: y} })
-	}
-	return expr, false, false
-}
-
-// foldBinary folds an AND (dominant false) or an OR (dominant true): a decided
-// side equal to dominant decides the whole; the other decided value drops out.
-func foldBinary(xe, ye constraint.Expr, dominant bool, join func(x, y constraint.Expr) constraint.Expr) (constraint.Expr, bool, bool) {
-	x, xv, xok := foldIgnoreUnset(xe)
-	y, yv, yok := foldIgnoreUnset(ye)
-	switch {
-	case (xok && xv == dominant) || (yok && yv == dominant):
-		return nil, dominant, true
-	case xok && yok:
-		return nil, !dominant, true
-	case xok:
-		return y, false, false
-	case yok:
-		return x, false, false
-	}
-	return join(x, y), false, false
 }

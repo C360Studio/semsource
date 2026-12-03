@@ -66,6 +66,10 @@
 
 - [x] 9.1 Generator past the tag cap: `requiresIgnore` folds in what ignore=false forces before enumerating, so a constraint requiring `ignore` is a generator however many other tags it names; only undecided tags are enumerated, under the same 12-tag cap (`buildconstraint.go` `foldIgnoreUnset`). Test: `TestGoParser_GeneratorPastTheTagCapIsIgnored` (12 tags, 13 tags, and a negated 13-tag form; `GOOS=linux CGO_ENABLED=0 go list` selects `f.go` and ignores `gen.go` in each).
 
-## 10. Archive
+## 10. Review round 6 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7391033011; owner: change the approach)
 
-- [ ] 10.1 Archive the change after the approving review record.
+- [x] 10.1 No constraint solving: the generator classifier and its 12-tag enumeration are removed. In the package-name vote (`imports.go` `packageName`) a generator-shaped file (`package main` whose constraint mentions `ignore`, `buildconstraint.go` `generatorSignal`) only breaks a tie, by dropping its vote. Test: `TestGoParser_GeneratorThroughTwoConjunctsKeepsTheLibraryName` (reviewer's `(ignore || windows) && !windows` generator at 12 and 13 OS tags; `go list` oracle); every earlier generator, `!ignore`, `linux || ignore` and tag-cap control is kept.
+
+## 11. Archive
+
+- [ ] 11.1 Archive the change after the approving review record.

@@ -87,9 +87,9 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 - **WHEN** a file blank-imports `example.org/probe/actual` and imports `example.org/probe/v2`, whose package is
   named `actual`, and calls a method through `actual.T`
 - **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package;
-  an ignored `package main` generator (a constraint requiring the `ignore` tag) beside the package's files does
-  not change its name, even when every library file is build-constrained, and a library file whose constraint
-  only mentions `ignore` (`!ignore`, `linux || ignore`) keeps naming it
+  a `package main` generator whose constraint mentions the `ignore` tag never ties the package's name, even when
+  every library file is build-constrained, and a library file whose constraint mentions `ignore` (`!ignore`,
+  `linux || ignore`) keeps naming it
 
 #### Scenario: Packages the source walk skips supply no target
 

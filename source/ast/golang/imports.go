@@ -167,12 +167,14 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 
 // packageName is the name the package's files declare: by the files every
 // build compiles, or, when every file is conditional (a Linux-only
-// lib_linux.go), by the files some build can select. An ignored file or a
-// `//go:build ignore` generator never names it.
+// lib_linux.go), by the files some build can select; an ignored file name
+// never votes. A tie is broken by dropping the votes of generator-shaped
+// files (generatorSignal), so a `//go:build ignore` generator beside a
+// conditional library never ties it.
 func packageName(files []*goast.File, rels []string, constrained []bool) string {
 	var plain, selectable []*goast.File
 	for i, f := range files {
-		if goIgnoredName(filepath.Base(rels[i])) || ignoredGenerator(f) {
+		if goIgnoredName(filepath.Base(rels[i])) {
 			continue
 		}
 		selectable = append(selectable, f)
@@ -183,7 +185,19 @@ func packageName(files []*goast.File, rels []string, constrained []bool) string 
 	if len(plain) == 0 {
 		plain = selectable
 	}
-	return majorityPackage(plain)
+	if name := majorityPackage(plain); name != "" {
+		return name
+	}
+	var rest []*goast.File
+	for _, f := range plain {
+		if !generatorSignal(f) {
+			rest = append(rest, f)
+		}
+	}
+	if len(rest) == len(plain) {
+		return ""
+	}
+	return majorityPackage(rest)
 }
 
 // goTypeKind classifies a type spec's underlying expression, matching how

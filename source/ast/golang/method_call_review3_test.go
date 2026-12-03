@@ -94,9 +94,9 @@ func TestGoParser_LibraryMentioningIgnoreKeepsItsName(t *testing.T) {
 }
 
 // TestGoParser_GeneratorPastTheTagCapIsIgnored — a generator whose constraint
-// requires the ignore tag is classified as a generator however many other tags
-// it names, on both sides of the 12-tag enumeration cap, so the `!ignore`
-// library beside it still names its package and F keeps its definition edge.
+// requires the ignore tag never ties the `!ignore` library beside it, however
+// many other tags it names (12 and 13 probed the round-5 enumeration cap, which
+// round 6 removed), so F keeps its definition edge.
 // Oracle, `GOOS=linux CGO_ENABLED=0 go list -f '{{.Name}} {{.GoFiles}}
 // {{.IgnoredGoFiles}}'` on this fixture (Go 1.26, 2026-12-03):
 //
@@ -123,6 +123,37 @@ func TestGoParser_GeneratorPastTheTagCapIsIgnored(t *testing.T) {
 		"func Use() { wide12.F(); wide13.F(); negated13.F() }\n"
 	calls := callsOf(t, parseAllGo(t, "proj", files), "Use")
 	for _, pkg := range []string{"wide12", "wide13", "negated13"} {
+		if want := funcID("F", pkg+"/f.go"); !slices.Contains(calls, want) {
+			t.Errorf("Use.Calls = %v, want %s", calls, want)
+		}
+	}
+}
+
+// TestGoParser_GeneratorThroughTwoConjunctsKeepsTheLibraryName — the round-6
+// reviewer's generator requires ignore through `(ignore || windows) &&
+// !windows`, beside a `!ignore` library. With no constraint solving, its
+// `package main` vote only ties the library's and the tie-break drops it, at 12
+// and at 13 OS tags. Oracle, `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go list -f
+// '{{.Name}} {{.GoFiles}} {{.IgnoredGoFiles}}'` and the same with `-find
+// -tags=ignore` (Go 1.26, 2026-12-03):
+//
+//	./bound12: bound12 [f.go] [gen.go]   -tags=ignore: [gen.go] [f.go]
+//	./bound13: bound13 [f.go] [gen.go]   -tags=ignore: [gen.go] [f.go]
+//
+// (review round 6, finding 3).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestGoParser_GeneratorThroughTwoConjunctsKeepsTheLibraryName(t *testing.T) {
+	os11 := "aix || android || darwin || dragonfly || freebsd || illumos || ios || linux || netbsd || openbsd || plan9"
+	files := map[string]string{"go.mod": "module example.org/probe\n"}
+	for pkg, oses := range map[string]string{"bound12": os11, "bound13": os11 + " || solaris"} {
+		files[pkg+"/f.go"] = "//go:build !ignore\n\npackage " + pkg + "\n\nfunc F() {}\n"
+		files[pkg+"/gen.go"] = "//go:build (ignore || windows) && !windows && (" + oses + ")\n\npackage main\n\nfunc main() {}\n"
+	}
+	files["app/app_linux.go"] = "package app\n\nimport (\n\t\"example.org/probe/bound12\"\n\t\"example.org/probe/bound13\"\n)\n\n" +
+		"func Use() { bound12.F(); bound13.F() }\n"
+	calls := callsOf(t, parseAllGo(t, "proj", files), "Use")
+	for _, pkg := range []string{"bound12", "bound13"} {
 		if want := funcID("F", pkg+"/f.go"); !slices.Contains(calls, want) {
 			t.Errorf("Use.Calls = %v, want %s", calls, want)
 		}
