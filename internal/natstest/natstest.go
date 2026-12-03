@@ -193,13 +193,20 @@ func start(ctx context.Context, launch launcher, window time.Duration) (broker, 
 // attempt's own deadline (a slow Docker daemon, #551), or when the container
 // started and its host resolved but the client port stayed unpublished for the
 // window. Any other launch, host or port failure is not replaceable.
+//
+// A timed-out launch counts only when it returned a container to remove (a
+// lost create reply leaves none, and the daemon may still hold one) and its
+// own error carries the deadline (a readiness failure whose diagnostics ran
+// out the clock reports the failure, not the deadline).
 func attemptStart(ctx context.Context, launch launcher, window time.Duration) (broker, string, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 
 	container, err := launch(ctx)
 	if err != nil {
-		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+		timedOut := container != nil &&
+			errors.Is(err, context.DeadlineExceeded) &&
+			errors.Is(ctx.Err(), context.DeadlineExceeded)
 		return container, "", timedOut, fmt.Errorf("start container: %w", err)
 	}
 	host, err := container.Host(ctx)

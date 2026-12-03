@@ -338,3 +338,75 @@ func TestStart_LaunchIsBoundedByStartTimeout(t *testing.T) {
 		t.Fatalf("launch deadline = %v (set %v), want within startTimeout", deadline, ok)
 	}
 }
+
+// A create whose reply missed the deadline returns no handle, though the
+// daemon may hold the container: nothing was removed, so nothing is replaced.
+// spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded
+func TestStart_LaunchTimeoutWithoutContainerIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		launches := 0
+		launch := func(ctx context.Context) (broker, error) {
+			launches++
+			if launches > 1 {
+				return &fakeBroker{}, nil
+			}
+			<-ctx.Done()
+			return nil, fmt.Errorf("create container: %w", ctx.Err())
+		}
+
+		_, _, err := start(t.Context(), launch, time.Second)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("error = %v, want the original deadline error", err)
+		}
+		if launches != 1 {
+			t.Fatalf("launches = %d, want 1: a container the daemon may hold must not be hidden", launches)
+		}
+	})
+}
+
+// A readiness failure seen before the deadline, whose diagnostics then run out
+// the attempt's clock, is a container failure, not a slow daemon.
+// spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded
+func TestStart_ReadinessFailureReportedAfterDeadlineIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first := &fakeBroker{}
+		exited := errors.New("container exited with code 1")
+		launches := 0
+		launch := func(ctx context.Context) (broker, error) {
+			launches++
+			if launches > 1 {
+				return &fakeBroker{}, nil
+			}
+			<-ctx.Done() // log collection outlasts the attempt
+			return first, fmt.Errorf("wait until ready: %w", exited)
+		}
+
+		_, _, err := start(t.Context(), launch, time.Second)
+		if !errors.Is(err, exited) {
+			t.Fatalf("error = %v, want the readiness failure", err)
+		}
+		if launches != 1 || first.terminated != 1 {
+			t.Fatalf("launches=%d terminated=%d, want 1 and 1", launches, first.terminated)
+		}
+	})
+}
+
+// An inner timeout (the Docker client's own, or a wait strategy's) wraps the
+// deadline error while the attempt still has time: not the attempt's deadline,
+// so not replaced.
+// spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded
+func TestStart_InnerTimeoutBeforeAttemptDeadlineIsNotReplaced(t *testing.T) {
+	b := &fakeBroker{}
+	launches := 0
+	launch := func(context.Context) (broker, error) {
+		launches++
+		return b, fmt.Errorf("pull image: %w", context.DeadlineExceeded)
+	}
+
+	if _, _, err := start(t.Context(), launch, time.Second); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v", err)
+	}
+	if launches != 1 || b.terminated != 1 {
+		t.Fatalf("launches=%d terminated=%d, want 1 and 1", launches, b.terminated)
+	}
+}
