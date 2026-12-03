@@ -19,7 +19,7 @@ Call the `ateam_state` MCP tool (`{"action": "handoff", ...}`) or run `ateam sta
 - `done_when`: Acceptance criteria and remaining verification gates
 - `checks_to_run`: Cheap reconciliation commands and remaining unrun validation
 
-Pass `post` explicitly over MCP: `post:false` saves a local-only checkpoint, and `post:true` posts it as a PR comment when posting is authorized. An omitted `post` posts. The CLI posts unless given `--no-post`.
+Pass `post` explicitly over MCP: `post:false` saves a local-only checkpoint, and `post:true` posts it as a PR comment when posting is authorized. An omitted `post` posts. The CLI posts unless given `--no-post`. To correct a handoff, run it again: the new comment supersedes the last one, and the newest comment and the local record are what pickup and a coordinator read. `--no-post` (`post:false`) is for a local-only checkpoint, never a correction, since the pull request would keep the wrong text.
 
 ## 2. Return the 5-Field Pickup Prompt
 

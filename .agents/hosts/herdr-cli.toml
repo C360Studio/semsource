@@ -1,0 +1,38 @@
+# herdr CLI (the terminal multiplexer, 0.9.5) host manifest for ateam review
+# request and notify (#295, #558). A gate file: a change here changes what
+# review_launch: agent does, so it needs the owner's gate-change-approved label.
+# The herdr app (hc) has its own manifest, herdr.toml; ateam picks this one
+# inside a herdr pane (HERDR_ENV=1 with HERDR_PANE_ID), even when that pane runs
+# inside an hc terminal. Install the CLI from herdr's GitHub releases or
+# herdr.dev/install.sh, checking the sha256 that herdr.dev/latest.json lists.
+#
+# herdr 0.9.5 starts an agent only in an existing pane at a shell prompt and
+# takes the prompt once the agent is ready (herdr agent start --help), so a
+# launch is calls passing the new pane's id: there is no one-command form to
+# run, and the launch is tool text the agent follows. Arguments after -- go to
+# the selected agent's own CLI, whose model and effort flags differ by agent.
+# claude takes its task there as its last argument, which Claude Code submits
+# itself: herdr agent prompt types it into the input box, where Claude Code's
+# startup notices can leave it unsent (#568). Other agents keep agent prompt.
+# The new pane opens in the requester's checkout, so --env ATEAM_ROLE=review
+# keeps the reviewer's hooks off that checkout's writer lease (#315).
+# {notify} names the host and the repo's ateam command, and --from names the
+# reviewer's pane: a codex shell with inherit = "core" has no HERDR_* (#516).
+#
+# A codex reviewer runs unattended (#515): -a never returns anything the
+# sandbox blocks to codex instead of asking the owner, and workspace-write with
+# network on and the shared .git, .worktrees, .ateam and Go caches writable
+# covers what a review does (a detached review checkout, gh, the herdr socket).
+# ateam review request refuses a codex reviewer here while codex has not
+# trusted the checkout's hooks: herdr would lose the prompt behind the dialog.
+# check_for_update_on_startup=false keeps codex from opening its startup update
+# screen (#567): herdr agent start passes no task, so codex shows the screen,
+# and herdr agent prompt's typed task picks "Update now" and codex exits. The
+# herdr app passes the task as an argument, which skips the screen.
+
+[launch]
+tool = "run herdr pane split --pane {return_to} --direction right --no-focus --env ATEAM_ROLE=review and read the new pane id; then herdr agent start review-pr-{pr} --kind {agent} --pane <new pane id> -- <{agent}'s own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex -m M -c model_reasoning_effort=E -c check_for_update_on_startup=false -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam (and --add-dir G --add-dir D when go is on PATH; C is what git rev-parse --path-format=absolute --git-common-dir prints, R its parent directory, G and D what go env GOCACHE and go env GOMODCACHE print), gemini -m M (no CLI effort flag)>, and for claude only this text as claude's last argument after those flags; then, for any other agent, herdr agent prompt <new pane id> with this text; either way write the new pane id itself wherever it says <new pane id> and leave <record file> for the reviewer: '{prompt}; launch settings reported by the herdr host for this pane: provider {agent}, model {model}, reasoning effort {effort} (except when provider is gemini, where gemini -m M has no CLI effort flag and runs at its CLI default effort rather than {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with {notify} --record <record file> --from <new pane id> --return-to {return_to} {pr}'"
+
+# The fixed message is appended as the last argument, never substituted.
+[notify]
+command = ["herdr", "agent", "prompt", "{return_to}"]
