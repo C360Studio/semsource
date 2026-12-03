@@ -1,6 +1,6 @@
 ## 0. Approval
 
-- [ ] 0.1 Proposal and design approved. Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal and design approved.
 
 ## 1. Report fields (D1)
 

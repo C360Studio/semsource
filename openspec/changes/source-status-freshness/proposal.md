@@ -1,6 +1,7 @@
 # A git source's status names the commit its graph rests on and when it last fetched
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:17d493b1c2e1
 Track: design (adds a spec Requirement).
 
 ## Why
