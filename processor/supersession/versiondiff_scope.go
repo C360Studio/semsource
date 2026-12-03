@@ -69,8 +69,8 @@ func listVersions(ctx context.Context, q prefixQuerier, prefix string, req Versi
 
 // scopedDiff enumerates req's two versions, diffs them (confirming one-sided
 // entries by exact read) and, when a version has no entities, closes the note
-// with the configured versions to retry with. It returns nil pairs for the
-// missing-version answer.
+// with the configured versions to retry with, unless the budget cut the
+// listing short. It returns nil pairs for the missing-version answer.
 func scopedDiff(ctx context.Context, q prefixQuerier, r exactReader, req VersionDiffRequest, cfg Config, note string) (VersionDiffResponse, map[string]sidePair, error) {
 	entities, truncated, err := listVersions(ctx, q, cfg.Prefix, req, cfg.maxEntities())
 	if err != nil {
@@ -80,7 +80,10 @@ func scopedDiff(ctx context.Context, q prefixQuerier, r exactReader, req Version
 		note = appendNote(note, "enumeration hit max_entities; result may be incomplete")
 	}
 	resp, pairs := diffEntities(ctx, r, entities, req, cfg.Prefix, note, maxConfirmReads)
-	if pairs == nil {
+	// A spent budget can leave a requested version unlisted, so the miss is
+	// not evidence the version is absent: offering it as a retry would
+	// contradict the answer.
+	if pairs == nil && !truncated {
 		resp.Note = appendNote(resp.Note, retryHint(cfg.ConfiguredVersions, req.Project))
 	}
 	return resp, pairs, nil

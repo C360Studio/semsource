@@ -99,7 +99,11 @@ func (p prefixQuerier) listAll(ctx context.Context, first gtypes.PrefixQueryRequ
 			if err := semtypes.ValidateEntityID(entity.ID); err != nil {
 				return out, false, fmt.Errorf("invalid enumerated entity: %w", err)
 			}
-			if ok, err := inScope(entity.ID); err != nil || !ok {
+			ok, err := inScope(entity.ID)
+			if err != nil {
+				return out, false, fmt.Errorf("scope check of entity %q: %w", entity.ID, err)
+			}
+			if !ok {
 				return out, false, fmt.Errorf("prefix page returned out-of-scope entity %q", entity.ID)
 			}
 			if ids[entity.ID] {

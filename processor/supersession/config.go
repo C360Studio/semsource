@@ -41,13 +41,13 @@ type Config struct {
 
 	// ConfiguredVersions maps each project to the sorted, distinct versions the
 	// enabled ast-source watch paths declared at boot. The composition root
-	// supplies it; a version diff that misses names these as values to retry
+	// owns it: the factory replaces any configured value. A version diff that misses names these as values to retry
 	// with. A hint only: it never decides whether a diff runs.
 	//
 	// shortcut: boot snapshot, so a version retained from a source removed
 	// since boot is diffable but not named; read the live source set when
 	// source removal projects (it is unavailable today).
-	ConfiguredVersions map[string][]string `json:"configured_versions,omitempty" schema:"type:object,description:Boot project-to-versions map named on a version-diff miss,category:advanced"`
+	ConfiguredVersions map[string][]string `json:"configured_versions,omitempty" schema:"type:object,description:Set by the composition root at boot from the ast-source watch paths; a configured value is replaced,category:advanced"`
 
 	// TriggerSubject is the NATS request/reply subject that runs the pass on
 	// demand. A request (any/empty body) runs one pass and replies with a JSON

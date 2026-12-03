@@ -142,6 +142,32 @@ func TestScopedDiff(t *testing.T) {
 			wantNote:   maxEntsNote + "; " + wantCaveat,
 		},
 		{
+			name:         "a version the budget left unlisted gets no retry hint",
+			store:        twoVersions,
+			prefix:       "acme.semsource",
+			maxEntities:  2,
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{"acme.semsource.svc-v1.*.*.*"},
+			// Both v1 entities fill the budget; v2 is never listed, then
+			// recovered by exact read, so the answer is the diff.
+			wantCounts: DiffCounts{Changed: 1, Unchanged: 1},
+			wantReads:  2,
+			wantNote:   maxEntsNote + "; " + wantCaveat,
+		},
+		{
+			name:         "a miss behind a spent budget names no versions to try",
+			store:        []gtypes.EntityState{versionedEntity(getAV1, "v1", "cmd/run.go", "Get", "method", "main", "a"), versionedEntity(tRunV1, "v1", "cmd/run.go", "Run", "method", "main", "r")},
+			prefix:       "acme.semsource",
+			maxEntities:  2,
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{"acme.semsource.svc-v1.*.*.*"},
+			wantMissing:  true,
+			wantReads:    2,
+			wantNote:     maxEntsNote + "; " + wantCaveat + `; 2 added/removed entries unconfirmed by exact read; no indexed entities for project "svc" at version "v2" (to)`,
+		},
+		{
 			name:         "an unknown project costs two listings and no exact read",
 			store:        append(slices.Clone(twoVersions), unrelated(10)...),
 			prefix:       "acme.semsource",
