@@ -6,7 +6,7 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 0. Approval
 
-- [x] 0.1 Proposal and design approved by the judge.
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repository field and scoping (#529; D1, D2)
 
@@ -25,7 +25,8 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 ## 2. Direct dependents (#534; D3)
 
 - [ ] 2.1 Test first, then implement: an impact request carrying a `dependents` page enriches each returned seed with
-  one incoming neighbors read over the impact predicates and one batch hydration; order, paging, `complete: false` on
+  one incoming neighbors read over the impact predicates and hydration of the distinct sources in batches of at most
+  50 IDs; order, paging, `complete: false` on
   damage, a failed neighbors read with zero entries, or a source that does not hydrate; each entry's `repository`; a
   production caller past edge 2,000 on the first page; an impact request without a page byte-unchanged (the MODIFIED
   "Successful fusion semantics" scenario). Check: `go test -run 'TestImpactDependents' ./processor/code-context/` and

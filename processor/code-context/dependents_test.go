@@ -84,6 +84,7 @@ func TestImpactDependentsEntryCarriesHandleAndRepository(t *testing.T) {
 }
 
 // spec: fusion-gateway / An impact request can page its seeds' direct dependents
+// spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestImpactDependentsIncompleteRead(t *testing.T) {
 	mem := fusiontest.NewMemGraph()
 	read := addFunc(mem, "github-com-acme-engine", "Ingest", "a.go", 1, false)

@@ -25,6 +25,7 @@ import (
 // relationships reply that reports damaged entities makes the page incomplete.
 // spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
 // spec: fusion-gateway / An impact request can page its seeds' direct dependents
+// spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestIntegration_ImpactDependentsOverTheWire(t *testing.T) {
 	ctx := context.Background()
 	tc := natstest.New(t)
