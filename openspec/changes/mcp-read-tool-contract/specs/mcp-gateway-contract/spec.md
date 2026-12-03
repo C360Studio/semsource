@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
-### Requirement: A read-tool result names each node's repository
+### Requirement: A read-tool result names each identifiable node's repository
 
-Every node returned by `code_search`, `code_context`, `code_impact` and `doc_context`, every `code_impact` dependent,
-and every `graph_search` match SHALL carry a `repository` field whose value is the system segment of its entity ID,
-the same value the read tools' `repository` argument takes. The gateway SHALL derive it from the node's own handle or
-ID and SHALL NOT omit it for a node that has one.
+Every node returned by `code_search`, `code_context`, `code_impact` and `doc_context` that carries a handle, every
+`code_impact` dependent, and every `graph_search` match SHALL carry a `repository` field whose value is the `System`
+of its entity ID as `message.ParseEntityID` reads it, the same value the read tools' `repository` argument takes.
+`relations` refs carry no ID and SHALL NOT be given one.
 
 #### Scenario: Nodes from two repositories are told apart
 
@@ -22,11 +22,10 @@ ID and SHALL NOT omit it for a node that has one.
 
 ### Requirement: A read tool can be scoped to one repository
 
-`code_search`, `code_context`, `code_impact` and `doc_context` SHALL accept an optional `repository` argument. When it
-is given, every seed the answer starts from SHALL belong to that repository, whatever the resolve mode; dependents
-and relations SHALL still be reported from every repository. A `repository` that names no configured source system
-SHALL return a tool error (`isError: true`) whose text lists the configured systems, and SHALL NOT be retried as
-transient.
+`code_search`, `code_context`, `code_impact` and `doc_context` SHALL accept an optional `repository` argument and pass
+it to the fusion request, so every seed belongs to that repository; dependents SHALL still be reported from every
+repository. A `repository` that names no configured source system SHALL be a tool error (`isError: true`) whose text
+lists the configured systems, and SHALL NOT be retried as transient.
 
 #### Scenario: An exact name is answered from one repository
 
@@ -45,12 +44,12 @@ transient.
 - **WHEN** `doc_context` is called with `{"query": "flake policy", "repository": "github-com-acme-nope"}`
 - **THEN** the result has `isError: true` and its text names every configured source system
 
-### Requirement: code_impact lists every direct dependent in pages, production before tests
+### Requirement: code_impact pages every direct dependent, production first
 
-`code_impact` SHALL accept optional `offset` (default 0), `limit` (default 25, 1–100) and `tests` (default `true`)
-arguments, and SHALL return for each resolved seed a `dependents` list as the `fusion-gateway` requirements "The code
-lens lists a symbol's direct dependents" and "Dependents are listed production first, in pages" define it; its
-`limit` pages dependents, not nodes. The nodes of a `code_impact` result SHALL NOT carry `relations`.
+`code_impact` SHALL accept optional `offset` (default 0) and `limit` (default 25, 1–100), and SHALL return for each
+seed its page of direct dependents as the `fusion-gateway` requirements "An impact request can page its seeds' direct
+dependents" and "Dependents are listed production first, in pages, with no cutoff" define it. Its nodes SHALL NOT
+carry `relations`.
 
 #### Scenario: Production callers come first
 
@@ -59,17 +58,17 @@ lens lists a symbol's direct dependents" and "Dependents are listed production f
 - **THEN** the first 4 dependents have `"test": false`, the fifth has `"test": true`, `total` is 16 and `next_offset`
   is 5
 
-#### Scenario: Tests can be left out
+#### Scenario: The rest is reachable
 
-- **WHEN** the same call is made with `"tests": false`
-- **THEN** 4 dependents are listed, `total` is 4, and `next_offset` is absent
+- **WHEN** the same call is repeated with `"offset": 5` and `"limit": 100`
+- **THEN** the remaining 11 test callers are listed and `next_offset` is absent
 
 ### Requirement: A search caller chooses the result size
 
-`code_search` and `doc_context` SHALL return nodes without `body` unless called with `"bodies": true`; such a node
-SHALL still carry its name, kind, path, lines or fragment, handle and repository. `code_search`, `code_context`
-and `doc_context` SHALL accept `limit` from 1 to 50, defaulting to 20, and return at most `limit` nodes; a value
-outside the range SHALL be a tool error.
+`code_search` and `doc_context` SHALL accept `limit` from 1 to 50 (default 20) and return at most `limit` nodes, and
+`bodies` (default `false`). Without bodies the gateway SHALL remove `body`, `relations` and `relations_truncated` from
+each node and keep every other node and response field, handles, locations, `body_reason`, truncation, misses and
+deferral included. A `limit` outside the range SHALL be a tool error.
 
 #### Scenario: A search returns headings by default
 
@@ -81,17 +80,29 @@ outside the range SHALL be a tool error.
 - **WHEN** `code_search` is called with `{"query": "rule deadline timer re-arm", "limit": 3, "bodies": true}`
 - **THEN** at most 3 nodes return and each carries `body`
 
+#### Scenario: Truncation survives the projection
+
+- **WHEN** a `code_search` reply carries `"truncated": true` and a node with `body_reason`
+- **THEN** the headings-only result still carries `"truncated": true` and that node's `body_reason`
+
 #### Scenario: A limit outside the range is refused
 
 - **WHEN** `code_search` is called with `"limit": 0` or `"limit": 51`
 - **THEN** the result has `isError: true`
 
-### Requirement: A handle answers its one node
+### Requirement: A handle answers its one node with its body
 
-A node's handle passed as `query` to `code_context` or `doc_context` SHALL answer that one entity with its body.
+A full handle passed as `query` to `code_context` or `doc_context` SHALL answer exactly that entity with its body, as
+the `fusion-gateway` requirement "A full handle resolves as one exact seed" defines; `doc_context` SHALL return the
+body for a bare handle without `bodies`.
 
 #### Scenario: A code handle is followed to its body
 
 - **GIVEN** a `code_search` node with handle `acme.semsource-1a2b3c.github-com-acme-svc.golang.function.Start`
 - **WHEN** `code_context` is called with that handle as `query`
 - **THEN** exactly one node returns, with that handle and its verbatim body
+
+#### Scenario: A docs handle returns the passage body by default
+
+- **WHEN** `doc_context` is called with only a passage handle as `query`
+- **THEN** exactly one node returns, carrying that passage's verbatim body

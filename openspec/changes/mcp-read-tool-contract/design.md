@@ -6,82 +6,80 @@
   (`processor/mcp-gateway/query_tools.go:126`); every tool takes only `query` (`QueryInput`, `:18`).
 - code-context decodes a `fusion.Request`, fills `Want` per verb (`processor/code-context/component.go:437`) and, when
   the caller sent no `Scope`, sets it to `{org}.{platform}.{system}.{domain}` for every boot source system and lens
-  domain (`:418`). The engine applies `Scope` to NL resolution only; symbol and prefix modes ignore it
-  (`semengine pkg/fusion/contract.go`, `Request.Scope`). Symbol seeds pass through `exactSeedClient`
-  (`exact_seed.go`), which already hydrates every seed to filter it.
-- The entity ID's third segment is the source system (`entityid.Build`, `entityid/entityid.go:71`): one per repository
-  source, branch- or version-scoped where the source is (`BranchScopedSlug`, `VersionScopedSlug`). The engine puts the
-  ID on each node as `handle` (`contract.go`, `Node.Handle`) and tells external callers never to parse it; SemSource
-  minted it and already reads its segments in the gateway (`graph_matches.go:237`).
-- Relations are capped at 12 per role in the order the edge read returns them (`engine_lens.go:32`, `:484`). `Ref`
-  carries name, path, fragment and line, no handle. The impact facet returns counts only.
-- Test code carries the presence marker `code.artifact.test` (`source/ast/predicates.go:37`); NL ranking demotes it.
-- `Budget.MaxNodes` (default 20) bounds nodes; `Want` empty means body and relations; a non-empty `Want` is taken
-  literally (`contract.go` `wantSet`; body at `engine_lens.go:363`, relations at `:410`), and no `Want` value means
-  "no facet".
-- The docs lens routes a dotted `web` entity ID to prefix mode (`source/fusion/lens/docs/docs.go:54`); the code lens
-  routes any dotless-path single token to symbol mode (`source/fusion/lens/code/code.go:40`), so a code handle misses.
+  domain (`:418`). The engine resolves `resolveLimit = 40` candidates (`semengine pkg/fusion/engine_lens.go:31`,
+  `:116`) and applies `Scope` to NL resolution only (`retrieval.go:190`). Symbol seeds pass through
+  `exactSeedClient` (`exact_seed.go`), path seeds through `pathSeedClient` (`path_seed.go`).
+- The entity ID's third segment is the source system: one per repository source, branch- or version-scoped where the
+  source is. The pinned `message.ParseEntityID` (`semengine message/types.go:13`) returns it as `System`
+  (`pkg/types/entity_id.go:96`). The engine puts the ID on each node as `handle`; `fusion.Ref` carries no ID.
+- Relations are capped at 12 per role in edge-read order (`engine_lens.go:32`, `:484`); the impact facet returns
+  counts only. The code lens declares its impact predicates as every edge spec but `contains`
+  (`source/fusion/lens/code/code.go:80`); one `Neighbors` read takes them together (`engine_lens.go:466`).
+- Test code carries the presence marker `code.artifact.test` (`source/ast/predicates.go:37`).
+- `Budget.MaxNodes` (default 20) bounds nodes. The docs lens routes a dotted `web` ID or prefix to prefix mode
+  (`source/fusion/lens/docs/docs.go:54`); the code lens sends a dotted token to symbol mode (`code.go:40`), so a code
+  handle misses today.
 
 ## Goals / Non-Goals
 
-Goals: an agent in one repository can tell where every node is from and ask about that repository alone; it can read
-every direct dependent of a symbol, production first; a search costs headings unless the agent asks for bodies.
-Non-goals: as in `proposal.md`.
+Goals: an agent in one repository can tell where every identifiable node is from and ask about that repository alone;
+it can read every direct dependent of a symbol, production first; a search costs headings unless the agent asks for
+bodies. Non-goals: as in `proposal.md`.
 
 ## Decisions
 
-### D1 Repository identity (recommended: A)
+### D1 Repository identity (decided: A)
 
-A. `repository` is the entity ID's system segment (`github-com-c360studio-semsparql`), added by the MCP gateway to
-every node, dependent and `graph_search` match from its handle or ID; the argument takes the same value, exact match.
-An unknown value is a tool error (`invalid`, not retryable) listing the boot source systems. The fusion HTTP replies
-are unchanged. B. The project name (`semsparql`): readable, but not unique across organisations, branches or
-versions, and it needs a lookup table the gateway does not have. C. Ask SemEngine for a node field: blocks beta.13.
+A. `repository` is `message.ParseEntityID(id).System`, added by the MCP gateway to every node, dependent and
+`graph_search` match that has an ID; the argument takes the same value, exact match. A value naming no configured boot
+source system is a permanent input error (`invalid`, not retryable) listing the configured systems. No new parser, no
+project-name mapping. B. The project name: not unique across organisations, branches or versions.
 
-### D2 What `repository` scopes (recommended: A)
+### D2 What `repository` scopes, and when (decided: A)
 
-A. Seed resolution only. code-context accepts `repository` beside the `fusion.Request` fields: NL narrows the default
-scope to that system's prefixes; symbol, path and prefix seeds outside it are dropped at the existing seed decorators.
-Dependents and relations stay unscoped, each entry naming its repository. A `repository` together with an explicit
-`scope` is refused (`invalid_request`). B. Also filter dependents: hides the cross-repository breakage `code_impact`
-exists to show.
+A. Seed resolution only, in every mode, before the candidate limit. code-context accepts `repository` beside the
+`fusion.Request` fields. NL: the default scope narrows to that system's prefixes, which the substrate applies before
+ranking. Symbol: `exactSeedClient` resolves without the 40-candidate cut, filters to the system, then keeps `Limit`;
+so the first in-repository `Start` ranked 41st overall is still a seed. Path: `pathSeedClient` builds candidates for
+that system only. Prefix: a prefix whose system segment is another system resolves to nothing. `repository` beside a
+non-empty `scope` is refused. Dependents keep every repository. B. Filter after resolve: a false miss at rank 41.
 
-### D3 Direct dependents (recommended: A)
+### D3 Direct dependents (decided: A)
 
-A. A new code-lens verb `dependents` (`code.v1.dependents`, `POST /code-context/dependents`) resolves the query as
-`impact` does, then per seed reads incoming edges for the lens's reverse predicates (caller, extended_by,
-implemented_by, referenced_by, embedded_by) and hydrates their sources. Entries `{role, name, kind, path, line, handle,
-repository, test}` are ordered production before test, then repository, path, line, role; paged by `offset` (default 0) and
-`limit` (default 25, 1–100), with `total` and `next_offset` (absent on the last page); `tests: false` drops test
-entries before paging and from `total`. The reply carries `contract_version: "1"`. MCP `code_impact` calls `impact`
-with `want: [body, impact]` and `dependents`, and returns the impact reply with a top-level `dependents` list per
-seed. A seed with more than 2,000 incoming edges hydrates the first 2,000 and says `complete: false` (`// shortcut:`).
-B. File a SemEngine ask for ordered, paged relations with handles and wait: not in beta.13; filed anyway as a
-follow-up so the projection can move upstream.
+A. No new verb or route. An impact request may carry a SemSource `dependents` page (`offset` default 0, `limit`
+default 25, 1–100). code-context then enriches each seed node the impact reply returns: one incoming `Neighbors` read
+per seed handle over the lens's impact predicates together, one batch hydration of the sources, entries
+`{role, name, kind, path, line, handle, repository, test}` ordered `test: false` first, then repository, path, line,
+role, handle. The reply adds a top-level `dependents` object keyed by seed handle: `entries`, `total`, `offset`,
+`next_offset` (absent on the last page) and `complete`. No cutoff: every dependent of a healthy, stable graph is
+reachable by paging, a production caller past edge 2,000 included. A neighbors read that reports damaged entities or
+fails, or a source that does not hydrate, sets `complete: false`. MCP `code_impact` always sends a page and
+`want: [body, impact]`, so its nodes carry no `relations`; an HTTP impact request without a page is byte-unchanged.
+B. A separate `dependents` verb with its own resolution: a second resolve that can disagree with the impact seeds.
 
-### D4 Result size (recommended: A)
+### D4 Result size (decided: A)
 
-A. `code_search` and `doc_context` default to no bodies, 20 nodes; `bodies: true` restores them. They and
-`code_context` take `limit` 1–50 (`Budget.MaxNodes`; on `code_impact`, `limit` pages dependents, D3); `code_context`
-and `code_impact` keep bodies. `want: ["relations"]` would drop bodies but add up to 60 refs a node, so code-context sends a `Want` naming no facet (`"none"`), which the
-engine takes literally today; a test pins that it yields nodes with name, kind, path, lines, fragment and handle, and
-a SemEngine issue asks for a documented nodes-only request (`// shortcut:` until it lands).
-B. Keep 20 full bodies by default and add the arguments as opt-in: no client cost changes unless it asks. C. Default
-`limit` 10 with bodies: the trial's answers sat at positions 9 and 15, so 10 loses one.
+A. `code_search` and `doc_context` take `limit` 1–50 (default 20, `Budget.MaxNodes`) and `bodies` (default `false`).
+code-context still requests the supported body facet; when `bodies` is false the MCP gateway removes `body`,
+`relations` and `relations_truncated` from each node and keeps every other node and response field (handles,
+locations, `body_reason`, `truncated`, `misses`, `unhydrated`, `deferred`). `code_context` and `code_impact` sizing is
+unchanged. B. Ask the engine for nodes without a body facet: no supported request exists.
 
-### D5 Following a handle (recommended: A)
+### D5 Following a handle (decided: A)
 
-A. The code lens routes a valid 6-part ID whose domain is a code domain to prefix mode, and the path decorator passes
-it through, so `code_context` with a handle answers that entity with its body, as `doc_context` does for passages.
+A. A query that `message.ParseEntityID` accepts as a full ID in one of the lens's domains resolves as exactly one
+seed through an entity read, under the `repository` scope; an absent handle is a miss, and a neighbour sharing its
+prefix (`…Start` beside `…StartAll`, passage `…-1` beside `…-10`) is never a seed. Partial-prefix and path queries
+keep their routes. A bare handle to `doc_context` returns the body, as if `bodies` were `true`.
 B. Follow-up by name plus `repository` only: ambiguous across packages.
 
 ## Risks / Trade-offs
 
-- D4 changes the default for every MCP client: an agent that read bodies from `code_search` gets headings; the tool
-  description says how to get bodies. The "none" want depends on engine behaviour SemSource does not own; the pinned
-  test fails on a pin bump that changes it.
-- D3 adds one edge read per reverse predicate per seed and a hydration of every dependent (bounded at 2,000 per seed);
-  `code_impact` on a hub symbol costs more than today's capped list.
+- D4 changes the default for every MCP client; the tool descriptions say how to get bodies. Bodies are still
+  hydrated server-side; the trial measured reply bytes, not hydration, as the cost.
+- D3 has no cutoff: a hub symbol's first page hydrates every direct dependent to sort them. Latency on hub symbols is
+  unmeasured; #534 measures it (task 2.3).
+- D2's symbol resolve without the 40-candidate cut reads every exact-name match once per scoped query.
 - D1 exposes a slug, not a friendly name; a branch-scoped source shows its branch in it.
 
 ## Migration Plan
@@ -91,4 +89,5 @@ None for stored data. The MCP surface changes in three PRs (#529, #534, #539); e
 
 ## Open Questions
 
-Each decision above names its recommended option; approving accepts all five unless another is named.
+None open: D1–D5 carry the judge's ruling of 2026-12-03 (PR #548, comment 7379947335), pending approval at this
+digest.
