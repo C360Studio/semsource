@@ -29,16 +29,22 @@ type goLocalType struct {
 // maps a `Recv == nil` FuncDecl's name to its defining relPath so calls resolve
 // to the definition's own entity ID, cross-file and cross-package alike.
 //
-// methods maps a receiver type name to its directly declared methods (name ->
-// defining relPath), and fields maps a non-generic struct type name to its
-// directly declared fields' written types, embedded fields under their type
-// name (go-method-call-edges D1-D3). Neither records promotion.
+// For method resolution (go-method-call-edges D1-D3), harvested only from files
+// of the directory's package (pkgName, the name most files declare; "" on a
+// tie): methods maps a receiver type name to its directly declared methods
+// (name -> defining relPath, "" when competing files declare it, as build
+// variants do), and fields maps a non-generic struct type name to its directly
+// declared fields' written types, embedded fields under their type name.
+// ambiguousTypes names types declared in more than one file. Neither table
+// records promotion.
 type pkgTypesEntry struct {
-	sig     string
-	types   map[string]goLocalType
-	funcs   map[string]string
-	methods map[string]map[string]string
-	fields  map[string]map[string]goDeclType
+	sig            string
+	pkgName        string
+	types          map[string]goLocalType
+	funcs          map[string]string
+	methods        map[string]map[string]string
+	fields         map[string]map[string]goDeclType
+	ambiguousTypes map[string]bool
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -67,6 +73,19 @@ func (p *Parser) packageFuncs(dirRel string) map[string]string {
 // reference a test-only declaration, and an external `p_test` declaration must
 // never shadow the production definition it doubles.
 func (p *Parser) packageScan(dir string) pkgTypesEntry {
+	if p.memo == nil {
+		return p.scanPackage(dir)
+	}
+	if e, ok := p.memo.scans[dir]; ok {
+		return e
+	}
+	e := p.scanPackage(dir)
+	p.memo.scans[dir] = e
+	return e
+}
+
+// scanPackage is packageScan without the per-parse memo.
+func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	absDir := filepath.Join(p.repoRoot, dir)
 	// A package directory reached through a link out of the root is never
 	// scanned: the walk never reads it, so its names are not definitions.
@@ -103,13 +122,16 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	}
 
 	entry := pkgTypesEntry{
-		sig:     sig.String(),
-		types:   make(map[string]goLocalType),
-		funcs:   make(map[string]string),
-		methods: make(map[string]map[string]string),
-		fields:  make(map[string]map[string]goDeclType),
+		sig:            sig.String(),
+		types:          make(map[string]goLocalType),
+		funcs:          make(map[string]string),
+		methods:        make(map[string]map[string]string),
+		fields:         make(map[string]map[string]goDeclType),
+		ambiguousTypes: make(map[string]bool),
 	}
 	fset := token.NewFileSet()
+	var files []*goast.File
+	var rels []string
 	for _, e := range goFiles {
 		abs := filepath.Join(absDir, e.Name())
 		f, perr := parser.ParseFile(fset, abs, nil, parser.SkipObjectResolution)
@@ -120,7 +142,12 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 		if rerr != nil {
 			rel = abs
 		}
-		entry.harvest(f, rel)
+		files = append(files, f)
+		rels = append(rels, rel)
+	}
+	entry.pkgName = majorityPackage(files)
+	for i, f := range files {
+		entry.harvest(f, rels[i])
 	}
 	p.pkgTypesCache[dir] = entry
 	return entry
@@ -142,7 +169,8 @@ func goTypeKind(expr goast.Expr) ast.CodeEntityType {
 // harvest records one file's top-level declarations; the first declaration
 // of a name wins.
 func (entry pkgTypesEntry) harvest(f *goast.File, rel string) {
-	imports := fileImports(f)
+	ownPackage := entry.pkgName != "" && f.Name.Name == entry.pkgName
+	imports := importSpecs(f)
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
 		case *goast.GenDecl:
@@ -156,7 +184,9 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string) {
 				}
 				if _, exists := entry.types[ts.Name.Name]; !exists {
 					entry.types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
-					harvestFields(entry.fields, ts, imports, rel)
+				}
+				if ownPackage {
+					entry.harvestFields(ts, imports, rel)
 				}
 			}
 		case *goast.FuncDecl:
@@ -164,7 +194,9 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string) {
 				continue
 			}
 			if d.Recv != nil {
-				harvestMethod(entry.methods, d, rel)
+				if ownPackage {
+					harvestMethod(entry.methods, d, rel)
+				}
 				continue
 			}
 			if _, exists := entry.funcs[d.Name.Name]; !exists {
@@ -177,7 +209,16 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string) {
 // harvestFields records the directly declared fields of a non-generic struct
 // type: each named field under its name, an embedded field under its type
 // name, with the written type when it is a named type (see declaredType).
-func harvestFields(fields map[string]map[string]goDeclType, ts *goast.TypeSpec, imports map[string]string, rel string) {
+func (entry pkgTypesEntry) harvestFields(ts *goast.TypeSpec, imports []goImport, rel string) {
+	name := ts.Name.Name
+	if _, seen := entry.fields[name]; seen || entry.ambiguousTypes[name] {
+		// A second declaration (a build variant): no field of it is
+		// trusted, whichever file a build would pick.
+		entry.ambiguousTypes[name] = true
+		delete(entry.fields, name)
+		return
+	}
+	entry.fields[name] = nil // declared; its fields follow when it is a struct
 	st, ok := ts.Type.(*goast.StructType)
 	// A generic struct's fields may be typed by its type parameters. No
 	// resolvable chain reaches them today (only its own generic methods could,
@@ -199,7 +240,7 @@ func harvestFields(fields map[string]map[string]goDeclType, ts *goast.TypeSpec, 
 			m[n.Name] = t
 		}
 	}
-	fields[ts.Name.Name] = m
+	entry.fields[name] = m
 }
 
 // harvestMethod records a method under its receiver's type name. A blank
@@ -220,7 +261,33 @@ func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel 
 	if methods[id.Name] == nil {
 		methods[id.Name] = make(map[string]string)
 	}
-	if _, exists := methods[id.Name][d.Name.Name]; !exists {
-		methods[id.Name][d.Name.Name] = rel
+	if prev, exists := methods[id.Name][d.Name.Name]; exists && prev != rel {
+		methods[id.Name][d.Name.Name] = "" // competing declarations: build variants
+		return
+	} else if exists {
+		return
 	}
+	methods[id.Name][d.Name.Name] = rel
+}
+
+// majorityPackage is the package name most files declare, or "" on a tie: a
+// stray `package main` generator beside a library names nothing.
+func majorityPackage(files []*goast.File) string {
+	counts := make(map[string]int)
+	for _, f := range files {
+		counts[f.Name.Name]++
+	}
+	best, bestN, tie := "", 0, false
+	for name, n := range counts {
+		switch {
+		case n > bestN:
+			best, bestN, tie = name, n, false
+		case n == bestN:
+			tie = true
+		}
+	}
+	if tie {
+		return ""
+	}
+	return best
 }

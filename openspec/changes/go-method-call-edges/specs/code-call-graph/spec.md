@@ -33,6 +33,12 @@ edge.
 - **WHEN** the body calls `deps.Manager.Started()`
 - **THEN** the call resolves to `Manager`'s `Started`
 
+#### Scenario: A dependency edit moves the caller's edge
+
+- **GIVEN** an unchanged caller `func Call(d dep.Deps) { d.Client.Run() }` and `Deps.Client` edited from `*A` to `*B`
+- **WHEN** the periodic sweep runs
+- **THEN** the caller is republished and reconciled, and its edge names `B`'s `Run` and no longer `A`'s
+
 #### Scenario: Promoted method gives no edge
 
 - **WHEN** `type Store struct{ *Base }`, `Base` declares `Close`, `Store` does not, and a method of `Store` calls
@@ -61,6 +67,29 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 - **GIVEN** the caller's package declares `func Close()`
 - **WHEN** a body calls `a.conn.Close()` where `conn`'s type is external, and `f().Close()`
 - **THEN** the caller's `calls` does not include the package function `Close`
+
+#### Scenario: Competing declarations give no edge
+
+- **WHEN** two build-variant files each declare the method, or each declare the struct whose field a chain
+  follows
+- **THEN** no `code.relationship.calls` edge is emitted for that call
+
+#### Scenario: A shadowed or foreign type name is not the package type
+
+- **WHEN** the receiver's type name is declared inside the function, or the caller is an external test package
+  in the same directory declaring its own type of that name
+- **THEN** the call does not resolve to the package-level type's method
+
+#### Scenario: Qualifiers bind as the compiler binds them
+
+- **WHEN** a file blank-imports `example.org/probe/actual` and imports `example.org/probe/v2`, whose package is
+  named `actual`, and calls a method through `actual.T`
+- **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package
+
+#### Scenario: Packages the source walk skips supply no target
+
+- **WHEN** the method's package lies in an excluded or hidden directory or under a nested git root
+- **THEN** no `code.relationship.calls` edge is emitted for that call
 
 #### Scenario: Shadowed receivers spelled alike reach distinct methods
 

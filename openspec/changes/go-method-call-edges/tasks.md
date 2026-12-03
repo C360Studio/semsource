@@ -34,6 +34,14 @@
   Result (2026-12-03, recorded on PR #546): all five present; 1,404 files, 2,365 method edges, 0 dangling.
 - [x] 4.2 `task lint`, `go test ./...`, `go test -tags=integration ./source/...`, `task spec:check`, `ateam test-spec`.
 
-## 5. Archive
+## 5. Review round 1 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7380617984)
 
-- [ ] 5.1 Archive the change after the approving review record.
+- [x] 5.1 Build variants: a method declared in competing files, or a struct declared twice, gives no edge (`source/ast/golang/imports.go` harvest). Test: `TestGoParser_BuildVariantsGiveNoEdge`.
+- [x] 5.2 Type identity: an unqualified receiver type must be the file-scope object of the scanned package; method and field tables come only from files of the directory's package. Test: `TestGoParser_ShadowedTypeNamesGiveNoEdge`.
+- [x] 5.3 Qualifiers bind like the compiler (no blank or dot import; unaliased in-repo imports by declared package name), for methods, fields and in-repo function calls. Test: `TestGoParser_QualifierBindsLikeTheCompiler`.
+- [x] 5.4 The sweep compares content hash plus resolved call targets, so an unchanged caller whose targets moved is republished and reconciled (`processor/ast-source/resolution.go`). Test: `TestReindex_DependencyEditReconcilesUnchangedCaller`.
+- [x] 5.5 The source hands the parser its walk admission (excludes, hidden, nested git roots), applied to method, field and in-repo function lookups. Tests: `TestPathWatcher_AdmitsDirMatchesTheWalk`, `TestGoParser_AdmissionGatesLookups`.
+
+## 6. Archive
+
+- [ ] 6.1 Archive the change after the approving review record.

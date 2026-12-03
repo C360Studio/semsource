@@ -40,6 +40,21 @@ type Parser struct {
 	// importMap holds the current file's imports, keyed by local name (alias or last path segment)
 	importMap map[string]string
 
+	// importSpecs, fileScope and filePkg describe the file being parsed for
+	// method resolution: its imports with their explicit names, its file
+	// scope (to tell a package-level type from a local one) and its package
+	// clause (go-method-call-edges).
+	importSpecs []goImport
+	fileScope   *goast.Scope
+	filePkg     string
+
+	// admitDir, when set by the owning source, reports whether its walk
+	// indexes a repo-relative directory; lookups never target one it skips.
+	admitDir func(dir string) bool
+
+	// memo holds directory answers for the duration of one ParseFile.
+	memo *parseMemo
+
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
 	// validated by a name+size+mtime signature (see imports.go), so a bulk index
@@ -81,6 +96,9 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// Compute hash for change detection
 	hash := ast.ComputeHash(content)
 
+	p.memo = newParseMemo()
+	defer func() { p.memo = nil }()
+
 	// Get relative path from repo root
 	relPath, err := filepath.Rel(p.repoRoot, filePath)
 	if err != nil {
@@ -104,6 +122,9 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 
 	// Build import map for type resolution
 	p.importMap = fileImports(file)
+	p.importSpecs = importSpecs(file)
+	p.fileScope = file.Scope
+	p.filePkg = file.Name.Name
 	for _, imp := range file.Imports {
 		result.Imports = append(result.Imports, strings.Trim(imp.Path.Value, `"`))
 	}
@@ -542,19 +563,24 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		pkgAlias := callName[:idx]
 		funcPart := callName[idx+1:]
 
-		// Look up the import path for this package alias
-		if importPath, ok := p.importMap[pkgAlias]; ok {
-			// An import path inside this file's own module resolves to the
-			// defining entity — byte-matching the definition's ID — when the
-			// target package declares the function (D2). The declaration
-			// requirement is the no-guessed-edges guarantee: an excluded
-			// directory, a func-typed var, or a type conversion finds no
-			// FuncDecl and stays an external marker.
-			if dirRel, ok := p.inRepoImportDir(importPath, filePath); ok {
+		// An import path inside this file's own module resolves to the
+		// defining entity — byte-matching the definition's ID — when the
+		// qualifier binds to it as the compiler binds it (an alias, or the
+		// package's declared name; never a blank or dot import), the source
+		// walk admits its directory, and the package declares the function
+		// (D2; go-method-call-edges review round 1). Anything else, a
+		// func-typed var or a type conversion included, finds no FuncDecl
+		// and stays an external marker.
+		if bound, ok := p.resolveQualifier(pkgAlias, p.importSpecs, filePath); ok {
+			if dirRel, ok := p.inRepoImportDir(bound, filePath); ok && p.admitsDir(dirRel) {
 				if def, ok := p.packageFuncs(dirRel)[funcPart]; ok {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 				}
 			}
+		}
+
+		// Look up the import path for this package alias
+		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// External function: create reference ID with import path
 			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
 		}

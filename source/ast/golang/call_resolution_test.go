@@ -44,7 +44,7 @@ func TestPackageScan_FuncsHarvested(t *testing.T) {
 	if got := scan.methods["M"]["Beta"]; got != "b.go" {
 		t.Errorf("methods[M][Beta] = %q, want b.go", got)
 	}
-	if got, ok := scan.fields["S"]["next"]; !ok || got.name != "M" || got.pkgPath != "" {
+	if got, ok := scan.fields["S"]["next"]; !ok || got.name != "M" || got.qual != "" {
 		t.Errorf("fields[S][next] = %+v,%v, want same-package M", got, ok)
 	}
 

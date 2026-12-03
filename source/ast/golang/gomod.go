@@ -27,6 +27,19 @@ type modOrigin struct {
 // the repo root invalidates the entry during watch instead of serving a stale
 // module mapping.
 func (p *Parser) moduleOrigin(dirRel string) modOrigin {
+	if p.memo == nil {
+		return p.findModuleOrigin(dirRel)
+	}
+	if o, ok := p.memo.origins[dirRel]; ok {
+		return o
+	}
+	o := p.findModuleOrigin(dirRel)
+	p.memo.origins[dirRel] = o
+	return o
+}
+
+// findModuleOrigin is moduleOrigin without the per-parse memo.
+func (p *Parser) findModuleOrigin(dirRel string) modOrigin {
 	// A relPath that fell back to absolute (filepath.Rel failure) cannot be
 	// mapped into the repo; refuse rather than walk the host filesystem.
 	if dirRel == "" || filepath.IsAbs(dirRel) {

@@ -50,7 +50,13 @@ parser can read it (`go-method-call-edges`, #532):
 Everything else is dropped, never guessed: calls on local variables (`kv := New(); kv.M()`),
 promoted methods (`s.Close()` where `Close` comes from an embedded struct), calls through
 interfaces, type parameters, external types, and anything inside a generic function or a
-method of a generic type. `code_impact` on a Go method therefore lists the callers that
+method of a generic type. So are calls whose target is not certain: a method or struct
+declared in competing build-variant files, a type name shadowed inside a function or
+declared by an external test package, a qualifier that binds only through a blank or dot
+import (an unaliased import binds the package's declared name, not its path), and a package
+the source walk skips (excluded, hidden, or under a nested git root). A sweep republishes a
+caller whose resolved targets moved even when its own bytes did not, so a dependency edit
+reaches the graph on the next periodic index. `code_impact` on a Go method therefore lists the callers that
 hold the concrete type in a receiver, parameter or field; zero callers is not proof of
 none, and the tool description says so.
 
