@@ -6,7 +6,7 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal and design approved by the judge.
 
 ## 1. Repository field and scoping (#529; D1, D2)
 
