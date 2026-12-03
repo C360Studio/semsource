@@ -41,8 +41,13 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        dir="$HOME/.apt-archives"
-        mkdir -p "$dir/partial"
+        # Not under $HOME: the runner's home is mode 750, so apt's _apt
+        # download user could not reach partial/ there and apt fell back to
+        # downloading as root (PR #561 review). The runner owns the archive
+        # directory (restore, prune, save); _apt owns its private partial/.
+        dir=/var/cache/ci-apt-archives
+        sudo install -d -o "$(id -u)" -g "$(id -g)" -m 755 "$dir"
+        sudo install -d -o _apt -g root -m 700 "$dir/partial"
         sudo tee /etc/apt/apt.conf.d/99-ci-archive-cache >/dev/null <<EOF
         Acquire::Retries "3";
         Acquire::http::Timeout "30";
@@ -84,8 +89,10 @@ runs:
           pkg=$(dpkg-deb -f "$deb" Package)
           arch=$(dpkg-deb -f "$deb" Architecture)
           ver=$(dpkg-deb -f "$deb" Version)
-          installed=$(dpkg-query -W -f='${Version}' "$pkg:$arch" 2>/dev/null || dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)
-          [ "$installed" = "$ver" ] || rm -f "$deb"
+          # Keep only an archive of the installed version; a removed package
+          # whose conffiles remain still reports a version, so match state too.
+          state=$(dpkg-query -W -f='${Status}|${Version}' "$pkg:$arch" 2>/dev/null || dpkg-query -W -f='${Status}|${Version}' "$pkg" 2>/dev/null || true)
+          [ "$state" = "install ok installed|$ver" ] || rm -f "$deb"
         done
         count=$(find "$DIR" -maxdepth 1 -name '*.deb' | wc -l)
         sum=$(find "$DIR" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | sha256sum | cut -c1-16)
