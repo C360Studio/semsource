@@ -39,7 +39,9 @@ jobs:
       # skip locally but fail in CI, so a missing install is never silent.
       # A stalled Ubuntu mirror once held this step until the job timeout
       # (#530): apt retries and times out each fetch, and a stalled attempt is
-      # cut off at 3 minutes and tried once more.
+      # cut off at 3 minutes and tried once more. A cut that lands mid-unpack
+      # leaves dpkg interrupted, and apt refuses every later install until
+      # `dpkg --configure -a` finishes it (#556).
       - name: Install ffmpeg
         run: |
           for attempt in 1 2; do
@@ -47,6 +49,7 @@ jobs:
               exit 0
             fi
             echo "ffmpeg install attempt $attempt failed or stalled"
+            sudo dpkg --configure -a || echo "dpkg --configure -a failed"
           done
           exit 1
 
@@ -68,7 +71,9 @@ jobs:
       # skip locally but fail in CI, so a missing install is never silent.
       # A stalled Ubuntu mirror once held this step until the job timeout
       # (#530): apt retries and times out each fetch, and a stalled attempt is
-      # cut off at 3 minutes and tried once more.
+      # cut off at 3 minutes and tried once more. A cut that lands mid-unpack
+      # leaves dpkg interrupted, and apt refuses every later install until
+      # `dpkg --configure -a` finishes it (#556).
       - name: Install ffmpeg
         run: |
           for attempt in 1 2; do
@@ -76,6 +81,7 @@ jobs:
               exit 0
             fi
             echo "ffmpeg install attempt $attempt failed or stalled"
+            sudo dpkg --configure -a || echo "dpkg --configure -a failed"
           done
           exit 1
 
@@ -149,7 +155,7 @@ jobs:
   ui-quality:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 
@@ -163,8 +169,20 @@ jobs:
         run: npm ci --ignore-scripts
         working-directory: ui
 
+      # --with-deps installs through the same apt mirror as ffmpeg above, and
+      # one stalled download once spent the whole job budget (#556). Each
+      # attempt is cut off at 4 minutes (about 30 s is usual); a retry reuses
+      # what the cut attempt downloaded, after finishing any interrupted dpkg.
       - name: Install Chromium and system dependencies
-        run: npx playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2; do
+            if timeout 240 npx playwright install --with-deps chromium; then
+              exit 0
+            fi
+            echo "Chromium install attempt $attempt failed or stalled"
+            sudo dpkg --configure -a || echo "dpkg --configure -a failed"
+          done
+          exit 1
         working-directory: ui
 
       - name: UI format
