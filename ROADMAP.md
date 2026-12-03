@@ -60,6 +60,14 @@ tag is cut (#543).
   `error_count` every poll and logs one `Warn` when it starts failing and one
   `Info` when it recovers. A repo source's `poll_interval` now reaches its git
   source, which polled every 60 s whatever was declared.
+- **A commit landing during startup is published** (#549, OpenSpec
+  `git-watch-starts-from-seed`). A git source's first poll now compares
+  against the HEAD its startup ingest built from, so a commit made or pushed
+  between that ingest and the watch start is published within one poll
+  instead of waiting for the next commit. Starting the watch no longer
+  contacts the remote: a remote that is down at that moment is a counted,
+  retried poll failure, where before the source ran with no poll loop until a
+  restart.
 - **`source_status` shows how fresh each repository's graph is** (#541, OpenSpec
   `source-status-freshness`). Each `git-source-*` entry on `source_status` and
   `/source-manifest/status` reports `head_commit`, the full SHA its states were
