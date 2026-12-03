@@ -22,6 +22,8 @@ So the git, AST, doc and config children all freeze at the boot pull until a res
   failing (`Info` when it recovers); the tick is skipped and the next one retries.
 - **`poll_interval` on a `repo` source reaches its git child**, for single-branch, per-branch and parent-clone
   expansion; unset stays unset, so the 60 s spawn default applies.
+- **The composition generation advances from 6 to 7**, so an upgraded deployment takes the declared interval from its
+  file (design D4).
 - Consumers: SemTeams and SemDragon read the graph through query and MCP; it now tracks a remote's `main` instead of
   the last restart.
 
@@ -31,12 +33,13 @@ So the git, AST, doc and config children all freeze at the boot pull until a res
 
 ## Decisions you are making by approving
 
-Approving accepts the recommended option of each decision unless you name another (design § Open Questions).
+Approving accepts the recommended option of each decision unless you name another (design § Open Questions). Each
+option below is the one the judge ruling on #545 (https://github.com/C360Studio/semsource/pull/545#issuecomment-7379765443) chose.
 
-- The composition generation stays 6. A deployment whose file sets `poll_interval` on a `repo` source and has a
-  retained store keeps the old 60 s on its git child after upgrading, with the boot warning naming it, until the
-  operator bumps `config_revision`; the fetch fix itself needs no configuration change. On the mini that is an
-  operator step at #544.
+- Advance the composition generation from 6 to 7 and record the generation-7 fingerprints. On the first upgraded boot, a generation-6 store takes the file's generated configuration, including the repo's declared git poll interval. The existing newer-file rule deletes retained-only components absent from the file. Before upgrading, include any runtime-added sources the operator intends to keep in the file. Without this, a deployment that declares `poll_interval: 5m` on a `repo` source would keep polling every 60 s
+  after upgrading.
+- `poll_interval` declared on a `repo` source applies to every git source it creates: the single-branch one, each
+  per-branch one, and the parent clone of a multi-branch source.
 - A remote that keeps failing produces one `Warn` when it starts failing and one `Info` when it recovers, not a
   `Warn` every poll; the error count still rises every poll.
 - A checkout whose branch can no longer fast-forward (the remote was force-pushed) stays failing and counted until an

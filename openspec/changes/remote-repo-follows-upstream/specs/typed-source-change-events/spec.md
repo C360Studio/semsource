@@ -2,7 +2,7 @@
 
 ### Requirement: A remote git source follows its remote on every poll
 
-A watched git source configured with a URL and no local path SHALL, on every poll, fetch from its remote and fast-forward its checkout before reading HEAD, so a commit pushed to the remote produces a change event within one poll interval. A poll whose fetch fails MUST add one to the source's error count and skip that poll. A failing fetch SHALL log `Warn` when it starts failing and `Info` when it recovers, not on every poll. A source with a local path MUST NOT fetch.
+A watched git source configured with a URL and no local path SHALL, on every poll, fetch from its remote and fast-forward its checkout before reading HEAD, so a commit pushed to the remote produces a change event within one poll interval. A poll whose fetch or fast-forward fails MUST add one to the source's error count and skip that poll. A failing fetch SHALL log `Warn` when it starts failing and `Info` when it recovers, not on every poll. A source with a local path MUST NOT fetch.
 
 #### Scenario: A commit pushed to the remote after startup is ingested
 
@@ -16,6 +16,7 @@ A watched git source configured with a URL and no local path SHALL, on every pol
 - **WHEN** three polls fail to fetch
 - **THEN** the source's error count has risen by at least three
 - **AND** exactly one `Warn` names the failing fetch, and no change event is emitted
+- **AND** once the remote is restored, one `Info` reports the recovery
 
 ### Requirement: A repo source's poll interval governs its git child
 
@@ -23,7 +24,7 @@ When a `repo` source declares `poll_interval`, every `git` source it expands int
 
 #### Scenario: A declared interval survives expansion
 
-- **WHEN** a `repo` source declares `poll_interval: 5m`
+- **WHEN** a `repo` source declares `poll_interval: 5m` and is expanded single-branch, per-branch, or as a parent clone
 - **THEN** every `git` source it expands into has `poll_interval` `5m`
 
 #### Scenario: An unset interval keeps the spawn default

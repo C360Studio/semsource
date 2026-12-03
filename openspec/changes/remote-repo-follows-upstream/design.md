@@ -1,4 +1,4 @@
-Drafted-by: claude (claude-opus-5-5, high). Lines opened at `main` `da12a60`.
+Drafted-by: claude (claude-opus-5-5, high). Lines opened at `main` `da12a60`. Open Questions 1-3 decided by the judge ruling on #545 (https://github.com/C360Studio/semsource/pull/545#issuecomment-7379765443).
 
 ## Context
 
@@ -27,24 +27,30 @@ interval, and a fetch that cannot happen is visible. Non-goals are in `proposal.
 
 `pollLoop` receives the source config; when `GetPath()` is empty it calls `resolveRepoPath` (so `EnsureRepo`,
 `RequireRepoRoot` and the submodule probe) before `rootedHead`. A path source is untouched: its owner moves it.
-Reusing `EnsureRepo` keeps one pull path for boot and poll (origin check, token scoping, branch, submodules).
+Reusing `EnsureRepo` keeps one pull path for boot and poll (origin check, token scoping, branch, submodules), and
+fast-forwarding the shared checkout lets the AST, doc and config file watchers see the same commit. A failed
+fast-forward takes the ordinary poll error path (D2).
 Rejected: a fetch-only primitive comparing `origin/<branch>`; the checkout the other children read would still not move.
 
 ### D2 A failed fetch
 
-Every failed fetch adds one to `watchErrors` and skips the tick; a cancelled context ends the loop without counting.
-Per `runtime-telemetry` "Log severity is chosen by consequence", the loop logs `Warn` on the first failure after a
-success (or at start) and `Info` on the first success after failures. Open Question 2.
+Decided (Q2=A): every failed poll adds one to `watchErrors` and skips the tick; a cancelled context ends the loop
+without counting. Per `runtime-telemetry` "Log severity is chosen by consequence", the loop logs `Warn` on entry into
+failure (the first failure after a success, or at start) and `Info` once on recovery (the first success after
+failures). The counter is the error visibility the owner scoped on #540.
 
 ### D3 `poll_interval` on every git child of a repo source
 
-Copied in `expandSingleBranch`, `expandBranchSources` and `ParentCloneEntry`; empty stays empty. Open Question 1.
+Decided (Q1=A): copied by a direct field copy in `expandSingleBranch`, `expandBranchSources` and `ParentCloneEntry`; empty stays empty, so the spawn default holds.
 
 ### D4 Composition generation
 
-Not bumped. A deployment that sets no `poll_interval` on a `repo` source generates byte-identical component config.
-One that sets it differs only in that git child's `poll_interval`; with a retained store the retained value stays in
-effect and the existing configuration-difference warning names the component. Open Question 3.
+Decided (Q3=B). Advance the composition generation from 6 to 7 and record the generation-7 fingerprints. On the first upgraded boot, a generation-6 store takes the file's generated configuration, including the repo's declared git poll interval. The existing newer-file rule deletes retained-only components absent from the file. Before upgrading, include any runtime-added sources the operator intends to keep in the file.
+An unchanged file declaring `poll_interval: 5m` generates a git child with `60s` before this fix and `5m` after it,
+which `runtime-configuration` "A change to the generated composition requires a new generation" and the rule beside
+`compositionGeneration` (`cmd/semsource/run.go`) cover. The fingerprint fixture passes sources to
+`buildSemstreamsConfig` already expanded and declares no `repo` source, so generation 7 records the same
+fingerprints as 6, as generation 6 recorded generation 5's for an opt-in change.
 
 ## Risks / Trade-offs
 
@@ -52,19 +58,18 @@ effect and the existing configuration-difference warning names the component. Op
   network load scales with sources / interval. At the mini's 6 sources and 5 m that is ~1 fetch a minute.
 - A force-pushed remote leaves `pull --ff-only` failing every tick (D2 counts it; recovery is manual).
 - A fetch holding the remote's lock past the interval delays the next tick; the ticker drops missed ticks.
+- The first upgraded boot deletes retained-only components (sources added at runtime and absent from the file); an
+  operator who keeps one must add it to the file before upgrading.
 
 ## Migration Plan
 
-No identity or storage change. A redeployed host picks up D1 on restart. D3 reaches a retained store only after a
-`config_revision` bump (owner step at #544 if the mini should poll at `5m`).
+No identity or storage change. A redeployed host picks up D1 and D3 on its first boot: the generation-7 file is newer
+than a generation-6 store (D4). ROADMAP beta.13 names the upgrade note on runtime-added sources.
 
 ## Open Questions
 
-1. Which git children get `poll_interval`? (A, recommended) all three: single-branch, per-branch, parent clone.
-   (B) single-branch only, as #540 names.
-2. Logging a failing fetch? (A, recommended) `Warn` on transition into failing, `Info` on recovery, count every
-   tick. (B) `Warn` every tick, as the HEAD-read failure does today.
-3. Composition generation? (A, recommended) keep 6; operators bump `config_revision` to apply a declared interval.
-   (B) bump to 7 so every upgraded deployment's file becomes newest; that also deletes retained-only components
-   (sources added at runtime) on the first boot (`runtime-configuration` "A newer file replaces the retained
-   components").
+All decided by the judge ruling on #545 (https://github.com/C360Studio/semsource/pull/545#issuecomment-7379765443):
+
+1. `poll_interval` reaches all three git children: A (single-branch, per-branch, parent clone).
+2. A failing fetch: A, `Warn` on entry, `Info` once on recovery, every failed poll counted.
+3. Composition generation: B, advance 6 to 7 (D4).
