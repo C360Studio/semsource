@@ -2,7 +2,8 @@
 
 Approved-by:
 
-Track: design (adds a `code-call-graph` Requirement and corrects its per-language coverage contract).
+Track: design (adds `code-call-graph` Requirements and corrects its per-language coverage contract). Revised to the
+judge's ruling of 2026-12-03 on PR #546 (comment 7379684527).
 
 ## Why
 
@@ -18,31 +19,35 @@ A second defect rides along: `a.b.M()` and `f().M()` look `M` up among the calle
 
 ## What Changes
 
-- The Go parser types a call's receiver from **declarations it can already see**, as Java does: the method
-  receiver, parameters, `var x T`, `x := T{}` / `&T{}` / `new(T)`, `x := F(...)` where `F` is an in-tree function
-  with a declared named result at that position, and struct-field chains (`c.natsClient.M()`), same package or
-  in-repo import. The edge is emitted only when that type's package declares `M` on it, or on a type it embeds.
-- Interface-typed, external, generic and otherwise untyped receivers emit no edge, never a guess.
-- A selector call never falls back to a same-named package function.
-- The coverage contract, `docs/design/code-edges-by-language.md` and the `code_impact` tool description say which
-  Go method calls resolve and that calls through interfaces do not.
-- Acceptance: the five #532 methods gain their callers when semengine at the pinned version is parsed.
+- The Go parser starts from the enclosing method's receiver or an explicitly typed parameter, follows explicitly
+  declared struct fields in the same package or an in-repo import, and uses the existing package scan and import
+  resolution to find the file declaring the method, emitting the method's definition ID. Only a field or method
+  declared directly on the current type resolves; a selector that needs promotion is dropped.
+- An interface, external, generic, ambiguous or otherwise unsupported receiver yields no method edge.
+- Package-qualified function calls keep resolving. An unresolved method selector never reaches a same-named package
+  function. Resolved calls are deduplicated by target, so two receivers spelled alike can reach distinct methods.
+- The coverage contract and `docs/design/code-edges-by-language.md` name the supported forms; the `code_impact`
+  description tells agents Go method coverage is partial, including calls through interfaces and promoted methods.
+- Acceptance: parsing `C360Studio/semengine@779f1c1a`, #532's measured revision, gives the five caller sites in
+  `tasks.md` 4.1.
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Go method callers come from what the code declares, not from a compiler.** Most method calls in ordinary Go gain
-  callers after the next reindex; a call whose receiver type is never written down nearby stays without one.
-- **A method reached through an embedded struct counts as the embedded type's method,** using Go's own rule that
-  the shallowest one wins; two at the same depth give no edge.
+- **Go method callers come from what the code declares, not from a compiler,** and only from a method's own
+  receiver, its parameters, and the fields they declare. A call on a local variable stays without a caller edge.
+- **Only methods declared on the receiver's own type count.** A method reached through an embedded struct gives no
+  edge.
 - **Calls through an interface give no edge.** `code_impact` on the concrete method will not list callers that only
-  hold the interface, and the tool's description says so.
-- **The impact answer explains its Go limits in the tool description and docs,** not in a new field on each reply.
+  hold the interface.
+- **The impact tool's description says Go method coverage is partial,** naming interfaces and promoted methods; the
+  reply shape does not change.
 
 ## Non-goals
 
-- Type checking with `go/types`, method-return chains (`x.F().M()`), range and type-switch variables, generics.
+- Type checking with `go/types`; local-variable receivers (initializers, `new`, function results); promoted methods;
+  method-return chains; range and type-switch variables; generics.
 - Edges to interface methods or to every implementer of an interface.
 - Other languages; the fusion and MCP wire shapes.
 

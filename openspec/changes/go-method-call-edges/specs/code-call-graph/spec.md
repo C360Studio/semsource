@@ -5,9 +5,10 @@
 ### Requirement: Go method calls resolve through declared receiver types
 
 For Go sources, a call `x.M(...)` or `x.f1.f2.M(...)` SHALL resolve to the entity ID of method `M` (scoped by its
-receiver type, built against the file declaring `M`) when the receiver's type is known from a declaration in reach,
-followed through struct field types in the same package or an in-repo imported package. When that type does not
-declare `M`, the shallowest embedded struct type that does SHALL be used; two at one depth SHALL give no edge.
+receiver type, built against the file declaring `M`) when `x` is the enclosing method's receiver or an explicitly
+typed parameter, each `f` is a field explicitly declared on the current type, and `M` is declared directly on the
+final type, in the same package or an in-repo imported package. A selector that requires promotion SHALL give no
+edge.
 
 #### Scenario: Call on the method receiver
 
@@ -25,29 +26,29 @@ declare `M`, the shallowest embedded struct type that does SHALL be used; two at
 - **THEN** its `calls` includes the `Client`-scoped `RequestClassified` entity ID, and `code_impact` on
   `RequestClassified` names the caller
 
-#### Scenario: Declarations that type a receiver
+#### Scenario: Call through a typed parameter's field
 
-- **WHEN** the receiver is the enclosing method's receiver, a parameter, a `var x T`, or a short variable declared
-  from `T{}`, `&T{}`, `new(T)` or `pkg.T{}`
-- **THEN** a call on it resolves against `T`
+- **GIVEN** `func NewComponentManager(deps *Dependencies)`, `Dependencies` declaring `Manager *config.Manager`, and
+  `config` an in-repo package declaring `func (m *Manager) Started() bool`
+- **WHEN** the body calls `deps.Manager.Started()`
+- **THEN** the call resolves to `Manager`'s `Started`
 
-#### Scenario: Value from an in-tree constructor
+#### Scenario: Promoted method gives no edge
 
-- **WHEN** a body declares `kv, err := natsclient.NewKVStore()`, whose first declared result is `*KVStore`, and calls
-  `kv.Get()`
-- **THEN** the call resolves to `KVStore`'s `Get`
+- **WHEN** `type Store struct{ *Base }`, `Base` declares `Close`, `Store` does not, and a method of `Store` calls
+  `s.Close()`
+- **THEN** no `code.relationship.calls` edge is emitted for that call
 
-#### Scenario: Promoted method
+#### Scenario: Local-variable receiver gives no edge
 
-- **WHEN** `type Store struct{ *Base }`, `Base` declares `Close`, and a body calls `s.Close()` on a `*Store`
-- **THEN** the call resolves to `Base`'s `Close`; when two embedded fields at one depth both declare `Close`, or an
-  embedded type outside the tree sits at `Base`'s depth or shallower, no edge is emitted
+- **WHEN** a body declares `kv := &KVStore{}` and calls `kv.Get()`
+- **THEN** no `code.relationship.calls` edge is emitted for that call
 
 ### Requirement: Unresolved Go selector calls never produce a wrong edge
 
-A Go selector call whose receiver type is not known under the requirement above — an interface, a type parameter,
-an external type, a type not declared in the tree, an undeclared or untyped receiver, or a call result — SHALL emit
-no call edge. A selector call SHALL never be resolved by its method name alone against package functions.
+A Go method selector whose receiver is an interface, external, generic, ambiguous or otherwise unsupported SHALL
+emit no method edge, and SHALL never be resolved by its method name against package functions. Package-qualified
+function calls keep resolving. Resolved calls SHALL be deduplicated by target, not by spelling.
 
 #### Scenario: Interface receiver is inert
 
@@ -58,8 +59,14 @@ no call edge. A selector call SHALL never be resolved by its method name alone a
 #### Scenario: Same-named package function is not a target
 
 - **GIVEN** the caller's package declares `func Close()`
-- **WHEN** a body calls `a.conn.Close()` where `conn`'s type is external
+- **WHEN** a body calls `a.conn.Close()` where `conn`'s type is external, and `f().Close()`
 - **THEN** the caller's `calls` does not include the package function `Close`
+
+#### Scenario: Shadowed receivers spelled alike reach distinct methods
+
+- **WHEN** a method with receiver `c *A` calls `c.Run()`, and a nested function literal with parameter `c *B` calls
+  `c.Run()`, both `A` and `B` declaring `Run`
+- **THEN** the caller's `calls` includes both `A`'s and `B`'s `Run`
 
 ## MODIFIED Requirements
 
@@ -75,12 +82,13 @@ absence is part of this contract.
 
 - **WHEN** the contract is read for a language
 - **THEN** it states: **Go** — package-function calls (same package or in-repo import) and method
-  calls whose receiver type is declared in reach, promoted methods included; calls through
-  interfaces, type parameters and external types, and callees bound to function-typed parameters
-  or locals, are dropped; **Python** — the existing seeded coverage; **Java** — class-qualified
-  static, own-class/`this.`, and declared-receiver instance calls through the supers walk;
-  **TypeScript and Svelte** — direct calls bound through in-file definitions or in-tree imports,
-  plus own-class/`this.` calls; **C** — name-bound direct calls to in-tree functions
+  calls on the enclosing receiver or a typed parameter, through declared fields, to a method
+  declared on that type; local-variable receivers, promoted methods, calls through interfaces,
+  type parameters and external types, and callees bound to function-typed parameters or locals,
+  are dropped; **Python** — the existing seeded coverage; **Java** — class-qualified static,
+  own-class/`this.`, and declared-receiver instance calls through the supers walk; **TypeScript
+  and Svelte** — direct calls bound through in-file definitions or in-tree imports, plus
+  own-class/`this.` calls; **C** — name-bound direct calls to in-tree functions
 
 #### Scenario: Coverage is disclosed where consumers read
 
@@ -89,7 +97,8 @@ absence is part of this contract.
 - **THEN** the resolvable call forms and the deliberately-dropped forms for that language are
   stated, including C++'s total absence
 
-#### Scenario: Go interface limit is disclosed on the impact tool
+#### Scenario: Go method coverage is disclosed on the impact tool
 
 - **WHEN** an agent reads the `code_impact` tool description
-- **THEN** it states that Go calls through interfaces are not resolved
+- **THEN** it states that Go method coverage is partial, including calls through interfaces and
+  promoted methods
