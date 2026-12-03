@@ -118,6 +118,8 @@ func (a *statusAggregator) buildStatus(namespace string) *StatusPayload {
 			TypeCounts:        r.TypeCounts,
 			Backpressure:      r.Backpressure,
 			Submodules:        r.Submodules,
+			HeadCommit:        r.HeadCommit,
+			LastFetchAt:       r.LastFetchAt,
 			LastError:         toSourceError(r.LastError),
 		})
 		totalEntities += r.EntityCount

@@ -60,6 +60,12 @@ tag is cut (#543).
   `error_count` every poll and logs one `Warn` when it starts failing and one
   `Info` when it recovers. A repo source's `poll_interval` now reaches its git
   source, which polled every 60 s whatever was declared.
+- **`source_status` shows how fresh each repository's graph is** (#541, OpenSpec
+  `source-status-freshness`). Each `git-source-*` entry on `source_status` and
+  `/source-manifest/status` reports `head_commit`, the full SHA its states were
+  last built from and handed to publication, and, for a source configured by
+  URL, `last_fetch_at`. A failed poll sets `last_error` (`WATCH_FAILED`, with
+  the cause) until a poll succeeds. `status.phase` keeps its meaning.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.

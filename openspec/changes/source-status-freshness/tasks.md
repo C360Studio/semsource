@@ -4,8 +4,8 @@
 
 ## 1. Report fields (D1)
 
-- [ ] 1.1 Test first: `processor/source-manifest` — a `sourcestatus.Report` with `head_commit` and `last_fetch_at` decodes strictly and `buildStatus` serves both on `SourceStatus`; a report without them omits both keys. Check: `go test -run TestStatusCarriesGitFreshness ./processor/source-manifest/`.
-- [ ] 1.2 Add the fields to `internal/sourcestatus.Report` and `SourceStatus`; copy them in `buildStatus`.
+- [x] 1.1 Test first: `processor/source-manifest` — a `sourcestatus.Report` with `head_commit` and `last_fetch_at` decodes strictly and `buildStatus` serves both on `SourceStatus`; a report without them omits both keys. Check: `go test -run TestStatusCarriesGitFreshness ./processor/source-manifest/`.
+- [x] 1.2 Add the fields to `internal/sourcestatus.Report` and `SourceStatus`; copy them in `buildStatus`. Done: 1.1 failed first on the strict decode (`unknown field "head_commit"`), now passes; overlay mutants dropping either copy in `buildStatus` detected; `fullReport` in `internal/sourcestatus/report_test.go` carries both fields for the every-field wire guard.
 
 ## 2. Git handler freshness and poll errors (D2, D3)
 
@@ -16,7 +16,7 @@
 
 ## 3. Guidance (D5) and gates
 
-- [ ] 3.1 `source_status` tool description ("built and handed to publication"; delivery and indexing can still be in flight) and `deploy/dogfood/README.md` "Rules for agents"; ROADMAP beta.13 bullet. Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/`.
+- [ ] 3.1 `source_status` tool description ("built and handed to publication"; delivery and indexing can still be in flight) and `deploy/dogfood/README.md` "Rules for agents"; ROADMAP beta.13 bullet. Written ahead of section 2 (no #554 dependency); the `source_status` description was compacted to keep tools/list under its 8192-byte budget (8185 B). Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/`.
 
 ## 4. Close
 

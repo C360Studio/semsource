@@ -103,6 +103,12 @@ Rules for agents:
   so the write tools are open to the whole LAN. The source set is the owner's (#390).
 - The graph tracks each repository's `main`, polled every 5 minutes. Unpushed local changes and
   feature branches are not in it; read your checkout for those.
+- Check freshness on the repository's `git-source-*` entry in `status.sources`. `head_commit` is
+  the commit its graph was built from and handed to publication; `last_fetch_at` is its last
+  successful fetch. If `last_fetch_at` is more than 10 minutes old (two polls) or the entry has a
+  `last_error`, the graph is stale: compare `head_commit` with `git ls-remote <url> main` before
+  trusting a miss on recent code. A matching SHA alone does not mean a new symbol is queryable
+  yet; `index.ready` still gates lookups.
 - File feedback, both wrong answers and wins, as an issue on `C360Studio/semsource` with the
   `dogfood` label. Include the tool, the exact arguments, what came back, and what you expected.
 
