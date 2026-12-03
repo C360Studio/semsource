@@ -25,4 +25,4 @@
 
 ## 5. Close
 
-- [ ] 5.1 Archive the change once the review record approves.
+- [x] 5.1 Archive the change once the review record approves (round 2 APPROVE at `e4c3024`, https://github.com/C360Studio/semsource/pull/545#issuecomment-7384269596).
