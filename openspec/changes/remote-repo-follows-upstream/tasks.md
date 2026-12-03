@@ -1,0 +1,22 @@
+## 0. Approval
+
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+
+## 1. Fetch on every poll (D1, D2)
+
+- [ ] 1.1 Test first: in `handler/git` (integration tag), an upstream scratch repository watched through its path as the URL (`WorkspaceDir` a temp dir, 50 ms poll); one commit added to upstream after `Watch` returns. Premise: `pollLoop` reads only local HEAD (`handler/git/handler.go` `rootedHead`), so on `main` no event arrives. Check: `go test -tags=integration -run TestGitHandler_Watch_RemoteSourceFollowsRemote ./handler/git/` — an event carries a commit state whose `source.git.commit-sha` equals the upstream commit's SHA; fails on `main` by timeout.
+- [ ] 1.2 Test first: the same source with upstream removed after `Watch` returns. Check: `go test -tags=integration -run TestGitHandler_Watch_FailedFetchCountedAndWarnedOnce ./handler/git/` — after three logged fetch failures `WatchErrorCount` is at least 3, exactly one `Warn` names the fetch, no event.
+- [ ] 1.3 Implement D1 and D2 in `pollLoop`. Check: 1.1 and 1.2 pass; existing `TestGitHandler_Watch_*` pass with `-race`; mutation on the `remote` branch and the transition flag via `task mutate:check`.
+
+## 2. `poll_interval` on git children (D3)
+
+- [ ] 2.1 Test first: `config` `TestRepoExpansionForwardsPollInterval`, single-branch, per-branch and parent clone, `""` and `"5m"`. Check: `go test -run TestRepoExpansionForwardsPollInterval ./config/`.
+- [ ] 2.2 Implement D3. Check: 2.1 passes; `go test ./cmd/semsource/` (fingerprint unchanged, D4).
+
+## 3. Documents and gates
+
+- [ ] 3.1 ROADMAP beta.13 bullet. Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./config/`.
+
+## 4. Close
+
+- [ ] 4.1 Archive the change once the review record approves.
