@@ -323,7 +323,7 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 			return
 		case <-ticker.C:
 			if remote {
-				if _, err := h.resolveRepoPath(ctx, cfg); err != nil {
+				if err := h.followRemote(ctx, cfg, repoPath); err != nil {
 					if ctx.Err() != nil {
 						return
 					}
@@ -393,6 +393,33 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 			}
 		}
 	}
+}
+
+// followRemote updates a URL-only source's checkout from its remote and
+// requires HEAD to be the fetched tracking tip. pull --ff-only succeeds when
+// HEAD is ahead of the remote (the remote rewound), so a successful update
+// alone would leave the graph serving a commit the remote no longer has, with
+// no error (#545 review round 1). The checkout is kept as it is either way,
+// for the operator to recover.
+func (h *Handler) followRemote(ctx context.Context, cfg handler.SourceConfig, repoPath string) error {
+	if _, err := h.resolveRepoPath(ctx, cfg); err != nil {
+		return err
+	}
+	head, err := headCommitSHA(ctx, repoPath)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "@{upstream}")
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("git rev-parse @{upstream}: %w", err)
+	}
+	if tip := strings.TrimSpace(string(out)); tip != head {
+		return fmt.Errorf("git watch: checkout HEAD %s is not the remote tip %s: the remote rewound or diverged; remove the clone to follow it again",
+			shortSHA(head), shortSHA(tip))
+	}
+	return nil
 }
 
 // localCfg is a minimal SourceConfig used internally by pollLoop.

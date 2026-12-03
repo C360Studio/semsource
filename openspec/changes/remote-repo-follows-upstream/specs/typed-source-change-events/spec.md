@@ -18,6 +18,13 @@ A watched git source configured with a URL and no local path SHALL, on every pol
 - **AND** exactly one `Warn` names the failing fetch, and no change event is emitted
 - **AND** once the remote is restored, one `Info` reports the recovery
 
+#### Scenario: A remote that rewinds or diverges is a failed poll
+
+- **GIVEN** a watched git source, on its remote's default branch or an explicit one, whose last change event carried the branch's latest commit
+- **WHEN** the remote branch is moved back to an ancestor of that commit, or to a commit that does not descend from it
+- **THEN** each poll adds one to the error count and emits no change event, and the checkout keeps its HEAD
+- **AND** exactly one `Warn` names the failing fetch, and once the remote tip is that commit again one `Info` reports the recovery
+
 ### Requirement: A repo source's poll interval governs its git child
 
 When a `repo` source declares `poll_interval`, every `git` source it expands into SHALL carry that interval, for single-branch, per-branch and parent-clone expansion alike. A repo source that leaves `poll_interval` unset MUST leave it unset on the `git` child, so the spawn default applies.

@@ -17,6 +17,12 @@
 
 - [x] 3.1 ROADMAP beta.13 bullet, with the upgrade note: add runtime-added sources to the file before upgrading (D4). Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./config/`.
 
-## 4. Close
+## 4. Review round 1 (REQUEST CHANGES at `884a99c`, https://github.com/C360Studio/semsource/pull/545#issuecomment-7380558562)
 
-- [ ] 4.1 Archive the change once the review record approves.
+- [x] 4.1 Test first, then implement (blocking): a poll succeeds only when the checkout's HEAD is its fetched tracking tip. Premise: `git pull --ff-only` exits 0 when HEAD is ahead of a rewound remote (`workspace/workspace.go:294`), so the poll saw an unchanged HEAD and reported nothing. Fix: `followRemote` in `handler/git/handler.go` compares HEAD with `@{upstream}` after `resolveRepoPath`; a mismatch takes the counted failure path (D2) and the checkout is kept. A divergent remote already failed the pull and now has a test too. `design.md` is unchanged: editing it would stale the approved digest, and D1/D2 already require a failed fast-forward to be counted; the scenario is added to the spec delta. Check: `go test -race -tags=integration -run TestGitHandler_Watch_RemoteRewindOrDivergenceIsAFailedPoll ./handler/git/`. Default and explicit branch × rewind and diverge: a forward update is published first (the control); three mismatched polls are counted with one `Warn` and no event; HEAD is kept; restoring the tip logs one `Info`. With the tip check disabled (overlay mutant), both rewind subtests fail.
+- [x] 4.2 Non-blocking: `TestGitHandler_Watch_PathSourceDoesNotFetch` now fails on a closed channel and requires the event to carry one of its local commits.
+- [x] 4.3 Non-blocking: the seed-to-watch startup window, which predates this change, is filed as #549 with no milestone.
+
+## 5. Close
+
+- [ ] 5.1 Archive the change once the review record approves.
