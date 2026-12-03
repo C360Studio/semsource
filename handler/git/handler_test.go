@@ -53,17 +53,18 @@ func scratchRepo(t *testing.T) string {
 
 // srcCfg builds a minimal SourceConfig for testing.
 type srcCfg struct {
-	typ   string
-	path  string
-	url   string
-	watch bool
+	typ    string
+	path   string
+	url    string
+	branch string
+	watch  bool
 }
 
 func (c *srcCfg) GetType() string             { return c.typ }
 func (c *srcCfg) GetPath() string             { return c.path }
 func (c *srcCfg) GetPaths() []string          { return nil }
 func (c *srcCfg) GetURL() string              { return c.url }
-func (c *srcCfg) GetBranch() string           { return "" }
+func (c *srcCfg) GetBranch() string           { return c.branch }
 func (c *srcCfg) IsWatchEnabled() bool        { return c.watch }
 func (c *srcCfg) GetKeyframeMode() string     { return "" }
 func (c *srcCfg) GetKeyframeInterval() string { return "" }

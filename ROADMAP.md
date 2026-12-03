@@ -47,6 +47,24 @@ confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
 
+## v1.0.0-beta.13 (unreleased): Critical Dogfood Fixes
+
+Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
+tag is cut (#543).
+
+- **A remote repo source follows its remote** (#540, OpenSpec
+  `remote-repo-follows-upstream`). Each poll of a source configured by URL
+  fetches and fast-forwards its checkout, so a pushed commit reaches the git,
+  code, doc and config graph within one poll. Before, the checkout stayed at
+  the boot pull until a restart. A failed fetch counts on the source's
+  `error_count` every poll and logs one `Warn` when it starts failing and one
+  `Info` when it recovers. A repo source's `poll_interval` now reaches its git
+  source, which polled every 60 s whatever was declared.
+- **Upgrade note: the composition generation moves from 6 to 7.** On the
+  first boot of beta.13 the file's configuration replaces the retained one,
+  and sources added at runtime that are not in `semsource.json` are deleted.
+  Add any runtime-added source you want to keep to the file before upgrading.
+
 ## v1.0.0-beta.12: Dogfood Hardening
 
 The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three graph-index

@@ -307,7 +307,7 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	}
 
 	ch := make(chan handler.ChangeEvent, 4)
-	go h.pollLoop(ctx, repoPath, cfg.GetURL(), "", ch)
+	go h.pollLoop(ctx, cfg, repoPath, "", ch)
 	return ch, nil
 }
 
@@ -327,15 +327,20 @@ func (h *Handler) WatchSeeded(ctx context.Context, cfg handler.SourceConfig, see
 	}
 
 	ch := make(chan handler.ChangeEvent, 4)
-	go h.pollLoop(ctx, seed.RepoPath, cfg.GetURL(), seed.Head, ch)
+	go h.pollLoop(ctx, cfg, seed.RepoPath, seed.Head, ch)
 	return ch, nil
 }
 
-// pollLoop polls the repo for HEAD changes and sends ChangeEvents. The first
-// comparison is against baseline, or against HEAD as the loop starts when
-// baseline is empty (a watch with no seed).
-func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL, baseline string, ch chan<- handler.ChangeEvent) {
+// pollLoop polls the repo for HEAD changes and sends ChangeEvents. A source
+// with only a URL owns its checkout, so each tick first fetches and
+// fast-forwards it; without that the checkout stays at the boot pull (#540).
+// The first comparison is against baseline, or against HEAD as the loop
+// starts when baseline is empty (a watch with no seed, #549).
+func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPath, baseline string, ch chan<- handler.ChangeEvent) {
 	defer close(ch)
+	repoURL := cfg.GetURL()
+	remote := cfg.GetPath() == ""
+	fetchFailing := false // the seed's or Watch's pull succeeded before the loop started
 
 	ticker := time.NewTicker(h.cfg.PollInterval)
 	defer ticker.Stop()
@@ -359,6 +364,27 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL, baseline stri
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if remote {
+				if err := h.followRemote(ctx, cfg, repoPath); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					// Every failed poll is counted; the log marks only the
+					// transitions (runtime-telemetry: log severity by consequence).
+					h.watchErrors.Add(1)
+					if !fetchFailing {
+						fetchFailing = true
+						logger.Warn("git watch: fetch from the remote failed; retrying each poll",
+							"repo", repoPath, "url", repoURL, "error", err)
+					}
+					continue
+				}
+				if fetchFailing {
+					fetchFailing = false
+					logger.Info("git watch: fetch from the remote recovered",
+						"repo", repoPath, "url", repoURL)
+				}
+			}
 			currentSHA, err := rootedHead(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)
@@ -409,6 +435,33 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL, baseline stri
 			}
 		}
 	}
+}
+
+// followRemote updates a URL-only source's checkout from its remote and
+// requires HEAD to be the fetched tracking tip. pull --ff-only succeeds when
+// HEAD is ahead of the remote (the remote rewound), so a successful update
+// alone would leave the graph serving a commit the remote no longer has, with
+// no error (#545 review round 1). The checkout is kept as it is either way,
+// for the operator to recover.
+func (h *Handler) followRemote(ctx context.Context, cfg handler.SourceConfig, repoPath string) error {
+	if _, err := h.resolveRepoPath(ctx, cfg); err != nil {
+		return err
+	}
+	head, err := headCommitSHA(ctx, repoPath)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "@{upstream}")
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("git rev-parse @{upstream}: %w", err)
+	}
+	if tip := strings.TrimSpace(string(out)); tip != head {
+		return fmt.Errorf("git watch: checkout HEAD %s is not the remote tip %s: the remote rewound or diverged; remove the clone to follow it again",
+			shortSHA(head), shortSHA(tip))
+	}
+	return nil
 }
 
 // localCfg is a minimal SourceConfig used internally by pollLoop.
