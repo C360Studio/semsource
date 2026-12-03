@@ -61,7 +61,9 @@ per-file symbol cap, the minified-asset guard, or the file-ID collision fold). A
 caller whose resolved targets moved even when its own bytes did not, so a dependency edit
 reaches the graph on the next periodic index. `code_impact` on a Go method therefore lists the callers that
 hold the concrete type in a receiver, parameter or field; zero callers is not proof of
-none, and the tool description says so.
+none, and the tool description says so. Two known gaps remain open: two files whose paths
+fold to one file ID can still attribute a caller to the surviving package (#562), and an
+`import "C"` written as a raw string is not seen as a cgo constraint (#563).
 
 ## How Java resolves calls, and how well
 

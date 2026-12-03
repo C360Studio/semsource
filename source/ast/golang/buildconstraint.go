@@ -3,6 +3,7 @@ package golang
 import (
 	goast "go/ast"
 	"go/build/constraint"
+	"slices"
 	"strings"
 )
 
@@ -63,8 +64,11 @@ func setOf(names ...string) map[string]bool {
 	return m
 }
 
-// ignoredGenerator reports a file whose build constraint names the `ignore`
-// tag, the convention for a `go run` generator no build of the package selects.
+// ignoredGenerator reports a file no build selects because its constraint
+// requires the `ignore` tag, the convention for a `go run` generator: no
+// assignment of the other tags satisfies it with `ignore` unset. A constraint
+// that merely mentions the tag (`!ignore`, `linux || ignore`) is a library
+// file some build compiles.
 func ignoredGenerator(f *goast.File) bool {
 	for _, g := range f.Comments {
 		if g.Pos() >= f.Package {
@@ -75,7 +79,7 @@ func ignoredGenerator(f *goast.File) bool {
 				continue
 			}
 			expr, err := constraint.Parse(c.Text)
-			if err == nil && namesTag(expr, "ignore") {
+			if err == nil && requiresIgnore(expr) {
 				return true
 			}
 		}
@@ -83,17 +87,32 @@ func ignoredGenerator(f *goast.File) bool {
 	return false
 }
 
-// namesTag reports whether expr mentions tag anywhere.
-func namesTag(expr constraint.Expr, tag string) bool {
-	switch e := expr.(type) {
-	case *constraint.TagExpr:
-		return e.Tag == tag
-	case *constraint.NotExpr:
-		return namesTag(e.X, tag)
-	case *constraint.AndExpr:
-		return namesTag(e.X, tag) || namesTag(e.Y, tag)
-	case *constraint.OrExpr:
-		return namesTag(e.X, tag) || namesTag(e.Y, tag)
+// maxIgnoreTags bounds the tag assignments requiresIgnore enumerates.
+const maxIgnoreTags = 12
+
+// requiresIgnore reports whether expr is unsatisfiable with the `ignore` tag
+// unset, trying every assignment of its other tags. An expression with more
+// tags than maxIgnoreTags is assumed satisfiable, so its file keeps its vote.
+func requiresIgnore(expr constraint.Expr) bool {
+	var tags []string
+	seen := map[string]bool{"ignore": true}
+	expr.Eval(func(tag string) bool {
+		if !seen[tag] {
+			seen[tag] = true
+			tags = append(tags, tag)
+		}
+		return false
+	})
+	if len(tags) > maxIgnoreTags {
+		return false
 	}
-	return false
+	for mask := 0; mask < 1<<len(tags); mask++ {
+		if expr.Eval(func(tag string) bool {
+			i := slices.Index(tags, tag)
+			return i >= 0 && mask&(1<<i) != 0
+		}) {
+			return false
+		}
+	}
+	return true
 }

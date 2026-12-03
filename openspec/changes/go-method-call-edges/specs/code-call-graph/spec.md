@@ -87,14 +87,15 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 - **WHEN** a file blank-imports `example.org/probe/actual` and imports `example.org/probe/v2`, whose package is
   named `actual`, and calls a method through `actual.T`
 - **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package;
-  an ignored `package main` generator beside the package's files does not change its name, even when every
-  library file is build-constrained
+  an ignored `package main` generator (a constraint requiring the `ignore` tag) beside the package's files does
+  not change its name, even when every library file is build-constrained, and a library file whose constraint
+  only mentions `ignore` (`!ignore`, `linux || ignore`) keeps naming it
 
 #### Scenario: Packages the source walk skips supply no target
 
 - **WHEN** the method's package lies in an excluded or hidden directory, under a nested git root, behind a linked
   directory, or in a nested module, or its file's symbols are not published (a per-file cap, the asset guard,
-  or the collision fold), or a standalone watch skips its directory
+  or the collision fold), or a standalone watch skips its directory or drops its file events
 - **THEN** no `code.relationship.calls` edge is emitted for that call
 
 #### Scenario: Shadowed receivers spelled alike reach distinct methods

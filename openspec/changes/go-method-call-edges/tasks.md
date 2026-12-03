@@ -56,6 +56,12 @@
 - [x] 7.3 Reconciliation obligation: a publication that enqueued part of a file, or that skipped a requested reconcile for a body-offload fault, stays pending until a healthy publication reconciles (`resolution.go` `publishAndRecord`). Tests: `TestSeed_PartialEnqueueKeepsTheReconcileOwed`, `TestSweep_BodyFaultKeepsTheReconcileOwed`.
 - [x] 7.4 Surviving definitions: seed and sweep withhold, as call targets, the IDs the collision fold does not publish, for watch events too, and restore them when a sweep releases the folded file (`resolution.go` `withholdFoldedTargets`); `Handler.Watch` gives its parser the watcher's exclusions (`Watcher.AdmitsDir`). Tests: `TestFold_CallerTargetsOnlySurvivingDefinitions`, `TestASTHandler_WatchEventTargetsOnlyWatchedPackages`.
 
-## 8. Archive
+## 8. Review round 4 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7388701695; ruling https://github.com/C360Studio/semsource/pull/546#issuecomment-7388771683)
 
-- [ ] 8.1 Archive the change after the approving review record.
+- [x] 8.1 Generator classification: a file is an ignored generator only when its constraint requires the `ignore` tag (unsatisfiable with it unset); `!ignore` and `linux || ignore` library files keep their vote (`buildconstraint.go` `requiresIgnore`). Test: `TestGoParser_LibraryMentioningIgnoreKeepsItsName` (`GOOS=linux go list`: both select `f.go`, ignore `gen.go`); the `//go:build ignore` fixtures stay.
+- [x] 8.2 Standalone watch: lookup and event delivery share the exclusion rule (`Watcher.deliveryExcludes`, used by the event filter and `AdmitsDir`). Test: `TestASTHandler_WatchCallerAndDefinitionAgree` (real `Handler.Watch` events for `vendor`, `myvendor` and an ordinary package; caller and definition checked together).
+- [x] 8.3 Follow-ups filed, no milestone: #562 (collision fold: seed-time attribution to the surviving package; a new method in a folded file during watch) and #563 (raw-string cgo import).
+
+## 9. Archive
+
+- [ ] 9.1 Archive the change after the approving review record.

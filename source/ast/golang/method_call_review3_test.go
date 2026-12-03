@@ -60,3 +60,35 @@ func TestGoParser_LinuxOnlyLibraryKeepsItsName(t *testing.T) {
 		t.Errorf("Use.Calls = %v, want %s", calls, want)
 	}
 }
+
+// TestGoParser_LibraryMentioningIgnoreKeepsItsName — a library file whose
+// constraint mentions the ignore tag without requiring it is compiled by an
+// ordinary build, so it still names its package beside an ignored generator
+// and lib.F keeps its definition edge. Oracle, `GOOS=linux go list -f
+// '{{.Name}} {{.GoFiles}} {{.IgnoredGoFiles}}'` on this fixture (Go 1.26,
+// 2026-12-03):
+//
+//	./neg:  neg  [f.go] [gen.go]   (f.go: //go:build !ignore)
+//	./disj: disj [f.go] [gen.go]   (f.go: //go:build linux || ignore)
+//
+// (final review round, finding 3).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestGoParser_LibraryMentioningIgnoreKeepsItsName(t *testing.T) {
+	gen := "//go:build ignore\n\npackage main\n\nfunc main() {}\n"
+	ents := parseAllGo(t, "proj", map[string]string{
+		"go.mod":      "module example.org/probe\n",
+		"neg/f.go":    "//go:build !ignore\n\npackage neg\n\nfunc F() {}\n",
+		"neg/gen.go":  gen,
+		"disj/f.go":   "//go:build linux || ignore\n\npackage disj\n\nfunc F() {}\n",
+		"disj/gen.go": gen,
+		"app/app_linux.go": "package app\n\nimport (\n\t\"example.org/probe/disj\"\n\t\"example.org/probe/neg\"\n)\n\n" +
+			"func Use() { neg.F(); disj.F() }\n",
+	})
+	calls := callsOf(t, ents, "Use")
+	for _, want := range []string{funcID("F", "neg/f.go"), funcID("F", "disj/f.go")} {
+		if !slices.Contains(calls, want) {
+			t.Errorf("Use.Calls = %v, want %s", calls, want)
+		}
+	}
+}

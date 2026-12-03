@@ -197,14 +197,31 @@ func (w *Watcher) Events() <-chan WatchEvent {
 	return w.events
 }
 
-// AdmitsDir reports whether this watcher watches the repo-relative directory
-// dir: no segment excluded or hidden, and no nested git root on the way down,
-// the rules addWatches applies. A parser resolving declarations in other
+// deliveryExcludes reports whether the event filter drops a file at the
+// repo-relative path rel: an excluded name followed by a separator anywhere in
+// it, so "myvendor/dep.go" is dropped for the "vendor" exclusion although
+// addWatches watches myvendor.
+func (w *Watcher) deliveryExcludes(rel string) bool {
+	for excludeDir := range w.excludes {
+		if strings.Contains(rel, excludeDir+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// AdmitsDir reports whether this watcher delivers events for files in the
+// repo-relative directory dir: no segment excluded or hidden, and no nested
+// git root on the way down (the rules addWatches applies), and no path the
+// event filter drops (deliveryExcludes). A parser resolving declarations in other
 // directories uses it so a watch event never targets a package the watch skips.
 func (w *Watcher) AdmitsDir(dir string) bool {
 	dir = filepath.Clean(dir)
 	if dir == "." {
 		return true
+	}
+	if w.deliveryExcludes(dir + "/") { // e.g. myvendor/: watched, never delivered
+		return false
 	}
 	cur := w.config.RepoRoot
 	for _, seg := range strings.Split(filepath.ToSlash(dir), "/") {
@@ -397,10 +414,8 @@ func (w *Watcher) handleFSEvent(event fsnotify.Event) {
 
 	// Skip files in excluded directories
 	relPath, _ := filepath.Rel(w.config.RepoRoot, path)
-	for excludeDir := range w.excludes {
-		if strings.Contains(relPath, excludeDir+"/") {
-			return
-		}
+	if w.deliveryExcludes(relPath) {
+		return
 	}
 
 	// Accumulate pending changes
