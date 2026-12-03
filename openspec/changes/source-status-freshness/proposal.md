@@ -13,12 +13,12 @@ fetch time, so a caller cannot tell a stale graph from a fresh one. Since #545 a
 
 ## What Changes
 
-- **Each git source reports `head_commit`**: the full SHA of the commit its graph was last built from (the seed's,
-  then each published poll's).
-- **A git source with a remote reports `last_fetch_at`**: when it last fetched successfully (the seed's pull or a
-  poll's fetch). A path source, which never fetches, omits it.
-- **A failed poll sets `last_error`** (`WATCH_FAILED`, with the cause), cleared by the next successful poll. The
-  more recent of the seed's error and the poll's is reported.
+- **Each git source reports `head_commit`**: the full SHA used to build the git states handed to publication (the
+  seed's `Seed.Head` from #554, then each poll whose change event was handed off). Status never reads HEAD again.
+- **A URL-only git source reports `last_fetch_at`**: the seed's successful clone or pull, then each poll whose
+  `followRemote` succeeds, unchanged HEAD included. A path source, which never fetches, omits it.
+- **A failed poll sets `last_error`** (`WATCH_FAILED`, with the cause and timestamp), cleared by the next fully
+  successful poll. An active poll error is reported; otherwise the seed supervisor's error, as today.
 - Both fields travel on the internal report (`internal/sourcestatus`) and the served `SourceStatus`, so the NATS
   status reply, HTTP `/source-manifest/status` and MCP `source_status` carry them unchanged.
 - **Guidance**: the `source_status` tool description and `deploy/dogfood/README.md` "Rules for agents" say how to read
@@ -34,14 +34,15 @@ fetch time, so a caller cannot tell a stale graph from a fresh one. Since #545 a
 
 Approving accepts the recommended option of each decision unless you name another (design § Open Questions).
 
-- `head_commit` names the commit the graph was built from, not whatever the checkout's HEAD is; a pulled commit
-  whose rebuild failed leaves `head_commit` on the older commit, with `last_error` saying why.
-- A failing poll does not change `status.phase`: `ready` keeps meaning "every source finished its seed". Staleness is
-  read from the per-source fields, which the tool description and the dogfood rules now explain.
-- Every failed poll is reported as `WATCH_FAILED`, with the cause in the message; it is not split into unreachable
-  and authentication codes.
-- Only the git source carries the two fields. The code, doc and config sources built from the same repository read
-  the same checkout and do not repeat them; callers read the repository's `git-source-*` entry.
+- `head_commit` names the commit whose states were built and handed to publication, not the checkout's HEAD; a
+  pulled commit whose rebuild failed leaves `head_commit` on the older commit, with `last_error` saying why. Handed
+  to publication is not yet queryable: delivery and indexing can still be in flight.
+- A failing poll does not change `status.phase`: the seed-readiness contract, its seed-loss rule included, stays as
+  it is. A remote outage after seeding shows on that source's own entry.
+- Every failed poll is reported as `WATCH_FAILED`, with the cause and its time; git's error output is not
+  classified into unreachable and authentication codes.
+- Only each repository's `git-source-*` entry carries the two fields: that source owns the fetch. The code, doc and
+  config sources built from the same repository do not repeat them, which would imply knowledge of their progress.
 
 ## Non-goals
 

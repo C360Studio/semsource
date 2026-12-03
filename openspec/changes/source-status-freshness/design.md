@@ -1,4 +1,6 @@
-Drafted-by: claude (claude-opus-5-5, high). Lines opened at `main` `b36cd36`.
+Drafted-by: claude (claude-opus-5-5, high). Lines opened at `main` `b36cd36` and #554's head `242f5e86`. Revised to the
+judge ruling on #558 (https://github.com/C360Studio/semsource/pull/558#issuecomment-7386586846): not approved at
+`sha256:ca9d1b9ac7ad`; Open Questions 1-4 = A, with D2 and D3 replaced by the ruling's wording.
 
 ## Context
 
@@ -14,8 +16,10 @@ Drafted-by: claude (claude-opus-5-5, high). Lines opened at `main` `b36cd36`.
 - **Readiness.** `status.phase` keys on per-source phases and seed loss (`ingestion-readiness` "Ready means seeded");
   a failed poll leaves the source `watching`. The health payload already reports `degraded` when any source has
   `error_count > 0` or a `last_error`.
-- **In flight.** PR #554 (#549) changes the same seed-to-watch sequence in `handler/git/handler.go` and
-  `processor/git-source/component.go` and leaves `last_error` for a failed poll to this change.
+- **In flight.** PR #554 (#549) changes the same seed-to-watch sequence: `IngestSeed` returns the states and a
+  `Seed{RepoPath, Head}` (the HEAD the branch state was built from), and `WatchSeeded` starts `pollLoop` from
+  `Seed.Head` without contacting the remote. A successful seed calls `RecordAttempt(nil)` before starting the watch;
+  an exhausted seed returns before starting it. It leaves `last_error` for a failed poll to this change.
 
 ## Goals / Non-Goals
 
@@ -31,39 +35,43 @@ last reached its remote, and why it stopped if it did. Non-goals are in `proposa
 
 ### D2 What the handler records
 
-`Handler` keeps a mutex-guarded freshness snapshot read by a new `Freshness()` accessor:
-- `head`: set when `IngestEntityStates` returns states built at a HEAD, and when `pollLoop` sends a change event for
-  a new HEAD (where it advances `lastSHA`). It names what was built and handed to publication; per-entity publish
-  failures stay on `error_count` and `lost_total`.
-- `fetchedAt`: set when `resolveRepoPath` completes `EnsureRepo` for a URL-only source (seed or `Watch`) and when a
-  poll's `followRemote` succeeds. A rewound remote is a failed poll (#545), so it does not advance.
-- `pollErr`: set with the cause on every failed poll (fetch or tip check, HEAD read, rebuild), cleared when a poll
-  completes without one; it carries its time.
+`Handler` keeps a mutex-guarded freshness snapshot read by a new `Freshness()` accessor. Status never reads HEAD.
+- `head`: on a successful seed, `IngestSeed`'s `Seed.Head` (#554); on a changed poll, the SHA used to build the
+  emitted states, recorded once the change event is handed off on the channel (where `pollLoop` advances `lastSHA`).
+- `fetchedAt` (ruling wording): for a URL-only source, record the seed's successful clone or pull. On each poll
+  advance `last_fetch_at` once `followRemote` succeeds, including when HEAD is unchanged. A fetch, fast-forward or
+  upstream-tip failure keeps the prior time. If the subsequent HEAD read or rebuild fails, retain the new fetch time,
+  keep the prior `head_commit`, and set `WATCH_FAILED`. Clear that error on the next fully successful poll,
+  including an unchanged-HEAD poll. A path source omits the fetch time. No write happens inside `resolveRepoPath`,
+  which `followRemote` calls before its tip check, so a rewound remote cannot advance the time.
+- `pollErr`: the cause and time of the active poll failure, as above.
 
-### D3 `last_error` merges seed and poll
+### D3 `last_error`
 
-`buildStatusReport` reports the more recent of `c.seed.LastError()` and the handler's poll error, the latter as
-`{code: WATCH_FAILED, message: <cause>, timestamp}`. `WATCH_FAILED` is the existing code for "polling failed after
-the initial seed completed" (`processor/source-manifest/payload_status.go`).
+Report the active poll error when present, otherwise use the seed supervisor's existing error (ruling wording). A poll
+error is `{code: WATCH_FAILED, message: <cause>, timestamp: <time of the failure>}`; `WATCH_FAILED` is the existing
+code for polling that failed after the initial seed completed (`processor/source-manifest/payload_status.go`). A
+seed error and a poll error are never both active on a running source (see Context), so there is no comparison.
 
 ### D4 Phase and health are unchanged
 
-A failing poll does not change the source phase or `status.phase`; the graph still answers for `head_commit`.
-`ready` keeps its meaning, and staleness is read from D1's fields and `last_error`.
+A failing poll does not change the source phase or `status.phase`. The seed-readiness contract, its seed-loss rule
+included, is kept; a remote outage after seeding shows on the affected source's entry (D1, D3).
 
 ### D5 Guidance
 
 The `source_status` tool description (`processor/mcp-gateway/component.go`) gains one sentence: per git source,
-`head_commit` is the commit the graph was built from, `last_fetch_at` the last successful fetch, and a failing fetch
-shows in `last_error`. `deploy/dogfood/README.md` "Rules for agents" gains a bullet: a `git-source-*` entry whose
+`head_commit` is the commit whose states were built and handed to publication (delivery and indexing can still be in
+flight), `last_fetch_at` the last successful fetch, and a failing poll shows in `last_error`. `deploy/dogfood/README.md` "Rules for agents" gains a bullet: a `git-source-*` entry whose
 `last_fetch_at` is older than two poll intervals (10 minutes on the mini) or that carries `last_error` is stale;
-compare `head_commit` with `git ls-remote <url> main` before trusting an absence on recent code.
+compare `head_commit` with `git ls-remote <url> main` before trusting an absence on recent code. A matching SHA alone
+does not show that a new symbol is queryable yet; `index.ready` still gates lookups.
 
 ## Risks / Trade-offs
 
-- `head_commit` can be ahead of what reached the graph when publishing partly fails; `lost_total` and `error_count`
-  already say so, and the field's description names it.
-- Conflicts with PR #554 in two files; implementation starts once #554 merges (milestone order #549 before #541) and
+- `head_commit` can be ahead of what reached the graph when publishing partly fails or is still in flight;
+  `lost_total`, `error_count` and `index.ready` say so, and the guidance names it.
+- Builds on PR #554 (`Seed.Head`) in the same two files; implementation starts once #554 merges (milestone order #549 before #541) and
   merges `main` rather than rebasing. The tool description line is also edited by PRs #550, #552 and #553.
 - The health payload keeps its cumulative `error_count > 0` rule, so health stays `degraded` after a recovered fetch;
   out of scope here.
@@ -75,11 +83,10 @@ binary, so the strict decode cannot see an unknown field from a mismatched peer.
 
 ## Open Questions
 
-1. Which commit `head_commit` names. **A (recommended)**: the commit the graph was last built from (D2). B: the
-   checkout's HEAD, which a failed rebuild would leave ahead of the graph.
-2. Whether a failing poll changes `status.phase`. **A (recommended)**: no (D4). B: `degraded` while any git source's
-   poll is failing, which would also fail every consumer gate on `phase == ready` during a remote outage.
-3. The `last_error` code for a failed poll. **A (recommended)**: `WATCH_FAILED` with the cause in the message (D3).
-   B: classify fetch failures as `SOURCE_UNREACHABLE` or `SOURCE_AUTH_FAILED` from git's stderr.
-4. Which sources carry the fields. **A (recommended)**: `git-source` only. B: also the AST, doc and config sources
-   expanded from the same repository, which would need the repo's handler shared across components.
+All decided by the judge ruling on #558 (https://github.com/C360Studio/semsource/pull/558#issuecomment-7386586846):
+
+1. Which commit `head_commit` names: A, the SHA used to build the states handed to publication (`Seed.Head`, then
+   each handed-off change event); no fresh HEAD read for status.
+2. Whether a failing poll changes `status.phase`: A, no; the seed-readiness contract is kept (D4).
+3. The `last_error` code for a failed poll: A, `WATCH_FAILED` with cause and timestamp; no stderr classification (D3).
+4. Which sources carry the fields: A, each repository's `git-source` entry only.

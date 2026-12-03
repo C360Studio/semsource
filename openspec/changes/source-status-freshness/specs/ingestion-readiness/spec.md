@@ -2,35 +2,42 @@
 
 ### Requirement: A git source reports the commit and fetch its graph rests on
 
-Every status surface SHALL report, for each git source, `head_commit`: the full SHA of the commit the source last built and handed to publication. A git source with a URL and no local path SHALL also report `last_fetch_at`, the time of its last successful fetch. A failed poll MUST leave both unchanged and SHALL set `last_error` with code `WATCH_FAILED` until a poll succeeds. A failing poll MUST NOT by itself change the source's phase or the aggregate phase.
+Every status surface SHALL report, for each git source, `head_commit`: the full SHA used to build the git states it last handed to publication. A URL-only git source SHALL report `last_fetch_at`, advanced by its seed's clone or pull and by each poll whose fetch and upstream-tip check succeed; a path source omits it. A failed poll SHALL set `last_error` with code `WATCH_FAILED` until a fully successful poll. A failing poll MUST NOT change the source's phase or the aggregate phase.
 
-#### Scenario: A fresh remote source names its commit and fetch
+#### Scenario: A pushed commit advances both fields
 
 - **GIVEN** a watched git source whose only configured location is the URL of another repository
-- **WHEN** a commit is added to that repository and the next poll publishes it
+- **WHEN** a commit is added to that repository and a poll hands off its change event
 - **THEN** the source's `head_commit` is that commit's full SHA
 - **AND** its `last_fetch_at` is not earlier than the time the commit was added
 
-#### Scenario: A remote that cannot be fetched is visible on the status surface
+#### Scenario: An unchanged poll advances only the fetch time
 
-- **GIVEN** a watched git source whose remote repository has been removed after its seed
-- **WHEN** a poll fails to fetch
-- **THEN** `head_commit` and `last_fetch_at` keep their values from before the removal
-- **AND** `last_error` has code `WATCH_FAILED` and a message naming the failed fetch
-- **AND** the aggregate phase is the same as before the failure
+- **GIVEN** a seeded URL-only git source whose remote has not changed
+- **WHEN** a poll fetches successfully
+- **THEN** `last_fetch_at` has advanced and `head_commit` is the seed's commit
 
-#### Scenario: Recovery clears the poll error
+#### Scenario: A failed fetch keeps both fields
 
-- **GIVEN** a git source whose `last_error` describes a failed poll
-- **WHEN** a later poll fetches successfully
-- **THEN** `last_error` is absent and `last_fetch_at` has advanced
+- **GIVEN** a seeded URL-only git source
+- **WHEN** a poll fails to fetch, to fast-forward, or finds the checkout is not the remote tip because the remote rewound
+- **THEN** `head_commit` and `last_fetch_at` keep their prior values
+- **AND** `last_error` has code `WATCH_FAILED`, a message naming the cause, and the failure's timestamp
+- **AND** the source's phase and the aggregate phase are unchanged
 
-#### Scenario: The more recent of a seed and a poll failure is reported
+#### Scenario: A failed rebuild after a successful fetch keeps the commit
 
-- **GIVEN** a git source whose seed recorded a failure and whose later poll then failed
-- **THEN** `last_error` describes the poll failure
+- **GIVEN** a seeded URL-only git source whose remote gained a commit
+- **WHEN** a poll fetches it and then fails to read HEAD or to build the new states
+- **THEN** `last_fetch_at` has advanced, `head_commit` keeps its prior value, and `last_error` has code `WATCH_FAILED`
+
+#### Scenario: Seed error, seed success, poll failure and recovery
+
+- **GIVEN** a git source whose first seed attempt failed, so `last_error` is the seed's error
+- **WHEN** a later seed attempt succeeds, then a poll fails, then the next poll succeeds fully with HEAD unchanged
+- **THEN** `last_error` is absent after the seed succeeds, is `WATCH_FAILED` after the failed poll, and is absent after the recovering poll
 
 #### Scenario: A path source does not report a fetch
 
 - **WHEN** a git source configured with a local path has seeded
-- **THEN** it reports `head_commit` for its checkout's HEAD and no `last_fetch_at`
+- **THEN** it reports `head_commit` for the commit its seed built from and no `last_fetch_at`
