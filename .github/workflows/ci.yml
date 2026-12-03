@@ -27,7 +27,9 @@ jobs:
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # A cold apt-install cache fetches all of ffmpeg from the slow mirror
+    # (minutes, rarely) on top of about 2 minutes of tests.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
 
@@ -37,21 +39,13 @@ jobs:
 
       # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
       # skip locally but fail in CI, so a missing install is never silent.
-      # A stalled Ubuntu mirror once held this step until the job timeout
-      # (#530): apt retries and times out each fetch, and a stalled attempt is
-      # cut off at 3 minutes and tried once more. A cut that lands mid-unpack
-      # leaves dpkg interrupted, and apt refuses every later install until
-      # `dpkg --configure -a` finishes it (#556).
+      # The Ubuntu mirror is often slow (#530, #556, #559): apt-install fetches
+      # from a cached archive, so a normal run downloads nothing from it.
       - name: Install ffmpeg
-        run: |
-          for attempt in 1 2; do
-            if timeout 180 sh -c 'sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg'; then
-              exit 0
-            fi
-            echo "ffmpeg install attempt $attempt failed or stalled"
-            sudo dpkg --configure -a || echo "dpkg --configure -a failed"
-          done
-          exit 1
+        uses: ./.github/actions/apt-install
+        with:
+          cache: ffmpeg
+          run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Unit tests
         run: go test -race ./...
@@ -69,21 +63,13 @@ jobs:
 
       # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
       # skip locally but fail in CI, so a missing install is never silent.
-      # A stalled Ubuntu mirror once held this step until the job timeout
-      # (#530): apt retries and times out each fetch, and a stalled attempt is
-      # cut off at 3 minutes and tried once more. A cut that lands mid-unpack
-      # leaves dpkg interrupted, and apt refuses every later install until
-      # `dpkg --configure -a` finishes it (#556).
+      # The Ubuntu mirror is often slow (#530, #556, #559): apt-install fetches
+      # from a cached archive, so a normal run downloads nothing from it.
       - name: Install ffmpeg
-        run: |
-          for attempt in 1 2; do
-            if timeout 180 sh -c 'sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg'; then
-              exit 0
-            fi
-            echo "ffmpeg install attempt $attempt failed or stalled"
-            sudo dpkg --configure -a || echo "dpkg --configure -a failed"
-          done
-          exit 1
+        uses: ./.github/actions/apt-install
+        with:
+          cache: ffmpeg
+          run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # The critical-path integration suites (MCP answers, fusion pipeline,
       # versionDiff, readiness, staleness lifecycle) self-provision NATS via
@@ -169,21 +155,14 @@ jobs:
         run: npm ci --ignore-scripts
         working-directory: ui
 
-      # --with-deps installs through the same apt mirror as ffmpeg above, and
-      # one stalled download once spent the whole job budget (#556). Each
-      # attempt is cut off at 4 minutes (about 30 s is usual); a retry reuses
-      # what the cut attempt downloaded, after finishing any interrupted dpkg.
+      # --with-deps runs apt-get through the same slow mirror as ffmpeg above
+      # (#556, #559); apt-install gives that apt-get the cached archive.
       - name: Install Chromium and system dependencies
-        run: |
-          for attempt in 1 2; do
-            if timeout 240 npx playwright install --with-deps chromium; then
-              exit 0
-            fi
-            echo "Chromium install attempt $attempt failed or stalled"
-            sudo dpkg --configure -a || echo "dpkg --configure -a failed"
-          done
-          exit 1
-        working-directory: ui
+        uses: ./.github/actions/apt-install
+        with:
+          cache: playwright-chromium
+          working-directory: ui
+          run: npx playwright install --with-deps chromium
 
       - name: UI format
         run: npm run format:check
