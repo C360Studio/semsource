@@ -291,13 +291,18 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	}
 
 	ch := make(chan handler.ChangeEvent, 4)
-	go h.pollLoop(ctx, repoPath, cfg.GetURL(), ch)
+	go h.pollLoop(ctx, cfg, repoPath, ch)
 	return ch, nil
 }
 
-// pollLoop polls the repo for HEAD changes and sends ChangeEvents.
-func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch chan<- handler.ChangeEvent) {
+// pollLoop polls the repo for HEAD changes and sends ChangeEvents. A source
+// with only a URL owns its checkout, so each tick first fetches and
+// fast-forwards it; without that the checkout stays at the boot pull (#540).
+func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPath string, ch chan<- handler.ChangeEvent) {
 	defer close(ch)
+	repoURL := cfg.GetURL()
+	remote := cfg.GetPath() == ""
+	fetchFailing := false // Watch's own pull succeeded before the loop started
 
 	ticker := time.NewTicker(h.cfg.PollInterval)
 	defer ticker.Stop()
@@ -317,6 +322,27 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if remote {
+				if _, err := h.resolveRepoPath(ctx, cfg); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					// Every failed poll is counted; the log marks only the
+					// transitions (runtime-telemetry: log severity by consequence).
+					h.watchErrors.Add(1)
+					if !fetchFailing {
+						fetchFailing = true
+						logger.Warn("git watch: fetch from the remote failed; retrying each poll",
+							"repo", repoPath, "url", repoURL, "error", err)
+					}
+					continue
+				}
+				if fetchFailing {
+					fetchFailing = false
+					logger.Info("git watch: fetch from the remote recovered",
+						"repo", repoPath, "url", repoURL)
+				}
+			}
 			currentSHA, err := rootedHead(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)

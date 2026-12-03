@@ -25,6 +25,10 @@ var compositionFingerprints = map[int]string{
 	// 6 added the opt-in tier 1 composition and left tier 0 unchanged, so it
 	// records generation 5's fingerprint (TestTierZeroWiringUnchangedByTierOne).
 	6: "e1a67374c175791a98d32ec8b27868b69853fe2277219bc11bb05d0b324b679a",
+	// 7 carries a repo source's poll_interval to its git children (#540).
+	// The fixture passes sources already expanded and holds no repo source,
+	// so 7 records 6's fingerprint.
+	7: "e1a67374c175791a98d32ec8b27868b69853fe2277219bc11bb05d0b324b679a",
 }
 
 // tierOneCompositionFingerprints records, per composition generation from 6,
@@ -35,6 +39,8 @@ var tierOneCompositionFingerprints = map[int]string{
 	// Re-recorded with tier 0's entries when the fixture's git URL gained its
 	// https scheme; the generator did not change.
 	6: "48de937d72e5653504746477c53cbabc09ba98865cd31987c75d27ef9155611a",
+	// 7: see compositionFingerprints; the tier 1 wiring is unchanged.
+	7: "48de937d72e5653504746477c53cbabc09ba98865cd31987c75d27ef9155611a",
 }
 
 // fingerprintFixture is a fixed configuration with every field the generator
@@ -156,15 +162,15 @@ func TestTierZeroWiringUnchangedByTierOne(t *testing.T) {
 
 // spec: openspec/specs/runtime-configuration/spec.md#Requirement: The composition version orders the binary and the operator
 func TestBuildSemstreamsConfigVersion(t *testing.T) {
-	// Generation 6. A generation bump updates these expectations with it.
+	// Generation 7. A generation bump updates these expectations with it.
 	tests := []struct {
 		name     string
 		revision int
 		want     string
 	}{
-		{name: "no revision keeps the generation's version", revision: 0, want: "6.0.0"},
-		{name: "revision is the minor position", revision: 2, want: "6.2.0"},
-		{name: "multi-digit revision", revision: 12, want: "6.12.0"},
+		{name: "no revision keeps the generation's version", revision: 0, want: "7.0.0"},
+		{name: "revision is the minor position", revision: 2, want: "7.2.0"},
+		{name: "multi-digit revision", revision: 12, want: "7.12.0"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
