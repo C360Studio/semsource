@@ -1,4 +1,5 @@
-Drafted-by: claude (opus, low). Lines opened at `main` `da12a60`.
+Drafted-by: claude (claude-opus-5-5, high). Lines opened at `main` `da12a60`. Revised to the judge ruling on #547
+(https://github.com/C360Studio/semsource/pull/547#issuecomment-7379743553): D1 kept, D2 option B, Open Question 2 option A.
 
 ## Context
 
@@ -24,53 +25,59 @@ Drafted-by: claude (opus, low). Lines opened at `main` `da12a60`.
 
 ## Goals / Non-Goals
 
-Goals: a diff's cost is bounded by its two versions; a request naming no indexed version answers quickly and says
-what to ask for instead. Non-goals are in `proposal.md`.
+Goals: a diff's listing is bounded by its two versions; a request naming no indexed version says in its note what to
+ask for instead. Non-goals are in `proposal.md`.
 
 ## Decisions
 
-### D1 Enumerate the two version-scoped systems (recommended: A)
+### D1 Enumerate the two version-scoped systems (decided: A)
 
-A. List `pattern(prefix, ScopedSystemSlug(project, v))` for `v` in {from, to} (once when equal): the configured
-prefix's positions stay literal, position 3 is the system, the rest `*`. When the prefix already fixes position 3 to
-another system, that version lists nothing (it is outside the configured scope, as today). The cap
-(`max_entities`) applies per listing. Cost: a pattern mode in `queryPrefixAll` and an out-of-scope check by pattern
-instead of `inPrefix`. Forecloses nothing: candidates are still filtered by the project and version triples, so a slug
-collision between two projects cannot leak entities into a diff.
+A. For `v` in {from, to}, build the six-position pattern of `ScopedSystemSlug(project, v)` intersected with the
+configured prefix: the prefix's positions stay literal, position 3 is the system, the rest `*`. A prefix that fixes
+position 3 to another system yields no pattern for that version (outside the configured scope, as today). Each
+distinct pattern is listed once through the existing paged `graph.query.prefix` adapter (`prefixquery.go:51`):
+`v1.0` and `v1-0` give the same system, and listing it twice would feed duplicate IDs into one diff. The listings
+share the one existing `max_entities` budget, and the note says when the budget stopped either short. Candidates are
+still filtered by the exact project and version triples. An unknown project with two distinct, empty system patterns
+needs at most two scoped listings and no entity confirmations; when one side has indexed symbols, its listing can span
+pages and the existing bounded exact reads run before declaring the other side missing (the accepted spec requires
+recovering a version whose only entity was omitted). Cost: a pattern mode in `queryPrefixAll` with an out-of-scope
+check by `MatchEntityIDPattern` instead of `inPrefix`.
 B. Keep the whole-prefix listing and raise the deadline. Every call still reads the graph; rejected.
 C. Set `prefix` to `org.platform` in the composition root. Still the whole deployment; rejected.
 
 Adopter seam: nothing to configure. A caller sees the same answers, sooner.
 
-### D2 Name the registered versions on a miss (recommended: A)
+### D2 Name the versions to retry with on a miss (decided: B)
 
-A. The composition root derives `{project, version}` pairs from the persisted ast-source `watch_paths` with a
-non-empty `version` (sorted, deduplicated) beside `sourceScopeSystems`, and passes them to
-`supersession.Register` through `componentWiring`. When `from` or `to` has no entities after the exact reads, the
-answer carries `registered_versions` (empty list when none) and the note says versions come from a source's
-`version` field, not git tags or commits. Cost: one wiring field and one response field.
-B. Note text only, no field. Cheaper, but an agent has to parse prose to retry.
-C. Discover versions from the graph at query time. Needs the whole-graph read D1 removes; rejected.
+B. While reading the enabled ast-source `watch_paths` at boot (`source_scopes.go:34`), the composition root also
+collects each path's effective `project` and non-empty `version` (already derived from a repo URL and branch there),
+and passes them to `supersession.Register` through `componentWiring`. On a miss the existing note names the missing
+input; for a known project it includes that project's distinct configured version strings in sorted order; for an
+unrecognised project it names the configured projects with versions; if there are none it says so. It explains that
+the values come from the source's `version` setting and that git tags and commit IDs have no automatic meaning here.
+The list is a hint: it never vetoes a diff over retained data. No response field changes.
+A (not chosen). A structured `registered_versions` field with the whole deployment's inventory on every miss. No
+cited caller or accepted contract needs it.
+C (not chosen). Discover versions from the graph at query time; needs the whole-graph read D1 removes.
 
-Adopter seam: a source added with `add_source` appears after the restart that starts ingesting it, which is when
-its entities appear too. The field is omitted on every answer that is a diff.
+Adopter seam: a source added with `add_source` is named after the restart that starts ingesting it, which is when
+its entities appear too.
 
 ## Risks / Trade-offs
 
-- A single version with tens of thousands of symbols can still approach the 30 s deadline; it is now bounded by
-  that version's size. Not addressed here.
-- A version retained from a source removed since boot is diffable but not listed (`removal projection unavailable`).
-  Marked `// shortcut:` beside the field.
+- A large populated side can still consume the request deadline, even when the other version is missing; the
+  listing is now bounded by that version's size. Not addressed here.
+- A version retained from a source removed since boot is diffable but not named. Marked `// shortcut:` beside the
+  hint list.
 - The lifecycle pass keeps its whole-prefix listing (`lifecycle.go:142`); it is trigger-driven, not per request.
 
 ## Migration Plan
 
-None: no ID, stored state or config field changes. Existing answers keep their fields.
+None: no ID, stored state, config field or response field changes. Only the note's text on a miss changes.
 
 ## Open Questions
 
-1. **How a miss names valid versions** (D2). Options: A structured `registered_versions` plus the note; B note only;
-   C no listing, description text only. Recommended: A.
-2. **Where the list comes from** (D2). Options: A the persisted ast-source configuration at boot; B the source
-   manifest (`graph.query.sources`) at query time, which carries raw `project` but not the project a repo source
-   derives from its URL and branch (`internal/sourcespawn/components.go:93`). Recommended: A.
+1. **How a miss names valid versions** (D2). Decided B by the judge ruling: the existing note, with the wording above.
+2. **Where the list comes from** (D2). Decided A by the judge ruling: the enabled ast-source watch paths the
+   composition root reads at boot, not the source manifest.
