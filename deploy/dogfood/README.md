@@ -77,21 +77,24 @@ claude mcp add --transport http --scope project semsource http://<mini-lan-ip>:1
 ```
 
 ```toml
-# Codex: ~/.codex/config.toml
+# Codex: .codex/config.toml in the repository (Codex loads it once you trust the project;
+# ~/.codex/config.toml would enable the server in every repository)
 [mcp_servers.semsource]
 url = "http://<mini-lan-ip>:18080/mcp-gateway/mcp"
 ```
 
 ```json
-// Gemini CLI: .gemini/settings.json (untested here; Claude Code and Codex configs are checked)
+// Gemini CLI: .gemini/settings.json (loaded in a trusted repository)
 { "mcpServers": { "semsource": { "httpUrl": "http://<mini-lan-ip>:18080/mcp-gateway/mcp" } } }
 ```
 
 Rules for agents:
 
-- Call `source_status` first. Lookups need `index.ready: true`; `code_search` and the
-  embedding side of `doc_context` need `embedding.ready: true`. A miss before then means "not
-  indexed yet", not "absent".
+- Call `source_status` first. Read an empty result as "absent" only when `status.phase` is
+  `"ready"` **and** the tool's own flag is true: `index.ready` for lookups, `embedding.ready` for
+  `code_search` and the embedding side of `doc_context`. The flags can be true while a source is
+  still seeding or after part of a seed was lost (`"degraded"`), so a miss in any other state
+  means "not indexed yet", not "absent".
 - Read tools: `code_context` (definition, body, callers/callees), `code_impact` (what breaks if
   a symbol changes), `code_search` (natural-language code search), `doc_context` (READMEs/ADRs),
   `graph_search` (word search across code, docs, config and commits), `code_changes` (what
