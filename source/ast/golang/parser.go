@@ -554,6 +554,29 @@ func (p *Parser) extractFunctionCalls(block *goast.BlockStmt, params map[*goast.
 	return calls
 }
 
+// segmentFallback is base's package-qualified call rule (as at 8bb2e46): the
+// last unaliased import whose final path segment is qual, never a blank or dot
+// import. It binds only an in-repo directory whose files declare more than one
+// package name, where the inferred name is unknown; a directory of one declared
+// name is bound by resolveQualifier alone, so its name keeps its veto. The
+// caller applies admission to whatever either rule binds.
+func (p *Parser) segmentFallback(qual, filePath string) (string, bool) {
+	var found string
+	for _, imp := range p.importSpecs {
+		if imp.name == "" && imp.path[strings.LastIndex(imp.path, "/")+1:] == qual {
+			found = imp.path
+		}
+	}
+	if found == "" {
+		return "", false
+	}
+	dir, ok := p.inRepoImportDir(found, filePath)
+	if !ok || !p.packageScan(dir).multiName {
+		return "", false
+	}
+	return found, true
+}
+
 // callNameToEntityID converts a function call name to an entity ID reference.
 // For local functions (no package qualifier), creates an entity ID within the current project.
 // For external functions (pkg.Func), resolves the import path and creates a reference ID.
@@ -572,10 +595,16 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		// qualifier binds to it as the compiler binds it (an alias, or the
 		// package's declared name; never a blank or dot import), the source
 		// walk admits its directory, and the package declares the function
-		// (D2; go-method-call-edges review round 1). Anything else, a
-		// func-typed var or a type conversion included, finds no FuncDecl
-		// and stays an external marker.
-		if bound, ok := p.resolveQualifier(pkgAlias, p.importSpecs, filePath); ok {
+		// (D2; go-method-call-edges review round 1). When that binds nothing,
+		// base's rule binds a directory whose files declare more than one
+		// package name, so the inferred name never vetoes a base edge
+		// (review round 7). Anything else, a func-typed var or a type
+		// conversion included, finds no FuncDecl and stays an external marker.
+		bound, ok := p.resolveQualifier(pkgAlias, p.importSpecs, filePath)
+		if !ok {
+			bound, ok = p.segmentFallback(pkgAlias, filePath)
+		}
+		if ok {
 			if dirRel, ok := p.inRepoImportDir(bound, filePath); ok && p.admitsDir(dirRel) {
 				if def, ok := p.packageFuncs(dirRel)[funcPart]; ok {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID

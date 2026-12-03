@@ -131,9 +131,9 @@ func TestGoParser_GeneratorPastTheTagCapIsIgnored(t *testing.T) {
 
 // TestGoParser_GeneratorThroughTwoConjunctsKeepsTheLibraryName — the round-6
 // reviewer's generator requires ignore through `(ignore || windows) &&
-// !windows`, beside a `!ignore` library. With no constraint solving, its
-// `package main` vote only ties the library's and the tie-break drops it, at 12
-// and at 13 OS tags. Oracle, `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go list -f
+// !windows`, beside a `!ignore` library. With no constraint solving, the
+// directory's names disagree and the call binds by base's path-segment rule,
+// at 12 and at 13 OS tags. Oracle, `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go list -f
 // '{{.Name}} {{.GoFiles}} {{.IgnoredGoFiles}}'` and the same with `-find
 // -tags=ignore` (Go 1.26, 2026-12-03):
 //

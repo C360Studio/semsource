@@ -62,37 +62,3 @@ func setOf(names ...string) map[string]bool {
 	}
 	return m
 }
-
-// generatorSignal reports a file shaped like a `go run` generator: it
-// declares `package main` and its build constraint mentions the `ignore` tag.
-// It only breaks a tie in the package-name vote (packageName), so no
-// constraint is ever solved: a library file that mentions `ignore` (`!ignore`,
-// `linux || ignore`) keeps winning, since no import binds a `package main`.
-func generatorSignal(f *goast.File) bool {
-	if f.Name == nil || f.Name.Name != "main" {
-		return false
-	}
-	for _, g := range f.Comments {
-		if g.Pos() >= f.Package {
-			break
-		}
-		for _, c := range g.List {
-			if !constraint.IsGoBuild(c.Text) && !constraint.IsPlusBuild(c.Text) {
-				continue
-			}
-			expr, err := constraint.Parse(c.Text)
-			if err != nil {
-				continue
-			}
-			mentions := false
-			expr.Eval(func(tag string) bool { // Eval visits every tag
-				mentions = mentions || tag == "ignore"
-				return false
-			})
-			if mentions {
-				return true
-			}
-		}
-	}
-	return false
-}

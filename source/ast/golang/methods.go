@@ -30,9 +30,9 @@ type goImport struct {
 }
 
 // fileImports maps each import's local name (alias, else the last path
-// segment) to its import path. It serves package-function calls and their
-// `external:` markers; method resolution binds qualifiers strictly instead
-// (see resolveQualifier).
+// segment) to its import path. It serves package-function calls' `external:`
+// markers; binding a qualifier to an in-repo package goes through
+// resolveQualifier, and for function calls segmentFallback.
 func fileImports(f *goast.File) map[string]string {
 	m := make(map[string]string, len(f.Imports))
 	for _, imp := range f.Imports {

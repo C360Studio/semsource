@@ -30,8 +30,8 @@ type goLocalType struct {
 // to the definition's own entity ID, cross-file and cross-package alike.
 //
 // For method resolution (go-method-call-edges D1-D3), harvested only from files
-// of the directory's package (pkgName, the name most files declare; "" on a
-// tie): methods maps a receiver type name to its directly declared methods
+// of the directory's package (pkgName, the name every candidate file declares;
+// "" when they disagree): methods maps a receiver type name to its directly declared methods
 // (name -> defining relPath, "" when competing files declare it, as build
 // variants do), and fields maps a non-generic struct type name to its directly
 // declared fields' written types, embedded fields under their type name.
@@ -40,6 +40,7 @@ type goLocalType struct {
 type pkgTypesEntry struct {
 	sig            string
 	pkgName        string
+	multiName      bool // the files declare more than one package name
 	types          map[string]goLocalType
 	funcs          map[string]string
 	methods        map[string]map[string]string
@@ -157,7 +158,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	for i, f := range files {
 		constrained[i] = buildConstrained(f, filepath.Base(rels[i]))
 	}
-	entry.pkgName = packageName(files, rels, constrained)
+	entry.pkgName, entry.multiName = packageName(files, rels, constrained)
 	for i, f := range files {
 		entry.harvest(f, rels[i], constrained[i])
 	}
@@ -165,18 +166,20 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	return entry
 }
 
-// packageName is the name the package's files declare: by the files every
-// build compiles, or, when every file is conditional (a Linux-only
-// lib_linux.go), by the files some build can select; an ignored file name
-// never votes. A tie is broken by dropping the votes of generator-shaped
-// files (generatorSignal), so a `//go:build ignore` generator beside a
-// conditional library never ties it.
-func packageName(files []*goast.File, rels []string, constrained []bool) string {
+// packageName is the name the package's files declare, set only when every
+// candidate agrees: the files every build compiles, else every selectable file
+// (an ignored file name never counts). Any disagreement leaves it "" and no
+// build rule decides between them (go-method-call-edges review round 7).
+// multiName reports whether the directory's files, `_`/`.` names aside,
+// declare more than one package name; no constraint is consulted.
+func packageName(files []*goast.File, rels []string, constrained []bool) (name string, multiName bool) {
 	var plain, selectable []*goast.File
+	names := make(map[string]bool)
 	for i, f := range files {
 		if goIgnoredName(filepath.Base(rels[i])) {
 			continue
 		}
+		names[f.Name.Name] = true
 		selectable = append(selectable, f)
 		if !constrained[i] {
 			plain = append(plain, f)
@@ -185,19 +188,15 @@ func packageName(files []*goast.File, rels []string, constrained []bool) string 
 	if len(plain) == 0 {
 		plain = selectable
 	}
-	if name := majorityPackage(plain); name != "" {
-		return name
-	}
-	var rest []*goast.File
 	for _, f := range plain {
-		if !generatorSignal(f) {
-			rest = append(rest, f)
+		switch {
+		case name == "":
+			name = f.Name.Name
+		case f.Name.Name != name:
+			return "", len(names) > 1
 		}
 	}
-	if len(rest) == len(plain) {
-		return ""
-	}
-	return majorityPackage(rest)
+	return name, len(names) > 1
 }
 
 // goTypeKind classifies a type spec's underlying expression, matching how
@@ -360,26 +359,4 @@ func symbolCount(f *goast.File) int {
 		}
 	}
 	return n
-}
-
-// majorityPackage is the package name most files declare, or "" on a tie: a
-// stray `package main` generator beside a library names nothing.
-func majorityPackage(files []*goast.File) string {
-	counts := make(map[string]int)
-	for _, f := range files {
-		counts[f.Name.Name]++
-	}
-	best, bestN, tie := "", 0, false
-	for name, n := range counts {
-		switch {
-		case n > bestN:
-			best, bestN, tie = name, n, false
-		case n == bestN:
-			tie = true
-		}
-	}
-	if tie {
-		return ""
-	}
-	return best
 }

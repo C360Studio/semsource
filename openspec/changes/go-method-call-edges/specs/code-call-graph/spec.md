@@ -87,9 +87,15 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 - **WHEN** a file blank-imports `example.org/probe/actual` and imports `example.org/probe/v2`, whose package is
   named `actual`, and calls a method through `actual.T`
 - **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package;
-  a `package main` generator whose constraint mentions the `ignore` tag never ties the package's name, even when
-  every library file is build-constrained, and a library file whose constraint mentions `ignore` (`!ignore`,
-  `linux || ignore`) keeps naming it
+  a method edge needs an unambiguous package name, one every candidate file of the directory declares
+
+#### Scenario: Package-qualified function calls keep their base edges
+
+- **WHEN** an imported package's directory declares more than one package name (generator files, a
+  `package documentation` file, build variants), whatever build constraints they carry
+- **THEN** a package-qualified function call that the declared-name rule leaves unbound binds as before this
+  change: by the last unaliased import whose final path segment is the qualifier, never a blank or dot import, and
+  only to an admitted in-repo directory; a directory declaring one package name binds by that name alone
 
 #### Scenario: Packages the source walk skips supply no target
 

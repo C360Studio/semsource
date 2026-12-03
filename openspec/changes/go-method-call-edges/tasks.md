@@ -70,6 +70,12 @@
 
 - [x] 10.1 No constraint solving: the generator classifier and its 12-tag enumeration are removed. In the package-name vote (`imports.go` `packageName`) a generator-shaped file (`package main` whose constraint mentions `ignore`, `buildconstraint.go` `generatorSignal`) only breaks a tie, by dropping its vote. Test: `TestGoParser_GeneratorThroughTwoConjunctsKeepsTheLibraryName` (reviewer's `(ignore || windows) && !windows` generator at 12 and 13 OS tags; `go list` oracle); every earlier generator, `!ignore`, `linux || ignore` and tag-cap control is kept.
 
-## 11. Archive
+## 11. Review round 7 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7391600575; design consult https://github.com/C360Studio/semsource/pull/546#issuecomment-7392504095)
 
-- [ ] 11.1 Archive the change after the approving review record.
+- [x] 11.1 Unanimous inference: `packageName` sets a name only when every candidate file agrees, else ""; the vote, the tie-break and `generatorSignal` are deleted; the scan records `multiName` (more than one declared name, no constraint consulted). `harvest` and `paramType` keep using the inferred name.
+- [x] 11.2 Base fallback on the function path only: `callNameToEntityID` binds by base's last-unaliased-import-by-segment rule (`segmentFallback`; never blank or dot) when `resolveQualifier` binds nothing and the directory is in-repo, admitted and `multiName`; `resolveQualifier` is unchanged.
+- [x] 11.3 Fixtures (`method_call_review7_test.go`, `go list` oracle): doc.go beside a Linux-only library; a/yaml vs b/yaml in both import orders; blank import on the fallback; admission on the fallback; the one-name veto; twogen, library-majority and 2-2 generators; an ambiguous directory whose name differs from its segment stays unbound as on base.
+
+## 12. Archive
+
+- [ ] 12.1 Archive the change after the approving review record.
