@@ -96,10 +96,11 @@ inventory, and results. Neither evidence set SHALL replace or relabel the other'
 Integration tests SHALL obtain NATS through `internal/natstest`. It SHALL start one broker per test from an image
 pinned by digest and return a client built through `natsclient.NewClient` and `Connect`. JetStream SHALL be enabled
 only when the test requests it. Every stream the fixture creates SHALL carry finite age and size bounds. Each start
-attempt (image acquisition, start, readiness, host and port lookup) SHALL be bounded. When the client port stays
-unpublished for the whole observation window, the fixture SHALL replace the container at most once, and only if the
-first container was removed cleanly and the test is still running. Cleanup SHALL close the client before
-terminating the broker. A cleanup failure or a cancellation cause SHALL appear in the returned error.
+attempt (image acquisition, start, readiness, host and port lookup) SHALL be bounded. When the launch fails because
+it ran out the attempt's own bound and returned a container to remove, or the client port stays unpublished for the
+whole observation window, the fixture SHALL replace the container at most once, and only if the first container was
+removed cleanly and the test is still running. Any other launch failure SHALL NOT be replaced. Cleanup SHALL close the
+client before terminating the broker. A cleanup failure or a cancellation cause SHALL appear in the returned error.
 
 #### Scenario: A test does not request JetStream
 
@@ -122,6 +123,12 @@ terminating the broker. A cleanup failure or a cancellation cause SHALL appear i
 - **THEN** the container is removed and replaced once
 - **AND** if the replacement also fails, the error names both attempts
 
+#### Scenario: The container start outlasts the attempt bound
+
+- **WHEN** the Docker daemon does not finish starting the container before the attempt's bound ends
+- **THEN** the container is removed and replaced once
+- **AND** if the replacement also times out, the error names both attempts
+
 #### Scenario: The first container cannot be removed
 
 - **WHEN** removing a failed container returns an error
@@ -135,6 +142,7 @@ terminating the broker. A cleanup failure or a cancellation cause SHALL appear i
 
 #### Scenario: A non-absence failure occurs
 
-- **WHEN** the container host cannot be resolved, or the port lookup fails for a reason other than absence
-- **THEN** the container is removed and no replacement is launched
+- **WHEN** the launch fails for a reason other than the attempt's bound, or times out without returning a container,
+  or the container host cannot be resolved, or the port lookup fails for a reason other than absence
+- **THEN** the fixture attempts cleanup if it received a container handle, returns the failure, and launches no replacement
 
