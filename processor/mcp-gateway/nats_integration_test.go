@@ -457,3 +457,75 @@ func TestIntegration_QueryToolsNameNotEnabledRefusal(t *testing.T) {
 		})
 	}
 }
+
+// TestIntegration_RepositoryScopedTools: the repository argument reaches the
+// fusion request, every returned node names its repository, and a refusal of
+// an unknown repository reaches the agent as a tool error naming the
+// configured source systems and the permanent invalid_request code (#529).
+//
+// spec: mcp-gateway-contract / A read tool can be scoped to one repository
+// spec: mcp-gateway-contract / A read-tool result names each identifiable node's repository
+func TestIntegration_RepositoryScopedTools(t *testing.T) {
+	ctx := context.Background()
+	tc := natstest.New(t)
+	const engineStart = "acme.semsource-1a2b3c.github-com-acme-engine.golang.method.engine-go-Engine-Start"
+	requests := make(chan []byte, 1)
+	sub, err := tc.Client.SubscribeForRequests(ctx, "code.v1.context",
+		func(_ context.Context, data []byte) ([]byte, error) {
+			requests <- data
+			return []byte(`{"provenance":"deterministic","nodes":[{"name":"Start","handle":"` + engineStart + `"}],"contract_version":"1"}`), nil
+		})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	t.Cleanup(func() { _ = sub.Unsubscribe() })
+	refusal, err := tc.Client.SubscribeForRequests(ctx, "docs.v1.context",
+		func(context.Context, []byte) ([]byte, error) {
+			return nil, errs.ClassifiedCode(errs.ErrorInvalid, "invalid_request", errors.New(
+				`unknown repository "github-com-acme-nope": configured source systems are github-com-acme-gateway, github-com-acme-engine`))
+		})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	t.Cleanup(func() { _ = refusal.Unsubscribe() })
+
+	c := &Component{
+		name:   "mcp-gateway",
+		config: Config{Namespace: "acme", RequestTimeoutMs: 3000},
+		client: tc.Client,
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	c.server = c.buildServer()
+	cs := connect(t, c)
+
+	res := callTool(t, cs, "code_context", map[string]any{"query": "Start", "repository": "github-com-acme-engine"})
+	if res.IsError || len(res.Content) == 0 {
+		t.Fatalf("code_context: %+v", res)
+	}
+	if err := assertRequestFields(<-requests, map[string]string{"query": "Start", "repository": "github-com-acme-engine"}); err != nil {
+		t.Fatal(err)
+	}
+	var reply struct {
+		Nodes []struct {
+			Handle     string `json:"handle"`
+			Repository string `json:"repository"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &reply); err != nil {
+		t.Fatalf("decode reply: %v", err)
+	}
+	if len(reply.Nodes) != 1 || reply.Nodes[0].Repository != "github-com-acme-engine" {
+		t.Fatalf("nodes = %+v, want each to carry repository github-com-acme-engine", reply.Nodes)
+	}
+
+	res = callTool(t, cs, "doc_context", map[string]any{"query": "flake policy", "repository": "github-com-acme-nope"})
+	if !res.IsError || len(res.Content) == 0 {
+		t.Fatalf("doc_context with an unknown repository: want a tool error, got %+v", res)
+	}
+	text := res.Content[0].(*mcp.TextContent).Text
+	for _, want := range []string{"invalid_request", "github-com-acme-gateway", "github-com-acme-engine"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("tool error %q does not name %q", text, want)
+		}
+	}
+}

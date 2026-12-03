@@ -47,6 +47,24 @@ confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
 
+## v1.0.0-beta.13 (unreleased): Critical Dogfood Fixes
+
+Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
+tag is cut (#543).
+
+- **MCP read tools name and scope a repository** (#529, OpenSpec
+  `mcp-read-tool-contract`). Every `code_search`, `code_context`, `code_impact`
+  and `doc_context` node with a handle, and every `graph_search` match, carries
+  `repository`: the source system of its entity ID, for example
+  `github-com-c360studio-semsparql`. Those four tools take an optional
+  `repository` argument with the same value, which limits where the question
+  starts. It is applied before the engine keeps its 40 best candidates, so a
+  `Start` ranked 41st overall is still found in its repository. Dependents in
+  other repositories are still named. An unknown repository, or one sent with a
+  `scope`, is refused as `invalid_request` and the refusal lists the configured
+  source systems. The HTTP `code-context` and `doc-context` routes take the same
+  field. Requests without it are unchanged.
+
 ## v1.0.0-beta.12: Dogfood Hardening
 
 The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three graph-index

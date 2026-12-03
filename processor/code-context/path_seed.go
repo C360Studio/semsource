@@ -93,8 +93,13 @@ func (c pathSeedClient) resolveDocument(ctx context.Context, p string) (fusion.R
 	// path ("QUICKSTART.md" does not find docs/QUICKSTART.md), because a document's
 	// display name is its heading, not its file name; upgrade when a consumer needs
 	// base-name lookup for documents (an index on source.doc.file-path base names).
-	ids := make([]string, 0, len(c.systems))
-	for _, system := range c.systems {
+	systems := c.systems
+	if system := repositoryFrom(ctx); system != "" {
+		// A repository-scoped request builds the one candidate in that system (D2).
+		systems = []string{system}
+	}
+	ids := make([]string, 0, len(systems))
+	for _, system := range systems {
 		id, err := handlerdoc.DocumentEntityID(c.authority, system, p)
 		if err != nil {
 			// No document is ever published under an ID that cannot be built.

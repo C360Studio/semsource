@@ -17,6 +17,9 @@ import (
 // language); the field itself is a free-form query string.
 type QueryInput struct {
 	Query string `json:"query" jsonschema:"the query — a symbol name (e.g. registerProvidedStores) for context/impact, or a natural-language phrase for search"`
+	// Repository limits where the question starts (#529, D2); results still
+	// name dependents in every repository.
+	Repository string `json:"repository,omitempty" jsonschema:"optional: start only from this repository (a result's repository value)"`
 }
 
 // GraphSearchInput is the graph_search argument: a natural-language question
@@ -55,25 +58,25 @@ func (c *Component) codeChanges(ctx context.Context, _ *mcp.CallToolRequest, in 
 // body, and its callers/callees — the primary "show me this code and how it
 // connects" query.
 func (c *Component) codeContext(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.context", in.Query)
+	return c.fusionQuery(ctx, "code.v1.context", in)
 }
 
 // codeImpact returns the reverse-dependency closure of a symbol: what depends on
 // it, i.e. what would break if you change it. The query grep cannot answer.
 func (c *Component) codeImpact(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.impact", in.Query)
+	return c.fusionQuery(ctx, "code.v1.impact", in)
 }
 
 // codeSearch does semantic/natural-language discovery over the indexed code —
 // "where is the retry-with-backoff logic" — returning matching symbols + bodies.
 func (c *Component) codeSearch(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.search", in.Query)
+	return c.fusionQuery(ctx, "code.v1.search", in)
 }
 
 // docContext returns fused documentation context (READMEs/ADRs/prose) for a
 // query — the intended design, not just the code.
 func (c *Component) docContext(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "docs.v1.context", in.Query)
+	return c.fusionQuery(ctx, "docs.v1.context", in)
 }
 
 // graphSearch answers a corpus-wide thematic question. It routes to
@@ -120,14 +123,17 @@ func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 	return textResult(out), nil, nil
 }
 
-// fusionQuery sends a fusion.Request ({"query": ...}) to a code-context /
-// doc-context verb subject and returns the fusion.Response JSON verbatim. Each
-// verb applies its own default facet set server-side when Want is omitted.
-func (c *Component) fusionQuery(ctx context.Context, subject, query string) (*mcp.CallToolResult, any, error) {
-	if query == "" {
+// fusionQuery sends a fusion.Request ({"query": ...}, plus the caller's
+// repository) to a code-context / doc-context verb subject and returns the
+// fusion.Response JSON with each identifiable node's repository added. Each
+// verb applies its own default facet set server-side when Want is omitted. An
+// unknown repository comes back as a permanent invalid_request refusal naming
+// the configured source systems.
+func (c *Component) fusionQuery(ctx context.Context, subject string, in QueryInput) (*mcp.CallToolResult, any, error) {
+	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
-	data, err := json.Marshal(map[string]string{"query": query})
+	data, err := fusionRequestBody(in)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
@@ -141,5 +147,5 @@ func (c *Component) fusionQuery(ctx context.Context, subject, query string) (*mc
 		}
 		return nil, nil, fmt.Errorf("fusion query failed: %w", err)
 	}
-	return textResult(resp), nil, nil
+	return textResult(withRepositories(resp)), nil, nil
 }

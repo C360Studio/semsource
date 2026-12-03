@@ -10,17 +10,17 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 1. Repository field and scoping (#529; D1, D2)
 
-- [ ] 1.1 Test first, then implement: code-context accepts `repository`; NL scope narrows to that system; symbol
+- [x] 1.1 Test first, then implement: code-context accepts `repository`; NL scope narrows to that system; symbol
   candidates are filtered by system before the 40-candidate cut on both the search and the answer engine, keeping
   folded matches for search and the byte-exact check for answer verbs (the 41st-`Start` context case and the scoped
   search case on the same fixture); path and prefix seeds keep to the system; an unknown system or one beside a
   `scope` is 400 `invalid_request` with no graph request. Check: `go test -run 'TestRepositoryScope'
   ./processor/code-context/` (the five repository scenarios in `fusion-gateway`).
-- [ ] 1.2 Test first, then implement: the MCP gateway passes the `repository` argument through, adds `repository` from
+- [x] 1.2 Test first, then implement: the MCP gateway passes the `repository` argument through, adds `repository` from
   `message.ParseEntityID(...).System` to every node with a handle and every `graph_search` match (dependents' values
   come from code-context, 2.1), and surfaces the refusal as a permanent `isError`. Check: `go test -run
   'TestRepository' ./processor/mcp-gateway/` (the two `mcp-gateway-contract` repository requirements).
-- [ ] 1.3 Tool descriptions and ROADMAP beta.13 note. Check: `task lint`, `task spec:check`, `go test ./...`.
+- [x] 1.3 Tool descriptions and ROADMAP beta.13 note. Check: `task lint`, `task spec:check`, `go test ./...`.
 
 ## 2. Direct dependents (#534; D3)
 
