@@ -60,6 +60,14 @@ tag is cut (#543).
   `error_count` every poll and logs one `Warn` when it starts failing and one
   `Info` when it recovers. A repo source's `poll_interval` now reaches its git
   source, which polled every 60 s whatever was declared.
+- **A commit landing during startup is published** (#549, OpenSpec
+  `git-watch-starts-from-seed`). A git source's first poll now compares
+  against the HEAD its startup ingest built from, so a commit made or pushed
+  between that ingest and the watch start is published within one poll
+  instead of waiting for the next commit. Starting the watch no longer
+  contacts the remote: a remote that is down at that moment is a counted,
+  retried poll failure, where before the source ran with no poll loop until a
+  restart.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.
