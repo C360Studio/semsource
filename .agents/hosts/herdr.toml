@@ -3,6 +3,10 @@
 # does, so it needs the owner's gate-change-approved label. herdr 0.9.5 (the
 # older terminal multiplexer) is not supported.
 #
+# SemSource deviation from upstream v0.4.13 (PR #538 review): the launcher may
+# dismiss only an informational notice; a trust, permission or unrecognized
+# dialog is the owner's decision, so the launch stops and names the terminal.
+#
 # hc runs the reviewer with its first task in one call, as hc --skill asks ("a
 # send to a booting agent can be dropped"). Arguments after the agent CLI are
 # its own, and model and effort flags differ by agent, so the launch is tool
@@ -28,7 +32,7 @@
 # under herdr and names a codex --reviewer or ATEAM_HOST=cli instead.
 
 [launch]
-tool = "run date +%s and call what it prints <S>; then run hc run --bg --json --name review-pr-{pr}-<S> --cwd <this checkout's root> env ATEAM_ROLE=review <{agent}'s CLI with its own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex --no-daemon -m M -c model_reasoning_effort=E -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam (and --add-dir G --add-dir D when go is on PATH; C is what git rev-parse --path-format=absolute --git-common-dir prints, R its parent directory, G and D what go env GOCACHE and go env GOMODCACHE print)> with this text as the last argument, writing that number itself wherever it says <S> and leaving <record file> for the reviewer: '{prompt}; launch settings reported by the herdr host for this terminal: provider {agent}, model {model}, reasoning effort {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with {notify} --record <record file> --from review-pr-{pr}-<S> --return-to {return_to} {pr}'; then run hc read review-pr-{pr}-<S> and confirm the task arrived: if a dialog holds it, answer the dialog with hc keys and send the text with hc send review-pr-{pr}-<S>, and do not send it twice"
+tool = "run date +%s and call what it prints <S>; then run hc run --bg --json --name review-pr-{pr}-<S> --cwd <this checkout's root> env ATEAM_ROLE=review <{agent}'s CLI with its own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex --no-daemon -m M -c model_reasoning_effort=E -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam (and --add-dir G --add-dir D when go is on PATH; C is what git rev-parse --path-format=absolute --git-common-dir prints, R its parent directory, G and D what go env GOCACHE and go env GOMODCACHE print)> with this text as the last argument, writing that number itself wherever it says <S> and leaving <record file> for the reviewer: '{prompt}; launch settings reported by the herdr host for this terminal: provider {agent}, model {model}, reasoning effort {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with {notify} --record <record file> --from review-pr-{pr}-<S> --return-to {return_to} {pr}'; then run hc read review-pr-{pr}-<S> and confirm the task arrived: if an informational notice (an update or release-notes screen) holds it, dismiss it with hc keys and send the text with hc send review-pr-{pr}-<S>, and do not send it twice; if a workspace-trust, permission or unrecognized dialog holds it, answer nothing and stop: tell the owner which terminal waits and what it asks"
 
 # The fixed message is appended as the last argument, never substituted.
 [notify]
