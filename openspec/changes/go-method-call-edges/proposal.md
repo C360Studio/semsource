@@ -1,6 +1,7 @@
 # Go method calls produce caller edges
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:512b3ae8c3a7
 
 Track: design (adds `code-call-graph` Requirements and corrects its per-language coverage contract). Revised to the
 judge's ruling of 2026-12-03 on PR #546 (comment 7379684527).
