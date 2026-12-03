@@ -562,8 +562,10 @@ func wrapNATSConnError(err error, url string) error {
 // alpha.5 move from graph-embedding to graph-lexical, 5 the removal of
 // git_token from git-source configurations, which rewrites retained keys
 // without the token (#272), 6 the opt-in tier 1 composition
-// (graph.semantic_search, #234); tier 0 generates the same wiring as 5.
-const compositionGeneration = 6
+// (graph.semantic_search, #234); tier 0 generates the same wiring as 5. 7 is
+// a repo source's poll_interval reaching its git children (#540): the
+// fingerprint fixture holds no repo source, so 7 records 6's fingerprints.
+const compositionGeneration = 7
 
 // buildSemstreamsConfig constructs a semstreams config.Config from the semsource
 // config: source components, the manifest, the full graph subsystem, the
