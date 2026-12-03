@@ -75,6 +75,11 @@ type pathWatcher struct {
 	// otherwise drive the same parser instance concurrently.
 	parseMu sync.Mutex
 
+	// foldMu guards foldedIDs: the IDs the last seed or sweep minted that the
+	// collision fold did not publish, so a watch-path caller never targets one.
+	foldMu    sync.Mutex
+	foldedIDs map[string]bool
+
 	// folded holds the root-relative paths the last full pass dropped whole
 	// because their file entity folded onto an earlier file's (idguard.go).
 	// Written by the seed and the periodic reindex, read by the watch
@@ -532,6 +537,7 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 		return 0, fmt.Errorf("initial index failed for %s: %w", pw.root, err)
 	}
 
+	pw.withholdFoldedTargets(results)
 	fps := fingerprints(results)
 
 	// One entity per ID across the whole watch path, before anything reads
@@ -676,6 +682,7 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				})
 			}
 
+			pw.dropFoldedTargets(event.Result)
 			if err := c.publishAndRecord(ctx, pw, event.Result, parseFingerprint(event.Result), true); err != nil {
 				c.logger.Warn("Failed to publish parse result",
 					"path", event.Path,
@@ -789,6 +796,7 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 
 	// Decide what changed before deduplicating: the dedup needs it to
 	// know whose drops are already counted.
+	pw.withholdFoldedTargets(results)
 	fps := fingerprints(results)
 	unchanged := make(map[*semsourceast.ParseResult]bool, len(results))
 	for _, result := range results {
@@ -1027,14 +1035,18 @@ func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, f
 // false, so a file edited while semsource was down keeps its dropped
 // predicates until its next edit; the upstream complete-set intent
 // (semengine#730) closes that.
-func (c *Component) publishParseResult(ctx context.Context, result *semsourceast.ParseResult, pw *pathWatcher, reconcile bool) error {
+//
+// It reports how many entities it enqueued, and deferred when a requested
+// reconcile was skipped for an entity whose body could not be stored: the
+// caller keeps that reconciliation owed (publishAndRecord).
+func (c *Component) publishParseResult(ctx context.Context, result *semsourceast.ParseResult, pw *pathWatcher, reconcile bool) (published int, deferred bool, err error) {
 	// Watch and reindex arrive here one file at a time; the initial index has
 	// already deduplicated across the watch path, so this is a no-op for it.
 	c.dropDuplicateIDs([]*semsourceast.ParseResult{result}, nil)
 	bodies := c.bodiesForResult(ctx, result, pw.root)
 	for _, entity := range result.Entities {
 		if err := ctx.Err(); err != nil {
-			return err
+			return published, deferred, err
 		}
 		// Stamp raw source identity + version (ADR-0008 #2) so the entity's triple
 		// builder emits code.artifact.project / code.artifact.version. These come
@@ -1049,17 +1061,19 @@ func (c *Component) publishParseResult(ctx context.Context, result *semsourceast
 		state.Triples = append(state.Triples, graph.LifecycleOwnerTriple(state.ID, pw.owner, state.UpdatedAt))
 		payload, err := payloadFromASTState(state, body.ref)
 		if err != nil {
-			return fmt.Errorf("invalid AST entity state %s: %w", state.ID, err)
+			return published, deferred, fmt.Errorf("invalid AST entity state %s: %w", state.ID, err)
 		}
 		payload.SkipReconcile = !reconcile || body.faulted
 		if err := c.publishEntity(ctx, payload); err != nil {
-			return fmt.Errorf("publish entity %s: %w", state.ID, err)
+			return published, deferred, fmt.Errorf("publish entity %s: %w", state.ID, err)
 		}
+		published++
+		deferred = deferred || (reconcile && body.faulted)
 		c.entitiesIndexed.Add(1)
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
 	}
-	return nil
+	return published, deferred, nil
 }
 
 // payloadFromASTState builds a Graphable payload from an AST entity state. ref is

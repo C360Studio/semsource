@@ -154,24 +154,36 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		rels = append(rels, rel)
 	}
 	constrained := make([]bool, len(files))
-	var plain []*goast.File
 	for i, f := range files {
 		constrained[i] = buildConstrained(f, filepath.Base(rels[i]))
-		if !constrained[i] && !goIgnoredName(filepath.Base(rels[i])) {
-			plain = append(plain, f)
-		}
 	}
-	// The package is named by the files every build compiles: a
-	// `//go:build ignore` generator beside lib.go does not tie it.
-	if len(plain) == 0 {
-		plain = files
-	}
-	entry.pkgName = majorityPackage(plain)
+	entry.pkgName = packageName(files, rels, constrained)
 	for i, f := range files {
 		entry.harvest(f, rels[i], constrained[i])
 	}
 	p.pkgTypesCache[dir] = entry
 	return entry
+}
+
+// packageName is the name the package's files declare: by the files every
+// build compiles, or, when every file is conditional (a Linux-only
+// lib_linux.go), by the files some build can select. An ignored file or a
+// `//go:build ignore` generator never names it.
+func packageName(files []*goast.File, rels []string, constrained []bool) string {
+	var plain, selectable []*goast.File
+	for i, f := range files {
+		if goIgnoredName(filepath.Base(rels[i])) || ignoredGenerator(f) {
+			continue
+		}
+		selectable = append(selectable, f)
+		if !constrained[i] {
+			plain = append(plain, f)
+		}
+	}
+	if len(plain) == 0 {
+		plain = selectable
+	}
+	return majorityPackage(plain)
 }
 
 // goTypeKind classifies a type spec's underlying expression, matching how

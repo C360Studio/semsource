@@ -98,31 +98,32 @@ func (c *Component) fileAdmission(pw *pathWatcher) func(rel string, symbols int)
 	}
 }
 
-// pendingReconcile is recorded for a file whose changed publication failed to
-// enqueue. It equals no fingerprint, so the next sweep republishes the file and,
-// the file being known, reconciles it.
+// pendingReconcile is recorded for a file this process owes a reconcile: part of
+// a publication reached the queue before a refusal, a changed publication was
+// refused, or a body fault deferred a requested reconcile. It equals no
+// fingerprint, so the next sweep republishes the file and, the file being
+// known, reconciles it, even when its bytes and targets have not changed since.
 const pendingReconcile = "\x00pending-reconcile"
 
 // publishAndRecord publishes one file's parse result and records the
 // fingerprint it was published under as one step per path, so seed, watch and
 // sweep, even overlapping, leave the recorded fingerprint naming what was
-// enqueued last. A failed enqueue records a retry: a known change stays pending
-// with reconcile, a first publication is forgotten so the next sweep publishes
-// it again.
+// enqueued last. An owed reconcile (see pendingReconcile) is recorded instead
+// of the fingerprint; a first publication refused before anything reached the
+// queue is forgotten, so the next sweep publishes it again as a first pass.
 func (c *Component) publishAndRecord(ctx context.Context, pw *pathWatcher, result *semsourceast.ParseResult, fp string, reconcile bool) error {
 	mu, _ := c.publishLocks.LoadOrStore(fileHashKey(pw, result.Path), &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
 
-	err := c.publishParseResult(ctx, result, pw, reconcile)
+	published, deferred, err := c.publishParseResult(ctx, result, pw, reconcile)
 	switch {
-	case err == nil && fp != "":
-		c.setFileHash(pw, result.Path, fp)
-	case err == nil:
-	case reconcile:
-		c.setFileHash(pw, result.Path, pendingReconcile)
-	default:
+	case err != nil && !reconcile && published == 0:
 		c.deleteFileHash(pw, result.Path)
+	case err != nil || deferred:
+		c.setFileHash(pw, result.Path, pendingReconcile)
+	case fp != "":
+		c.setFileHash(pw, result.Path, fp)
 	}
 	return err
 }
@@ -142,5 +143,66 @@ func (c *Component) admitLookups(pw *pathWatcher, parser semsourceast.FileParser
 	}
 	if a, ok := parser.(fileAdmitter); ok {
 		a.SetFileAdmission(c.fileAdmission(pw))
+	}
+}
+
+// withholdFoldedTargets computes, in the collision fold's own order
+// (dropDuplicateIDs: the first file with a file ID keeps it and a later one
+// publishes nothing), which IDs the results mint but the fold will not
+// publish, removes them as call targets, and keeps them for watch events. It
+// runs before fingerprints, so a release of a folded file changes its callers'
+// fingerprints and the next sweep republishes them with the restored target.
+func (pw *pathWatcher) withholdFoldedTargets(results []*semsourceast.ParseResult) {
+	published := make(map[string]bool)
+	minted := make(map[string]bool)
+	for _, r := range results {
+		if r == nil {
+			continue
+		}
+		folded := r.FileEntity != nil && published[r.FileEntity.ID]
+		for _, e := range r.Entities {
+			if e == nil {
+				continue
+			}
+			minted[e.ID] = true
+			if !folded {
+				published[e.ID] = true
+			}
+		}
+	}
+	withheld := make(map[string]bool)
+	for id := range minted {
+		if !published[id] {
+			withheld[id] = true
+		}
+	}
+	pw.foldMu.Lock()
+	pw.foldedIDs = withheld
+	pw.foldMu.Unlock()
+	for _, r := range results {
+		pw.dropFoldedTargets(r)
+	}
+}
+
+// dropFoldedTargets removes from r's call targets every ID the last seed or
+// sweep's fold withheld.
+func (pw *pathWatcher) dropFoldedTargets(r *semsourceast.ParseResult) {
+	pw.foldMu.Lock()
+	withheld := pw.foldedIDs
+	pw.foldMu.Unlock()
+	if r == nil || len(withheld) == 0 {
+		return
+	}
+	for _, e := range r.Entities {
+		if e == nil || len(e.Calls) == 0 {
+			continue
+		}
+		kept := e.Calls[:0]
+		for _, target := range e.Calls {
+			if !withheld[target] {
+				kept = append(kept, target)
+			}
+		}
+		e.Calls = kept
 	}
 }

@@ -52,12 +52,12 @@ promoted methods (`s.Close()` where `Close` comes from an embedded struct), call
 interfaces, type parameters, external types, and anything inside a generic function or a
 method of a generic type. So are calls whose target is not certain: a method or type
 declared in competing build-variant files or in any build-constrained file (`//go:build`,
-or a GOOS/GOARCH file name), a type name shadowed inside a function or declared by an
+a GOOS/GOARCH file name, or `import "C"`), a type name shadowed inside a function or declared by an
 external test package, a qualifier that binds only through a blank or dot import (an
 unaliased import binds the package's declared name, not its path), a package in a nested
 module, a package the source walk skips (excluded, hidden, under a nested git root, or
 behind a linked directory), and a file whose symbols the source does not publish (the
-per-file symbol cap or the minified-asset guard). A sweep republishes a
+per-file symbol cap, the minified-asset guard, or the file-ID collision fold). A sweep republishes a
 caller whose resolved targets moved even when its own bytes did not, so a dependency edit
 reaches the graph on the next periodic index. `code_impact` on a Go method therefore lists the callers that
 hold the concrete type in a receiver, parameter or field; zero callers is not proof of

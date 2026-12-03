@@ -197,6 +197,28 @@ func (w *Watcher) Events() <-chan WatchEvent {
 	return w.events
 }
 
+// AdmitsDir reports whether this watcher watches the repo-relative directory
+// dir: no segment excluded or hidden, and no nested git root on the way down,
+// the rules addWatches applies. A parser resolving declarations in other
+// directories uses it so a watch event never targets a package the watch skips.
+func (w *Watcher) AdmitsDir(dir string) bool {
+	dir = filepath.Clean(dir)
+	if dir == "." {
+		return true
+	}
+	cur := w.config.RepoRoot
+	for _, seg := range strings.Split(filepath.ToSlash(dir), "/") {
+		if w.excludes[seg] || strings.HasPrefix(seg, ".") {
+			return false
+		}
+		cur = filepath.Join(cur, seg)
+		if gitboundary.IsBoundary(cur) {
+			return false
+		}
+	}
+	return true
+}
+
 // Start begins watching the repository for changes
 func (w *Watcher) Start(ctx context.Context) error {
 	w.lifecycleMu.Lock()

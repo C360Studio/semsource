@@ -12,9 +12,16 @@ func goIgnoredName(name string) bool {
 }
 
 // buildConstrained reports whether f compiles only in some builds: it carries
-// a `//go:build` or `// +build` line above its package clause, or its name
-// ends in a known GOOS or GOARCH suffix (go/build's goodOSArchFile rule).
+// a `//go:build` or `// +build` line above its package clause, it imports "C"
+// (an implicit cgo constraint), or its name ends in a known GOOS or GOARCH
+// suffix (go/build's goodOSArchFile rule, which judges the name before its
+// first dot, so impl_linux.gen.go is Linux-only).
 func buildConstrained(f *goast.File, name string) bool {
+	for _, imp := range f.Imports {
+		if imp.Path != nil && imp.Path.Value == `"C"` {
+			return true
+		}
+	}
 	for _, g := range f.Comments {
 		if g.Pos() >= f.Package {
 			break
@@ -25,7 +32,9 @@ func buildConstrained(f *goast.File, name string) bool {
 			}
 		}
 	}
-	name = strings.TrimSuffix(name, ".go")
+	if dot := strings.Index(name, "."); dot >= 0 {
+		name = name[:dot]
+	}
 	i := strings.Index(name, "_")
 	if i < 0 {
 		return false
@@ -52,4 +61,39 @@ func setOf(names ...string) map[string]bool {
 		m[n] = true
 	}
 	return m
+}
+
+// ignoredGenerator reports a file whose build constraint names the `ignore`
+// tag, the convention for a `go run` generator no build of the package selects.
+func ignoredGenerator(f *goast.File) bool {
+	for _, g := range f.Comments {
+		if g.Pos() >= f.Package {
+			break
+		}
+		for _, c := range g.List {
+			if !constraint.IsGoBuild(c.Text) && !constraint.IsPlusBuild(c.Text) {
+				continue
+			}
+			expr, err := constraint.Parse(c.Text)
+			if err == nil && namesTag(expr, "ignore") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// namesTag reports whether expr mentions tag anywhere.
+func namesTag(expr constraint.Expr, tag string) bool {
+	switch e := expr.(type) {
+	case *constraint.TagExpr:
+		return e.Tag == tag
+	case *constraint.NotExpr:
+		return namesTag(e.X, tag)
+	case *constraint.AndExpr:
+		return namesTag(e.X, tag) || namesTag(e.Y, tag)
+	case *constraint.OrExpr:
+		return namesTag(e.X, tag) || namesTag(e.Y, tag)
+	}
+	return false
 }

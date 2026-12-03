@@ -49,6 +49,13 @@
 - [x] 6.3 Stale callers: `publishAndRecord` enqueues and records per path for seed, watch and sweep; a refused changed publication stays pending with reconcile; the scan signs a file link's target. Tests: `TestWatchThenSweep_EditRevertHistoryEndsOnTheCurrentTarget`, `TestSweep_RefusedEnqueueIsRetriedWithReconcile`, `TestGoParser_LinkedFileEditRebuildsScan`.
 - [x] 6.4 Admission agrees with the walk and retained symbols: linked directory segments are declined; the source's file rule applies the symbol cap and asset guard; without a source rule the parser uses its own ParseDirectory rule (standalone `handler/ast`). Tests: `TestGoParser_LinkedDirectoriesSupplyNoTarget`, `TestGoParser_FileAdmissionGatesMethodTargets`, `TestSeed_SymbolCapRemovesMethodTargets`, `TestGoParser_DirectoryParseHasNoDanglingMethodTargets`.
 
-## 7. Archive
+## 7. Review round 3 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7386264251; ruling https://github.com/C360Studio/semsource/pull/546#issuecomment-7386331930)
 
-- [ ] 7.1 Archive the change after the approving review record.
+- [x] 7.1 Build selection: a GOOS/GOARCH file name is judged before its first dot, and a file importing "C" is conditional (`buildconstraint.go`). Test: `TestGoParser_FirstDotAndCgoOverridesAreConditional`, with the `go list` file lists for linux/cgo-off, darwin/cgo-off and darwin/cgo-on as its oracle and an unconditional direct method as the positive control.
+- [x] 7.2 Package name fallback: when every library file is conditional, a `//go:build ignore` generator does not vote (`imports.go`). Test: `TestGoParser_LinuxOnlyLibraryKeepsItsName` (`GOOS=linux go list`: lib [lib_linux.go], ignored [gen.go]).
+- [x] 7.3 Reconciliation obligation: a publication that enqueued part of a file, or that skipped a requested reconcile for a body-offload fault, stays pending until a healthy publication reconciles (`resolution.go` `publishAndRecord`). Tests: `TestSeed_PartialEnqueueKeepsTheReconcileOwed`, `TestSweep_BodyFaultKeepsTheReconcileOwed`.
+- [x] 7.4 Surviving definitions: seed and sweep withhold, as call targets, the IDs the collision fold does not publish, for watch events too, and restore them when a sweep releases the folded file (`resolution.go` `withholdFoldedTargets`); `Handler.Watch` gives its parser the watcher's exclusions (`Watcher.AdmitsDir`). Tests: `TestFold_CallerTargetsOnlySurvivingDefinitions`, `TestASTHandler_WatchEventTargetsOnlyWatchedPackages`.
+
+## 8. Archive
+
+- [ ] 8.1 Archive the change after the approving review record.
