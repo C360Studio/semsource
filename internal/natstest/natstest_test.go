@@ -3,6 +3,7 @@ package natstest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -230,14 +231,94 @@ func TestStart_CancelledTestIsNotReplaced(t *testing.T) {
 func TestStart_FailedLaunchRemovesReturnedContainer(t *testing.T) {
 	b := &fakeBroker{}
 	launchErr := errors.New("wait for log: context deadline exceeded")
-	launch := func(context.Context) (broker, error) { return b, launchErr }
+
+	launches := 0
+	launch := func(context.Context) (broker, error) {
+		launches++
+		return b, launchErr
+	}
 
 	if _, _, err := start(t.Context(), launch, time.Second); !errors.Is(err, launchErr) {
 		t.Fatalf("error = %v", err)
 	}
-	if b.terminated != 1 {
-		t.Fatalf("terminated = %d, want 1", b.terminated)
+	// The error only reads like a timeout; the attempt's deadline never fired,
+	// so this is not the slow-daemon case and must not be replaced.
+	if b.terminated != 1 || launches != 1 {
+		t.Fatalf("terminated=%d launches=%d, want 1 and 1", b.terminated, launches)
 	}
+}
+
+// timingOutLaunch hands out the brokers in order. A broker listed in slow
+// blocks its launch until the attempt's deadline and returns it with the
+// error Docker gives when POST /containers/{id}/start does not answer (#551).
+func timingOutLaunch(slow map[*fakeBroker]bool, brokers ...*fakeBroker) (launcher, *int) {
+	launches := 0
+	return func(ctx context.Context) (broker, error) {
+		b := brokers[launches]
+		launches++
+		if slow[b] {
+			<-ctx.Done()
+			return b, fmt.Errorf("start container: container start: %w", ctx.Err())
+		}
+		return b, nil
+	}, &launches
+}
+
+// A Docker daemon that does not answer the start within startTimeout gets the
+// container removed and replaced once. synctest's fake clock runs the 30 s
+// attempt deadline instantly.
+// spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded
+func TestStart_LaunchTimeoutReplacesOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first, second := &fakeBroker{}, &fakeBroker{}
+		launch, launches := timingOutLaunch(map[*fakeBroker]bool{first: true}, first, second)
+
+		got, url, err := start(t.Context(), launch, time.Second)
+		if err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		if got != second || url != "nats://127.0.0.1:4222" || *launches != 2 || first.terminated != 1 {
+			t.Fatalf("got second=%v url=%q launches=%d first.terminated=%d, want true, nats://127.0.0.1:4222, 2, 1",
+				got == second, url, *launches, first.terminated)
+		}
+	})
+}
+
+// spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded
+func TestStart_LaunchTimeoutTwiceFailsNamingBothAttempts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		first, second, third := &fakeBroker{}, &fakeBroker{}, &fakeBroker{}
+		slow := map[*fakeBroker]bool{first: true, second: true}
+		launch, launches := timingOutLaunch(slow, first, second, third)
+
+		_, _, err := start(t.Context(), launch, time.Second)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("error = %v, want it to carry the attempt deadline", err)
+		}
+		if !strings.Contains(err.Error(), "attempt 1") || !strings.Contains(err.Error(), "attempt 2") {
+			t.Fatalf("error does not carry both attempts: %v", err)
+		}
+		if *launches != 2 || first.terminated != 1 || second.terminated != 1 {
+			t.Fatalf("launches=%d terminated=(%d,%d), want 2 and (1,1)", *launches, first.terminated, second.terminated)
+		}
+	})
+}
+
+// spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded
+func TestStart_LaunchTimeoutWithFailedRemovalIsNotReplaced(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		termErr := errors.New("docker: remove failed")
+		first := &fakeBroker{terminateErr: termErr}
+		launch, launches := timingOutLaunch(map[*fakeBroker]bool{first: true}, first, &fakeBroker{})
+
+		_, _, err := start(t.Context(), launch, time.Second)
+		if !errors.Is(err, termErr) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("error = %v, want both the timeout and the removal cause", err)
+		}
+		if *launches != 1 {
+			t.Fatalf("launches = %d, want 1: a leaked broker must not be replaced", *launches)
+		}
+	})
 }
 
 // spec: openspec/specs/integration-fixture-reproducibility/spec.md#Requirement: NATS integration fixture is SemSource-owned and bounded

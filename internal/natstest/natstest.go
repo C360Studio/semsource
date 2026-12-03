@@ -163,12 +163,13 @@ func dockerLauncher(cfg config) launcher {
 
 // start launches a broker and resolves its client URL. Each attempt, pull and
 // readiness included, is bounded by startTimeout. A container is replaced
-// once, and only when its client port was observed absent for the whole
-// window, the container was removed cleanly, and the test is still running.
+// once, and only when its launch ran out the attempt's deadline or its client
+// port was observed absent for the whole window, the container was removed
+// cleanly, and the test is still running.
 func start(ctx context.Context, launch launcher, window time.Duration) (broker, string, error) {
 	var failures error
 	for attempt := 1; attempt <= 2; attempt++ {
-		container, url, portMissing, err := attemptStart(ctx, launch, window)
+		container, url, replaceable, err := attemptStart(ctx, launch, window)
 		if err == nil {
 			return container, url, nil
 		}
@@ -181,22 +182,25 @@ func start(ctx context.Context, launch launcher, window time.Duration) (broker, 
 		}
 		// A broker that could not be removed must not be hidden behind a
 		// successful replacement.
-		if termErr != nil || !portMissing {
+		if termErr != nil || !replaceable {
 			break
 		}
 	}
 	return nil, "", failures
 }
 
-// attemptStart reports portMissing only when the container started and its
-// host resolved, but the client port stayed unpublished for the window.
+// attemptStart reports replaceable only when the launch was cut short by the
+// attempt's own deadline (a slow Docker daemon, #551), or when the container
+// started and its host resolved but the client port stayed unpublished for the
+// window. Any other launch, host or port failure is not replaceable.
 func attemptStart(ctx context.Context, launch launcher, window time.Duration) (broker, string, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, startTimeout)
 	defer cancel()
 
 	container, err := launch(ctx)
 	if err != nil {
-		return container, "", false, fmt.Errorf("start container: %w", err)
+		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+		return container, "", timedOut, fmt.Errorf("start container: %w", err)
 	}
 	host, err := container.Host(ctx)
 	if err != nil {
