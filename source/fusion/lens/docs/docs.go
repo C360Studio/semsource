@@ -29,6 +29,7 @@ package docs
 import (
 	"context"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/c360studio/semengine/message"
@@ -72,6 +73,20 @@ func (*Lens) ResolveMode(query string) fusion.ResolveMode {
 func IsPath(query string) bool {
 	q := strings.TrimSpace(query)
 	return strings.ContainsAny(q, "/\\") || source.IsDocExtension(path.Ext(q))
+}
+
+// Domains are the entity-ID domain segments the docs lens covers. Doc and
+// prose entities (handler/doc type "doc", handler/url type "page") live under
+// "web"; "config" joins them so dependency and manifest questions answer
+// through doc_context (search-ranking-and-reach D4).
+var Domains = []string{"web", "config"}
+
+// IsHandle reports whether query is a full entity ID in one of Domains: a node
+// handle, which processor/code-context resolves as exactly that entity rather
+// than as a prefix (so passage "-1" never seeds its sibling "-10").
+func IsHandle(query string) bool {
+	id, err := message.ParseEntityID(strings.TrimSpace(query))
+	return err == nil && slices.Contains(Domains, id.Domain)
 }
 
 func isDottedEntityIDOrPrefix(q string) bool {

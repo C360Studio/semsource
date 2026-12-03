@@ -47,6 +47,19 @@ confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
 
+## v1.0.0-beta.13 (unreleased): Critical Dogfood Fixes
+
+Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
+tag is cut (#543).
+
+- **`code_search` and `doc_context` return headings unless asked for bodies**
+  (#539, OpenSpec `mcp-read-tool-contract`). Both take `limit` (1–50, default 20)
+  and `bodies`; without `bodies` each node keeps its name, path, lines or section
+  and handle, and every truncation and failure signal, but not its body. A node's
+  full handle passed as the query to `code_context` or `doc_context` answers that
+  one entity with its body, through MCP and the HTTP routes alike. This changes
+  the default every MCP client gets: pass `bodies: true` for the old reply.
+
 ## v1.0.0-beta.12: Dogfood Hardening
 
 The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three graph-index

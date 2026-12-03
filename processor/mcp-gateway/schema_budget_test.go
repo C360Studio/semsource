@@ -15,7 +15,13 @@ import (
 // headroom so a growing description trips review before it trips an agent's
 // context budget; raising it must be a deliberate act with the per-tool
 // breakdown from this test's log in hand, never a silent drift.
-const toolsListBudgetBytes = 8192
+//
+// Raised 2026-12-03 from 8192 to 9216 for the MCP read-tool contract
+// (openspec change mcp-read-tool-contract): main measured 8,163 B; #539's limit
+// and bodies arguments on code_search and doc_context add 418 B (8,581 B), and
+// the same change's repository argument (#529) and code_impact paging (#534)
+// add arguments to four more tool schemas.
+const toolsListBudgetBytes = 9216
 
 // TestToolsListSchemaBudget measures the serialized size of every registered
 // tool (as an MCP client receives it) and fails when the total exceeds the

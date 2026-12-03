@@ -33,6 +33,8 @@ type Component struct {
 	apiToken    string
 	server      *mcp.Server
 	logger      *slog.Logger
+	// requestFn replaces the NATS round trip in unit tests; nil in production.
+	requestFn func(ctx context.Context, subject string, data []byte) ([]byte, error)
 
 	mu        sync.RWMutex
 	running   bool
@@ -98,11 +100,11 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
-		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'). Returns matching symbols with bodies, reliable once embedding.ready is true (source_status). Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'), reliable once embedding.ready is true (source_status). Returns headings (name, path, lines, handle); `bodies` adds bodies, or pass a handle to code_context. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.codeSearch)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "doc_context",
-		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Returns headings (name, path, fragment, handle); `bodies` adds bodies, or pass a handle as query. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",
@@ -186,6 +188,9 @@ func (c *Component) authMiddleware(next http.Handler) http.Handler {
 // failure arrived as a SUCCESSFUL tool answer, detectable only by the missing
 // contract_version (audit 2026-07-19, honest-readiness-and-errors).
 func (c *Component) request(ctx context.Context, subject string, data []byte) ([]byte, error) {
+	if c.requestFn != nil {
+		return c.requestFn(ctx, subject, data)
+	}
 	if c.client == nil {
 		return nil, fmt.Errorf("no NATS client")
 	}

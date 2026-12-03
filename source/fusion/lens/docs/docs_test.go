@@ -240,3 +240,21 @@ func TestLabelAndKindForPassages(t *testing.T) {
 		t.Errorf("kind = %q, want passage", got)
 	}
 }
+
+// TestHandleSeedIsHandle: a full six-part ID in the web or config domain is a
+// docs handle; a partial prefix and a code ID are not.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+func TestHandleSeedIsHandle(t *testing.T) {
+	cases := map[string]bool{
+		"acme.semsource-1a2b3c.github-com-acme-svc.web.passage.readme-1":      true,
+		"acme.semsource-1a2b3c.github-com-acme-svc.config.dependency.yaml-v3": true,
+		"acme.semsource-1a2b3c.github-com-acme-svc.web.passage":               false,
+		"acme.semsource-1a2b3c.github-com-acme-svc.golang.function.Start":     false,
+		"flake policy": false,
+	}
+	for q, want := range cases {
+		if got := IsHandle(q); got != want {
+			t.Errorf("IsHandle(%q) = %v, want %v", q, got, want)
+		}
+	}
+}

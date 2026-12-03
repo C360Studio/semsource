@@ -38,14 +38,14 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 3. Result size and handles (#539; D4, D5)
 
-- [ ] 3.1 Test first, then implement: `limit` (1–50) and `bodies` on `code_search` and `doc_context`; headings request
+- [x] 3.1 Test first, then implement: `limit` (1–50) and `bodies` on `code_search` and `doc_context`; headings request
   `want: [body]` alone, omit `body` at MCP and keep every truncation and failure signal; body scenarios hold on
   successful hydration and keep `body_reason` otherwise. Check: `go test -run 'TestResultSize'
   ./processor/mcp-gateway/`.
 - [ ] 3.2 Test first, then implement: a full code or docs handle resolves as one exact seed under the `repository`
   scope (the `StartAll` and `-10` neighbours are not seeds, an absent handle is a miss); partial-prefix and path
   queries unchanged. Check: `go test -run 'TestHandleSeed' ./source/fusion/lens/... ./processor/code-context/`.
-- [ ] 3.3 Test first, then implement: a bare exact handle to `doc_context` requests the passage body without `bodies`,
+- [x] 3.3 Test first, then implement: a bare exact handle to `doc_context` requests the passage body without `bodies`,
   and keeps `body_reason` when the body does not load. Check: `go test -run 'TestDocHandleBody'
   ./processor/mcp-gateway/`.
 - [ ] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded

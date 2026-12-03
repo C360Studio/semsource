@@ -10,6 +10,9 @@ import (
 
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/pkg/errs"
+	"github.com/c360studio/semengine/pkg/fusion"
+
+	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
 
 // QueryInput is the shared argument for the fused query tools. The per-tool
@@ -17,6 +20,18 @@ import (
 // language); the field itself is a free-form query string.
 type QueryInput struct {
 	Query string `json:"query" jsonschema:"the query — a symbol name (e.g. registerProvidedStores) for context/impact, or a natural-language phrase for search"`
+}
+
+// maxSearchLimit is the largest result count a code_search or doc_context
+// caller may ask for (D4); the default is the engine's Budget.MaxNodes, 20.
+const maxSearchLimit = 50
+
+// SearchInput is the code_search and doc_context argument set: the query plus
+// the caller's choice of result size (D4).
+type SearchInput struct {
+	QueryInput
+	Limit  *int `json:"limit,omitempty" jsonschema:"1-50, default 20"`
+	Bodies bool `json:"bodies,omitempty" jsonschema:"include bodies"`
 }
 
 // GraphSearchInput is the graph_search argument: a natural-language question
@@ -65,15 +80,76 @@ func (c *Component) codeImpact(ctx context.Context, _ *mcp.CallToolRequest, in Q
 }
 
 // codeSearch does semantic/natural-language discovery over the indexed code —
-// "where is the retry-with-backoff logic" — returning matching symbols + bodies.
-func (c *Component) codeSearch(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.search", in.Query)
+// "where is the retry-with-backoff logic" — returning matching symbol headings,
+// or bodies when asked (D4).
+func (c *Component) codeSearch(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, any, error) {
+	return c.searchQuery(ctx, "code.v1.search", in, false)
 }
 
 // docContext returns fused documentation context (READMEs/ADRs/prose) for a
-// query — the intended design, not just the code.
-func (c *Component) docContext(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "docs.v1.context", in.Query)
+// query — the intended design, not just the code. A passage handle as the query
+// returns that passage with its body (D5); anything else returns headings unless
+// bodies are asked for (D4).
+func (c *Component) docContext(ctx context.Context, _ *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, any, error) {
+	return c.searchQuery(ctx, "docs.v1.context", in, docs.IsHandle(in.Query))
+}
+
+// searchQuery sends a sized search. With bodies (asked for, or a followed
+// handle) it is today's request plus the limit; for headings it asks for the
+// body facet alone, so no relations are read to be discarded, and leaves each
+// node's body out of the reply. The server still hydrates the bodies: no
+// supported request asks the engine for nodes without one.
+func (c *Component) searchQuery(ctx context.Context, subject string, in SearchInput, handle bool) (*mcp.CallToolResult, any, error) {
+	if in.Query == "" {
+		return nil, nil, fmt.Errorf("query is required")
+	}
+	req := fusion.Request{Query: in.Query}
+	if in.Limit != nil {
+		if *in.Limit < 1 || *in.Limit > maxSearchLimit {
+			return nil, nil, fmt.Errorf("limit must be between 1 and %d, got %d", maxSearchLimit, *in.Limit)
+		}
+		req.Budget.MaxNodes = *in.Limit
+	}
+	headings := !in.Bodies && !handle
+	if headings {
+		req.Want = []fusion.Want{fusion.WantBody}
+	}
+	resp, err := c.fusionRequest(ctx, subject, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	if headings {
+		resp = withoutBodies(resp)
+	}
+	return textResult(resp), nil, nil
+}
+
+// withoutBodies removes "body" from every node of a fusion reply and keeps
+// every other field, so truncation and failure signals (truncated, body_reason,
+// misses, unhydrated, deferred) reach the caller unchanged. Fields are kept as
+// raw JSON, so a field this gateway does not know survives too. A reply that is
+// not a JSON object with a node list is returned as it came.
+func withoutBodies(raw []byte) []byte {
+	var reply map[string]json.RawMessage
+	if json.Unmarshal(raw, &reply) != nil || reply["nodes"] == nil {
+		return raw
+	}
+	var nodes []map[string]json.RawMessage
+	if json.Unmarshal(reply["nodes"], &nodes) != nil {
+		return raw
+	}
+	for _, n := range nodes {
+		delete(n, "body")
+	}
+	var err error
+	if reply["nodes"], err = json.Marshal(nodes); err != nil {
+		return raw
+	}
+	out, err := json.Marshal(reply)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // graphSearch answers a corpus-wide thematic question. It routes to
@@ -127,9 +203,18 @@ func (c *Component) fusionQuery(ctx context.Context, subject, query string) (*mc
 	if query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
-	data, err := json.Marshal(map[string]string{"query": query})
+	resp, err := c.fusionRequest(ctx, subject, fusion.Request{Query: query})
 	if err != nil {
-		return nil, nil, fmt.Errorf("marshal query: %w", err)
+		return nil, nil, err
+	}
+	return textResult(resp), nil, nil
+}
+
+// fusionRequest sends one fusion.Request and returns the reply bytes.
+func (c *Component) fusionRequest(ctx context.Context, subject string, req fusion.Request) ([]byte, error) {
+	data, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("marshal query: %w", err)
 	}
 	resp, err := c.request(ctx, subject, data)
 	if err != nil {
@@ -137,9 +222,9 @@ func (c *Component) fusionQuery(ctx context.Context, subject, query string) (*mc
 		// tell a permanent refusal (not_enabled) from an outage it may retry.
 		var ce *errs.ClassifiedError
 		if errors.As(err, &ce) && ce.Code != "" {
-			return nil, nil, fmt.Errorf("fusion query failed: %s: %w", ce.Code, err)
+			return nil, fmt.Errorf("fusion query failed: %s: %w", ce.Code, err)
 		}
-		return nil, nil, fmt.Errorf("fusion query failed: %w", err)
+		return nil, fmt.Errorf("fusion query failed: %w", err)
 	}
-	return textResult(resp), nil, nil
+	return resp, nil
 }
