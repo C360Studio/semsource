@@ -39,6 +39,16 @@ type Config struct {
 	// MaxEntities bounds a single enumeration pass. Must be > 0.
 	MaxEntities int `json:"max_entities,omitempty" schema:"type:int,description:Maximum entities to enumerate per pass,category:advanced"`
 
+	// ConfiguredVersions maps each project to the sorted, distinct versions the
+	// enabled ast-source watch paths declared at boot. The composition root
+	// supplies it; a version diff that misses names these as values to retry
+	// with. A hint only: it never decides whether a diff runs.
+	//
+	// shortcut: boot snapshot, so a version retained from a source removed
+	// since boot is diffable but not named; read the live source set when
+	// source removal projects (it is unavailable today).
+	ConfiguredVersions map[string][]string `json:"configured_versions,omitempty" schema:"type:object,description:Boot project-to-versions map named on a version-diff miss,category:advanced"`
+
 	// TriggerSubject is the NATS request/reply subject that runs the pass on
 	// demand. A request (any/empty body) runs one pass and replies with a JSON
 	// run summary.

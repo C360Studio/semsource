@@ -4,7 +4,7 @@
 
 ## 1. Two-version enumeration (D1)
 
-- [ ] 1.1 Test first: a fake `graph.query.prefix` requester in `processor/supersession` that records each request and
+- [x] 1.1 Test first: a fake `graph.query.prefix` requester in `processor/supersession` that records each request and
   serves two versions of project `p` plus 1,000 unrelated entities. Premise: `serveDiff` lists `c.config.Prefix`
   (`versiondiff_serve.go:80`). Check: `go test -run TestServeDiff_ScopedEnumeration ./processor/supersession/` —
   exactly two requests with patterns `*.*.p-v1.*.*.*` and `*.*.p-v2.*.*.*` (literal), no `prefix`, counts match a
@@ -18,7 +18,7 @@
 
 ## 2. Versions to try on a miss (D2)
 
-- [ ] 2.1 Test first: `cmd/semsource` collects pairs from a component snapshot with two ast-source instances
+- [x] 2.1 Test first: `cmd/semsource` collects pairs from a component snapshot with two ast-source instances
   (`{a, v2}`, `{a, v1}`, one path with no version, a duplicate, one disabled) — expected `a: [v1 v2]`; in
   `processor/supersession`, the three note cases of the spec delta with literal expected notes, and a retained
   project absent from the list still diffs. Check: `go test ./cmd/semsource/ ./processor/supersession/`.

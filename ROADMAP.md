@@ -47,6 +47,18 @@ confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
 
+## v1.0.0-beta.13 (unreleased): Critical Dogfood Fixes
+
+Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
+tag is cut (#543).
+
+- **`code_changes` reads only the two versions it compares** (#535, OpenSpec
+  `versiondiff-scoped-enumeration`). A version diff lists the two version-scoped
+  systems instead of the whole graph, so a wrong project or version no longer
+  runs into the 30 s deadline. When a version has nothing indexed, the note names
+  the configured versions to retry with: versions are a source's `version`
+  setting, never git tags or commits.
+
 ## v1.0.0-beta.12: Dogfood Hardening
 
 The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three graph-index
