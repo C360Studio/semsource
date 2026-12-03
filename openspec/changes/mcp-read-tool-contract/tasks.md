@@ -48,7 +48,7 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 - [x] 3.3 Test first, then implement: a bare exact handle to `doc_context` requests the passage body without `bodies`,
   and keeps `body_reason` when the body does not load. Check: `go test -run 'TestDocHandleBody'
   ./processor/mcp-gateway/`.
-- [ ] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded
+- [x] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded
   in the PR.
 
 ## 4. Archive
