@@ -321,3 +321,74 @@ func TestImpactDependentsMCPRequest(t *testing.T) {
 		}
 	}
 }
+
+// batchGraph answers each seed's incoming read from a fixed list, records every
+// batch hydration's size, and fails any batch holding failID.
+type batchGraph struct {
+	*fusiontest.MemGraph
+	incoming map[string][]fusion.Edge
+	failID   string
+	batches  []int
+}
+
+func (g *batchGraph) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
+	if dir == fusion.Incoming {
+		return fusion.Neighbors{Edges: g.incoming[id]}, nil
+	}
+	return g.MemGraph.Neighbors(ctx, id, preds, dir)
+}
+
+func (g *batchGraph) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
+	g.batches = append(g.batches, len(ids))
+	for _, id := range ids {
+		if id == g.failID {
+			return fusion.Hydration{}, errors.New("graph.query.batch: response exceeds active NATS maximum payload")
+		}
+	}
+	return g.MemGraph.Entities(ctx, ids)
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+// spec: fusion-gateway / A dependents read that leaves a dependent out says so
+func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
+	const sys = "github-com-acme-engine"
+	seed := func(name string) string { return depPrefix + sys + ".golang.function." + name }
+	mem := fusiontest.NewMemGraph()
+	g := &batchGraph{MemGraph: mem, incoming: map[string][]fusion.Edge{}}
+	call := func(s, source string) {
+		g.incoming[s] = append(g.incoming[s], fusion.Edge{Predicate: ast.CodeCalls, Target: source})
+	}
+	var a []string
+	for i := range 60 {
+		a = append(a, addFunc(mem, sys, fmt.Sprintf("a%02d", i), fmt.Sprintf("a/a%02d.go", i), 1, false))
+		call(seed("A"), a[i])
+	}
+	call(seed("B"), a[0]) // shared with A: hydrated once
+	call(seed("B"), addFunc(mem, sys, "b0", "b/b0.go", 1, false))
+	call(seed("C"), a[1])
+	call(seed("D"), addFunc(mem, sys, "d0", "d/d0.go", 1, false))
+	// Distinct sources in read order: a00..a59, b0, d0 = 62, so batches of 50
+	// and 12. The first batch (a00..a49) fails; the second must still be read.
+	g.failID = a[5]
+	resp := fusion.Response{Nodes: []fusion.Node{
+		{Handle: seed("A")}, {Handle: seed("B")}, {Handle: seed("C")}, {Handle: seed("D")},
+	}}
+
+	got := listDependents(context.Background(), g, code.New(), resp, dependentsPage{Limit: 100})
+
+	if len(g.batches) != 2 || g.batches[0] != 50 || g.batches[1] != 12 {
+		t.Fatalf("batch sizes = %v, want [50 12]", g.batches)
+	}
+	if d := got[seed("A")]; d.Complete || d.Total != 10 || d.Entries[0].Name != "a50" {
+		t.Fatalf("A: complete %v, total %d; want incomplete with a50..a59 kept", d.Complete, d.Total)
+	}
+	if d := got[seed("B")]; d.Complete || d.Total != 1 || d.Entries[0].Name != "b0" {
+		t.Fatalf("B: %+v; want incomplete with b0 kept and a00 missing", d)
+	}
+	if d := got[seed("C")]; d.Complete || d.Total != 0 {
+		t.Fatalf("C: %+v; want incomplete with no entries", d)
+	}
+	if d := got[seed("D")]; !d.Complete || d.Total != 1 || d.Entries[0].Name != "d0" {
+		t.Fatalf("D: %+v; want complete with d0, read after the failed batch", d)
+	}
+}

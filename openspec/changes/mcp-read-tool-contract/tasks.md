@@ -24,17 +24,17 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 2. Direct dependents (#534; D3)
 
-- [ ] 2.1 Test first, then implement: an impact request carrying a `dependents` page enriches each returned seed with
+- [x] 2.1 Test first, then implement: an impact request carrying a `dependents` page enriches each returned seed with
   one incoming neighbors read over the impact predicates and hydration of the distinct sources in batches of at most
   50 IDs; order, paging, `complete: false` on
   damage, a failed neighbors read with zero entries, or a source that does not hydrate; each entry's `repository`; a
   production caller past edge 2,000 on the first page; an impact request without a page byte-unchanged (the MODIFIED
   "Successful fusion semantics" scenario). Check: `go test -run 'TestImpactDependents' ./processor/code-context/` and
   `go test -tags=integration -run TestImpactDependents ./processor/code-context/`.
-- [ ] 2.2 Test first, then implement: MCP `code_impact` takes `offset` and `limit`, sends a page with `want: [body,
+- [x] 2.2 Test first, then implement: MCP `code_impact` takes `offset` and `limit`, sends a page with `want: [body,
   impact]`, and returns the dependents. Check: `go test -run TestCodeImpactDependents ./processor/mcp-gateway/` (the
   "Impact names its dependents" MCP scenario and the `code_impact` requirement).
-- [ ] 2.3 Re-measure #534 on a local stack over semengine: `NewDecoder`'s four production callers are on the first
+- [x] 2.3 Re-measure #534 on a local stack over semengine: `NewDecoder`'s four production callers are on the first
   page, and the first-page latency of the symbol with the most direct dependents. Check: recorded in the PR.
 
 ## 3. Result size and handles (#539; D4, D5)

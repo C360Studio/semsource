@@ -47,6 +47,23 @@ confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
 
+## v1.0.0-beta.13 (unreleased): Critical Dogfood Fixes
+
+Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
+tag is cut (#543).
+
+- **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
+  `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
+  `dependents`, keyed by its handle: production code before tests, then by
+  repository, path and line, each with `role`, `path`, `line`, `handle`,
+  `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
+  default 25), `next_offset` names the next page, and `complete: false` says a
+  read left a dependent out. There is no cutoff: dependents are hydrated in
+  batches of at most 50, so a symbol with thousands of callers still pages.
+  `code_impact` nodes no longer carry the 12-per-role `relations`. The HTTP
+  `code-context/impact` route answers as before unless a request carries a
+  `dependents` page.
+
 ## v1.0.0-beta.12: Dogfood Hardening
 
 The third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three graph-index

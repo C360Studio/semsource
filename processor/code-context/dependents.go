@@ -16,6 +16,11 @@ import (
 const (
 	defaultDependentsLimit = 25
 	maxDependentsLimit     = 100
+	// hydrateBatchSize bounds one batch hydration. A batch reply carries whole
+	// entity states, measured at ~9.8 KB each on a Go corpus (PR #552), so one
+	// batch passes NATS's default 1 MB max_payload at about 107 entities; 50
+	// keeps a reply near half the limit.
+	hydrateBatchSize = 50
 )
 
 // errDependentsPage is a dependents page outside its bounds, or one sent with a
@@ -99,15 +104,15 @@ func impactRoles(lens fusion.Lens) (preds []string, roles map[string]string) {
 }
 
 // listDependents reads every direct dependent of each seed node in resp: one
-// incoming neighbors read per seed over the impact predicates and one batch
-// hydration of all their sources. It sorts each seed's dependents production
-// first and returns the requested page. Read failures are reported per seed
+// incoming neighbors read per seed over the impact predicates, then the distinct
+// sources hydrated in batches of at most hydrateBatchSize, continuing past a
+// failed batch. It sorts each seed's dependents production first and returns the
+// requested page. Read failures are reported per seed
 // through Complete, never as an error: the impact answer itself stands.
 func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.Lens, resp fusion.Response, page dependentsPage) map[string]*dependents {
 	preds, roles := impactRoles(lens)
-	type edge struct{ role, source string }
 	out := make(map[string]*dependents)
-	edges := make(map[string][]edge)
+	edges := make(map[string][]dependentEdge)
 	var sources []string
 	seen := make(map[string]bool)
 	for _, n := range resp.Nodes {
@@ -124,9 +129,9 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		if nb.DamagedEntities > 0 {
 			d.Complete = false
 		}
-		dedup := make(map[edge]bool, len(nb.Edges))
+		dedup := make(map[dependentEdge]bool, len(nb.Edges))
 		for _, e := range nb.Edges {
-			k := edge{role: roles[e.Predicate], source: e.Target}
+			k := dependentEdge{role: roles[e.Predicate], source: e.Target}
 			if dedup[k] {
 				continue
 			}
@@ -140,47 +145,57 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 	}
 
 	hydrated := make(map[string]*fusion.Entity, len(sources))
-	if len(sources) > 0 {
-		h, err := g.Entities(ctx, sources)
+	for chunk := range slices.Chunk(sources, hydrateBatchSize) {
+		h, err := g.Entities(ctx, chunk)
 		if err == nil {
 			for _, e := range h.Entities {
 				hydrated[e.ID] = e
 			}
 		}
 	}
-
 	for handle, d := range out {
-		var all []dependent
-		for _, e := range edges[handle] {
-			ent := hydrated[e.source]
-			if ent == nil {
-				d.Complete = false
-				continue
-			}
-			loc := lens.Location(ent)
-			all = append(all, dependent{
-				Role:       e.role,
-				Name:       lens.Label(ent),
-				Kind:       lens.Kind(ent),
-				Path:       loc.Path,
-				Line:       loc.Lines[0],
-				Handle:     ent.ID,
-				Repository: repositoryOf(ent.ID),
-				Test:       ent.First(ast.CodeTest) != "",
-			})
-		}
-		slices.SortFunc(all, compareDependents)
-		d.Total = len(all)
-		if page.Offset < len(all) {
-			end := min(page.Offset+page.Limit, len(all))
-			d.Entries = all[page.Offset:end]
-			if end < len(all) {
-				next := end
-				d.NextOffset = &next
-			}
-		}
+		d.page(lens, edges[handle], hydrated, page)
 	}
 	return out
+}
+
+// dependentEdge is one distinct (role, source) incoming edge of a seed.
+type dependentEdge struct{ role, source string }
+
+// page builds d's entries from the seed's edges whose source hydrated, sorts
+// them, and keeps the requested page. A source that did not hydrate makes d
+// incomplete.
+func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
+	var all []dependent
+	for _, e := range edges {
+		ent := hydrated[e.source]
+		if ent == nil {
+			d.Complete = false
+			continue
+		}
+		loc := lens.Location(ent)
+		all = append(all, dependent{
+			Role:       e.role,
+			Name:       lens.Label(ent),
+			Kind:       lens.Kind(ent),
+			Path:       loc.Path,
+			Line:       loc.Lines[0],
+			Handle:     ent.ID,
+			Repository: repositoryOf(ent.ID),
+			Test:       ent.First(ast.CodeTest) != "",
+		})
+	}
+	slices.SortFunc(all, compareDependents)
+	d.Total = len(all)
+	if page.Offset >= len(all) {
+		return
+	}
+	end := min(page.Offset+page.Limit, len(all))
+	d.Entries = all[page.Offset:end]
+	if end < len(all) {
+		next := end
+		d.NextOffset = &next
+	}
 }
 
 // compareDependents orders production before tests, then repository, path,
