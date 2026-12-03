@@ -1,0 +1,244 @@
+//go:build integration
+
+package git_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	githandler "github.com/c360studio/semsource/handler/git"
+)
+
+// waitFresh polls h.Freshness every 20 ms until cond holds, failing on ctx.
+func waitFresh(ctx context.Context, t *testing.T, h *githandler.Handler, what string, cond func(githandler.Freshness) bool) githandler.Freshness {
+	t.Helper()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if f := h.Freshness(); cond(f) {
+			return f
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for %s; freshness = %+v", what, h.Freshness())
+		}
+	}
+}
+
+// TestGitHandler_Freshness pins what a git source reports as its freshness
+// (#541): the SHA its states were built from and handed to publication, and,
+// for a URL-only source, when its last fetch succeeded. Expected SHAs are read
+// from the fixture repositories with git itself, never from the handler.
+//
+// spec: ingestion-readiness / A git source reports the commit and fetch its graph rests on
+func TestGitHandler_Freshness(t *testing.T) {
+	t.Run("url source lifecycle", func(t *testing.T) {
+		upstream := initTempRepo(t)
+		seedHead := gitHead(t, upstream)
+		cfg := remoteWatchConfig(t)
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", url: upstream, watch: true}
+
+		// (a) The seed records its HEAD and its clone.
+		before := time.Now()
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+		after := time.Now()
+		f0 := h.Freshness()
+		if f0.Head != seedHead {
+			t.Fatalf("after the seed Head = %q, want upstream HEAD %q", f0.Head, seedHead)
+		}
+		if f0.FetchedAt.Before(before) || f0.FetchedAt.After(after) {
+			t.Fatalf("after the seed FetchedAt = %v, want within the seed's clone [%v, %v]", f0.FetchedAt, before, after)
+		}
+		if f0.PollError != "" {
+			t.Fatalf("after the seed PollError = %q, want none", f0.PollError)
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+
+		// (b) An unchanged poll advances only the fetch time.
+		f1 := waitFresh(ctx, t, h, "an unchanged poll's fetch", func(f githandler.Freshness) bool {
+			return f.FetchedAt.After(f0.FetchedAt)
+		})
+		if f1.Head != seedHead || f1.PollError != "" {
+			t.Fatalf("after an unchanged poll freshness = %+v, want Head %q and no PollError", f1, seedHead)
+		}
+
+		// (c) A pushed commit becomes Head once its event is handed off.
+		addCommit(t, upstream, "pushed.go", "pushed after the seed")
+		pushed := gitHead(t, upstream)
+		waitForCommit(ctx, t, ch, pushed)
+		waitFresh(ctx, t, h, "Head to name the pushed commit", func(f githandler.Freshness) bool {
+			return f.Head == pushed
+		})
+
+		// (d) A remote that cannot be fetched keeps both fields and sets a
+		// poll error; restoring it clears the error on an unchanged poll.
+		moved := upstream + "-moved"
+		if err := os.Rename(upstream, moved); err != nil {
+			t.Fatalf("move upstream away: %v", err)
+		}
+		failing := waitFresh(ctx, t, h, "a failed fetch", func(f githandler.Freshness) bool {
+			return f.PollError != ""
+		})
+		base := h.WatchErrorCount()
+		for h.WatchErrorCount() < base+2 {
+			select {
+			case ev := <-ch:
+				t.Fatalf("event (%d states) while the remote was gone", len(ev.EntityStates))
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatal("timed out waiting for three failed polls")
+			}
+		}
+		down := h.Freshness()
+		if down.Head != pushed {
+			t.Errorf("while failing Head = %q, want it kept at %q", down.Head, pushed)
+		}
+		if !down.FetchedAt.Equal(failing.FetchedAt) {
+			t.Errorf("while failing FetchedAt moved from %v to %v, want it kept", failing.FetchedAt, down.FetchedAt)
+		}
+		if down.PollErrorAt.IsZero() {
+			t.Error("PollErrorAt is zero while a poll error is active")
+		}
+		if err := os.Rename(moved, upstream); err != nil {
+			t.Fatalf("restore upstream: %v", err)
+		}
+		up := waitFresh(ctx, t, h, "recovery to clear the poll error", func(f githandler.Freshness) bool {
+			return f.PollError == ""
+		})
+		if !up.FetchedAt.After(down.FetchedAt) || up.Head != pushed || !up.PollErrorAt.IsZero() {
+			t.Errorf("after recovery freshness = %+v, want a later FetchedAt, Head %q, no error time", up, pushed)
+		}
+	})
+
+	t.Run("rewound remote keeps the fetch time", func(t *testing.T) {
+		upstream := initTempRepo(t)
+		tracked := gitOut(t, upstream, "symbolic-ref", "--short", "HEAD")
+		a := gitOut(t, upstream, "rev-parse", "HEAD")
+		cfg := remoteWatchConfig(t)
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", url: upstream, watch: true}
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+		b := commitOnto(t, upstream, tracked, a, "forward")
+		waitForCommit(ctx, t, ch, b)
+		waitFresh(ctx, t, h, "Head to name the forward commit", func(f githandler.Freshness) bool { return f.Head == b })
+
+		// The pull inside the poll succeeds (HEAD is ahead of the remote);
+		// only the tip check fails, so the fetch time must not advance.
+		gitOut(t, upstream, "update-ref", "refs/heads/"+tracked, a)
+		first := waitFresh(ctx, t, h, "the tip check to fail", func(f githandler.Freshness) bool {
+			return f.PollError != ""
+		})
+		if !strings.Contains(first.PollError, "is not the remote tip") {
+			t.Errorf("PollError = %q, want the HEAD/tip mismatch", first.PollError)
+		}
+		base := h.WatchErrorCount()
+		for h.WatchErrorCount() < base+2 {
+			select {
+			case ev := <-ch:
+				t.Fatalf("event (%d states) on a rewound remote", len(ev.EntityStates))
+			case <-time.After(20 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatal("timed out waiting for more failed polls")
+			}
+		}
+		if got := h.Freshness(); !got.FetchedAt.Equal(first.FetchedAt) || got.Head != b {
+			t.Errorf("after rewound polls freshness = %+v, want FetchedAt %v and Head %q kept", got, first.FetchedAt, b)
+		}
+	})
+
+	t.Run("failed rebuild keeps the commit and the new fetch time", func(t *testing.T) {
+		upstream := initTempRepo(t)
+		seedHead := gitHead(t, upstream)
+		cfg := remoteWatchConfig(t)
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", url: upstream, watch: true}
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+		githandler.SetRebuildHook(h, func() error { return errors.New("injected rebuild failure") })
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+
+		addCommit(t, upstream, "unbuildable.go", "fetched but not rebuilt")
+		pushed := gitHead(t, upstream)
+		committed := time.Now()
+		failed := waitFresh(ctx, t, h, "the rebuild to fail", func(f githandler.Freshness) bool {
+			return strings.Contains(f.PollError, "injected rebuild failure")
+		})
+		if failed.Head != seedHead {
+			t.Errorf("after a failed rebuild Head = %q, want the seed's %q", failed.Head, seedHead)
+		}
+		if failed.FetchedAt.Before(committed) {
+			t.Errorf("after a failed rebuild FetchedAt = %v, want the fetch that brought the commit (not before %v)", failed.FetchedAt, committed)
+		}
+
+		githandler.SetRebuildHook(h, nil)
+		waitForCommit(ctx, t, ch, pushed)
+		// Head and the cleared error are one update at hand-off, so the first
+		// snapshot naming the commit must already carry no error.
+		rebuilt := waitFresh(ctx, t, h, "Head to name the rebuilt commit", func(f githandler.Freshness) bool {
+			return f.Head == pushed
+		})
+		if rebuilt.PollError != "" {
+			t.Errorf("Head names the handed-off commit but PollError = %q, want it cleared by the same poll", rebuilt.PollError)
+		}
+	})
+
+	t.Run("path source never reports a fetch", func(t *testing.T) {
+		repo := initTempRepo(t)
+		cfg := githandler.DefaultConfig()
+		cfg.PollInterval = 50 * time.Millisecond
+		cfg.Authority = testAuthority("acme")
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", path: repo, watch: true}
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+		if f := h.Freshness(); f.Head != gitHead(t, repo) || !f.FetchedAt.IsZero() {
+			t.Fatalf("after a path seed freshness = %+v, want Head %q and no FetchedAt", f, gitHead(t, repo))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+		addCommit(t, repo, "local.go", "a local commit")
+		local := gitHead(t, repo)
+		waitForCommit(ctx, t, ch, local)
+		f := waitFresh(ctx, t, h, "Head to name the local commit", func(f githandler.Freshness) bool { return f.Head == local })
+		if !f.FetchedAt.IsZero() {
+			t.Errorf("path source FetchedAt = %v, want zero", f.FetchedAt)
+		}
+	})
+}

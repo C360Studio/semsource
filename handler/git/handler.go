@@ -92,6 +92,54 @@ type Handler struct {
 	// the owning component for its status report.
 	subMu      sync.RWMutex
 	submodules *workspace.SubmoduleInventory
+
+	// fresh is what the owning component reports as this source's freshness
+	// (#541): written by IngestSeed and pollLoop, read through Freshness.
+	freshMu sync.Mutex
+	fresh   Freshness
+
+	// rebuildHook, when set by a test (export_test.go), fails a poll's
+	// rebuild after its fetch succeeded. Nil in production.
+	rebuildHook atomic.Pointer[func() error]
+}
+
+// Freshness is a git source's freshness for its status report (#541).
+type Freshness struct {
+	// Head is the full SHA used to build the states this source last handed
+	// to publication: the seed's, then each poll's whose change event was
+	// handed off. Never a HEAD read for status.
+	Head string
+	// FetchedAt is when a URL-only source last fetched successfully: the
+	// seed's clone or pull, then each poll whose fetch, fast-forward and
+	// upstream-tip check succeeded. Zero for a path source.
+	FetchedAt time.Time
+	// PollError is the cause of the active poll failure, empty once a poll
+	// succeeds fully; PollErrorAt is when it failed.
+	PollError   string
+	PollErrorAt time.Time
+}
+
+// Freshness returns a snapshot of this source's freshness.
+func (h *Handler) Freshness() Freshness {
+	h.freshMu.Lock()
+	defer h.freshMu.Unlock()
+	return h.fresh
+}
+
+// updateFreshness applies f to the snapshot under its lock.
+func (h *Handler) updateFreshness(f func(*Freshness)) {
+	h.freshMu.Lock()
+	f(&h.fresh)
+	h.freshMu.Unlock()
+}
+
+// pollFailed records the active poll failure; the counter and log stay with
+// the caller.
+func (h *Handler) pollFailed(err error) {
+	h.updateFreshness(func(f *Freshness) {
+		f.PollError = err.Error()
+		f.PollErrorAt = time.Now().UTC()
+	})
 }
 
 // New creates a Handler with the given configuration.
@@ -197,7 +245,7 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 // bypassing the normalizer entirely. The authority parameter is the effective org/platform
 // pair established at boot and used in the 6-part entity ID.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
-	states, _, err := h.IngestSeed(ctx, cfg, authority)
+	states, _, _, err := h.ingestStates(ctx, cfg, authority)
 	return states, err
 }
 
@@ -211,36 +259,57 @@ type Seed struct {
 
 // IngestSeed is IngestEntityStates that also returns the Seed for
 // WatchSeeded, so the first poll compares against the HEAD this ingest built
-// the branch state from rather than one read after it.
+// the branch state from rather than one read after it. It is the seed's entry
+// point, so it also records the seed in Freshness: the HEAD its states were
+// built from and, for a URL-only source, when its clone or pull succeeded.
 func (h *Handler) IngestSeed(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, Seed, error) {
-	if err := authority.Validate(); err != nil {
+	states, seed, resolvedAt, err := h.ingestStates(ctx, cfg, authority)
+	if err != nil {
 		return nil, Seed{}, err
 	}
+	h.updateFreshness(func(f *Freshness) {
+		f.Head = seed.Head
+		if cfg.GetPath() == "" {
+			f.FetchedAt = resolvedAt
+		}
+	})
+	return states, seed, nil
+}
+
+// ingestStates builds the entity states for cfg's checkout and returns the
+// Seed and when the checkout was resolved (for a URL-only source, when its
+// clone or pull completed). It records nothing in Freshness: a poll's rebuild
+// calls it too, and records only once its event is handed off.
+func (h *Handler) ingestStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, Seed, time.Time, error) {
+	if err := authority.Validate(); err != nil {
+		return nil, Seed{}, time.Time{}, err
+	}
 	if err := ctx.Err(); err != nil {
-		return nil, Seed{}, err
+		return nil, Seed{}, time.Time{}, err
 	}
 
 	repoPath, err := h.resolveRepoPath(ctx, cfg)
 	if err != nil {
-		return nil, Seed{}, err
+		return nil, Seed{}, time.Time{}, err
 	}
+	resolvedAt := time.Now().UTC()
 
 	system := h.systemSlug(cfg)
 	now := time.Now().UTC()
 
 	branch, err := currentBranch(ctx, repoPath)
 	if err != nil {
-		return nil, Seed{}, fmt.Errorf("git handler: get branch: %w", err)
+		return nil, Seed{}, time.Time{}, fmt.Errorf("git handler: get branch: %w", err)
 	}
 
 	head, err := headCommitSHA(ctx, repoPath)
 	if err != nil {
-		return nil, Seed{}, fmt.Errorf("git handler: get HEAD: %w", err)
+		return nil, Seed{}, time.Time{}, fmt.Errorf("git handler: get HEAD: %w", err)
 	}
 
 	commits, err := listCommits(ctx, repoPath, h.cfg.MaxCommits)
 	if err != nil {
-		return nil, Seed{}, fmt.Errorf("git handler: list commits: %w", err)
+		return nil, Seed{}, time.Time{}, fmt.Errorf("git handler: list commits: %w", err)
 	}
 
 	var states []*handler.EntityState
@@ -281,7 +350,7 @@ func (h *Handler) IngestSeed(ctx context.Context, cfg handler.SourceConfig, auth
 		states = append(states, be.EntityState())
 	}
 
-	return states, Seed{RepoPath: repoPath, Head: head}, nil
+	return states, Seed{RepoPath: repoPath, Head: head}, resolvedAt, nil
 }
 
 // refuse records a commit whose full-SHA ID cannot fit, or an author or
@@ -354,6 +423,7 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 		lastSHA, initErr = rootedHead(ctx, repoPath)
 		if initErr != nil {
 			h.watchErrors.Add(1)
+			h.pollFailed(initErr)
 			logger.Warn("git watch: failed to read initial HEAD",
 				"repo", repoPath, "error", initErr)
 		}
@@ -371,7 +441,9 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 					}
 					// Every failed poll is counted; the log marks only the
 					// transitions (runtime-telemetry: log severity by consequence).
+					// A fetch, fast-forward or tip failure keeps FetchedAt.
 					h.watchErrors.Add(1)
+					h.pollFailed(err)
 					if !fetchFailing {
 						fetchFailing = true
 						logger.Warn("git watch: fetch from the remote failed; retrying each poll",
@@ -379,6 +451,7 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 					}
 					continue
 				}
+				h.updateFreshness(func(f *Freshness) { f.FetchedAt = time.Now().UTC() })
 				if fetchFailing {
 					fetchFailing = false
 					logger.Info("git watch: fetch from the remote recovered",
@@ -388,11 +461,14 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 			currentSHA, err := rootedHead(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)
+				h.pollFailed(err)
 				logger.Warn("git watch: failed to read HEAD on tick",
 					"repo", repoPath, "error", err)
 				continue
 			}
 			if currentSHA == lastSHA {
+				// A fully successful poll with nothing to publish.
+				h.updateFreshness(func(f *Freshness) { f.PollError, f.PollErrorAt = "", time.Time{} })
 				continue
 			}
 
@@ -404,8 +480,12 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 			// The URL rides along so systemSlug matches the seed (#350).
 			lc := &localCfg{path: repoPath, url: repoURL}
 			entities, err := h.Ingest(ctx, lc)
+			if hook := h.rebuildHook.Load(); err == nil && hook != nil {
+				err = (*hook)()
+			}
 			if err != nil {
 				h.watchErrors.Add(1)
+				h.pollFailed(err)
 				logger.Warn("git watch: re-ingest after HEAD change failed",
 					"repo", repoPath, "new_sha", currentSHA, "error", err)
 				continue
@@ -415,6 +495,7 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 				entityStates, err = h.IngestEntityStates(ctx, lc, h.cfg.Authority)
 				if err != nil {
 					h.watchErrors.Add(1)
+					h.pollFailed(err)
 					logger.Warn("git watch: building entity states after HEAD change failed",
 						"repo", repoPath, "new_sha", currentSHA, "error", err)
 					continue
@@ -430,6 +511,11 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 				Entities:     entities,
 				EntityStates: entityStates,
 			}:
+				// Handed off: these states are what the source publishes next.
+				h.updateFreshness(func(f *Freshness) {
+					f.Head = currentSHA
+					f.PollError, f.PollErrorAt = "", time.Time{}
+				})
 			case <-ctx.Done():
 				return
 			}
