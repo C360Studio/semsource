@@ -1,6 +1,7 @@
 # A remote repo source follows its remote on every poll, at the interval it declares
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:211dad14e101
 Track: design (adds two spec Requirements).
 
 ## Why

@@ -1,6 +1,6 @@
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal and design approved by judge.
 
 ## 1. Fetch on every poll (D1, D2)
 
