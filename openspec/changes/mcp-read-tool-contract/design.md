@@ -30,8 +30,9 @@ bodies. Non-goals: as in `proposal.md`.
 
 ### D1 Repository identity (decided: A)
 
-A. `repository` is `message.ParseEntityID(id).System`, added by the MCP gateway to every node, dependent and
-`graph_search` match that has an ID; the argument takes the same value, exact match. A value naming no configured boot
+A. `repository` is `message.ParseEntityID(id).System`, derived once per entry: code-context sets it on each
+dependent it lists (D3) and the MCP gateway passes that through, deriving it only for the nodes and `graph_search`
+matches it projects. The argument takes the same value, exact match. A value naming no configured boot
 source system is a permanent input error (`invalid`, not retryable) listing the configured systems. No new parser, no
 project-name mapping. B. The project name: not unique across organisations, branches or versions.
 
@@ -39,8 +40,11 @@ project-name mapping. B. The project name: not unique across organisations, bran
 
 A. Seed resolution only, in every mode, before the candidate limit. code-context accepts `repository` beside the
 `fusion.Request` fields. NL: the default scope narrows to that system's prefixes, which the substrate applies before
-ranking. Symbol: `exactSeedClient` resolves without the 40-candidate cut, filters to the system, then keeps `Limit`;
-so the first in-repository `Start` ranked 41st overall is still a seed. Path: `pathSeedClient` builds candidates for
+ranking. Symbol: for symbol queries, filter candidate IDs by system before applying the limit on both search and answer
+paths. Preserve folded matches for search and the existing byte-exact title check for answer verbs. A repository
+decorator wraps the client both engines use (`engineFor`, `component.go:397`; `search` bypasses `exactSeedClient`),
+resolves symbol candidates without the 40-candidate cut and keeps `Limit` after filtering, so the first
+in-repository `Start` ranked 41st overall is a seed for `code_search` and `code_context` alike. Path: `pathSeedClient` builds candidates for
 that system only. Prefix: a prefix whose system segment is another system resolves to nothing. `repository` beside a
 non-empty `scope` is refused. Dependents keep every repository. B. Filter after resolve: a false miss at rank 41.
 
@@ -52,25 +56,31 @@ per seed handle over the lens's impact predicates together, one batch hydration 
 `{role, name, kind, path, line, handle, repository, test}` ordered `test: false` first, then repository, path, line,
 role, handle. The reply adds a top-level `dependents` object keyed by seed handle: `entries`, `total`, `offset`,
 `next_offset` (absent on the last page) and `complete`. No cutoff: every dependent of a healthy, stable graph is
-reachable by paging, a production caller past edge 2,000 included. A neighbors read that reports damaged entities or
-fails, or a source that does not hydrate, sets `complete: false`. MCP `code_impact` always sends a page and
-`want: [body, impact]`, so its nodes carry no `relations`; an HTTP impact request without a page is byte-unchanged.
+reachable by paging, a production caller past edge 2,000 included. A neighbors read that reports damaged entities, a
+failed neighbors read (zero entries read included), or a source that does not hydrate sets `complete: false`. MCP
+`code_impact` always sends a page and `want: [body, impact]`, so its nodes carry no `relations`. An HTTP impact
+request without a page is byte-unchanged and keeps the capped reverse-role relations, whose per-role truncation
+markers stay a recorded framework ask; "Successful fusion semantics remain unchanged" is qualified for the paged
+reply's one added top-level field.
 B. A separate `dependents` verb with its own resolution: a second resolve that can disagree with the impact seeds.
 
 ### D4 Result size (decided: A)
 
-A. `code_search` and `doc_context` take `limit` 1–50 (default 20, `Budget.MaxNodes`) and `bodies` (default `false`).
-code-context still requests the supported body facet; when `bodies` is false the MCP gateway removes `body`,
-`relations` and `relations_truncated` from each node and keeps every other node and response field (handles,
-locations, `body_reason`, `truncated`, `misses`, `unhydrated`, `deferred`). `code_context` and `code_impact` sizing is
-unchanged. B. Ask the engine for nodes without a body facet: no supported request exists.
+A. `code_search` and `doc_context` take `limit` 1–50 (default 20, `Budget.MaxNodes`) and `bodies`. When `bodies` is
+omitted, discovery returns headings and an exact passage handle passed to `doc_context` requests its body. For
+headings the gateway requests the supported body facet alone (`want: [body]`, so no relations are fetched to be
+discarded), omits `body` from each node, and keeps every returned truncation and failure signal (`body_reason`,
+`truncated`, `misses`, `unhydrated`, `deferred`). `bodies: true` sends today's request. `code_context` and
+`code_impact` sizing is unchanged. B. Ask the engine for nodes without a body facet: no supported request exists.
 
 ### D5 Following a handle (decided: A)
 
 A. A query that `message.ParseEntityID` accepts as a full ID in one of the lens's domains resolves as exactly one
 seed through an entity read, under the `repository` scope; an absent handle is a miss, and a neighbour sharing its
 prefix (`…Start` beside `…StartAll`, passage `…-1` beside `…-10`) is never a seed. Partial-prefix and path queries
-keep their routes. A bare handle to `doc_context` returns the body, as if `bodies` were `true`.
+keep their routes. This changes fusion-gateway resolution for an exact handle even without `repository` or a page.
+A bare exact handle to `doc_context` returns the body (D4's default); a body is returned when hydration succeeds, and
+otherwise the node keeps its `body_reason`.
 B. Follow-up by name plus `repository` only: ambiguous across packages.
 
 ## Risks / Trade-offs
@@ -89,5 +99,5 @@ None for stored data. The MCP surface changes in three PRs (#529, #534, #539); e
 
 ## Open Questions
 
-None open: D1–D5 carry the judge's ruling of 2026-12-03 (PR #548, comment 7379947335), pending approval at this
-digest.
+None open: D1–D5 carry the judge's rulings of 2026-12-03 on PR #548 (comments 7379947335 and 7380139115), pending
+approval at this digest.

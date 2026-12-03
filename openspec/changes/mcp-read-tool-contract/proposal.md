@@ -2,8 +2,9 @@
 
 Approved-by:
 
-Track: design (adds Requirements to `mcp-gateway-contract` and `fusion-gateway`, modifies one, and changes the
-read-tool surface every MCP client sees). Revised to the judge's ruling of 2026-12-03 on PR #548 (comment 7379947335).
+Track: design (adds Requirements to `mcp-gateway-contract` and `fusion-gateway`, modifies two, and changes the
+read-tool surface every MCP client sees). Revised to the judge's rulings of 2026-12-03 on PR #548 (comments
+7379947335 and 7380139115).
 
 ## Why
 
@@ -20,16 +21,17 @@ contract, so they are designed together here and implemented as three units.
   the question starts from, applied before the engine's candidate limit (#529).
 - `code_impact` lists every direct dependent of each seed it returns, production code before tests, in pages of
   `limit` from `offset`, each entry with its handle and repository (#534).
-- `code_search` and `doc_context` take `limit` (1–50, default 20) and return headings without bodies unless asked
-  (`bodies: true`). A full handle passed as the query to `code_context` or `doc_context` answers that one entity with
-  its body (#539).
+- `code_search` and `doc_context` take `limit` (1–50, default 20) and `bodies`. When `bodies` is omitted, discovery
+  returns headings and an exact passage handle passed to `doc_context` requests its body. A full handle passed as the
+  query to `code_context` or `doc_context` answers that one entity (#539).
 - Consumers: agents on MCP (SemEngine, SemTeams sessions); SemDragon reads the same code-context HTTP routes, whose
-  replies are unchanged unless a request carries the new `repository` or dependents-page fields.
+  replies are unchanged unless a request carries the new `repository` or dependents-page fields, or its query is an
+  exact handle, which now resolves to that one entity.
 
 ## Capabilities
 
-`mcp-gateway-contract`: five ADDED requirements. `fusion-gateway`: four ADDED requirements and one MODIFIED
-("Impact names its dependents").
+`mcp-gateway-contract`: five ADDED requirements. `fusion-gateway`: four ADDED requirements and two MODIFIED
+("Impact names its dependents", "Successful fusion semantics remain unchanged").
 
 ## Decisions you are making by approving
 
@@ -38,16 +40,17 @@ Approving accepts the recommended option of each decision unless you name anothe
 - A node's repository is shown as SemSource's source identity, for example `github-com-c360studio-semsparql`, the
   same value the `repository` argument takes; an unknown value is refused for good, with the list of known ones (D1).
 - `repository` limits where a question starts, not what it reports, and it is applied before the engine keeps its 40
-  best candidates, so an in-repository `Start` ranked 41st overall is still found; dependents from other
-  repositories stay listed, each naming its repository (D2).
+  best candidates on both `code_search` and `code_context`, so an in-repository `Start` ranked 41st overall is still
+  found; dependents from other repositories stay listed, each naming its repository (D2).
 - `code_impact` pages every direct dependent from the seeds the impact request already returns, production first, with
-  no cutoff; an incomplete read is reported, not hidden. Its nodes no longer carry the 12-per-role `relations`; the
-  HTTP impact route keeps them when no page is asked for (D3).
+  no cutoff; an incomplete or failed read is reported, not hidden. Its nodes no longer carry the 12-per-role
+  `relations`; the HTTP impact route keeps them when no page is asked for (D3).
 - `code_search` and `doc_context` stop returning bodies by default (still 20 results); an agent asks for bodies or
-  follows a handle. The server still loads bodies and drops them at the MCP boundary. This changes the default every
-  current MCP client gets (D4).
-- A full handle passed to `code_context` or `doc_context` is answered as exactly that entity, with its body, even
-  though `doc_context` otherwise leaves bodies out (D5).
+  follows a handle. The server still loads bodies (and no relations) and the MCP boundary leaves them out. This
+  changes the default every current MCP client gets (D4).
+- A full handle passed to `code_context` or `doc_context` is answered as exactly that entity, with its body when it
+  loads, even though `doc_context` otherwise leaves bodies out; this also changes the HTTP routes' answer to such a
+  query (D5).
 
 ## Non-goals
 

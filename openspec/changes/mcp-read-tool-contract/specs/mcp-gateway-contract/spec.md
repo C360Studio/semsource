@@ -3,9 +3,9 @@
 ### Requirement: A read-tool result names each identifiable node's repository
 
 Every node returned by `code_search`, `code_context`, `code_impact` and `doc_context` that carries a handle, every
-`code_impact` dependent, and every `graph_search` match SHALL carry a `repository` field whose value is the `System`
-of its entity ID as `message.ParseEntityID` reads it, the same value the read tools' `repository` argument takes.
-`relations` refs carry no ID and SHALL NOT be given one.
+`code_impact` dependent, and every `graph_search` match SHALL carry a `repository`: the `System` of its entity ID as
+`message.ParseEntityID` reads it, the value the `repository` argument takes. Dependents' values SHALL be passed
+through from code-context. `relations` refs carry no ID and SHALL NOT be given one.
 
 #### Scenario: Nodes from two repositories are told apart
 
@@ -65,25 +65,27 @@ carry `relations`.
 
 ### Requirement: A search caller chooses the result size
 
-`code_search` and `doc_context` SHALL accept `limit` from 1 to 50 (default 20) and return at most `limit` nodes, and
-`bodies` (default `false`). Without bodies the gateway SHALL remove `body`, `relations` and `relations_truncated` from
-each node and keep every other node and response field, handles, locations, `body_reason`, truncation, misses and
-deferral included. A `limit` outside the range SHALL be a tool error.
+`code_search` and `doc_context` SHALL accept `limit` from 1 to 50 (default 20), returning at most `limit` nodes, and
+`bodies`. When `bodies` is omitted, discovery returns headings and an exact passage handle passed to `doc_context`
+requests its body. Headings SHALL be requested with the body facet alone, `body` omitted, and every returned
+truncation and failure signal kept. A `limit` outside the range SHALL be a tool error.
 
 #### Scenario: A search returns headings by default
 
 - **WHEN** `doc_context` is called with `{"query": "can a PR merge while a known flake issue is open"}`
-- **THEN** at most 20 nodes return, none carries `body`, and each carries `path`, `fragment`, `handle` and `repository`
+- **THEN** at most 20 nodes return, none carries `body` or `relations`, and each carries `path`, `fragment`, `handle`
+  and `repository`
 
 #### Scenario: A limit and bodies are honoured
 
 - **WHEN** `code_search` is called with `{"query": "rule deadline timer re-arm", "limit": 3, "bodies": true}`
-- **THEN** at most 3 nodes return and each carries `body`
+- **THEN** at most 3 nodes return, each carrying `body` when its hydration succeeded and `body_reason` otherwise
 
-#### Scenario: Truncation survives the projection
+#### Scenario: Truncation and failure signals survive headings
 
-- **WHEN** a `code_search` reply carries `"truncated": true` and a node with `body_reason`
-- **THEN** the headings-only result still carries `"truncated": true` and that node's `body_reason`
+- **WHEN** a headings-only `code_search` reply has `"truncated": true`, an `unhydrated` entry and a node with
+  `body_reason`
+- **THEN** the result still carries `"truncated": true`, that `unhydrated` entry and that node's `body_reason`
 
 #### Scenario: A limit outside the range is refused
 
@@ -92,17 +94,22 @@ deferral included. A `limit` outside the range SHALL be a tool error.
 
 ### Requirement: A handle answers its one node with its body
 
-A full handle passed as `query` to `code_context` or `doc_context` SHALL answer exactly that entity with its body, as
-the `fusion-gateway` requirement "A full handle resolves as one exact seed" defines; `doc_context` SHALL return the
-body for a bare handle without `bodies`.
+A full handle passed as `query` to `code_context` or `doc_context` SHALL answer exactly that entity, as the
+`fusion-gateway` requirement "A full handle resolves as one exact seed" defines, with its body when hydration
+succeeds and its `body_reason` otherwise; `doc_context` SHALL request the body for a bare handle without `bodies`.
 
 #### Scenario: A code handle is followed to its body
 
 - **GIVEN** a `code_search` node with handle `acme.semsource-1a2b3c.github-com-acme-svc.golang.function.Start`
 - **WHEN** `code_context` is called with that handle as `query`
-- **THEN** exactly one node returns, with that handle and its verbatim body
+- **THEN** exactly one node returns, with that handle and, its body having hydrated, its verbatim body
 
 #### Scenario: A docs handle returns the passage body by default
 
-- **WHEN** `doc_context` is called with only a passage handle as `query`
+- **WHEN** `doc_context` is called with only a passage handle as `query` and the passage body hydrates
 - **THEN** exactly one node returns, carrying that passage's verbatim body
+
+#### Scenario: A handle whose body does not load keeps its reason
+
+- **WHEN** `doc_context` is called with a passage handle whose body cannot be loaded
+- **THEN** exactly one node returns, without `body` and with its `body_reason`

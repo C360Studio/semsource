@@ -3,8 +3,8 @@
 ### Requirement: A fusion request can name one repository
 
 A code-context or doc-context request SHALL accept an optional `repository` naming one configured boot source system.
-Every seed SHALL then belong to that system in every resolve mode, and the filter SHALL apply before the engine's
-candidate limit. An unknown system, or one beside a non-empty `scope`, SHALL be refused as `invalid_request` before any
+Every seed SHALL then belong to that system in every resolve mode, on search and answer verbs alike, and the filter
+SHALL apply before the engine's candidate limit. An unknown system, or one beside a non-empty `scope`, SHALL be refused as `invalid_request` before any
 graph read. Dependents SHALL stay unscoped; without `repository`, behaviour is unchanged.
 
 #### Scenario: NL search is scoped to one system
@@ -20,6 +20,12 @@ graph read. Dependents SHALL stay unscoped; without `repository`, behaviour is u
   `github-com-acme-b`
 - **WHEN** a `context` request for `Start` carries `"repository": "github-com-acme-b"`
 - **THEN** the answer is the `github-com-acme-b` `Start`, not a miss
+
+#### Scenario: A scoped symbol search keeps folded matches past the 40th
+
+- **GIVEN** the same 40 `Start` symbols in `github-com-acme-a`, and `Start` and `start` in `github-com-acme-b`
+- **WHEN** a `search` request for `Start` carries `"repository": "github-com-acme-b"`
+- **THEN** both `github-com-acme-b` symbols are returned and no `github-com-acme-a` symbol is
 
 #### Scenario: An unknown system is refused before any read
 
@@ -49,6 +55,11 @@ batch hydration, each entry carrying `role`, `name`, `kind`, `path`, `line`, `ha
 
 - **WHEN** the seed's neighbors read reports a damaged entity, or one dependent does not hydrate
 - **THEN** that seed's dependents carry `"complete": false`, and the dependents that were read are still listed
+
+#### Scenario: A failed neighbors read is not an empty list
+
+- **WHEN** the seed's neighbors read fails
+- **THEN** that seed's dependents carry `"complete": false` with zero entries, never `"complete": true` and `total` 0
 
 ### Requirement: Dependents are listed production first, in pages, with no cutoff
 
@@ -96,12 +107,9 @@ NOT be a seed. Partial-prefix and path queries SHALL keep their existing resolut
 
 ### Requirement: Impact names its dependents
 
-The impact response SHALL name at least the direct dependents of each resolved seed — via the
-relations facet's reverse roles (caller, extended_by, implemented_by, referenced_by,
-embedded_by), bounded per role by the engine's documented cap — in addition to closure counts,
-so "what depends on this" is answerable without a follow-up query per node. Closure-level
-truncation SHALL remain labeled by `impact.truncated`. A request carrying a `dependents` page
-SHALL name them through that page instead.
+Impact SHALL retain closure counts and `impact.truncated`. By default it SHALL name direct dependents in capped
+reverse-role relations. Per-role truncation markers remain a recorded framework ask for this form. A request with a
+dependents page SHALL name direct dependents through that page.
 
 #### Scenario: Dependents listed
 
@@ -114,3 +122,34 @@ SHALL name them through that page instead.
 - **WHEN** `code_impact` returns a non-zero closure for a symbol
 - **THEN** its seed nodes carry no `relations`, and every direct dependent is reachable through the seed's paged
   `dependents`
+
+### Requirement: Successful fusion semantics remain unchanged
+
+Every successful fusion HTTP request SHALL continue to return the SemStreams `fusion.Response`
+unchanged with HTTP 200, except that an impact request carrying a `dependents` page SHALL also receive one top-level
+`dependents` field. A not-ready index response and a ready response containing `misses` SHALL be
+treated as successful honesty states, not transport failures. The same success and error behavior
+SHALL apply to every registered verb under both the code and docs route prefixes.
+
+#### Scenario: Index is not ready
+
+- **WHEN** fusion returns an honesty envelope with `index.ready` false
+- **THEN** the HTTP response remains 200 with the original `fusion.Response`
+- **AND** it is not converted to `component_not_ready` or `dependency_unavailable`
+
+#### Scenario: Ready query has no result
+
+- **WHEN** fusion returns a ready response containing a miss
+- **THEN** the HTTP response remains 200 with the original `misses`
+- **AND** it is not converted to 404 or an error envelope
+
+#### Scenario: Code and docs routes stay aligned
+
+- **WHEN** the same success or failure class is exercised through any registered code or docs verb
+- **THEN** both component instances return the same status and wire shape
+
+#### Scenario: A paged impact reply adds only its dependents
+
+- **WHEN** an impact request carries a `dependents` page
+- **THEN** the reply is the same `fusion.Response` with one added top-level `dependents` field
+- **AND** the same request without a page returns a byte-identical `fusion.Response` to today's

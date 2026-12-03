@@ -11,43 +11,48 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 ## 1. Repository field and scoping (#529; D1, D2)
 
 - [ ] 1.1 Test first, then implement: code-context accepts `repository`; NL scope narrows to that system; symbol
-  seeds are filtered before the 40-candidate cut (the 41st-`Start` scenario); path and prefix seeds keep to the
-  system; an unknown system or one beside a `scope` is 400 `invalid_request` with no graph request. Check:
-  `go test -run 'TestRepositoryScope' ./processor/code-context/` (the four repository scenarios in `fusion-gateway`).
-- [ ] 1.2 Test first, then implement: the MCP gateway passes `repository` through, adds `repository` from
-  `message.ParseEntityID(...).System` to every node with a handle and every `graph_search` match, and surfaces the
-  refusal as a permanent `isError`. Check: `go test -run 'TestRepository' ./processor/mcp-gateway/` (the two
-  `mcp-gateway-contract` repository requirements).
+  candidates are filtered by system before the 40-candidate cut on both the search and the answer engine, keeping
+  folded matches for search and the byte-exact check for answer verbs (the 41st-`Start` context case and the scoped
+  search case on the same fixture); path and prefix seeds keep to the system; an unknown system or one beside a
+  `scope` is 400 `invalid_request` with no graph request. Check: `go test -run 'TestRepositoryScope'
+  ./processor/code-context/` (the five repository scenarios in `fusion-gateway`).
+- [ ] 1.2 Test first, then implement: the MCP gateway passes the `repository` argument through, adds `repository` from
+  `message.ParseEntityID(...).System` to every node with a handle and every `graph_search` match (dependents' values
+  come from code-context, 2.1), and surfaces the refusal as a permanent `isError`. Check: `go test -run
+  'TestRepository' ./processor/mcp-gateway/` (the two `mcp-gateway-contract` repository requirements).
 - [ ] 1.3 Tool descriptions and ROADMAP beta.13 note. Check: `task lint`, `task spec:check`, `go test ./...`.
 
 ## 2. Direct dependents (#534; D3)
 
 - [ ] 2.1 Test first, then implement: an impact request carrying a `dependents` page enriches each returned seed with
   one incoming neighbors read over the impact predicates and one batch hydration; order, paging, `complete: false` on
-  damage, read failure or a source that does not hydrate; a production caller past edge 2,000 on the first page; an
-  impact request without a page byte-unchanged. Check: `go test -run 'TestImpactDependents'
-  ./processor/code-context/` and `go test -tags=integration -run TestImpactDependents ./processor/code-context/`.
-- [ ] 2.2 Test first, then implement: MCP `code_impact` takes `offset` and `limit`, sends a page with
-  `want: [body, impact]`, and returns the dependents. Check: `go test -run TestCodeImpactDependents
-  ./processor/mcp-gateway/` (the "Impact names its dependents" MCP scenario and the `code_impact` requirement).
+  damage, a failed neighbors read with zero entries, or a source that does not hydrate; each entry's `repository`; a
+  production caller past edge 2,000 on the first page; an impact request without a page byte-unchanged (the MODIFIED
+  "Successful fusion semantics" scenario). Check: `go test -run 'TestImpactDependents' ./processor/code-context/` and
+  `go test -tags=integration -run TestImpactDependents ./processor/code-context/`.
+- [ ] 2.2 Test first, then implement: MCP `code_impact` takes `offset` and `limit`, sends a page with `want: [body,
+  impact]`, and returns the dependents. Check: `go test -run TestCodeImpactDependents ./processor/mcp-gateway/` (the
+  "Impact names its dependents" MCP scenario and the `code_impact` requirement).
 - [ ] 2.3 Re-measure #534 on a local stack over semengine: `NewDecoder`'s four production callers are on the first
   page, and the first-page latency of the symbol with the most direct dependents. Check: recorded in the PR.
 
 ## 3. Result size and handles (#539; D4, D5)
 
-- [ ] 3.1 Test first, then implement: `limit` (1–50) and `bodies` on `code_search` and `doc_context`; the headings-only
-  projection removes `body`, `relations` and `relations_truncated` and keeps every other field. Check:
-  `go test -run 'TestResultSize' ./processor/mcp-gateway/`.
+- [ ] 3.1 Test first, then implement: `limit` (1–50) and `bodies` on `code_search` and `doc_context`; headings request
+  `want: [body]` alone, omit `body` at MCP and keep every truncation and failure signal; body scenarios hold on
+  successful hydration and keep `body_reason` otherwise. Check: `go test -run 'TestResultSize'
+  ./processor/mcp-gateway/`.
 - [ ] 3.2 Test first, then implement: a full code or docs handle resolves as one exact seed under the `repository`
   scope (the `StartAll` and `-10` neighbours are not seeds, an absent handle is a miss); partial-prefix and path
   queries unchanged. Check: `go test -run 'TestHandleSeed' ./source/fusion/lens/... ./processor/code-context/`.
-- [ ] 3.3 Test first, then implement: a bare handle to `doc_context` returns the passage body without `bodies`. Check:
-  `go test -run 'TestDocHandleBody' ./processor/mcp-gateway/`.
-- [ ] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded in
-  the PR.
+- [ ] 3.3 Test first, then implement: a bare exact handle to `doc_context` requests the passage body without `bodies`,
+  and keeps `body_reason` when the body does not load. Check: `go test -run 'TestDocHandleBody'
+  ./processor/mcp-gateway/`.
+- [ ] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded
+  in the PR.
 
 ## 4. Archive
 
 - [ ] 4.1 After #529, #534 and #539 are complete and #539's approving review record is posted: archive this change in
-  a document-only commit that applies the deltas to the canonical specs, ticks every task, and passes
-  `task spec:check` before auto-merge is armed.
+  a document-only commit that applies the deltas to the canonical specs, ticks every task, and passes `task
+  spec:check` before auto-merge is armed.
