@@ -92,3 +92,39 @@ func TestGoParser_LibraryMentioningIgnoreKeepsItsName(t *testing.T) {
 		}
 	}
 }
+
+// TestGoParser_GeneratorPastTheTagCapIsIgnored — a generator whose constraint
+// requires the ignore tag is classified as a generator however many other tags
+// it names, on both sides of the 12-tag enumeration cap, so the `!ignore`
+// library beside it still names its package and F keeps its definition edge.
+// Oracle, `GOOS=linux CGO_ENABLED=0 go list -f '{{.Name}} {{.GoFiles}}
+// {{.IgnoredGoFiles}}'` on this fixture (Go 1.26, 2026-12-03):
+//
+//	./wide12:    wide12    [f.go] [gen.go]   (ignore && (12 OS tags))
+//	./wide13:    wide13    [f.go] [gen.go]   (ignore && (13 OS tags))
+//	./negated13: negated13 [f.go] [gen.go]   (!(!ignore || !(13 OS tags)))
+//
+// (review round 5, finding 3).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestGoParser_GeneratorPastTheTagCapIsIgnored(t *testing.T) {
+	os12 := "aix || android || darwin || dragonfly || freebsd || illumos || ios || linux || netbsd || openbsd || plan9 || solaris"
+	os13 := os12 + " || windows"
+	files := map[string]string{"go.mod": "module example.org/probe\n"}
+	for pkg, expr := range map[string]string{
+		"wide12":    "ignore && (" + os12 + ")",
+		"wide13":    "ignore && (" + os13 + ")",
+		"negated13": "!(!ignore || !(" + os13 + "))",
+	} {
+		files[pkg+"/f.go"] = "//go:build !ignore\n\npackage " + pkg + "\n\nfunc F() {}\n"
+		files[pkg+"/gen.go"] = "//go:build " + expr + "\n\npackage main\n\nfunc main() {}\n"
+	}
+	files["app/app_linux.go"] = "package app\n\nimport (\n\t\"example.org/probe/negated13\"\n\t\"example.org/probe/wide12\"\n\t\"example.org/probe/wide13\"\n)\n\n" +
+		"func Use() { wide12.F(); wide13.F(); negated13.F() }\n"
+	calls := callsOf(t, parseAllGo(t, "proj", files), "Use")
+	for _, pkg := range []string{"wide12", "wide13", "negated13"} {
+		if want := funcID("F", pkg+"/f.go"); !slices.Contains(calls, want) {
+			t.Errorf("Use.Calls = %v, want %s", calls, want)
+		}
+	}
+}

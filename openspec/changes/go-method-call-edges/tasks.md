@@ -62,6 +62,10 @@
 - [x] 8.2 Standalone watch: lookup and event delivery share the exclusion rule (`Watcher.deliveryExcludes`, used by the event filter and `AdmitsDir`). Test: `TestASTHandler_WatchCallerAndDefinitionAgree` (real `Handler.Watch` events for `vendor`, `myvendor` and an ordinary package; caller and definition checked together).
 - [x] 8.3 Follow-ups filed, no milestone: #562 (collision fold: seed-time attribution to the surviving package; a new method in a folded file during watch) and #563 (raw-string cgo import).
 
-## 9. Archive
+## 9. Review round 5 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7389453077; owner: one narrow round for finding 3)
 
-- [ ] 9.1 Archive the change after the approving review record.
+- [x] 9.1 Generator past the tag cap: `requiresIgnore` folds in what ignore=false forces before enumerating, so a constraint requiring `ignore` is a generator however many other tags it names; only undecided tags are enumerated, under the same 12-tag cap (`buildconstraint.go` `foldIgnoreUnset`). Test: `TestGoParser_GeneratorPastTheTagCapIsIgnored` (12 tags, 13 tags, and a negated 13-tag form; `GOOS=linux CGO_ENABLED=0 go list` selects `f.go` and ignores `gen.go` in each).
+
+## 10. Archive
+
+- [ ] 10.1 Archive the change after the approving review record.
