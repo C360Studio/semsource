@@ -208,7 +208,10 @@ The shared protocol is `.agents/protocol.md`; read it before taking, landing, or
   `gemini/`; Enjoy desktop sessions use `move_to_worktree` under `.worktrees/`). No draft PR, no claim.
 - **Merge:** the `main` ruleset requires `Required` (CI's aggregate over `lint`, `test`, `test-integration`,
   `ui-quality`, `e2e-local`; drafts run no CI) and `Merge check` on an up-to-date head; `Merge check` wants `implemented-by:`, `reviewed-by:`, and an approving review
-  record on a code PR, and no open `class:flake` issue; squash merge.
+  record on a code PR, and no open `class:flake` issue; squash merge. A PR touching a gate file (`Taskfile.yml`, `.agents/review-policy.json`,
+  `.agents/hosts/`, `.github/workflows/merge-check.yml`) also needs the owner's `gate-change-approved` label and a
+  comment naming the live head, re-given after every push. We have no `scripts/gate-files.sh`, so the generated
+  protocol's "no gate files" case does not apply here: stop for that approval even when both checks pass.
 - **Close:** the squash merge of a PR that declared `Closes #n` is the authorization; otherwise the owner's word on
   the issue.
 
@@ -242,7 +245,7 @@ outside its scope returns noise. The owner session keeps the decision — these 
 Decision skills in `.agents/skills/`: `kv-or-stream` and `entity-or-bucket` are **vendored**
 from semengine (must match the pinned upstream byte for byte; `orchestration-check` is retained until SemEngine Change 6); `new-payload` and `query-pattern` are **deliberate
 forks** whose manifest records the upstream digest last reconciled. ateam ships `pickup`, `handoff`, `preflight`,
-`review-pr`, `design`, `ponytail`, and `coordinate`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
+`review-pr`, `design`, `ponytail`, `coordinate`, and `prepare`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
 
 ## Where the depth lives
 

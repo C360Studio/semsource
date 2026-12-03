@@ -1,27 +1,39 @@
-# herdr host manifest for ateam review request and notify (#295). A gate file:
-# a change here changes what review_launch: agent does, so it needs the owner's
-# gate-change-approved label.
+# herdr app (herdr-core, hc) host manifest for ateam review request and notify
+# (#295, #537). A gate file: a change here changes what review_launch: agent
+# does, so it needs the owner's gate-change-approved label. herdr 0.9.5 (the
+# older terminal multiplexer) is not supported.
 #
-# herdr 0.9.5 starts an agent only in an existing pane at a shell prompt and
-# takes the prompt once the agent is ready (herdr agent start --help), so a
-# launch is three calls passing the new pane's id: there is no one-command form
-# to run, and the launch is tool text the agent follows. Arguments after -- go to
-# the selected agent's own CLI, whose model and effort flags differ by agent.
-# The new pane opens in the requester's checkout, so --env ATEAM_ROLE=review
-# keeps the reviewer's hooks off that checkout's writer lease (#315).
-# {notify} names the host and the repo's ateam command, and --from names the
-# reviewer's pane: a codex shell with inherit = "core" has no HERDR_* (#516).
+# SemSource deviation from upstream v0.4.13 (PR #538 review): the launcher may
+# dismiss only an informational notice; a trust, permission or unrecognized
+# dialog is the owner's decision, so the launch stops and names the terminal.
 #
-# A codex reviewer runs unattended (#515): -a never returns anything the
-# sandbox blocks to codex instead of asking the owner, and workspace-write with
-# network on and the shared .git, .worktrees, .ateam and Go caches writable
-# covers what a review does (a detached review checkout, gh, the herdr socket).
-# ateam review request refuses a codex reviewer here while codex has not
-# trusted the checkout's hooks: herdr would lose the prompt behind the dialog.
+# hc runs the reviewer with its first task in one call, as hc --skill asks ("a
+# send to a booting agent can be dropped"). Arguments after the agent CLI are
+# its own, and model and effort flags differ by agent, so the launch is tool
+# text the requesting agent follows. hc run has no environment option and does
+# not forward the caller's, so env ATEAM_ROLE=review keeps the reviewer's hooks
+# off the checkout's writer lease (#315). hc refuses a name a live terminal
+# holds, so the name carries the launch's unix seconds; the reviewer gets that
+# name as --from, since a codex shell with inherit = "core" has no HC_* (#516).
+# An argv task gets no first_message receipt, so hc read confirms delivery.
+# The reviewer ends with the requesting terminal, hc's default.
+#
+# A codex reviewer runs unattended (#515): --no-daemon keeps its commands inside
+# hc (hc --skill), -a never returns anything the sandbox blocks to codex instead
+# of asking the owner, and workspace-write with network on and the shared .git,
+# .worktrees, .ateam and Go caches writable covers what a review does (a
+# detached review checkout, gh, the hc socket). ateam review request refuses a
+# codex reviewer here while codex has not trusted the checkout's hooks: the
+# trust dialog would hold the first task.
+#
+# No gemini reviewer starts here (#539): gemini -m M cannot pin the effort the
+# merge gate ranks, and agy inside its sandbox can neither run gh nor reach the
+# hc socket (PR #559 spike), so ateam review request refuses a gemini reviewer
+# under herdr and names a codex --reviewer or ATEAM_HOST=cli instead.
 
 [launch]
-tool = "run herdr pane split --pane {return_to} --direction right --no-focus --env ATEAM_ROLE=review and read the new pane id; then herdr agent start review-pr-{pr} --kind {agent} --pane <new pane id> -- <{agent}'s own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex -m M -c model_reasoning_effort=E -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam (and --add-dir G --add-dir D when go is on PATH; C is what git rev-parse --path-format=absolute --git-common-dir prints, R its parent directory, G and D what go env GOCACHE and go env GOMODCACHE print), gemini -m M (no CLI effort flag)>; then herdr agent prompt <new pane id> with this text, writing the new pane id itself wherever it says <new pane id> and leaving <record file> for the reviewer: '{prompt}; launch settings reported by the herdr host for this pane: provider {agent}, model {model}, reasoning effort {effort} (except when provider is gemini, where gemini -m M has no CLI effort flag and runs at its CLI default effort rather than {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with {notify} --record <record file> --from <new pane id> --return-to {return_to} {pr}'"
+tool = "run date +%s and call what it prints <S>; then run hc run --bg --json --name review-pr-{pr}-<S> --cwd <this checkout's root> env ATEAM_ROLE=review <{agent}'s CLI with its own flags for model {model} and effort {effort}: claude takes --model M --effort E, codex --no-daemon -m M -c model_reasoning_effort=E -a never -s workspace-write -c sandbox_workspace_write.network_access=true --add-dir C --add-dir R/.worktrees --add-dir R/.ateam (and --add-dir G --add-dir D when go is on PATH; C is what git rev-parse --path-format=absolute --git-common-dir prints, R its parent directory, G and D what go env GOCACHE and go env GOMODCACHE print)> with this text as the last argument, writing that number itself wherever it says <S> and leaving <record file> for the reviewer: '{prompt}; launch settings reported by the herdr host for this terminal: provider {agent}, model {model}, reasoning effort {effort}; you cannot read these from inside the session; use the actual settings in your reviewed-by: line unless you have evidence they are wrong, and if you do, say so in the record); finish with {notify} --record <record file> --from review-pr-{pr}-<S> --return-to {return_to} {pr}'; then run hc read review-pr-{pr}-<S> and confirm the task arrived: if an informational notice (an update or release-notes screen) holds it, dismiss it with hc keys and send the text with hc send review-pr-{pr}-<S>, and do not send it twice; if a workspace-trust, permission or unrecognized dialog holds it, answer nothing and stop: tell the owner which terminal waits and what it asks"
 
 # The fixed message is appended as the last argument, never substituted.
 [notify]
-command = ["herdr", "agent", "prompt", "{return_to}"]
+command = ["hc", "send", "{return_to}"]
