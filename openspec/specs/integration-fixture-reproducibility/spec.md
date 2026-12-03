@@ -144,5 +144,5 @@ client before terminating the broker. A cleanup failure or a cancellation cause 
 
 - **WHEN** the launch fails for a reason other than the attempt's bound, or times out without returning a container,
   or the container host cannot be resolved, or the port lookup fails for a reason other than absence
-- **THEN** the container is removed and no replacement is launched
+- **THEN** the fixture attempts cleanup if it received a container handle, returns the failure, and launches no replacement
 
