@@ -1,0 +1,101 @@
+name: Install apt packages from a cached archive
+description: >-
+  Runs an install command whose apt-get downloads land in a directory cached
+  across runs, so a slow Ubuntu mirror costs only the packages that changed
+  since the last saved cache (#559).
+
+# Why this shape (#556, #559):
+#  - No `timeout` wrapper and no retry loop. `timeout` signalled npx or sh but
+#    not the `sudo apt-get` under it, which survived holding the dpkg lock, so
+#    every retry and `dpkg --configure -a` failed on that lock. apt now bounds a
+#    stalled fetch itself (Acquire::http::Timeout, Acquire::Retries) and exits,
+#    releasing the lock; the job's timeout-minutes bounds the whole step.
+#  - The mirror is slow, not dead: one 66 MB ffmpeg fetch outlasted two 180 s
+#    attempts. Downloaded archives are restored from, and saved to, the Actions
+#    cache, so a normal run downloads nothing.
+#  - The settings go in apt.conf.d, not on one command line, so they reach the
+#    apt-get that `playwright install --with-deps` starts too.
+#
+# The cache is content-addressed: restore takes the newest entry for this name
+# and OS, the install downloads whatever is missing or newer, archives that are
+# not the installed version are pruned, and the directory is saved only when
+# its file list differs from what was restored.
+
+inputs:
+  cache:
+    description: Cache namespace, one per distinct package set.
+    required: true
+  run:
+    description: Install command; it runs apt-get itself (with sudo).
+    required: true
+  working-directory:
+    description: Directory the install command runs in.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: Configure apt
+      id: config
+      shell: bash
+      run: |
+        set -euo pipefail
+        dir="$HOME/.apt-archives"
+        mkdir -p "$dir/partial"
+        sudo tee /etc/apt/apt.conf.d/99-ci-archive-cache >/dev/null <<EOF
+        Acquire::Retries "3";
+        Acquire::http::Timeout "30";
+        Acquire::https::Timeout "30";
+        DPkg::Lock::Timeout "120";
+        APT::Keep-Downloaded-Packages "true";
+        Dir::Cache::Archives "$dir/";
+        EOF
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "prefix=apt-${{ inputs.cache }}-${ImageOS:-$RUNNER_OS}-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+
+    - name: Restore apt archives
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.config.outputs.dir }}/*.deb
+        # Never an exact match: the saved key is the content hash below, so
+        # restore always takes the newest entry under the prefix.
+        key: ${{ steps.config.outputs.prefix }}restore
+        restore-keys: ${{ steps.config.outputs.prefix }}
+
+    - name: Install
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INSTALL: ${{ inputs.run }}
+      run: bash -euo pipefail -c "$INSTALL"
+
+    - name: Prune and key apt archives
+      id: key
+      shell: bash
+      env:
+        DIR: ${{ steps.config.outputs.dir }}
+        PREFIX: ${{ steps.config.outputs.prefix }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        for deb in "$DIR"/*.deb; do
+          pkg=$(dpkg-deb -f "$deb" Package)
+          arch=$(dpkg-deb -f "$deb" Architecture)
+          ver=$(dpkg-deb -f "$deb" Version)
+          installed=$(dpkg-query -W -f='${Version}' "$pkg:$arch" 2>/dev/null || dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)
+          [ "$installed" = "$ver" ] || rm -f "$deb"
+        done
+        count=$(find "$DIR" -maxdepth 1 -name '*.deb' | wc -l)
+        sum=$(find "$DIR" -maxdepth 1 -name '*.deb' -printf '%f\n' | sort | sha256sum | cut -c1-16)
+        echo "apt archive cache: $count packages, key ${PREFIX}${sum}"
+        echo "count=$count" >> "$GITHUB_OUTPUT"
+        echo "key=${PREFIX}${sum}" >> "$GITHUB_OUTPUT"
+
+    - name: Save apt archives
+      if: steps.key.outputs.count != '0' && steps.key.outputs.key != steps.restore.outputs.cache-matched-key
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.config.outputs.dir }}/*.deb
+        key: ${{ steps.key.outputs.key }}
