@@ -1,6 +1,7 @@
 # A git source's watch starts from the commit its seed built from, and starts even when the remote is down
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:7abcd98d59db
 Track: design (adds a spec Requirement; changes the git source's seed-to-watch boot sequence).
 
 ## Why

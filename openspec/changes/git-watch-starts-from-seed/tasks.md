@@ -1,6 +1,6 @@
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal and design approved at the current digest.
 
 ## 1. The seed hands its checkout and HEAD to the poll loop (D1)
 
