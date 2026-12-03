@@ -179,6 +179,9 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string) {
 // name, with the written type when it is a named type (see declaredType).
 func harvestFields(fields map[string]map[string]goDeclType, ts *goast.TypeSpec, imports map[string]string, rel string) {
 	st, ok := ts.Type.(*goast.StructType)
+	// A generic struct's fields may be typed by its type parameters. No
+	// resolvable chain reaches them today (only its own generic methods could,
+	// and those resolve nothing); the guard keeps it that way.
 	if !ok || ts.TypeParams != nil || st.Fields == nil {
 		return
 	}
@@ -199,10 +202,11 @@ func harvestFields(fields map[string]map[string]goDeclType, ts *goast.TypeSpec, 
 	fields[ts.Name.Name] = m
 }
 
-// harvestMethod records a method under its receiver's type name. A method on
-// a generic type, or a blank method, is not recorded.
+// harvestMethod records a method under its receiver's type name. A blank
+// method is not recorded, nor a method on a generic type, whose receiver
+// (`*Box[T]`) is no bare ident.
 func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string) {
-	if len(d.Recv.List) == 0 || d.Name.Name == "_" || genericReceiver(d.Recv.List[0].Type) {
+	if len(d.Recv.List) == 0 || d.Name.Name == "_" {
 		return
 	}
 	recv := d.Recv.List[0].Type
