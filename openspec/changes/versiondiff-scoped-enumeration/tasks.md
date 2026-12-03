@@ -1,6 +1,6 @@
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md` and `design.md`. Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
 
 ## 1. Two-version enumeration (D1)
 

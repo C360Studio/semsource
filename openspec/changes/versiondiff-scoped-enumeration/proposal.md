@@ -1,6 +1,7 @@
 # code_changes reads only the two versions it compares, and a miss names the versions to try
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:ada482f0bd52
 Track: design (adds a spec Requirement and changes the boot wiring of the supersession component).
 
 ## Why
