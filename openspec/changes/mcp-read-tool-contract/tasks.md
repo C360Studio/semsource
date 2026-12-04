@@ -29,6 +29,9 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 - [x] 1.5 Review round 1 on #550: a scoped code path filters its basename candidates by system before hydrating
   them, so an unreadable file in another system cannot fail it, while one inside the system still does. Check: `go
   test -run TestRepositoryScope_PathAndPrefixKeepToTheSystem ./processor/code-context/`.
+- [x] 1.6 Review round 2 on #550: an explicit JSON `null` `repository` on the direct HTTP and NATS routes is refused
+  as an unknown repository before any read; an omitted key still answers unscoped. Check: `go test -run
+  TestRepositoryScope_RefusedBeforeAnyRead ./processor/code-context/`.
 
 ## 2. Direct dependents (#534; D3)
 

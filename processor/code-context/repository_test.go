@@ -358,6 +358,11 @@ func TestRepositoryScope_RefusedBeforeAnyRead(t *testing.T) {
 			wantText: []string{`unknown repository ""`, repoA, repoB},
 		},
 		{
+			name:     "explicit null system",
+			body:     `{"query":"Start","repository":null}`,
+			wantText: []string{"unknown repository null", repoA, repoB},
+		},
+		{
 			name:     "beside a scope",
 			body:     `{"query":"Start","repository":"github-com-acme-b","scope":["acme.semsource-1a2b3c.github-com-acme-a.golang"]}`,
 			wantText: []string{"scope"},
@@ -397,4 +402,33 @@ func TestRepositoryScope_RefusedBeforeAnyRead(t *testing.T) {
 			}
 		})
 	}
+	// The control: an omitted repository is not refused, and the unscoped
+	// query answers from every system over HTTP and NATS alike.
+	t.Run("omitted", func(t *testing.T) {
+		g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+		inA := repoID(repoA, "function", "gateway-Start")
+		inB := repoID(repoB, "function", "engine-Start")
+		addSymbol(g, inA, "Start", "gateway/start.go")
+		addSymbol(g, inB, "Start", "engine/start.go")
+		g.SetResolve("Start", inA, inB)
+		c := newRepositoryComponent(t, "code", g)
+		want := []string{inA, inB}
+
+		rec := httptest.NewRecorder()
+		c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/code-context/context", strings.NewReader(`{"query":"Start"}`)), "context")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("HTTP status = %d, want 200; body=%s", rec.Code, rec.Body)
+		}
+		got := nodeHandles(decodeResp(t, rec.Body.Bytes()))
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("HTTP nodes = %v, want %v", got, want)
+		}
+
+		got = nodeHandles(decodeResp(t, mustServe(t, c, "context", []byte(`{"query":"Start"}`))))
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("NATS nodes = %v, want %v", got, want)
+		}
+	})
 }
