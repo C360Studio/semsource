@@ -75,6 +75,19 @@ tag is cut (#543).
   into the 30 s deadline; a very large version can still use most of it. When a
   version has nothing indexed, the note names the configured versions to retry
   with: versions are a source's `version` setting, never git tags or commits.
+- **MCP read tools name and scope a repository** (#529, OpenSpec
+  `mcp-read-tool-contract`). Every `code_search`, `code_context`, `code_impact`
+  and `doc_context` node with a handle, and every `graph_search` match, carries
+  `repository`: the source system of its entity ID, for example
+  `github-com-c360studio-semsparql`. Those four tools take an optional
+  `repository` argument with the same value, which limits where the question
+  starts. It is applied before the engine keeps its 40 best candidates, so a
+  `Start` ranked 41st overall is still found in its repository. Dependents in
+  other repositories are still named. An unknown repository (an explicit empty
+  value included), or one sent with a `scope`, is refused as `invalid_request`;
+  the unknown-repository refusal lists the configured source systems. The HTTP
+  `code-context` and `doc-context` routes take the same field. Requests without
+  it are unchanged.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.
