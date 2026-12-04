@@ -1,6 +1,7 @@
 # Go interfaces carry implemented_by; Go type references cross packages
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:326f17be24f0
 
 Track: design (adds two `code-reference-resolution` Requirements; changes the `code_impact` description). Revised
 to the judge's ruling of 2026-12-04 on PR #564 (comment 7419841018).
