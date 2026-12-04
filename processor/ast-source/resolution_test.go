@@ -344,6 +344,13 @@ func TestSeed_PartialEnqueueKeepsTheReconcileOwed(t *testing.T) {
 // id, empty when that payload names none (lastCalls skips such payloads).
 func (f *foldFixture) payloadCalls(id string) []string {
 	f.t.Helper()
+	return f.payloadTargets(id, semsourceast.CodeCalls)
+}
+
+// payloadTargets returns the objects of predicate in the last payload whose
+// subject is id, empty when that payload names none.
+func (f *foldFixture) payloadTargets(id, predicate string) []string {
+	f.t.Helper()
 	ids := f.payloadIDs()
 	f.client.mu.Lock()
 	msgs := slices.Clone(f.client.msgs)
@@ -361,13 +368,13 @@ func (f *foldFixture) payloadCalls(id string) []string {
 	if err := json.Unmarshal(msgs[last], &v); err != nil {
 		f.t.Fatalf("decode: %v", err)
 	}
-	var calls []string
+	var targets []string
 	walkTriples(v, func(s, p string, o any) {
-		if str, ok := o.(string); ok && s == id && p == semsourceast.CodeCalls {
-			calls = append(calls, str)
+		if str, ok := o.(string); ok && s == id && p == predicate {
+			targets = append(targets, str)
 		}
 	})
-	return calls
+	return targets
 }
 
 // TestSweep_BodyFaultKeepsTheReconcileOwed — a sweep that republishes the
@@ -412,17 +419,22 @@ func TestSweep_BodyFaultKeepsTheReconcileOwed(t *testing.T) {
 // file ID and a/b.go survives the fold; only a-b.go declares T.Unique, so the
 // seed publishes no definition of it and no caller names it, nor does a watch
 // event for the caller. Once a/b.go is deleted, the sweep releases a-b.go, publishes T.Unique and republishes the
-// caller with the edge (finding 5).
+// caller with the edge (finding 5). The same holds for an implements edge to
+// a-b.go's UniqueI and a qualified reference to its T (go-interface-implementers D6).
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
 func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 	f := newGoFixture(t)
 	f.write("a/b.go", "package a\nfunc B() {}\n")
-	f.write("a-b.go", "package app\ntype T struct{}\nfunc (T) Unique() {}\n")
-	f.write("caller/use.go", "package caller\nimport root \"example.com/app\"\nfunc UseRoot(x root.T) { x.Unique() }\n")
+	f.write("a-b.go", "package app\ntype T struct{}\nfunc (T) Unique() {}\ntype UniqueI interface { Unique() }\n")
+	f.write("caller/use.go", "package caller\nimport root \"example.com/app\"\nfunc UseRoot(x root.T) { x.Unique() }\n"+
+		"type Impl struct{ t root.T }\nfunc (Impl) Unique() {}\n")
 	auth := entityid.Authority{Org: "acme", Platform: "test"}
 	unique := semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"T"}, "Unique", "a-b.go").ID
 	useRoot := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "UseRoot", "caller/use.go").ID
+	impl := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeStruct, "Impl", "caller/use.go").ID
+	uniqueI := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeInterface, "UniqueI", "a-b.go").ID
+	rootT := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeStruct, "T", "a-b.go").ID
 
 	f.seed()
 	f.settle()
@@ -436,11 +448,22 @@ func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 	if got := f.lastCalls(useRoot); slices.Contains(got, unique) {
 		t.Errorf("the caller names a definition the fold never published: %v", got)
 	}
+	noFolded := func(when string) {
+		t.Helper()
+		if got := f.payloadTargets(impl, semsourceast.CodeImplements); slices.Contains(got, uniqueI) {
+			t.Errorf("%s: Impl implements a definition the fold never published: %v", when, got)
+		}
+		if got := f.payloadTargets(impl, semsourceast.CodeReferences); slices.Contains(got, rootT) {
+			t.Errorf("%s: Impl references a definition the fold never published: %v", when, got)
+		}
+	}
+	noFolded("seed")
 	f.watchModify("caller/use.go")
 	f.settle()
 	if got := f.payloadCalls(useRoot); slices.Contains(got, unique) {
 		t.Errorf("a watch event names a definition the fold never published: %v", got)
 	}
+	noFolded("watch")
 
 	if err := os.Remove(filepath.Join(f.root, "a/b.go")); err != nil {
 		t.Fatal(err)
@@ -452,5 +475,39 @@ func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 	}
 	if got := f.lastCalls(useRoot); !slices.Contains(got, unique) {
 		t.Errorf("after the release the caller calls %v, want %s", got, unique)
+	}
+	if got := f.payloadTargets(impl, semsourceast.CodeImplements); !slices.Contains(got, uniqueI) {
+		t.Errorf("after the release Impl implements %v, want %s", got, uniqueI)
+	}
+	if got := f.payloadTargets(impl, semsourceast.CodeReferences); !slices.Contains(got, rootT) {
+		t.Errorf("after the release Impl references %v, want %s", got, rootT)
+	}
+}
+
+// TestReindex_InterfaceEditDropsStaleImplements — A and B in dep/types.go
+// implement dep.Runner at seed. Adding Stop() to Runner, in another file,
+// leaves types.go's bytes unchanged; the sweep still republishes A without the
+// stale implements edge, because the fingerprint covers implements targets
+// (go-interface-implementers D6).
+//
+// spec: code-reference-resolution / Go types implement in-repo interfaces their declared methods satisfy
+func TestReindex_InterfaceEditDropsStaleImplements(t *testing.T) {
+	f := newGoFixture(t)
+	f.write("dep/runner.go", "package dep\ntype Runner interface { Run() }\n")
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	a := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeStruct, "A", "dep/types.go").ID
+	runner := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeInterface, "Runner", "dep/runner.go").ID
+
+	f.seed()
+	f.settle()
+	if got := f.payloadTargets(a, semsourceast.CodeImplements); !slices.Equal(got, []string{runner}) {
+		t.Fatalf("seed: A implements %v, want [%s]", got, runner)
+	}
+
+	f.write("dep/runner.go", "package dep\ntype Runner interface { Run(); Stop() }\n")
+	f.reindex()
+	f.settle()
+	if got := f.payloadTargets(a, semsourceast.CodeImplements); len(got) != 0 {
+		t.Errorf("after Runner gained Stop() and a sweep, A implements %v, want none", got)
 	}
 }

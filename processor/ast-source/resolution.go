@@ -42,15 +42,17 @@ func (pw *pathWatcher) admitsDir(dir string) bool {
 }
 
 // parseFingerprint is what a sweep compares to decide a file is unchanged: its
-// content hash plus a digest of every entity's resolved call targets. A caller
-// whose own bytes are unchanged but whose targets moved (a dependency's field
-// type or method edited, or a method moved between files) reads as changed, so
-// the sweep republishes and reconciles it and the old edge leaves the graph.
-// "" when the parser reported no content hash.
+// content hash plus a digest of every entity's cross-file-resolved targets
+// (calls, implements, references, embeds, parameters, returns). A file whose
+// own bytes are unchanged but whose targets moved (a dependency's field type
+// or method edited, a method moved between files, an interface that gained a
+// method) reads as changed, so the sweep republishes and reconciles it and the
+// old edge leaves the graph. "" when the parser reported no content hash.
 //
-// shortcut: only the periodic sweep reconciles such a caller; a watch-only
-// source (no index_interval) keeps the old edge until the caller's own file
-// changes. Upgrade when watch events can name dependent files.
+// shortcut: only the periodic sweep reconciles such a file; a watch-only
+// source (no index_interval) keeps the old edge until the file itself
+// changes, and an interface-only watch edit leaves its implementers' edges for
+// up to one sweep. Upgrade when watch events can name dependent files.
 func parseFingerprint(r *semsourceast.ParseResult) string {
 	if r.Hash == "" {
 		return ""
@@ -59,9 +61,15 @@ func parseFingerprint(r *semsourceast.ParseResult) string {
 	for _, e := range r.Entities {
 		h.Write([]byte(e.ID))
 		h.Write([]byte{0})
-		for _, c := range e.Calls {
-			h.Write([]byte(c))
-			h.Write([]byte{0})
+		// Every edge list a parser resolves against other files, so a
+		// sweep republishes a file whose targets moved without its bytes
+		// changing (go-interface-implementers D6).
+		for _, list := range [][]string{e.Calls, e.Implements, e.References, e.Embeds, e.Parameters, e.Returns} {
+			for _, target := range list {
+				h.Write([]byte(target))
+				h.Write([]byte{0})
+			}
+			h.Write([]byte{2})
 		}
 		h.Write([]byte{1})
 	}
@@ -184,8 +192,8 @@ func (pw *pathWatcher) withholdFoldedTargets(results []*semsourceast.ParseResult
 	}
 }
 
-// dropFoldedTargets removes from r's call targets every ID the last seed or
-// sweep's fold withheld.
+// dropFoldedTargets removes from r's call, implements, reference and embed
+// targets every ID the last seed or sweep's fold withheld.
 func (pw *pathWatcher) dropFoldedTargets(r *semsourceast.ParseResult) {
 	pw.foldMu.Lock()
 	withheld := pw.foldedIDs
@@ -194,15 +202,26 @@ func (pw *pathWatcher) dropFoldedTargets(r *semsourceast.ParseResult) {
 		return
 	}
 	for _, e := range r.Entities {
-		if e == nil || len(e.Calls) == 0 {
+		if e == nil {
 			continue
 		}
-		kept := e.Calls[:0]
-		for _, target := range e.Calls {
-			if !withheld[target] {
-				kept = append(kept, target)
-			}
-		}
-		e.Calls = kept
+		e.Calls = withoutWithheld(e.Calls, withheld)
+		e.Implements = withoutWithheld(e.Implements, withheld)
+		e.References = withoutWithheld(e.References, withheld)
+		e.Embeds = withoutWithheld(e.Embeds, withheld)
 	}
+}
+
+// withoutWithheld filters targets in place, dropping every withheld ID.
+func withoutWithheld(targets []string, withheld map[string]bool) []string {
+	if len(targets) == 0 {
+		return targets
+	}
+	kept := targets[:0]
+	for _, target := range targets {
+		if !withheld[target] {
+			kept = append(kept, target)
+		}
+	}
+	return kept
 }

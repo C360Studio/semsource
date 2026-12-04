@@ -386,6 +386,7 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 				}
 			}
 		}
+		entity.Implements = p.implementsOf(ts, filePath)
 
 		return entity
 
@@ -430,6 +431,7 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 		if typeName != "" {
 			entity.References = append(entity.References, p.typeNameToEntityID(typeName, filePath))
 		}
+		entity.Implements = p.implementsOf(ts, filePath)
 
 		return entity
 	}
@@ -636,6 +638,12 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 	if idx := strings.Index(typeName, "."); idx > 0 {
 		pkgAlias := typeName[:idx]
 		typePart := typeName[idx+1:]
+
+		// An in-repo definition whose identity is certain (go-interface-
+		// implementers D5); any doubt runs base's lookup below verbatim.
+		if id, ok := p.qualifiedTypeID(pkgAlias, typePart, filePath); ok {
+			return id
+		}
 
 		// Look up the import path for this package alias
 		if importPath, ok := p.importMap[pkgAlias]; ok {

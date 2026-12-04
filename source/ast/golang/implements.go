@@ -1,0 +1,329 @@
+package golang
+
+import (
+	goast "go/ast"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/c360studio/semsource/source/ast"
+)
+
+// goTypeDecl is a type's own-package declaration as the package scan read it:
+// the declaring file, the spec, and that file's imports, against which the
+// spec's written types bind (go-interface-implementers D3-D5).
+type goTypeDecl struct {
+	rel     string
+	spec    *goast.TypeSpec
+	imports []goImport
+}
+
+// goMethodDecl is a method's declaration: its file, its signature and that
+// file's imports.
+type goMethodDecl struct {
+	rel     string
+	ft      *goast.FuncType
+	imports []goImport
+}
+
+// recordMethodDecl keeps the declaration of the method harvestMethod just
+// recorded for this file. It is read only while methods still names this file
+// (a competing or constrained declaration blanks that entry).
+func (entry pkgTypesEntry) recordMethodDecl(d *goast.FuncDecl, rel string, imports []goImport) {
+	if len(d.Recv.List) == 0 {
+		return
+	}
+	recv := d.Recv.List[0].Type
+	if s, ok := recv.(*goast.StarExpr); ok {
+		recv = s.X
+	}
+	id, ok := recv.(*goast.Ident)
+	if !ok || entry.methods[id.Name][d.Name.Name] != rel {
+		return
+	}
+	if entry.methodDecls[id.Name] == nil {
+		entry.methodDecls[id.Name] = make(map[string]goMethodDecl)
+	}
+	if _, seen := entry.methodDecls[id.Name][d.Name.Name]; !seen {
+		entry.methodDecls[id.Name][d.Name.Name] = goMethodDecl{rel: rel, ft: d.Type, imports: imports}
+	}
+}
+
+// uniqueDecl returns name's declaration when the package declares it exactly
+// once, in an unconstrained file of its own package: the scan's existing
+// ambiguity evidence, with no build-file selection of its own (D5).
+func (entry pkgTypesEntry) uniqueDecl(name string) (goTypeDecl, bool) {
+	d, ok := entry.decls[name]
+	if !ok || entry.ambiguousTypes[name] {
+		return goTypeDecl{}, false
+	}
+	return d, true
+}
+
+// uniqueMethod returns the declaration of method m declared directly on type
+// t, when exactly one unconstrained own-package file declares it.
+func (entry pkgTypesEntry) uniqueMethod(t, m string) (goMethodDecl, bool) {
+	rel := entry.methods[t][m]
+	if rel == "" {
+		return goMethodDecl{}, false
+	}
+	d, ok := entry.methodDecls[t][m]
+	if !ok || d.rel != rel {
+		return goMethodDecl{}, false
+	}
+	return d, true
+}
+
+// qualifiedTypeID returns the definition ID of `q.N` when q binds strictly
+// (resolveQualifier) to an admitted in-repo directory whose package declares N
+// exactly once, unconstrained, in a file the source publishes. Any doubt
+// reports false and the caller runs base's lookup verbatim (D5).
+func (p *Parser) qualifiedTypeID(q, n, filePath string) (string, bool) {
+	path, ok := p.resolveQualifier(q, p.importSpecs, filePath)
+	if !ok {
+		return "", false
+	}
+	dir, ok := p.methodImportDir(path, filePath)
+	if !ok || !p.admitsDir(dir) {
+		return "", false
+	}
+	scan := p.packageScan(dir)
+	d, ok := scan.uniqueDecl(n)
+	if !ok || !p.admitsFile(d.rel, scan.symbols[d.rel]) {
+		return "", false
+	}
+	return ast.NewCodeEntity(p.authority, "golang", p.project, goTypeKind(d.spec.Type), n, d.rel).ID, true
+}
+
+// implementsOf returns the interfaces the type declared by ts in filePath
+// implements, by D1-D4: ts must be the package's unique unconstrained
+// declaration of a non-generic, non-alias, non-interface type; each candidate
+// interface (own package, or an admitted in-repo package the type's package
+// imports) must be non-generic, declared the same way in a published file, and
+// made only of explicitly declared methods; and each of its methods must be
+// declared directly on the type with a signature of supported, identical
+// types. Promotion, embedded interfaces and type-set elements are never
+// followed: any doubt gives no edge.
+func (p *Parser) implementsOf(ts *goast.TypeSpec, filePath string) []string {
+	if ts.TypeParams != nil || ts.Assign.IsValid() {
+		return nil
+	}
+	if _, isIface := ts.Type.(*goast.InterfaceType); isIface {
+		return nil
+	}
+	dir := filepath.Dir(filePath)
+	scan := p.packageScan(dir)
+	if scan.pkgName == "" || scan.pkgName != p.filePkg {
+		return nil
+	}
+	name := ts.Name.Name
+	if d, ok := scan.uniqueDecl(name); !ok || d.rel != filePath || len(scan.methods[name]) == 0 {
+		return nil
+	}
+
+	var out []string
+	for _, cdir := range p.candidateDirs(dir, scan, filePath) {
+		cscan := p.packageScan(cdir)
+		names := make([]string, 0, len(cscan.decls))
+		for n := range cscan.decls {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, iname := range names {
+			idecl, ok := cscan.uniqueDecl(iname)
+			if !ok || !p.admitsFile(idecl.rel, cscan.symbols[idecl.rel]) {
+				continue
+			}
+			if p.satisfies(scan, name, dir, idecl, cdir) {
+				out = append(out, ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeInterface, iname, idecl.rel).ID)
+			}
+		}
+	}
+	return out
+}
+
+// candidateDirs is the type's own directory followed by each admitted in-repo
+// directory an import of its package's own files reaches (D2), sorted.
+func (p *Parser) candidateDirs(dir string, scan pkgTypesEntry, filePath string) []string {
+	seen := map[string]bool{filepath.Clean(dir): true}
+	var imported []string
+	for path := range scan.importPaths {
+		d, ok := p.methodImportDir(path, filePath)
+		if !ok {
+			continue
+		}
+		d = filepath.Clean(d)
+		if seen[d] || !p.admitsDir(d) {
+			continue
+		}
+		seen[d] = true
+		imported = append(imported, d)
+	}
+	sort.Strings(imported)
+	return append([]string{filepath.Clean(dir)}, imported...)
+}
+
+// satisfies reports whether type tname of tscan (directory tdir) declares
+// directly every method of the interface idecl (directory idir) with an
+// identical supported signature (D3, D4).
+func (p *Parser) satisfies(tscan pkgTypesEntry, tname, tdir string, idecl goTypeDecl, idir string) bool {
+	if idecl.spec.TypeParams != nil || idecl.spec.Assign.IsValid() {
+		return false
+	}
+	it, ok := idecl.spec.Type.(*goast.InterfaceType)
+	if !ok || it.Methods == nil || len(it.Methods.List) == 0 {
+		return false
+	}
+	seen := make(map[string]bool)
+	for _, field := range it.Methods.List {
+		// An embedded interface or a type-set element has no name: the
+		// interface is skipped whole, never assembled (D3).
+		if len(field.Names) != 1 {
+			return false
+		}
+		ft, ok := field.Type.(*goast.FuncType)
+		if !ok {
+			return false
+		}
+		m := field.Names[0].Name
+		if m == "_" || seen[m] {
+			return false
+		}
+		seen[m] = true
+		if !goast.IsExported(m) && filepath.Clean(tdir) != filepath.Clean(idir) {
+			return false // an unexported method belongs to its own package
+		}
+		tm, ok := tscan.uniqueMethod(tname, m)
+		if !ok {
+			return false
+		}
+		want, ok := p.signatureKey(ft, idecl.imports, idecl.rel)
+		if !ok {
+			return false
+		}
+		got, ok := p.signatureKey(tm.ft, tm.imports, tm.rel)
+		if !ok || got != want {
+			return false
+		}
+	}
+	return true
+}
+
+// signatureKey renders a signature's parameter and result types, each
+// normalized in its declaring file (typeKey); names are dropped and a grouped
+// `a, b T` counts twice. Any unsupported type, a variadic or type parameters
+// report false (D4).
+func (p *Parser) signatureKey(ft *goast.FuncType, imports []goImport, rel string) (string, bool) {
+	if ft == nil || ft.TypeParams != nil {
+		return "", false
+	}
+	var b strings.Builder
+	list := func(fl *goast.FieldList) bool {
+		b.WriteByte('(')
+		if fl != nil {
+			for _, f := range fl.List {
+				k, ok := p.typeKey(f.Type, imports, rel)
+				if !ok {
+					return false
+				}
+				n := len(f.Names)
+				if n == 0 {
+					n = 1
+				}
+				for i := 0; i < n; i++ {
+					b.WriteString(k)
+					b.WriteByte(',')
+				}
+			}
+		}
+		b.WriteByte(')')
+		return true
+	}
+	if !list(ft.Params) || !list(ft.Results) {
+		return "", false
+	}
+	return b.String(), true
+}
+
+// typeKey normalizes a written type in its declaring file to a string that
+// identifies the type, or reports false (D4). Supported: a named type of the
+// file's package declared exactly once, unconstrained (`dir:<dir>.N`); a
+// predeclared type the package does not redeclare (`N`); `q.N` bound strictly
+// to an admitted in-repo package declaring N the same way (`dir:<dir>.N`), or
+// by explicit alias to an external path (`path:<path>.N`); and a slice of one
+// of those. Everything else is unsupported until a named case needs it.
+func (p *Parser) typeKey(expr goast.Expr, imports []goImport, rel string) (string, bool) {
+	switch t := expr.(type) {
+	case *goast.Ident:
+		dir := filepath.Clean(filepath.Dir(rel))
+		scan := p.packageScan(dir)
+		if _, declared := scan.types[t.Name]; declared {
+			if _, ok := scan.uniqueDecl(t.Name); !ok {
+				return "", false
+			}
+			return "dir:" + dir + "." + t.Name, true
+		}
+		if predeclaredType(t.Name) {
+			return t.Name, true
+		}
+		return "", false
+	case *goast.SelectorExpr:
+		q, ok := t.X.(*goast.Ident)
+		if !ok {
+			return "", false
+		}
+		path, ok := p.resolveQualifier(q.Name, imports, rel)
+		if !ok {
+			return "", false
+		}
+		if dir, inRepo := p.methodImportDir(path, rel); inRepo {
+			if !p.admitsDir(dir) {
+				return "", false
+			}
+			if _, ok := p.packageScan(dir).uniqueDecl(t.Sel.Name); !ok {
+				return "", false
+			}
+			return "dir:" + filepath.Clean(dir) + "." + t.Sel.Name, true
+		}
+		if !explicitAlias(q.Name, imports) {
+			return "", false
+		}
+		return "path:" + path + "." + t.Sel.Name, true
+	case *goast.ArrayType:
+		if t.Len != nil {
+			return "", false
+		}
+		switch t.Elt.(type) {
+		case *goast.Ident, *goast.SelectorExpr:
+		default:
+			return "", false
+		}
+		k, ok := p.typeKey(t.Elt, imports, rel)
+		if !ok {
+			return "", false
+		}
+		return "[]" + k, true
+	}
+	return "", false
+}
+
+// explicitAlias reports whether an import binds q by an explicit name.
+func explicitAlias(q string, imports []goImport) bool {
+	for _, imp := range imports {
+		if imp.name == q {
+			return true
+		}
+	}
+	return false
+}
+
+// predeclaredType reports Go's predeclared type names usable in a signature.
+func predeclaredType(name string) bool {
+	switch name {
+	case "bool", "byte", "complex64", "complex128", "error", "float32", "float64",
+		"int", "int8", "int16", "int32", "int64", "rune", "string",
+		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "any":
+		return true
+	}
+	return false
+}

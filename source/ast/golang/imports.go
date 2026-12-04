@@ -37,6 +37,14 @@ type goLocalType struct {
 // declared fields' written types, embedded fields under their type name.
 // ambiguousTypes names types declared in more than one file. Neither table
 // records promotion.
+//
+// For implementers and qualified type references (go-interface-implementers
+// D3-D5), decls keeps each type's first own-package declaration and
+// methodDecls each method's declaration; either counts only where the tables
+// above already show it unique and unconstrained (ambiguousTypes unset, a
+// non-empty methods entry). importPaths is every import path of the package's
+// own files: the in-repo packages whose interfaces its types are checked
+// against.
 type pkgTypesEntry struct {
 	sig            string
 	pkgName        string
@@ -46,6 +54,9 @@ type pkgTypesEntry struct {
 	fields         map[string]map[string]goDeclType
 	ambiguousTypes map[string]bool
 	symbols        map[string]int // relPath -> symbol entities ParseFile mints for it
+	decls          map[string]goTypeDecl
+	methodDecls    map[string]map[string]goMethodDecl
+	importPaths    map[string]bool
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -136,6 +147,9 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		fields:         make(map[string]map[string]goDeclType),
 		ambiguousTypes: make(map[string]bool),
 		symbols:        make(map[string]int),
+		decls:          make(map[string]goTypeDecl),
+		methodDecls:    make(map[string]map[string]goMethodDecl),
+		importPaths:    make(map[string]bool),
 	}
 	fset := token.NewFileSet()
 	var files []*goast.File
@@ -221,6 +235,11 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 	ownPackage := entry.pkgName != "" && f.Name.Name == entry.pkgName && !goIgnoredName(filepath.Base(rel))
 	imports := importSpecs(f)
 	entry.symbols[rel] = symbolCount(f)
+	if ownPackage {
+		for _, imp := range imports {
+			entry.importPaths[imp.path] = true
+		}
+	}
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
 		case *goast.GenDecl:
@@ -236,6 +255,9 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 					entry.types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
 				}
 				if ownPackage {
+					if _, seen := entry.decls[ts.Name.Name]; !seen {
+						entry.decls[ts.Name.Name] = goTypeDecl{rel: rel, spec: ts, imports: imports}
+					}
 					entry.harvestFields(ts, imports, rel, constrained)
 				}
 			}
@@ -246,6 +268,7 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 			if d.Recv != nil {
 				if ownPackage {
 					harvestMethod(entry.methods, d, rel, constrained)
+					entry.recordMethodDecl(d, rel, imports)
 				}
 				continue
 			}
