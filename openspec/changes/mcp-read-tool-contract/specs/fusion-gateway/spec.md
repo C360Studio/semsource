@@ -40,10 +40,10 @@ graph read. Dependents SHALL stay unscoped; without `repository`, behaviour is u
 
 ### Requirement: An impact request can page its seeds' direct dependents
 
-An impact request MAY carry a `dependents` page. For each seed node the impact reply returns, the code lens SHALL then
-list every entity with an incoming edge on the lens's impact predicates, from one neighbors read per seed and one
-batch hydration, each entry carrying `role`, `name`, `kind`, `path`, `line`, `handle`, `repository` and `test` (set by
-`code.artifact.test`). An impact request without a page SHALL be answered exactly as before.
+An impact request MAY carry a `dependents` page. For each seed node the impact reply returns, the code lens SHALL make
+one incoming neighbors read over the lens’s impact predicates. It SHALL hydrate all distinct source IDs from those
+reads in batches of at most 50 IDs before ordering and paging each seed’s entries. Each entry SHALL carry `role`,
+`name`, `kind`, `path`, `line`, `handle`, `repository` and `test` (set by `code.artifact.test`).
 
 #### Scenario: A dependent with a handle and repository
 
@@ -51,15 +51,20 @@ batch hydration, each entry carrying `role`, `name`, `kind`, `path`, `line`, `ha
 - **THEN** its entry carries `"role": "caller"`, that path and line, its entity ID as `handle`,
   `"repository": "github-com-acme-engine"` and `"test": false`
 
-#### Scenario: A read that left something out says so
-
-- **WHEN** the seed's neighbors read reports a damaged entity, or one dependent does not hydrate
-- **THEN** that seed's dependents carry `"complete": false`, and the dependents that were read are still listed
-
 #### Scenario: A failed neighbors read is not an empty list
 
 - **WHEN** the seed's neighbors read fails
 - **THEN** that seed's dependents carry `"complete": false` with zero entries, never `"complete": true` and `total` 0
+
+### Requirement: A dependents read that leaves a dependent out says so
+
+If a batch fails or omits a source, the reply SHALL retain entries from successful reads and set `complete: false`
+for each seed missing a dependent.
+
+#### Scenario: A read that left something out says so
+
+- **WHEN** the seed's neighbors read reports a damaged entity, or one dependent does not hydrate
+- **THEN** that seed's dependents carry `"complete": false`, and the dependents that were read are still listed
 
 ### Requirement: Dependents are listed production first, in pages, with no cutoff
 

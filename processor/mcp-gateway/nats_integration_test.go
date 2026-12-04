@@ -402,13 +402,13 @@ func TestIntegration_QueryToolsTranslateToNATS(t *testing.T) {
 }
 
 func assertRequestFields(data []byte, want map[string]string) error {
-	var got map[string]string
+	var got map[string]any
 	if err := json.Unmarshal(data, &got); err != nil {
 		return fmt.Errorf("decode request: %w", err)
 	}
 	for key, wantValue := range want {
 		if got[key] != wantValue {
-			return fmt.Errorf("request[%s] = %q, want %q; body=%s", key, got[key], wantValue, string(data))
+			return fmt.Errorf("request[%s] = %v, want %q; body=%s", key, got[key], wantValue, string(data))
 		}
 	}
 	return nil

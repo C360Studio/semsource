@@ -88,6 +88,17 @@ tag is cut (#543).
   the unknown-repository refusal lists the configured source systems. The HTTP
   `code-context` and `doc-context` routes take the same field. Requests without
   it are unchanged.
+- **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
+  `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
+  `dependents`, keyed by its handle: production code before tests, then by
+  repository, path and line, each with `role`, `path`, `line`, `handle`,
+  `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
+  default 25), `next_offset` names the next page, and `complete: false` says a
+  read left a dependent out. There is no cutoff: dependents are hydrated in
+  batches of at most 50, so a symbol with thousands of callers still pages.
+  `code_impact` nodes no longer carry the 12-per-role `relations`. The HTTP
+  `code-context/impact` route answers as before unless a request carries a
+  `dependents` page.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.

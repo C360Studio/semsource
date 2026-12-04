@@ -1,0 +1,309 @@
+package codecontext
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/c360studio/semengine/pkg/fusion"
+
+	"github.com/c360studio/semsource/internal/exactint"
+	"github.com/c360studio/semsource/source/ast"
+)
+
+// Dependents page bounds (mcp-read-tool-contract D3).
+const (
+	defaultDependentsLimit = 25
+	maxDependentsLimit     = 100
+	// hydrateBatchSize bounds one batch hydration. A batch reply carries whole
+	// entity states, measured at ~9.8 KB each on a Go corpus (PR #552), so one
+	// batch passes NATS's default 1 MB max_payload at about 107 entities; 50
+	// keeps a reply near half the limit.
+	hydrateBatchSize = 50
+)
+
+// errDependentsPage is a dependents page outside its bounds, or one sent with a
+// verb other than impact: a caller error, refused before any graph read.
+var errDependentsPage = errors.New("dependents page: offset must be an integer >= 0, limit an integer 1-100, and only on impact")
+
+// request is the gateway request (fusion.Request plus repository) and the
+// dependents page. The engine receives only the embedded fusion.Request.
+type request struct {
+	gatewayRequest
+	// Dependents asks an impact request to page each returned seed's direct
+	// dependents (D3). An omitted key keeps the reply byte-identical to the
+	// engine's.
+	Dependents pageField `json:"dependents"`
+	// page is Dependents once checkPage has accepted it.
+	page *dependentsPage
+}
+
+// pageRequest is the dependents page as sent. Each field records whether its
+// key was present, so an omitted key takes its default while an explicit 0 or
+// null is checked as sent. A page that is not an object, or a field that is not
+// an exact integer, is recorded rather than failing the decode, so checkPage
+// refuses it as invalid_request like any other bad page.
+type pageRequest struct {
+	Offset pageNumber `json:"offset"`
+	Limit  pageNumber `json:"limit"`
+	bad    bool
+}
+
+// UnmarshalJSON records a page sent as anything but an object.
+func (p *pageRequest) UnmarshalJSON(data []byte) error {
+	type fields pageRequest
+	var f fields
+	if err := json.Unmarshal(data, &f); err != nil {
+		p.bad = true
+		return nil
+	}
+	*p = pageRequest(f)
+	return nil
+}
+
+// pageField records whether the dependents key was sent at all, so an explicit
+// null is refused as a bad page rather than read as an omitted one.
+type pageField struct {
+	sent bool
+	page pageRequest
+}
+
+// UnmarshalJSON runs only when the key is present, null included.
+func (f *pageField) UnmarshalJSON(data []byte) error {
+	f.sent = true
+	if string(bytes.TrimSpace(data)) == "null" {
+		f.page.bad = true
+		return nil
+	}
+	return f.page.UnmarshalJSON(data)
+}
+
+// pageNumber is one page field: sent says the key was present, value is nil
+// when it was sent as null or as anything but an exact int.
+type pageNumber struct {
+	sent  bool
+	value *int
+}
+
+// UnmarshalJSON runs only when the key is present, null included. It reads the
+// number token exactly, never through a float.
+func (n *pageNumber) UnmarshalJSON(data []byte) error {
+	n.sent = true
+	n.value = nil
+	if v, ok := exactint.Parse(data); ok && int64(int(v)) == v {
+		i := int(v)
+		n.value = &i
+	}
+	return nil
+}
+
+// or is the field's value, def when the key was omitted, and false when it was
+// sent as null or as anything but an exact int.
+func (n pageNumber) or(def int) (int, bool) {
+	if !n.sent {
+		return def, true
+	}
+	if n.value == nil {
+		return 0, false
+	}
+	return *n.value, true
+}
+
+// dependentsPage is an accepted page: offset and limit within bounds.
+type dependentsPage struct {
+	Offset int
+	Limit  int
+}
+
+// checkPage accepts the request's dependents page, applying the defaults to
+// omitted fields only, and refuses a null or out-of-range field, or a page on
+// a verb other than impact, before any graph read.
+func (r *request) checkPage(verb string) error {
+	if !r.Dependents.sent {
+		return nil
+	}
+	p := r.Dependents.page
+	if p.bad {
+		return errDependentsPage
+	}
+	offset, okOffset := p.Offset.or(0)
+	limit, okLimit := p.Limit.or(defaultDependentsLimit)
+	if verb != "impact" || !okOffset || !okLimit || offset < 0 || limit < 1 || limit > maxDependentsLimit {
+		return errDependentsPage
+	}
+	r.page = &dependentsPage{Offset: offset, Limit: limit}
+	return nil
+}
+
+// reply is the engine's response plus, on a paged impact request, the dependents
+// keyed by seed handle. Dependents is omitted only when nil, so a reply without
+// a page marshals byte-identically to the fusion.Response it embeds, and a paged
+// reply with no seed (a miss, a deferral) still carries "dependents":{}.
+type reply struct {
+	fusion.Response
+	Dependents map[string]*dependents `json:"dependents,omitzero"`
+}
+
+// dependents is one seed's page of direct dependents. Complete is false when the
+// read may have left a dependent out: the neighbors read failed or reported
+// damaged entities, or a dependent did not hydrate.
+type dependents struct {
+	Entries    []dependent `json:"entries"`
+	Total      int         `json:"total"`
+	Offset     int         `json:"offset"`
+	NextOffset *int        `json:"next_offset,omitempty"`
+	Complete   bool        `json:"complete"`
+}
+
+// dependent is one entity with an incoming impact edge to the seed.
+type dependent struct {
+	Role       string `json:"role"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Path       string `json:"path"`
+	Line       int    `json:"line"`
+	Handle     string `json:"handle"`
+	Repository string `json:"repository"`
+	Test       bool   `json:"test"`
+}
+
+// impactRoles maps each predicate the lens's impact facet walks to its incoming
+// role, the same edge specs the engine's impact closure walks.
+func impactRoles(lens fusion.Lens) (preds []string, roles map[string]string) {
+	roles = make(map[string]string)
+	for _, s := range lens.Edges() {
+		if len(s.Facets) > 0 && !slices.Contains(s.Facets, fusion.FacetImpact) {
+			continue
+		}
+		preds = append(preds, s.Predicate)
+		roles[s.Predicate] = s.IncomingRole
+	}
+	return preds, roles
+}
+
+// listDependents reads every direct dependent of each seed node in resp: one
+// incoming neighbors read per seed over the impact predicates, then the distinct
+// sources hydrated in batches of at most hydrateBatchSize, continuing past a
+// failed batch. It sorts each seed's dependents production first and returns the
+// requested page. Read failures are reported per seed
+// through Complete, never as an error: the impact answer itself stands.
+func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.Lens, resp fusion.Response, page dependentsPage) map[string]*dependents {
+	preds, roles := impactRoles(lens)
+	out := make(map[string]*dependents)
+	if len(preds) == 0 {
+		// A lens whose edges take no part in impact (docs: containment is
+		// relations only) has no dependents. Never read: an empty predicate
+		// list is an unfiltered read on the wire.
+		for _, n := range resp.Nodes {
+			if n.Handle != "" {
+				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true}
+			}
+		}
+		return out
+	}
+	edges := make(map[string][]dependentEdge)
+	var sources []string
+	seen := make(map[string]bool)
+	for _, n := range resp.Nodes {
+		if n.Handle == "" || out[n.Handle] != nil {
+			continue
+		}
+		d := &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true}
+		out[n.Handle] = d
+		nb, err := g.Neighbors(ctx, n.Handle, preds, fusion.Incoming)
+		if err != nil {
+			d.Complete = false
+			continue
+		}
+		if nb.DamagedEntities > 0 {
+			d.Complete = false
+		}
+		dedup := make(map[dependentEdge]bool, len(nb.Edges))
+		for _, e := range nb.Edges {
+			k := dependentEdge{role: roles[e.Predicate], source: e.Target}
+			if dedup[k] {
+				continue
+			}
+			dedup[k] = true
+			edges[n.Handle] = append(edges[n.Handle], k)
+			if !seen[e.Target] {
+				seen[e.Target] = true
+				sources = append(sources, e.Target)
+			}
+		}
+	}
+
+	hydrated := make(map[string]*fusion.Entity, len(sources))
+	for chunk := range slices.Chunk(sources, hydrateBatchSize) {
+		h, err := g.Entities(ctx, chunk)
+		if err == nil {
+			for _, e := range h.Entities {
+				hydrated[e.ID] = e
+			}
+		}
+	}
+	for handle, d := range out {
+		d.page(lens, edges[handle], hydrated, page)
+	}
+	return out
+}
+
+// dependentEdge is one distinct (role, source) incoming edge of a seed.
+type dependentEdge struct{ role, source string }
+
+// page builds d's entries from the seed's edges whose source hydrated, sorts
+// them, and keeps the requested page. A source that did not hydrate makes d
+// incomplete.
+func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
+	var all []dependent
+	for _, e := range edges {
+		ent := hydrated[e.source]
+		if ent == nil {
+			d.Complete = false
+			continue
+		}
+		loc := lens.Location(ent)
+		all = append(all, dependent{
+			Role:       e.role,
+			Name:       lens.Label(ent),
+			Kind:       lens.Kind(ent),
+			Path:       loc.Path,
+			Line:       loc.Lines[0],
+			Handle:     ent.ID,
+			Repository: systemOf(ent.ID),
+			Test:       ent.First(ast.CodeTest) != "",
+		})
+	}
+	slices.SortFunc(all, compareDependents)
+	d.Total = len(all)
+	if page.Offset >= len(all) {
+		return
+	}
+	end := min(page.Offset+page.Limit, len(all))
+	d.Entries = all[page.Offset:end]
+	if end < len(all) {
+		next := end
+		d.NextOffset = &next
+	}
+}
+
+// compareDependents orders production before tests, then repository, path,
+// line, role and handle, so pages are stable across reads.
+func compareDependents(a, b dependent) int {
+	if a.Test != b.Test {
+		if !a.Test {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Or(
+		cmp.Compare(a.Repository, b.Repository),
+		cmp.Compare(a.Path, b.Path),
+		cmp.Compare(a.Line, b.Line),
+		cmp.Compare(a.Role, b.Role),
+		cmp.Compare(a.Handle, b.Handle),
+	)
+}
