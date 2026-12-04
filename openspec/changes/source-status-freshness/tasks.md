@@ -25,6 +25,10 @@
 - [x] 4.3 (Medium) The failed-rebuild subtest makes its commit and lower bound before `WatchSeeded`, so the bound precedes any fetch.
 - [x] 4.4 (Non-blocking) `TestBuildStatusReportFreshness` stops its publisher in cleanup (Start detaches from its context); 5 race runs.
 
-## 5. Close
+## 5. Review round 2 (REQUEST CHANGES at `ca427c8`, https://github.com/C360Studio/semsource/pull/558#issuecomment-7424543246)
 
-- [ ] 5.1 Archive the change once the review record approves.
+- [x] 5.1 (High) One branch with its commit. Premise: both builders still read the branch name from the live checkout, so a switch between the poll and the rebuild paired main@B's commit with `other`. Fix: `readHeadRef` reads which branch HEAD names (`git symbolic-ref -q HEAD`) and resolves that branch's commit from the branch ref itself, so the name and commit belong together even if the checkout switches between the reads; detached HEAD stays `HEAD` with HEAD's commit. The pair (`headRef`) is the poll's change detection and baseline (`Seed.Branch` joins `Seed.Head`), and both builders, the seed and standalone `Ingest`/`IngestEntityStates` build from it. Check: `go test -race -tags=integration -run 'TestGitHandler_Freshness/(branch_switch|switch_to|detached)' ./handler/git/`: the reviewer's sibling-commit reproduction (switch to other@C in the hook after the poll read main@B, next poll held) asserts the first event's one raw and one governed branch entity are main@B with ID `…branch.<main>` and status B, then the next event is other@C (3 runs); a switch to a branch at the same commit is a change; a detached seed names `HEAD`. Overlay mutants detected: raw builder and typed builder reading the live branch, change detection on the SHA alone, detached name changed. Not covered by a test: a switch between the two reads inside `readHeadRef`, which holds by construction (the commit comes from the named ref, not HEAD).
+
+## 6. Close
+
+- [ ] 6.1 Archive the change once the review record approves.

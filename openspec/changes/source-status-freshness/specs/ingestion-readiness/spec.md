@@ -38,6 +38,13 @@ Every status surface SHALL report, for each git source, `head_commit`: the full 
 - **THEN** the change event carries B's commit and branch states and not C's
 - **AND** `head_commit` is B until a later poll hands off C
 
+#### Scenario: A branch switch during a rebuild hands off one branch and its commit
+
+- **GIVEN** a watched git source whose poll found branch `main` at commit B
+- **WHEN** the checkout switches to branch `other` at a sibling commit C before the rebuild completes
+- **THEN** the change event's branch state is `main` at B, and `head_commit` is B
+- **AND** a later event's branch state is `other` at C
+
 #### Scenario: A seed whose build fails after a successful clone reports the fetch
 
 - **GIVEN** a URL-only git source whose seed clones its remote and then fails to build its states

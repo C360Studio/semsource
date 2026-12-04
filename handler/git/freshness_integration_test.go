@@ -340,6 +340,122 @@ func TestGitHandler_Freshness(t *testing.T) {
 		}
 	})
 
+	t.Run("branch switch during a rebuild hands off one branch and commit", func(t *testing.T) {
+		repo := initTempRepo(t)
+		mainBranch := gitOut(t, repo, "symbolic-ref", "--short", "HEAD")
+		a := gitHead(t, repo)
+		cfg := githandler.DefaultConfig()
+		cfg.PollInterval = 50 * time.Millisecond
+		cfg.Authority = testAuthority("acme")
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", path: repo, watch: true}
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+
+		// Sibling commits: main moves to B, other is C, both children of A.
+		b := commitOnto(t, repo, mainBranch, a, "commit B on main")
+		c := commitOnto(t, repo, "other", a, "commit C on other")
+
+		// The first hook call switches HEAD to other after the poll read
+		// main@B; the second holds the next poll before its rebuild until
+		// the first event and its status are checked.
+		release := make(chan struct{})
+		calls := 0
+		githandler.SetRebuildHook(h, func() error {
+			calls++
+			switch calls {
+			case 1:
+				sw := exec.Command("git", "symbolic-ref", "HEAD", "refs/heads/other")
+				sw.Dir = repo
+				if out, err := sw.CombinedOutput(); err != nil {
+					return fmt.Errorf("switch to other: %v: %s", err, out)
+				}
+			case 2:
+				<-release
+			}
+			return nil
+		})
+		released := false
+		defer func() {
+			if !released {
+				close(release)
+			}
+		}()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+
+		first := nextEvent(ctx, t, ch)
+		requireBranch(t, "first event", first, mainBranch, b)
+		if carriesCommit(first.EntityStates, map[string]bool{c: true}) {
+			t.Errorf("first event carries other's commit C %s", c)
+		}
+		f := waitFresh(ctx, t, h, "Head to leave the seed's commit", func(f githandler.Freshness) bool {
+			return f.Head != a
+		})
+		if f.Head != b {
+			t.Errorf("status Head = %q for the first event, want main@B %s", f.Head, b)
+		}
+
+		close(release)
+		released = true
+		second := nextEvent(ctx, t, ch)
+		requireBranch(t, "second event", second, "other", c)
+		waitFresh(ctx, t, h, "Head to name other@C", func(f githandler.Freshness) bool { return f.Head == c })
+	})
+
+	t.Run("switch to a branch at the same commit is a change", func(t *testing.T) {
+		repo := initTempRepo(t)
+		a := gitHead(t, repo)
+		cfg := githandler.DefaultConfig()
+		cfg.PollInterval = 50 * time.Millisecond
+		cfg.Authority = testAuthority("acme")
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", path: repo, watch: true}
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+		gitOut(t, repo, "branch", "same")
+		gitOut(t, repo, "symbolic-ref", "HEAD", "refs/heads/same")
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+		requireBranch(t, "event after the switch", nextEvent(ctx, t, ch), "same", a)
+	})
+
+	t.Run("detached checkout keeps the HEAD branch name", func(t *testing.T) {
+		repo := initTempRepo(t)
+		addCommit(t, repo, "second.go", "second commit")
+		first := gitOut(t, repo, "rev-parse", "HEAD~1")
+		gitOut(t, repo, "checkout", "-q", "--detach", first)
+		cfg := githandler.DefaultConfig()
+		cfg.Authority = testAuthority("acme")
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", path: repo}
+		states, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+		raw, err := h.Ingest(context.Background(), src)
+		if err != nil {
+			t.Fatalf("Ingest: %v", err)
+		}
+		requireBranch(t, "detached seed", handler.ChangeEvent{Entities: raw, EntityStates: states}, "HEAD", first)
+		if seed.Head != first || h.Freshness().Head != first {
+			t.Errorf("detached seed Head = %q, freshness Head = %q, want %s", seed.Head, h.Freshness().Head, first)
+		}
+	})
+
 	t.Run("path source never reports a fetch", func(t *testing.T) {
 		repo := initTempRepo(t)
 		cfg := githandler.DefaultConfig()
@@ -368,4 +484,58 @@ func TestGitHandler_Freshness(t *testing.T) {
 			t.Errorf("path source FetchedAt = %v, want zero", f.FetchedAt)
 		}
 	})
+}
+
+// nextEvent returns the next change event, failing on ctx or a closed channel.
+func nextEvent(ctx context.Context, t *testing.T, ch <-chan handler.ChangeEvent) handler.ChangeEvent {
+	t.Helper()
+	select {
+	case ev, ok := <-ch:
+		if !ok {
+			t.Fatal("watch channel closed")
+		}
+		return ev
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for a change event")
+	}
+	return handler.ChangeEvent{}
+}
+
+// requireBranch asserts ev carries exactly one raw and one governed branch
+// entity, both naming branch with head sha (the entities hold a short SHA),
+// and that the governed entity's ID ends in that branch's instance.
+func requireBranch(t *testing.T, what string, ev handler.ChangeEvent, branch, sha string) {
+	t.Helper()
+	var raws, governed int
+	for _, raw := range ev.Entities {
+		if raw.EntityType != "branch" {
+			continue
+		}
+		raws++
+		name, head := fmt.Sprint(raw.Properties["name"]), fmt.Sprint(raw.Properties["head_sha"])
+		if name != branch || head == "" || !strings.HasPrefix(sha, head) {
+			t.Errorf("%s raw branch = %s@%s, want %s@%s", what, name, head, branch, sha)
+		}
+	}
+	for _, st := range ev.EntityStates {
+		nameTr := findPredicate(st.Triples, "source.git.branch-name")
+		if nameTr == nil {
+			continue
+		}
+		governed++
+		name := fmt.Sprint(nameTr.Object)
+		head := ""
+		if tr := findPredicate(st.Triples, "source.git.branch-head-sha"); tr != nil {
+			head = fmt.Sprint(tr.Object)
+		}
+		if name != branch || head == "" || !strings.HasPrefix(sha, head) {
+			t.Errorf("%s governed branch = %s@%s, want %s@%s", what, name, head, branch, sha)
+		}
+		if !strings.HasSuffix(st.ID, ".branch."+branch) {
+			t.Errorf("%s governed branch ID = %q, want it to end in .branch.%s", what, st.ID, branch)
+		}
+	}
+	if raws != 1 || governed != 1 {
+		t.Fatalf("%s carries %d raw and %d governed branch entities, want one of each", what, raws, governed)
+	}
 }

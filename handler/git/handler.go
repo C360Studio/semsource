@@ -175,13 +175,14 @@ func (h *Handler) Supports(cfg handler.SourceConfig) bool {
 // When a URL is configured without a local path, EnsureRepo clones the repository
 // into WorkspaceDir on the first call and pulls on subsequent calls.
 func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handler.RawEntity, error) {
-	return h.ingestRaw(ctx, cfg, "")
+	return h.ingestRaw(ctx, cfg, headRef{})
 }
 
-// ingestRaw is Ingest built at rev, or at HEAD as read once when rev is
-// empty: the commit walk and the branch state name the same revision even if
-// the checkout moves while it runs (#558 review round 1).
-func (h *Handler) ingestRaw(ctx context.Context, cfg handler.SourceConfig, rev string) ([]handler.RawEntity, error) {
+// ingestRaw is Ingest built at ref, or at the checkout's branch and commit
+// read once as a pair when ref is zero: the commit walk and the branch state
+// name one branch and one commit even if the checkout moves or switches
+// branch while it runs (#558 review rounds 1 and 2).
+func (h *Handler) ingestRaw(ctx context.Context, cfg handler.SourceConfig, ref headRef) ([]handler.RawEntity, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -195,16 +196,11 @@ func (h *Handler) ingestRaw(ctx context.Context, cfg handler.SourceConfig, rev s
 	// are identical across machines regardless of where the repo was cloned.
 	system := h.systemSlug(cfg)
 
-	// Get current branch.
-	branch, err := currentBranch(ctx, repoPath)
-	if err != nil {
-		return nil, fmt.Errorf("git handler: get branch: %w", err)
-	}
-
-	head, err := revisionOrHead(ctx, repoPath, rev)
+	ref, err = refOrHead(ctx, repoPath, ref)
 	if err != nil {
 		return nil, err
 	}
+	branch, head := ref.Branch, ref.SHA
 
 	// Walk commit log from that revision.
 	commits, err := listCommits(ctx, repoPath, head, h.cfg.MaxCommits)
@@ -251,7 +247,7 @@ func (h *Handler) ingestRaw(ctx context.Context, cfg handler.SourceConfig, rev s
 // bypassing the normalizer entirely. The authority parameter is the effective org/platform
 // pair established at boot and used in the 6-part entity ID.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
-	states, _, _, err := h.ingestStates(ctx, cfg, authority, "")
+	states, _, _, err := h.ingestStates(ctx, cfg, authority, headRef{})
 	return states, err
 }
 
@@ -260,7 +256,10 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 // nothing about which of the states reached the graph.
 type Seed struct {
 	RepoPath string
-	Head     string
+	// Branch and Head are the branch name and the commit it resolved to,
+	// read as one pair (readHeadRef); Branch is "HEAD" when detached.
+	Branch string
+	Head   string
 }
 
 // IngestSeed is IngestEntityStates that also returns the Seed for
@@ -269,7 +268,7 @@ type Seed struct {
 // point, so it also records the seed in Freshness: the HEAD its states were
 // built from and, for a URL-only source, when its clone or pull succeeded.
 func (h *Handler) IngestSeed(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, Seed, error) {
-	states, seed, resolvedAt, err := h.ingestStates(ctx, cfg, authority, "")
+	states, seed, resolvedAt, err := h.ingestStates(ctx, cfg, authority, headRef{})
 	// A clone or pull that succeeded is a successful fetch even when the
 	// build after it fails (#558 review round 1); Head waits for a build.
 	h.updateFreshness(func(f *Freshness) {
@@ -286,13 +285,13 @@ func (h *Handler) IngestSeed(ctx context.Context, cfg handler.SourceConfig, auth
 	return states, seed, nil
 }
 
-// ingestStates builds the entity states for cfg's checkout at rev, or at HEAD
-// as read once when rev is empty, and returns the Seed and when the checkout
+// ingestStates builds the entity states for cfg's checkout at ref, or at its
+// branch and commit read once as a pair when ref is zero, and returns the Seed and when the checkout
 // was resolved (for a URL-only source, when its clone or pull completed).
 // The resolution time is returned even when a later step fails. It records
 // nothing in Freshness: a poll's rebuild calls it too, and records only once
 // its event is handed off.
-func (h *Handler) ingestStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority, rev string) ([]*handler.EntityState, Seed, time.Time, error) {
+func (h *Handler) ingestStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority, ref headRef) ([]*handler.EntityState, Seed, time.Time, error) {
 	if err := authority.Validate(); err != nil {
 		return nil, Seed{}, time.Time{}, err
 	}
@@ -309,15 +308,11 @@ func (h *Handler) ingestStates(ctx context.Context, cfg handler.SourceConfig, au
 	system := h.systemSlug(cfg)
 	now := time.Now().UTC()
 
-	branch, err := currentBranch(ctx, repoPath)
-	if err != nil {
-		return nil, Seed{}, resolvedAt, fmt.Errorf("git handler: get branch: %w", err)
-	}
-
-	head, err := revisionOrHead(ctx, repoPath, rev)
+	ref, err = refOrHead(ctx, repoPath, ref)
 	if err != nil {
 		return nil, Seed{}, resolvedAt, err
 	}
+	branch, head := ref.Branch, ref.SHA
 
 	commits, err := listCommits(ctx, repoPath, head, h.cfg.MaxCommits)
 	if err != nil {
@@ -362,7 +357,7 @@ func (h *Handler) ingestStates(ctx context.Context, cfg handler.SourceConfig, au
 		states = append(states, be.EntityState())
 	}
 
-	return states, Seed{RepoPath: repoPath, Head: head}, resolvedAt, nil
+	return states, Seed{RepoPath: repoPath, Branch: branch, Head: head}, resolvedAt, nil
 }
 
 // refuse records a commit whose full-SHA ID cannot fit, or an author or
@@ -388,7 +383,7 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	}
 
 	ch := make(chan handler.ChangeEvent, 4)
-	go h.pollLoop(ctx, cfg, repoPath, "", ch)
+	go h.pollLoop(ctx, cfg, repoPath, headRef{}, ch)
 	return ch, nil
 }
 
@@ -408,7 +403,7 @@ func (h *Handler) WatchSeeded(ctx context.Context, cfg handler.SourceConfig, see
 	}
 
 	ch := make(chan handler.ChangeEvent, 4)
-	go h.pollLoop(ctx, cfg, seed.RepoPath, seed.Head, ch)
+	go h.pollLoop(ctx, cfg, seed.RepoPath, headRef{Branch: seed.Branch, SHA: seed.Head}, ch)
 	return ch, nil
 }
 
@@ -417,7 +412,7 @@ func (h *Handler) WatchSeeded(ctx context.Context, cfg handler.SourceConfig, see
 // fast-forwards it; without that the checkout stays at the boot pull (#540).
 // The first comparison is against baseline, or against HEAD as the loop
 // starts when baseline is empty (a watch with no seed, #549).
-func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPath, baseline string, ch chan<- handler.ChangeEvent) {
+func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPath string, baseline headRef, ch chan<- handler.ChangeEvent) {
 	defer close(ch)
 	repoURL := cfg.GetURL()
 	remote := cfg.GetPath() == ""
@@ -428,11 +423,11 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 
 	logger := h.logger()
 
-	// Record initial HEAD so we only fire on changes.
-	lastSHA := baseline
-	if lastSHA == "" {
+	// Record the initial branch and commit so we only fire on changes.
+	last := baseline
+	if last == (headRef{}) {
 		var initErr error
-		lastSHA, initErr = rootedHead(ctx, repoPath)
+		last, initErr = rootedHeadRef(ctx, repoPath)
 		if initErr != nil {
 			h.watchErrors.Add(1)
 			h.pollFailed(initErr)
@@ -470,7 +465,7 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 						"repo", repoPath, "url", repoURL)
 				}
 			}
-			currentSHA, err := rootedHead(ctx, repoPath)
+			current, err := rootedHeadRef(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)
 				h.pollFailed(err)
@@ -478,49 +473,50 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 					"repo", repoPath, "error", err)
 				continue
 			}
-			if currentSHA == lastSHA {
+			if current == last {
 				// A fully successful poll with nothing to publish.
 				h.updateFreshness(func(f *Freshness) { f.PollError, f.PollErrorAt = "", time.Time{} })
 				continue
 			}
 
-			// lastSHA advances only once the HEAD change is built, so a
+			// last advances only once the HEAD change is built, so a
 			// failed build is retried on the next tick (#355).
 			// Re-ingest the repo to get updated entities.
 			// Populate both Entities (for backward compat) and EntityStates
 			// (for the normalizer-free processor path).
 			// The URL rides along so systemSlug matches the seed (#350).
-			// Both rebuilds are pinned to currentSHA, so the event, the next
-			// baseline and Freshness name one revision even if the checkout
-			// moves meanwhile (#558 review round 1); a later move is the
-			// next poll's change.
+			// Both rebuilds are pinned to current, the branch and commit read
+			// as one pair, so the event, the next baseline and Freshness name
+			// one branch and one commit even if the checkout moves or switches
+			// branch meanwhile (#558 review rounds 1 and 2); a later move is
+			// the next poll's change.
 			lc := &localCfg{path: repoPath, url: repoURL}
 			var entities []handler.RawEntity
 			if hook := h.rebuildHook.Load(); hook != nil {
 				err = (*hook)()
 			}
 			if err == nil {
-				entities, err = h.ingestRaw(ctx, lc, currentSHA)
+				entities, err = h.ingestRaw(ctx, lc, current)
 			}
 			if err != nil {
 				h.watchErrors.Add(1)
 				h.pollFailed(err)
 				logger.Warn("git watch: re-ingest after HEAD change failed",
-					"repo", repoPath, "new_sha", currentSHA, "error", err)
+					"repo", repoPath, "new_sha", current.SHA, "error", err)
 				continue
 			}
 			var entityStates []*handler.EntityState
 			if h.cfg.Authority.Org != "" {
-				entityStates, _, _, err = h.ingestStates(ctx, lc, h.cfg.Authority, currentSHA)
+				entityStates, _, _, err = h.ingestStates(ctx, lc, h.cfg.Authority, current)
 				if err != nil {
 					h.watchErrors.Add(1)
 					h.pollFailed(err)
 					logger.Warn("git watch: building entity states after HEAD change failed",
-						"repo", repoPath, "new_sha", currentSHA, "error", err)
+						"repo", repoPath, "new_sha", current.SHA, "error", err)
 					continue
 				}
 			}
-			lastSHA = currentSHA
+			last = current
 
 			select {
 			case ch <- handler.ChangeEvent{
@@ -532,7 +528,7 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 			}:
 				// Handed off: these states are what the source publishes next.
 				h.updateFreshness(func(f *Freshness) {
-					f.Head = currentSHA
+					f.Head = current.SHA
 					f.PollError, f.PollErrorAt = "", time.Time{}
 				})
 			case <-ctx.Done():
@@ -663,16 +659,60 @@ func SystemSlug(repoURL, repoPath, branchSlug string) string {
 // --------------------------------------------------------------------------
 
 // headCommitSHA returns the full SHA of HEAD.
-// revisionOrHead returns rev, or HEAD's SHA when rev is empty.
-func revisionOrHead(ctx context.Context, repoPath, rev string) (string, error) {
-	if rev != "" {
-		return rev, nil
+// headRef is a branch name and the commit that branch resolved to, read as
+// one pair: Branch is "HEAD" and SHA is HEAD's commit when HEAD is detached.
+type headRef struct{ Branch, SHA string }
+
+// refOrHead returns ref, or the checkout's pair (readHeadRef) when ref is zero.
+func refOrHead(ctx context.Context, repoPath string, ref headRef) (headRef, error) {
+	if ref != (headRef{}) {
+		return ref, nil
 	}
-	head, err := headCommitSHA(ctx, repoPath)
+	return readHeadRef(ctx, repoPath)
+}
+
+// readHeadRef reads which branch HEAD names, then resolves that branch's
+// commit from the branch ref itself, not from HEAD, so a checkout that
+// switches branch between the two reads still yields a name and a commit
+// that belong together (#558 review round 2). The name is git's
+// --abbrev-ref form, as the branch entity has always used.
+func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
+	symref := exec.CommandContext(ctx, "git", "symbolic-ref", "-q", "HEAD")
+	symref.Dir = repoPath
+	out, err := symref.Output()
 	if err != nil {
-		return "", fmt.Errorf("git handler: get HEAD: %w", err)
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return headRef{}, fmt.Errorf("git handler: get branch: git symbolic-ref HEAD: %w", err)
+		}
+		// Exit 1 with -q: HEAD is detached.
+		sha, err := headCommitSHA(ctx, repoPath)
+		if err != nil {
+			return headRef{}, fmt.Errorf("git handler: get HEAD: %w", err)
+		}
+		return headRef{Branch: "HEAD", SHA: sha}, nil
 	}
-	return head, nil
+	full := strings.TrimSpace(string(out))
+	sha, err := gitOutput(ctx, repoPath, "rev-parse", "--verify", "-q", full+"^{commit}")
+	if err != nil {
+		return headRef{}, fmt.Errorf("git handler: get HEAD: resolve %s: %w", full, err)
+	}
+	name, err := gitOutput(ctx, repoPath, "rev-parse", "--abbrev-ref", full)
+	if err != nil {
+		return headRef{}, fmt.Errorf("git handler: get branch: %w", err)
+	}
+	return headRef{Branch: name, SHA: sha}, nil
+}
+
+// gitOutput runs git in repoPath and returns its trimmed standard output.
+func gitOutput(ctx context.Context, repoPath string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 func headCommitSHA(ctx context.Context, repoPath string) (string, error) {
@@ -685,26 +725,15 @@ func headCommitSHA(ctx context.Context, repoPath string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// rootedHead returns HEAD's SHA only while repoPath is still the top level
-// of the repository git finds there: the poll reads HEAD before any
-// re-ingest, so without the check it would read an enclosing repository
-// once repoPath stopped being one (#507).
-func rootedHead(ctx context.Context, repoPath string) (string, error) {
+// rootedHeadRef returns the checkout's branch and commit (readHeadRef) only
+// while repoPath is still the top level of the repository git finds there:
+// the poll reads HEAD before any re-ingest, so without the check it would read
+// an enclosing repository once repoPath stopped being one (#507).
+func rootedHeadRef(ctx context.Context, repoPath string) (headRef, error) {
 	if err := workspace.RequireRepoRoot(ctx, repoPath); err != nil {
-		return "", err
+		return headRef{}, err
 	}
-	return headCommitSHA(ctx, repoPath)
-}
-
-// currentBranch returns the current branch name.
-func currentBranch(ctx context.Context, repoPath string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("git rev-parse --abbrev-ref HEAD: %w", err)
-	}
-	return strings.TrimSpace(string(out)), nil
+	return readHeadRef(ctx, repoPath)
 }
 
 // commitRecord holds raw data parsed from git log output.
