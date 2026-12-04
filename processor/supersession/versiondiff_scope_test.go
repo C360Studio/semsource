@@ -24,6 +24,7 @@ import (
 type patternServer struct {
 	store    []gtypes.EntityState
 	requests []gtypes.PrefixQueryRequest
+	pageCap  int // when set, a page holds at most this many, as a payload ceiling cuts one
 }
 
 func (s *patternServer) RequestClassified(_ context.Context, _ string, raw []byte, _ time.Duration) ([]byte, error) {
@@ -47,9 +48,13 @@ func (s *patternServer) RequestClassified(_ context.Context, _ string, raw []byt
 	}
 	slices.SortFunc(matched, func(a, b gtypes.EntityState) int { return strings.Compare(a.ID, b.ID) })
 	resp := gtypes.PrefixQueryResponse{Entities: matched}
-	if req.Limit > 0 && len(matched) > req.Limit {
-		resp.Entities = matched[:req.Limit]
-		resp.NextCursor = matched[req.Limit-1].ID
+	page := req.Limit
+	if s.pageCap > 0 && (page <= 0 || s.pageCap < page) {
+		page = s.pageCap
+	}
+	if page > 0 && len(matched) > page {
+		resp.Entities = matched[:page]
+		resp.NextCursor = matched[page-1].ID
 	}
 	if resp.Entities == nil {
 		resp.Entities = []gtypes.EntityState{}
@@ -274,6 +279,16 @@ func TestScopedDiff(t *testing.T) {
 			wantNote:     wantCaveat,
 		},
 		{
+			name:         "a removal at the length cap is confirmed by its exact-read miss",
+			store:        []gtypes.EntityState{producedFunc(boundaryProject, "v1", "Run", "a"), producedFunc(boundaryProject, "v1", "Gone", "g"), producedFunc(boundaryProject, "v2", "Run", "a")},
+			prefix:       "acme.semsource",
+			req:          VersionDiffRequest{Project: boundaryProject, From: "v1", To: "v2"},
+			wantPatterns: []string{"acme.semsource." + boundaryV1 + ".*.*.*", "acme.semsource." + boundaryV2 + ".*.*.*"},
+			wantCounts:   DiffCounts{Removed: 1, Unchanged: 1},
+			wantReads:    1,
+			wantNote:     wantCaveat, // no unconfirmed entry
+		},
+		{
 			name:         "the configured list never vetoes a diff",
 			store:        twoVersions,
 			prefix:       "acme.semsource",
@@ -332,16 +347,19 @@ func TestListVersionsSharesOneBudget(t *testing.T) {
 	req := VersionDiffRequest{Project: "svc", From: "v1", To: "v2"}
 	for _, tt := range []struct {
 		max           int
+		pageCap       int
 		wantIDs       []string
 		wantLimits    []int // the Limit each wire request carried
 		wantUnchecked []string
 	}{
+		// Pages cut at one entity: each continuation asks only for what is left.
+		{max: 3, pageCap: 1, wantIDs: []string{runV1, stableV1, runV2}, wantLimits: []int{3, 2, 1}, wantUnchecked: []string{"v2"}},
 		{max: 3, wantIDs: []string{runV1, stableV1, runV2}, wantLimits: []int{3, 1}, wantUnchecked: []string{"v2"}},
 		{max: 2, wantIDs: []string{runV1, stableV1}, wantLimits: []int{2}, wantUnchecked: []string{"v2"}},
 		{max: 1, wantIDs: []string{runV1}, wantLimits: []int{1}, wantUnchecked: []string{"v1", "v2"}},
 		{max: 4, wantIDs: []string{runV1, stableV1, runV2, stableV2}, wantLimits: []int{4, 2}},
 	} {
-		server := &patternServer{store: store}
+		server := &patternServer{store: store, pageCap: tt.pageCap}
 		got, unchecked, err := listVersions(context.Background(), prefixQuerier{client: server}, "acme.semsource", req, tt.max)
 		if err != nil {
 			t.Fatal(err)
