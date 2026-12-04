@@ -86,8 +86,8 @@ func TestGoParser_BuildVariantsAtTheReceiver(t *testing.T) {
 }
 
 // TestGoParser_GeneratorBesideLibraryKeepsBinding — an ignored `package main`
-// generator beside lib.go leaves `lib` the package's name, so lib.F() and a
-// method on lib.T still resolve (finding 3).
+// generator beside lib.go leaves `lib` the package's name, so a method on lib.T
+// still resolves (finding 3; lib.F() is function-kind: TestFunctionParity).
 //
 // spec: code-call-graph / Go method calls resolve through declared receiver types
 func TestGoParser_GeneratorBesideLibraryKeepsBinding(t *testing.T) {
@@ -99,17 +99,16 @@ func TestGoParser_GeneratorBesideLibraryKeepsBinding(t *testing.T) {
 		"app/more.go": "package app\n",
 	})
 	calls := callsOf(t, ents, "Use")
-	for _, want := range []string{funcID("F", "lib/lib.go"), methodID("T", "Run", "lib/lib.go")} {
-		if !slices.Contains(calls, want) {
-			t.Errorf("Use.Calls = %v, want %s", calls, want)
-		}
+	if want := methodID("T", "Run", "lib/lib.go"); !slices.Contains(calls, want) {
+		t.Errorf("Use.Calls = %v, want %s", calls, want)
 	}
 }
 
 // TestGoParser_NestedModuleIsNotThisModule — an import path under this
 // module's prefix whose directory holds its own go.mod is another module (the
 // go tool here selects ./actual-dep through a replace); neither directory
-// supplies a method or function target (finding 3).
+// supplies a method target (finding 3; sub.F() is function-kind and keeps
+// base's answer, pinned by TestFunctionParity and tracked in #562).
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
 func TestGoParser_NestedModuleIsNotThisModule(t *testing.T) {
@@ -124,8 +123,8 @@ func TestGoParser_NestedModuleIsNotThisModule(t *testing.T) {
 		"app/app.go":        "package app\nimport \"example.org/probe/sub\"\nfunc Use(x sub.T) { x.Run(); sub.F() }\n",
 	})
 	for _, c := range callsOf(t, ents, "Use") {
-		if strings.Contains(c, "sub-sub-go") || strings.Contains(c, "actual-dep") {
-			t.Errorf("nested module supplied a target: %s", c)
+		if strings.Contains(c, ".golang.method.") && (strings.Contains(c, "sub-sub-go") || strings.Contains(c, "actual-dep")) {
+			t.Errorf("nested module supplied a method target: %s", c)
 		}
 	}
 }

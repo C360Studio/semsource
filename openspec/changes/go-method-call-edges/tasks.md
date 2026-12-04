@@ -82,6 +82,13 @@
 - [x] 12.2 Fallback candidates: unaliased imports only, in-repo, `multiName`, and declaring the qualifier; one candidate binds, several keep base's pick only when it is one of them, otherwise inert (`parser.go` `segmentFallback`). Tests: `TestGoParser_FallbackSkipsADirectoryNotDeclaringTheQualifier` (a/q vs b/q in both orders, with a dot import and with a blank registration import), `TestGoParser_FallbackKeepsOnlyAnAuthorizedBasePick`.
 - [x] 12.3 Lookup by confirmed package: a strict binding reads the directory's unanimous package, the fallback the qualifier's (`boundFunc`); only an alias into a directory without a unanimous name keeps the first-wins table. Test: `TestGoParser_ConfirmedBindingNeverReachesAGenerator` (generator sorting first, unaliased and aliased); round-1 `TestGoParser_QualifierBindsLikeTheCompiler` kept.
 
-## 13. Archive
+## 13. Review round 9 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7413229111; owner: split by call kind; consult https://github.com/C360Studio/semsource/pull/546#issuecomment-7413718913)
 
-- [ ] 13.1 Archive the change after the approving review record.
+- [x] 13.1 Function-kind calls take base 8bb2e46's path unchanged: `callNameToEntityID` and `inRepoImportDir` restored; a selector on an identifier with no same-file declaration goes straight to `callNameToEntityID` before `resolveMethodCall`. `segmentFallback`, `boundFunc`, `names`, `multiName` and `pkgFuncs` deleted.
+- [x] 13.2 Methods keep the strict binding; the nested-module decline moves to `methodImportDir`; `packageName` skips `package documentation`. Tests: `TestGoParser_DocumentationFileNeverNamesThePackage`, `TestGoParser_IgnoredDefinitionIsNeverAMethodTarget`, `TestGoParser_MixedNameDirectoriesGiveNoMethodEdge`, `TestGoParser_BlankImportNeverSuppliesAMethod`.
+- [x] 13.3 Walker differences from base, declared on the PR: D6, and dedup by target. Test: `TestGoParser_DedupByTargetIsTheWalkersSecondDifference`.
+- [x] 13.4 Base's function answers recorded from base: `TestFunctionParity` over every round's trees (`function_parity_trees_test.go`, `testdata/function_parity.golden`); function assertions dropped from method tests; function-only tests removed. Pre-existing false function edges noted on #562.
+
+## 14. Archive
+
+- [ ] 14.1 Archive the change after the approving review record.

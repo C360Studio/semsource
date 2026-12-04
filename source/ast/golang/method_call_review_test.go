@@ -104,17 +104,15 @@ func TestGoParser_QualifierBindsLikeTheCompiler(t *testing.T) {
 			t.Errorf("%s.Calls = %v, want %s and never %s", caller, calls, right, blank)
 		}
 	}
-	if calls := callsOf(t, ents, "Call"); slices.Contains(calls, funcID("F", "actual/a.go")) || !slices.Contains(calls, funcID("F", "v2/v2.go")) {
-		t.Errorf("Call.Calls = %v, want v2's F and never the blank import's", calls)
-	}
+	// Call's actual.F() is a function-kind call: base's answer, pinned by
+	// TestFunctionParity (the blank-import edge is follow-up #562).
 	if calls := callsOf(t, ents, "Alias"); !slices.Contains(calls, blank) {
 		t.Errorf("explicit alias lost its edge: %v, want %s", calls, blank)
 	}
 }
 
 // TestGoParser_AdmissionGatesLookups — a package directory the owning source's
-// walk skips supplies no method or function target; admitted, it does
-// (finding 5).
+// walk skips supplies no method target; admitted, it does (finding 5).
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
 func TestGoParser_AdmissionGatesLookups(t *testing.T) {
@@ -134,7 +132,7 @@ func TestGoParser_AdmissionGatesLookups(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	method, fn := methodID("T", "Run", "child/c.go"), funcID("F", "child/c.go")
+	method := methodID("T", "Run", "child/c.go") // child.F() is function-kind: TestFunctionParity
 	for _, tc := range []struct {
 		name  string
 		admit func(string) bool
@@ -161,12 +159,8 @@ func TestGoParser_AdmissionGatesLookups(t *testing.T) {
 			if e == nil {
 				t.Fatalf("missing %s", caller)
 			}
-			hasM, hasF := slices.Contains(e.Calls, method), slices.Contains(e.Calls, fn)
-			if tc.want && !(hasM && hasF) {
-				t.Errorf("%s: %s.Calls = %v, want both child targets", tc.name, caller, e.Calls)
-			}
-			if !tc.want && (hasM || hasF) {
-				t.Errorf("%s: excluded package supplied a target to %s: %v", tc.name, caller, e.Calls)
+			if hasM := slices.Contains(e.Calls, method); hasM != tc.want {
+				t.Errorf("%s: %s.Calls = %v, contains the child method = %v", tc.name, caller, e.Calls, hasM)
 			}
 		}
 	}

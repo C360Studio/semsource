@@ -35,7 +35,10 @@ than the tool's name suggests, and it remains the largest gap in this table.
 
 A call to a package function resolves by name: in the same package (any file of the
 directory) or, through an import, in another package of the same source root. Anything
-imported from outside the root stays an `external:` marker.
+imported from outside the root stays an `external:` marker. The import is matched by its
+local name (an alias, else the path's last segment), so a package whose declared name
+differs from its path, a blank import sharing that segment, or a nested module can still
+receive a wrong function edge; these pre-date method edges and are tracked in #562.
 
 A **method** call resolves only when its receiver's type is written down where the
 parser can read it (`go-method-call-edges`, #532):

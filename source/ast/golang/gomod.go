@@ -91,24 +91,32 @@ func (p *Parser) findModuleOrigin(dirRel string) modOrigin {
 // Nested modules are safe by construction: their import path either carries the
 // enclosing module's prefix and maps to the true directory, or it doesn't match
 // at all.
-//
-// The target directory must also belong to the same module: a directory under
-// a nested go.mod is a different module, which the go tool resolves through
-// requirements and replacements this mapping cannot see, so it is declined
-// (review round 2).
 func (p *Parser) inRepoImportDir(importPath, fromRelPath string) (string, bool) {
 	origin := p.moduleOrigin(filepath.Dir(fromRelPath))
 	if origin.modulePath == "" {
 		return "", false
 	}
-	var dir string
 	if importPath == origin.modulePath {
-		dir = origin.moduleDir
-	} else if rest, ok := strings.CutPrefix(importPath, origin.modulePath+"/"); ok {
-		dir = filepath.Join(origin.moduleDir, filepath.FromSlash(rest))
-	} else {
+		return origin.moduleDir, true
+	}
+	if rest, ok := strings.CutPrefix(importPath, origin.modulePath+"/"); ok {
+		return filepath.Join(origin.moduleDir, filepath.FromSlash(rest)), true
+	}
+	return "", false
+}
+
+// methodImportDir is inRepoImportDir for method resolution, which also
+// requires the target directory to belong to the importer's module: a
+// directory under a nested go.mod is a different module, which the go tool
+// resolves through requirements and replacements this mapping cannot see, so it
+// is declined (go-method-call-edges review round 2). Function calls keep
+// inRepoImportDir as it was (review round 9).
+func (p *Parser) methodImportDir(importPath, fromRelPath string) (string, bool) {
+	dir, ok := p.inRepoImportDir(importPath, fromRelPath)
+	if !ok {
 		return "", false
 	}
+	origin := p.moduleOrigin(filepath.Dir(fromRelPath))
 	if target := p.moduleOrigin(dir); target.moduleDir != origin.moduleDir || target.modulePath != origin.modulePath {
 		return "", false
 	}

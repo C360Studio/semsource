@@ -87,19 +87,16 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 - **WHEN** a file blank-imports `example.org/probe/actual` and imports `example.org/probe/v2`, whose package is
   named `actual`, and calls a method through `actual.T`
 - **THEN** the call resolves to `v2`'s `T`, never to the blank import; an explicit alias binds its own package;
-  a method edge needs an unambiguous package name, one every candidate file of the directory declares
+  a method edge needs an unambiguous package name, one every candidate file of the directory declares, where a
+  `package documentation` file never counts
 
-#### Scenario: Package-qualified function calls keep their base edges
+#### Scenario: Function-kind calls resolve as before this change
 
-- **WHEN** an imported package's directory declares more than one package name (generator files, a
-  `package documentation` file, build variants), whatever build constraints they carry
-- **THEN** a package-qualified function call that the declared-name rule leaves unbound binds as before this
-  change: by an unaliased import whose final path segment is the qualifier, never a blank or dot import, only to an
-  admitted in-repo directory that declares the qualifier among its package names; when several such imports
-  remain, base's pick (the last import of that name) is kept only if it is one of them, otherwise the call stays
-  inert; a directory declaring one package name binds by that name alone
-- **AND** a bound call names a function of the package the binding confirms, never one declared by another package
-  in the same directory, such as an ignored generator's
+- **WHEN** a call site is function-kind: a bare callee, or a selector on an identifier with no same-file
+  declaration (a package-qualified call)
+- **THEN** it resolves exactly as before this change, whatever the imported directory's files declare
+- **AND** a selector on any other receiver is a method call: when unresolved it emits no edge and never falls back
+  to a same-named package function, and calls are deduplicated by resolved target, not by spelling
 
 #### Scenario: Packages the source walk skips supply no target
 

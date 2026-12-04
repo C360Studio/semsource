@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/c360studio/semsource/entityid"
@@ -522,28 +521,31 @@ func (p *Parser) extractFunctionCalls(block *goast.BlockStmt, params map[*goast.
 			}
 			target = p.callNameToEntityID(fn.Name, filePath)
 		case *goast.SelectorExpr:
+			// The call's kind decides its resolver (review round 9). A
+			// selector on an identifier with no same-file declaration is a
+			// function-kind call site (pkg.F, or a value declared in a
+			// sibling file): base's resolver, unchanged. Every other selector
+			// is a method call.
+			x, isIdent := fn.X.(*goast.Ident)
+			if isIdent && x.Obj == nil {
+				target = p.callNameToEntityID(x.Name+"."+fn.Sel.Name, filePath)
+				break
+			}
 			if id := p.resolveMethodCall(fn, params, filePath); id != "" {
 				target = id
 				break
 			}
-			x, ok := fn.X.(*goast.Ident)
-			if !ok {
+			if !isIdent {
 				// a.b.M() or f().M() whose receiver type is not confirmed:
 				// no edge, and never the same-named package function (D6).
 				return true
 			}
-			name := x.Name + "." + fn.Sel.Name
-			if x.Obj != nil {
-				// A base ident the parser resolved to a same-file
-				// declaration is a value, so this is a method call — never
-				// a package qualifier, even when the name shadows an import
-				// alias. Keep the raw inert form (same shape
-				// callNameToEntityID yields for non-import qualifiers),
-				// bypassing import lookup entirely.
-				target = name
-			} else {
-				target = p.callNameToEntityID(name, filePath)
-			}
+			// A base ident the parser resolved to a same-file declaration is
+			// a value, so this is a method call — never a package qualifier,
+			// even when the name shadows an import alias. Keep the raw inert
+			// form (same shape callNameToEntityID yields for non-import
+			// qualifiers), bypassing import lookup entirely.
+			target = x.Name + "." + fn.Sel.Name
 		}
 		if target != "" && !seen[target] {
 			seen[target] = true
@@ -553,55 +555,6 @@ func (p *Parser) extractFunctionCalls(block *goast.BlockStmt, params map[*goast.
 	})
 
 	return calls
-}
-
-// segmentFallback is base's package-qualified call rule (as at 8bb2e46),
-// restricted to what the compiler could bind: an unaliased import whose final
-// path segment is qual, never a blank or dot import, of an in-repo directory
-// whose files declare more than one package name, one of them qual. A
-// directory of one declared name is bound by resolveQualifier alone, so its
-// name keeps its veto. When several candidates remain, base's own pick (the
-// last import of that local name, p.importMap) is kept only when it is one of
-// them, i.e. an ordinary import authorizes it; otherwise the call stays inert
-// (review round 8). The caller applies admission to whatever either rule binds.
-func (p *Parser) segmentFallback(qual, filePath string) (string, bool) {
-	var cands []string
-	for _, imp := range p.importSpecs {
-		if imp.name != "" || imp.path[strings.LastIndex(imp.path, "/")+1:] != qual || slices.Contains(cands, imp.path) {
-			continue
-		}
-		dir, ok := p.inRepoImportDir(imp.path, filePath)
-		if !ok {
-			continue
-		}
-		if scan := p.packageScan(dir); scan.multiName && scan.names[qual] {
-			cands = append(cands, imp.path)
-		}
-	}
-	switch {
-	case len(cands) == 1:
-		return cands[0], true
-	case slices.Contains(cands, p.importMap[qual]):
-		return p.importMap[qual], true
-	}
-	return "", false
-}
-
-// boundFunc finds fn among the functions of the package a binding confirmed:
-// declared when the segment fallback bound it, else the directory's unanimous
-// package name. Only an alias into a directory without one keeps the
-// directory-wide first-wins table, as before (review round 8).
-func (p *Parser) boundFunc(dirRel, declared, fn string) (string, bool) {
-	scan := p.packageScan(dirRel)
-	if declared == "" {
-		declared = scan.pkgName
-	}
-	if declared == "" {
-		def, ok := scan.funcs[fn]
-		return def, ok
-	}
-	def, ok := scan.pkgFuncs[declared][fn]
-	return def, ok
 }
 
 // callNameToEntityID converts a function call name to an entity ID reference.
@@ -617,32 +570,21 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		pkgAlias := callName[:idx]
 		funcPart := callName[idx+1:]
 
-		// An import path inside this file's own module resolves to the
-		// defining entity — byte-matching the definition's ID — when the
-		// qualifier binds to it as the compiler binds it (an alias, or the
-		// package's declared name; never a blank or dot import), the source
-		// walk admits its directory, and the package declares the function
-		// (D2; go-method-call-edges review round 1). When that binds nothing,
-		// base's rule binds a directory whose files declare more than one
-		// package name, so the inferred name never vetoes a base edge
-		// (review round 7). Anything else, a func-typed var or a type
-		// conversion included, finds no FuncDecl and stays an external marker.
-		bound, ok := p.resolveQualifier(pkgAlias, p.importSpecs, filePath)
-		declared := "" // the package the binding confirms; "" = the directory's own
-		if !ok {
-			bound, ok = p.segmentFallback(pkgAlias, filePath)
-			declared = pkgAlias
-		}
-		if ok {
-			if dirRel, ok := p.inRepoImportDir(bound, filePath); ok && p.admitsDir(dirRel) {
-				if def, ok := p.boundFunc(dirRel, declared, funcPart); ok {
+		// Function-kind calls resolve exactly as before go-method-call-edges
+		// (base 8bb2e46; review round 9): look up the import path for this
+		// package alias.
+		if importPath, ok := p.importMap[pkgAlias]; ok {
+			// An import path inside this file's own module resolves to the
+			// defining entity — byte-matching the definition's ID — when the
+			// target package declares the function (D2). The declaration
+			// requirement is the no-guessed-edges guarantee: an excluded
+			// directory, a func-typed var, or a type conversion finds no
+			// FuncDecl and stays an external marker.
+			if dirRel, ok := p.inRepoImportDir(importPath, filePath); ok {
+				if def, ok := p.packageFuncs(dirRel)[funcPart]; ok {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 				}
 			}
-		}
-
-		// Look up the import path for this package alias
-		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// External function: create reference ID with import path
 			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
 		}
