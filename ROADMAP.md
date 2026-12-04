@@ -110,8 +110,9 @@ tag is cut (#543).
   and `bodies`; without `bodies` each node keeps its name, path, lines or section
   and handle, and every truncation and failure signal, but not its body. A node's
   full handle passed as the query to `code_context` or `doc_context` answers that
-  one entity with its body, through MCP and the HTTP routes alike. This changes
-  the default every MCP client gets: pass `bodies: true` for the old reply.
+  one entity with its body (unless `bodies: false`), through MCP and the HTTP
+  routes alike. This changes the default every MCP client gets: pass
+  `bodies: true` for the old reply.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.

@@ -39,8 +39,10 @@ const maxSearchLimit = 50
 // decodes a float-normalized copy, as for code_impact's page.
 type SearchInput struct {
 	QueryInput
-	Limit  *int `json:"limit,omitempty" jsonschema:"1-50, default 20"`
-	Bodies bool `json:"bodies,omitempty" jsonschema:"include bodies"`
+	Limit *int `json:"limit,omitempty" jsonschema:"1-50, default 20"`
+	// Bodies is tri-state: omitted takes the query's default (headings, or the
+	// body for a bare passage handle); an explicit value wins (D4, D5).
+	Bodies *bool `json:"bodies,omitempty" jsonschema:"include bodies"`
 }
 
 // ImpactInput is the code_impact argument: a symbol name and a page of each
@@ -152,7 +154,7 @@ func (c *Component) docContext(ctx context.Context, req *mcp.CallToolRequest, in
 }
 
 // searchQuery sends a sized search. With bodies (asked for, or a followed
-// handle) it is today's request plus the limit; for headings it asks for the
+// handle when bodies is omitted) it is today's request plus the limit; for headings it asks for the
 // body facet alone, so no relations are read to be discarded, and leaves each
 // node's body out of the reply. The server still hydrates the bodies: no
 // supported request asks the engine for nodes without one.
@@ -165,7 +167,10 @@ func (c *Component) searchQuery(ctx context.Context, subject string, call *mcp.C
 		return nil, nil, fmt.Errorf("query is required")
 	}
 	req := fusion.Request{Query: in.Query, Budget: fusion.Budget{MaxNodes: int(limit)}}
-	headings := !in.Bodies && !handle
+	headings := !handle
+	if in.Bodies != nil {
+		headings = !*in.Bodies
+	}
 	if headings {
 		req.Want = []fusion.Want{fusion.WantBody}
 	}

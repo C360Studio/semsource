@@ -24,8 +24,8 @@ import (
 // new ceiling keeps about 1.2 KB of headroom, as the first one did; #534 and
 // #539 add arguments under the same change and re-measure against it.
 // With #534's code_impact page and #539's limit and bodies on code_search and
-// doc_context it measures 9,842 B (code_impact 1,271, code_search 1,041,
-// doc_context 969) under this ceiling.
+// doc_context it measures 9,860 B (code_impact 1,271, code_search 1,050,
+// doc_context 978) under this ceiling.
 const toolsListBudgetBytes = 10240
 
 // TestToolsListSchemaBudget measures the serialized size of every registered

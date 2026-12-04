@@ -258,3 +258,25 @@ func TestHandleSeedIsHandle(t *testing.T) {
 		}
 	}
 }
+
+// TestHandleSeedResolveMode: every full docs handle, a config dependency's
+// included, routes to prefix (exact resolution) rather than nl, while partial
+// prefixes, paths and prose keep their routes. The config handle is the case
+// no older rule matched: its domain is not web and ".yaml-v3" is no doc
+// extension, so it fell to nl search.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+func TestHandleSeedResolveMode(t *testing.T) {
+	cases := map[string]fusion.ResolveMode{
+		"acme.semsource-1a2b3c.github-com-acme-a.config.dependency.yaml-v3": fusion.ResolveModePrefix,
+		"acme.semsource-1a2b3c.github-com-acme-a.web.passage.readme-1":      fusion.ResolveModePrefix,
+		"acme.semsource-1a2b3c.github-com-acme-a.config.dependency":         fusion.ResolveModeNL,
+		"acme.semsource-1a2b3c.github-com-acme-a.web.passage":               fusion.ResolveModePrefix,
+		"docs/README.md": fusion.ResolveModePrefix,
+		"flake policy":   fusion.ResolveModeNL,
+	}
+	for q, want := range cases {
+		if got := New().ResolveMode(q); got != want {
+			t.Errorf("ResolveMode(%q) = %v, want %v", q, got, want)
+		}
+	}
+}

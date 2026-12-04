@@ -11,6 +11,7 @@ import (
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/fusion/fusiontest"
+	"github.com/c360studio/semsource/source/fusion/lens/docs"
 	srcvocab "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -175,6 +176,58 @@ func TestHandleSeedRepository(t *testing.T) {
 		out := decodeResp(t, mustServe(t, c, tc.verb, []byte(`{"query":"`+tc.id+`","repository":"`+repoB+`"}`)))
 		if len(out.Nodes) != 0 || len(out.Misses) != 1 {
 			t.Errorf("%s %s in %s: handles = %v, misses = %+v; want a miss", tc.lens, tc.verb, repoB, nodeHandles(out), out.Misses)
+		}
+	}
+}
+
+// TestHandleSeedConfig: a full config handle on the docs routes is answered by
+// exact resolution, never by the nl search the reviewer reproduced (round 1 on
+// PR #553): there, with a lexical candidate in another repository, repo A gave
+// a miss and repo B returned B's unrelated passage. Present, absent and
+// other-repository handles are checked through the engines Start builds, and
+// the underlying resolver must never be asked for the handle.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+// spec: fusion-gateway / A fusion request can name one repository
+func TestHandleSeedConfig(t *testing.T) {
+	cfg := repoOrg + "." + repoPlatform + "." + repoA + ".config.dependency.yaml-v3"
+	absent := repoOrg + "." + repoPlatform + "." + repoA + ".config.dependency.yaml-v4"
+	decoy := repoOrg + "." + repoPlatform + "." + repoB + ".web.passage.readme-1"
+	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+	g.AddEntity(cfg, map[string]any{srcvocab.DcTitle: "gopkg.in/yaml.v3"})
+	g.AddEntity(decoy, map[string]any{srcvocab.DocType: "passage", srcvocab.DcTitle: "Readme", srcvocab.DocFilePath: "README.md"})
+	// What an nl search would hand back for either handle: B's passage.
+	g.SetResolve(cfg, decoy)
+	g.SetResolve(absent, decoy)
+	c := newRepositoryComponent(t, "docs", g)
+
+	ask := func(query, repository string) fusion.Response {
+		body := `{"query":"` + query + `"`
+		if repository != "" {
+			body += `,"repository":"` + repository + `"`
+		}
+		return decodeResp(t, mustServe(t, c, "context", []byte(body+`}`)))
+	}
+	for _, repo := range []string{"", repoA} {
+		resp := ask(cfg, repo)
+		if got := nodeHandles(resp); len(got) != 1 || got[0] != cfg || resp.Provenance != fusion.ProvenanceDeterministic {
+			t.Errorf("config handle, repository %q: handles = %v, provenance %q; want exactly [%s], deterministic", repo, got, resp.Provenance, cfg)
+		}
+	}
+	for _, tc := range []struct{ query, repo string }{{cfg, repoB}, {absent, ""}, {absent, repoA}} {
+		resp := ask(tc.query, tc.repo)
+		if len(resp.Nodes) != 0 || len(resp.Misses) != 1 {
+			t.Errorf("%s, repository %q: handles = %v, misses = %+v; want a miss and no node", tc.query, tc.repo, nodeHandles(resp), resp.Misses)
+		}
+	}
+	// The decorator answers a handle in every mode, so a lens that sent one to
+	// nl search would still get the exact entity.
+	res, err := handleSeedClient{g, docs.IsHandle}.Resolve(t.Context(), fusion.ResolveQuery{Query: cfg, Mode: fusion.ResolveModeNL})
+	if err != nil || len(res.Seeds) != 1 || res.Seeds[0].ID != cfg || res.Provenance != fusion.ProvenanceDeterministic {
+		t.Errorf("nl-mode handle resolve = %+v, %v; want exactly [%s], deterministic", res, err, cfg)
+	}
+	for _, q := range g.resolves {
+		if q.Query == cfg || q.Query == absent {
+			t.Errorf("the resolver was asked for handle %s in mode %v; want exact resolution only", q.Query, q.Mode)
 		}
 	}
 }

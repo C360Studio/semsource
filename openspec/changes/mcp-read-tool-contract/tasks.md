@@ -63,6 +63,14 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
   ./processor/mcp-gateway/`.
 - [x] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded
   in the PR.
+- [x] 3.5 Review round 1 on #553: every full docs handle, a config handle included, resolves exactly before the nl
+  fallback (the docs lens routes it to prefix; `handleSeedClient` answers a handle in every resolve mode, marked
+  deterministic); paths and partial prefixes keep their routes; present, absent and other-repository config handles
+  at the component boundary. Check: `go test -run 'TestHandleSeed' ./source/fusion/lens/docs/
+  ./processor/code-context/`.
+- [x] 3.6 Review round 1 on #553: an explicit `bodies: false` wins over the passage-handle default (headings, with
+  `body_reason` kept); `true` and omission return the body. Check: `go test -run TestDocHandleBody
+  ./processor/mcp-gateway/`.
 
 ## 4. Archive
 

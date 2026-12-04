@@ -187,16 +187,37 @@ func TestResultSizeToolSchema(t *testing.T) {
 	}
 }
 
-// TestDocHandleBody: a bare passage handle to doc_context sends today's request
-// (bodies included) and returns the reply with its body, or its body_reason
-// when the body did not load, plus the repository every handle gets.
+// TestDocHandleBody: on a bare passage handle, bodies omitted and bodies true
+// both send today's request and return the body (or its body_reason), while an
+// explicit bodies false wins over the handle default and returns the heading:
+// the body facet alone requested, the body left out, body_reason kept. Wrong
+// behaviour it rules out (round 1 on PR #553): the handle flag overriding an
+// explicit false.
 // spec: mcp-gateway-contract / A handle answers its one node with its body
+// spec: mcp-gateway-contract / A search caller chooses the result size
 func TestDocHandleBody(t *testing.T) {
 	const handle = "acme.semsource-1a2b3c.github-com-acme-svc.web.passage.readme-1"
-	for _, field := range []string{`"body":"Passage one."`, `"body_reason":"not_found"`} {
-		cs, f := connectFake(t, `{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"`+handle+`",`+field+`}]}`)
-		text := resultText(t, callTool(t, cs, "doc_context", map[string]any{"query": handle}))
-		sameJSON(t, f.requests[0], `{"query":"`+handle+`"}`)
-		sameJSON(t, text, `{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"`+handle+`",`+field+`,"repository":"github-com-acme-svc"}]}`)
+	node := func(fields string) string {
+		return `{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"` + handle + `"` + fields + `}]}`
+	}
+	cases := []struct {
+		name, args, fields, wantRequest, wantFields string
+	}{
+		{"omitted, body", ``, `,"body":"Passage one."`, `{"query":"` + handle + `"}`, `,"body":"Passage one."`},
+		{"omitted, body_reason", ``, `,"body_reason":"not_found"`, `{"query":"` + handle + `"}`, `,"body_reason":"not_found"`},
+		{"true", `,"bodies":true`, `,"body":"Passage one."`, `{"query":"` + handle + `"}`, `,"body":"Passage one."`},
+		{"false, body", `,"bodies":false`, `,"body":"Passage one."`, `{"query":"` + handle + `","want":["body"]}`, ``},
+		{"false, body_reason", `,"bodies":false`, `,"body_reason":"not_found"`, `{"query":"` + handle + `","want":["body"]}`, `,"body_reason":"not_found"`},
+	}
+	for _, tc := range cases {
+		cs, f := connectFake(t, node(tc.fields))
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "doc_context",
+			Arguments: json.RawMessage(`{"query":"` + handle + `"` + tc.args + `}`)})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		text := resultText(t, res)
+		sameJSON(t, f.requests[0], tc.wantRequest)
+		sameJSON(t, text, node(tc.wantFields+`,"repository":"github-com-acme-svc"`))
 	}
 }

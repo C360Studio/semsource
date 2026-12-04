@@ -48,16 +48,18 @@ func New() *Lens { return &Lens{} }
 // Name identifies the lens.
 func (*Lens) Name() string { return "docs" }
 
-// ResolveMode routes a path-like query (slash, bare doc filename) or a valid
-// dotted entity ID / entity ID prefix to prefix, and everything else to nl
-// (semantic) — documents are found by meaning over their content or by exact
-// entity/path address, not by symbol name.
+// ResolveMode routes a full handle in any docs domain (web or config), a
+// path-like query (slash, bare doc filename) or a valid dotted web entity ID
+// prefix to prefix, and everything else to nl (semantic) — documents are found
+// by meaning over their content or by exact entity/path address, not by symbol
+// name. A full handle is answered exactly by processor/code-context; routing it
+// here keeps a config handle, which no other rule matches, out of nl search.
 func (*Lens) ResolveMode(query string) fusion.ResolveMode {
 	q := strings.TrimSpace(query)
 	if strings.ContainsAny(q, " \t\n") {
 		return fusion.ResolveModeNL
 	}
-	if IsPath(q) {
+	if IsHandle(q) || IsPath(q) {
 		return fusion.ResolveModePrefix
 	}
 	if isDottedEntityIDOrPrefix(q) {
