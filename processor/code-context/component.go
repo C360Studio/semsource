@@ -337,8 +337,8 @@ func (c *Component) fuse(ctx context.Context, verb string, req gatewayRequest) (
 	// narrows the default to its own system's prefixes (#529, D2).
 	if len(req.Scope) == 0 {
 		req.Scope = c.defaultScope()
-		if req.Repository != "" {
-			req.Scope = c.scopeFor([]string{req.Repository})
+		if system := req.repository(); system != "" {
+			req.Scope = c.scopeFor([]string{system})
 		}
 		if c.org != "" && c.platform != "" && len(req.Scope) == 0 {
 			return fusion.Response{}, fmt.Errorf("no boot sources configured for %s retrieval", c.lensKind)
@@ -346,7 +346,7 @@ func (c *Component) fuse(ctx context.Context, verb string, req gatewayRequest) (
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	ctx = withRepository(ctx, req.Repository)
+	ctx = withRepository(ctx, req.repository())
 	resp, err := c.engineFor(verb).Fuse(ctx, req.Request, lens)
 	if err != nil {
 		return fusion.Response{}, err

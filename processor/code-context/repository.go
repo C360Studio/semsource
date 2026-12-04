@@ -17,10 +17,21 @@ import (
 
 // gatewayRequest is the fusion request this gateway decodes: the SemEngine
 // fusion.Request plus the SemSource repository scope (#529, D2). Repository
-// names one configured boot source system; every seed then belongs to it.
+// names one configured boot source system; every seed then belongs to it. It
+// is a pointer so an omitted field (today's unscoped behaviour) stays distinct
+// from an explicit "" (an unknown repository, refused).
 type gatewayRequest struct {
 	fusion.Request
-	Repository string `json:"repository,omitempty"`
+	Repository *string `json:"repository,omitempty"`
+}
+
+// repository is the request's repository once checkRepository has passed it:
+// a configured system, or "" when none was sent.
+func (r gatewayRequest) repository() string {
+	if r.Repository == nil {
+		return ""
+	}
+	return *r.Repository
 }
 
 // codeInvalidRequest is the public code of a request this gateway refuses as
@@ -33,19 +44,20 @@ type repositoryError struct{ message string }
 
 func (e *repositoryError) Error() string { return e.message }
 
-// checkRepository refuses a repository that names no configured source system,
-// listing the configured ones, or one sent beside an explicit scope.
+// checkRepository refuses a sent repository that names no configured source
+// system, listing the configured ones (an explicit "" included), or a known one
+// sent beside an explicit scope. An omitted repository passes.
 func (c *Component) checkRepository(req gatewayRequest) error {
-	if req.Repository == "" {
+	if req.Repository == nil {
 		return nil
 	}
 	var refusal *repositoryError
 	switch {
+	case !slices.Contains(c.sourceSystems, *req.Repository):
+		refusal = &repositoryError{message: fmt.Sprintf("unknown repository %q: configured source systems are %s",
+			*req.Repository, strings.Join(c.sourceSystems, ", "))}
 	case len(req.Scope) > 0:
 		refusal = &repositoryError{message: "repository and scope cannot be combined: send one"}
-	case !slices.Contains(c.sourceSystems, req.Repository):
-		refusal = &repositoryError{message: fmt.Sprintf("unknown repository %q: configured source systems are %s",
-			req.Repository, strings.Join(c.sourceSystems, ", "))}
 	default:
 		return nil
 	}
@@ -89,7 +101,10 @@ func systemOf(id string) string {
 // resolve is read without the limit, filtered by system, then limited, so the
 // first in-repository match ranked past the limit overall is still a seed. NL
 // resolves arrive already narrowed by the request's scope; an ID prefix whose
-// system segment names another system resolves to nothing without a read. A
+// system segment names another system resolves to nothing without a prefix
+// read (the engine's miss path still asks for name suggestions). A code path's
+// basename candidates are filtered by system inside pathSeedClient, before they
+// are hydrated, so an unreadable file in another system cannot fail it. A
 // request without a repository passes through untouched.
 type repositoryClient struct {
 	fusion.RetrievalClient

@@ -46,6 +46,8 @@ type limitedGraph struct {
 	*fusiontest.MemGraph
 	resolves []fusion.ResolveQuery
 	reads    atomic.Int64
+	// unreadable IDs hydrate as a per-entity fault, as a damaged entity does.
+	unreadable map[string]bool
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
@@ -65,7 +67,18 @@ func (g *limitedGraph) Entity(ctx context.Context, id string) (*fusion.Entity, e
 
 func (g *limitedGraph) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
 	g.reads.Add(1)
-	return g.MemGraph.Entities(ctx, ids)
+	readable := make([]string, 0, len(ids))
+	var faults []fusion.Unhydrated
+	for _, id := range ids {
+		if g.unreadable[id] {
+			faults = append(faults, fusion.Unhydrated{Handle: id, Reason: fusion.UnhydratedError})
+			continue
+		}
+		readable = append(readable, id)
+	}
+	h, err := g.MemGraph.Entities(ctx, readable)
+	h.Unhydrated = append(h.Unhydrated, faults...)
+	return h, err
 }
 
 func (g *limitedGraph) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
@@ -226,6 +239,37 @@ func TestRepositoryScope_PathAndPrefixKeepToTheSystem(t *testing.T) {
 		}
 	})
 
+	// A same-named file in another system is never read, so its damage cannot
+	// fail the scoped lookup; damage inside the system still does.
+	codePathWithDamage := func(t *testing.T, damaged string) (*Component, string, string) {
+		t.Helper()
+		g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+		fileA := repoID(repoA, "file", "reader-reader-go")
+		fileB := repoID(repoB, "file", "reader-reader-go")
+		for _, id := range []string{fileA, fileB} {
+			g.AddEntity(id, map[string]any{ast.DcTitle: "reader.go", ast.CodeType: string(ast.TypeFile), ast.CodePath: "reader/reader.go"})
+		}
+		g.SetResolve("reader.go", fileA, fileB)
+		g.unreadable = map[string]bool{map[string]string{repoA: fileA, repoB: fileB}[damaged]: true}
+		return newRepositoryComponent(t, "code", g), fileA, fileB
+	}
+
+	t.Run("code path beside a damaged file in another system", func(t *testing.T) {
+		c, _, fileB := codePathWithDamage(t, repoA)
+		resp := decodeResp(t, mustServe(t, c, "file", []byte(`{"query":"reader/reader.go","repository":"github-com-acme-b"}`)))
+		if got := nodeHandles(resp); !slices.Equal(got, []string{fileB}) {
+			t.Fatalf("file nodes = %v, want only %s", got, fileB)
+		}
+	})
+
+	t.Run("code path whose own candidate is damaged", func(t *testing.T) {
+		c, _, fileB := codePathWithDamage(t, repoB)
+		_, err := c.serve(context.Background(), "file", []byte(`{"query":"reader/reader.go","repository":"github-com-acme-b"}`))
+		if err == nil || !strings.Contains(err.Error(), fileB+" unreadable") {
+			t.Fatalf("serve error = %v, want the unreadable %s to fail the lookup", err, fileB)
+		}
+	})
+
 	t.Run("docs path", func(t *testing.T) {
 		g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
 		authority := entityid.Authority{Org: repoOrg, Platform: repoPlatform}
@@ -284,6 +328,11 @@ func TestRepositoryScope_RefusedBeforeAnyRead(t *testing.T) {
 			name:     "unknown system",
 			body:     `{"query":"Start","repository":"github-com-acme-z"}`,
 			wantText: []string{"github-com-acme-z", repoA, repoB},
+		},
+		{
+			name:     "explicit empty system",
+			body:     `{"query":"Start","repository":""}`,
+			wantText: []string{`unknown repository ""`, repoA, repoB},
 		},
 		{
 			name:     "beside a scope",

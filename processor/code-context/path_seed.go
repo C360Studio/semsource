@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/c360studio/semengine/pkg/fusion"
@@ -77,7 +78,17 @@ func (c pathSeedClient) resolveCodeFile(ctx context.Context, p string, limit int
 	if err != nil || len(res.Seeds) == 0 {
 		return fusion.Resolution{}, err
 	}
-	kept, err := c.keep(ctx, fusion.SeedIDs(res.Seeds), func(e *fusion.Entity) bool {
+	ids := fusion.SeedIDs(res.Seeds)
+	if system := repositoryFrom(ctx); system != "" {
+		// A repository-scoped request reads only that system's candidates (D2):
+		// an unreadable same-named file in another system must not fail it,
+		// while one inside the system still does.
+		ids = slices.DeleteFunc(ids, func(id string) bool { return systemOf(id) != system })
+		if len(ids) == 0 {
+			return fusion.Resolution{}, nil
+		}
+	}
+	kept, err := c.keep(ctx, ids, func(e *fusion.Entity) bool {
 		return e.First(ast.CodeType) == string(ast.TypeFile) && e.First(ast.CodePath) == p
 	})
 	return limitSeeds(kept, limit), err

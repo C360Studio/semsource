@@ -21,6 +21,14 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
   come from code-context, 2.1), and surfaces the refusal as a permanent `isError`. Check: `go test -run
   'TestRepository' ./processor/mcp-gateway/` (the two `mcp-gateway-contract` repository requirements).
 - [x] 1.3 Tool descriptions and ROADMAP beta.13 note. Check: `task lint`, `task spec:check`, `go test ./...`.
+- [x] 1.4 Review round 1 on #550: an explicit empty `repository` is kept apart from an omitted one through both
+  code-context decoders and the MCP forwarder, and is refused as an unknown repository before any read. Check: `go
+  test -run TestRepositoryScope_RefusedBeforeAnyRead ./processor/code-context/`, `go test -run
+  TestRepositoryArgument ./processor/mcp-gateway/`, `go test -tags=integration -run
+  TestIntegration_RepositoryScopedTools ./processor/mcp-gateway/`.
+- [x] 1.5 Review round 1 on #550: a scoped code path filters its basename candidates by system before hydrating
+  them, so an unreadable file in another system cannot fail it, while one inside the system still does. Check: `go
+  test -run TestRepositoryScope_PathAndPrefixKeepToTheSystem ./processor/code-context/`.
 
 ## 2. Direct dependents (#534; D3)
 

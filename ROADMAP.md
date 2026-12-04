@@ -83,10 +83,11 @@ tag is cut (#543).
   `repository` argument with the same value, which limits where the question
   starts. It is applied before the engine keeps its 40 best candidates, so a
   `Start` ranked 41st overall is still found in its repository. Dependents in
-  other repositories are still named. An unknown repository, or one sent with a
-  `scope`, is refused as `invalid_request` and the refusal lists the configured
-  source systems. The HTTP `code-context` and `doc-context` routes take the same
-  field. Requests without it are unchanged.
+  other repositories are still named. An unknown repository (an explicit empty
+  value included), or one sent with a `scope`, is refused as `invalid_request`;
+  the unknown-repository refusal lists the configured source systems. The HTTP
+  `code-context` and `doc-context` routes take the same field. Requests without
+  it are unchanged.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.

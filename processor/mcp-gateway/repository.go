@@ -3,6 +3,8 @@ package mcpgateway
 import (
 	"encoding/json"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/c360studio/semengine/message"
 )
 
@@ -18,13 +20,30 @@ func repositoryOf(id string) string {
 }
 
 // fusionRequestBody is the fusion request a query tool sends: the query, and
-// the repository only when the caller named one, so an unscoped request stays
-// byte-identical to before.
-func fusionRequestBody(in QueryInput) ([]byte, error) {
+// the repository whenever the caller sent one, an explicit "" included, which
+// code-context refuses as unknown. An omitted repository is left out, so an
+// unscoped request stays byte-identical to before.
+func fusionRequestBody(query string, repository *string) ([]byte, error) {
 	return json.Marshal(struct {
-		Query      string `json:"query"`
-		Repository string `json:"repository,omitempty"`
-	}{in.Query, in.Repository})
+		Query      string  `json:"query"`
+		Repository *string `json:"repository,omitempty"`
+	}{query, repository})
+}
+
+// repositoryArgument is the repository the caller sent, read from the raw tool
+// arguments, or nil when none was sent. QueryInput's string field cannot tell
+// an omitted repository from an explicit "", and the two must not mean the same.
+func repositoryArgument(req *mcp.CallToolRequest) *string {
+	if req == nil || req.Params == nil {
+		return nil
+	}
+	var args struct {
+		Repository *string `json:"repository"`
+	}
+	if json.Unmarshal(req.Params.Arguments, &args) != nil {
+		return nil
+	}
+	return args.Repository
 }
 
 // withRepositories adds "repository" to every node of a fusion reply that

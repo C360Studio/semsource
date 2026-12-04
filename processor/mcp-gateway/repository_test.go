@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	gtypes "github.com/c360studio/semengine/graph"
 )
 
@@ -94,21 +96,24 @@ func TestRepositoryField_GraphSearchMatchNamesItsRepository(t *testing.T) {
 }
 
 // TestRepositoryArgument_IsPassedThrough: the repository argument reaches the
-// fusion request; without one the request is byte-identical to before.
+// fusion request whenever it was sent, an explicit "" included (code-context
+// refuses it as unknown); without one the request is byte-identical to before.
 //
 // spec: mcp-gateway-contract / A read tool can be scoped to one repository
 func TestRepositoryArgument_IsPassedThrough(t *testing.T) {
 	tests := []struct {
-		in   QueryInput
-		want string
+		arguments string
+		want      string
 	}{
-		{QueryInput{Query: "Start", Repository: "github-com-acme-engine"}, `{"query":"Start","repository":"github-com-acme-engine"}`},
-		{QueryInput{Query: "Start"}, `{"query":"Start"}`},
+		{`{"query":"Start","repository":"github-com-acme-engine"}`, `{"query":"Start","repository":"github-com-acme-engine"}`},
+		{`{"query":"Start","repository":""}`, `{"query":"Start","repository":""}`},
+		{`{"query":"Start"}`, `{"query":"Start"}`},
 	}
 	for _, tt := range tests {
-		got, err := fusionRequestBody(tt.in)
+		req := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "code_context", Arguments: json.RawMessage(tt.arguments)}}
+		got, err := fusionRequestBody("Start", repositoryArgument(req))
 		if err != nil || string(got) != tt.want {
-			t.Errorf("fusionRequestBody(%+v) = %s, %v; want %s", tt.in, got, err, tt.want)
+			t.Errorf("arguments %s: request = %s, %v; want %s", tt.arguments, got, err, tt.want)
 		}
 	}
 }
