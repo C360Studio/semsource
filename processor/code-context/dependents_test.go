@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -264,6 +265,7 @@ func TestImpactDependentsPageOutOfRangeIsRefusedBeforeAnyRead(t *testing.T) {
 		{"impact", `{"query":"NewDecoder","dependents":{"limit":1.5}}`},
 		{"impact", `{"query":"NewDecoder","dependents":{"limit":"5"}}`},
 		{"impact", `{"query":"NewDecoder","dependents":"all"}`},
+		{"impact", `{"query":"NewDecoder","dependents":null}`},
 		{"context", `{"query":"NewDecoder","dependents":{}}`},
 	} {
 		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph()}
@@ -556,6 +558,42 @@ func TestImpactDependentsExactOffsetIsKept(t *testing.T) {
 			}
 			if d := string(got.Dependents[depSeed]); d != `{"entries":[],"total":1,"offset":`+want+`,"complete":true}` {
 				t.Fatalf("offset %s via %s: %s, want offset %s and an empty page of 1", offset, handler, d, want)
+			}
+		}
+	}
+}
+
+// TestImpactDependentsNullOmittedAndEmptyPage: on both lenses and both
+// handlers, an explicit "dependents":null is refused before any graph read, an
+// omitted key stays unpaged, and {} requests the default page.
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+// spec: fusion-gateway / Successful fusion semantics remain unchanged
+func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
+	for _, lens := range []string{"code", "docs"} {
+		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph()}
+		c := newTestComponent(lens, g, fusiontest.NewMemStore())
+
+		null := `{"query":"NewDecoder","dependents":null}`
+		rec := httptest.NewRecorder()
+		c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/x/impact", strings.NewReader(null)), "impact")
+		assertHTTPError(t, rec, http.StatusBadRequest, "invalid_request", "invalid", false)
+		_, err := c.serve(context.Background(), "impact", []byte(null))
+		var ce *errs.ClassifiedError
+		if !errors.As(err, &ce) || ce.Class != errs.ErrorInvalid || ce.Code != "invalid_request" {
+			t.Fatalf("%s: NATS null page err = %v, want class invalid, code invalid_request", lens, err)
+		}
+		if g.reads != 0 {
+			t.Fatalf("%s: %d graph reads before the null refusal", lens, g.reads)
+		}
+
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder"}`) {
+			if bytes.Contains(raw, []byte(`"dependents"`)) {
+				t.Fatalf("%s via %s: an omitted page carries dependents: %s", lens, handler, raw)
+			}
+		}
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+			if !bytes.Contains(raw, []byte(`"dependents":{}`)) {
+				t.Fatalf("%s via %s: {} did not request a page: %s", lens, handler, raw)
 			}
 		}
 	}

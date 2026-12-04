@@ -1,6 +1,7 @@
 package codecontext
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -33,8 +34,9 @@ var errDependentsPage = errors.New("dependents page: offset must be an integer >
 type request struct {
 	gatewayRequest
 	// Dependents asks an impact request to page each returned seed's direct
-	// dependents (D3). Nil keeps the reply byte-identical to the engine's.
-	Dependents *pageRequest `json:"dependents,omitempty"`
+	// dependents (D3). An omitted key keeps the reply byte-identical to the
+	// engine's.
+	Dependents pageField `json:"dependents"`
 	// page is Dependents once checkPage has accepted it.
 	page *dependentsPage
 }
@@ -60,6 +62,23 @@ func (p *pageRequest) UnmarshalJSON(data []byte) error {
 	}
 	*p = pageRequest(f)
 	return nil
+}
+
+// pageField records whether the dependents key was sent at all, so an explicit
+// null is refused as a bad page rather than read as an omitted one.
+type pageField struct {
+	sent bool
+	page pageRequest
+}
+
+// UnmarshalJSON runs only when the key is present, null included.
+func (f *pageField) UnmarshalJSON(data []byte) error {
+	f.sent = true
+	if string(bytes.TrimSpace(data)) == "null" {
+		f.page.bad = true
+		return nil
+	}
+	return f.page.UnmarshalJSON(data)
 }
 
 // pageNumber is one page field: sent says the key was present, value is nil
@@ -103,14 +122,15 @@ type dependentsPage struct {
 // omitted fields only, and refuses a null or out-of-range field, or a page on
 // a verb other than impact, before any graph read.
 func (r *request) checkPage(verb string) error {
-	if r.Dependents == nil {
+	if !r.Dependents.sent {
 		return nil
 	}
-	if r.Dependents.bad {
+	p := r.Dependents.page
+	if p.bad {
 		return errDependentsPage
 	}
-	offset, okOffset := r.Dependents.Offset.or(0)
-	limit, okLimit := r.Dependents.Limit.or(defaultDependentsLimit)
+	offset, okOffset := p.Offset.or(0)
+	limit, okLimit := p.Limit.or(defaultDependentsLimit)
 	if verb != "impact" || !okOffset || !okLimit || offset < 0 || limit < 1 || limit > maxDependentsLimit {
 		return errDependentsPage
 	}

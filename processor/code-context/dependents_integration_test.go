@@ -261,7 +261,7 @@ func TestIntegration_BadDependentsPageIsInvalidRequestOverNATS(t *testing.T) {
 		for _, page := range []string{
 			`{"limit":101}`, `{"limit":0}`, `{"limit":null}`, `{"limit":9223372036854775808}`,
 			`{"limit":100.00000000000000001}`, `{"limit":1.5}`, `{"limit":"5"}`,
-			`{"offset":-1e-324}`, `{"offset":-9223372036854775809}`, `"all"`,
+			`{"offset":-1e-324}`, `{"offset":-9223372036854775809}`, `"all"`, `null`,
 		} {
 			body := `{"query":"A","dependents":` + page + `}`
 			_, err := tc.Client.RequestClassified(ctx, lens+".v1.impact", []byte(body), 5*time.Second)
