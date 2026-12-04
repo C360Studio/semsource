@@ -33,7 +33,8 @@ type Component struct {
 	apiToken    string
 	server      *mcp.Server
 	logger      *slog.Logger
-	// requestFn replaces the NATS round trip in unit tests; nil in production.
+	// requestFn is a test seam replacing the NATS request/reply. Production
+	// leaves it nil.
 	requestFn func(ctx context.Context, subject string, data []byte) ([]byte, error)
 
 	mu        sync.RWMutex
@@ -84,7 +85,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.removeSource)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "source_status",
-		Description: "Report semsource graph readiness: the source-manifest ingest phase + per-source counts, the graph-index structural readiness (index), and the graph-embedding semantic readiness (embedding), plus a note. Readiness is honest (semstreams ADR-066): status.phase 'ready' means every configured source finished its initial seed, and index/embedding 'ready' mean caught up to the latest committed write. Gate structural queries (byName / code_context / code_impact) on phase ready AND index.ready; code_search reliability tracks embedding.ready. A miss is a genuine absence only once both gates hold. status.discovery.restart_required means a restart would admit or retire discovered branches or submodules (listed per source under pending).",
+		Description: "Report semsource graph readiness: the source-manifest ingest phase + per-source counts, the graph-index structural readiness (index), and the graph-embedding semantic readiness (embedding), plus a note. Readiness is honest (semstreams ADR-066): status.phase 'ready' means every configured source finished its initial seed, and index/embedding 'ready' mean caught up to the latest committed write. Gate structural queries (byName / code_context / code_impact) on phase ready AND index.ready; code_search reliability tracks embedding.ready. A miss is a genuine absence only once both gates hold. status.discovery.restart_required means a restart would admit or retire discovered branches or submodules (listed per source under pending). Freshness is per repository on its git-source entry: head_commit is the commit built and handed to publication (delivery and indexing can still be in flight), last_fetch_at the last successful fetch of a URL source, and a failing poll shows in last_error (WATCH_FAILED).",
 	}, c.sourceStatus)
 
 	// Fused query tools (ADR-0004 read side over MCP). Readiness is honest
@@ -96,7 +97,8 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_impact",
-		Description: "Reverse-dependency closure of a symbol: what would break if you change it. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a case lookalike is a different symbol; a miss suggests near matches). Besides closure counts (impact.nodes/files, truncated = lower bound), each resolved node NAMES its direct dependents in relations (caller, extended_by, implemented_by, referenced_by, embedded_by — up to 12 per role). Go method coverage is partial: no callers via interfaces, promoted methods or locals. If it misses while index.ready is false (check source_status), the index is still catching up — retry once ready.",
+		InputSchema: impactInputSchema(),
+		Description: "Reverse-dependency closure of a symbol: what breaks if you change it. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a miss suggests near matches). Returns closure counts (impact.nodes/files; truncated = lower bound) and, per resolved node handle, a page of its direct dependents in `dependents`: production before tests, each with role, path, line, handle, repository and test. Follow next_offset for the rest; complete false means a read left some out. Go method coverage is partial: no callers via interfaces, promoted methods or locals; Go implemented_by too (declared methods only). A miss while index.ready is false (source_status) means the index is catching up.",
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",

@@ -510,6 +510,11 @@ func classifySubmodules(inv *workspace.SubmoduleInventory, skip bool) []sourcest
 // no I/O and no phase mutation — so the field wiring, in particular the
 // accepted/delivered/lost delivery figures, is directly assertable.
 func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
+	fresh := c.handler.Freshness()
+	var fetchedAt *time.Time
+	if !fresh.FetchedAt.IsZero() {
+		fetchedAt = &fresh.FetchedAt
+	}
 	return sourcestatus.Report{
 		InstanceName: c.config.InstanceName,
 		SourceType:   "git",
@@ -536,9 +541,28 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		// Publisher distress: retrying against a refusing transport reports
 		// no drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),
-		LastError:    c.seed.LastError(),
-		Timestamp:    time.Now(),
+		// Freshness (#541): the commit the states were built from and handed
+		// to publication, and a URL-only source's last successful fetch.
+		HeadCommit:  fresh.Head,
+		LastFetchAt: fetchedAt,
+		LastError:   lastError(fresh, c.seed.LastError()),
+		Timestamp:   time.Now(),
 	}
+}
+
+// watchFailed is the status code of a failed poll after the seed completed,
+// the producer side of source-manifest's WatchFailed.
+const watchFailed = "WATCH_FAILED"
+
+// lastError reports the active poll failure when there is one, otherwise the
+// seed supervisor's error. A running source never holds both: a successful
+// seed clears its error before the watch starts, and an exhausted seed never
+// starts it.
+func lastError(fresh githandler.Freshness, seedErr *seedsup.Error) *seedsup.Error {
+	if fresh.PollError == "" {
+		return seedErr
+	}
+	return &seedsup.Error{Code: watchFailed, Message: fresh.PollError, Timestamp: fresh.PollErrorAt}
 }
 
 // reportWhenSettled publishes one more status report once the publisher has

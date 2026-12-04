@@ -88,6 +88,23 @@ tag is cut (#543).
   the unknown-repository refusal lists the configured source systems. The HTTP
   `code-context` and `doc-context` routes take the same field. Requests without
   it are unchanged.
+- **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
+  `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
+  `dependents`, keyed by its handle: production code before tests, then by
+  repository, path and line, each with `role`, `path`, `line`, `handle`,
+  `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
+  default 25), `next_offset` names the next page, and `complete: false` says a
+  read left a dependent out. There is no cutoff: dependents are hydrated in
+  batches of at most 50, so a symbol with thousands of callers still pages.
+  `code_impact` nodes no longer carry the 12-per-role `relations`. The HTTP
+  `code-context/impact` route answers as before unless a request carries a
+  `dependents` page.
+- **`source_status` shows how fresh each repository's graph is** (#541, OpenSpec
+  `source-status-freshness`). Each `git-source-*` entry on `source_status` and
+  `/source-manifest/status` reports `head_commit`, the full SHA its states were
+  last built from and handed to publication, and, for a source configured by
+  URL, `last_fetch_at`. A failed poll sets `last_error` (`WATCH_FAILED`, with
+  the cause) until a poll succeeds. `status.phase` keeps its meaning.
 - **`code_search` and `doc_context` return headings unless asked for bodies**
   (#539, OpenSpec `mcp-read-tool-contract`). Both take `limit` (1–50, default 20)
   and `bodies`; without `bodies` each node keeps its name, path, lines or section

@@ -51,10 +51,13 @@ non-empty `scope` is refused. Dependents keep every repository. B. Filter after 
 ### D3 Direct dependents (decided: A)
 
 A. No new verb or route. An impact request may carry a SemSource `dependents` page (`offset` default 0, `limit`
-default 25, 1–100). code-context then enriches each seed node the impact reply returns: one incoming `Neighbors` read
-per seed handle over the lens's impact predicates together, one batch hydration of the sources, entries
-`{role, name, kind, path, line, handle, repository, test}` ordered `test: false` first, then repository, path, line,
-role, handle. The reply adds a top-level `dependents` object keyed by seed handle: `entries`, `total`, `offset`,
+default 25, 1–100). For each seed handle in the impact reply, code-context makes one incoming `Neighbors` read over
+the lens’s impact predicates together. It collects the distinct source IDs across those reads and hydrates them in
+chunks of 50 IDs, with a shorter final chunk when needed. If a chunk fails, it continues with the remaining chunks. For
+each seed, it keeps every hydrated entry and sets `complete: false` if any of that seed’s sources failed to hydrate.
+Before paging, it orders that seed’s entries `{role, name, kind, path, line, handle, repository, test}` by
+`test: false` first, then repository, path, line, role and handle. The reply adds a top-level `dependents` object
+keyed by seed handle: `entries`, `total`, `offset`,
 `next_offset` (absent on the last page) and `complete`. No cutoff: every dependent of a healthy, stable graph is
 reachable by paging, a production caller past edge 2,000 included. A neighbors read that reports damaged entities, a
 failed neighbors read (zero entries read included), or a source that does not hydrate sets `complete: false`. MCP

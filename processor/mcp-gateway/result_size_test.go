@@ -132,6 +132,27 @@ func TestResultSizeLimitRange(t *testing.T) {
 	if len(f.requests) != 2 {
 		t.Errorf("in-range limits sent %d requests, want 2", len(f.requests))
 	}
+
+	// The limit is read as an exact integer from the raw arguments: a token the
+	// SDK's float-normalized copy would round to 50, a fraction, a string and
+	// null are refused; an integral exponent form is accepted as its value.
+	for _, raw := range []string{`50.0000000000000001`, `2.5`, `"3"`, `null`} {
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "code_search",
+			Arguments: json.RawMessage(`{"query":"q r","limit":` + raw + `}`)})
+		if err == nil && !res.IsError {
+			t.Errorf("limit %s: want a refusal", raw)
+		}
+	}
+	if len(f.requests) != 2 {
+		t.Fatalf("refused limits sent %v, want no further request", f.requests[2:])
+	}
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "code_search",
+		Arguments: json.RawMessage(`{"query":"q r","limit":1e1}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resultText(t, res)
+	sameJSON(t, f.requests[2], `{"query":"q r","want":["body"],"budget":{"max_nodes":10}}`)
 }
 
 // TestResultSizeToolSchema: both search tools advertise limit and bodies beside

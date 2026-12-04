@@ -179,7 +179,18 @@ func (p *Parser) dirAdmitted(dir string) bool {
 // repo-relative file rel, which declares symbols of them (a per-file cap or
 // an asset guard can publish its file entity only). Without a rule, all are.
 func (p *Parser) admitsFile(rel string, symbols int) bool {
-	return p.admitFile == nil || p.admitFile(rel, symbols)
+	if p.admitFile == nil {
+		return true
+	}
+	if p.memo == nil {
+		return p.admitFile(rel, symbols)
+	}
+	ok, seen := p.memo.files[rel]
+	if !seen {
+		ok = p.admitFile(rel, symbols)
+		p.memo.files[rel] = ok
+	}
+	return ok
 }
 
 // SetFileAdmission installs the owning source's file admission rule: admit
@@ -197,6 +208,7 @@ type parseMemo struct {
 	scans   map[string]pkgTypesEntry
 	origins map[string]modOrigin
 	admits  map[string]bool
+	files   map[string]bool // file admission answers, by repo-relative path
 }
 
 func newParseMemo() *parseMemo {
@@ -204,6 +216,7 @@ func newParseMemo() *parseMemo {
 		scans:   make(map[string]pkgTypesEntry),
 		origins: make(map[string]modOrigin),
 		admits:  make(map[string]bool),
+		files:   make(map[string]bool),
 	}
 }
 

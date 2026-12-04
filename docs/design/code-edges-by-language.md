@@ -17,7 +17,7 @@ its value is a resolvable **entity ID**; a raw name dangles and is dropped.
 
 | Language | Calls | Extends | Implements | Embeds | References | Returns / Params / Receiver | Resolution strategy |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| **Go** | ✅ | — | — | ✅ | ✅ | ✅ | `typeNameToEntityID` — package ↔ directory is deterministic; method calls partial, see below |
+| **Go** | ✅ | — | partial | ✅ | ✅ | ✅ | `typeNameToEntityID` — package ↔ directory is deterministic; method calls and implementers partial, see below |
 | **Java** | ✅ | ✅ | ✅ | — | ✅ | ✅ | declared receiver types + `resolveJavaType`; ancestor walk for inherited methods |
 | **Python** | ✅ | ✅ | — | — | ✅ | ✅ | `typeNameToEntityID` — module ↔ file is deterministic |
 | **TypeScript/JS** | ❌ | ✅ | ✅ | — | ❌ | ✅ | `hierarchyRefID` via import specifiers |
@@ -67,6 +67,41 @@ hold the concrete type in a receiver, parameter or field; zero callers is not pr
 none, and the tool description says so. Two known gaps remain open: two files whose paths
 fold to one file ID can still attribute a caller to the surviving package (#562), and an
 `import "C"` written as a raw string is not seen as a cgo constraint (#563).
+
+## How Go finds interface implementers, and what it drops
+
+Go never declares `implements`, so the parser matches declarations
+(`go-interface-implementers`, #533). A type gets an `implements` edge to an interface when:
+
+- the type is a non-generic, non-interface named type declared once, in a file every build
+  compiles, and each method of the interface is declared directly on it (value or pointer
+  receiver), in such a file;
+- the interface is non-generic, declared the same way in a published file, has at least
+  one method, and consists only of explicitly declared methods;
+- the interface lives in the type's own package or in an in-repo package that some file of
+  the type's package imports;
+- every parameter and result type compares equal, read in each declaration's own file:
+  a named type declared once in its package, a predeclared type, a type behind an explicit
+  alias or an in-repo package's declared name, or a slice of one of those.
+
+Everything else gives no edge: promoted methods, an interface that embeds another or has a
+type-set element (`~int | string`), an unexported method across packages, generics, build
+variants, and any other signature form — pointers, maps, arrays, channels, functions,
+variadics, and types behind an unaliased external import such as `context.Context`. So a
+`component.LifecycleComponent` implementer, whose `Start(ctx context.Context)` names
+`context` unaliased, carries no edge. `implemented_by` is therefore partial; zero
+implementers is not proof of none, and the `code_impact` description says so.
+
+A package-qualified type (`natsclient.Client` in a field, `var`, alias, embed, parameter or
+result) resolves to its in-repo definition only when the qualifier binds the same strict way
+and the package declares the name once, in a published file every build compiles; otherwise
+the reference is exactly what base produced (an `external:` marker, or the raw `q.N` when the
+qualifier is no import key). The periodic sweep republishes a file when its implements or
+reference targets move, so an interface that gains a method drops its stale edges on the next
+index; a watch edit to another file (the interface, a sibling declaring the type's methods, the
+package's imports) waits for that sweep, and a source with no `index_interval` waits for an edit
+to the file itself. #562 and
+#563 bound these edges as they do method calls.
 
 ## How Java resolves calls, and how well
 
