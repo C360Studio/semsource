@@ -12,6 +12,7 @@ import (
 // fullReport populates every field, so the round-trip proves no field is
 // lost on the wire — the exact failure mode of the nine-copies era (#188).
 func fullReport() Report {
+	fetchedAt := time.Date(2026, 8, 17, 11, 59, 0, 0, time.UTC)
 	return Report{
 		InstanceName:      "ast-source-1",
 		SourceType:        "ast",
@@ -33,6 +34,8 @@ func fullReport() Report {
 			{Path: "stale/entry", State: "declared_but_absent"},
 		},
 		ObjectsSkipped: map[string]int64{"unsupported_format": 412, "empty_object": 3},
+		HeadCommit:     "4f67d2490c1b8e5a3d7f6e2b9a0c4d1e8f7a6b5c",
+		LastFetchAt:    &fetchedAt,
 		LastError: &seedsup.Error{
 			Code:      "SOURCE_UNREACHABLE",
 			Message:   "clone failed",

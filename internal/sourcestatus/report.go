@@ -86,8 +86,18 @@ type Report struct {
 	// stays unsupported), so a running total would climb forever while
 	// describing the same few objects.
 	ObjectsSkipped map[string]int64 `json:"objects_skipped,omitempty"`
-	LastError      *seedsup.Error   `json:"last_error,omitempty"`
-	Timestamp      time.Time        `json:"timestamp"`
+	// HeadCommit is the full SHA a git source used to build the states it
+	// last handed to publication: the seed's, then each published poll's.
+	// Handed to publication is not yet queryable; delivery and indexing can
+	// still be in flight. Only git sources set it.
+	HeadCommit string `json:"head_commit,omitempty"`
+	// LastFetchAt is when a URL-only git source last fetched from its remote
+	// successfully (the seed's clone or pull, then each poll whose fetch and
+	// upstream-tip check succeeded). Nil for a path source, which never
+	// fetches, and for every non-git source.
+	LastFetchAt *time.Time     `json:"last_fetch_at,omitempty"`
+	LastError   *seedsup.Error `json:"last_error,omitempty"`
+	Timestamp   time.Time      `json:"timestamp"`
 }
 
 // SubmoduleStatus describes one declared submodule path of a repo source.

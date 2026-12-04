@@ -99,6 +99,12 @@ tag is cut (#543).
   `code_impact` nodes no longer carry the 12-per-role `relations`. The HTTP
   `code-context/impact` route answers as before unless a request carries a
   `dependents` page.
+- **`source_status` shows how fresh each repository's graph is** (#541, OpenSpec
+  `source-status-freshness`). Each `git-source-*` entry on `source_status` and
+  `/source-manifest/status` reports `head_commit`, the full SHA its states were
+  last built from and handed to publication, and, for a source configured by
+  URL, `last_fetch_at`. A failed poll sets `last_error` (`WATCH_FAILED`, with
+  the cause) until a poll succeeds. `status.phase` keeps its meaning.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.
