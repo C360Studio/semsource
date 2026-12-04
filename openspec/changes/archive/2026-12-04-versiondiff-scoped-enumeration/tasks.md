@@ -28,7 +28,7 @@
 
 ## 3. Close
 
-- [ ] 3.1 ROADMAP beta.13 bullet; archive this change after the approving review record.
+- [x] 3.1 ROADMAP beta.13 bullet; archive this change after the approving review record.
 
 ## 4. Review round 1 (REQUEST CHANGES at `f2887f6`, https://github.com/C360Studio/semsource/pull/547#issuecomment-7419892859)
 
