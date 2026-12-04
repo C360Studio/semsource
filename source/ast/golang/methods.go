@@ -4,6 +4,7 @@ import (
 	goast "go/ast"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/c360studio/semsource/internal/gitboundary"
@@ -49,11 +50,17 @@ func fileImports(f *goast.File) map[string]string {
 	return m
 }
 
-// importSpecs lists a file's imports with their explicit names.
+// importSpecs lists a file's imports with their explicit names. The path
+// literal is decoded as the compiler decodes it (an escape, a backquoted
+// path); a literal that does not decode binds nothing (review round 10).
 func importSpecs(f *goast.File) []goImport {
 	specs := make([]goImport, 0, len(f.Imports))
 	for _, imp := range f.Imports {
-		spec := goImport{path: strings.Trim(imp.Path.Value, `"`)}
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		spec := goImport{path: path}
 		if imp.Name != nil {
 			spec.name = imp.Name.Name
 		}
