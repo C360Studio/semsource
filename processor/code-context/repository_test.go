@@ -194,6 +194,29 @@ func TestRepositoryScope_FortyFirstExactMatchIsASeed(t *testing.T) {
 	}
 }
 
+// TestRepositoryScope_SymbolDamageOutsideTheSystemIsNeverRead: an unreadable
+// `Start` in another system is filtered out before hydration, so it neither
+// fails the answer nor surfaces as an unhydrated handle in it.
+//
+// spec: fusion-gateway / A fusion request can name one repository
+func TestRepositoryScope_SymbolDamageOutsideTheSystemIsNeverRead(t *testing.T) {
+	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+	inA := repoID(repoA, "function", "gateway-Start")
+	inB := repoID(repoB, "function", "engine-Start")
+	addSymbol(g, inA, "Start", "gateway/start.go")
+	addSymbol(g, inB, "Start", "engine/start.go")
+	g.SetResolve("Start", inA, inB)
+	g.unreadable = map[string]bool{inA: true}
+	c := newRepositoryComponent(t, "code", g)
+
+	for _, verb := range []string{"context", "search"} {
+		resp := decodeResp(t, mustServe(t, c, verb, []byte(`{"query":"Start","repository":"github-com-acme-b"}`)))
+		if got := nodeHandles(resp); !slices.Equal(got, []string{inB}) || len(resp.Unhydrated) != 0 {
+			t.Errorf("%s: nodes = %v, unhydrated = %+v; want only %s and nothing unhydrated", verb, got, resp.Unhydrated, inB)
+		}
+	}
+}
+
 // TestRepositoryScope_SearchKeepsFoldedMatchesPastTheFortieth: a scoped symbol
 // search keeps the case-folded recall of search (b's `start` too) and nothing
 // from a.
