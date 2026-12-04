@@ -14,6 +14,7 @@ func scopeComponent(factory, raw string) types.ComponentConfig {
 	return types.ComponentConfig{Name: factory, Enabled: true, Config: json.RawMessage(raw)}
 }
 
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
 func TestSourceScopeSystemsIncludesEveryAdmittedSource(t *testing.T) {
 	components := semconfig.ComponentConfigs{
 		"ast":             scopeComponent("ast-source", `{"watch_paths":[{"project":"Core/API","version":"v1.2"},{"project":"Core/API","version":"v1.2"},{"project":"other","version":""}]}`),
@@ -27,7 +28,7 @@ func TestSourceScopeSystemsIncludesEveryAdmittedSource(t *testing.T) {
 		"git":             scopeComponent("git-source", `{"url":"https://example.org/ignored.git"}`),
 		"media":           scopeComponent("image-source", `{"paths":["/ignored/media"]}`),
 	}
-	got, err := sourceScopeSystems(components)
+	got, _, err := sourceScopeSystems(components)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +41,7 @@ func TestSourceScopeSystemsIncludesEveryAdmittedSource(t *testing.T) {
 	}
 }
 
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
 func TestSourceScopeSystemsUsesPersistedNextBootSources(t *testing.T) {
 	// The file config need not know a source registered at runtime. The caller
 	// supplies the effective desired map selected from KV after Manager.Start.
@@ -55,7 +57,7 @@ func TestSourceScopeSystemsUsesPersistedNextBootSources(t *testing.T) {
 	if err = json.Unmarshal(persisted, &nextBoot); err != nil {
 		t.Fatal(err)
 	}
-	got, err := sourceScopeSystems(nextBoot)
+	got, _, err := sourceScopeSystems(nextBoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +69,7 @@ func TestSourceScopeSystemsUsesPersistedNextBootSources(t *testing.T) {
 	disabled := nextBoot["registered-later"]
 	disabled.Enabled = false
 	nextBoot["registered-later"] = disabled
-	got, err = sourceScopeSystems(nextBoot)
+	got, _, err = sourceScopeSystems(nextBoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,10 +78,11 @@ func TestSourceScopeSystemsUsesPersistedNextBootSources(t *testing.T) {
 	}
 }
 
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
 func TestSourceScopeSystemsRejectsMalformedAdmittedConfig(t *testing.T) {
 	for _, factory := range []string{"ast-source", "doc-source", "cfgfile-source", "url-source", "objectstore-source"} {
 		t.Run(factory, func(t *testing.T) {
-			_, err := sourceScopeSystems(semconfig.ComponentConfigs{"broken": scopeComponent(factory, `{"paths":`)})
+			_, _, err := sourceScopeSystems(semconfig.ComponentConfigs{"broken": scopeComponent(factory, `{"paths":`)})
 			if err == nil {
 				t.Fatal("malformed admitted config did not fail closed")
 			}
@@ -87,10 +90,11 @@ func TestSourceScopeSystemsRejectsMalformedAdmittedConfig(t *testing.T) {
 	}
 }
 
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
 func TestSourceScopeSystemsIgnoresNonAdmittedAndDisabledConfigs(t *testing.T) {
 	disabled := scopeComponent("ast-source", `broken`)
 	disabled.Enabled = false
-	got, err := sourceScopeSystems(semconfig.ComponentConfigs{"disabled": disabled, "unrelated": scopeComponent("graph-query", `broken`)})
+	got, _, err := sourceScopeSystems(semconfig.ComponentConfigs{"disabled": disabled, "unrelated": scopeComponent("graph-query", `broken`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,13 +103,14 @@ func TestSourceScopeSystemsIgnoresNonAdmittedAndDisabledConfigs(t *testing.T) {
 	}
 }
 
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
 func TestSourceScopeSystemsBoundsURLHostname(t *testing.T) {
 	host := strings.Repeat("a", 60) + "." + strings.Repeat("b", 39) + ".example"
 	raw, err := json.Marshal(map[string][]string{"urls": {"https://" + host + "/path"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := sourceScopeSystems(semconfig.ComponentConfigs{"url": scopeComponent("url-source", string(raw))})
+	got, _, err := sourceScopeSystems(semconfig.ComponentConfigs{"url": scopeComponent("url-source", string(raw))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,5 +118,24 @@ func TestSourceScopeSystemsBoundsURLHostname(t *testing.T) {
 	want := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbb-1c9468"
 	if !reflect.DeepEqual(got["docs"], []string{want}) {
 		t.Fatalf("URL scope %v does not match producer system %q", got["docs"], want)
+	}
+}
+
+// spec: version-change-detection / Version diff reads only the requested versions and names the versions to try
+func TestSourceScopeSystemsCollectsConfiguredVersions(t *testing.T) {
+	disabled := scopeComponent("ast-source", `{"watch_paths":[{"project":"off","version":"v9"}]}`)
+	disabled.Enabled = false
+	_, got, err := sourceScopeSystems(semconfig.ComponentConfigs{
+		"ast-a":    scopeComponent("ast-source", `{"watch_paths":[{"project":"a","version":"v2"},{"project":"a","version":""},{"project":"b","version":"1.0"}]}`),
+		"ast-b":    scopeComponent("ast-source", `{"watch_paths":[{"project":"a","version":"v1"},{"project":"a","version":"v2"}]}`),
+		"disabled": disabled,
+		"objects":  scopeComponent("objectstore-source", `{"bucket":"reports","version":"v3"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"a": {"v1", "v2"}, "b": {"1.0"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("configured versions = %v; want %v", got, want)
 	}
 }

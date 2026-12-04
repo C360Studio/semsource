@@ -53,17 +53,18 @@ func scratchRepo(t *testing.T) string {
 
 // srcCfg builds a minimal SourceConfig for testing.
 type srcCfg struct {
-	typ   string
-	path  string
-	url   string
-	watch bool
+	typ    string
+	path   string
+	url    string
+	branch string
+	watch  bool
 }
 
 func (c *srcCfg) GetType() string             { return c.typ }
 func (c *srcCfg) GetPath() string             { return c.path }
 func (c *srcCfg) GetPaths() []string          { return nil }
 func (c *srcCfg) GetURL() string              { return c.url }
-func (c *srcCfg) GetBranch() string           { return "" }
+func (c *srcCfg) GetBranch() string           { return c.branch }
 func (c *srcCfg) IsWatchEnabled() bool        { return c.watch }
 func (c *srcCfg) GetKeyframeMode() string     { return "" }
 func (c *srcCfg) GetKeyframeInterval() string { return "" }
@@ -115,6 +116,28 @@ func TestGitHandler_Watch_ReturnsNilWhenDisabled(t *testing.T) {
 	}
 	if ch != nil {
 		t.Error("Watch() should return nil channel when watch not enabled")
+	}
+}
+
+// TestGitHandler_WatchSeeded_RefusesAnEmptySeed: a seeded watch with no
+// checkout or HEAD would poll from nowhere, so it is refused; a disabled
+// watch returns nothing, as Watch does.
+//
+// spec: typed-source-change-events / A git source's watch starts from the commit its seed built from
+func TestGitHandler_WatchSeeded_RefusesAnEmptySeed(t *testing.T) {
+	h := githandler.New(githandler.DefaultConfig())
+	for name, seed := range map[string]githandler.Seed{
+		"no checkout": {Head: "0123456789abcdef0123456789abcdef01234567"},
+		"no head":     {RepoPath: "/any"},
+	} {
+		ch, err := h.WatchSeeded(context.Background(), &srcCfg{typ: "git", path: "/any", watch: true}, seed)
+		if err == nil || ch != nil {
+			t.Errorf("%s: WatchSeeded = (%v, %v), want (nil, error)", name, ch, err)
+		}
+	}
+	ch, err := h.WatchSeeded(context.Background(), &srcCfg{typ: "git", path: "/any"}, githandler.Seed{})
+	if err != nil || ch != nil {
+		t.Errorf("disabled: WatchSeeded = (%v, %v), want (nil, nil)", ch, err)
 	}
 }
 

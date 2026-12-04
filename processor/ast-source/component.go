@@ -75,6 +75,11 @@ type pathWatcher struct {
 	// otherwise drive the same parser instance concurrently.
 	parseMu sync.Mutex
 
+	// foldMu guards foldedIDs: the IDs the last seed or sweep minted that the
+	// collision fold did not publish, so a watch-path caller never targets one.
+	foldMu    sync.Mutex
+	foldedIDs map[string]bool
+
 	// folded holds the root-relative paths the last full pass dropped whole
 	// because their file entity folded onto an earlier file's (idguard.go).
 	// Written by the seed and the periodic reindex, read by the watch
@@ -214,8 +219,11 @@ type Component struct {
 	workers     workerjoin.Group
 
 	// Content hashes for change detection during periodic reindex
-	fileHashes   map[string]string // fileHashKey(watch root, relative path) → content hash
+	fileHashes   map[string]string // fileHashKey(watch root, relative path) → parseFingerprint (content hash + call targets)
 	fileHashesMu sync.RWMutex
+	// publishLocks holds one mutex per fileHashKey: publishAndRecord enqueues
+	// a file and records its fingerprint under it.
+	publishLocks sync.Map
 
 	// sentContainers gates the reindex's folder and repo republishes (#401).
 	sentContainers containerSums
@@ -374,6 +382,7 @@ func (c *Component) initializeWatchers() error {
 			if err != nil {
 				return fmt.Errorf("create parser for %s: %w", lang, err)
 			}
+			c.admitLookups(pw, parser)
 			pw.parsers[lang] = parser
 		}
 
@@ -528,6 +537,9 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 		return 0, fmt.Errorf("initial index failed for %s: %w", pw.root, err)
 	}
 
+	pw.withholdFoldedTargets(results)
+	fps := fingerprints(results)
+
 	// One entity per ID across the whole watch path, before anything reads
 	// the results: path sanitizing folds a/b.ts and a-b.ts onto one segment.
 	pw.setFolded(c.dropDuplicateIDs(results, nil))
@@ -560,14 +572,11 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 		if err := ctx.Err(); err != nil {
 			return 0, fmt.Errorf("initial index of %s: %w", pw.root, err)
 		}
-		if err := c.publishParseResult(ctx, result, pw, false); err != nil {
+		if err := c.publishAndRecord(ctx, pw, result, fps[result], false); err != nil {
 			c.logger.Warn("Failed to publish parse result",
 				"path", result.Path,
 				"error", err)
 			c.incrementErrors()
-		}
-		if result.Hash != "" {
-			c.setFileHash(pw, result.Path, result.Hash)
 		}
 	}
 	return len(results), nil
@@ -673,7 +682,8 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				})
 			}
 
-			if err := c.publishParseResult(ctx, event.Result, pw, true); err != nil {
+			pw.dropFoldedTargets(event.Result)
+			if err := c.publishAndRecord(ctx, pw, event.Result, parseFingerprint(event.Result), true); err != nil {
 				c.logger.Warn("Failed to publish parse result",
 					"path", event.Path,
 					"error", err)
@@ -786,10 +796,12 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 
 	// Decide what changed before deduplicating: the dedup needs it to
 	// know whose drops are already counted.
+	pw.withholdFoldedTargets(results)
+	fps := fingerprints(results)
 	unchanged := make(map[*semsourceast.ParseResult]bool, len(results))
 	for _, result := range results {
-		if result.Hash != "" {
-			if oldHash, ok := c.getFileHash(pw, result.Path); ok && oldHash == result.Hash {
+		if fp := fps[result]; fp != "" {
+			if old, ok := c.getFileHash(pw, result.Path); ok && old == fp {
 				unchanged[result] = true
 			}
 		}
@@ -826,15 +838,14 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 		if unchanged[result] && !released[result.Path] {
 			continue
 		}
-		// Changed means this process recorded a different hash: a new or
-		// released file has nothing stale this process can know about.
-		oldHash, known := c.getFileHash(pw, result.Path)
-		changed := known && result.Hash != "" && oldHash != result.Hash
-		if result.Hash != "" {
-			c.setFileHash(pw, result.Path, result.Hash)
-		}
+		// Changed means this process recorded a different fingerprint (its
+		// content or its resolved call targets): a new or released file has
+		// nothing stale this process can know about.
+		fp := fps[result]
+		old, known := c.getFileHash(pw, result.Path)
+		changed := known && fp != "" && old != fp
 
-		if err := c.publishParseResult(ctx, result, pw, changed); err != nil {
+		if err := c.publishAndRecord(ctx, pw, result, fp, changed); err != nil {
 			c.logger.Warn("Failed to publish parse result during reindex",
 				"path", result.Path,
 				"error", err)
@@ -1024,14 +1035,18 @@ func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, f
 // false, so a file edited while semsource was down keeps its dropped
 // predicates until its next edit; the upstream complete-set intent
 // (semengine#730) closes that.
-func (c *Component) publishParseResult(ctx context.Context, result *semsourceast.ParseResult, pw *pathWatcher, reconcile bool) error {
+//
+// It reports how many entities it enqueued, and deferred when a requested
+// reconcile was skipped for an entity whose body could not be stored: the
+// caller keeps that reconciliation owed (publishAndRecord).
+func (c *Component) publishParseResult(ctx context.Context, result *semsourceast.ParseResult, pw *pathWatcher, reconcile bool) (published int, deferred bool, err error) {
 	// Watch and reindex arrive here one file at a time; the initial index has
 	// already deduplicated across the watch path, so this is a no-op for it.
 	c.dropDuplicateIDs([]*semsourceast.ParseResult{result}, nil)
 	bodies := c.bodiesForResult(ctx, result, pw.root)
 	for _, entity := range result.Entities {
 		if err := ctx.Err(); err != nil {
-			return err
+			return published, deferred, err
 		}
 		// Stamp raw source identity + version (ADR-0008 #2) so the entity's triple
 		// builder emits code.artifact.project / code.artifact.version. These come
@@ -1046,17 +1061,19 @@ func (c *Component) publishParseResult(ctx context.Context, result *semsourceast
 		state.Triples = append(state.Triples, graph.LifecycleOwnerTriple(state.ID, pw.owner, state.UpdatedAt))
 		payload, err := payloadFromASTState(state, body.ref)
 		if err != nil {
-			return fmt.Errorf("invalid AST entity state %s: %w", state.ID, err)
+			return published, deferred, fmt.Errorf("invalid AST entity state %s: %w", state.ID, err)
 		}
 		payload.SkipReconcile = !reconcile || body.faulted
 		if err := c.publishEntity(ctx, payload); err != nil {
-			return fmt.Errorf("publish entity %s: %w", state.ID, err)
+			return published, deferred, fmt.Errorf("publish entity %s: %w", state.ID, err)
 		}
+		published++
+		deferred = deferred || (reconcile && body.faulted)
 		c.entitiesIndexed.Add(1)
 		c.distinct.Observe(state.ID)
 		c.updateLastActivity()
 	}
-	return nil
+	return published, deferred, nil
 }
 
 // payloadFromASTState builds a Graphable payload from an AST entity state. ref is
@@ -1122,14 +1139,14 @@ func fileHashKey(pw *pathWatcher, path string) string {
 	return pw.root + "\x00" + path
 }
 
-// setFileHash records a content hash for a file of one watch path.
+// setFileHash records a file's parseFingerprint for one watch path.
 func (c *Component) setFileHash(pw *pathWatcher, path, hash string) {
 	c.fileHashesMu.Lock()
 	c.fileHashes[fileHashKey(pw, path)] = hash
 	c.fileHashesMu.Unlock()
 }
 
-// getFileHash returns the recorded content hash for a file of one watch path.
+// getFileHash returns the recorded parseFingerprint for a file of one watch path.
 func (c *Component) getFileHash(pw *pathWatcher, path string) (string, bool) {
 	c.fileHashesMu.RLock()
 	defer c.fileHashesMu.RUnlock()

@@ -94,7 +94,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_impact",
-		Description: "Reverse-dependency closure of a symbol — what depends on it, i.e. what would break if you change it. Answers questions grep cannot. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a case lookalike is a different symbol; a miss suggests near matches). Besides closure counts (impact.nodes/files, truncated = lower bound), each resolved node NAMES its direct dependents in relations (caller, extended_by, implemented_by, referenced_by, embedded_by — up to 12 per role). If it misses while index.ready is false (check source_status), the structural index is still catching up — retry once ready.",
+		Description: "Reverse-dependency closure of a symbol: what would break if you change it. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a case lookalike is a different symbol; a miss suggests near matches). Besides closure counts (impact.nodes/files, truncated = lower bound), each resolved node NAMES its direct dependents in relations (caller, extended_by, implemented_by, referenced_by, embedded_by — up to 12 per role). Go method coverage is partial: no callers via interfaces, promoted methods or locals. If it misses while index.ready is false (check source_status), the index is still catching up — retry once ready.",
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
@@ -106,7 +106,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",
-		Description: "What changed between two versions of a source: added / removed / changed / unchanged symbols (counts), with verbatim before/after bodies for changed symbols. Args: project, from, to (versions). A renamed symbol shows as a removed + an added, not a single change.",
+		Description: "Symbol changes between two versions of a source: added / removed / changed / unchanged (counts), with before/after bodies for changed symbols. A version is a source's `version` setting, not a git tag or commit; a miss names those to try. A rename shows as removed + added.",
 	}, c.codeChanges)
 
 	// Substrate graph-query tool — a second family (ADR-0004 revision). NOT

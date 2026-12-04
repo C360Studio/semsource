@@ -137,6 +137,11 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	if err != nil {
 		return nil, fmt.Errorf("asthandler: create watcher: %w", err)
 	}
+	// A watch event's lookups follow the watch's own exclusions, so a caller
+	// never targets a package under a directory the watch skips.
+	if a, ok := parser.(interface{ SetDirAdmission(func(string) bool) }); ok {
+		a.SetDirAdmission(watcher.AdmitsDir)
+	}
 
 	if err := watcher.Start(ctx); err != nil {
 		return nil, fmt.Errorf("asthandler: start watcher: %w", err)

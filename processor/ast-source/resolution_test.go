@@ -1,0 +1,456 @@
+package astsource
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/c360studio/semsource/entityid"
+	"github.com/c360studio/semsource/internal/entitypub"
+	semsourceast "github.com/c360studio/semsource/source/ast"
+)
+
+// newGoFixture is a fold fixture over a Go module whose caller depends on a
+// sibling package's field type: dep.Deps.Client is *A, and both A and B
+// declare Run.
+func newGoFixture(t *testing.T) *foldFixture {
+	t.Helper()
+	root := t.TempDir()
+	f := &foldFixture{t: t, root: root, client: &recordingClient{}}
+	f.write("go.mod", "module example.com/app\n")
+	f.write("dep/types.go", "package dep\ntype A struct{}\nfunc (*A) Run() {}\ntype B struct{}\nfunc (*B) Run() {}\n")
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *A }\n")
+	f.write("caller/caller.go", "package caller\nimport \"example.com/app/dep\"\nfunc Call(d dep.Deps) { d.Client.Run() }\n")
+
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	parser, err := semsourceast.DefaultRegistry.CreateParser("go", auth, "proj", root)
+	if err != nil {
+		t.Fatalf("create parser: %v", err)
+	}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	pub, err := entitypub.New(f.client, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	f.ctx = ctx
+	pub.Start(ctx)
+	t.Cleanup(func() { _ = pub.Stop(context.Background()) })
+	f.pw = &pathWatcher{
+		root:         root,
+		scopedSystem: "proj",
+		owner:        "ast-source",
+		config:       WatchPathConfig{Org: "acme", Project: "proj"},
+		parsers:      map[string]semsourceast.FileParser{"go": parser},
+		routes:       map[string]string{".go": "go"},
+		excludes:     map[string]bool{},
+	}
+	f.c = &Component{
+		authority:  auth,
+		logger:     logger,
+		bodyStore:  newFakeStore(),
+		publisher:  pub,
+		distinct:   entitypub.NewDistinctTracker(),
+		fileHashes: make(map[string]string),
+		watchers:   []*pathWatcher{f.pw},
+	}
+	f.c.admitLookups(f.pw, parser)
+	return f
+}
+
+// lastCalls returns the call targets of subject in the last message that
+// published it.
+func (f *foldFixture) lastCalls(subject string) []string {
+	f.t.Helper()
+	msgs := f.client.containing(subject)
+	var calls []string
+	for _, m := range msgs {
+		var v any
+		if err := json.Unmarshal(m, &v); err != nil {
+			f.t.Fatalf("decode: %v", err)
+		}
+		var these []string
+		walkTriples(v, func(s, p string, o any) {
+			if s == subject && p == semsourceast.CodeCalls {
+				if str, ok := o.(string); ok {
+					these = append(these, str)
+				}
+			}
+		})
+		if len(these) > 0 {
+			calls = these
+		}
+	}
+	return calls
+}
+
+// TestReindex_DependencyEditReconcilesUnchangedCaller — editing only the field
+// type a caller's chain walks changes the caller's resolved target without
+// touching its bytes. The sweep republishes and reconciles the caller, so its
+// edge moves from A.Run to B.Run; an idle sweep reconciles nothing (review
+// round 1, finding 4).
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestReindex_DependencyEditReconcilesUnchangedCaller(t *testing.T) {
+	f := newGoFixture(t)
+	rec := f.withReconcile()
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	caller := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "Call", "caller/caller.go").ID
+	runA := semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"A"}, "Run", "dep/types.go").ID
+	runB := semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"B"}, "Run", "dep/types.go").ID
+
+	f.seed()
+	f.settle()
+	if got := f.lastCalls(caller); !slices.Contains(got, runA) {
+		t.Fatalf("seed: caller calls %v, want %s", got, runA)
+	}
+	f.reindex()
+	f.settle()
+	if ids := rec.reconciled(); len(ids) != 0 {
+		t.Fatalf("an idle sweep reconciled %v", ids)
+	}
+
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *B }\n")
+	f.reindex()
+	f.settle()
+	if !slices.Contains(rec.reconciled(), caller) {
+		t.Errorf("unchanged caller was not reconciled after its target moved: %v", rec.reconciled())
+	}
+	got := f.lastCalls(caller)
+	if !slices.Contains(got, runB) || slices.Contains(got, runA) {
+		t.Errorf("after the edit the caller calls %v, want %s and not %s", got, runB, runA)
+	}
+}
+
+// TestPathWatcher_AdmitsDirMatchesTheWalk — the admission rule handed to
+// parsers refuses what parseDirectory skips: excluded and hidden directories
+// and anything under a nested git root (finding 5).
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestPathWatcher_AdmitsDirMatchesTheWalk(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"pkg/inner", "gen/x", ".hidden/x", "sub/.git", "sub/pkg"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pw := &pathWatcher{root: root, excludes: map[string]bool{"gen": true}}
+	for dir, want := range map[string]bool{
+		".":         true,
+		"pkg":       true,
+		"pkg/inner": true,
+		"gen/x":     false,
+		".hidden/x": false,
+		"sub":       false,
+		"sub/pkg":   false,
+	} {
+		if got := pw.admitsDir(dir); got != want {
+			t.Errorf("admitsDir(%q) = %v, want %v", dir, got, want)
+		}
+	}
+}
+
+// goFixtureIDs are the caller and the two candidate targets of newGoFixture.
+func goFixtureIDs() (caller, runA, runB string) {
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	return semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "Call", "caller/caller.go").ID,
+		semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"A"}, "Run", "dep/types.go").ID,
+		semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"B"}, "Run", "dep/types.go").ID
+}
+
+// TestWatchThenSweep_EditRevertHistoryEndsOnTheCurrentTarget — seed X→A, move
+// the dependency to B, edit and restore X through watch events (publishing X→B),
+// restore the dependency to A, then sweep: X's restored bytes equal its seed
+// bytes, but the recorded fingerprint names what watch last published, so the
+// sweep republishes X→A (review round 2, finding 4).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestWatchThenSweep_EditRevertHistoryEndsOnTheCurrentTarget(t *testing.T) {
+	f := newGoFixture(t)
+	rec := f.withReconcile()
+	caller, runA, runB := goFixtureIDs()
+	original := "package caller\nimport \"example.com/app/dep\"\nfunc Call(d dep.Deps) { d.Client.Run() }\n"
+
+	f.seed()
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *B }\n")
+	f.watchModify("dep/deps.go")
+	f.write("caller/caller.go", original+"// edited\n")
+	f.watchModify("caller/caller.go")
+	f.write("caller/caller.go", original)
+	f.watchModify("caller/caller.go")
+	f.settle()
+	if got := f.lastCalls(caller); !slices.Contains(got, runB) {
+		t.Fatalf("after the watch edits the caller calls %v, want %s", got, runB)
+	}
+
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *A }\n")
+	f.watchModify("dep/deps.go")
+	before := len(rec.reconciled())
+	f.reindex()
+	f.settle()
+	got := f.lastCalls(caller)
+	if !slices.Contains(got, runA) || slices.Contains(got, runB) {
+		t.Errorf("after restoring the dependency and sweeping, the caller calls %v, want %s only", got, runA)
+	}
+	if !slices.Contains(rec.reconciled()[before:], caller) {
+		t.Errorf("the sweep did not reconcile the caller: %v", rec.reconciled()[before:])
+	}
+}
+
+// TestSweep_RefusedEnqueueIsRetriedWithReconcile — a sweep whose publication
+// of a changed caller is refused partway leaves it pending; the next healthy
+// sweep republishes and reconciles it onto the new target (finding 4).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestSweep_RefusedEnqueueIsRetriedWithReconcile(t *testing.T) {
+	f := newGoFixture(t)
+	caller, runA, runB := goFixtureIDs()
+	f.seed()
+	f.settle()
+
+	// An unstarted publisher with room for one entity and a 1ms wait refuses
+	// the rest of the sweep.
+	refusing, err := entitypub.New(f.client, f.c.logger, entitypub.WithCapacity(1), entitypub.WithSendTimeout(time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthy := f.c.publisher
+	f.c.publisher = refusing
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *B }\n")
+	if _, _, err := f.c.reindexPath(f.ctx, f.pw); err != nil {
+		t.Fatal(err)
+	}
+	if fp, _ := f.c.getFileHash(f.pw, "caller/caller.go"); fp != pendingReconcile {
+		t.Fatalf("a refused changed caller recorded %q, want the pending marker", fp)
+	}
+
+	f.c.publisher = healthy
+	rec := f.withReconcile()
+	f.reindex()
+	f.settle()
+	if !slices.Contains(rec.reconciled(), caller) {
+		t.Errorf("the retry did not reconcile the caller: %v", rec.reconciled())
+	}
+	if got := f.lastCalls(caller); !slices.Contains(got, runB) || slices.Contains(got, runA) {
+		t.Errorf("after the retry the caller calls %v, want %s only", got, runB)
+	}
+}
+
+// TestSeed_SymbolCapRemovesMethodTargets — with a per-file cap below the
+// dependency file's symbol count, the source publishes that file's entity only,
+// so no caller names a method in it (finding 5).
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestSeed_SymbolCapRemovesMethodTargets(t *testing.T) {
+	f := newGoFixture(t)
+	f.c.config.MaxSymbolsPerFile = 2 // dep/types.go declares four
+	caller, runA, runB := goFixtureIDs()
+	f.seed()
+	f.settle()
+	if got := f.lastCalls(caller); slices.Contains(got, runA) || slices.Contains(got, runB) {
+		t.Errorf("caller names a capped method: %v", got)
+	}
+	// The oracle that the cap applied: no entity is published under the
+	// method's own ID.
+	if n := len(f.client.containing(`"payload":{"id":"` + runA + `"`)); n != 0 {
+		t.Fatalf("the cap did not strip %s (%d publications); the fixture is vacuous", runA, n)
+	}
+}
+
+// payloadIDs returns the subject IDs of every entity payload published so far,
+// in order.
+func (f *foldFixture) payloadIDs() []string {
+	f.t.Helper()
+	f.client.mu.Lock()
+	msgs := slices.Clone(f.client.msgs)
+	f.client.mu.Unlock()
+	var ids []string
+	for _, m := range msgs {
+		var v struct {
+			Payload struct {
+				ID string `json:"id"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal(m, &v); err != nil {
+			f.t.Fatalf("decode: %v", err)
+		}
+		ids = append(ids, v.Payload.ID)
+	}
+	return ids
+}
+
+const twoFuncCaller = "package caller\nimport \"example.com/app/dep\"\nfunc Call(d dep.Deps) { d.Client.Run() }\nfunc Other() {}\n"
+
+// TestSeed_PartialEnqueueKeepsTheReconcileOwed — the seed's publication of
+// the caller is refused after the file entity and Call → A.Run reach the queue,
+// and they are delivered. The dependency then becomes an interface, removing
+// Call's only target while its bytes stay the same; the next healthy sweep
+// still asks to reconcile Call, which withdraws the delivered edge (review
+// round 3, finding 4).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestSeed_PartialEnqueueKeepsTheReconcileOwed(t *testing.T) {
+	caller, runA, _ := goFixtureIDs()
+
+	// A healthy dry run measures how many payloads the seed enqueues up to
+	// and including Call, so the refusing publisher takes exactly those.
+	dry := newGoFixture(t)
+	dry.write("caller/caller.go", twoFuncCaller)
+	dry.seed()
+	dry.settle()
+	room := slices.Index(dry.payloadIDs(), caller) + 1
+	if room == 0 {
+		t.Fatalf("dry run never published %s", caller)
+	}
+
+	f := newGoFixture(t)
+	f.write("caller/caller.go", twoFuncCaller)
+	refusing, err := entitypub.New(f.client, f.c.logger, entitypub.WithCapacity(room), entitypub.WithSendTimeout(time.Millisecond))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.c.publisher = refusing
+	_, _ = f.c.seedPath(f.ctx, f.pw) // refused partway, by design
+	if fp, ok := f.c.getFileHash(f.pw, "caller/caller.go"); !ok || fp != pendingReconcile {
+		t.Fatalf("a partly enqueued caller recorded %q (known=%v), want the pending marker", fp, ok)
+	}
+	refusing.Start(f.ctx)
+	t.Cleanup(func() { _ = refusing.Stop(context.Background()) })
+	f.settle()
+	if got := f.lastCalls(caller); !slices.Contains(got, runA) {
+		t.Fatalf("the partial seed did not deliver Call → A.Run: %v", got)
+	}
+
+	rec := f.withReconcile()
+	f.write("dep/deps.go", "package dep\ntype runner interface{ Run() }\ntype Deps struct{ Client runner }\n")
+	f.reindex()
+	f.settle()
+	if !slices.Contains(rec.reconciled(), caller) {
+		t.Errorf("the healthy sweep did not reconcile Call: %v", rec.reconciled())
+	}
+	if got := f.payloadCalls(caller); slices.Contains(got, runA) {
+		t.Errorf("after the retry Call's payload still names %s: %v", runA, got)
+	}
+}
+
+// payloadCalls returns the call targets in the last payload whose subject is
+// id, empty when that payload names none (lastCalls skips such payloads).
+func (f *foldFixture) payloadCalls(id string) []string {
+	f.t.Helper()
+	ids := f.payloadIDs()
+	f.client.mu.Lock()
+	msgs := slices.Clone(f.client.msgs)
+	f.client.mu.Unlock()
+	last := -1
+	for i, pid := range ids {
+		if pid == id {
+			last = i
+		}
+	}
+	if last < 0 {
+		f.t.Fatalf("%s was never published", id)
+	}
+	var v any
+	if err := json.Unmarshal(msgs[last], &v); err != nil {
+		f.t.Fatalf("decode: %v", err)
+	}
+	var calls []string
+	walkTriples(v, func(s, p string, o any) {
+		if str, ok := o.(string); ok && s == id && p == semsourceast.CodeCalls {
+			calls = append(calls, str)
+		}
+	})
+	return calls
+}
+
+// TestSweep_BodyFaultKeepsTheReconcileOwed — a sweep that republishes the
+// caller onto a new target while the body store is down skips its reconcile
+// (protecting the stored body handles); once the store recovers, the next sweep
+// reconciles it although neither its bytes nor its targets changed since
+// (finding 4).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
+func TestSweep_BodyFaultKeepsTheReconcileOwed(t *testing.T) {
+	f := newGoFixture(t)
+	caller, runA, runB := goFixtureIDs()
+	f.seed()
+	f.settle()
+	rec := f.withReconcile()
+
+	store := f.c.bodyStore
+	f.c.bodyStore, f.c.bodyStoreDown = nil, true
+	f.write("dep/deps.go", "package dep\ntype Deps struct{ Client *B }\n")
+	f.reindex()
+	f.settle()
+	if got := f.lastCalls(caller); !slices.Contains(got, runB) {
+		t.Fatalf("the faulted sweep did not republish the caller onto %s: %v", runB, got)
+	}
+	if slices.Contains(rec.reconciled(), caller) {
+		t.Fatalf("a body-faulted publication reconciled the caller, risking its body handles: %v", rec.reconciled())
+	}
+
+	f.c.bodyStore, f.c.bodyStoreDown = store, false
+	before := len(rec.reconciled())
+	f.reindex()
+	f.settle()
+	if !slices.Contains(rec.reconciled()[before:], caller) {
+		t.Errorf("after the store recovered the sweep did not reconcile the caller: %v", rec.reconciled()[before:])
+	}
+	if got := f.lastCalls(caller); !slices.Contains(got, runB) || slices.Contains(got, runA) {
+		t.Errorf("after the recovery the caller calls %v, want %s only", got, runB)
+	}
+}
+
+// TestFold_CallerTargetsOnlySurvivingDefinitions — a/b.go and a-b.go share a
+// file ID and a/b.go survives the fold; only a-b.go declares T.Unique, so the
+// seed publishes no definition of it and no caller names it, nor does a watch
+// event for the caller. Once a/b.go is deleted, the sweep releases a-b.go, publishes T.Unique and republishes the
+// caller with the edge (finding 5).
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
+	f := newGoFixture(t)
+	f.write("a/b.go", "package a\nfunc B() {}\n")
+	f.write("a-b.go", "package app\ntype T struct{}\nfunc (T) Unique() {}\n")
+	f.write("caller/use.go", "package caller\nimport root \"example.com/app\"\nfunc UseRoot(x root.T) { x.Unique() }\n")
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	unique := semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"T"}, "Unique", "a-b.go").ID
+	useRoot := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "UseRoot", "caller/use.go").ID
+
+	f.seed()
+	f.settle()
+	ids := f.payloadIDs()
+	if !slices.Contains(ids, useRoot) {
+		t.Fatalf("the seed did not publish %s", useRoot)
+	}
+	if slices.Contains(ids, unique) {
+		t.Fatalf("the fold published %s; the fixture is vacuous", unique)
+	}
+	if got := f.lastCalls(useRoot); slices.Contains(got, unique) {
+		t.Errorf("the caller names a definition the fold never published: %v", got)
+	}
+	f.watchModify("caller/use.go")
+	f.settle()
+	if got := f.payloadCalls(useRoot); slices.Contains(got, unique) {
+		t.Errorf("a watch event names a definition the fold never published: %v", got)
+	}
+
+	if err := os.Remove(filepath.Join(f.root, "a/b.go")); err != nil {
+		t.Fatal(err)
+	}
+	f.reindex()
+	f.settle()
+	if !slices.Contains(f.payloadIDs(), unique) {
+		t.Fatalf("the released file did not publish %s", unique)
+	}
+	if got := f.lastCalls(useRoot); !slices.Contains(got, unique) {
+		t.Errorf("after the release the caller calls %v, want %s", got, unique)
+	}
+}

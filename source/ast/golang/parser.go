@@ -40,6 +40,25 @@ type Parser struct {
 	// importMap holds the current file's imports, keyed by local name (alias or last path segment)
 	importMap map[string]string
 
+	// importSpecs, fileScope and filePkg describe the file being parsed for
+	// method resolution: its imports with their explicit names, its file
+	// scope (to tell a package-level type from a local one) and its package
+	// clause (go-method-call-edges).
+	importSpecs []goImport
+	fileScope   *goast.Scope
+	filePkg     string
+
+	// admitDir, when set by the owning source, reports whether its walk
+	// indexes a repo-relative directory; lookups never target one it skips.
+	admitDir func(dir string) bool
+
+	// admitFile, when set by the owning source, reports whether it publishes
+	// a file's symbols (a per-file cap or asset guard may not).
+	admitFile func(rel string, symbols int) bool
+
+	// memo holds directory answers for the duration of one ParseFile.
+	memo *parseMemo
+
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
 	// validated by a name+size+mtime signature (see imports.go), so a bulk index
@@ -81,6 +100,9 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// Compute hash for change detection
 	hash := ast.ComputeHash(content)
 
+	p.memo = newParseMemo()
+	defer func() { p.memo = nil }()
+
 	// Get relative path from repo root
 	relPath, err := filepath.Rel(p.repoRoot, filePath)
 	if err != nil {
@@ -103,21 +125,12 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	}
 
 	// Build import map for type resolution
-	p.importMap = make(map[string]string)
+	p.importMap = fileImports(file)
+	p.importSpecs = importSpecs(file)
+	p.fileScope = file.Scope
+	p.filePkg = file.Name.Name
 	for _, imp := range file.Imports {
-		importPath := strings.Trim(imp.Path.Value, `"`)
-		result.Imports = append(result.Imports, importPath)
-
-		// Determine local name: use alias if provided, otherwise last path segment
-		var localName string
-		if imp.Name != nil && imp.Name.Name != "." && imp.Name.Name != "_" {
-			localName = imp.Name.Name
-		} else {
-			// Extract last segment of import path
-			parts := strings.Split(importPath, "/")
-			localName = parts[len(parts)-1]
-		}
-		p.importMap[localName] = importPath
+		result.Imports = append(result.Imports, strings.Trim(imp.Path.Value, `"`))
 	}
 
 	// Create file entity
@@ -337,7 +350,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 
 	// Extract function calls - resolve to entity IDs
 	if fn.Body != nil {
-		calls := p.extractFunctionCalls(fn.Body, filePath)
+		calls := p.extractFunctionCalls(fn.Body, typedParams(fn), filePath)
 		entity.Calls = calls
 	}
 
@@ -480,52 +493,63 @@ func (p *Parser) extractTypeName(expr goast.Expr) string {
 	return ""
 }
 
-// extractFunctionCalls extracts function call references from a block
-func (p *Parser) extractFunctionCalls(block *goast.BlockStmt, filePath string) []string {
+// extractFunctionCalls extracts function call references from a block. params
+// are the receiver and parameter fields whose written types type a method
+// call's receiver (see resolveMethodCall). Calls are deduplicated by target, so
+// two receivers spelled alike can reach distinct methods (D6).
+func (p *Parser) extractFunctionCalls(block *goast.BlockStmt, params map[*goast.Field]bool, filePath string) []string {
 	var calls []string
 	seen := make(map[string]bool)
 
 	goast.Inspect(block, func(n goast.Node) bool {
-		if call, ok := n.(*goast.CallExpr); ok {
-			var name string
-			localBase := false
-			switch fn := call.Fun.(type) {
-			case *goast.Ident:
-				// A bare callee whose ident resolves to anything but a
-				// function declaration is not a definition we can edge to:
-				// Kind==Var is a function-typed parameter or local (calling
-				// it is the only way a Var appears as a callee), Kind==Typ is
-				// a conversion. Both would mint a dangling function entity ID
-				// (#143's graph.query "not found" class) — inert, per the
-				// fails-inert contract.
-				if fn.Obj != nil && fn.Obj.Kind != goast.Fun {
-					return true
-				}
-				name = fn.Name
-			case *goast.SelectorExpr:
-				if x, ok := fn.X.(*goast.Ident); ok {
-					name = x.Name + "." + fn.Sel.Name
-					// A base ident the parser resolved to a same-file
-					// declaration is a value, so this is a method call — never
-					// a package qualifier, even when the name shadows an import
-					// alias (D3). Without this guard, in-repo resolution (D2)
-					// could turn that shadowed call into a wrong real edge.
-					localBase = x.Obj != nil
-				} else {
-					name = fn.Sel.Name
-				}
+		call, ok := n.(*goast.CallExpr)
+		if !ok {
+			return true
+		}
+		var target string
+		switch fn := call.Fun.(type) {
+		case *goast.Ident:
+			// A bare callee whose ident resolves to anything but a
+			// function declaration is not a definition we can edge to:
+			// Kind==Var is a function-typed parameter or local (calling
+			// it is the only way a Var appears as a callee), Kind==Typ is
+			// a conversion. Both would mint a dangling function entity ID
+			// (#143's graph.query "not found" class) — inert, per the
+			// fails-inert contract.
+			if fn.Obj != nil && fn.Obj.Kind != goast.Fun {
+				return true
 			}
-			if name != "" && !seen[name] {
-				seen[name] = true
-				if localBase {
-					// Method call on a local value: keep the raw inert form
-					// (same shape callNameToEntityID yields for non-import
-					// qualifiers), bypassing import lookup entirely.
-					calls = append(calls, name)
-				} else {
-					calls = append(calls, p.callNameToEntityID(name, filePath))
-				}
+			target = p.callNameToEntityID(fn.Name, filePath)
+		case *goast.SelectorExpr:
+			// The call's kind decides its resolver (review round 9). A
+			// selector on an identifier with no same-file declaration is a
+			// function-kind call site (pkg.F, or a value declared in a
+			// sibling file): base's resolver, unchanged. Every other selector
+			// is a method call.
+			x, isIdent := fn.X.(*goast.Ident)
+			if isIdent && x.Obj == nil {
+				target = p.callNameToEntityID(x.Name+"."+fn.Sel.Name, filePath)
+				break
 			}
+			if id := p.resolveMethodCall(fn, params, filePath); id != "" {
+				target = id
+				break
+			}
+			if !isIdent {
+				// a.b.M() or f().M() whose receiver type is not confirmed:
+				// no edge, and never the same-named package function (D6).
+				return true
+			}
+			// A base ident the parser resolved to a same-file declaration is
+			// a value, so this is a method call — never a package qualifier,
+			// even when the name shadows an import alias. Keep the raw inert
+			// form (same shape callNameToEntityID yields for non-import
+			// qualifiers), bypassing import lookup entirely.
+			target = x.Name + "." + fn.Sel.Name
+		}
+		if target != "" && !seen[target] {
+			seen[target] = true
+			calls = append(calls, target)
 		}
 		return true
 	})
@@ -546,7 +570,9 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		pkgAlias := callName[:idx]
 		funcPart := callName[idx+1:]
 
-		// Look up the import path for this package alias
+		// Function-kind calls resolve exactly as before go-method-call-edges
+		// (base 8bb2e46; review round 9): look up the import path for this
+		// package alias.
 		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// An import path inside this file's own module resolves to the
 			// defining entity — byte-matching the definition's ID — when the

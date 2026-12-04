@@ -244,6 +244,9 @@ func (c *Component) runSeed(ctx context.Context) error {
 	// so operators can see why seeding is taking time instead of staring at a
 	// silent status counter ticking up.
 	var attempt atomic.Int32
+	// seed is handed straight to the poll loop: its first poll compares
+	// against the HEAD this ingest built from, on its checkout (#549).
+	var seed githandler.Seed
 	if err := retry.Do(ctx, retry.Persistent(), func() error {
 		n := attempt.Add(1)
 		if c.config.RepoPath != "" {
@@ -255,7 +258,8 @@ func (c *Component) runSeed(ctx context.Context) error {
 				return err
 			}
 		}
-		if err := c.ingestOnce(ctx); err != nil {
+		s, err := c.ingestOnce(ctx)
+		if err != nil {
 			if ctx.Err() != nil {
 				return err // stopped, not failing: no retry WARN
 			}
@@ -272,6 +276,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 			return err
 		}
 		c.seed.RecordAttempt(nil)
+		seed = s
 		return nil
 	}); err != nil {
 		return fmt.Errorf("initial git ingest failed after %d attempts: %w", attempt.Load(), err)
@@ -284,7 +289,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 	c.publishStatusReport(ctx, "watching")
 	c.reportWhenSettled(ctx)
 
-	cancel := c.startPolling(ctx)
+	cancel := c.startPolling(ctx, seed)
 
 	c.mu.Lock()
 	if cancel != nil {
@@ -298,18 +303,21 @@ func (c *Component) runSeed(ctx context.Context) error {
 
 // ingestOnce runs a single ingest pass: calls the git handler to produce
 // typed EntityState values with vocabulary-predicate triples, then publishes
-// each as an EntityPayload to NATS — no normalizer pass required.
-func (c *Component) ingestOnce(ctx context.Context) error {
-	states, err := c.handler.IngestEntityStates(ctx, c.sourceCfg, c.authority)
+// each as an EntityPayload to NATS — no normalizer pass required. On success
+// it returns the checkout and HEAD the states were built from, for
+// startPolling; a single failed publication is counted and does not fail the
+// pass.
+func (c *Component) ingestOnce(ctx context.Context) (githandler.Seed, error) {
+	states, seed, err := c.handler.IngestSeed(ctx, c.sourceCfg, c.authority)
 	if err != nil {
 		c.ingestErrors.Add(1)
-		return fmt.Errorf("git handler ingest: %w", err)
+		return githandler.Seed{}, fmt.Errorf("git handler ingest: %w", err)
 	}
 
 	for _, state := range states {
 		// A cancelled pass stops at the next entity rather than publishing on.
 		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("git ingest: %w", err)
+			return githandler.Seed{}, fmt.Errorf("git ingest: %w", err)
 		}
 		payload, err := entitypub.PayloadFromState(state)
 		if err != nil {
@@ -322,7 +330,7 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 
 		if err := c.publishEntity(ctx, payload); err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
-				return fmt.Errorf("git ingest: %w", err)
+				return githandler.Seed{}, fmt.Errorf("git ingest: %w", err)
 			}
 			c.logger.Warn("Failed to publish git entity",
 				"id", state.ID,
@@ -336,16 +344,16 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 		c.updateLastActivity()
 	}
 
-	return nil
+	return seed, nil
 }
 
 // startPolling starts a goroutine that watches for HEAD changes and re-ingests
-// on each commit. Returns the cancel func for the polling goroutine, or nil
-// if watch setup fails.
-func (c *Component) startPolling(ctx context.Context) context.CancelFunc {
+// on each commit, from the seed's checkout and HEAD. Returns the cancel func
+// for the polling goroutine, or nil if watch setup fails.
+func (c *Component) startPolling(ctx context.Context, seed githandler.Seed) context.CancelFunc {
 	pollCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	changeCh, err := c.handler.Watch(pollCtx, c.sourceCfg)
+	changeCh, err := c.handler.WatchSeeded(pollCtx, c.sourceCfg, seed)
 	if err != nil {
 		c.logger.Warn("Failed to start git polling watcher, skipping watch",
 			"repo", c.config.RepoPath,
