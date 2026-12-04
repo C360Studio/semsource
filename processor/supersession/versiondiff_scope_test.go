@@ -6,16 +6,20 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	gtypes "github.com/c360studio/semengine/graph"
 	semtypes "github.com/c360studio/semengine/pkg/types"
+	"github.com/c360studio/semsource/entityid"
+	semsourceast "github.com/c360studio/semsource/source/ast"
 )
 
 // patternServer answers graph.query.prefix as graph-ingest does for a
-// six-position pattern: every stored entity the pattern matches, in one page.
-// It records each request and refuses a prefix, so a whole-graph listing fails
+// six-position pattern: the matching stored entities in ID order, at most
+// Limit per page (0 means all here), with an opaque cursor for the rest. It
+// records each request and refuses a prefix, so a whole-graph listing fails
 // the test instead of passing silently.
 type patternServer struct {
 	store    []gtypes.EntityState
@@ -31,15 +35,24 @@ func (s *patternServer) RequestClassified(_ context.Context, _ string, raw []byt
 	if req.Pattern == "" {
 		return nil, errors.New("listing without a pattern")
 	}
-	resp := gtypes.PrefixQueryResponse{Entities: []gtypes.EntityState{}}
+	var matched []gtypes.EntityState
 	for _, e := range s.store {
 		ok, err := semtypes.MatchEntityIDPattern(req.Pattern, e.ID)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			resp.Entities = append(resp.Entities, e)
+		if ok && e.ID > req.Cursor {
+			matched = append(matched, e)
 		}
+	}
+	slices.SortFunc(matched, func(a, b gtypes.EntityState) int { return strings.Compare(a.ID, b.ID) })
+	resp := gtypes.PrefixQueryResponse{Entities: matched}
+	if req.Limit > 0 && len(matched) > req.Limit {
+		resp.Entities = matched[:req.Limit]
+		resp.NextCursor = matched[req.Limit-1].ID
+	}
+	if resp.Entities == nil {
+		resp.Entities = []gtypes.EntityState{}
 	}
 	return json.Marshal(resp)
 }
@@ -65,6 +78,29 @@ func unrelated(n int) []gtypes.EntityState {
 	return out
 }
 
+// boundaryProject is a project whose version-scoped system reaches the
+// length cap with the cut on a hyphen, where the producer's second
+// SystemSlug pass (source/ast/entities.go:125) changes the spelling.
+var boundaryProject = strings.Repeat("a", 72) + "-service"
+
+// The systems ast-source stores for boundaryProject, read off IDs
+// ast.NewCodeEntity built; entityid.ScopedSystemSlug alone gives "--6635c3"
+// and "--e22f81".
+const (
+	boundaryV1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-6635c3"
+	boundaryV2 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-e22f81"
+)
+
+// producedFunc is a Go function at version as ast-source publishes it: the ID
+// from ast.NewCodeEntity with the component's scoped system as its project.
+func producedFunc(project, version, name, body string) gtypes.EntityState {
+	id := semsourceast.NewCodeEntity(entityid.Authority{Org: "acme", Platform: "semsource"}, "golang",
+		entityid.ScopedSystemSlug(project, version), semsourceast.TypeFunction, name, "cmd/run.go").ID
+	e := goFunc(id, version, name, body)
+	e.Triples[0].Object = project
+	return e
+}
+
 // Hand-written retry guidance, not built by the code under test.
 const (
 	hintSuffix  = `versions are the source's "version" setting; git tags and commit IDs have no automatic meaning here`
@@ -85,6 +121,7 @@ func TestScopedDiff(t *testing.T) {
 		prefix       string
 		maxEntities  int
 		configured   map[string][]string
+		omit         []string // stored, but the listing leaves these out
 		req          VersionDiffRequest
 		wantPatterns []string
 		wantCounts   DiffCounts
@@ -156,7 +193,7 @@ func TestScopedDiff(t *testing.T) {
 			wantNote:   maxEntsNote + "; " + wantCaveat,
 		},
 		{
-			name:         "a miss behind a spent budget names no versions to try",
+			name:         "a miss behind a spent budget is qualified and keeps the hint",
 			store:        []gtypes.EntityState{versionedEntity(getAV1, "v1", "cmd/run.go", "Get", "method", "main", "a"), versionedEntity(tRunV1, "v1", "cmd/run.go", "Run", "method", "main", "r")},
 			prefix:       "acme.semsource",
 			maxEntities:  2,
@@ -165,7 +202,8 @@ func TestScopedDiff(t *testing.T) {
 			wantPatterns: []string{"acme.semsource.svc-v1.*.*.*"},
 			wantMissing:  true,
 			wantReads:    2,
-			wantNote:     maxEntsNote + "; " + wantCaveat + `; 2 added/removed entries unconfirmed by exact read; no indexed entities for project "svc" at version "v2" (to)`,
+			wantNote: maxEntsNote + "; " + wantCaveat + `; 2 added/removed entries unconfirmed by exact read; no indexed entities for project "svc" at version "v2" (to); ` +
+				`max_entities stopped the listing of version "v2" before it completed, so it may hold entities; configured versions for project "svc": v1, v2; ` + hintSuffix,
 		},
 		{
 			name:         "an unknown project costs two listings and no exact read",
@@ -189,6 +227,53 @@ func TestScopedDiff(t *testing.T) {
 			wantNote:     wantCaveat + `; no indexed entities for project "svc" at version "v9" (to); configured versions for project "svc": v1, v2; ` + hintSuffix,
 		},
 		{
+			name:         "a completed empty side keeps its hint when the other side truncates",
+			store:        []gtypes.EntityState{goFunc(runV2, "v2", "Run", "b"), goFunc(stableV2, "v2", "Stable", "s")},
+			prefix:       "acme.semsource",
+			maxEntities:  1,
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v9", To: "v2"},
+			wantPatterns: []string{"acme.semsource.svc-v9.*.*.*", "acme.semsource.svc-v2.*.*.*"},
+			wantMissing:  true,
+			wantReads:    1, // runV2's v9 counterpart; it is a miss that confirms the addition
+			wantNote: maxEntsNote + "; " + wantCaveat + `; no indexed entities for project "svc" at version "v9" (from); ` +
+				`max_entities stopped the listing of version "v2" before it completed, so it may hold entities; configured versions for project "svc": v1, v2; ` + hintSuffix,
+		},
+		{
+			name:         "the same miss in the other order names both unchecked sides",
+			store:        []gtypes.EntityState{goFunc(runV2, "v2", "Run", "b"), goFunc(stableV2, "v2", "Stable", "s")},
+			prefix:       "acme.semsource",
+			maxEntities:  1,
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v2", To: "v9"},
+			wantPatterns: []string{"acme.semsource.svc-v2.*.*.*"},
+			wantMissing:  true,
+			wantReads:    1,
+			wantNote: maxEntsNote + "; " + wantCaveat + `; no indexed entities for project "svc" at version "v9" (to); ` +
+				`max_entities stopped the listing of version "v2" before it completed, so it may hold entities; ` +
+				`max_entities stopped the listing of version "v9" before it completed, so it may hold entities; configured versions for project "svc": v1, v2; ` + hintSuffix,
+		},
+		{
+			name:         "a project at the slug length cap is listed by its stored system",
+			store:        []gtypes.EntityState{producedFunc(boundaryProject, "v1", "Run", "a"), producedFunc(boundaryProject, "v2", "Run", "b")},
+			prefix:       "acme.semsource",
+			req:          VersionDiffRequest{Project: boundaryProject, From: "v1", To: "v2"},
+			wantPatterns: []string{"acme.semsource." + boundaryV1 + ".*.*.*", "acme.semsource." + boundaryV2 + ".*.*.*"},
+			wantCounts:   DiffCounts{Changed: 1},
+			wantNote:     wantCaveat,
+		},
+		{
+			name:         "an omitted counterpart at the length cap is recovered by exact read",
+			store:        []gtypes.EntityState{producedFunc(boundaryProject, "v1", "Run", "a"), producedFunc(boundaryProject, "v2", "Run", "b")},
+			omit:         []string{producedFunc(boundaryProject, "v2", "Run", "b").ID},
+			prefix:       "acme.semsource",
+			req:          VersionDiffRequest{Project: boundaryProject, From: "v1", To: "v2"},
+			wantPatterns: []string{"acme.semsource." + boundaryV1 + ".*.*.*", "acme.semsource." + boundaryV2 + ".*.*.*"},
+			wantCounts:   DiffCounts{Changed: 1},
+			wantReads:    1,
+			wantNote:     wantCaveat,
+		},
+		{
 			name:         "the configured list never vetoes a diff",
 			store:        twoVersions,
 			prefix:       "acme.semsource",
@@ -201,15 +286,21 @@ func TestScopedDiff(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			server := &patternServer{store: tt.store}
+			var listed []gtypes.EntityState
+			for _, e := range tt.store {
+				if !slices.Contains(tt.omit, e.ID) {
+					listed = append(listed, e)
+				}
+			}
+			server := &patternServer{store: listed}
 			byID := make(map[string]gtypes.EntityState, len(tt.store))
 			for _, e := range tt.store {
 				byID[e.ID] = e
 			}
 			reader := &storeReader{store: byID}
-			cfg := Config{Prefix: tt.prefix, MaxEntities: tt.maxEntities, ConfiguredVersions: tt.configured}
+			cfg := Config{Prefix: tt.prefix, MaxEntities: tt.maxEntities}
 
-			resp, pairs, err := scopedDiff(context.Background(), prefixQuerier{client: server}, reader, tt.req, cfg, "")
+			resp, pairs, err := scopedDiff(context.Background(), prefixQuerier{client: server}, reader, tt.req, cfg, tt.configured, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -234,21 +325,24 @@ func TestScopedDiff(t *testing.T) {
 
 // spec: version-change-detection / Version diff reads only the requested versions and names the versions to try
 func TestListVersionsSharesOneBudget(t *testing.T) {
-	server := &patternServer{store: []gtypes.EntityState{
+	store := []gtypes.EntityState{
 		goFunc(runV1, "v1", "Run", "a"), goFunc(stableV1, "v1", "Stable", "s"),
 		goFunc(runV2, "v2", "Run", "b"), goFunc(stableV2, "v2", "Stable", "s"),
-	}}
+	}
 	req := VersionDiffRequest{Project: "svc", From: "v1", To: "v2"}
 	for _, tt := range []struct {
 		max           int
 		wantIDs       []string
-		wantTruncated bool
+		wantLimits    []int // the Limit each wire request carried
+		wantUnchecked []string
 	}{
-		{max: 3, wantIDs: []string{runV1, stableV1, runV2}, wantTruncated: true},
-		{max: 2, wantIDs: []string{runV1, stableV1}, wantTruncated: true},
-		{max: 4, wantIDs: []string{runV1, stableV1, runV2, stableV2}},
+		{max: 3, wantIDs: []string{runV1, stableV1, runV2}, wantLimits: []int{3, 1}, wantUnchecked: []string{"v2"}},
+		{max: 2, wantIDs: []string{runV1, stableV1}, wantLimits: []int{2}, wantUnchecked: []string{"v2"}},
+		{max: 1, wantIDs: []string{runV1}, wantLimits: []int{1}, wantUnchecked: []string{"v1", "v2"}},
+		{max: 4, wantIDs: []string{runV1, stableV1, runV2, stableV2}, wantLimits: []int{4, 2}},
 	} {
-		got, truncated, err := listVersions(context.Background(), prefixQuerier{client: server}, "acme.semsource", req, tt.max)
+		server := &patternServer{store: store}
+		got, unchecked, err := listVersions(context.Background(), prefixQuerier{client: server}, "acme.semsource", req, tt.max)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -256,8 +350,12 @@ func TestListVersionsSharesOneBudget(t *testing.T) {
 		for _, e := range got {
 			ids = append(ids, e.ID)
 		}
-		if !slices.Equal(ids, tt.wantIDs) || truncated != tt.wantTruncated {
-			t.Errorf("max %d: ids=%q truncated=%v; want %q %v", tt.max, ids, truncated, tt.wantIDs, tt.wantTruncated)
+		limits := make([]int, 0, len(server.requests))
+		for _, r := range server.requests {
+			limits = append(limits, r.Limit)
+		}
+		if !slices.Equal(ids, tt.wantIDs) || !slices.Equal(limits, tt.wantLimits) || !slices.Equal(unchecked, tt.wantUnchecked) {
+			t.Errorf("max %d: ids=%q limits=%v unchecked=%q; want %q %v %q", tt.max, ids, limits, unchecked, tt.wantIDs, tt.wantLimits, tt.wantUnchecked)
 		}
 	}
 }
@@ -266,18 +364,36 @@ func TestListVersionsSharesOneBudget(t *testing.T) {
 func TestVersionPattern(t *testing.T) {
 	for _, tt := range []struct {
 		prefix, project, version, want string
-		ok                             bool
+		ok, wantErr                    bool
 	}{
-		{"", "svc", "v1", "*.*.svc-v1.*.*.*", true},
-		{"acme", "svc", "v1", "acme.*.svc-v1.*.*.*", true},
-		{"acme.semsource.", "Core/API", "v1.2", "acme.semsource.Core-API-v1-2.*.*.*", true},
-		{"acme.semsource.svc-v1", "svc", "v1", "acme.semsource.svc-v1.*.*.*", true},
-		{"acme.semsource.svc-v1.golang", "svc", "v1", "acme.semsource.svc-v1.golang.*.*", true},
-		{"acme.semsource.svc-v2", "svc", "v1", "", false},
+		{prefix: "", project: "svc", version: "v1", want: "*.*.svc-v1.*.*.*", ok: true},
+		{prefix: "acme", project: "svc", version: "v1", want: "acme.*.svc-v1.*.*.*", ok: true},
+		{prefix: "acme.semsource.", project: "Core/API", version: "v1.2", want: "acme.semsource.Core-API-v1-2.*.*.*", ok: true},
+		{prefix: "acme.semsource.svc-v1", project: "svc", version: "v1", want: "acme.semsource.svc-v1.*.*.*", ok: true},
+		{prefix: "acme.semsource.svc-v1.golang", project: "svc", version: "v1", want: "acme.semsource.svc-v1.golang.*.*", ok: true},
+		{prefix: "acme.semsource", project: boundaryProject, version: "v1", want: "acme.semsource." + boundaryV1 + ".*.*.*", ok: true},
+		{prefix: "acme.semsource.svc-v2", project: "svc", version: "v1"},
+		{prefix: "acme.semsource.*", project: "svc", version: "v1", wantErr: true},
+		{prefix: "acme.semsource.svc-v1.*", project: "svc", version: "v1", wantErr: true},
+		{prefix: "acme.semsource.svc-v1.golang.function.Run.extra", project: "svc", version: "v1", wantErr: true},
+		{prefix: "acme.semsource.bad seg", project: "svc", version: "v1", wantErr: true},
 	} {
-		got, ok := versionPattern(tt.prefix, tt.project, tt.version)
-		if got != tt.want || ok != tt.ok {
-			t.Errorf("versionPattern(%q, %q, %q) = %q, %v; want %q, %v", tt.prefix, tt.project, tt.version, got, ok, tt.want, tt.ok)
+		got, ok, err := versionPattern(tt.prefix, tt.project, tt.version)
+		if got != tt.want || ok != tt.ok || (err != nil) != tt.wantErr {
+			t.Errorf("versionPattern(%q, %q, %q) = %q, %v, %v; want %q, %v, error %v", tt.prefix, tt.project, tt.version, got, ok, err, tt.want, tt.ok, tt.wantErr)
 		}
+	}
+}
+
+// spec: version-change-detection / Version diff reads only the requested versions and names the versions to try
+func TestScopedDiffRefusesANonLiteralPrefix(t *testing.T) {
+	server := &patternServer{store: []gtypes.EntityState{goFunc(runV1, "v1", "Run", "a")}}
+	req := VersionDiffRequest{Project: "svc", From: "v1", To: "v2"}
+	_, _, err := scopedDiff(context.Background(), prefixQuerier{client: server}, &storeReader{}, req, Config{Prefix: "acme.semsource.*"}, nil, "")
+	if err == nil || !strings.Contains(err.Error(), `configured prefix "acme.semsource.*"`) {
+		t.Fatalf("err = %v; want the configured prefix refused", err)
+	}
+	if len(server.requests) != 0 {
+		t.Fatalf("requests = %d; want none", len(server.requests))
 	}
 }

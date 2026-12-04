@@ -17,30 +17,44 @@ func (r *captureRegistry) Register(reg component.Registration) error {
 }
 
 // spec: version-change-detection / Version diff reads only the requested versions and names the versions to try
-func TestRegisterSetsConfiguredVersions(t *testing.T) {
+func TestConfiguredVersionsComeOnlyFromTheBootSnapshot(t *testing.T) {
 	deps := component.Dependencies{Platform: types.PlatformMeta{Org: "acme", Platform: "test"}}
-	raw := json.RawMessage(`{"prefix":"acme.test","max_entities":7}`)
-	for _, tt := range []struct {
-		name     string
-		versions []map[string][]string
-		want     map[string][]string
+	// A raw value must never be offered as a source's version setting.
+	raw := json.RawMessage(`{"prefix":"acme.test","max_entities":7,"configured_versions":{"a":["test-value"]}}`)
+
+	build := func(versions ...map[string][]string) *Component {
+		t.Helper()
+		reg := &captureRegistry{}
+		if err := Register(reg, versions...); err != nil {
+			t.Fatal(err)
+		}
+		d, err := reg.reg.Factory(raw, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.(*Component)
+	}
+	direct, err := NewComponent(raw, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, tt := range map[string]struct {
+		c    *Component
+		want map[string][]string
 	}{
-		{name: "boot versions", versions: []map[string][]string{{"a": {"v1", "v2"}}}, want: map[string][]string{"a": {"v1", "v2"}}},
-		{name: "none supplied"},
+		"factory with the boot snapshot": {build(map[string][]string{"a": {"v1", "v2"}}), map[string][]string{"a": {"v1", "v2"}}},
+		"factory without a snapshot":     {build(), nil},
+		"constructor":                    {direct.(*Component), nil},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			reg := &captureRegistry{}
-			if err := Register(reg, tt.versions...); err != nil {
-				t.Fatal(err)
-			}
-			d, err := reg.reg.Factory(raw, deps)
-			if err != nil {
-				t.Fatal(err)
-			}
-			cfg := d.(*Component).config
-			if !reflect.DeepEqual(cfg.ConfiguredVersions, tt.want) || cfg.Prefix != "acme.test" || cfg.MaxEntities != 7 {
-				t.Fatalf("config = %+v; want versions %v, prefix acme.test, max_entities 7", cfg, tt.want)
-			}
-		})
+		if !reflect.DeepEqual(tt.c.configuredVersions, tt.want) || tt.c.config.Prefix != "acme.test" || tt.c.config.MaxEntities != 7 {
+			t.Errorf("%s: versions=%v prefix=%q max=%d; want %v, acme.test, 7", name, tt.c.configuredVersions, tt.c.config.Prefix, tt.c.config.MaxEntities, tt.want)
+		}
+		if got := retryHint(tt.c.configuredVersions, "a"); tt.want == nil && got != "no source declares a version; "+hintSuffix {
+			t.Errorf("%s: hint = %q; want no configured versions", name, got)
+		}
+	}
+	if _, ok := supersessionSchema.Properties["configured_versions"]; ok {
+		t.Error("the generated schema advertises configured_versions")
 	}
 }

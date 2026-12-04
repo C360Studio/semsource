@@ -8,83 +8,115 @@ import (
 	"strings"
 
 	gtypes "github.com/c360studio/semengine/graph"
+	semtypes "github.com/c360studio/semengine/pkg/types"
 	"github.com/c360studio/semsource/entityid"
 )
 
 // versionHint closes every missing-version note: where versions come from.
 const versionHint = `versions are the source's "version" setting; git tags and commit IDs have no automatic meaning here`
 
-// versionPattern is the six-position pattern of the entities of project at
-// version inside prefix: the prefix's positions stay literal, the system
-// position is the version-scoped system ast-source writes
-// (entityid.ScopedSystemSlug), and the rest are open. It returns false when
-// prefix fixes the system to another, so the version is outside the
-// configured scope.
-func versionPattern(prefix, project, version string) (string, bool) {
-	pos := []string{"*", "*", "*", "*", "*", "*"}
-	if boundary := strings.TrimSuffix(prefix, "."); boundary != "" {
-		segs := strings.Split(boundary, ".")
-		if len(segs) > len(pos) {
-			return "", false
-		}
-		copy(pos, segs)
-	}
-	system := entityid.ScopedSystemSlug(project, version)
-	if system == "" || (pos[2] != "*" && pos[2] != system) {
-		return "", false
-	}
-	pos[2] = system
-	return strings.Join(pos, "."), true
+// storedSystem is the system segment ast-source stores for project at
+// version: the component passes entityid.ScopedSystemSlug to its parsers as
+// their project (processor/ast-source/component.go:350,381), and
+// NewScopedCodeEntity slugs that again (source/ast/entities.go:125). The
+// second pass is not idempotent at the length cap (a cut landing on a
+// hyphen), so the diff must use this spelling, never ScopedSystemSlug alone.
+func storedSystem(project, version string) string {
+	return entityid.SystemSlug(entityid.ScopedSystemSlug(project, version))
 }
 
-// listVersions lists the entities of req's two versions: each distinct pattern
-// once (two version strings can share a system, as v1.0 and v1-0 do), under
-// one shared maxEntities budget. truncated reports that the budget stopped a
-// listing short or left one unlisted. Distinct patterns differ in the system
-// position, so no entity is listed twice.
-func listVersions(ctx context.Context, q prefixQuerier, prefix string, req VersionDiffRequest, maxEntities int) ([]gtypes.EntityState, bool, error) {
-	var patterns []string
-	for _, v := range []string{req.From, req.To} {
-		if p, ok := versionPattern(prefix, req.Project, v); ok && !slices.Contains(patterns, p) {
-			patterns = append(patterns, p)
+// versionPattern is the six-position pattern of the entities of project at
+// version inside prefix: the prefix's positions stay literal, the system
+// position is the stored system, and the rest are open. A non-empty prefix
+// must be a valid literal prefix (SemEngine's prefix validator), so a
+// configured wildcard or an overlong prefix is an error, never a wider read.
+// It returns false when the prefix fixes the system to another, so the
+// version is outside the configured scope.
+func versionPattern(prefix, project, version string) (string, bool, error) {
+	pos := []string{"*", "*", "*", "*", "*", "*"}
+	if boundary := strings.TrimSuffix(prefix, "."); boundary != "" {
+		if err := semtypes.ValidateEntityIDPrefix(boundary); err != nil {
+			return "", false, fmt.Errorf("configured prefix %q: %w", prefix, err)
 		}
+		copy(pos, strings.Split(boundary, "."))
+	}
+	system := storedSystem(project, version)
+	if system == "" || (pos[2] != "*" && pos[2] != system) {
+		return "", false, nil
+	}
+	pos[2] = system
+	return strings.Join(pos, "."), true, nil
+}
+
+// versionListing is one distinct pattern and the requested versions it
+// stands for (two version strings can share a system, as v1.0 and v1-0 do).
+type versionListing struct {
+	pattern  string
+	versions []string
+}
+
+// listVersions lists the entities of req's two versions, each distinct
+// pattern once, under one shared maxEntities budget. unchecked names the
+// requested versions whose listing the budget cut short or never started.
+// Distinct patterns differ in the system position, so no entity is listed
+// twice.
+func listVersions(ctx context.Context, q prefixQuerier, prefix string, req VersionDiffRequest, maxEntities int) ([]gtypes.EntityState, []string, error) {
+	var listings []versionListing
+	for _, v := range []string{req.From, req.To} {
+		p, ok, err := versionPattern(prefix, req.Project, v)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			continue
+		}
+		if i := slices.IndexFunc(listings, func(l versionListing) bool { return l.pattern == p }); i >= 0 {
+			if !slices.Contains(listings[i].versions, v) {
+				listings[i].versions = append(listings[i].versions, v)
+			}
+			continue
+		}
+		listings = append(listings, versionListing{pattern: p, versions: []string{v}})
 	}
 	var out []gtypes.EntityState
-	for _, p := range patterns {
+	var unchecked []string
+	for _, l := range listings {
 		remaining := maxEntities - len(out)
 		if remaining <= 0 {
-			return out, true, nil
+			unchecked = append(unchecked, l.versions...)
+			continue
 		}
-		entities, truncated, err := q.queryPatternAll(ctx, p, remaining)
+		entities, truncated, err := q.queryPatternAll(ctx, l.pattern, remaining)
 		if err != nil {
-			return out, false, err
+			return out, unchecked, err
 		}
 		out = append(out, entities...)
 		if truncated {
-			return out, true, nil
+			unchecked = append(unchecked, l.versions...)
 		}
 	}
-	return out, false, nil
+	return out, unchecked, nil
 }
 
 // scopedDiff enumerates req's two versions, diffs them (confirming one-sided
 // entries by exact read) and, when a version has no entities, closes the note
-// with the configured versions to retry with, unless the budget cut the
-// listing short. It returns nil pairs for the missing-version answer.
-func scopedDiff(ctx context.Context, q prefixQuerier, r exactReader, req VersionDiffRequest, cfg Config, note string) (VersionDiffResponse, map[string]sidePair, error) {
-	entities, truncated, err := listVersions(ctx, q, cfg.Prefix, req, cfg.maxEntities())
+// with the versions configured to retry with. A version whose listing the
+// budget cut short is named, so its miss reads as unchecked, not absent. It
+// returns nil pairs for the missing-version answer.
+func scopedDiff(ctx context.Context, q prefixQuerier, r exactReader, req VersionDiffRequest, cfg Config, configured map[string][]string, note string) (VersionDiffResponse, map[string]sidePair, error) {
+	entities, unchecked, err := listVersions(ctx, q, cfg.Prefix, req, cfg.maxEntities())
 	if err != nil {
 		return VersionDiffResponse{}, nil, fmt.Errorf("enumerate entities: %w", err)
 	}
-	if truncated {
+	if len(unchecked) > 0 {
 		note = appendNote(note, "enumeration hit max_entities; result may be incomplete")
 	}
 	resp, pairs := diffEntities(ctx, r, entities, req, cfg.Prefix, note, maxConfirmReads)
-	// A spent budget can leave a requested version unlisted, so the miss is
-	// not evidence the version is absent: offering it as a retry would
-	// contradict the answer.
-	if pairs == nil && !truncated {
-		resp.Note = appendNote(resp.Note, retryHint(cfg.ConfiguredVersions, req.Project))
+	if pairs == nil {
+		for _, v := range unchecked {
+			resp.Note = appendNote(resp.Note, fmt.Sprintf("max_entities stopped the listing of version %q before it completed, so it may hold entities", v))
+		}
+		resp.Note = appendNote(resp.Note, retryHint(configured, req.Project))
 	}
 	return resp, pairs, nil
 }

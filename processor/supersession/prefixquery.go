@@ -71,6 +71,11 @@ func (p prefixQuerier) listAll(ctx context.Context, first gtypes.PrefixQueryRequ
 	for {
 		req := first
 		req.Cursor = cursor
+		if maxEntities > 0 {
+			// The responder fetches up to Limit full states per page, so
+			// ask for no more than the budget still allows.
+			req.Limit = maxEntities - len(out)
+		}
 		data, err := json.Marshal(req)
 		if err != nil {
 			return out, false, fmt.Errorf("encode prefix request: %w", err)

@@ -29,3 +29,23 @@
 ## 3. Close
 
 - [ ] 3.1 ROADMAP beta.13 bullet; archive this change after the approving review record.
+
+## 4. Review round 1 (REQUEST CHANGES at `f2887f6`, https://github.com/C360Studio/semsource/pull/547#issuecomment-7419892859)
+
+- [x] 4.1 Finding 1: list and derive by the system ast-source stores. Premise: `NewScopedCodeEntity` slugs the scoped
+  system again (`source/ast/entities.go:125`), which is not idempotent at the length cap. Fix: `storedSystem` in
+  `versiondiff_scope.go`, used by `versionPattern`, `otherSideID` and `absenceProvable`. Check: `TestScopedDiff`
+  cases at the cap (72 `a` + `-service`, IDs from `ast.NewCodeEntity`): full listing and recovery of an omitted
+  counterpart both report one change; overlay mutants reverting either site are detected.
+- [x] 4.2 Finding 2: a non-empty configured prefix must pass SemEngine's literal-prefix validator before it is
+  intersected. Check: `TestVersionPattern` (wildcard system and taxonomy, seven segments, an invalid character: error;
+  trailing dot: valid; another valid system: no listing) and `TestScopedDiffRefusesANonLiteralPrefix` (no request).
+- [x] 4.3 Finding 3: each page asks for no more than the budget left (`PrefixQueryRequest.Limit`). Check:
+  `TestListVersionsSharesOneBudget` against a limit-honouring responder: limits 3 then 1 for a budget of three.
+- [x] 4.4 Finding 4: a missing-version answer keeps its configuration guidance, and names each version whose listing
+  the budget cut short or never started. Check: `TestScopedDiff`, both request orders of `v9` against a truncated
+  `v2`, and the earlier skipped-side case.
+- [x] 4.5 Finding 5: the boot versions are runtime state the factory sets, not a config field. Check:
+  `TestConfiguredVersionsComeOnlyFromTheBootSnapshot` (raw `configured_versions` ignored by the factory without a
+  snapshot and by `NewComponent`; the schema omits it; the snapshot still reaches the component).
+- [x] 4.6 Non-blocking: the ROADMAP bullet bounds the latency claim to the empty-listing case.

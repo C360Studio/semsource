@@ -69,11 +69,12 @@ tag is cut (#543).
   retried poll failure, where before the source ran with no poll loop until a
   restart.
 - **`code_changes` reads only the two versions it compares** (#535, OpenSpec
-  `versiondiff-scoped-enumeration`). A version diff lists the two version-scoped
-  systems instead of the whole graph, so a wrong project or version no longer
-  runs into the 30 s deadline. When a version has nothing indexed, the note names
-  the configured versions to retry with: versions are a source's `version`
-  setting, never git tags or commits.
+  `versiondiff-scoped-enumeration`). A version diff lists only the two
+  version-scoped systems instead of every entity in the deployment, so an
+  unknown project answers after at most two empty listings instead of running
+  into the 30 s deadline; a very large version can still use most of it. When a
+  version has nothing indexed, the note names the configured versions to retry
+  with: versions are a source's `version` setting, never git tags or commits.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.

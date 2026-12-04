@@ -77,7 +77,7 @@ func (c *Component) serveDiff(ctx context.Context, body []byte) ([]byte, error) 
 
 	ready, note := c.indexReady(ctx)
 
-	resp, pairs, err := scopedDiff(ctx, *q, mut, req, c.config, note)
+	resp, pairs, err := scopedDiff(ctx, *q, mut, req, c.config, c.configuredVersions, note)
 	if err != nil {
 		return nil, err
 	}
