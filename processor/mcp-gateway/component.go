@@ -106,7 +106,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",
-		Description: "What changed between two versions of a source: added / removed / changed / unchanged symbols (counts), with verbatim before/after bodies for changed symbols. Args: project, from, to (versions). A renamed symbol shows as a removed + an added, not a single change.",
+		Description: "Symbol changes between two versions of a source: added / removed / changed / unchanged (counts), with before/after bodies for changed symbols. A version is a source's `version` setting, not a git tag or commit; a miss names those to try. A rename shows as removed + added.",
 	}, c.codeChanges)
 
 	// Substrate graph-query tool — a second family (ADR-0004 revision). NOT

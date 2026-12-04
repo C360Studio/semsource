@@ -17,13 +17,23 @@ type RegistryInterface interface {
 }
 
 // Register registers the supersession component with the given registry.
-func Register(registry RegistryInterface) error {
+// versions, when given, is the boot project-to-versions map the composition
+// root read from the enabled ast-source watch paths; the factory hands it to
+// the constructed component as runtime state, outside its config.
+func Register(registry RegistryInterface, versions ...map[string][]string) error {
 	if registry == nil {
 		return fmt.Errorf("registry cannot be nil")
 	}
 	return registry.Register(component.Registration{
-		Name:        "supersession",
-		Factory:     NewComponent,
+		Name: "supersession",
+		Factory: func(raw json.RawMessage, deps component.Dependencies) (component.Discoverable, error) {
+			d, err := NewComponent(raw, deps)
+			if err != nil || len(versions) == 0 {
+				return d, err
+			}
+			d.(*Component).configuredVersions = versions[0]
+			return d, nil
+		},
 		Ports:       DeclarePorts,
 		Schema:      supersessionSchema,
 		Type:        "processor",
