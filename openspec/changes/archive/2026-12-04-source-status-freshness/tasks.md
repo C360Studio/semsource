@@ -37,4 +37,4 @@
 
 ## 7. Close
 
-- [ ] 7.1 Archive the change once the review record approves.
+- [x] 7.1 Archive the change once the review record approves (round 4 APPROVE at `6f31f62`, https://github.com/C360Studio/semsource/pull/558#issuecomment-7425334029).
