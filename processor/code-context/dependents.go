@@ -27,10 +27,10 @@ const (
 // verb other than impact: a caller error, refused before any graph read.
 var errDependentsPage = errors.New("dependents page: offset must be >= 0, limit 1-100, and only on impact")
 
-// request is a fusion.Request plus the SemSource-owned fields the gateway reads
-// before the engine sees it. The engine receives only the embedded Request.
+// request is the gateway request (fusion.Request plus repository) and the
+// dependents page. The engine receives only the embedded fusion.Request.
 type request struct {
-	fusion.Request
+	gatewayRequest
 	// Dependents asks an impact request to page each returned seed's direct
 	// dependents (D3). Nil keeps the reply byte-identical to the engine's.
 	Dependents *dependentsPage `json:"dependents,omitempty"`

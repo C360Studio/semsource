@@ -11,7 +11,11 @@ import (
 
 // TestPackageScan_FuncsHarvested — one directory scan yields package-level
 // funcs (name → defining relPath): methods and _test.go declarations are
-// excluded, and a sibling edit invalidates the cached entry (D1).
+// excluded, and a sibling edit invalidates the cached entry (D1). Methods go
+// to their own table under the receiver type, and struct fields to theirs
+// (go-method-call-edges D1).
+//
+// spec: code-call-graph / Go method calls resolve through declared receiver types
 func TestPackageScan_FuncsHarvested(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, src string) {
@@ -22,6 +26,7 @@ func TestPackageScan_FuncsHarvested(t *testing.T) {
 	}
 	write("a.go", "package p\nfunc Alpha() {}\n")
 	write("b.go", "package p\ntype M struct{}\nfunc (M) Beta() {}\n")
+	write("s.go", "package p\ntype S struct{ next *M }\n")
 	write("c_test.go", "package p\nfunc TestOnly() {}\n")
 
 	p := NewParser(testAuthority("acme"), "proj", root)
@@ -34,6 +39,13 @@ func TestPackageScan_FuncsHarvested(t *testing.T) {
 	}
 	if _, ok := funcs["TestOnly"]; ok {
 		t.Error("_test.go func harvested")
+	}
+	scan := p.packageScan(".")
+	if got := scan.methods["M"]["Beta"]; got != "b.go" {
+		t.Errorf("methods[M][Beta] = %q, want b.go", got)
+	}
+	if got, ok := scan.fields["S"]["next"]; !ok || got.name != "M" || got.qual != "" {
+		t.Errorf("fields[S][next] = %+v,%v, want same-package M", got, ok)
 	}
 
 	// A sibling edit (size change) must invalidate the cached scan.

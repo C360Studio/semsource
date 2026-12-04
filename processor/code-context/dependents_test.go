@@ -392,3 +392,27 @@ func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
 		t.Fatalf("D: %+v; want complete with d0, read after the failed batch", d)
 	}
 }
+
+// TestImpactDependentsUnscopedUnderARepository: a repository limits where the
+// impact starts, never which dependents are listed.
+// spec: mcp-gateway-contract / A read tool can be scoped to one repository
+func TestImpactDependentsUnscopedUnderARepository(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	g.AddEdge(addFunc(g, "github-com-acme-app", "Main", "cmd/app/main.go", 7, false), ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	c.sourceSystems = []string{"github-com-acme-engine", "github-com-acme-app"}
+
+	var got struct {
+		Dependents map[string]*dependents `json:"dependents"`
+	}
+	raw := mustServe(t, c, "impact", []byte(`{"query":"NewDecoder","repository":"github-com-acme-engine","dependents":{}}`))
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	d := got.Dependents[depSeed]
+	if d == nil || d.Total != 1 || d.Entries[0].Repository != "github-com-acme-app" || d.Entries[0].Name != "Main" {
+		t.Fatalf("dependents = %+v, want the github-com-acme-app caller Main", d)
+	}
+}

@@ -77,15 +77,10 @@ func (c *Component) serveDiff(ctx context.Context, body []byte) ([]byte, error) 
 
 	ready, note := c.indexReady(ctx)
 
-	entities, truncated, err := q.queryPrefixAll(ctx, c.config.Prefix, c.config.maxEntities())
+	resp, pairs, err := scopedDiff(ctx, *q, mut, req, c.config, c.configuredVersions, note)
 	if err != nil {
-		return nil, fmt.Errorf("enumerate entities: %w", err)
+		return nil, err
 	}
-	if truncated {
-		note = appendNote(note, "enumeration hit max_entities; result may be incomplete")
-	}
-
-	resp, pairs := diffEntities(ctx, mut, entities, req, c.config.Prefix, note, maxConfirmReads)
 	resp.Ready = ready
 	if pairs == nil {
 		return json.Marshal(resp)

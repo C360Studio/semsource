@@ -312,6 +312,9 @@ func loadAndExpandConfig(ctx context.Context, path string) (*config.Config, *con
 type componentWiring struct {
 	Ingest       *sourcemanifest.IngestHandlerConfig
 	ScopeSystems map[string][]string
+	// ConfiguredVersions maps each ast-source project to its declared
+	// versions, named on a version-diff miss.
+	ConfiguredVersions map[string][]string
 	// ModelRegistry is the boot-selected registry graph-embedding's tier 1
 	// embedder resolves its endpoint from.
 	ModelRegistry *model.Registry
@@ -381,9 +384,10 @@ func buildPayloadRegistry() (*payloadregistry.Registry, error) {
 // registerSemsourceFactories registers all semsource-specific component factories.
 func registerSemsourceFactories(registry *component.Registry, wiring ...componentWiring) error {
 	var ingest []sourcemanifest.IngestHandlerConfig
-	var scopes map[string][]string
+	var scopes, versions map[string][]string
 	if len(wiring) > 0 {
 		scopes = wiring[0].ScopeSystems
+		versions = wiring[0].ConfiguredVersions
 		if wiring[0].Ingest != nil {
 			ingest = append(ingest, *wiring[0].Ingest)
 		}
@@ -405,7 +409,7 @@ func registerSemsourceFactories(registry *component.Registry, wiring ...componen
 		"source-manifest":    func() error { return sourcemanifest.Register(registry, ingest...) },
 		"code-context":       func() error { return codecontext.Register(registry, scopes) },
 		"mcp-gateway":        func() error { return mcpgateway.Register(registry) },
-		"supersession":       func() error { return supersession.Register(registry) },
+		"supersession":       func() error { return supersession.Register(registry, versions) },
 	} {
 		if err := fn(); err != nil {
 			return fmt.Errorf("register %s component: %w", name, err)
@@ -562,8 +566,10 @@ func wrapNATSConnError(err error, url string) error {
 // alpha.5 move from graph-embedding to graph-lexical, 5 the removal of
 // git_token from git-source configurations, which rewrites retained keys
 // without the token (#272), 6 the opt-in tier 1 composition
-// (graph.semantic_search, #234); tier 0 generates the same wiring as 5.
-const compositionGeneration = 6
+// (graph.semantic_search, #234); tier 0 generates the same wiring as 5. 7 is
+// a repo source's poll_interval reaching its git children (#540): the
+// fingerprint fixture holds no repo source, so 7 records 6's fingerprints.
+const compositionGeneration = 7
 
 // buildSemstreamsConfig constructs a semstreams config.Config from the semsource
 // config: source components, the manifest, the full graph subsystem, the

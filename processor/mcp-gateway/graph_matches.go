@@ -67,6 +67,7 @@ var valuePredicates = []string{
 type graphMatch struct {
 	ID         string            `json:"id"`
 	Type       string            `json:"type,omitempty"`
+	Repository string            `json:"repository,omitempty"`
 	Label      string            `json:"label,omitempty"`
 	Relevance  float64           `json:"relevance,omitempty"`
 	WordRank   int               `json:"word_rank,omitempty"`
@@ -121,7 +122,7 @@ func deriveMatches(text *gtypes.TextSearchData) (matches []graphMatch, total int
 	}
 	for _, m := range text.Matches {
 		gm := graphMatch{
-			ID: m.ID, Type: entityTypeSegment(m.ID), Label: m.Label, Relevance: m.Score,
+			ID: m.ID, Type: entityTypeSegment(m.ID), Repository: repositoryOf(m.ID), Label: m.Label, Relevance: m.Score,
 			WordRank: m.WordRank, VectorRank: m.VectorRank,
 		}
 		var e substrateEntity
@@ -195,7 +196,7 @@ func deriveVectorMatches(raw json.RawMessage) (matches []graphMatch, total int, 
 		if n == maxGraphMatches {
 			break
 		}
-		matches = append(matches, graphMatch{ID: hit.EntityID, Type: entityTypeSegment(hit.EntityID), VectorRank: n + 1})
+		matches = append(matches, graphMatch{ID: hit.EntityID, Type: entityTypeSegment(hit.EntityID), Repository: repositoryOf(hit.EntityID), VectorRank: n + 1})
 	}
 	total = len(semantic.Results)
 	truncated = total > len(matches) || total >= gtypes.MaxSimilarityLimit
@@ -357,7 +358,7 @@ func deriveHintAnswers(data *gtypes.GlobalSearchData) (*graphMatch, *gtypes.Path
 	var e substrateEntity
 	if len(data.Entity) > 0 && json.Unmarshal(data.Entity, &e) == nil && e.ID != "" {
 		entity = &graphMatch{
-			ID: e.ID, Type: entityTypeSegment(e.ID), Label: entityTitle(e), Properties: entityProperties(e),
+			ID: e.ID, Type: entityTypeSegment(e.ID), Repository: repositoryOf(e.ID), Label: entityTitle(e), Properties: entityProperties(e),
 		}
 	}
 	hints := make([]gtypes.GlobalSearchHint, len(data.Hints))

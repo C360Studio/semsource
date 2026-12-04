@@ -52,6 +52,42 @@ confidence and dependency shape. The "why" behind durable choices lives in
 Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
 tag is cut (#543).
 
+- **A remote repo source follows its remote** (#540, OpenSpec
+  `remote-repo-follows-upstream`). Each poll of a source configured by URL
+  fetches and fast-forwards its checkout, so a pushed commit reaches the git,
+  code, doc and config graph within one poll. Before, the checkout stayed at
+  the boot pull until a restart. A failed fetch counts on the source's
+  `error_count` every poll and logs one `Warn` when it starts failing and one
+  `Info` when it recovers. A repo source's `poll_interval` now reaches its git
+  source, which polled every 60 s whatever was declared.
+- **A commit landing during startup is published** (#549, OpenSpec
+  `git-watch-starts-from-seed`). A git source's first poll now compares
+  against the HEAD its startup ingest built from, so a commit made or pushed
+  between that ingest and the watch start is published within one poll
+  instead of waiting for the next commit. Starting the watch no longer
+  contacts the remote: a remote that is down at that moment is a counted,
+  retried poll failure, where before the source ran with no poll loop until a
+  restart.
+- **`code_changes` reads only the two versions it compares** (#535, OpenSpec
+  `versiondiff-scoped-enumeration`). A version diff lists only the two
+  version-scoped systems instead of every entity in the deployment, so an
+  unknown project answers after at most two empty listings instead of running
+  into the 30 s deadline; a very large version can still use most of it. When a
+  version has nothing indexed, the note names the configured versions to retry
+  with: versions are a source's `version` setting, never git tags or commits.
+- **MCP read tools name and scope a repository** (#529, OpenSpec
+  `mcp-read-tool-contract`). Every `code_search`, `code_context`, `code_impact`
+  and `doc_context` node with a handle, and every `graph_search` match, carries
+  `repository`: the source system of its entity ID, for example
+  `github-com-c360studio-semsparql`. Those four tools take an optional
+  `repository` argument with the same value, which limits where the question
+  starts. It is applied before the engine keeps its 40 best candidates, so a
+  `Start` ranked 41st overall is still found in its repository. Dependents in
+  other repositories are still named. An unknown repository (an explicit empty
+  value included), or one sent with a `scope`, is refused as `invalid_request`;
+  the unknown-repository refusal lists the configured source systems. The HTTP
+  `code-context` and `doc-context` routes take the same field. Requests without
+  it are unchanged.
 - **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
   `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
   `dependents`, keyed by its handle: production code before tests, then by
@@ -63,6 +99,10 @@ tag is cut (#543).
   `code_impact` nodes no longer carry the 12-per-role `relations`. The HTTP
   `code-context/impact` route answers as before unless a request carries a
   `dependents` page.
+- **Upgrade note: the composition generation moves from 6 to 7.** On the
+  first boot of beta.13 the file's configuration replaces the retained one,
+  and sources added at runtime that are not in `semsource.json` are deleted.
+  Add any runtime-added source you want to keep to the file before upgrading.
 
 ## v1.0.0-beta.12: Dogfood Hardening
 

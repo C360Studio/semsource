@@ -197,16 +197,32 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 // bypassing the normalizer entirely. The authority parameter is the effective org/platform
 // pair established at boot and used in the 6-part entity ID.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
+	states, _, err := h.IngestSeed(ctx, cfg, authority)
+	return states, err
+}
+
+// Seed is what a successful seed hands its source's poll loop (#549): the
+// resolved checkout and the HEAD the branch state was built from. It says
+// nothing about which of the states reached the graph.
+type Seed struct {
+	RepoPath string
+	Head     string
+}
+
+// IngestSeed is IngestEntityStates that also returns the Seed for
+// WatchSeeded, so the first poll compares against the HEAD this ingest built
+// the branch state from rather than one read after it.
+func (h *Handler) IngestSeed(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, Seed, error) {
 	if err := authority.Validate(); err != nil {
-		return nil, err
+		return nil, Seed{}, err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, Seed{}, err
 	}
 
 	repoPath, err := h.resolveRepoPath(ctx, cfg)
 	if err != nil {
-		return nil, err
+		return nil, Seed{}, err
 	}
 
 	system := h.systemSlug(cfg)
@@ -214,17 +230,17 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 
 	branch, err := currentBranch(ctx, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("git handler: get branch: %w", err)
+		return nil, Seed{}, fmt.Errorf("git handler: get branch: %w", err)
 	}
 
 	head, err := headCommitSHA(ctx, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("git handler: get HEAD: %w", err)
+		return nil, Seed{}, fmt.Errorf("git handler: get HEAD: %w", err)
 	}
 
 	commits, err := listCommits(ctx, repoPath, h.cfg.MaxCommits)
 	if err != nil {
-		return nil, fmt.Errorf("git handler: list commits: %w", err)
+		return nil, Seed{}, fmt.Errorf("git handler: list commits: %w", err)
 	}
 
 	var states []*handler.EntityState
@@ -265,7 +281,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 		states = append(states, be.EntityState())
 	}
 
-	return states, nil
+	return states, Seed{RepoPath: repoPath, Head: head}, nil
 }
 
 // refuse records a commit whose full-SHA ID cannot fit, or an author or
@@ -291,13 +307,40 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 	}
 
 	ch := make(chan handler.ChangeEvent, 4)
-	go h.pollLoop(ctx, repoPath, cfg.GetURL(), ch)
+	go h.pollLoop(ctx, cfg, repoPath, "", ch)
 	return ch, nil
 }
 
-// pollLoop polls the repo for HEAD changes and sends ChangeEvents.
-func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch chan<- handler.ChangeEvent) {
+// WatchSeeded starts the poll loop of a source its seed has just ingested, on
+// the seed's checkout and from the HEAD the seed built the branch state from
+// (#549). Unlike Watch it does not resolve the checkout again, so it never
+// contacts the remote: a commit that lands between the seed and this call is
+// a change on the first poll, and a remote that is down now is a failed poll,
+// not a watch that never starts. Returns (nil, nil) when watching is not
+// enabled.
+func (h *Handler) WatchSeeded(ctx context.Context, cfg handler.SourceConfig, seed Seed) (<-chan handler.ChangeEvent, error) {
+	if !cfg.IsWatchEnabled() {
+		return nil, nil
+	}
+	if seed.RepoPath == "" || seed.Head == "" {
+		return nil, fmt.Errorf("git handler: a seeded watch needs the seed's checkout and HEAD")
+	}
+
+	ch := make(chan handler.ChangeEvent, 4)
+	go h.pollLoop(ctx, cfg, seed.RepoPath, seed.Head, ch)
+	return ch, nil
+}
+
+// pollLoop polls the repo for HEAD changes and sends ChangeEvents. A source
+// with only a URL owns its checkout, so each tick first fetches and
+// fast-forwards it; without that the checkout stays at the boot pull (#540).
+// The first comparison is against baseline, or against HEAD as the loop
+// starts when baseline is empty (a watch with no seed, #549).
+func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPath, baseline string, ch chan<- handler.ChangeEvent) {
 	defer close(ch)
+	repoURL := cfg.GetURL()
+	remote := cfg.GetPath() == ""
+	fetchFailing := false // the seed's or Watch's pull succeeded before the loop started
 
 	ticker := time.NewTicker(h.cfg.PollInterval)
 	defer ticker.Stop()
@@ -305,11 +348,15 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 	logger := h.logger()
 
 	// Record initial HEAD so we only fire on changes.
-	lastSHA, initErr := rootedHead(ctx, repoPath)
-	if initErr != nil {
-		h.watchErrors.Add(1)
-		logger.Warn("git watch: failed to read initial HEAD",
-			"repo", repoPath, "error", initErr)
+	lastSHA := baseline
+	if lastSHA == "" {
+		var initErr error
+		lastSHA, initErr = rootedHead(ctx, repoPath)
+		if initErr != nil {
+			h.watchErrors.Add(1)
+			logger.Warn("git watch: failed to read initial HEAD",
+				"repo", repoPath, "error", initErr)
+		}
 	}
 
 	for {
@@ -317,6 +364,27 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if remote {
+				if err := h.followRemote(ctx, cfg, repoPath); err != nil {
+					if ctx.Err() != nil {
+						return
+					}
+					// Every failed poll is counted; the log marks only the
+					// transitions (runtime-telemetry: log severity by consequence).
+					h.watchErrors.Add(1)
+					if !fetchFailing {
+						fetchFailing = true
+						logger.Warn("git watch: fetch from the remote failed; retrying each poll",
+							"repo", repoPath, "url", repoURL, "error", err)
+					}
+					continue
+				}
+				if fetchFailing {
+					fetchFailing = false
+					logger.Info("git watch: fetch from the remote recovered",
+						"repo", repoPath, "url", repoURL)
+				}
+			}
 			currentSHA, err := rootedHead(ctx, repoPath)
 			if err != nil {
 				h.watchErrors.Add(1)
@@ -367,6 +435,33 @@ func (h *Handler) pollLoop(ctx context.Context, repoPath, repoURL string, ch cha
 			}
 		}
 	}
+}
+
+// followRemote updates a URL-only source's checkout from its remote and
+// requires HEAD to be the fetched tracking tip. pull --ff-only succeeds when
+// HEAD is ahead of the remote (the remote rewound), so a successful update
+// alone would leave the graph serving a commit the remote no longer has, with
+// no error (#545 review round 1). The checkout is kept as it is either way,
+// for the operator to recover.
+func (h *Handler) followRemote(ctx context.Context, cfg handler.SourceConfig, repoPath string) error {
+	if _, err := h.resolveRepoPath(ctx, cfg); err != nil {
+		return err
+	}
+	head, err := headCommitSHA(ctx, repoPath)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "@{upstream}")
+	cmd.Dir = repoPath
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("git rev-parse @{upstream}: %w", err)
+	}
+	if tip := strings.TrimSpace(string(out)); tip != head {
+		return fmt.Errorf("git watch: checkout HEAD %s is not the remote tip %s: the remote rewound or diverged; remove the clone to follow it again",
+			shortSHA(head), shortSHA(tip))
+	}
+	return nil
 }
 
 // localCfg is a minimal SourceConfig used internally by pollLoop.

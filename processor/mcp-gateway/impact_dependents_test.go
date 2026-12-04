@@ -9,6 +9,7 @@ import (
 
 // spec: mcp-gateway-contract / code_impact pages every direct dependent, production first
 // spec: fusion-gateway / Impact names its dependents
+// spec: mcp-gateway-contract / A read tool can be scoped to one repository
 func TestCodeImpactDependentsRequestsAPageWithoutRelations(t *testing.T) {
 	const reply = `{"provenance":"deterministic","nodes":[{"name":"NewDecoder","handle":"h"}],` +
 		`"truncated":false,"contract_version":"1","dependents":{"h":{"entries":[],"total":16,"offset":5,"complete":true}}}`
@@ -18,11 +19,13 @@ func TestCodeImpactDependentsRequestsAPageWithoutRelations(t *testing.T) {
 		want string
 	}{
 		{"default page", map[string]any{"query": "NewDecoder"},
-			`{"dependents":{"limit":25,"offset":0},"query":"NewDecoder","want":["body","impact"]}`},
+			`{"query":"NewDecoder","want":["body","impact"],"dependents":{"limit":25,"offset":0}}`},
 		{"limit 5", map[string]any{"query": "NewDecoder", "limit": 5},
-			`{"dependents":{"limit":5,"offset":0},"query":"NewDecoder","want":["body","impact"]}`},
+			`{"query":"NewDecoder","want":["body","impact"],"dependents":{"limit":5,"offset":0}}`},
 		{"the rest", map[string]any{"query": "NewDecoder", "offset": 5, "limit": 100},
-			`{"dependents":{"limit":100,"offset":5},"query":"NewDecoder","want":["body","impact"]}`},
+			`{"query":"NewDecoder","want":["body","impact"],"dependents":{"limit":100,"offset":5}}`},
+		{"scoped to a repository", map[string]any{"query": "NewDecoder", "repository": "github-com-acme-engine"},
+			`{"query":"NewDecoder","repository":"github-com-acme-engine","want":["body","impact"],"dependents":{"limit":25,"offset":0}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newTestComponent(nil)

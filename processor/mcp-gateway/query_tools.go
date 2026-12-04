@@ -17,14 +17,21 @@ import (
 // language); the field itself is a free-form query string.
 type QueryInput struct {
 	Query string `json:"query" jsonschema:"the query — a symbol name (e.g. registerProvidedStores) for context/impact, or a natural-language phrase for search"`
+	// Repository limits where the question starts (#529, D2); results still
+	// name dependents in every repository. The field advertises the argument
+	// in the tool schema; the value is forwarded from the raw arguments by
+	// repositoryArgument, which keeps an explicit "" apart from an omission.
+	Repository string `json:"repository,omitempty" jsonschema:"optional: start only from this repository (a result's repository value)"`
 }
 
 // ImpactInput is the code_impact argument: a symbol name and a page of each
 // resolved symbol's direct dependents.
 type ImpactInput struct {
-	Query  string `json:"query" jsonschema:"a symbol name, e.g. NewDecoder"`
-	Offset int    `json:"offset,omitempty" jsonschema:"dependents to skip (default 0)"`
-	Limit  *int   `json:"limit,omitempty" jsonschema:"dependents per page, 1-100 (default 25)"`
+	Query string `json:"query" jsonschema:"a symbol name, e.g. NewDecoder"`
+	// Repository is forwarded from the raw arguments, as QueryInput's is.
+	Repository string `json:"repository,omitempty" jsonschema:"optional: start only from this repository (a result's repository value)"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"dependents to skip (default 0)"`
+	Limit      *int   `json:"limit,omitempty" jsonschema:"dependents per page, 1-100 (default 25)"`
 }
 
 // GraphSearchInput is the graph_search argument: a natural-language question
@@ -62,15 +69,15 @@ func (c *Component) codeChanges(ctx context.Context, _ *mcp.CallToolRequest, in 
 // codeContext returns the fused code answer: the resolved symbol, its verbatim
 // body, and its callers/callees — the primary "show me this code and how it
 // connects" query.
-func (c *Component) codeContext(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.context", in.Query)
+func (c *Component) codeContext(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
+	return c.fusionQuery(ctx, "code.v1.context", in.Query, repositoryArgument(req))
 }
 
 // codeImpact returns the reverse-dependency closure of a symbol: what depends on
 // it, i.e. what would break if you change it. The query grep cannot answer. It
 // always asks for a page of each seed's direct dependents and leaves relations
 // out, so its nodes do not carry the engine's 12-per-role refs (D3).
-func (c *Component) codeImpact(ctx context.Context, _ *mcp.CallToolRequest, in ImpactInput) (*mcp.CallToolResult, any, error) {
+func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in ImpactInput) (*mcp.CallToolResult, any, error) {
 	limit := 25
 	if in.Limit != nil {
 		limit = *in.Limit
@@ -78,23 +85,31 @@ func (c *Component) codeImpact(ctx context.Context, _ *mcp.CallToolRequest, in I
 	if in.Offset < 0 || limit < 1 || limit > 100 {
 		return nil, nil, fmt.Errorf("offset must be >= 0 and limit 1-100")
 	}
-	return c.fusionRequest(ctx, "code.v1.impact", in.Query, map[string]any{
-		"query":      in.Query,
-		"want":       []string{"body", "impact"},
-		"dependents": map[string]int{"offset": in.Offset, "limit": limit},
-	})
+	if in.Query == "" {
+		return nil, nil, fmt.Errorf("query is required")
+	}
+	data, err := json.Marshal(struct {
+		Query      string         `json:"query"`
+		Repository *string        `json:"repository,omitempty"`
+		Want       []string       `json:"want"`
+		Dependents map[string]int `json:"dependents"`
+	}{in.Query, repositoryArgument(req), []string{"body", "impact"}, map[string]int{"offset": in.Offset, "limit": limit}})
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal query: %w", err)
+	}
+	return c.fusionSend(ctx, "code.v1.impact", data)
 }
 
 // codeSearch does semantic/natural-language discovery over the indexed code —
 // "where is the retry-with-backoff logic" — returning matching symbols + bodies.
-func (c *Component) codeSearch(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.search", in.Query)
+func (c *Component) codeSearch(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
+	return c.fusionQuery(ctx, "code.v1.search", in.Query, repositoryArgument(req))
 }
 
 // docContext returns fused documentation context (READMEs/ADRs/prose) for a
 // query — the intended design, not just the code.
-func (c *Component) docContext(ctx context.Context, _ *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "docs.v1.context", in.Query)
+func (c *Component) docContext(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
+	return c.fusionQuery(ctx, "docs.v1.context", in.Query, repositoryArgument(req))
 }
 
 // graphSearch answers a corpus-wide thematic question. It routes to
@@ -141,23 +156,27 @@ func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 	return textResult(out), nil, nil
 }
 
-// fusionQuery sends a fusion.Request ({"query": ...}) to a code-context /
-// doc-context verb subject and returns the fusion.Response JSON verbatim. Each
-// verb applies its own default facet set server-side when Want is omitted.
-func (c *Component) fusionQuery(ctx context.Context, subject, query string) (*mcp.CallToolResult, any, error) {
-	return c.fusionRequest(ctx, subject, query, map[string]string{"query": query})
-}
-
-// fusionRequest sends body to a code-context / doc-context verb subject once
-// query is known to be non-empty, and returns the reply verbatim.
-func (c *Component) fusionRequest(ctx context.Context, subject, query string, body any) (*mcp.CallToolResult, any, error) {
+// fusionQuery sends a fusion.Request ({"query": ...}, plus the caller's
+// repository) to a code-context / doc-context verb subject and returns the
+// fusion.Response JSON with each identifiable node's repository added. Each
+// verb applies its own default facet set server-side when Want is omitted. An
+// unknown repository, an explicit "" included, comes back as a permanent
+// invalid_request refusal naming the configured source systems.
+func (c *Component) fusionQuery(ctx context.Context, subject, query string, repository *string) (*mcp.CallToolResult, any, error) {
 	if query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
-	data, err := json.Marshal(body)
+	data, err := fusionRequestBody(query, repository)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
+	return c.fusionSend(ctx, subject, data)
+}
+
+// fusionSend sends a marshalled fusion request to a code-context / doc-context
+// verb subject and returns the reply with each identifiable node's repository
+// added.
+func (c *Component) fusionSend(ctx context.Context, subject string, data []byte) (*mcp.CallToolResult, any, error) {
 	resp, err := c.request(ctx, subject, data)
 	if err != nil {
 		// Name a handler's error code, as the source tools do, so an agent can
@@ -168,5 +187,5 @@ func (c *Component) fusionRequest(ctx context.Context, subject, query string, bo
 		}
 		return nil, nil, fmt.Errorf("fusion query failed: %w", err)
 	}
-	return textResult(resp), nil, nil
+	return textResult(withRepositories(resp)), nil, nil
 }

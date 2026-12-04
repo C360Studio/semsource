@@ -27,6 +27,19 @@ type modOrigin struct {
 // the repo root invalidates the entry during watch instead of serving a stale
 // module mapping.
 func (p *Parser) moduleOrigin(dirRel string) modOrigin {
+	if p.memo == nil {
+		return p.findModuleOrigin(dirRel)
+	}
+	if o, ok := p.memo.origins[dirRel]; ok {
+		return o
+	}
+	o := p.findModuleOrigin(dirRel)
+	p.memo.origins[dirRel] = o
+	return o
+}
+
+// findModuleOrigin is moduleOrigin without the per-parse memo.
+func (p *Parser) findModuleOrigin(dirRel string) modOrigin {
 	// A relPath that fell back to absolute (filepath.Rel failure) cannot be
 	// mapped into the repo; refuse rather than walk the host filesystem.
 	if dirRel == "" || filepath.IsAbs(dirRel) {
@@ -90,6 +103,24 @@ func (p *Parser) inRepoImportDir(importPath, fromRelPath string) (string, bool) 
 		return filepath.Join(origin.moduleDir, filepath.FromSlash(rest)), true
 	}
 	return "", false
+}
+
+// methodImportDir is inRepoImportDir for method resolution, which also
+// requires the target directory to belong to the importer's module: a
+// directory under a nested go.mod is a different module, which the go tool
+// resolves through requirements and replacements this mapping cannot see, so it
+// is declined (go-method-call-edges review round 2). Function calls keep
+// inRepoImportDir as it was (review round 9).
+func (p *Parser) methodImportDir(importPath, fromRelPath string) (string, bool) {
+	dir, ok := p.inRepoImportDir(importPath, fromRelPath)
+	if !ok {
+		return "", false
+	}
+	origin := p.moduleOrigin(filepath.Dir(fromRelPath))
+	if target := p.moduleOrigin(dir); target.moduleDir != origin.moduleDir || target.modulePath != origin.modulePath {
+		return "", false
+	}
+	return dir, true
 }
 
 // readModulePath extracts the module path from a go.mod, tolerating comments
