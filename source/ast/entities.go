@@ -82,6 +82,11 @@ type CodeEntity struct {
 	Receiver    string   // receiver type entity ID (for methods)
 	Parameters  []string // parameter type entity IDs
 
+	// RefFallbacks records what a parser emitted before upgrading a type
+	// reference to an in-repo definition ID, so a publisher that withholds
+	// that definition can restore it (see RestoreWithheld). Never published.
+	RefFallbacks *RefFallbacks `json:"-"`
+
 	// Timestamps
 	IndexedAt time.Time
 }
@@ -399,4 +404,85 @@ func (r *ParseResult) AllEntityStates() []*EntityState {
 		states = append(states, entity.EntityState())
 	}
 	return states
+}
+
+// RefList names one of a CodeEntity's type-reference edge lists.
+type RefList int
+
+// The type-reference edge lists a parser may upgrade.
+const (
+	RefReferences RefList = iota
+	RefEmbeds
+	RefParameters
+	RefReturns
+)
+
+// RefFallbacks holds, index-aligned with References, Embeds, Parameters and
+// Returns, the value each entry carried before an in-repo upgrade; "" marks
+// an entry that was not upgraded.
+type RefFallbacks struct {
+	References []string
+	Embeds     []string
+	Parameters []string
+	Returns    []string
+}
+
+func (e *CodeEntity) refList(l RefList) *[]string {
+	switch l {
+	case RefEmbeds:
+		return &e.Embeds
+	case RefParameters:
+		return &e.Parameters
+	case RefReturns:
+		return &e.Returns
+	default:
+		return &e.References
+	}
+}
+
+func (f *RefFallbacks) list(l RefList) *[]string {
+	switch l {
+	case RefEmbeds:
+		return &f.Embeds
+	case RefParameters:
+		return &f.Parameters
+	case RefReturns:
+		return &f.Returns
+	default:
+		return &f.References
+	}
+}
+
+// AppendRef appends target to list l. A non-empty fallback is the value the
+// entry carried before an in-repo upgrade; it is kept at the same index.
+func (e *CodeEntity) AppendRef(l RefList, target, fallback string) {
+	refs := e.refList(l)
+	if fallback != "" && e.RefFallbacks == nil {
+		e.RefFallbacks = &RefFallbacks{}
+	}
+	if e.RefFallbacks != nil {
+		fb := e.RefFallbacks.list(l)
+		for len(*fb) < len(*refs) {
+			*fb = append(*fb, "")
+		}
+		*fb = append(*fb, fallback)
+	}
+	*refs = append(*refs, target)
+}
+
+// RestoreWithheld puts back the pre-upgrade value of every upgraded entry
+// whose target is withheld, so an unpublished definition leaves the
+// reference exactly as it was before the upgrade. Other entries are kept.
+func (e *CodeEntity) RestoreWithheld(withheld map[string]bool) {
+	if e.RefFallbacks == nil {
+		return
+	}
+	for _, l := range []RefList{RefReferences, RefEmbeds, RefParameters, RefReturns} {
+		refs, fb := *e.refList(l), *e.RefFallbacks.list(l)
+		for i := range refs {
+			if i < len(fb) && fb[i] != "" && withheld[refs[i]] {
+				refs[i] = fb[i]
+			}
+		}
+	}
 }

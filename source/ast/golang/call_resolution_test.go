@@ -26,7 +26,7 @@ func TestPackageScan_FuncsHarvested(t *testing.T) {
 	}
 	write("a.go", "package p\nfunc Alpha() {}\n")
 	write("b.go", "package p\ntype M struct{}\nfunc (M) Beta() {}\n")
-	write("s.go", "package p\ntype S struct{ next *M }\n")
+	write("s.go", "package p\nimport \"example.com/dep\"\ntype S struct{ next *M; d dep.X }\n")
 	write("c_test.go", "package p\nfunc TestOnly() {}\n")
 
 	p := NewParser(testAuthority("acme"), "proj", root)
@@ -46,6 +46,17 @@ func TestPackageScan_FuncsHarvested(t *testing.T) {
 	}
 	if got, ok := scan.fields["S"]["next"]; !ok || got.name != "M" || got.qual != "" {
 		t.Errorf("fields[S][next] = %+v,%v, want same-package M", got, ok)
+	}
+	// go-interface-implementers D3-D5: unique declarations and method
+	// signatures ride on the same scan, as do the package's import paths.
+	if d, ok := scan.uniqueDecl("S"); !ok || d.rel != "s.go" {
+		t.Errorf("uniqueDecl(S) = %+v,%v, want s.go", d, ok)
+	}
+	if m, ok := scan.uniqueMethod("M", "Beta"); !ok || m.rel != "b.go" || m.ft == nil {
+		t.Errorf("uniqueMethod(M, Beta) = %+v,%v, want b.go", m, ok)
+	}
+	if !scan.importPaths["example.com/dep"] {
+		t.Errorf("importPaths = %v, want example.com/dep", scan.importPaths)
 	}
 
 	// A sibling edit (size change) must invalidate the cached scan.
