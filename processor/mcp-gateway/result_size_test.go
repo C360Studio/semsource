@@ -81,12 +81,12 @@ func TestResultSizeHeadingsByDefault(t *testing.T) {
 	sameJSON(t, text, `{"provenance":"lexical","truncated":true,"deferred":false,`+
 		`"misses":[{"query":"x"}],"unhydrated":[{"handle":"a.b.c.web.passage.gone","reason":"not_found"}],`+
 		`"nodes":[`+
-		`{"name":"Flake policy","path":"AGENTS.md","fragment":"merge","handle":"a.b.c.web.passage.p-1"},`+
-		`{"name":"Merge check","path":"docs/merge.md","handle":"a.b.c.web.passage.p-2","body_reason":"not_found"}]}`)
+		`{"name":"Flake policy","path":"AGENTS.md","fragment":"merge","handle":"a.b.c.web.passage.p-1","repository":"c"},`+
+		`{"name":"Merge check","path":"docs/merge.md","handle":"a.b.c.web.passage.p-2","body_reason":"not_found","repository":"c"}]}`)
 }
 
 // TestResultSizeLimitAndBodies: limit becomes the node budget and bodies true
-// sends today's request (no want), returning the reply verbatim; with no limit
+// sends today's request (no want), returning bodies as sent; with no limit
 // no budget is sent, so the engine's default of 20 holds.
 // spec: mcp-gateway-contract / A search caller chooses the result size
 func TestResultSizeLimitAndBodies(t *testing.T) {
@@ -96,12 +96,19 @@ func TestResultSizeLimitAndBodies(t *testing.T) {
 		t.Fatalf("subject = %s, want code.v1.search", f.subjects[0])
 	}
 	sameJSON(t, f.requests[0], `{"query":"rule deadline timer re-arm","budget":{"max_nodes":3}}`)
-	if text != searchReply {
-		t.Errorf("bodies reply = %s, want it verbatim", text)
-	}
+	// Today's reply, with each handle's repository added (#529).
+	sameJSON(t, text, `{"provenance":"lexical","truncated":true,"deferred":false,`+
+		`"misses":[{"query":"x"}],"unhydrated":[{"handle":"a.b.c.web.passage.gone","reason":"not_found"}],`+
+		`"nodes":[`+
+		`{"name":"Flake policy","path":"AGENTS.md","fragment":"merge","handle":"a.b.c.web.passage.p-1","body":"A PR merges only when...","repository":"c"},`+
+		`{"name":"Merge check","path":"docs/merge.md","handle":"a.b.c.web.passage.p-2","body_reason":"not_found","repository":"c"}]}`)
 
 	_ = resultText(t, callTool(t, cs, "code_search", map[string]any{"query": "rule deadline timer re-arm"}))
 	sameJSON(t, f.requests[1], `{"query":"rule deadline timer re-arm","want":["body"]}`)
+
+	// A repository rides beside the sizing fields (#529).
+	_ = resultText(t, callTool(t, cs, "doc_context", map[string]any{"query": "flake policy", "repository": "github-com-acme-svc", "limit": 5}))
+	sameJSON(t, f.requests[2], `{"query":"flake policy","want":["body"],"budget":{"max_nodes":5},"repository":"github-com-acme-svc"}`)
 }
 
 // TestResultSizeLimitRange: 0 and 51 are refused before any request; 1 and 50
@@ -160,20 +167,15 @@ func TestResultSizeToolSchema(t *testing.T) {
 }
 
 // TestDocHandleBody: a bare passage handle to doc_context sends today's request
-// (bodies included) and returns the reply verbatim, whether the body loaded or
-// the node carries its body_reason.
+// (bodies included) and returns the reply with its body, or its body_reason
+// when the body did not load, plus the repository every handle gets.
 // spec: mcp-gateway-contract / A handle answers its one node with its body
 func TestDocHandleBody(t *testing.T) {
 	const handle = "acme.semsource-1a2b3c.github-com-acme-svc.web.passage.readme-1"
-	for _, reply := range []string{
-		`{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"` + handle + `","body":"Passage one."}]}`,
-		`{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"` + handle + `","body_reason":"not_found"}]}`,
-	} {
-		cs, f := connectFake(t, reply)
+	for _, field := range []string{`"body":"Passage one."`, `"body_reason":"not_found"`} {
+		cs, f := connectFake(t, `{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"`+handle+`",`+field+`}]}`)
 		text := resultText(t, callTool(t, cs, "doc_context", map[string]any{"query": handle}))
 		sameJSON(t, f.requests[0], `{"query":"`+handle+`"}`)
-		if text != reply {
-			t.Errorf("handle reply = %s, want verbatim %s", text, reply)
-		}
+		sameJSON(t, text, `{"provenance":"deterministic","nodes":[{"name":"Readme","handle":"`+handle+`",`+field+`,"repository":"github-com-acme-svc"}]}`)
 	}
 }

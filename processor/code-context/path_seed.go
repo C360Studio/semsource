@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/c360studio/semengine/pkg/fusion"
@@ -77,7 +78,17 @@ func (c pathSeedClient) resolveCodeFile(ctx context.Context, p string, limit int
 	if err != nil || len(res.Seeds) == 0 {
 		return fusion.Resolution{}, err
 	}
-	kept, err := c.keep(ctx, fusion.SeedIDs(res.Seeds), func(e *fusion.Entity) bool {
+	ids := fusion.SeedIDs(res.Seeds)
+	if system := repositoryFrom(ctx); system != "" {
+		// A repository-scoped request reads only that system's candidates (D2):
+		// an unreadable same-named file in another system must not fail it,
+		// while one inside the system still does.
+		ids = slices.DeleteFunc(ids, func(id string) bool { return systemOf(id) != system })
+		if len(ids) == 0 {
+			return fusion.Resolution{}, nil
+		}
+	}
+	kept, err := c.keep(ctx, ids, func(e *fusion.Entity) bool {
 		return e.First(ast.CodeType) == string(ast.TypeFile) && e.First(ast.CodePath) == p
 	})
 	return limitSeeds(kept, limit), err
@@ -93,8 +104,13 @@ func (c pathSeedClient) resolveDocument(ctx context.Context, p string) (fusion.R
 	// path ("QUICKSTART.md" does not find docs/QUICKSTART.md), because a document's
 	// display name is its heading, not its file name; upgrade when a consumer needs
 	// base-name lookup for documents (an index on source.doc.file-path base names).
-	ids := make([]string, 0, len(c.systems))
-	for _, system := range c.systems {
+	systems := c.systems
+	if system := repositoryFrom(ctx); system != "" {
+		// A repository-scoped request builds the one candidate in that system (D2).
+		systems = []string{system}
+	}
+	ids := make([]string, 0, len(systems))
+	for _, system := range systems {
 		id, err := handlerdoc.DocumentEntityID(c.authority, system, p)
 		if err != nil {
 			// No document is ever published under an ID that cannot be built.

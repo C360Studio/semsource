@@ -48,12 +48,34 @@ func isResponseTooLarge(err error) bool {
 // client's contract. Steady-state query: one transport attempt per page via
 // RequestClassified, no retry loop.
 func (p prefixQuerier) queryPrefixAll(ctx context.Context, prefix string, maxEntities int) ([]gtypes.EntityState, bool, error) {
+	req := gtypes.PrefixQueryRequest{Prefix: strings.TrimSuffix(prefix, ".")}
+	return p.listAll(ctx, req, prefix, func(id string) (bool, error) { return inPrefix(id, prefix), nil }, maxEntities)
+}
+
+// queryPatternAll pages graph.query.prefix for an exact six-position pattern
+// (`*` positions are open), with queryPrefixAll's paging, scope and
+// truncation contract.
+func (p prefixQuerier) queryPatternAll(ctx context.Context, pattern string, maxEntities int) ([]gtypes.EntityState, bool, error) {
+	req := gtypes.PrefixQueryRequest{Pattern: pattern}
+	return p.listAll(ctx, req, pattern, func(id string) (bool, error) { return semtypes.MatchEntityIDPattern(pattern, id) }, maxEntities)
+}
+
+// listAll pages one prefix or pattern listing to completion, up to
+// maxEntities, refusing any entity inScope rejects. scope names the listing in
+// errors.
+func (p prefixQuerier) listAll(ctx context.Context, first gtypes.PrefixQueryRequest, scope string, inScope func(string) (bool, error), maxEntities int) ([]gtypes.EntityState, bool, error) {
 	var out []gtypes.EntityState
 	cursor := ""
 	seen := map[string]bool{"": true}
 	ids := make(map[string]bool)
 	for {
-		req := gtypes.PrefixQueryRequest{Prefix: strings.TrimSuffix(prefix, "."), Cursor: cursor}
+		req := first
+		req.Cursor = cursor
+		if maxEntities > 0 {
+			// The responder fetches up to Limit full states per page, so
+			// ask for no more than the budget still allows.
+			req.Limit = maxEntities - len(out)
+		}
 		data, err := json.Marshal(req)
 		if err != nil {
 			return out, false, fmt.Errorf("encode prefix request: %w", err)
@@ -63,9 +85,9 @@ func (p prefixQuerier) queryPrefixAll(ctx context.Context, prefix string, maxEnt
 			if isResponseTooLarge(err) {
 				return out, false, fmt.Errorf(
 					"prefix query %q: page exceeds the server payload ceiling (result-size failure, not availability): %w",
-					prefix, err)
+					scope, err)
 			}
-			return out, false, fmt.Errorf("prefix query %q: %w", prefix, err)
+			return out, false, fmt.Errorf("prefix query %q: %w", scope, err)
 		}
 		var envelope map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -82,7 +104,11 @@ func (p prefixQuerier) queryPrefixAll(ctx context.Context, prefix string, maxEnt
 			if err := semtypes.ValidateEntityID(entity.ID); err != nil {
 				return out, false, fmt.Errorf("invalid enumerated entity: %w", err)
 			}
-			if !inPrefix(entity.ID, prefix) {
+			ok, err := inScope(entity.ID)
+			if err != nil {
+				return out, false, fmt.Errorf("scope check of entity %q: %w", entity.ID, err)
+			}
+			if !ok {
 				return out, false, fmt.Errorf("prefix page returned out-of-scope entity %q", entity.ID)
 			}
 			if ids[entity.ID] {

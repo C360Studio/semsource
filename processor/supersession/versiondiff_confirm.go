@@ -166,14 +166,14 @@ func inPrefix(id, prefix string) bool {
 }
 
 // otherSideID is c's ID with its system segment rebuilt for version other.
-// Code-symbol IDs carry ScopedSystemSlug(project, version) there; an ID that
+// Code-symbol IDs carry storedSystem(project, version) there; an ID that
 // does not is not derived.
 func otherSideID(c candidate, other string) (string, bool) {
 	parts := strings.SplitN(c.id, ".", 6)
-	if len(parts) != 6 || parts[2] != entityid.ScopedSystemSlug(c.project, c.version) {
+	if len(parts) != 6 || parts[2] != storedSystem(c.project, c.version) {
 		return "", false
 	}
-	parts[2] = entityid.ScopedSystemSlug(c.project, other)
+	parts[2] = storedSystem(c.project, other)
 	return strings.Join(parts, "."), true
 }
 
@@ -190,8 +190,8 @@ func absenceProvable(c candidate, derived, other string) bool {
 		return false
 	}
 	instance := semsourceast.BuildInstanceID(c.path, c.name, semsourceast.CodeEntityType(c.ctype))
-	return keyID(parts[0], parts[1], entityid.ScopedSystemSlug(c.project, c.version), c.ctype, instance) == c.id &&
-		keyID(parts[0], parts[1], entityid.ScopedSystemSlug(c.project, other), c.ctype, instance) == derived
+	return keyID(parts[0], parts[1], storedSystem(c.project, c.version), c.ctype, instance) == c.id &&
+		keyID(parts[0], parts[1], storedSystem(c.project, other), c.ctype, instance) == derived
 }
 
 // keyID is the Go-symbol ID entityid.Build gives these parts, or "" when Build

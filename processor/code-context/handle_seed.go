@@ -15,11 +15,13 @@ import (
 // isHandle accepts is answered by one entity read instead: the entity when it
 // loads, nothing (the engine's miss) when the read found no such key, and the
 // handle itself when the read failed for that one ID, so the engine reports it
-// unhydrated rather than a miss the read never established. NL queries and every
-// other query pass through.
+// unhydrated rather than a miss the read never established. Under a request
+// repository (D2) a handle in another system is a miss without a read. NL
+// queries and every other query pass through.
 //
 // It wraps outermost, ahead of exactSeedClient (whose title filter would drop a
-// seed queried by its ID) and the path seeds (a code ID may contain a slash).
+// seed queried by its ID), repositoryClient and the path seeds (a code ID may
+// contain a slash), so it applies the repository itself.
 type handleSeedClient struct {
 	fusion.RetrievalClient
 	isHandle func(string) bool
@@ -31,6 +33,9 @@ func (c handleSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (f
 		return c.RetrievalClient.Resolve(ctx, q)
 	}
 	id := strings.TrimSpace(q.Query)
+	if system := repositoryFrom(ctx); system != "" && systemOf(id) != system {
+		return fusion.Resolution{}, nil
+	}
 	hydration, err := c.RetrievalClient.Entities(ctx, []string{id})
 	if err != nil {
 		return fusion.Resolution{}, err

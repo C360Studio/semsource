@@ -37,14 +37,6 @@ func newSeededComponent(t *testing.T, lensKind string, g fusion.RetrievalClient,
 	return c
 }
 
-func nodeHandles(resp fusion.Response) []string {
-	out := make([]string, 0, len(resp.Nodes))
-	for _, n := range resp.Nodes {
-		out = append(out, n.Handle)
-	}
-	return out
-}
-
 // TestHandleSeedCode: a full code handle answers exactly its entity on the
 // exact (context) and folded (search) engines alike, although the name index
 // would also have returned the StartAll neighbour sharing its prefix; an absent
@@ -150,4 +142,39 @@ func (erroringHydration) Entities(_ context.Context, ids []string) (fusion.Hydra
 		out.Unhydrated = append(out.Unhydrated, fusion.Unhydrated{Handle: id, Reason: fusion.UnhydratedError})
 	}
 	return out, nil
+}
+
+// TestHandleSeedRepository: under a request repository a handle in that
+// repository answers its one entity, and a handle in another repository is a
+// miss, on both lenses, through the engines Start builds. Wrong behaviour it
+// rules out: the handle read bypassing the repository because handleSeedClient
+// wraps outside repositoryClient.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+// spec: fusion-gateway / A fusion request can name one repository
+func TestHandleSeedRepository(t *testing.T) {
+	cases := []struct {
+		lens, verb, id string
+		props          map[string]any
+	}{
+		{"code", "context", repoOrg + "." + repoPlatform + "." + repoA + ".golang.function.Start",
+			map[string]any{ast.DcTitle: "Start", ast.CodeType: "function", ast.CodePath: "svc.go"}},
+		{"code", "search", repoOrg + "." + repoPlatform + "." + repoA + ".golang.function.Start",
+			map[string]any{ast.DcTitle: "Start", ast.CodeType: "function", ast.CodePath: "svc.go"}},
+		{"docs", "context", repoOrg + "." + repoPlatform + "." + repoA + ".web.passage.readme-1",
+			map[string]any{srcvocab.DocType: "passage", srcvocab.DcTitle: "Readme", srcvocab.DocFilePath: "README.md"}},
+	}
+	for _, tc := range cases {
+		g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+		g.AddEntity(tc.id, tc.props)
+		c := newRepositoryComponent(t, tc.lens, g)
+
+		in := decodeResp(t, mustServe(t, c, tc.verb, []byte(`{"query":"`+tc.id+`","repository":"`+repoA+`"}`)))
+		if got := nodeHandles(in); len(got) != 1 || got[0] != tc.id {
+			t.Errorf("%s %s in %s: handles = %v, want exactly [%s]", tc.lens, tc.verb, repoA, got, tc.id)
+		}
+		out := decodeResp(t, mustServe(t, c, tc.verb, []byte(`{"query":"`+tc.id+`","repository":"`+repoB+`"}`)))
+		if len(out.Nodes) != 0 || len(out.Misses) != 1 {
+			t.Errorf("%s %s in %s: handles = %v, misses = %+v; want a miss", tc.lens, tc.verb, repoB, nodeHandles(out), out.Misses)
+		}
+	}
 }

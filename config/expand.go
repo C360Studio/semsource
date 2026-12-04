@@ -143,13 +143,14 @@ func expandSingleBranch(src SourceEntry, workspaceDir string) []SourceEntry {
 
 	// 1. Git source — clones the repo (auto-clone resolves URL → local path)
 	entries = append(entries, SourceEntry{
-		Type:       "git",
-		URL:        src.URL,
-		Path:       src.Path,
-		Branch:     src.Branch,
-		Watch:      src.Watch,
-		BranchSlug: src.BranchSlug,
-		Submodules: src.Submodules,
+		Type:         "git",
+		URL:          src.URL,
+		Path:         src.Path,
+		Branch:       src.Branch,
+		Watch:        src.Watch,
+		PollInterval: src.PollInterval,
+		BranchSlug:   src.BranchSlug,
+		Submodules:   src.Submodules,
 	})
 
 	// 2. AST source — code structure analysis
@@ -301,7 +302,7 @@ func skippedBranches(matched []string, admitted map[string]string, limit int) []
 // ParentCloneEntry is the git source that clones a remote multi-branch
 // source's base checkout, admitted while the checkout does not exist yet.
 func ParentCloneEntry(src SourceEntry) SourceEntry {
-	return SourceEntry{Type: "git", URL: src.URL, Branch: src.Branch, Watch: src.Watch}
+	return SourceEntry{Type: "git", URL: src.URL, Branch: src.Branch, Watch: src.Watch, PollInterval: src.PollInterval}
 }
 
 // BranchEntries expands one branch of a multi-branch source into its four
@@ -317,12 +318,13 @@ func expandBranchSources(src SourceEntry, bs workspace.BranchState) []SourceEntr
 
 	// 1. Git source for this branch
 	entries = append(entries, SourceEntry{
-		Type:       "git",
-		URL:        src.URL,
-		Path:       bs.WorktreePath,
-		Branch:     bs.Branch,
-		Watch:      src.Watch,
-		BranchSlug: bs.Slug,
+		Type:         "git",
+		URL:          src.URL,
+		Path:         bs.WorktreePath,
+		Branch:       bs.Branch,
+		Watch:        src.Watch,
+		PollInterval: src.PollInterval,
+		BranchSlug:   bs.Slug,
 	})
 
 	// 2. AST source pointing at worktree

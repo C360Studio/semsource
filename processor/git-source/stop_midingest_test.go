@@ -109,7 +109,7 @@ func TestCancelledPassStopsPublishing(t *testing.T) {
 	}{
 		{name: "seed", seed: true, setup: func(t *testing.T) (*Component, func(context.Context) error) {
 			c := newGitComponent(t, commitRepo(t, 6))
-			return c, c.ingestOnce
+			return c, func(ctx context.Context) error { _, err := c.ingestOnce(ctx); return err }
 		}},
 		{name: "watch", setup: func(t *testing.T) (*Component, func(context.Context) error) {
 			c := newGitComponent(t, t.TempDir())
