@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/c360studio/semsource/entityid"
@@ -554,27 +555,53 @@ func (p *Parser) extractFunctionCalls(block *goast.BlockStmt, params map[*goast.
 	return calls
 }
 
-// segmentFallback is base's package-qualified call rule (as at 8bb2e46): the
-// last unaliased import whose final path segment is qual, never a blank or dot
-// import. It binds only an in-repo directory whose files declare more than one
-// package name, where the inferred name is unknown; a directory of one declared
-// name is bound by resolveQualifier alone, so its name keeps its veto. The
-// caller applies admission to whatever either rule binds.
+// segmentFallback is base's package-qualified call rule (as at 8bb2e46),
+// restricted to what the compiler could bind: an unaliased import whose final
+// path segment is qual, never a blank or dot import, of an in-repo directory
+// whose files declare more than one package name, one of them qual. A
+// directory of one declared name is bound by resolveQualifier alone, so its
+// name keeps its veto. When several candidates remain, base's own pick (the
+// last import of that local name, p.importMap) is kept only when it is one of
+// them, i.e. an ordinary import authorizes it; otherwise the call stays inert
+// (review round 8). The caller applies admission to whatever either rule binds.
 func (p *Parser) segmentFallback(qual, filePath string) (string, bool) {
-	var found string
+	var cands []string
 	for _, imp := range p.importSpecs {
-		if imp.name == "" && imp.path[strings.LastIndex(imp.path, "/")+1:] == qual {
-			found = imp.path
+		if imp.name != "" || imp.path[strings.LastIndex(imp.path, "/")+1:] != qual || slices.Contains(cands, imp.path) {
+			continue
+		}
+		dir, ok := p.inRepoImportDir(imp.path, filePath)
+		if !ok {
+			continue
+		}
+		if scan := p.packageScan(dir); scan.multiName && scan.names[qual] {
+			cands = append(cands, imp.path)
 		}
 	}
-	if found == "" {
-		return "", false
+	switch {
+	case len(cands) == 1:
+		return cands[0], true
+	case slices.Contains(cands, p.importMap[qual]):
+		return p.importMap[qual], true
 	}
-	dir, ok := p.inRepoImportDir(found, filePath)
-	if !ok || !p.packageScan(dir).multiName {
-		return "", false
+	return "", false
+}
+
+// boundFunc finds fn among the functions of the package a binding confirmed:
+// declared when the segment fallback bound it, else the directory's unanimous
+// package name. Only an alias into a directory without one keeps the
+// directory-wide first-wins table, as before (review round 8).
+func (p *Parser) boundFunc(dirRel, declared, fn string) (string, bool) {
+	scan := p.packageScan(dirRel)
+	if declared == "" {
+		declared = scan.pkgName
 	}
-	return found, true
+	if declared == "" {
+		def, ok := scan.funcs[fn]
+		return def, ok
+	}
+	def, ok := scan.pkgFuncs[declared][fn]
+	return def, ok
 }
 
 // callNameToEntityID converts a function call name to an entity ID reference.
@@ -601,12 +628,14 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		// (review round 7). Anything else, a func-typed var or a type
 		// conversion included, finds no FuncDecl and stays an external marker.
 		bound, ok := p.resolveQualifier(pkgAlias, p.importSpecs, filePath)
+		declared := "" // the package the binding confirms; "" = the directory's own
 		if !ok {
 			bound, ok = p.segmentFallback(pkgAlias, filePath)
+			declared = pkgAlias
 		}
 		if ok {
 			if dirRel, ok := p.inRepoImportDir(bound, filePath); ok && p.admitsDir(dirRel) {
-				if def, ok := p.packageFuncs(dirRel)[funcPart]; ok {
+				if def, ok := p.boundFunc(dirRel, declared, funcPart); ok {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 				}
 			}

@@ -94,8 +94,12 @@ function calls keep resolving. Resolved calls SHALL be deduplicated by target, n
 - **WHEN** an imported package's directory declares more than one package name (generator files, a
   `package documentation` file, build variants), whatever build constraints they carry
 - **THEN** a package-qualified function call that the declared-name rule leaves unbound binds as before this
-  change: by the last unaliased import whose final path segment is the qualifier, never a blank or dot import, and
-  only to an admitted in-repo directory; a directory declaring one package name binds by that name alone
+  change: by an unaliased import whose final path segment is the qualifier, never a blank or dot import, only to an
+  admitted in-repo directory that declares the qualifier among its package names; when several such imports
+  remain, base's pick (the last import of that name) is kept only if it is one of them, otherwise the call stays
+  inert; a directory declaring one package name binds by that name alone
+- **AND** a bound call names a function of the package the binding confirms, never one declared by another package
+  in the same directory, such as an ignored generator's
 
 #### Scenario: Packages the source walk skips supply no target
 

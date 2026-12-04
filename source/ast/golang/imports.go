@@ -38,9 +38,15 @@ type goLocalType struct {
 // ambiguousTypes names types declared in more than one file. Neither table
 // records promotion.
 type pkgTypesEntry struct {
-	sig            string
-	pkgName        string
-	multiName      bool // the files declare more than one package name
+	sig       string
+	pkgName   string
+	multiName bool            // the files declare more than one package name
+	names     map[string]bool // the package names the files declare
+	// pkgFuncs maps a declared package name to its package-level funcs (name
+	// -> defining relPath, first wins), so a binding confirmed to a package
+	// never reaches another package's function in the same directory, such as
+	// an ignored generator's (review round 8).
+	pkgFuncs       map[string]map[string]string
 	types          map[string]goLocalType
 	funcs          map[string]string
 	methods        map[string]map[string]string
@@ -133,6 +139,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		sig:            sig.String(),
 		types:          make(map[string]goLocalType),
 		funcs:          make(map[string]string),
+		pkgFuncs:       make(map[string]map[string]string),
 		methods:        make(map[string]map[string]string),
 		fields:         make(map[string]map[string]goDeclType),
 		ambiguousTypes: make(map[string]bool),
@@ -158,7 +165,8 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	for i, f := range files {
 		constrained[i] = buildConstrained(f, filepath.Base(rels[i]))
 	}
-	entry.pkgName, entry.multiName = packageName(files, rels, constrained)
+	entry.pkgName, entry.names = packageName(files, rels, constrained)
+	entry.multiName = len(entry.names) > 1
 	for i, f := range files {
 		entry.harvest(f, rels[i], constrained[i])
 	}
@@ -170,11 +178,11 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 // candidate agrees: the files every build compiles, else every selectable file
 // (an ignored file name never counts). Any disagreement leaves it "" and no
 // build rule decides between them (go-method-call-edges review round 7).
-// multiName reports whether the directory's files, `_`/`.` names aside,
-// declare more than one package name; no constraint is consulted.
-func packageName(files []*goast.File, rels []string, constrained []bool) (name string, multiName bool) {
+// names is every package name the directory's files declare, `_`/`.` names
+// aside; no constraint is consulted.
+func packageName(files []*goast.File, rels []string, constrained []bool) (name string, names map[string]bool) {
 	var plain, selectable []*goast.File
-	names := make(map[string]bool)
+	names = make(map[string]bool)
 	for i, f := range files {
 		if goIgnoredName(filepath.Base(rels[i])) {
 			continue
@@ -193,10 +201,10 @@ func packageName(files []*goast.File, rels []string, constrained []bool) (name s
 		case name == "":
 			name = f.Name.Name
 		case f.Name.Name != name:
-			return "", len(names) > 1
+			return "", names
 		}
 	}
-	return name, len(names) > 1
+	return name, names
 }
 
 // goTypeKind classifies a type spec's underlying expression, matching how
@@ -253,6 +261,16 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 			}
 			if _, exists := entry.funcs[d.Name.Name]; !exists {
 				entry.funcs[d.Name.Name] = rel
+			}
+			if !goIgnoredName(filepath.Base(rel)) {
+				byPkg := entry.pkgFuncs[f.Name.Name]
+				if byPkg == nil {
+					byPkg = make(map[string]string)
+					entry.pkgFuncs[f.Name.Name] = byPkg
+				}
+				if _, exists := byPkg[d.Name.Name]; !exists {
+					byPkg[d.Name.Name] = rel
+				}
 			}
 		}
 	}

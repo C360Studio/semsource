@@ -76,6 +76,12 @@
 - [x] 11.2 Base fallback on the function path only: `callNameToEntityID` binds by base's last-unaliased-import-by-segment rule (`segmentFallback`; never blank or dot) when `resolveQualifier` binds nothing and the directory is in-repo, admitted and `multiName`; `resolveQualifier` is unchanged.
 - [x] 11.3 Fixtures (`method_call_review7_test.go`, `go list` oracle): doc.go beside a Linux-only library; a/yaml vs b/yaml in both import orders; blank import on the fallback; admission on the fallback; the one-name veto; twogen, library-majority and 2-2 generators; an ambiguous directory whose name differs from its segment stays unbound as on base.
 
-## 12. Archive
+## 12. Review round 8 (https://github.com/C360Studio/semsource/pull/546#issuecomment-7393098710; owner: one more round)
 
-- [ ] 12.1 Archive the change after the approving review record.
+- [x] 12.1 The scan keeps the package names its files declare (`names`) and each function's declaring package (`pkgFuncs`).
+- [x] 12.2 Fallback candidates: unaliased imports only, in-repo, `multiName`, and declaring the qualifier; one candidate binds, several keep base's pick only when it is one of them, otherwise inert (`parser.go` `segmentFallback`). Tests: `TestGoParser_FallbackSkipsADirectoryNotDeclaringTheQualifier` (a/q vs b/q in both orders, with a dot import and with a blank registration import), `TestGoParser_FallbackKeepsOnlyAnAuthorizedBasePick`.
+- [x] 12.3 Lookup by confirmed package: a strict binding reads the directory's unanimous package, the fallback the qualifier's (`boundFunc`); only an alias into a directory without a unanimous name keeps the first-wins table. Test: `TestGoParser_ConfirmedBindingNeverReachesAGenerator` (generator sorting first, unaliased and aliased); round-1 `TestGoParser_QualifierBindsLikeTheCompiler` kept.
+
+## 13. Archive
+
+- [ ] 13.1 Archive the change after the approving review record.
