@@ -103,6 +103,29 @@ func entityDomainForRoute(routeLang, ext string) string {
 	}
 }
 
+// detectMinified reports whether the guard below indexes filePath as its file
+// entity only, and why: by name, as a vendored twin, or by content shape. It
+// has no side effects, so lookups can ask it too (go-method-call-edges).
+func detectMinified(pw *pathWatcher, filePath string) (byName, twin, minified bool) {
+	byName = isMinifiedName(filepath.Base(filePath))
+	twin = !byName && !pw.config.IndexVendoredJS && isVendoredTwin(filePath)
+	if byName || twin {
+		return byName, twin, true
+	}
+	info, err := os.Stat(filePath)
+	if err != nil || info.Size() < minifiedProbeMinSize {
+		return false, false, false
+	}
+	f, err := os.Open(filePath)
+	if err != nil {
+		return false, false, false
+	}
+	sample := make([]byte, minifiedProbeLimit)
+	n, _ := io.ReadFull(f, sample)
+	_ = f.Close()
+	return false, false, isMinifiedContent(sample[:n], info.Size())
+}
+
 // minifiedFileResult detects a minified asset and, when detected, returns the
 // file-entity-only ParseResult the graph gets instead of a parse. Returns nil
 // for ordinary files AND on any I/O trouble — the normal parse path is the
@@ -114,24 +137,9 @@ func entityDomainForRoute(routeLang, ext string) string {
 // never fork an entity identity.
 func (c *Component) minifiedFileResult(pw *pathWatcher, filePath, routeLang string) *semsourceast.ParseResult {
 	base := filepath.Base(filePath)
-	byName := isMinifiedName(base)
-	twin := !byName && !pw.config.IndexVendoredJS && isVendoredTwin(filePath)
-
-	if !byName && !twin {
-		info, err := os.Stat(filePath)
-		if err != nil || info.Size() < minifiedProbeMinSize {
-			return nil
-		}
-		f, err := os.Open(filePath)
-		if err != nil {
-			return nil
-		}
-		sample := make([]byte, minifiedProbeLimit)
-		n, _ := io.ReadFull(f, sample)
-		_ = f.Close()
-		if !isMinifiedContent(sample[:n], info.Size()) {
-			return nil
-		}
+	byName, twin, minified := detectMinified(pw, filePath)
+	if !minified {
+		return nil
 	}
 
 	content, err := os.ReadFile(filePath)
