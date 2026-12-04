@@ -41,6 +41,18 @@ type Component struct {
 	// back to attaching its own objectstore over the CONTENT bucket.
 	storeRegistry *storeregistry.Registry
 
+	// configuredVersions maps each project to the sorted, distinct versions
+	// the enabled ast-source watch paths declared at boot. Only the factory
+	// sets it, from the composition root's snapshot; raw component config
+	// cannot, so no configured value is ever offered as a source's version.
+	// A version diff that misses names these as values to retry with; it
+	// never decides whether a diff runs.
+	//
+	// shortcut: boot snapshot, so a version retained from a source removed
+	// since boot is diffable but not named; read the live source set when
+	// source removal projects (it is unavailable today).
+	configuredVersions map[string][]string
+
 	mu           sync.RWMutex
 	running      bool
 	stopping     bool

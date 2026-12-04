@@ -18,7 +18,7 @@ import (
 
 func prepareComponentRegistry(ctx context.Context, cfg *config.Config, manager *semconfig.Manager, nc *natsclient.Client, discovery ...sourcemanifest.DiscoveryWatch) (*component.Registry, error) {
 	registry := component.NewRegistry()
-	scopes, err := sourceScopeSystems(manager.GetConfig().Get().Components)
+	scopes, versions, err := sourceScopeSystems(manager.GetConfig().Get().Components)
 	if err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func prepareComponentRegistry(ctx context.Context, cfg *config.Config, manager *
 	}
 	// The retained registry, not the file's: it is the one boot applies, so the
 	// embedder resolves the endpoint the running composition was retained with.
-	wiring := componentWiring{Ingest: &ingest, ScopeSystems: scopes, ModelRegistry: manager.GetConfig().Get().ModelRegistry,
+	wiring := componentWiring{Ingest: &ingest, ScopeSystems: scopes, ConfiguredVersions: versions, ModelRegistry: manager.GetConfig().Get().ModelRegistry,
 		APIToken: os.Getenv(apiTokenEnv)}
 	if err := registerComponentFactories(registry, wiring); err != nil {
 		return nil, err

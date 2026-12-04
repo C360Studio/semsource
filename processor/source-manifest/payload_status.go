@@ -64,7 +64,13 @@ type SourceStatus struct {
 	// Submodules lists every submodule path a repo source declares and its
 	// state — never silently missing code (git-submodule-ingestion spec).
 	Submodules []SubmoduleStatus `json:"submodules,omitempty"`
-	LastError  *SourceError      `json:"last_error,omitempty"`
+	// HeadCommit and LastFetchAt are a git source's freshness: the full SHA
+	// its states were last built from and handed to publication, and when a
+	// URL-only source last fetched its remote successfully (absent for a
+	// path source). Only git sources carry them.
+	HeadCommit  string       `json:"head_commit,omitempty"`
+	LastFetchAt *time.Time   `json:"last_fetch_at,omitempty"`
+	LastError   *SourceError `json:"last_error,omitempty"`
 }
 
 // SubmoduleStatus describes one declared submodule path of a repo source.
