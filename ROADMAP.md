@@ -68,6 +68,37 @@ tag is cut (#543).
   contacts the remote: a remote that is down at that moment is a counted,
   retried poll failure, where before the source ran with no poll loop until a
   restart.
+- **`code_changes` reads only the two versions it compares** (#535, OpenSpec
+  `versiondiff-scoped-enumeration`). A version diff lists only the two
+  version-scoped systems instead of every entity in the deployment, so an
+  unknown project answers after at most two empty listings instead of running
+  into the 30 s deadline; a very large version can still use most of it. When a
+  version has nothing indexed, the note names the configured versions to retry
+  with: versions are a source's `version` setting, never git tags or commits.
+- **MCP read tools name and scope a repository** (#529, OpenSpec
+  `mcp-read-tool-contract`). Every `code_search`, `code_context`, `code_impact`
+  and `doc_context` node with a handle, and every `graph_search` match, carries
+  `repository`: the source system of its entity ID, for example
+  `github-com-c360studio-semsparql`. Those four tools take an optional
+  `repository` argument with the same value, which limits where the question
+  starts. It is applied before the engine keeps its 40 best candidates, so a
+  `Start` ranked 41st overall is still found in its repository. Dependents in
+  other repositories are still named. An unknown repository (an explicit empty
+  value included), or one sent with a `scope`, is refused as `invalid_request`;
+  the unknown-repository refusal lists the configured source systems. The HTTP
+  `code-context` and `doc-context` routes take the same field. Requests without
+  it are unchanged.
+- **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
+  `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
+  `dependents`, keyed by its handle: production code before tests, then by
+  repository, path and line, each with `role`, `path`, `line`, `handle`,
+  `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
+  default 25), `next_offset` names the next page, and `complete: false` says a
+  read left a dependent out. There is no cutoff: dependents are hydrated in
+  batches of at most 50, so a symbol with thousands of callers still pages.
+  `code_impact` nodes no longer carry the 12-per-role `relations`. The HTTP
+  `code-context/impact` route answers as before unless a request carries a
+  `dependents` page.
 - **`source_status` shows how fresh each repository's graph is** (#541, OpenSpec
   `source-status-freshness`). Each `git-source-*` entry on `source_status` and
   `/source-manifest/status` reports `head_commit`, the full SHA its states were

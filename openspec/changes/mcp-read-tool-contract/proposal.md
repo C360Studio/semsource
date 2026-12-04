@@ -1,7 +1,7 @@
 # MCP read tools name and scope a repository, page every dependent, and let the caller size a search
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:bf5ab5e9bb24
+Judged-by: codex (gpt-6.2-astra, high) sha256:afe094e1b86a
 
 Track: design (adds Requirements to `mcp-gateway-contract` and `fusion-gateway`, modifies two, and changes the
 read-tool surface every MCP client sees). Revised to the judge's rulings of 2026-12-03 on PR #548 (comments
@@ -31,7 +31,7 @@ contract, so they are designed together here and implemented as three units.
 
 ## Capabilities
 
-`mcp-gateway-contract`: five ADDED requirements. `fusion-gateway`: four ADDED requirements and two MODIFIED
+`mcp-gateway-contract`: five ADDED requirements. `fusion-gateway`: five ADDED requirements and two MODIFIED
 ("Impact names its dependents", "Successful fusion semantics remain unchanged").
 
 ## Decisions you are making by approving

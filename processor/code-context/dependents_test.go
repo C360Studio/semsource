@@ -1,0 +1,600 @@
+package codecontext
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/c360studio/semengine/pkg/errs"
+	"github.com/c360studio/semengine/pkg/fusion"
+
+	"github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/fusion/fusiontest"
+	"github.com/c360studio/semsource/source/fusion/lens/code"
+	"github.com/c360studio/semsource/source/fusion/lens/docs"
+)
+
+const (
+	depSeed   = "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.NewDecoder"
+	depPrefix = "acme.semsource-1a2b3c."
+)
+
+// incomingGraph overrides the incoming neighbors read of one seed, so a test
+// controls edge order, damage and failure; every other read is MemGraph's.
+type incomingGraph struct {
+	*fusiontest.MemGraph
+	seed     string
+	incoming fusion.Neighbors
+	err      error
+	reads    int
+}
+
+func (g *incomingGraph) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
+	g.reads++
+	if id == g.seed && dir == fusion.Incoming {
+		return g.incoming, g.err
+	}
+	return g.MemGraph.Neighbors(ctx, id, preds, dir)
+}
+
+// addFunc adds a function entity in system at path:line, marked test code when test.
+func addFunc(g *fusiontest.MemGraph, system, name, path string, line int, test bool) string {
+	id := depPrefix + system + ".golang.function." + name
+	props := map[string]any{
+		ast.DcTitle: name, ast.CodeType: "function", ast.CodePath: path, ast.CodeStartLine: line,
+	}
+	if test {
+		props[ast.CodeTest] = "true"
+	}
+	g.AddEntity(id, props)
+	return id
+}
+
+func seedResponse() fusion.Response {
+	return fusion.Response{Nodes: []fusion.Node{{Name: "NewDecoder", Handle: depSeed}}}
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsEntryCarriesHandleAndRepository(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	caller := addFunc(g, "github-com-acme-engine", "Initialize", "processor/graph-ingest/component.go", 88, false)
+	g.AddEdge(caller, ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	raw := mustServe(t, c, "impact", []byte(`{"query":"NewDecoder","dependents":{}}`))
+	var got struct {
+		Dependents map[string]json.RawMessage `json:"dependents"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"entries":[{"role":"caller","name":"Initialize","kind":"function",` +
+		`"path":"processor/graph-ingest/component.go","line":88,` +
+		`"handle":"acme.semsource-1a2b3c.github-com-acme-engine.golang.function.Initialize",` +
+		`"repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true}`
+	if string(got.Dependents[depSeed]) != want {
+		t.Fatalf("dependents[seed] =\n%s\nwant\n%s", got.Dependents[depSeed], want)
+	}
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+// spec: fusion-gateway / A dependents read that leaves a dependent out says so
+func TestImpactDependentsIncompleteRead(t *testing.T) {
+	mem := fusiontest.NewMemGraph()
+	read := addFunc(mem, "github-com-acme-engine", "Ingest", "a.go", 1, false)
+	lost := depPrefix + "github-com-acme-engine.golang.function.Lost" // never hydrates
+	edges := []fusion.Edge{{Predicate: ast.CodeCalls, Target: read}, {Predicate: ast.CodeCalls, Target: lost}}
+
+	t.Run("damaged entities in the neighbors read", func(t *testing.T) {
+		g := &incomingGraph{MemGraph: mem, seed: depSeed,
+			incoming: fusion.Neighbors{Edges: edges[:1], DamagedEntities: 1}}
+		d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+		if d.Complete || d.Total != 1 || len(d.Entries) != 1 || d.Entries[0].Name != "Ingest" {
+			t.Fatalf("got %+v, want complete=false with Ingest listed", d)
+		}
+	})
+	t.Run("a dependent that does not hydrate", func(t *testing.T) {
+		g := &incomingGraph{MemGraph: mem, seed: depSeed, incoming: fusion.Neighbors{Edges: edges}}
+		d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+		if d.Complete || d.Total != 1 || len(d.Entries) != 1 || d.Entries[0].Name != "Ingest" {
+			t.Fatalf("got %+v, want complete=false with Ingest listed", d)
+		}
+	})
+	t.Run("a failed neighbors read", func(t *testing.T) {
+		g := &incomingGraph{MemGraph: mem, seed: depSeed, err: errors.New("relationships: timeout")}
+		d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+		raw, _ := json.Marshal(d)
+		if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":false}` {
+			t.Fatalf("failed read = %s, want complete false with zero entries", raw)
+		}
+	})
+	t.Run("a healthy read with no dependents is complete", func(t *testing.T) {
+		g := &incomingGraph{MemGraph: mem, seed: depSeed}
+		d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+		if !d.Complete || d.Total != 0 || d.Entries == nil {
+			t.Fatalf("got %+v, want complete true, total 0, entries []", d)
+		}
+	})
+}
+
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsPagesCoverEveryDependentOnce(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	for i := range 30 {
+		test := i%3 == 0 // 10 of the 30 are tests
+		path := fmt.Sprintf("pkg/f%02d.go", i)
+		if test {
+			path = fmt.Sprintf("pkg/f%02d_test.go", i)
+		}
+		g.AddEdge(addFunc(g, "github-com-acme-engine", fmt.Sprintf("C%02d", i), path, 1, test), ast.CodeCalls, depSeed)
+	}
+	page1 := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+	page2 := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Offset: 25, Limit: 25})[depSeed]
+
+	if page1.Total != 30 || len(page1.Entries) != 25 || page1.NextOffset == nil || *page1.NextOffset != 25 {
+		t.Fatalf("page 1: total %d, %d entries, next %v; want 30, 25, 25", page1.Total, len(page1.Entries), page1.NextOffset)
+	}
+	for i, e := range page1.Entries {
+		if wantTest := i >= 20; e.Test != wantTest {
+			t.Fatalf("page 1 entry %d (%s) test=%v, want %v: 20 production then 5 tests", i, e.Name, e.Test, wantTest)
+		}
+	}
+	if page2.Total != 30 || len(page2.Entries) != 5 || page2.NextOffset != nil || page2.Offset != 25 {
+		t.Fatalf("page 2: total %d, %d entries, next %v; want 30, 5, none", page2.Total, len(page2.Entries), page2.NextOffset)
+	}
+	seen := map[string]bool{}
+	for _, e := range append(append([]dependent{}, page1.Entries...), page2.Entries...) {
+		if seen[e.Handle] {
+			t.Fatalf("%s listed twice", e.Handle)
+		}
+		seen[e.Handle] = true
+	}
+	if len(seen) != 30 {
+		t.Fatalf("pages covered %d dependents, want 30", len(seen))
+	}
+	// Production is ordered by path: f01.go, f02.go, f04.go, ...
+	if page1.Entries[0].Path != "pkg/f01.go" || page1.Entries[1].Path != "pkg/f02.go" || page1.Entries[2].Path != "pkg/f04.go" {
+		t.Fatalf("production order = %s, %s, %s; want pkg/f01.go, pkg/f02.go, pkg/f04.go",
+			page1.Entries[0].Path, page1.Entries[1].Path, page1.Entries[2].Path)
+	}
+}
+
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsProductionCallerPastEdge2000(t *testing.T) {
+	mem := fusiontest.NewMemGraph()
+	var edges []fusion.Edge
+	for i := range 2001 {
+		id := addFunc(mem, "github-com-acme-engine", fmt.Sprintf("T%04d", i), fmt.Sprintf("a/t%04d_test.go", i), 1, true)
+		edges = append(edges, fusion.Edge{Predicate: ast.CodeCalls, Target: id})
+	}
+	prod := addFunc(mem, "github-com-acme-engine", "Ingest", "z/ingest.go", 9, false)
+	edges = append(edges, fusion.Edge{Predicate: ast.CodeCalls, Target: prod}) // read last
+	g := &incomingGraph{MemGraph: mem, seed: depSeed, incoming: fusion.Neighbors{Edges: edges}}
+
+	d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+	if d.Total != 2002 || d.Entries[0].Handle != prod || d.Entries[0].Test {
+		t.Fatalf("total %d, first %+v; want 2002 and the production caller Ingest first", d.Total, d.Entries[0])
+	}
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsRolesFromImpactPredicatesOnly(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	file := depPrefix + "github-com-acme-engine.golang.file.decoder-go"
+	g.AddEntity(file, map[string]any{ast.DcTitle: "decoder.go", ast.CodeType: "file"})
+	g.AddEdge(file, ast.CodeContains, depSeed) // containment is not a dependent
+	user := addFunc(g, "github-com-acme-app", "Use", "app.go", 3, false)
+	g.AddEdge(user, ast.CodeReferences, depSeed)
+	g.AddEdge(user, ast.CodeReferences, depSeed) // a duplicate edge is one entry
+
+	d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+	if d.Total != 1 || d.Entries[0].Role != "referenced_by" || d.Entries[0].Repository != "github-com-acme-app" {
+		t.Fatalf("got %+v, want one referenced_by entry from github-com-acme-app", d.Entries)
+	}
+}
+
+// spec: fusion-gateway / Successful fusion semantics remain unchanged
+func TestImpactDependentsPagedReplyAddsOnlyDependents(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	g.AddEdge(addFunc(g, "github-com-acme-engine", "Ingest", "a.go", 1, false), ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	// Today's reply: the engine's response, marshalled as the route always has.
+	engineResp, err := c.engine.Fuse(context.Background(),
+		fusion.Request{Query: "NewDecoder", Want: defaultWants("impact")}, code.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	today, _ := json.Marshal(engineResp)
+
+	post := func(body string) []byte {
+		rec := httptest.NewRecorder()
+		c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/code-context/impact", strings.NewReader(body)), "impact")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		return rec.Body.Bytes()
+	}
+	if unpaged := post(`{"query":"NewDecoder"}`); !bytes.Equal(unpaged, today) {
+		t.Fatalf("unpaged reply changed:\n%s\nwant\n%s", unpaged, today)
+	}
+
+	var paged map[string]json.RawMessage
+	if err := json.Unmarshal(post(`{"query":"NewDecoder","dependents":{"limit":5}}`), &paged); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := paged["dependents"]; !ok {
+		t.Fatal("paged reply has no dependents")
+	}
+	delete(paged, "dependents")
+	var base map[string]json.RawMessage
+	_ = json.Unmarshal(today, &base)
+	if len(paged) != len(base) {
+		t.Fatalf("paged reply keys %d, want the %d of today's reply plus dependents", len(paged), len(base))
+	}
+	for k, v := range base {
+		if !bytes.Equal(paged[k], v) {
+			t.Fatalf("paged reply field %q = %s, want %s", k, paged[k], v)
+		}
+	}
+}
+
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsPageOutOfRangeIsRefusedBeforeAnyRead(t *testing.T) {
+	for _, tc := range []struct{ verb, body string }{
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":101}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":-1}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":-1}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":0}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":null}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":null}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":100.00000000000000001}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":-1e-324}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":9223372036854775808}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":-9223372036854775809}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":1.5}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":"5"}}`},
+		{"impact", `{"query":"NewDecoder","dependents":"all"}`},
+		{"impact", `{"query":"NewDecoder","dependents":null}`},
+		{"context", `{"query":"NewDecoder","dependents":{}}`},
+	} {
+		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph()}
+		c := newTestComponent("code", g, fusiontest.NewMemStore())
+		rec := httptest.NewRecorder()
+		c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/code-context/"+tc.verb, strings.NewReader(tc.body)), tc.verb)
+		assertHTTPError(t, rec, http.StatusBadRequest, "invalid_request", "invalid", false)
+		if _, err := c.serve(context.Background(), tc.verb, []byte(tc.body)); err == nil {
+			t.Fatalf("%s %s: NATS serve accepted the page", tc.verb, tc.body)
+		}
+		if g.reads != 0 {
+			t.Fatalf("%s %s: %d graph reads before the refusal", tc.verb, tc.body, g.reads)
+		}
+	}
+}
+
+// TestImpactDependentsMCPRequest runs the exact request MCP code_impact sends:
+// nodes carry no relations, and the dependents page production first.
+// spec: mcp-gateway-contract / code_impact pages every direct dependent, production first
+// spec: fusion-gateway / Impact names its dependents
+func TestImpactDependentsMCPRequest(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	for i, p := range []string{"processor/graph-ingest/component.go", "processor/rule/processor.go",
+		"service/message_logger.go", "storage/objectstore/component.go"} {
+		g.AddEdge(addFunc(g, "github-com-acme-engine", fmt.Sprintf("P%d", i), p, 10, false), ast.CodeCalls, depSeed)
+	}
+	for i := range 12 {
+		g.AddEdge(addFunc(g, "github-com-acme-engine", fmt.Sprintf("T%02d", i), fmt.Sprintf("message/d%02d_test.go", i), 1, true),
+			ast.CodeCalls, depSeed)
+	}
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	type page struct {
+		Nodes      []fusion.Node          `json:"nodes"`
+		Dependents map[string]*dependents `json:"dependents"`
+	}
+	serve := func(body string) page {
+		var p page
+		if err := json.Unmarshal(mustServe(t, c, "impact", []byte(body)), &p); err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Nodes) != 1 || p.Nodes[0].Relations != nil {
+			t.Fatalf("nodes = %+v, want the seed alone with no relations", p.Nodes)
+		}
+		return p
+	}
+
+	first := serve(`{"query":"NewDecoder","want":["body","impact"],"dependents":{"offset":0,"limit":5}}`).Dependents[depSeed]
+	if first.Total != 16 || len(first.Entries) != 5 || first.NextOffset == nil || *first.NextOffset != 5 {
+		t.Fatalf("first page total %d, %d entries, next %v; want 16, 5, 5", first.Total, len(first.Entries), first.NextOffset)
+	}
+	for i, e := range first.Entries {
+		if wantTest := i == 4; e.Test != wantTest {
+			t.Fatalf("entry %d %s test=%v, want the 4 production callers then a test", i, e.Path, e.Test)
+		}
+	}
+	rest := serve(`{"query":"NewDecoder","want":["body","impact"],"dependents":{"offset":5,"limit":100}}`).Dependents[depSeed]
+	if len(rest.Entries) != 11 || rest.NextOffset != nil {
+		t.Fatalf("rest = %d entries, next %v; want the 11 remaining test callers and no next_offset", len(rest.Entries), rest.NextOffset)
+	}
+	for _, e := range rest.Entries {
+		if !e.Test {
+			t.Fatalf("rest lists production caller %s", e.Path)
+		}
+	}
+}
+
+// batchGraph answers each seed's incoming read from a fixed list, records every
+// batch hydration's size, and fails any batch holding failID.
+type batchGraph struct {
+	*fusiontest.MemGraph
+	incoming map[string][]fusion.Edge
+	failID   string
+	batches  []int
+}
+
+func (g *batchGraph) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
+	if dir == fusion.Incoming {
+		return fusion.Neighbors{Edges: g.incoming[id]}, nil
+	}
+	return g.MemGraph.Neighbors(ctx, id, preds, dir)
+}
+
+func (g *batchGraph) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
+	g.batches = append(g.batches, len(ids))
+	for _, id := range ids {
+		if id == g.failID {
+			return fusion.Hydration{}, errors.New("graph.query.batch: response exceeds active NATS maximum payload")
+		}
+	}
+	return g.MemGraph.Entities(ctx, ids)
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+// spec: fusion-gateway / A dependents read that leaves a dependent out says so
+func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
+	const sys = "github-com-acme-engine"
+	seed := func(name string) string { return depPrefix + sys + ".golang.function." + name }
+	mem := fusiontest.NewMemGraph()
+	g := &batchGraph{MemGraph: mem, incoming: map[string][]fusion.Edge{}}
+	call := func(s, source string) {
+		g.incoming[s] = append(g.incoming[s], fusion.Edge{Predicate: ast.CodeCalls, Target: source})
+	}
+	var a []string
+	for i := range 60 {
+		a = append(a, addFunc(mem, sys, fmt.Sprintf("a%02d", i), fmt.Sprintf("a/a%02d.go", i), 1, false))
+		call(seed("A"), a[i])
+	}
+	call(seed("B"), a[0]) // shared with A: hydrated once
+	call(seed("B"), addFunc(mem, sys, "b0", "b/b0.go", 1, false))
+	call(seed("C"), a[1])
+	call(seed("D"), addFunc(mem, sys, "d0", "d/d0.go", 1, false))
+	// Distinct sources in read order: a00..a59, b0, d0 = 62, so batches of 50
+	// and 12. The first batch (a00..a49) fails; the second must still be read.
+	g.failID = a[5]
+	resp := fusion.Response{Nodes: []fusion.Node{
+		{Handle: seed("A")}, {Handle: seed("B")}, {Handle: seed("C")}, {Handle: seed("D")},
+	}}
+
+	got := listDependents(context.Background(), g, code.New(), resp, dependentsPage{Limit: 100})
+
+	if len(g.batches) != 2 || g.batches[0] != 50 || g.batches[1] != 12 {
+		t.Fatalf("batch sizes = %v, want [50 12]", g.batches)
+	}
+	if d := got[seed("A")]; d.Complete || d.Total != 10 || d.Entries[0].Name != "a50" {
+		t.Fatalf("A: complete %v, total %d; want incomplete with a50..a59 kept", d.Complete, d.Total)
+	}
+	if d := got[seed("B")]; d.Complete || d.Total != 1 || d.Entries[0].Name != "b0" {
+		t.Fatalf("B: %+v; want incomplete with b0 kept and a00 missing", d)
+	}
+	if d := got[seed("C")]; d.Complete || d.Total != 0 {
+		t.Fatalf("C: %+v; want incomplete with no entries", d)
+	}
+	if d := got[seed("D")]; !d.Complete || d.Total != 1 || d.Entries[0].Name != "d0" {
+		t.Fatalf("D: %+v; want complete with d0, read after the failed batch", d)
+	}
+}
+
+// TestImpactDependentsUnscopedUnderARepository: a repository limits where the
+// impact starts, never which dependents are listed.
+// spec: mcp-gateway-contract / A read tool can be scoped to one repository
+func TestImpactDependentsUnscopedUnderARepository(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	g.AddEdge(addFunc(g, "github-com-acme-app", "Main", "cmd/app/main.go", 7, false), ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	c.sourceSystems = []string{"github-com-acme-engine", "github-com-acme-app"}
+
+	var got struct {
+		Dependents map[string]*dependents `json:"dependents"`
+	}
+	raw := mustServe(t, c, "impact", []byte(`{"query":"NewDecoder","repository":"github-com-acme-engine","dependents":{}}`))
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	d := got.Dependents[depSeed]
+	if d == nil || d.Total != 1 || d.Entries[0].Repository != "github-com-acme-app" || d.Entries[0].Name != "Main" {
+		t.Fatalf("dependents = %+v, want the github-com-acme-app caller Main", d)
+	}
+}
+
+// bothHandlers answers body through the NATS handler and the HTTP handler and
+// returns the two replies, which must both succeed.
+func bothHandlers(t *testing.T, c *Component, verb, body string) map[string][]byte {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/"+c.name+"/"+verb, strings.NewReader(body)), verb)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %s %s: status %d: %s", verb, body, rec.Code, rec.Body)
+	}
+	return map[string][]byte{"nats": mustServe(t, c, verb, []byte(body)), "http": rec.Body.Bytes()}
+}
+
+// recordingGraph counts neighbors reads and, like the pinned NATS client, reads
+// an empty predicate list as no filter.
+type recordingGraph struct {
+	*fusiontest.MemGraph
+	unfiltered int
+}
+
+func (g *recordingGraph) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
+	if len(preds) == 0 {
+		g.unfiltered++
+	}
+	return g.MemGraph.Neighbors(ctx, id, preds, dir)
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsLensWithoutImpactPredicatesReadsNothing(t *testing.T) {
+	g := &recordingGraph{MemGraph: fusiontest.NewMemGraph()}
+	d := listDependents(context.Background(), g, docs.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+	raw, _ := json.Marshal(d)
+	if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":true}` || g.unfiltered != 0 {
+		t.Fatalf("docs lens page = %s after %d unfiltered reads; want an empty complete page and no read", raw, g.unfiltered)
+	}
+}
+
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsEmptyPageDefaultsTo25(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	for i := range 30 {
+		g.AddEdge(addFunc(g, "github-com-acme-engine", fmt.Sprintf("C%02d", i), fmt.Sprintf("p/c%02d.go", i), 1, false), ast.CodeCalls, depSeed)
+	}
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	for name, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+		var got struct {
+			Dependents map[string]*dependents `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		d := got.Dependents[depSeed]
+		if len(d.Entries) != 25 || d.NextOffset == nil || *d.NextOffset != 25 || d.Total != 30 {
+			t.Fatalf("%s: %d entries, next %v, total %d; want the default limit 25 of 30", name, len(d.Entries), d.NextOffset, d.Total)
+		}
+	}
+}
+
+// spec: fusion-gateway / Successful fusion semantics remain unchanged
+func TestImpactDependentsPagedMissAndDeferralCarryTheField(t *testing.T) {
+	for name, g := range map[string]fusion.RetrievalClient{
+		"ready miss":      fusiontest.NewMemGraph(),
+		"index not ready": &errorGraph{MemGraph: fusiontest.NewMemGraph(), resolveErr: indexNotReadyErr()},
+	} {
+		c := newTestComponent("code", g, fusiontest.NewMemStore())
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+			var got map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if string(got["dependents"]) != `{}` {
+				t.Fatalf("%s via %s: dependents = %q, want {}: %s", name, handler, got["dependents"], raw)
+			}
+		}
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder"}`) {
+			if bytes.Contains(raw, []byte(`"dependents"`)) {
+				t.Fatalf("%s via %s: an unpaged reply carries dependents: %s", name, handler, raw)
+			}
+		}
+	}
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsSparseEntryKeepsEveryKey(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	sparse := depPrefix + "github-com-acme-engine.golang.function.OnEvent"
+	g.AddEntity(sparse, map[string]any{ast.DcTitle: "OnEvent"}) // no kind, path or line
+	g.AddEdge(sparse, ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	want := `{"entries":[{"role":"caller","name":"OnEvent","kind":"","path":"","line":0,` +
+		`"handle":"` + sparse + `","repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true}`
+	for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+		var got struct {
+			Dependents map[string]json.RawMessage `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if string(got.Dependents[depSeed]) != want {
+			t.Fatalf("%s: %s\nwant %s", handler, got.Dependents[depSeed], want)
+		}
+	}
+}
+
+// TestImpactDependentsExactOffsetIsKept: a large offset is read exactly, never
+// through a float, and echoed back unchanged on both handlers.
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsExactOffsetIsKept(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	g.AddEdge(addFunc(g, "github-com-acme-engine", "Ingest", "a.go", 1, false), ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	for _, offset := range []string{"9007199254740993", "9223372036854775807", "1e2", "25.0"} {
+		want := map[string]string{"9007199254740993": "9007199254740993", "9223372036854775807": "9223372036854775807",
+			"1e2": "100", "25.0": "25"}[offset]
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{"offset":`+offset+`}}`) {
+			var got struct {
+				Dependents map[string]json.RawMessage `json:"dependents"`
+			}
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if d := string(got.Dependents[depSeed]); d != `{"entries":[],"total":1,"offset":`+want+`,"complete":true}` {
+				t.Fatalf("offset %s via %s: %s, want offset %s and an empty page of 1", offset, handler, d, want)
+			}
+		}
+	}
+}
+
+// TestImpactDependentsNullOmittedAndEmptyPage: on both lenses and both
+// handlers, an explicit "dependents":null is refused before any graph read, an
+// omitted key stays unpaged, and {} requests the default page.
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+// spec: fusion-gateway / Successful fusion semantics remain unchanged
+func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
+	for _, lens := range []string{"code", "docs"} {
+		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph()}
+		c := newTestComponent(lens, g, fusiontest.NewMemStore())
+
+		null := `{"query":"NewDecoder","dependents":null}`
+		rec := httptest.NewRecorder()
+		c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/x/impact", strings.NewReader(null)), "impact")
+		assertHTTPError(t, rec, http.StatusBadRequest, "invalid_request", "invalid", false)
+		_, err := c.serve(context.Background(), "impact", []byte(null))
+		var ce *errs.ClassifiedError
+		if !errors.As(err, &ce) || ce.Class != errs.ErrorInvalid || ce.Code != "invalid_request" {
+			t.Fatalf("%s: NATS null page err = %v, want class invalid, code invalid_request", lens, err)
+		}
+		if g.reads != 0 {
+			t.Fatalf("%s: %d graph reads before the null refusal", lens, g.reads)
+		}
+
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder"}`) {
+			if bytes.Contains(raw, []byte(`"dependents"`)) {
+				t.Fatalf("%s via %s: an omitted page carries dependents: %s", lens, handler, raw)
+			}
+		}
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+			if !bytes.Contains(raw, []byte(`"dependents":{}`)) {
+				t.Fatalf("%s via %s: {} did not request a page: %s", lens, handler, raw)
+			}
+		}
+	}
+}

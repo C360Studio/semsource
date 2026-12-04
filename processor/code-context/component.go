@@ -112,7 +112,7 @@ type Component struct {
 	// marshalHTTPResponse is a test seam for the otherwise-infallible concrete
 	// fusion.Response encoding path. Production leaves it nil and uses
 	// json.Marshal.
-	marshalHTTPResponse func(fusion.Response) ([]byte, error)
+	marshalHTTPResponse func(reply) ([]byte, error)
 
 	mu        sync.RWMutex
 	running   bool
@@ -219,6 +219,13 @@ func (c *Component) buildEngine(ctx context.Context) error {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	return c.buildEngines(resolver, logger)
+}
+
+// buildEngines builds both engines over c.graph wrapped in the repository
+// decorator (D2), so search and the exact-seed answer verbs alike filter by
+// repository before the candidate limit.
+func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Logger) error {
 	// Attach the framework ranking signals (ADR-062 increment 5): ontology
 	// specificity (BFO/CCO subclass depth on our stamped entity.ontology.class)
 	// + predicate salience (vocabulary WithWeight). Without this the engine
@@ -228,7 +235,8 @@ func (c *Component) buildEngine(ctx context.Context) error {
 		fusion.WithSignals(fusionvocab.New(cco.Parents)),
 		fusion.WithMetrics(c.metrics),
 	}
-	engine, err := fusion.NewEngine(c.graph, resolver, logger, opts...)
+	scoped := repositoryClient{RetrievalClient: c.graph, lens: c.lensKind}
+	engine, err := fusion.NewEngine(scoped, resolver, logger, opts...)
 	if err != nil {
 		return fmt.Errorf("create fusion engine: %w", err)
 	}
@@ -238,7 +246,7 @@ func (c *Component) buildEngine(ctx context.Context) error {
 		// Code answers demand byte-exact symbol seeds (D4); search keeps the
 		// folded recall of the shared engine — discovery is where
 		// case-insensitivity is a feature, not a leak.
-		exactEngine, err := fusion.NewEngine(exactSeedClient{c.graph}, resolver, logger, opts...)
+		exactEngine, err := fusion.NewEngine(exactSeedClient{scoped}, resolver, logger, opts...)
 		if err != nil {
 			return fmt.Errorf("create exact fusion engine: %w", err)
 		}
@@ -290,11 +298,14 @@ func (c *Component) subscribeVerb(ctx context.Context, verb string) error {
 // engine populates the Paths/Impact facets on the response itself when the
 // request Wants them (beta.123, semstreams#409) — no local extension.
 func (c *Component) serve(ctx context.Context, verb string, body []byte) ([]byte, error) {
-	var req fusion.Request
+	var req request
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &req); err != nil {
 			return nil, fmt.Errorf("decode request: %w", err)
 		}
+	}
+	if err := req.checkPage(verb); err != nil {
+		return nil, errs.ClassifiedCode(errs.ErrorInvalid, codeInvalidRequest, err)
 	}
 	resp, err := c.fuse(ctx, verb, req)
 	if err != nil {
@@ -306,15 +317,20 @@ func (c *Component) serve(ctx context.Context, verb string, body []byte) ([]byte
 // fuse applies the product defaults and runs the shared SemStreams engine. It
 // returns the typed response so the HTTP adapter can keep dependency and local
 // serialization failures in separate stages; NATS serve still marshals the same
-// response bytes as before.
-func (c *Component) fuse(ctx context.Context, verb string, req fusion.Request) (fusion.Response, error) {
+// response bytes as before. A validated dependents page adds each seed's direct
+// dependents to the reply (D3).
+func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, error) {
+	if err := c.checkRepository(r.gatewayRequest); err != nil {
+		return reply{}, err
+	}
 	if verb == "search" && c.searchDisabled {
 		// Without a search index the lexical seed has no responder, which the
 		// substrate reports as a transient outage; a caller would retry a
 		// verb this composition can never answer.
-		return fusion.Response{}, errs.ClassifiedCode(errs.ErrorInvalid, semgraph.ErrorCodeNotEnabled,
+		return reply{}, errs.ClassifiedCode(errs.ErrorInvalid, semgraph.ErrorCodeNotEnabled,
 			errors.New("search is not enabled in this composition"))
 	}
+	req := r.gatewayRequest
 	lens := c.lensFor()
 	if len(req.Want) == 0 {
 		req.Want = defaultWants(verb)
@@ -322,23 +338,32 @@ func (c *Component) fuse(ctx context.Context, verb string, req fusion.Request) (
 	// Domain-scope NL seed resolution to this lens's own domain so a smaller
 	// domain (e.g. docs) is not diluted by a larger co-resident one (e.g. code)
 	// over the shared embedding index (ask #16 / ADR-071). Respect a
-	// caller-provided scope; default only when none was set.
+	// caller-provided scope; default only when none was set. A repository
+	// narrows the default to its own system's prefixes (#529, D2).
 	if len(req.Scope) == 0 {
 		req.Scope = c.defaultScope()
+		if system := req.repository(); system != "" {
+			req.Scope = c.scopeFor([]string{system})
+		}
 		if c.org != "" && c.platform != "" && len(req.Scope) == 0 {
-			return fusion.Response{}, fmt.Errorf("no boot sources configured for %s retrieval", c.lensKind)
+			return reply{}, fmt.Errorf("no boot sources configured for %s retrieval", c.lensKind)
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	resp, err := c.engineFor(verb).Fuse(ctx, req, lens)
+	ctx = withRepository(ctx, req.repository())
+	resp, err := c.engineFor(verb).Fuse(ctx, req.Request, lens)
 	if err != nil {
-		return fusion.Response{}, err
+		return reply{}, err
 	}
 	if c.lensKind == "docs" {
 		resp.Nodes = dropNavigationalNodes(resp.Nodes)
 	}
-	return resp, nil
+	out := reply{Response: resp}
+	if r.page != nil {
+		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.page)
+	}
+	return out, nil
 }
 
 // dropNavigationalNodes removes parent-document nodes that carry no body from a
@@ -416,6 +441,11 @@ func (c *Component) lensFor() fusion.Lens {
 
 // defaultScope enumerates source×taxonomy prefixes before semantic ranking.
 func (c *Component) defaultScope() []string {
+	return c.scopeFor(c.sourceSystems)
+}
+
+// scopeFor enumerates the lens's taxonomy prefixes of the given systems.
+func (c *Component) scopeFor(systems []string) []string {
 	if c.org == "" || c.platform == "" {
 		return nil
 	}
@@ -423,8 +453,8 @@ func (c *Component) defaultScope() []string {
 	if c.lensKind == "docs" {
 		domains = docScopeDomains
 	}
-	scope := make([]string, 0, len(c.sourceSystems)*len(domains))
-	for _, system := range c.sourceSystems {
+	scope := make([]string, 0, len(systems)*len(domains))
+	for _, system := range systems {
 		for _, domain := range domains {
 			scope = append(scope, c.org+"."+c.platform+"."+system+"."+domain)
 		}
@@ -492,7 +522,7 @@ func (c *Component) handleHTTP(w http.ResponseWriter, r *http.Request, verb stri
 		writeFusionHTTPError(w, invalidJSONError())
 		return
 	}
-	var req fusion.Request
+	var req request
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeFusionHTTPError(w, invalidJSONError())
 		return
@@ -501,9 +531,19 @@ func (c *Component) handleHTTP(w http.ResponseWriter, r *http.Request, verb stri
 		writeFusionHTTPError(w, invalidRequestError())
 		return
 	}
+	if err := req.checkPage(verb); err != nil {
+		writeFusionHTTPError(w, invalidDependentsPageError())
+		return
+	}
 	resp, err := c.fuse(r.Context(), verb, req)
 	if err != nil {
 		if errors.Is(r.Context().Err(), context.Canceled) {
+			return
+		}
+		if refusal, ok := asRepositoryError(err); ok {
+			public := invalidRequestError()
+			public.message = refusal.Error()
+			writeFusionHTTPError(w, public)
 			return
 		}
 		public := classifyFusionHTTPError(errorOriginDependency, err)

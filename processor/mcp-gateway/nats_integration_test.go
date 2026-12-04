@@ -402,13 +402,13 @@ func TestIntegration_QueryToolsTranslateToNATS(t *testing.T) {
 }
 
 func assertRequestFields(data []byte, want map[string]string) error {
-	var got map[string]string
+	var got map[string]any
 	if err := json.Unmarshal(data, &got); err != nil {
 		return fmt.Errorf("decode request: %w", err)
 	}
 	for key, wantValue := range want {
 		if got[key] != wantValue {
-			return fmt.Errorf("request[%s] = %q, want %q; body=%s", key, got[key], wantValue, string(data))
+			return fmt.Errorf("request[%s] = %v, want %q; body=%s", key, got[key], wantValue, string(data))
 		}
 	}
 	return nil
@@ -456,4 +456,112 @@ func TestIntegration_QueryToolsNameNotEnabledRefusal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestIntegration_RepositoryScopedTools: the repository argument reaches the
+// fusion request, every returned node names its repository, and a refusal of
+// an unknown repository reaches the agent as a tool error naming the
+// configured source systems and the permanent invalid_request code (#529).
+//
+// spec: mcp-gateway-contract / A read tool can be scoped to one repository
+// spec: mcp-gateway-contract / A read-tool result names each identifiable node's repository
+func TestIntegration_RepositoryScopedTools(t *testing.T) {
+	ctx := context.Background()
+	tc := natstest.New(t)
+	const engineStart = "acme.semsource-1a2b3c.github-com-acme-engine.golang.method.engine-go-Engine-Start"
+	requests := make(chan []byte, 1)
+	sub, err := tc.Client.SubscribeForRequests(ctx, "code.v1.context",
+		func(_ context.Context, data []byte) ([]byte, error) {
+			requests <- data
+			return []byte(`{"provenance":"deterministic","nodes":[{"name":"Start","handle":"` + engineStart + `"}],"contract_version":"1"}`), nil
+		})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	t.Cleanup(func() { _ = sub.Unsubscribe() })
+	docRequests := make(chan []byte, 1)
+	refusal, err := tc.Client.SubscribeForRequests(ctx, "docs.v1.context",
+		func(_ context.Context, data []byte) ([]byte, error) {
+			docRequests <- data
+			return nil, errs.ClassifiedCode(errs.ErrorInvalid, "invalid_request", errors.New(
+				`unknown repository: configured source systems are github-com-acme-gateway, github-com-acme-engine`))
+		})
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	t.Cleanup(func() { _ = refusal.Unsubscribe() })
+
+	c := &Component{
+		name:   "mcp-gateway",
+		config: Config{Namespace: "acme", RequestTimeoutMs: 3000},
+		client: tc.Client,
+		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	c.server = c.buildServer()
+	cs := connect(t, c)
+
+	res := callTool(t, cs, "code_context", map[string]any{"query": "Start", "repository": "github-com-acme-engine"})
+	if res.IsError || len(res.Content) == 0 {
+		t.Fatalf("code_context: %+v", res)
+	}
+	if err := assertRequestFields(<-requests, map[string]string{"query": "Start", "repository": "github-com-acme-engine"}); err != nil {
+		t.Fatal(err)
+	}
+	var reply struct {
+		Nodes []struct {
+			Handle     string `json:"handle"`
+			Repository string `json:"repository"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &reply); err != nil {
+		t.Fatalf("decode reply: %v", err)
+	}
+	if len(reply.Nodes) != 1 || reply.Nodes[0].Repository != "github-com-acme-engine" {
+		t.Fatalf("nodes = %+v, want each to carry repository github-com-acme-engine", reply.Nodes)
+	}
+
+	// An omitted repository is not sent at all.
+	callTool(t, cs, "code_context", map[string]any{"query": "Start"})
+	if err := assertRepositoryField(<-requests, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// An unknown repository, and an explicit empty one, are both sent as given
+	// and come back as the permanent refusal naming the configured systems.
+	for _, repo := range []string{"github-com-acme-nope", ""} {
+		res = callTool(t, cs, "doc_context", map[string]any{"query": "flake policy", "repository": repo})
+		if !res.IsError || len(res.Content) == 0 {
+			t.Fatalf("doc_context with repository %q: want a tool error, got %+v", repo, res)
+		}
+		if err := assertRepositoryField(<-docRequests, &repo); err != nil {
+			t.Fatal(err)
+		}
+		text := res.Content[0].(*mcp.TextContent).Text
+		for _, want := range []string{"invalid_request", "github-com-acme-gateway", "github-com-acme-engine"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("repository %q: tool error %q does not name %q", repo, text, want)
+			}
+		}
+	}
+}
+
+// assertRepositoryField checks a fusion request's repository: absent when want
+// is nil, otherwise present with exactly *want.
+func assertRepositoryField(data []byte, want *string) error {
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(data, &got); err != nil {
+		return fmt.Errorf("decode request: %w", err)
+	}
+	raw, present := got["repository"]
+	if want == nil {
+		if present {
+			return fmt.Errorf("request carries repository %s, want none; body=%s", raw, data)
+		}
+		return nil
+	}
+	var value string
+	if !present || json.Unmarshal(raw, &value) != nil || value != *want {
+		return fmt.Errorf("request repository = %s (present %v), want %q; body=%s", raw, present, *want, data)
+	}
+	return nil
 }

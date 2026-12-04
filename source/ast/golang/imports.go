@@ -28,10 +28,24 @@ type goLocalType struct {
 // type declarations and package-level functions (go-callgraph-recall D1): funcs
 // maps a `Recv == nil` FuncDecl's name to its defining relPath so calls resolve
 // to the definition's own entity ID, cross-file and cross-package alike.
+//
+// For method resolution (go-method-call-edges D1-D3), harvested only from files
+// of the directory's package (pkgName, the name every candidate file declares;
+// "" when they disagree): methods maps a receiver type name to its directly declared methods
+// (name -> defining relPath, "" when competing files declare it, as build
+// variants do), and fields maps a non-generic struct type name to its directly
+// declared fields' written types, embedded fields under their type name.
+// ambiguousTypes names types declared in more than one file. Neither table
+// records promotion.
 type pkgTypesEntry struct {
-	sig   string
-	types map[string]goLocalType
-	funcs map[string]string
+	sig            string
+	pkgName        string
+	types          map[string]goLocalType
+	funcs          map[string]string
+	methods        map[string]map[string]string
+	fields         map[string]map[string]goDeclType
+	ambiguousTypes map[string]bool
+	symbols        map[string]int // relPath -> symbol entities ParseFile mints for it
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -60,6 +74,19 @@ func (p *Parser) packageFuncs(dirRel string) map[string]string {
 // reference a test-only declaration, and an external `p_test` declaration must
 // never shadow the production definition it doubles.
 func (p *Parser) packageScan(dir string) pkgTypesEntry {
+	if p.memo == nil {
+		return p.scanPackage(dir)
+	}
+	if e, ok := p.memo.scans[dir]; ok {
+		return e
+	}
+	e := p.scanPackage(dir)
+	p.memo.scans[dir] = e
+	return e
+}
+
+// scanPackage is packageScan without the per-parse memo.
+func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	absDir := filepath.Join(p.repoRoot, dir)
 	// A package directory reached through a link out of the root is never
 	// scanned: the walk never reads it, so its names are not definitions.
@@ -83,7 +110,13 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 			continue
 		}
 		goFiles = append(goFiles, e)
-		if info, ierr := e.Info(); ierr == nil {
+		// Sign the file the parser reads: an admitted in-root link is signed
+		// by its target, so editing the target rebuilds the scan.
+		info, ierr := e.Info()
+		if ierr == nil && e.Type()&os.ModeSymlink != 0 {
+			info, ierr = os.Stat(filepath.Join(absDir, e.Name()))
+		}
+		if ierr == nil {
 			fmt.Fprintf(&sig, "%s:%d:%d;", e.Name(), info.Size(), info.ModTime().UnixNano())
 		}
 	}
@@ -95,12 +128,21 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 		return cached
 	}
 
-	types := make(map[string]goLocalType)
-	funcs := make(map[string]string)
+	entry := pkgTypesEntry{
+		sig:            sig.String(),
+		types:          make(map[string]goLocalType),
+		funcs:          make(map[string]string),
+		methods:        make(map[string]map[string]string),
+		fields:         make(map[string]map[string]goDeclType),
+		ambiguousTypes: make(map[string]bool),
+		symbols:        make(map[string]int),
+	}
 	fset := token.NewFileSet()
+	var files []*goast.File
+	var rels []string
 	for _, e := range goFiles {
 		abs := filepath.Join(absDir, e.Name())
-		f, perr := parser.ParseFile(fset, abs, nil, parser.SkipObjectResolution)
+		f, perr := parser.ParseFile(fset, abs, nil, parser.SkipObjectResolution|parser.ParseComments)
 		if perr != nil {
 			continue
 		}
@@ -108,34 +150,51 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 		if rerr != nil {
 			rel = abs
 		}
-		for _, decl := range f.Decls {
-			switch d := decl.(type) {
-			case *goast.GenDecl:
-				if d.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range d.Specs {
-					ts, ok := spec.(*goast.TypeSpec)
-					if !ok {
-						continue
-					}
-					if _, exists := types[ts.Name.Name]; !exists {
-						types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
-					}
-				}
-			case *goast.FuncDecl:
-				if d.Recv != nil || d.Name == nil {
-					continue
-				}
-				if _, exists := funcs[d.Name.Name]; !exists {
-					funcs[d.Name.Name] = rel
-				}
-			}
-		}
+		files = append(files, f)
+		rels = append(rels, rel)
 	}
-	entry := pkgTypesEntry{sig: sig.String(), types: types, funcs: funcs}
+	constrained := make([]bool, len(files))
+	for i, f := range files {
+		constrained[i] = buildConstrained(f, filepath.Base(rels[i]))
+	}
+	entry.pkgName = packageName(files, rels, constrained)
+	for i, f := range files {
+		entry.harvest(f, rels[i], constrained[i])
+	}
 	p.pkgTypesCache[dir] = entry
 	return entry
+}
+
+// packageName is the name the package's files declare, set only when every
+// candidate agrees: the files every build compiles, else every selectable file.
+// An ignored file name and a `package documentation` file, which go/build
+// ignores, never count. Any disagreement leaves it "" and no build rule decides
+// between them (go-method-call-edges review rounds 7 and 9). It serves method
+// resolution only; function-kind calls never read it.
+func packageName(files []*goast.File, rels []string, constrained []bool) string {
+	var plain, selectable []*goast.File
+	for i, f := range files {
+		if goIgnoredName(filepath.Base(rels[i])) || f.Name.Name == "documentation" {
+			continue
+		}
+		selectable = append(selectable, f)
+		if !constrained[i] {
+			plain = append(plain, f)
+		}
+	}
+	if len(plain) == 0 {
+		plain = selectable
+	}
+	name := ""
+	for _, f := range plain {
+		switch {
+		case name == "":
+			name = f.Name.Name
+		case f.Name.Name != name:
+			return ""
+		}
+	}
+	return name
 }
 
 // goTypeKind classifies a type spec's underlying expression, matching how
@@ -149,4 +208,153 @@ func goTypeKind(expr goast.Expr) ast.CodeEntityType {
 	default:
 		return ast.TypeType
 	}
+}
+
+// harvest records one file's top-level declarations; the first declaration
+// of a name wins.
+//
+// For the method and field tables only files of the directory's package that
+// the go tool compiles count (no `_`/`.`-prefixed name). A declaration in a
+// build-constrained file exists in some builds only, so it never resolves: its
+// type is marked ambiguous and its method recorded as "" (review round 2).
+func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) {
+	ownPackage := entry.pkgName != "" && f.Name.Name == entry.pkgName && !goIgnoredName(filepath.Base(rel))
+	imports := importSpecs(f)
+	entry.symbols[rel] = symbolCount(f)
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *goast.GenDecl:
+			if d.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range d.Specs {
+				ts, ok := spec.(*goast.TypeSpec)
+				if !ok {
+					continue
+				}
+				if _, exists := entry.types[ts.Name.Name]; !exists {
+					entry.types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
+				}
+				if ownPackage {
+					entry.harvestFields(ts, imports, rel, constrained)
+				}
+			}
+		case *goast.FuncDecl:
+			if d.Name == nil {
+				continue
+			}
+			if d.Recv != nil {
+				if ownPackage {
+					harvestMethod(entry.methods, d, rel, constrained)
+				}
+				continue
+			}
+			if _, exists := entry.funcs[d.Name.Name]; !exists {
+				entry.funcs[d.Name.Name] = rel
+			}
+		}
+	}
+}
+
+// harvestFields records the directly declared fields of a non-generic struct
+// type: each named field under its name, an embedded field under its type
+// name, with the written type when it is a named type (see declaredType).
+func (entry pkgTypesEntry) harvestFields(ts *goast.TypeSpec, imports []goImport, rel string, constrained bool) {
+	name := ts.Name.Name
+	if _, seen := entry.fields[name]; seen || constrained || entry.ambiguousTypes[name] {
+		// A second or build-constrained declaration (a build variant): the
+		// type is not the same in every build, so neither its fields nor its
+		// methods are trusted.
+		entry.ambiguousTypes[name] = true
+		delete(entry.fields, name)
+		return
+	}
+	entry.fields[name] = nil // declared; its fields follow when it is a struct
+	st, ok := ts.Type.(*goast.StructType)
+	// A generic struct's fields may be typed by its type parameters. No
+	// resolvable chain reaches them today (only its own generic methods could,
+	// and those resolve nothing); the guard keeps it that way.
+	if !ok || ts.TypeParams != nil || st.Fields == nil {
+		return
+	}
+	m := make(map[string]goDeclType)
+	for _, field := range st.Fields.List {
+		t, ok := declaredType(field.Type, imports, rel)
+		if !ok {
+			continue
+		}
+		if len(field.Names) == 0 {
+			m[t.name] = t
+			continue
+		}
+		for _, n := range field.Names {
+			m[n.Name] = t
+		}
+	}
+	entry.fields[name] = m
+}
+
+// harvestMethod records a method under its receiver's type name. A blank
+// method is not recorded, nor a method on a generic type, whose receiver
+// (`*Box[T]`) is no bare ident.
+func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string, constrained bool) {
+	if len(d.Recv.List) == 0 || d.Name.Name == "_" {
+		return
+	}
+	recv := d.Recv.List[0].Type
+	if s, ok := recv.(*goast.StarExpr); ok {
+		recv = s.X
+	}
+	id, ok := recv.(*goast.Ident)
+	if !ok {
+		return
+	}
+	if methods[id.Name] == nil {
+		methods[id.Name] = make(map[string]string)
+	}
+	if constrained {
+		methods[id.Name][d.Name.Name] = "" // declared in some builds only
+		return
+	}
+	if prev, exists := methods[id.Name][d.Name.Name]; exists && prev != rel {
+		methods[id.Name][d.Name.Name] = "" // competing declarations: build variants
+		return
+	} else if exists {
+		return
+	}
+	methods[id.Name][d.Name.Name] = rel
+}
+
+// symbolCount is how many symbol entities ParseFile mints for f, counted as
+// extractDeclaration counts them, so a source's per-file symbol cap can be
+// applied to a lookup target before an edge names it.
+func symbolCount(f *goast.File) int {
+	n := 0
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *goast.FuncDecl:
+			if !unaddressableFunc(d) {
+				n++
+			}
+		case *goast.GenDecl:
+			for _, spec := range d.Specs {
+				switch sp := spec.(type) {
+				case *goast.TypeSpec:
+					if sp.Name.Name != "_" {
+						n++
+					}
+				case *goast.ValueSpec:
+					if d.Tok != token.CONST && d.Tok != token.VAR {
+						continue
+					}
+					for _, name := range sp.Names {
+						if name.Name != "_" {
+							n++
+						}
+					}
+				}
+			}
+		}
+	}
+	return n
 }

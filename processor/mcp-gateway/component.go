@@ -33,6 +33,9 @@ type Component struct {
 	apiToken    string
 	server      *mcp.Server
 	logger      *slog.Logger
+	// requestFn is a test seam replacing the NATS request/reply. Production
+	// leaves it nil.
+	requestFn func(ctx context.Context, subject string, data []byte) ([]byte, error)
 
 	mu        sync.RWMutex
 	running   bool
@@ -90,23 +93,24 @@ func (c *Component) buildServer() *mcp.Server {
 	// status.phase is ready AND the relevant source_status signal is ready.
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_context",
-		Description: "Fused code answer for a symbol: the resolved definition, its verbatim source body, and its callers/callees. A miss while index.ready is false (source_status) means the structural index is catching up — retry once ready. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused code answer for a symbol: the resolved definition, its verbatim source body, and its callers/callees. Each node names its `repository`; pass `repository` to start only from one. A miss while index.ready is false (source_status) means the structural index is catching up — retry once ready. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.codeContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_impact",
-		Description: "Reverse-dependency closure of a symbol — what depends on it, i.e. what would break if you change it. Answers questions grep cannot. Symbol lookup is byte-exact on the name (a case lookalike is a different symbol; a miss suggests near matches). Besides closure counts (impact.nodes/files, truncated = lower bound), each resolved node NAMES its direct dependents in relations (caller, extended_by, implemented_by, referenced_by, embedded_by — up to 12 per role). If it misses while index.ready is false (check source_status), the structural index is still catching up — retry once ready.",
+		InputSchema: impactInputSchema(),
+		Description: "Reverse-dependency closure of a symbol: what breaks if you change it. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a miss suggests near matches). Returns closure counts (impact.nodes/files; truncated = lower bound) and, per resolved node handle, a page of its direct dependents in `dependents`: production before tests, each with role, path, line, handle, repository and test. Follow next_offset for the rest; complete false means a read left some out. Go method coverage is partial: no callers via interfaces, promoted methods or locals. A miss while index.ready is false (source_status) means the index is catching up.",
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
-		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'). Returns matching symbols with bodies, reliable once embedding.ready is true (source_status). Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'). Returns matching symbols with bodies. Each node names its `repository`; pass `repository` to start only from one. Reliable once embedding.ready is true (source_status). Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.codeSearch)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "doc_context",
-		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",
-		Description: "What changed between two versions of a source: added / removed / changed / unchanged symbols (counts), with verbatim before/after bodies for changed symbols. Args: project, from, to (versions). A renamed symbol shows as a removed + an added, not a single change.",
+		Description: "Symbol changes between two versions of a source: added / removed / changed / unchanged (counts), with before/after bodies for changed symbols. A version is a source's `version` setting, not a git tag or commit; a miss names those to try. A rename shows as removed + added.",
 	}, c.codeChanges)
 
 	// Substrate graph-query tool — a second family (ADR-0004 revision). NOT
@@ -123,7 +127,7 @@ func (c *Component) buildServer() *mcp.Server {
 	// summarize_graph works because its roster has query_by_type; ours does not.
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "graph_search",
-		Description: "Corpus-wide word search across ALL entity types (code, docs, config, commits) — use it for open questions like 'how does readiness gating work'; use code_search instead to find code symbols by meaning. A substrate graph query, not a fusion answer. Matches are id/type/label/relevance plus allowlisted value properties (versions, kinds); follow up with a deterministic tool on IDs of interest. Every result carries a `retrieval` block disclosing whether matches are community-backed (clustering on) or word hits only; the answer text is a template, never LLM-synthesized. `hints` lists what the question asked beyond its words and whether it was applied; an applied entity reference or path walk comes back as `entity` / `path`. At tier 1, when merge.honoured, word and embedding hits merge: relevance is a rank score ≤2/61, not the word scale, with word_rank/vector_rank; honoured false = word hits and scores",
+		Description: "Corpus-wide word search across ALL entity types (code, docs, config, commits) — use it for open questions like 'how does readiness gating work'; use code_search instead to find code symbols by meaning. A substrate graph query, not a fusion answer. Matches are id/type/repository/label/relevance plus allowlisted value properties (versions, kinds); follow up with a deterministic tool on IDs of interest. Every result carries a `retrieval` block disclosing whether matches are community-backed (clustering on) or word hits only; the answer text is a template, never LLM-synthesized. `hints` lists what the question asked beyond its words and whether it was applied; an applied entity reference or path walk comes back as `entity` / `path`. At tier 1, when merge.honoured, word and embedding hits merge: relevance is a rank score ≤2/61, not the word scale, with word_rank/vector_rank; honoured false = word hits and scores",
 	}, c.graphSearch)
 	return s
 }
@@ -186,6 +190,9 @@ func (c *Component) authMiddleware(next http.Handler) http.Handler {
 // failure arrived as a SUCCESSFUL tool answer, detectable only by the missing
 // contract_version (audit 2026-07-19, honest-readiness-and-errors).
 func (c *Component) request(ctx context.Context, subject string, data []byte) ([]byte, error) {
+	if c.requestFn != nil {
+		return c.requestFn(ctx, subject, data)
+	}
 	if c.client == nil {
 		return nil, fmt.Errorf("no NATS client")
 	}

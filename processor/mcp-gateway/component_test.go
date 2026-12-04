@@ -54,8 +54,12 @@ func TestListTools(t *testing.T) {
 }
 
 // TestCodeImpactDescriptionNamesDependents pins the code_impact contract text
-// (go-callgraph-recall D5): the tool advertises byte-exact symbol lookup and
-// the named direct-dependent roles with their documented per-role bound.
+// (go-callgraph-recall D5; mcp-read-tool-contract D3): the tool advertises
+// byte-exact symbol lookup and paged direct dependents, production first, and
+// that Go method coverage is partial (go-method-call-edges D5).
+//
+// spec: mcp-gateway-contract / code_impact pages every direct dependent, production first
+// spec: code-call-graph / Caller-edge coverage is a per-language contract
 func TestCodeImpactDescriptionNamesDependents(t *testing.T) {
 	cs := connect(t, newTestComponent(nil))
 	res, err := cs.ListTools(context.Background(), nil)
@@ -66,7 +70,8 @@ func TestCodeImpactDescriptionNamesDependents(t *testing.T) {
 		if tool.Name != "code_impact" {
 			continue
 		}
-		for _, want := range []string{"byte-exact", "direct dependents", "12 per role"} {
+		for _, want := range []string{"byte-exact", "direct dependents", "production before tests", "next_offset",
+			"complete false", "Go method coverage is partial", "interfaces", "promoted"} {
 			if !strings.Contains(tool.Description, want) {
 				t.Errorf("code_impact description missing %q: %s", want, tool.Description)
 			}
