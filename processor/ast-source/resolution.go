@@ -49,10 +49,12 @@ func (pw *pathWatcher) admitsDir(dir string) bool {
 // method) reads as changed, so the sweep republishes and reconciles it and the
 // old edge leaves the graph. "" when the parser reported no content hash.
 //
-// shortcut: only the periodic sweep reconciles such a file; a watch-only
-// source (no index_interval) keeps the old edge until the file itself
-// changes, and an interface-only watch edit leaves its implementers' edges for
-// up to one sweep. Upgrade when watch events can name dependent files.
+// shortcut: only the periodic sweep reconciles such a file. A watch edit to
+// another file that moves its targets (an interface's or a sibling's methods,
+// a competing or constrained declaration, the package's imports) leaves the
+// old edge until the next sweep, and a watch-only source (no index_interval)
+// keeps it until the file itself changes. Upgrade when watch events can name
+// dependent files.
 func parseFingerprint(r *semsourceast.ParseResult) string {
 	if r.Hash == "" {
 		return ""

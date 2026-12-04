@@ -95,9 +95,12 @@ implementers is not proof of none, and the `code_impact` description says so.
 A package-qualified type (`natsclient.Client` in a field, `var`, alias, embed, parameter or
 result) resolves to its in-repo definition only when the qualifier binds the same strict way
 and the package declares the name once, in a published file every build compiles; otherwise
-the reference keeps base's `external:` marker. The periodic sweep republishes a file when its
-implements or reference targets move, so an interface that gains a method drops its stale
-edges on the next index; a watch edit to the interface alone waits for that sweep. #562 and
+the reference is exactly what base produced (an `external:` marker, or the raw `q.N` when the
+qualifier is no import key). The periodic sweep republishes a file when its implements or
+reference targets move, so an interface that gains a method drops its stale edges on the next
+index; a watch edit to another file (the interface, a sibling declaring the type's methods, the
+package's imports) waits for that sweep, and a source with no `index_interval` waits for an edit
+to the file itself. #562 and
 #563 bound these edges as they do method calls.
 
 ## How Java resolves calls, and how well
