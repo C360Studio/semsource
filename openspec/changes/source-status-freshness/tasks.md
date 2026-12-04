@@ -16,7 +16,7 @@
 
 ## 3. Guidance (D5) and gates
 
-- [x] 3.1 `source_status` tool description ("built and handed to publication"; delivery and indexing can still be in flight) and `deploy/dogfood/README.md` "Rules for agents"; ROADMAP beta.13 bullet. Written ahead of section 2 (no #554 dependency); the `source_status` description was compacted to keep tools/list under its 8192-byte budget (8185 B). Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/`. Done: `task verify` exit 0; `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/ ./internal/sourcestatus/ ./processor/mcp-gateway/` ok.
+- [x] 3.1 `source_status` tool description ("built and handed to publication"; delivery and indexing can still be in flight) and `deploy/dogfood/README.md` "Rules for agents"; ROADMAP beta.13 bullet. Written ahead of section 2 (no #554 dependency); the `source_status` description gains one freshness sentence (tools/list 9377 of 10240 bytes after merging `main` at `780dcf0`, whose budget rose from 8192). Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/`. Done: `task verify` exit 0; `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/ ./internal/sourcestatus/ ./processor/mcp-gateway/` ok.
 
 ## 4. Close
 
