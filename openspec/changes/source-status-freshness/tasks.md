@@ -18,6 +18,13 @@
 
 - [x] 3.1 `source_status` tool description ("built and handed to publication"; delivery and indexing can still be in flight) and `deploy/dogfood/README.md` "Rules for agents"; ROADMAP beta.13 bullet. Written ahead of section 2 (no #554 dependency); the `source_status` description gains one freshness sentence (tools/list 9377 of 10240 bytes after merging `main` at `780dcf0`, whose budget rose from 8192). Check: `task verify`, `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/`. Done: `task verify` exit 0; `go test -race -tags=integration ./handler/git/ ./processor/git-source/ ./processor/source-manifest/ ./internal/sourcestatus/ ./processor/mcp-gateway/` ok.
 
-## 4. Close
+## 4. Review round 1 (REQUEST CHANGES at `377d847`, https://github.com/C360Studio/semsource/pull/558#issuecomment-7424146389)
 
-- [ ] 4.1 Archive the change once the review record approves.
+- [x] 4.1 (High) One revision per build. Premise: a changed poll recorded the SHA it sampled, but both rebuilds read HEAD again and `listCommits` walked implicit HEAD, so the event and status could name different commits. Fix: `ingestRaw` and `ingestStates` take a revision (HEAD read once when empty); `listCommits`/`gitLog` walk from it; a poll rebuilds both at `currentSHA`, which is the handed-off revision, the next baseline and `Head`. Check: `go test -race -tags=integration -run 'TestGitHandler_Freshness/checkout_moving' ./handler/git/` (the hook commits C after the poll sampled B and holds the next poll, so the first event and its status are compared before any repair; 3 runs). Overlay mutants detected: typed rebuild unpinned, raw rebuild unpinned, `git log` from implicit HEAD.
+- [x] 4.2 (Medium) A seed whose build fails after a successful clone or pull keeps its fetch time; Head waits for a build. Check: `go test -race -tags=integration -run 'TestGitHandler_Freshness/seed_build' ./handler/git/` (upstream with no commit: the clone succeeds, the branch read fails). Overlay mutants detected: fetch time only on success, resolution time dropped on the branch error. Writing Head on failure survives as equivalent: a failed build returns an empty Seed and a source never re-seeds after a success.
+- [x] 4.3 (Medium) The failed-rebuild subtest makes its commit and lower bound before `WatchSeeded`, so the bound precedes any fetch.
+- [x] 4.4 (Non-blocking) `TestBuildStatusReportFreshness` stops its publisher in cleanup (Start detaches from its context); 5 race runs.
+
+## 5. Close
+
+- [ ] 5.1 Archive the change once the review record approves.

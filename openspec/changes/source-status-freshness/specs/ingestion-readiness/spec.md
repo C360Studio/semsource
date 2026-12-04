@@ -31,6 +31,18 @@ Every status surface SHALL report, for each git source, `head_commit`: the full 
 - **WHEN** a poll fetches it and then fails to read HEAD or to build the new states
 - **THEN** `last_fetch_at` has advanced, `head_commit` keeps its prior value, and `last_error` has code `WATCH_FAILED`
 
+#### Scenario: A checkout that moves during a rebuild hands off one revision
+
+- **GIVEN** a watched git source whose poll found commit B
+- **WHEN** the checkout moves to a later commit C before the rebuild of B completes
+- **THEN** the change event carries B's commit and branch states and not C's
+- **AND** `head_commit` is B until a later poll hands off C
+
+#### Scenario: A seed whose build fails after a successful clone reports the fetch
+
+- **GIVEN** a URL-only git source whose seed clones its remote and then fails to build its states
+- **THEN** `last_fetch_at` is the time of that clone and `head_commit` is absent
+
 #### Scenario: Seed error, seed success, poll failure and recovery
 
 - **GIVEN** a git source whose first seed attempt failed, so `last_error` is the seed's error

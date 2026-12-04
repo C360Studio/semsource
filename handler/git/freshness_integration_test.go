@@ -5,11 +5,14 @@ package git_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/c360studio/semsource/handler"
 	githandler "github.com/c360studio/semsource/handler/git"
 )
 
@@ -181,6 +184,12 @@ func TestGitHandler_Freshness(t *testing.T) {
 			t.Fatalf("IngestSeed: %v", err)
 		}
 		githandler.SetRebuildHook(h, func() error { return errors.New("injected rebuild failure") })
+		// The commit and the lower bound come before the watch starts, so the
+		// fetch that brings the commit is after the bound whatever the
+		// scheduling (#558 review round 1).
+		addCommit(t, upstream, "unbuildable.go", "fetched but not rebuilt")
+		pushed := gitHead(t, upstream)
+		committed := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		ch, err := h.WatchSeeded(ctx, src, seed)
@@ -188,9 +197,6 @@ func TestGitHandler_Freshness(t *testing.T) {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
 
-		addCommit(t, upstream, "unbuildable.go", "fetched but not rebuilt")
-		pushed := gitHead(t, upstream)
-		committed := time.Now()
 		failed := waitFresh(ctx, t, h, "the rebuild to fail", func(f githandler.Freshness) bool {
 			return strings.Contains(f.PollError, "injected rebuild failure")
 		})
@@ -210,6 +216,115 @@ func TestGitHandler_Freshness(t *testing.T) {
 		})
 		if rebuilt.PollError != "" {
 			t.Errorf("Head names the handed-off commit but PollError = %q, want it cleared by the same poll", rebuilt.PollError)
+		}
+	})
+
+	t.Run("seed build failing after a successful clone keeps the fetch time", func(t *testing.T) {
+		// An upstream with no commit clones, then the branch read fails on
+		// its unborn HEAD.
+		upstream := t.TempDir()
+		gitOut(t, upstream, "init", "-q")
+		cfg := remoteWatchConfig(t)
+		h := githandler.New(cfg)
+		before := time.Now()
+		if _, _, err := h.IngestSeed(context.Background(), &srcCfg{typ: "git", url: upstream, watch: true}, cfg.Authority); err == nil {
+			t.Fatal("IngestSeed of an upstream with no commit succeeded; the fixture no longer fails the build")
+		}
+		f := h.Freshness()
+		if f.FetchedAt.Before(before) || f.FetchedAt.After(time.Now()) {
+			t.Errorf("FetchedAt = %v after a successful clone and a failed build, want the clone's time (not before %v)", f.FetchedAt, before)
+		}
+		if f.Head != "" {
+			t.Errorf("Head = %q after a failed build, want none", f.Head)
+		}
+	})
+
+	t.Run("checkout moving during a rebuild hands off one revision", func(t *testing.T) {
+		repo := initTempRepo(t)
+		seedHead := gitHead(t, repo)
+		cfg := githandler.DefaultConfig()
+		cfg.PollInterval = 50 * time.Millisecond
+		cfg.Authority = testAuthority("acme")
+		h := githandler.New(cfg)
+		src := &srcCfg{typ: "git", path: repo, watch: true}
+		_, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+		if err != nil {
+			t.Fatalf("IngestSeed: %v", err)
+		}
+
+		// The first rebuild hook call moves the checkout from B to C after
+		// the poll sampled B; the second holds the next poll before its
+		// rebuild, so nothing can repair the first event's status.
+		var c string
+		release := make(chan struct{})
+		calls := 0
+		githandler.SetRebuildHook(h, func() error {
+			calls++
+			switch calls {
+			case 1:
+				// The poll goroutine cannot call t.Fatal: an error fails this
+				// rebuild, and so the first-event checks below.
+				commit := exec.Command("git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+					"-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "commit C, made during the rebuild of B")
+				commit.Dir = repo
+				if out, err := commit.CombinedOutput(); err != nil {
+					return fmt.Errorf("commit C: %v: %s", err, out)
+				}
+				out, err := exec.Command("git", "-C", repo, "rev-parse", "HEAD").Output()
+				if err != nil {
+					return fmt.Errorf("rev-parse C: %w", err)
+				}
+				c = strings.TrimSpace(string(out))
+			case 2:
+				<-release
+			}
+			return nil
+		})
+		defer close(release)
+
+		addCommit(t, repo, "b.go", "commit B")
+		b := gitHead(t, repo)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		ch, err := h.WatchSeeded(ctx, src, seed)
+		if err != nil {
+			t.Fatalf("WatchSeeded: %v", err)
+		}
+
+		var ev handler.ChangeEvent
+		select {
+		case ev = <-ch:
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for the first change event")
+		}
+		if c == "" {
+			t.Fatal("the hook made no commit C; the move this subtest exists for did not happen")
+		}
+		if !carriesCommit(ev.EntityStates, map[string]bool{b: true}) {
+			t.Errorf("first event does not carry commit B %s", b)
+		}
+		for _, raw := range ev.Entities {
+			if raw.EntityType == "branch" {
+				if got := fmt.Sprint(raw.Properties["head_sha"]); got == "" || !strings.HasPrefix(b, got) {
+					t.Errorf("first event's raw branch head = %q, want B %s", got, b)
+				}
+			}
+		}
+		if carriesCommit(ev.EntityStates, map[string]bool{c: true}) {
+			t.Errorf("first event carries commit C %s, made after the poll sampled B", c)
+		}
+		for _, st := range ev.EntityStates {
+			if tr := findPredicate(st.Triples, "source.git.branch-head-sha"); tr != nil {
+				if got := fmt.Sprint(tr.Object); got == "" || !strings.HasPrefix(b, got) {
+					t.Errorf("first event's branch head = %q, want B %s", got, b)
+				}
+			}
+		}
+		f := waitFresh(ctx, t, h, "Head to leave the seed's commit", func(f githandler.Freshness) bool {
+			return f.Head != seedHead
+		})
+		if f.Head != b {
+			t.Errorf("status Head = %q for the first event, want B %s", f.Head, b)
 		}
 	})
 

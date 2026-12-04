@@ -103,9 +103,10 @@ func newFreshnessComponent(t *testing.T, upstream string) *Component {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pubCtx, pubCancel := context.WithCancel(context.Background())
-	t.Cleanup(pubCancel)
-	pub.Start(pubCtx)
+	pub.Start(context.Background())
+	// Registered first, so it runs after the test's own deferred stops: Start
+	// detaches from its context, so only Stop ends the publisher's goroutines.
+	t.Cleanup(func() { _ = pub.Stop(context.Background()) })
 	c := newGitComponent(t, "")
 	c.publisher = pub
 	c.distinct = entitypub.NewDistinctTracker()
