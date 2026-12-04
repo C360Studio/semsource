@@ -539,8 +539,16 @@ if ! printf '%s' "$impact_body" | grep -q '"impact"'; then
 fi
 echo "code_impact returns the impact facet"
 
+echo "Checking doc_context returns headings by default"
+doc_headings=$(mcp_call doc_context '{"query":"core smoke"}')
+if ! printf '%s' "$doc_headings" | grep -q '"handle"' || printf '%s' "$doc_headings" | grep -q '"body"'; then
+	echo "doc_context default did not return headings without bodies: $doc_headings" >&2
+	exit 1
+fi
+echo "doc_context returns headings (handle, no body) by default"
+
 echo "Checking doc_context fixture README content"
-doc_body=$(mcp_call doc_context '{"query":"core smoke"}')
+doc_body=$(mcp_call doc_context '{"query":"core smoke","bodies":true}')
 if ! printf '%s' "$doc_body" | grep -q 'disposable workspace'; then
 	echo "doc_context did not return the fixture README content: $doc_body" >&2
 	exit 1
@@ -550,7 +558,7 @@ echo "doc_context returns the fixture README content"
 echo "Waiting for embedding.ready before checking code_search"
 wait_for_status_readiness 'embedding.ready' '"embedding":{"available":true,"ready":true' || exit 1
 
-search_body=$(mcp_call code_search '{"query":"core smoke"}')
+search_body=$(mcp_call code_search '{"query":"core smoke","bodies":true}')
 if ! printf '%s' "$search_body" | grep -q 'semsource core smoke'; then
 	echo "code_search (embedding-gated) did not return the fixture hit: $search_body" >&2
 	exit 1
