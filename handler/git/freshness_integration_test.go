@@ -239,6 +239,18 @@ func TestGitHandler_Freshness(t *testing.T) {
 		}
 	})
 
+	t.Run("seed whose clone fails reports no fetch", func(t *testing.T) {
+		cfg := remoteWatchConfig(t)
+		h := githandler.New(cfg)
+		missing := t.TempDir() + "/no-such-upstream"
+		if _, _, err := h.IngestSeed(context.Background(), &srcCfg{typ: "git", url: missing, watch: true}, cfg.Authority); err == nil {
+			t.Fatal("IngestSeed of a missing upstream succeeded")
+		}
+		if f := h.Freshness(); !f.FetchedAt.IsZero() || f.Head != "" {
+			t.Errorf("after a failed clone freshness = %+v, want no FetchedAt and no Head", f)
+		}
+	})
+
 	t.Run("checkout moving during a rebuild hands off one revision", func(t *testing.T) {
 		repo := initTempRepo(t)
 		seedHead := gitHead(t, repo)
