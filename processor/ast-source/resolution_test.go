@@ -453,8 +453,9 @@ func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 		if got := f.payloadTargets(impl, semsourceast.CodeImplements); slices.Contains(got, uniqueI) {
 			t.Errorf("%s: Impl implements a definition the fold never published: %v", when, got)
 		}
-		if got := f.payloadTargets(impl, semsourceast.CodeReferences); slices.Contains(got, rootT) {
-			t.Errorf("%s: Impl references a definition the fold never published: %v", when, got)
+		// base's exact value for the withheld definition (review round 1, finding 1)
+		if got := f.payloadTargets(impl, semsourceast.CodeReferences); !slices.Equal(got, []string{"external:example.com/app.T"}) {
+			t.Errorf("%s: Impl references %v, want base's [external:example.com/app.T]", when, got)
 		}
 	}
 	noFolded("seed")
@@ -510,4 +511,102 @@ func TestReindex_InterfaceEditDropsStaleImplements(t *testing.T) {
 	if got := f.payloadTargets(a, semsourceast.CodeImplements); len(got) != 0 {
 		t.Errorf("after Runner gained Stop() and a sweep, A implements %v, want none", got)
 	}
+}
+
+// TestFold_WithheldQualifiedReferenceKeepsBaseValue — review round 1,
+// finding 1. a/b.go and q/r/w.go survive the collision fold, so a-b.go's T
+// and q/r-w.go's W (package oddname, imported unaliased) are never published.
+// Every qualified occurrence of them in a field, an embed, a parameter and a
+// result must then carry exactly the value base published: the external
+// marker for an import key, the raw spelling when the qualifier is no import
+// key. Occurrences that never upgrade (competing build-variant declarations,
+// an undeclared name, an external package, an excluded directory, an unbound
+// qualifier) keep base's value throughout. Values are literals read from
+// base's typeNameToEntityID. After the release, a sweep publishes the
+// upgraded definition IDs.
+//
+// spec: code-reference-resolution / Go package-qualified type references resolve in-repo when certain
+func TestFold_WithheldQualifiedReferenceKeepsBaseValue(t *testing.T) {
+	f := newGoFixture(t)
+	f.pw.excludes["gen"] = true
+	f.write("a/b.go", "package a\nfunc B() {}\n")
+	f.write("a-b.go", "package app\ntype T struct{}\n")
+	f.write("q/r/w.go", "package r\nfunc RW() {}\n")
+	f.write("q/r-w.go", "package oddname\ntype W struct{}\n")
+	f.write("p/v_linux.go", "package p\ntype V struct{}\n")
+	f.write("p/v_windows.go", "package p\ntype V struct{}\n")
+	f.write("gen/g.go", "package gen\ntype G struct{}\n")
+	f.write("caller/types.go", "package caller\nimport (\n\t\"time\"\n\troot \"example.com/app\"\n"+
+		"\t\"example.com/app/gen\"\n\tpp \"example.com/app/p\"\n\t\"example.com/app/q\"\n)\n"+
+		"type Field struct {\n\tx root.T\n\tw oddname.W\n\td time.Duration\n\tv pp.V\n\tm root.Missing\n\tg gen.G\n\tu zz.Z\n}\n"+
+		"type Embed struct{ root.T }\n"+
+		"func Use(x root.T) root.T { return x }\n"+
+		"func UseOdd(w oddname.W) oddname.W { return w }\n")
+
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	id := func(kind semsourceast.CodeEntityType, name, file string) string {
+		return semsourceast.NewCodeEntity(auth, "golang", "proj", kind, name, file).ID
+	}
+	field := id(semsourceast.TypeStruct, "Field", "caller/types.go")
+	embed := id(semsourceast.TypeStruct, "Embed", "caller/types.go")
+	use := id(semsourceast.TypeFunction, "Use", "caller/types.go")
+	useOdd := id(semsourceast.TypeFunction, "UseOdd", "caller/types.go")
+	rootT := id(semsourceast.TypeStruct, "T", "a-b.go")
+	oddW := id(semsourceast.TypeStruct, "W", "q/r-w.go")
+
+	const (
+		baseT = "external:example.com/app.T"
+		baseW = "oddname.W" // "oddname" is no import key in base's table: raw spelling
+	)
+	unchanged := []string{
+		"external:time.Duration",
+		"external:example.com/app/p.V",
+		"external:example.com/app.Missing",
+		"external:example.com/app/gen.G",
+		"zz.Z",
+	}
+	expect := func(when, t1, w1 string) {
+		t.Helper()
+		checks := []struct {
+			subject, predicate string
+			want               []string
+		}{
+			{field, semsourceast.CodeReferences, append([]string{t1, w1}, unchanged...)},
+			{embed, semsourceast.CodeEmbeds, []string{t1}},
+			{use, semsourceast.CodeParameter, []string{t1}},
+			{use, semsourceast.CodeReturns, []string{t1}},
+			{useOdd, semsourceast.CodeParameter, []string{w1}},
+			{useOdd, semsourceast.CodeReturns, []string{w1}},
+		}
+		for _, c := range checks {
+			if got := f.payloadTargets(c.subject, c.predicate); !slices.Equal(got, c.want) {
+				t.Errorf("%s: %s %s =\n%v\nwant\n%v", when, c.subject, c.predicate, got, c.want)
+			}
+		}
+	}
+
+	f.seed()
+	f.settle()
+	ids := f.payloadIDs()
+	if slices.Contains(ids, rootT) || slices.Contains(ids, oddW) {
+		t.Fatalf("the fold published %s or %s; the fixture is vacuous", rootT, oddW)
+	}
+	expect("seed", baseT, baseW)
+
+	f.watchModify("caller/types.go")
+	f.settle()
+	expect("caller watch edit", baseT, baseW)
+
+	for _, rel := range []string{"a/b.go", "q/r/w.go"} {
+		if err := os.Remove(filepath.Join(f.root, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.reindex()
+	f.settle()
+	ids = f.payloadIDs()
+	if !slices.Contains(ids, rootT) || !slices.Contains(ids, oddW) {
+		t.Fatalf("the release did not publish %s and %s", rootT, oddW)
+	}
+	expect("after release and sweep", rootT, oddW)
 }

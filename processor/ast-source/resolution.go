@@ -194,8 +194,12 @@ func (pw *pathWatcher) withholdFoldedTargets(results []*semsourceast.ParseResult
 	}
 }
 
-// dropFoldedTargets removes from r's call, implements, reference and embed
-// targets every ID the last seed or sweep's fold withheld.
+// dropFoldedTargets removes from r's call and implements targets every ID
+// the last seed or sweep's fold withheld, and puts back the parser's
+// pre-upgrade value for every upgraded type reference whose definition is
+// withheld, so those entries are exactly what base published
+// (go-interface-implementers D5, D6). Other reference entries are untouched,
+// as before.
 func (pw *pathWatcher) dropFoldedTargets(r *semsourceast.ParseResult) {
 	pw.foldMu.Lock()
 	withheld := pw.foldedIDs
@@ -209,8 +213,7 @@ func (pw *pathWatcher) dropFoldedTargets(r *semsourceast.ParseResult) {
 		}
 		e.Calls = withoutWithheld(e.Calls, withheld)
 		e.Implements = withoutWithheld(e.Implements, withheld)
-		e.References = withoutWithheld(e.References, withheld)
-		e.Embeds = withoutWithheld(e.Embeds, withheld)
+		e.RestoreWithheld(withheld)
 	}
 }
 

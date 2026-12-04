@@ -58,6 +58,19 @@
 - [x] 5.2 `task lint`, `go test ./...`, `go test -tags=integration ./source/... ./processor/ast-source/...`,
   `task spec:check`, `ateam test-spec`.
 
+## 7. Review round 1 (https://github.com/C360Studio/semsource/pull/564#issuecomment-7425841019)
+
+- [x] 7.1 A qualified type reference whose upgraded definition the collision fold withholds carries base's exact
+  value per occurrence (field, embed, parameter, result; external marker or raw spelling): the parser keeps each
+  upgraded entry's pre-upgrade value index-aligned (`CodeEntity.AppendRef`/`RestoreWithheld`), the fold restores
+  it at seed, sweep and watch, and no longer drops non-upgraded references. Tests:
+  `TestFold_WithheldQualifiedReferenceKeepsBaseValue`, `TestFold_CallerTargetsOnlySurvivingDefinitions`,
+  `TestCodeEntity_RestoreWithheldKeepsIndexAlignment`.
+- [x] 7.2 A blank `type _ interface{...}` is no candidate (no declaration evidence for `_`). Test:
+  `TestGoParser_ImplementsBlankInterfaceSkipped`.
+- [x] 7.3 File admission runs only for a satisfied interface, once per defining file per parse. Test:
+  `TestGoParser_ImplementsFileProbeCount`.
+
 ## 6. Archive
 
 - [ ] 6.1 Archive this change after the approving review record.

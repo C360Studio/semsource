@@ -255,7 +255,8 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 					entry.types[ts.Name.Name] = goLocalType{relPath: rel, kind: goTypeKind(ts.Type)}
 				}
 				if ownPackage {
-					if _, seen := entry.decls[ts.Name.Name]; !seen {
+					// A blank type binds nothing and is never published.
+					if _, seen := entry.decls[ts.Name.Name]; !seen && ts.Name.Name != "_" {
 						entry.decls[ts.Name.Name] = goTypeDecl{rel: rel, spec: ts, imports: imports}
 					}
 					entry.harvestFields(ts, imports, rel, constrained)

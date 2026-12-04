@@ -331,3 +331,87 @@ func TestGoSignatureNormalization(t *testing.T) {
 		t.Errorf("variadic signatureKey = %q, want unsupported", got)
 	}
 }
+
+// TestGoParser_ImplementsBlankInterfaceSkipped — review round 1, finding 2:
+// `type _ interface{ Run() }` binds nothing and is never published, so it is
+// no candidate. The exact pair set is T -> Runner, and every endpoint is a
+// published entity.
+//
+// spec: code-reference-resolution / Go types implement in-repo interfaces their declared methods satisfy
+func TestGoParser_ImplementsBlankInterfaceSkipped(t *testing.T) {
+	ents := parseGoEntities(t, map[string]string{
+		"go.mod": "module example.com/app\n",
+		"p/p.go": "package p\ntype _ interface{ Run() }\ntype Runner interface{ Run() }\ntype T struct{}\nfunc (T) Run() {}\n",
+	})
+	want := []string{typeDefID(ast.TypeStruct, "T", "p/p.go") + " -> " + ifaceID("Runner", "p/p.go")}
+	if got := implementsPairs(ents); !slices.Equal(got, want) {
+		t.Errorf("implements pairs = %v, want %v", got, want)
+	}
+	published := make(map[string]bool)
+	for _, e := range ents {
+		published[e.ID] = true
+	}
+	for _, e := range ents {
+		for _, target := range e.Implements {
+			if !published[e.ID] || !published[target] {
+				t.Errorf("edge %s -> %s names an unpublished endpoint", e.ID, target)
+			}
+		}
+	}
+}
+
+// TestGoParser_ImplementsFileProbeCount — review round 1, finding 3: the
+// source's file admission callback runs only for an interface a type
+// satisfies, and once per defining file in a parse. A file of 64 structs with
+// methods and no interface makes no call; the same structs with one
+// satisfied interface in a sibling file make exactly one.
+//
+// spec: code-reference-resolution / Go types implement in-repo interfaces their declared methods satisfy
+func TestGoParser_ImplementsFileProbeCount(t *testing.T) {
+	var many strings.Builder
+	many.WriteString("package p\n")
+	for i := 0; i < 64; i++ {
+		name := "S" + strings.Repeat("x", i)
+		many.WriteString("type " + name + " struct{}\nfunc (" + name + ") M() {}\n")
+	}
+	for _, c := range []struct {
+		name  string
+		iface string
+		want  int
+	}{
+		{"no interface", "package p\ntype NotIface struct{}\n", 0},
+		{"one satisfied interface", "package p\ntype Mer interface{ M() }\n", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			for rel, src := range map[string]string{
+				"go.mod": "module example.com/app\n", "p/many.go": many.String(), "p/i.go": c.iface,
+			} {
+				abs := filepath.Join(root, rel)
+				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(abs, []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := NewParser(testAuthority("acme"), "proj", root)
+			calls := 0
+			p.SetFileAdmission(func(string, int) bool { calls++; return true })
+			res, err := p.ParseFile(context.Background(), filepath.Join(root, "p/many.go"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != c.want {
+				t.Errorf("file admission calls = %d, want %d", calls, c.want)
+			}
+			edges := 0
+			for _, e := range res.Entities {
+				edges += len(e.Implements)
+			}
+			if wantEdges := 64 * c.want; edges != wantEdges {
+				t.Errorf("implements edges = %d, want %d", edges, wantEdges)
+			}
+		})
+	}
+}

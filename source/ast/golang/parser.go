@@ -324,7 +324,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 		for _, field := range fn.Type.Params.List {
 			typeName := p.extractTypeName(field.Type)
 			if typeName != "" {
-				typeID := p.typeNameToEntityID(typeName, filePath)
+				typeID, fallback := p.typeRef(typeName, filePath)
 				// If field has no names (variadic or single anonymous), add once
 				// If field has names, add once per name
 				count := len(field.Names)
@@ -332,7 +332,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 					count = 1
 				}
 				for i := 0; i < count; i++ {
-					entity.Parameters = append(entity.Parameters, typeID)
+					entity.AppendRef(ast.RefParameters, typeID, fallback)
 				}
 			}
 		}
@@ -343,7 +343,8 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 		for _, field := range fn.Type.Results.List {
 			typeName := p.extractTypeName(field.Type)
 			if typeName != "" {
-				entity.Returns = append(entity.Returns, p.typeNameToEntityID(typeName, filePath))
+				target, fallback := p.typeRef(typeName, filePath)
+				entity.AppendRef(ast.RefReturns, target, fallback)
 			}
 		}
 	}
@@ -379,10 +380,12 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 				typeName := p.extractTypeName(field.Type)
 				if len(field.Names) == 0 && typeName != "" {
 					// Embedded field - resolve to entity ID
-					entity.Embeds = append(entity.Embeds, p.typeNameToEntityID(typeName, filePath))
+					target, fallback := p.typeRef(typeName, filePath)
+					entity.AppendRef(ast.RefEmbeds, target, fallback)
 				} else if typeName != "" {
 					// Regular field - track type reference as entity ID
-					entity.References = append(entity.References, p.typeNameToEntityID(typeName, filePath))
+					target, fallback := p.typeRef(typeName, filePath)
+					entity.AppendRef(ast.RefReferences, target, fallback)
 				}
 			}
 		}
@@ -407,7 +410,8 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 					// Embedded interface - resolve to entity ID
 					typeName := p.extractTypeName(method.Type)
 					if typeName != "" {
-						entity.Embeds = append(entity.Embeds, p.typeNameToEntityID(typeName, filePath))
+						target, fallback := p.typeRef(typeName, filePath)
+						entity.AppendRef(ast.RefEmbeds, target, fallback)
 					}
 				}
 			}
@@ -429,7 +433,8 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 		// Track the underlying type as a reference - resolve to entity ID
 		typeName := p.extractTypeName(ts.Type)
 		if typeName != "" {
-			entity.References = append(entity.References, p.typeNameToEntityID(typeName, filePath))
+			target, fallback := p.typeRef(typeName, filePath)
+			entity.AppendRef(ast.RefReferences, target, fallback)
 		}
 		entity.Implements = p.implementsOf(ts, filePath)
 
@@ -453,7 +458,8 @@ func (p *Parser) extractValueSpec(fset *token.FileSet, name *goast.Ident, vs *go
 	if vs.Type != nil {
 		typeName := p.extractTypeName(vs.Type)
 		if typeName != "" {
-			entity.References = append(entity.References, p.typeNameToEntityID(typeName, filePath))
+			target, fallback := p.typeRef(typeName, filePath)
+			entity.AppendRef(ast.RefReferences, target, fallback)
 		}
 	}
 
@@ -626,6 +632,21 @@ func isBuiltinFunc(name string) bool {
 	return false
 }
 
+// typeRef resolves a written type name for a reference edge. A qualified
+// name whose in-repo definition is certain (qualifiedTypeID) returns that
+// definition's ID with base's value (typeNameToEntityID, verbatim) as its
+// fallback, which a publisher withholding the definition restores; any other
+// name returns base's value and no fallback (go-interface-implementers D5).
+func (p *Parser) typeRef(typeName, filePath string) (target, fallback string) {
+	base := p.typeNameToEntityID(typeName, filePath)
+	if idx := strings.Index(typeName, "."); idx > 0 {
+		if id, ok := p.qualifiedTypeID(typeName[:idx], typeName[idx+1:], filePath); ok {
+			return id, base
+		}
+	}
+	return base, ""
+}
+
 // typeNameToEntityID converts a type name to an entity ID reference.
 // For local types (no package qualifier), it creates an entity ID within the current project.
 // For external types (pkg.Type), it resolves the import path and creates a reference ID.
@@ -638,12 +659,6 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 	if idx := strings.Index(typeName, "."); idx > 0 {
 		pkgAlias := typeName[:idx]
 		typePart := typeName[idx+1:]
-
-		// An in-repo definition whose identity is certain (go-interface-
-		// implementers D5); any doubt runs base's lookup below verbatim.
-		if id, ok := p.qualifiedTypeID(pkgAlias, typePart, filePath); ok {
-			return id
-		}
 
 		// Look up the import path for this package alias
 		if importPath, ok := p.importMap[pkgAlias]; ok {

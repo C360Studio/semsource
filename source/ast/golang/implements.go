@@ -131,12 +131,18 @@ func (p *Parser) implementsOf(ts *goast.TypeSpec, filePath string) []string {
 		sort.Strings(names)
 		for _, iname := range names {
 			idecl, ok := cscan.uniqueDecl(iname)
-			if !ok || !p.admitsFile(idecl.rel, cscan.symbols[idecl.rel]) {
+			if !ok {
 				continue
 			}
-			if p.satisfies(scan, name, dir, idecl, cdir) {
-				out = append(out, ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeInterface, iname, idecl.rel).ID)
+			// Cheap checks first: the file probe runs only for an
+			// interface the type satisfies (review round 1, finding 3).
+			if _, isIface := idecl.spec.Type.(*goast.InterfaceType); !isIface {
+				continue
 			}
+			if !p.satisfies(scan, name, dir, idecl, cdir) || !p.admitsFile(idecl.rel, cscan.symbols[idecl.rel]) {
+				continue
+			}
+			out = append(out, ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeInterface, iname, idecl.rel).ID)
 		}
 	}
 	return out
