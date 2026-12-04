@@ -16,6 +16,7 @@ import (
 	"github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/fusion/fusiontest"
 	"github.com/c360studio/semsource/source/fusion/lens/code"
+	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
 
 const (
@@ -253,6 +254,9 @@ func TestImpactDependentsPageOutOfRangeIsRefusedBeforeAnyRead(t *testing.T) {
 		{"impact", `{"query":"NewDecoder","dependents":{"limit":101}}`},
 		{"impact", `{"query":"NewDecoder","dependents":{"limit":-1}}`},
 		{"impact", `{"query":"NewDecoder","dependents":{"offset":-1}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":0}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":null}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":null}}`},
 		{"context", `{"query":"NewDecoder","dependents":{}}`},
 	} {
 		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph()}
@@ -414,5 +418,112 @@ func TestImpactDependentsUnscopedUnderARepository(t *testing.T) {
 	d := got.Dependents[depSeed]
 	if d == nil || d.Total != 1 || d.Entries[0].Repository != "github-com-acme-app" || d.Entries[0].Name != "Main" {
 		t.Fatalf("dependents = %+v, want the github-com-acme-app caller Main", d)
+	}
+}
+
+// bothHandlers answers body through the NATS handler and the HTTP handler and
+// returns the two replies, which must both succeed.
+func bothHandlers(t *testing.T, c *Component, verb, body string) map[string][]byte {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/"+c.name+"/"+verb, strings.NewReader(body)), verb)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %s %s: status %d: %s", verb, body, rec.Code, rec.Body)
+	}
+	return map[string][]byte{"nats": mustServe(t, c, verb, []byte(body)), "http": rec.Body.Bytes()}
+}
+
+// recordingGraph counts neighbors reads and, like the pinned NATS client, reads
+// an empty predicate list as no filter.
+type recordingGraph struct {
+	*fusiontest.MemGraph
+	unfiltered int
+}
+
+func (g *recordingGraph) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
+	if len(preds) == 0 {
+		g.unfiltered++
+	}
+	return g.MemGraph.Neighbors(ctx, id, preds, dir)
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsLensWithoutImpactPredicatesReadsNothing(t *testing.T) {
+	g := &recordingGraph{MemGraph: fusiontest.NewMemGraph()}
+	d := listDependents(context.Background(), g, docs.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
+	raw, _ := json.Marshal(d)
+	if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":true}` || g.unfiltered != 0 {
+		t.Fatalf("docs lens page = %s after %d unfiltered reads; want an empty complete page and no read", raw, g.unfiltered)
+	}
+}
+
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsEmptyPageDefaultsTo25(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	for i := range 30 {
+		g.AddEdge(addFunc(g, "github-com-acme-engine", fmt.Sprintf("C%02d", i), fmt.Sprintf("p/c%02d.go", i), 1, false), ast.CodeCalls, depSeed)
+	}
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	for name, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+		var got struct {
+			Dependents map[string]*dependents `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		d := got.Dependents[depSeed]
+		if len(d.Entries) != 25 || d.NextOffset == nil || *d.NextOffset != 25 || d.Total != 30 {
+			t.Fatalf("%s: %d entries, next %v, total %d; want the default limit 25 of 30", name, len(d.Entries), d.NextOffset, d.Total)
+		}
+	}
+}
+
+// spec: fusion-gateway / Successful fusion semantics remain unchanged
+func TestImpactDependentsPagedMissAndDeferralCarryTheField(t *testing.T) {
+	for name, g := range map[string]fusion.RetrievalClient{
+		"ready miss":      fusiontest.NewMemGraph(),
+		"index not ready": &errorGraph{MemGraph: fusiontest.NewMemGraph(), resolveErr: indexNotReadyErr()},
+	} {
+		c := newTestComponent("code", g, fusiontest.NewMemStore())
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+			var got map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if string(got["dependents"]) != `{}` {
+				t.Fatalf("%s via %s: dependents = %q, want {}: %s", name, handler, got["dependents"], raw)
+			}
+		}
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder"}`) {
+			if bytes.Contains(raw, []byte(`"dependents"`)) {
+				t.Fatalf("%s via %s: an unpaged reply carries dependents: %s", name, handler, raw)
+			}
+		}
+	}
+}
+
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsSparseEntryKeepsEveryKey(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	sparse := depPrefix + "github-com-acme-engine.golang.function.OnEvent"
+	g.AddEntity(sparse, map[string]any{ast.DcTitle: "OnEvent"}) // no kind, path or line
+	g.AddEdge(sparse, ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	want := `{"entries":[{"role":"caller","name":"OnEvent","kind":"","path":"","line":0,` +
+		`"handle":"` + sparse + `","repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true}`
+	for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+		var got struct {
+			Dependents map[string]json.RawMessage `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if string(got.Dependents[depSeed]) != want {
+			t.Fatalf("%s: %s\nwant %s", handler, got.Dependents[depSeed], want)
+		}
 	}
 }

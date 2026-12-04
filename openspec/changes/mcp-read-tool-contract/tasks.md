@@ -41,7 +41,8 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
   damage, a failed neighbors read with zero entries, or a source that does not hydrate; each entry's `repository`; a
   production caller past edge 2,000 on the first page; an impact request without a page byte-unchanged (the MODIFIED
   "Successful fusion semantics" scenario). Check: `go test -run 'TestImpactDependents' ./processor/code-context/` and
-  `go test -tags=integration -run TestImpactDependents ./processor/code-context/`.
+  `go test -tags=integration -run 'TestImpactDependents|TestIntegration_(ImpactDependents|DocsImpact)'
+  ./processor/code-context/`.
 - [x] 2.2 Test first, then implement: MCP `code_impact` takes `offset` and `limit`, sends a page with `want: [body,
   impact]`, and returns the dependents. Check: `go test -run TestCodeImpactDependents ./processor/mcp-gateway/` (the
   "Impact names its dependents" MCP scenario and the `code_impact` requirement).

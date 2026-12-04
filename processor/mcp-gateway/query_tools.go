@@ -1,6 +1,7 @@
 package mcpgateway
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,8 +83,8 @@ func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in
 	if in.Limit != nil {
 		limit = *in.Limit
 	}
-	if in.Offset < 0 || limit < 1 || limit > 100 {
-		return nil, nil, fmt.Errorf("offset must be >= 0 and limit 1-100")
+	if nullArgument(req, "offset") || nullArgument(req, "limit") || in.Offset < 0 || limit < 1 || limit > 100 {
+		return nil, nil, fmt.Errorf("offset must be an integer >= 0 and limit an integer 1-100")
 	}
 	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
@@ -188,4 +189,19 @@ func (c *Component) fusionSend(ctx context.Context, subject string, data []byte)
 		return nil, nil, fmt.Errorf("fusion query failed: %w", err)
 	}
 	return textResult(withRepositories(resp)), nil, nil
+}
+
+// nullArgument reports whether the caller sent key as JSON null. A typed field
+// reads null as its zero value or nil, which would pass for an omitted argument
+// and take its default.
+func nullArgument(req *mcp.CallToolRequest, key string) bool {
+	if req == nil || req.Params == nil {
+		return false
+	}
+	var args map[string]json.RawMessage
+	if json.Unmarshal(req.Params.Arguments, &args) != nil {
+		return false
+	}
+	raw, ok := args[key]
+	return ok && string(bytes.TrimSpace(raw)) == "null"
 }

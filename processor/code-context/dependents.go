@@ -1,12 +1,13 @@
 package codecontext
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 
-	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -25,7 +26,7 @@ const (
 
 // errDependentsPage is a dependents page outside its bounds, or one sent with a
 // verb other than impact: a caller error, refused before any graph read.
-var errDependentsPage = errors.New("dependents page: offset must be >= 0, limit 1-100, and only on impact")
+var errDependentsPage = errors.New("dependents page: offset must be an integer >= 0, limit an integer 1-100, and only on impact")
 
 // request is the gateway request (fusion.Request plus repository) and the
 // dependents page. The engine receives only the embedded fusion.Request.
@@ -33,37 +34,82 @@ type request struct {
 	gatewayRequest
 	// Dependents asks an impact request to page each returned seed's direct
 	// dependents (D3). Nil keeps the reply byte-identical to the engine's.
-	Dependents *dependentsPage `json:"dependents,omitempty"`
+	Dependents *pageRequest `json:"dependents,omitempty"`
+	// page is Dependents once checkPage has accepted it.
+	page *dependentsPage
 }
 
-// dependentsPage is the page an impact request may carry. A zero Limit is the
-// default.
-type dependentsPage struct {
-	Offset int `json:"offset,omitempty"`
-	Limit  int `json:"limit,omitempty"`
+// pageRequest is the dependents page as sent. Each field records whether its
+// key was present, so an omitted key takes its default while an explicit 0 or
+// null is checked as sent.
+type pageRequest struct {
+	Offset pageNumber `json:"offset"`
+	Limit  pageNumber `json:"limit"`
 }
 
-// validate applies the default limit and refuses a page outside its bounds or on
-// a verb other than impact.
-func (p *dependentsPage) validate(verb string) error {
-	if p == nil {
+// pageNumber is one page field: sent says the key was present, value is nil
+// when it was sent as null.
+type pageNumber struct {
+	sent  bool
+	value *int
+}
+
+// UnmarshalJSON runs only when the key is present, null included.
+func (n *pageNumber) UnmarshalJSON(data []byte) error {
+	n.sent = true
+	if string(bytes.TrimSpace(data)) == "null" {
+		n.value = nil
 		return nil
 	}
-	if p.Limit == 0 {
-		p.Limit = defaultDependentsLimit
+	var v int
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
 	}
-	if verb != "impact" || p.Offset < 0 || p.Limit < 1 || p.Limit > maxDependentsLimit {
+	n.value = &v
+	return nil
+}
+
+// or is the field's value, def when the key was omitted, and false when it was
+// sent as null.
+func (n pageNumber) or(def int) (int, bool) {
+	if !n.sent {
+		return def, true
+	}
+	if n.value == nil {
+		return 0, false
+	}
+	return *n.value, true
+}
+
+// dependentsPage is an accepted page: offset and limit within bounds.
+type dependentsPage struct {
+	Offset int
+	Limit  int
+}
+
+// checkPage accepts the request's dependents page, applying the defaults to
+// omitted fields only, and refuses a null or out-of-range field, or a page on
+// a verb other than impact, before any graph read.
+func (r *request) checkPage(verb string) error {
+	if r.Dependents == nil {
+		return nil
+	}
+	offset, okOffset := r.Dependents.Offset.or(0)
+	limit, okLimit := r.Dependents.Limit.or(defaultDependentsLimit)
+	if verb != "impact" || !okOffset || !okLimit || offset < 0 || limit < 1 || limit > maxDependentsLimit {
 		return errDependentsPage
 	}
+	r.page = &dependentsPage{Offset: offset, Limit: limit}
 	return nil
 }
 
 // reply is the engine's response plus, on a paged impact request, the dependents
-// keyed by seed handle. Dependents is omitted when nil, so a reply without a page
-// marshals byte-identically to the fusion.Response it embeds.
+// keyed by seed handle. Dependents is omitted only when nil, so a reply without
+// a page marshals byte-identically to the fusion.Response it embeds, and a paged
+// reply with no seed (a miss, a deferral) still carries "dependents":{}.
 type reply struct {
 	fusion.Response
-	Dependents map[string]*dependents `json:"dependents,omitempty"`
+	Dependents map[string]*dependents `json:"dependents,omitzero"`
 }
 
 // dependents is one seed's page of direct dependents. Complete is false when the
@@ -81,9 +127,9 @@ type dependents struct {
 type dependent struct {
 	Role       string `json:"role"`
 	Name       string `json:"name"`
-	Kind       string `json:"kind,omitempty"`
-	Path       string `json:"path,omitempty"`
-	Line       int    `json:"line,omitempty"`
+	Kind       string `json:"kind"`
+	Path       string `json:"path"`
+	Line       int    `json:"line"`
 	Handle     string `json:"handle"`
 	Repository string `json:"repository"`
 	Test       bool   `json:"test"`
@@ -112,6 +158,17 @@ func impactRoles(lens fusion.Lens) (preds []string, roles map[string]string) {
 func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.Lens, resp fusion.Response, page dependentsPage) map[string]*dependents {
 	preds, roles := impactRoles(lens)
 	out := make(map[string]*dependents)
+	if len(preds) == 0 {
+		// A lens whose edges take no part in impact (docs: containment is
+		// relations only) has no dependents. Never read: an empty predicate
+		// list is an unfiltered read on the wire.
+		for _, n := range resp.Nodes {
+			if n.Handle != "" {
+				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true}
+			}
+		}
+		return out
+	}
 	edges := make(map[string][]dependentEdge)
 	var sources []string
 	seen := make(map[string]bool)
@@ -181,7 +238,7 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			Path:       loc.Path,
 			Line:       loc.Lines[0],
 			Handle:     ent.ID,
-			Repository: repositoryOf(ent.ID),
+			Repository: systemOf(ent.ID),
 			Test:       ent.First(ast.CodeTest) != "",
 		})
 	}
@@ -214,14 +271,4 @@ func compareDependents(a, b dependent) int {
 		cmp.Compare(a.Role, b.Role),
 		cmp.Compare(a.Handle, b.Handle),
 	)
-}
-
-// repositoryOf is the source system segment of an entity ID (D1), or "" when
-// the ID does not parse.
-func repositoryOf(id string) string {
-	eid, err := message.ParseEntityID(id)
-	if err != nil {
-		return ""
-	}
-	return eid.System
 }

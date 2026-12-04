@@ -6,16 +6,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
 	semgraph "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/pkg/fusion"
 	"github.com/c360studio/semengine/pkg/fusion/fusionnats"
 
 	"github.com/c360studio/semsource/internal/natstest"
 	"github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/fusion/lens/code"
+	srcvocab "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // TestIntegration_ImpactDependentsOverTheWire reads a seed's dependents through
@@ -106,5 +109,110 @@ func TestIntegration_ImpactDependentsOverTheWire(t *testing.T) {
 	d = listDependents(ctx, g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
 	if d.Complete || d.Total != 2002 {
 		t.Fatalf("damaged read: complete %v, total %d; want incomplete with every read dependent listed", d.Complete, d.Total)
+	}
+}
+
+// TestIntegration_DocsImpactListsNoDependents: the docs lens's only edge
+// (passage containment) takes no part in impact, so a paged docs impact lists
+// no dependents and makes no dependents read. Over the real fusionnats client an
+// empty predicate list is an unfiltered relationships read, which listed the
+// passage as a dependent with role "".
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestIntegration_DocsImpactListsNoDependents(t *testing.T) {
+	ctx := context.Background()
+	tc := natstest.New(t)
+	now := time.Now().UTC()
+	const (
+		parent  = "acme.test-a1b2c3.fixture.web.doc.readme"
+		passage = "acme.test-a1b2c3.fixture.web.passage.readme-1"
+	)
+	triple := func(s, p string, o any) message.Triple {
+		return message.Triple{Subject: s, Predicate: p, Object: o, Source: "doc-parser", Timestamp: now}
+	}
+	entities := map[string]semgraph.EntityState{
+		parent: {ID: parent, Triples: []message.Triple{
+			triple(parent, srcvocab.DcTitle, "README"), triple(parent, srcvocab.DocType, "document"),
+			triple(parent, srcvocab.DocFilePath, "README.md"),
+		}},
+		passage: {ID: passage, Triples: []message.Triple{
+			triple(passage, srcvocab.DcTitle, "Install"), triple(passage, srcvocab.DocType, "passage"),
+			triple(passage, srcvocab.DocFilePath, "README.md"), triple(passage, srcvocab.CodeBelongs, parent),
+		}},
+	}
+	stub := func(subject string, answer func([]byte) (any, error)) {
+		sub, err := tc.Client.SubscribeForRequests(ctx, subject, func(_ context.Context, body []byte) ([]byte, error) {
+			v, err := answer(body)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(v)
+		})
+		if err != nil {
+			t.Fatalf("subscribe %s: %v", subject, err)
+		}
+		t.Cleanup(func() { _ = sub.Unsubscribe() })
+	}
+	stub("graph.query.mergedSearch", func([]byte) (any, error) {
+		return map[string]any{"producer": "graph-query", "data": map[string]any{
+			"results": []map[string]any{{"entity_id": parent, "score": 1.0}}, "bodies_not_indexed": 0}}, nil
+	})
+	stub("graph.query.batch", func(body []byte) (any, error) {
+		var req semgraph.EntityBatchRequest
+		if err := json.Unmarshal(body, &req); err != nil {
+			return nil, err
+		}
+		resp := semgraph.EntityBatchResponse{}
+		for _, id := range req.IDs {
+			if e, ok := entities[id]; ok {
+				resp.Entities = append(resp.Entities, e)
+			}
+		}
+		return resp, nil
+	})
+	stub("graph.query.relationships", func(body []byte) (any, error) {
+		var req struct {
+			EntityID  string `json:"entity_id"`
+			Direction string `json:"direction"`
+		}
+		if err := json.Unmarshal(body, &req); err != nil {
+			return nil, err
+		}
+		// Like graph-query, the verb answers every edge in the direction; the
+		// client filters by predicate.
+		data := []semgraph.RelationshipEdge{}
+		if req.EntityID == parent && req.Direction == "incoming" {
+			data = append(data, semgraph.RelationshipEdge{Predicate: srcvocab.CodeBelongs, FromEntityID: passage, ToEntityID: parent})
+		}
+		return semgraph.QueryResponse[[]semgraph.RelationshipEdge]{Data: data, Producer: "graph-query"}, nil
+	})
+
+	g, err := fusionnats.New(tc.Client, 5*time.Second)
+	if err != nil {
+		t.Fatalf("fusionnats.New: %v", err)
+	}
+	eng, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())
+	if err != nil {
+		t.Fatalf("fusion.NewEngine: %v", err)
+	}
+	c := &Component{
+		name: "doc-context", lensKind: "docs", subjectRoot: "docs.v1.",
+		org: "acme", platform: "test-a1b2c3", sourceSystems: []string{"fixture"},
+		graph: g, engine: eng, logger: slog.Default(), running: true, startTime: time.Now(),
+	}
+
+	for handler, raw := range bothHandlers(t, c, "impact", `{"query":"how to install","dependents":{}}`) {
+		var got struct {
+			Nodes      []fusion.Node              `json:"nodes"`
+			Dependents map[string]json.RawMessage `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Nodes) != 1 || got.Nodes[0].Handle != parent {
+			t.Fatalf("%s: nodes = %+v, want the README parent: %s", handler, got.Nodes, raw)
+		}
+		if d := string(got.Dependents[parent]); d != `{"entries":[],"total":0,"offset":0,"complete":true}` {
+			t.Fatalf("%s: dependents[parent] = %s, want an empty complete page (no passage)", handler, d)
+		}
 	}
 }

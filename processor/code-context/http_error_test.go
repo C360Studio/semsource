@@ -166,6 +166,7 @@ func TestFusionHTTPErrorContract_DependencyFailures(t *testing.T) {
 	})
 }
 
+// spec: fusion-gateway / Honest dependency and server classification
 func TestFusionHTTPErrorContract_LocalFailures(t *testing.T) {
 	secret := "private local assembly failure"
 	var logs bytes.Buffer

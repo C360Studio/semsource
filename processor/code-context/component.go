@@ -304,8 +304,8 @@ func (c *Component) serve(ctx context.Context, verb string, body []byte) ([]byte
 			return nil, fmt.Errorf("decode request: %w", err)
 		}
 	}
-	if err := req.Dependents.validate(verb); err != nil {
-		return nil, errs.ClassifiedCode(errs.ErrorInvalid, "invalid_request", err)
+	if err := req.checkPage(verb); err != nil {
+		return nil, errs.ClassifiedCode(errs.ErrorInvalid, codeInvalidRequest, err)
 	}
 	resp, err := c.fuse(ctx, verb, req)
 	if err != nil {
@@ -360,8 +360,8 @@ func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, er
 		resp.Nodes = dropNavigationalNodes(resp.Nodes)
 	}
 	out := reply{Response: resp}
-	if r.Dependents != nil {
-		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.Dependents)
+	if r.page != nil {
+		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.page)
 	}
 	return out, nil
 }
@@ -531,7 +531,7 @@ func (c *Component) handleHTTP(w http.ResponseWriter, r *http.Request, verb stri
 		writeFusionHTTPError(w, invalidRequestError())
 		return
 	}
-	if err := req.Dependents.validate(verb); err != nil {
+	if err := req.checkPage(verb); err != nil {
 		writeFusionHTTPError(w, invalidDependentsPageError())
 		return
 	}
