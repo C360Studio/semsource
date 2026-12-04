@@ -17,7 +17,7 @@ import (
 )
 
 // patternServer answers graph.query.prefix as graph-ingest does for a
-// six-position pattern: the matching stored entities in ID order, at most
+// six-position pattern: it refuses an invalid pattern, then returns the matching stored entities in ID order, at most
 // Limit per page (0 means all here), with an opaque cursor for the rest. It
 // records each request and refuses a prefix, so a whole-graph listing fails
 // the test instead of passing silently.
@@ -35,6 +35,11 @@ func (s *patternServer) RequestClassified(_ context.Context, _ string, raw []byt
 	s.requests = append(s.requests, req)
 	if req.Pattern == "" {
 		return nil, errors.New("listing without a pattern")
+	}
+	// graph-ingest validates the pattern before listing a key
+	// (processor/graph-ingest/query.go:301-305 at the pinned SemEngine).
+	if err := semtypes.ValidateEntityIDPattern(req.Pattern); err != nil {
+		return nil, err
 	}
 	var matched []gtypes.EntityState
 	for _, e := range s.store {
@@ -104,6 +109,28 @@ func producedFunc(project, version, name, body string) gtypes.EntityState {
 	e := goFunc(id, version, name, body)
 	e.Triples[0].Object = project
 	return e
+}
+
+// Literal prefixes that fix the system to svc-v1, padded in their last
+// segment by prefixOfLength.
+const (
+	fiveSegs = "acme.semsource.svc-v1.golang." // the type segment is padded
+	fourSegs = "acme.semsource.svc-v1."        // the domain segment is padded
+)
+
+// prefixOfLength pads base with x to exactly n bytes, and checks that
+// SemEngine's literal-prefix validator accepts it, so a test that skips the
+// listing proves the byte cap, not a malformed prefix.
+func prefixOfLength(t *testing.T, base string, n int) string {
+	t.Helper()
+	p := base + strings.Repeat("x", n-len(base))
+	if len(p) != n {
+		t.Fatalf("fixture: prefix is %d bytes, want %d", len(p), n)
+	}
+	if err := semtypes.ValidateEntityIDPrefix(p); err != nil {
+		t.Fatalf("fixture: %d-byte prefix refused: %v", n, err)
+	}
+	return p
 }
 
 // Hand-written retry guidance, not built by the code under test.
@@ -287,6 +314,51 @@ func TestScopedDiff(t *testing.T) {
 			wantCounts:   DiffCounts{Removed: 1, Unchanged: 1},
 			wantReads:    1,
 			wantNote:     wantCaveat, // no unconfirmed entry
+		},
+		{
+			name:         "a five-segment prefix of 254 bytes is listed: a 256-byte pattern",
+			prefix:       prefixOfLength(t, fiveSegs, 254),
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{prefixOfLength(t, fiveSegs, 254) + ".*"},
+			wantMissing:  true,
+			wantNote:     wantCaveat + `; no indexed entities for project "svc" at either version "v1" or "v2"; configured versions for project "svc": v1, v2; ` + hintSuffix,
+		},
+		{
+			name:         "a five-segment prefix of 255 bytes is an empty intersection",
+			prefix:       prefixOfLength(t, fiveSegs, 255),
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{},
+			wantMissing:  true,
+			wantNote:     wantCaveat + `; no indexed entities for project "svc" at either version "v1" or "v2"; configured versions for project "svc": v1, v2; ` + hintSuffix,
+		},
+		{
+			name:         "a five-segment prefix of 256 bytes is an empty intersection",
+			prefix:       prefixOfLength(t, fiveSegs, 256),
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{},
+			wantMissing:  true,
+			wantNote:     wantCaveat + `; no indexed entities for project "svc" at either version "v1" or "v2"; configured versions for project "svc": v1, v2; ` + hintSuffix,
+		},
+		{
+			name:         "a four-segment prefix of 252 bytes is listed: two open positions, 256 bytes",
+			prefix:       prefixOfLength(t, fourSegs, 252),
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{prefixOfLength(t, fourSegs, 252) + ".*.*"},
+			wantMissing:  true,
+			wantNote:     wantCaveat + `; no indexed entities for project "svc" at either version "v1" or "v2"; configured versions for project "svc": v1, v2; ` + hintSuffix,
+		},
+		{
+			name:         "a four-segment prefix of 253 bytes is an empty intersection",
+			prefix:       prefixOfLength(t, fourSegs, 253),
+			configured:   map[string][]string{"svc": {"v1", "v2"}},
+			req:          VersionDiffRequest{Project: "svc", From: "v1", To: "v2"},
+			wantPatterns: []string{},
+			wantMissing:  true,
+			wantNote:     wantCaveat + `; no indexed entities for project "svc" at either version "v1" or "v2"; configured versions for project "svc": v1, v2; ` + hintSuffix,
 		},
 		{
 			name:         "the configured list never vetoes a diff",

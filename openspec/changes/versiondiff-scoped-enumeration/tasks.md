@@ -49,3 +49,13 @@
   `TestConfiguredVersionsComeOnlyFromTheBootSnapshot` (raw `configured_versions` ignored by the factory without a
   snapshot and by `NewComponent`; the schema omits it; the snapshot still reaches the component).
 - [x] 4.6 Non-blocking: the ROADMAP bullet bounds the latency claim to the empty-listing case.
+
+## 5. Review round 2 (REQUEST CHANGES at `49dbe85`, https://github.com/C360Studio/semsource/pull/547#issuecomment-7420368124)
+
+- [x] 5.1 A valid literal prefix near the ID cap must not become a refused pattern. Premise: `versionPattern` appended
+  one byte and a dot per open position after validating the prefix, so a 256-byte five-segment prefix sent a
+  258-byte pattern that SemEngine refuses (HTTP 400 where base answered 200). Fix: a pattern longer than
+  `semtypes.MaxEntityIDBytes` (its length is the shortest ID it can match) is an empty intersection; malformed
+  literals still error. Check: `TestScopedDiff` against a responder that validates patterns as graph-ingest does:
+  five segments of 254 bytes listed (256-byte pattern), 255 and 256 bytes empty with the normal hint; four segments of
+  252 listed (`.*.*`), 253 empty; overlay mutants dropping the check or moving it by one byte are detected.

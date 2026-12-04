@@ -31,7 +31,8 @@ func storedSystem(project, version string) string {
 // must be a valid literal prefix (SemEngine's prefix validator), so a
 // configured wildcard or an overlong prefix is an error, never a wider read.
 // It returns false when the prefix fixes the system to another, so the
-// version is outside the configured scope.
+// version is outside the configured scope, or when no ID within SemEngine's
+// byte cap could match.
 func versionPattern(prefix, project, version string) (string, bool, error) {
 	pos := []string{"*", "*", "*", "*", "*", "*"}
 	if boundary := strings.TrimSuffix(prefix, "."); boundary != "" {
@@ -45,7 +46,14 @@ func versionPattern(prefix, project, version string) (string, bool, error) {
 		return "", false, nil
 	}
 	pos[2] = system
-	return strings.Join(pos, "."), true, nil
+	// Each open position stands for at least one byte, so the pattern's length
+	// is the shortest ID it can match. Past the ID cap no entity can match, and
+	// SemEngine refuses the pattern: the intersection is empty, not an error.
+	pattern := strings.Join(pos, ".")
+	if len(pattern) > semtypes.MaxEntityIDBytes {
+		return "", false, nil
+	}
+	return pattern, true, nil
 }
 
 // versionListing is one distinct pattern and the requested versions it
