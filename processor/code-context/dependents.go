@@ -1,7 +1,6 @@
 package codecontext
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/c360studio/semengine/pkg/fusion"
 
+	"github.com/c360studio/semsource/internal/exactint"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -41,36 +41,48 @@ type request struct {
 
 // pageRequest is the dependents page as sent. Each field records whether its
 // key was present, so an omitted key takes its default while an explicit 0 or
-// null is checked as sent.
+// null is checked as sent. A page that is not an object, or a field that is not
+// an exact integer, is recorded rather than failing the decode, so checkPage
+// refuses it as invalid_request like any other bad page.
 type pageRequest struct {
 	Offset pageNumber `json:"offset"`
 	Limit  pageNumber `json:"limit"`
+	bad    bool
+}
+
+// UnmarshalJSON records a page sent as anything but an object.
+func (p *pageRequest) UnmarshalJSON(data []byte) error {
+	type fields pageRequest
+	var f fields
+	if err := json.Unmarshal(data, &f); err != nil {
+		p.bad = true
+		return nil
+	}
+	*p = pageRequest(f)
+	return nil
 }
 
 // pageNumber is one page field: sent says the key was present, value is nil
-// when it was sent as null.
+// when it was sent as null or as anything but an exact int.
 type pageNumber struct {
 	sent  bool
 	value *int
 }
 
-// UnmarshalJSON runs only when the key is present, null included.
+// UnmarshalJSON runs only when the key is present, null included. It reads the
+// number token exactly, never through a float.
 func (n *pageNumber) UnmarshalJSON(data []byte) error {
 	n.sent = true
-	if string(bytes.TrimSpace(data)) == "null" {
-		n.value = nil
-		return nil
+	n.value = nil
+	if v, ok := exactint.Parse(data); ok && int64(int(v)) == v {
+		i := int(v)
+		n.value = &i
 	}
-	var v int
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
-	}
-	n.value = &v
 	return nil
 }
 
 // or is the field's value, def when the key was omitted, and false when it was
-// sent as null.
+// sent as null or as anything but an exact int.
 func (n pageNumber) or(def int) (int, bool) {
 	if !n.sent {
 		return def, true
@@ -93,6 +105,9 @@ type dependentsPage struct {
 func (r *request) checkPage(verb string) error {
 	if r.Dependents == nil {
 		return nil
+	}
+	if r.Dependents.bad {
+		return errDependentsPage
 	}
 	offset, okOffset := r.Dependents.Offset.or(0)
 	limit, okLimit := r.Dependents.Limit.or(defaultDependentsLimit)

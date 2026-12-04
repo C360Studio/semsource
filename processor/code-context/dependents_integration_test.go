@@ -5,13 +5,19 @@ package codecontext
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	semgraph "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/fusion"
 	"github.com/c360studio/semengine/pkg/fusion/fusionnats"
 
@@ -214,5 +220,61 @@ func TestIntegration_DocsImpactListsNoDependents(t *testing.T) {
 		if d := string(got.Dependents[parent]); d != `{"entries":[],"total":0,"offset":0,"complete":true}` {
 			t.Fatalf("%s: dependents[parent] = %s, want an empty complete page (no passage)", handler, d)
 		}
+	}
+}
+
+// TestIntegration_BadDependentsPageIsInvalidRequestOverNATS: a real NATS
+// caller gets class invalid and code invalid_request for every bad page field,
+// on both lenses, before any graph read; HTTP gives the same code.
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestIntegration_BadDependentsPageIsInvalidRequestOverNATS(t *testing.T) {
+	ctx := context.Background()
+	tc := natstest.New(t)
+	var reads atomic.Int32
+	for _, subject := range []string{"graph.query.byName", "graph.query.mergedSearch", "graph.query.relationships", "graph.query.batch"} {
+		sub, err := tc.Client.SubscribeForRequests(ctx, subject, func(context.Context, []byte) ([]byte, error) {
+			reads.Add(1)
+			return nil, fmt.Errorf("no graph read expected")
+		})
+		if err != nil {
+			t.Fatalf("subscribe %s: %v", subject, err)
+		}
+		t.Cleanup(func() { _ = sub.Unsubscribe() })
+	}
+	g, err := fusionnats.New(tc.Client, 5*time.Second)
+	if err != nil {
+		t.Fatalf("fusionnats.New: %v", err)
+	}
+	eng, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())
+	if err != nil {
+		t.Fatalf("fusion.NewEngine: %v", err)
+	}
+	for _, lens := range []string{"code", "docs"} {
+		c := &Component{
+			name: lens + "-context", lensKind: lens, subjectRoot: lens + ".v1.", client: tc.Client,
+			graph: g, engine: eng, exactEngine: eng, logger: slog.Default(), running: true, startTime: time.Now(),
+		}
+		if err := c.subscribeVerb(ctx, "impact"); err != nil {
+			t.Fatalf("subscribe %s impact: %v", lens, err)
+		}
+		t.Cleanup(func() { _ = c.Stop(context.Background()) })
+		for _, page := range []string{
+			`{"limit":101}`, `{"limit":0}`, `{"limit":null}`, `{"limit":9223372036854775808}`,
+			`{"limit":100.00000000000000001}`, `{"limit":1.5}`, `{"limit":"5"}`,
+			`{"offset":-1e-324}`, `{"offset":-9223372036854775809}`, `"all"`,
+		} {
+			body := `{"query":"A","dependents":` + page + `}`
+			_, err := tc.Client.RequestClassified(ctx, lens+".v1.impact", []byte(body), 5*time.Second)
+			var ce *errs.ClassifiedError
+			if !errors.As(err, &ce) || ce.Class != errs.ErrorInvalid || ce.Code != codeInvalidRequest {
+				t.Fatalf("%s NATS %s: err %v, want class invalid, code invalid_request", lens, page, err)
+			}
+			rec := httptest.NewRecorder()
+			c.handleHTTP(rec, httptest.NewRequest(http.MethodPost, "/"+c.name+"/impact", strings.NewReader(body)), "impact")
+			assertHTTPError(t, rec, http.StatusBadRequest, codeInvalidRequest, "invalid", false)
+		}
+	}
+	if n := reads.Load(); n != 0 {
+		t.Fatalf("%d graph reads before a refusal", n)
 	}
 }

@@ -2,6 +2,7 @@ package mcpgateway
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -91,5 +92,53 @@ func TestCodeImpactDependentsSparseEntryKeepsEveryKey(t *testing.T) {
 	text := res.Content[0].(*mcp.TextContent).Text
 	if res.IsError || !strings.Contains(text, `"repository":"github-com-acme-engine"`) || !strings.Contains(text, entry) {
 		t.Fatalf("projected reply lost the node repository or a sparse entry key: %s", text)
+	}
+}
+
+// TestCodeImpactDependentsRawNumbersAreExact sends each argument object as raw
+// JSON through an MCP client session, so no float touches it before the tool:
+// a valid page is forwarded exactly as sent, and an invalid one is a tool error
+// with no request made.
+// spec: mcp-gateway-contract / code_impact pages every direct dependent, production first
+func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
+	for _, tc := range []struct {
+		args string
+		page string // forwarded dependents; "" means refused before any request
+	}{
+		{`{"query":"A","offset":9007199254740993}`, `{"limit":25,"offset":9007199254740993}`},
+		{`{"query":"A","offset":9223372036854775807}`, `{"limit":25,"offset":9223372036854775807}`},
+		{`{"query":"A","offset":1e2,"limit":10.0}`, `{"limit":10,"offset":100}`},
+		{`{"query":"A","limit":100}`, `{"limit":100,"offset":0}`},
+		{`{"query":"A","limit":100.00000000000000001}`, ""},
+		{`{"query":"A","offset":-1e-324}`, ""},
+		{`{"query":"A","offset":9223372036854775808}`, ""},
+		{`{"query":"A","limit":0}`, ""},
+		{`{"query":"A","limit":101}`, ""},
+		{`{"query":"A","limit":1.5}`, ""},
+		{`{"query":"A","limit":null}`, ""},
+		{`{"query":"A","offset":null}`, ""},
+		{`{"query":"A","offset":-1}`, ""},
+	} {
+		c := newTestComponent(nil)
+		var sent []string
+		c.requestFn = func(_ context.Context, _ string, data []byte) ([]byte, error) {
+			sent = append(sent, string(data))
+			return []byte(`{"provenance":"deterministic","truncated":false,"contract_version":"2","dependents":{}}`), nil
+		}
+		res, err := connect(t, c).CallTool(context.Background(), &mcp.CallToolParams{
+			Name: "code_impact", Arguments: json.RawMessage(tc.args)})
+		if err != nil {
+			t.Fatalf("%s: protocol error %v", tc.args, err)
+		}
+		if tc.page == "" {
+			if !res.IsError || len(sent) != 0 {
+				t.Fatalf("%s: isError=%v, %d requests; want a tool error and none", tc.args, res.IsError, len(sent))
+			}
+			continue
+		}
+		want := `{"query":"A","want":["body","impact"],"dependents":` + tc.page + `}`
+		if res.IsError || len(sent) != 1 || sent[0] != want {
+			t.Fatalf("%s: isError=%v, sent %v; want exactly %s", tc.args, res.IsError, sent, want)
+		}
 	}
 }

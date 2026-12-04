@@ -257,6 +257,13 @@ func TestImpactDependentsPageOutOfRangeIsRefusedBeforeAnyRead(t *testing.T) {
 		{"impact", `{"query":"NewDecoder","dependents":{"limit":0}}`},
 		{"impact", `{"query":"NewDecoder","dependents":{"limit":null}}`},
 		{"impact", `{"query":"NewDecoder","dependents":{"offset":null}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":100.00000000000000001}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":-1e-324}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":9223372036854775808}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"offset":-9223372036854775809}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":1.5}}`},
+		{"impact", `{"query":"NewDecoder","dependents":{"limit":"5"}}`},
+		{"impact", `{"query":"NewDecoder","dependents":"all"}`},
 		{"context", `{"query":"NewDecoder","dependents":{}}`},
 	} {
 		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph()}
@@ -524,6 +531,32 @@ func TestImpactDependentsSparseEntryKeepsEveryKey(t *testing.T) {
 		}
 		if string(got.Dependents[depSeed]) != want {
 			t.Fatalf("%s: %s\nwant %s", handler, got.Dependents[depSeed], want)
+		}
+	}
+}
+
+// TestImpactDependentsExactOffsetIsKept: a large offset is read exactly, never
+// through a float, and echoed back unchanged on both handlers.
+// spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+func TestImpactDependentsExactOffsetIsKept(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	g.AddEdge(addFunc(g, "github-com-acme-engine", "Ingest", "a.go", 1, false), ast.CodeCalls, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+	for _, offset := range []string{"9007199254740993", "9223372036854775807", "1e2", "25.0"} {
+		want := map[string]string{"9007199254740993": "9007199254740993", "9223372036854775807": "9223372036854775807",
+			"1e2": "100", "25.0": "25"}[offset]
+		for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{"offset":`+offset+`}}`) {
+			var got struct {
+				Dependents map[string]json.RawMessage `json:"dependents"`
+			}
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if d := string(got.Dependents[depSeed]); d != `{"entries":[],"total":1,"offset":`+want+`,"complete":true}` {
+				t.Fatalf("offset %s via %s: %s, want offset %s and an empty page of 1", offset, handler, d, want)
+			}
 		}
 	}
 }

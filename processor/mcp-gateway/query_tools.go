@@ -1,16 +1,18 @@
 package mcpgateway
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/pkg/errs"
+
+	"github.com/c360studio/semsource/internal/exactint"
 )
 
 // QueryInput is the shared argument for the fused query tools. The per-tool
@@ -26,13 +28,33 @@ type QueryInput struct {
 }
 
 // ImpactInput is the code_impact argument: a symbol name and a page of each
-// resolved symbol's direct dependents.
+// resolved symbol's direct dependents. It is the tool's advertised schema
+// (impactInputSchema); the handler decodes impactCall instead and reads offset
+// and limit from the raw arguments, because the SDK decodes a float-normalized
+// copy (100.00000000000000001 reads as 100, 2^53+1 rounds, max int64 overflows).
 type ImpactInput struct {
 	Query string `json:"query" jsonschema:"a symbol name, e.g. NewDecoder"`
 	// Repository is forwarded from the raw arguments, as QueryInput's is.
 	Repository string `json:"repository,omitempty" jsonschema:"optional: start only from this repository (a result's repository value)"`
 	Offset     int    `json:"offset,omitempty" jsonschema:"dependents to skip (default 0)"`
 	Limit      *int   `json:"limit,omitempty" jsonschema:"dependents per page, 1-100 (default 25)"`
+}
+
+// impactCall is what the code_impact handler decodes from the SDK's copy of the
+// arguments: the strings only.
+type impactCall struct {
+	Query string `json:"query"`
+}
+
+// impactInputSchema is ImpactInput's schema, given to the SDK explicitly so the
+// advertised schema stays ImpactInput's while the handler decodes impactCall.
+func impactInputSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[ImpactInput](nil)
+	if err != nil {
+		// ImpactInput is a fixed struct of strings and ints; inference cannot fail.
+		panic(fmt.Sprintf("code_impact input schema: %v", err))
+	}
+	return schema
 }
 
 // GraphSearchInput is the graph_search argument: a natural-language question
@@ -78,23 +100,20 @@ func (c *Component) codeContext(ctx context.Context, req *mcp.CallToolRequest, i
 // it, i.e. what would break if you change it. The query grep cannot answer. It
 // always asks for a page of each seed's direct dependents and leaves relations
 // out, so its nodes do not carry the engine's 12-per-role refs (D3).
-func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in ImpactInput) (*mcp.CallToolResult, any, error) {
-	limit := 25
-	if in.Limit != nil {
-		limit = *in.Limit
-	}
-	if nullArgument(req, "offset") || nullArgument(req, "limit") || in.Offset < 0 || limit < 1 || limit > 100 {
+func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in impactCall) (*mcp.CallToolResult, any, error) {
+	offset, limit, ok := pageArguments(req)
+	if !ok {
 		return nil, nil, fmt.Errorf("offset must be an integer >= 0 and limit an integer 1-100")
 	}
 	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
 	data, err := json.Marshal(struct {
-		Query      string         `json:"query"`
-		Repository *string        `json:"repository,omitempty"`
-		Want       []string       `json:"want"`
-		Dependents map[string]int `json:"dependents"`
-	}{in.Query, repositoryArgument(req), []string{"body", "impact"}, map[string]int{"offset": in.Offset, "limit": limit}})
+		Query      string           `json:"query"`
+		Repository *string          `json:"repository,omitempty"`
+		Want       []string         `json:"want"`
+		Dependents map[string]int64 `json:"dependents"`
+	}{in.Query, repositoryArgument(req), []string{"body", "impact"}, map[string]int64{"offset": offset, "limit": limit}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
@@ -191,17 +210,27 @@ func (c *Component) fusionSend(ctx context.Context, subject string, data []byte)
 	return textResult(withRepositories(resp)), nil, nil
 }
 
-// nullArgument reports whether the caller sent key as JSON null. A typed field
-// reads null as its zero value or nil, which would pass for an omitted argument
-// and take its default.
-func nullArgument(req *mcp.CallToolRequest, key string) bool {
-	if req == nil || req.Params == nil {
-		return false
+// pageArguments reads code_impact's offset and limit from the raw arguments as
+// exact integers: an omitted one takes its default (offset 0, limit 25), and a
+// null, a non-integer or an out-of-range value is refused.
+func pageArguments(req *mcp.CallToolRequest) (offset, limit int64, ok bool) {
+	offset, limit = 0, 25
+	if req == nil || req.Params == nil || len(req.Params.Arguments) == 0 {
+		return offset, limit, true
 	}
 	var args map[string]json.RawMessage
 	if json.Unmarshal(req.Params.Arguments, &args) != nil {
-		return false
+		return 0, 0, false
 	}
-	raw, ok := args[key]
-	return ok && string(bytes.TrimSpace(raw)) == "null"
+	if raw, sent := args["offset"]; sent {
+		if offset, ok = exactint.Parse(raw); !ok || offset < 0 {
+			return 0, 0, false
+		}
+	}
+	if raw, sent := args["limit"]; sent {
+		if limit, ok = exactint.Parse(raw); !ok || limit < 1 || limit > 100 {
+			return 0, 0, false
+		}
+	}
+	return offset, limit, true
 }
