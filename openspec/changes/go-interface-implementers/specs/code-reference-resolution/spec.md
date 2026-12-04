@@ -4,10 +4,10 @@
 
 ### Requirement: Go types implement in-repo interfaces their declared methods satisfy
 
-For Go sources, a named non-generic, non-interface type SHALL carry a `code.relationship.implements` edge to an
-in-repo interface, byte-matching its entity ID, when the interface is in the type's package or an in-repo package
-the type's package imports, and every method of its method set is declared directly on the type with an identical
-normalized signature. Where declarations cannot establish that, no edge SHALL be emitted.
+For Go sources, a non-generic concrete named type SHALL carry a `code.relationship.implements` edge to a nonempty,
+non-generic in-repo interface made only of explicitly declared methods, in its own package or an in-repo package
+its package imports, when it directly declares each method with a signature of supported, identical types. Any
+other case SHALL emit no edge.
 
 #### Scenario: Implementer in another package
 
@@ -18,42 +18,47 @@ normalized signature. Where declarations cannot establish that, no edge SHALL be
 - **THEN** `ContainerEntity`'s `implements` includes `Graphable`'s entity ID
 - **AND** `code_impact` on `Graphable` names `ContainerEntity` under `implemented_by`
 
-#### Scenario: A signature the parser cannot prove gives no edge
+#### Scenario: An embedded interface skips the interface
+
+- **GIVEN** package `b` declares `type Sealed interface { seal() }` and package `a` declares
+  `type I interface { b.Sealed }` and `type T struct{}` with `func (T) seal()`
+- **THEN** `T` carries no `implements` edge to `I`
+
+#### Scenario: Unsupported or uncertain forms give no edge
+
+- **WHEN** the match needs a promoted method, a type-set element, a generic type or interface, a type or method
+  with competing or build-constrained declarations, an unexported method across packages, or a signature type
+  other than an unambiguous named type, a predeclared type or a slice of one
+- **THEN** no `implements` edge is emitted for that pair
+
+#### Scenario: A type behind an unaliased external import gives no edge
 
 - **GIVEN** `type Starter interface { Start(ctx context.Context) error }` with `context` imported unaliased
 - **AND** a type declaring `func (c *Comp) Start(ctx context.Context) error`
-- **WHEN** the type's file is parsed
 - **THEN** its `implements` does not include `Starter`
-
-#### Scenario: Unprovable forms give no edge
-
-- **WHEN** the match needs a promoted method, an external or unreadable embedded interface, a type-set element, a
-  generic type or interface, a type or method declared in several files or a build-constrained file, or an
-  unexported method across packages
-- **THEN** no `implements` edge is emitted for that pair
-
-#### Scenario: A promoted method gives no edge
-
-- **GIVEN** `type Base struct{}` with `func (Base) Run()`, `type Outer struct{ Base }` and `type Runner interface { Run() }`
-- **THEN** `Base` implements `Runner` and `Outer` carries no `implements` edge to it
 
 #### Scenario: Go implementers are disclosed as partial
 
 - **WHEN** an agent reads the `code_impact` tool description
 - **THEN** it states that Go `implemented_by` is partial
 
-### Requirement: Go package-qualified type references resolve in-repo
+### Requirement: Go package-qualified type references resolve in-repo when certain
 
-For Go sources, a type written `q.N` (a struct field, `var` type, alias, embed, parameter or result) SHALL resolve
-to the entity ID of `N`'s definition when `q` binds, by an explicit alias or by the declared name of an unaliased
-in-repo package, to a directory the source walk admits whose package declares `N` in a published file. Every other
-qualified type SHALL keep the `external:<import path>.N` marker.
+For Go sources, a type written `q.N` SHALL resolve to the entity ID of `N`'s definition when `q` binds, by explicit
+alias or an unaliased in-repo package's declared name, to an admitted directory whose package has one
+unconstrained declaration of `N` in a published file. Otherwise the existing lookup SHALL run unchanged.
 
 #### Scenario: Field typed by an in-repo package
 
-- **GIVEN** in-repo package `natsclient` declares `type Client struct{}` in `natsclient/client.go`
+- **GIVEN** in-repo package `natsclient` declares `type Client struct{}` once, in `natsclient/client.go`
 - **AND** another package declares `type Gateway struct { c *natsclient.Client }`
 - **THEN** `Gateway`'s `references` includes `Client`'s entity ID built against `natsclient/client.go`
+
+#### Scenario: Competing declarations keep base's answer
+
+- **GIVEN** in-repo package `p` declares `T` in both `t_linux.go` and `t_windows.go`
+- **WHEN** another package references `p.T`
+- **THEN** the reference is the string base produces for it, not either file's entity ID
 
 #### Scenario: External qualified type keeps its marker
 
