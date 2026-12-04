@@ -674,8 +674,11 @@ func refOrHead(ctx context.Context, repoPath string, ref headRef) (headRef, erro
 // readHeadRef reads which branch HEAD names, then resolves that branch's
 // commit from the branch ref itself, not from HEAD, so a checkout that
 // switches branch between the two reads still yields a name and a commit
-// that belong together (#558 review round 2). The name is git's
-// --abbrev-ref form, as the branch entity has always used.
+// that belong together (#558 review round 2). The ref's bytes are kept
+// exactly as git printed them, less its newline terminator, so a branch name
+// ending in a space-like character resolves to itself and not to a sibling;
+// the name is that ref with its refs/heads/ prefix removed, never a second,
+// possibly ambiguous lookup, and an empty name is refused (#558 round 3).
 func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
 	symref := exec.CommandContext(ctx, "git", "symbolic-ref", "-q", "HEAD")
 	symref.Dir = repoPath
@@ -692,14 +695,14 @@ func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
 		}
 		return headRef{Branch: "HEAD", SHA: sha}, nil
 	}
-	full := strings.TrimSpace(string(out))
+	full := strings.TrimSuffix(string(out), "\n")
+	name := strings.TrimPrefix(full, "refs/heads/")
+	if name == "" {
+		return headRef{}, fmt.Errorf("git handler: get branch: HEAD names %q, which has no branch name", full)
+	}
 	sha, err := gitOutput(ctx, repoPath, "rev-parse", "--verify", "-q", full+"^{commit}")
 	if err != nil {
-		return headRef{}, fmt.Errorf("git handler: get HEAD: resolve %s: %w", full, err)
-	}
-	name, err := gitOutput(ctx, repoPath, "rev-parse", "--abbrev-ref", full)
-	if err != nil {
-		return headRef{}, fmt.Errorf("git handler: get branch: %w", err)
+		return headRef{}, fmt.Errorf("git handler: get HEAD: resolve %q: %w", full, err)
 	}
 	return headRef{Branch: name, SHA: sha}, nil
 }

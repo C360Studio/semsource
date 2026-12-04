@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler"
 	githandler "github.com/c360studio/semsource/handler/git"
 )
@@ -456,6 +457,51 @@ func TestGitHandler_Freshness(t *testing.T) {
 		}
 	})
 
+	t.Run("selected branch resolves to itself, not a sibling ref", func(t *testing.T) {
+		// Two fixtures from #558 review round 3, each with two branches at
+		// distinct sibling commits; HEAD selects the first of the pair.
+		for _, tc := range []struct {
+			name, selected, sibling string
+		}{
+			{name: "trailing U+00A0", selected: "release\u00a0", sibling: "release"},
+			{name: "ambiguous refs/heads name", selected: "release", sibling: "refs/heads/release"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				repo := initTempRepo(t)
+				a := gitHead(t, repo)
+				want := commitOnto(t, repo, tc.selected, a, "tip of the selected branch")
+				other := commitOnto(t, repo, tc.sibling, a, "tip of the sibling branch")
+				gitOut(t, repo, "symbolic-ref", "HEAD", "refs/heads/"+tc.selected)
+
+				cfg := githandler.DefaultConfig()
+				cfg.Authority = testAuthority("acme")
+				h := githandler.New(cfg)
+				src := &srcCfg{typ: "git", path: repo}
+				states, seed, err := h.IngestSeed(context.Background(), src, cfg.Authority)
+				if err != nil {
+					t.Fatalf("IngestSeed: %v", err)
+				}
+				raw, err := h.Ingest(context.Background(), src)
+				if err != nil {
+					t.Fatalf("Ingest: %v", err)
+				}
+				requireBranch(t, "seed", handler.ChangeEvent{Entities: raw, EntityStates: states}, tc.selected, want)
+				if seed.Branch != tc.selected || seed.Head != want {
+					t.Errorf("seed = %q@%s, want %q@%s", seed.Branch, seed.Head, tc.selected, want)
+				}
+				if got := h.Freshness().Head; got != want {
+					t.Errorf("freshness Head = %s, want the selected branch's %s", got, want)
+				}
+				if !carriesCommit(states, map[string]bool{want: true}) {
+					t.Errorf("history lacks the selected branch's tip %s", want)
+				}
+				if carriesCommit(states, map[string]bool{other: true}) {
+					t.Errorf("history carries the sibling branch's tip %s", other)
+				}
+			})
+		}
+	})
+
 	t.Run("path source never reports a fetch", func(t *testing.T) {
 		repo := initTempRepo(t)
 		cfg := githandler.DefaultConfig()
@@ -531,8 +577,8 @@ func requireBranch(t *testing.T, what string, ev handler.ChangeEvent, branch, sh
 		if name != branch || head == "" || !strings.HasPrefix(sha, head) {
 			t.Errorf("%s governed branch = %s@%s, want %s@%s", what, name, head, branch, sha)
 		}
-		if !strings.HasSuffix(st.ID, ".branch."+branch) {
-			t.Errorf("%s governed branch ID = %q, want it to end in .branch.%s", what, st.ID, branch)
+		if want := ".branch." + entityid.EncodeInstance(branch); !strings.HasSuffix(st.ID, want) {
+			t.Errorf("%s governed branch ID = %q, want it to end in %s", what, st.ID, want)
 		}
 	}
 	if raws != 1 || governed != 1 {
