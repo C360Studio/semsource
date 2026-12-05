@@ -74,6 +74,6 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 4. Archive
 
-- [ ] 4.1 After #529, #534 and #539 are complete and #539's approving review record is posted: archive this change in
+- [x] 4.1 After #529, #534 and #539 are complete and #539's approving review record is posted: archive this change in
   a document-only commit that applies the deltas to the canonical specs, ticks every task, and passes `task
   spec:check` before auto-merge is armed.
