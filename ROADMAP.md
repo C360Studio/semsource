@@ -5,8 +5,9 @@ the fourth SemEngine release, on the same SemEngine pin as beta.12
 (`v0.1.0-alpha.8` plus untagged `b4def72`). It **upgrades in place**: no fresh
 storage and no re-ingest. Before upgrading, add any source you added at runtime
 and want to keep to `semsource.json`, because the first beta.13 boot deletes
-the ones the file does not declare. MCP `code_search` and `doc_context` now
-return headings unless a caller passes `bodies: true`. See
+the ones the file does not declare. MCP discovery through `code_search` and
+`doc_context` now returns headings unless the caller passes `bodies: true`, and
+`code_impact` returns paged `dependents` in place of per-node `relations`. See
 [v1.0.0-beta.13](#v100-beta13-critical-dogfood-fixes).
 
 The previous tags, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
@@ -64,17 +65,24 @@ upgrade all the same:
   beta.13 boot replaces the retained configuration with the file's, and the
   existing newer-file rule deletes retained-only components: sources added at
   runtime that the file does not declare. Add each one you want to keep to
-  `semsource.json` before upgrading.
-- **MCP `code_search` and `doc_context` return headings by default** (#539,
-  below). A client that reads node bodies passes `bodies: true`.
+  `semsource.json` before upgrading. The file also wins the other way: a
+  source the file declares but that was disabled at runtime comes back on, so
+  remove it from the file first if it must stay off.
+- **MCP discovery returns headings by default** (#539, below). A
+  `code_search` or `doc_context` search that needs node bodies passes
+  `bodies: true`; those are the only two tools that take it. An exact handle
+  passed to MCP `doc_context` still returns its body.
+- **`code_impact` nodes no longer carry `relations`** (#534, below). A client
+  that read `nodes[].relations` reads the paged `dependents` object instead.
 
 The new Go caller and implementer edges (#532, #533) appear after the upgrade
 without a reseed: every boot's initial index republishes every file.
 
 - **A remote repo source follows its remote** (#540, OpenSpec
   `remote-repo-follows-upstream`). Each poll of a source configured by URL
-  fetches and fast-forwards its checkout, so a pushed commit reaches the git,
-  code, doc and config graph within one poll. Before, the checkout stayed at
+  fetches and fast-forwards its checkout, so a pushed commit produces the git
+  change event within one poll; how soon each index built from the checkout
+  becomes queryable is not bounded by this change. Before, the checkout stayed at
   the boot pull until a restart. A failed fetch counts on the source's
   `error_count` every poll and logs one `Warn` when it starts failing and one
   `Info` when it recovers. A repo source's `poll_interval` now reaches its git
@@ -82,8 +90,8 @@ without a reseed: every boot's initial index republishes every file.
 - **A commit landing during startup is published** (#549, OpenSpec
   `git-watch-starts-from-seed`). A git source's first poll now compares
   against the HEAD its startup ingest built from, so a commit made or pushed
-  between that ingest and the watch start is published within one poll
-  instead of waiting for the next commit. Starting the watch no longer
+  between that ingest and the watch start produces its git change event within
+  one poll instead of waiting for the next commit. Starting the watch no longer
   contacts the remote: a remote that is down at that moment is a counted,
   retried poll failure, where before the source ran with no poll loop until a
   restart.
@@ -125,14 +133,16 @@ without a reseed: every boot's initial index republishes every file.
   last built from and handed to publication, and, for a source configured by
   URL, `last_fetch_at`. A failed poll sets `last_error` (`WATCH_FAILED`, with
   the cause) until a poll succeeds. `status.phase` keeps its meaning.
-- **`code_search` and `doc_context` return headings unless asked for bodies**
-  (#539, OpenSpec `mcp-read-tool-contract`). Both take `limit` (1–50, default 20)
-  and `bodies`; without `bodies` each node keeps its name, path, lines or section
-  and handle, and every truncation and failure signal, but not its body. A node's
-  full handle passed as the query to `code_context` or `doc_context` answers that
-  one entity with its body (unless `bodies: false`), through MCP and the HTTP
-  routes alike. This changes the default every MCP client gets: pass
-  `bodies: true` for the old reply.
+- **MCP discovery returns headings unless asked for bodies** (#539, OpenSpec
+  `mcp-read-tool-contract`). MCP `code_search` and `doc_context` take `limit`
+  (1–50, default 20) and `bodies`; a search without `bodies` keeps each node's
+  name, path, lines or section, handle, and every truncation and failure
+  signal, but not its body. Pass `bodies: true` for the beta.12 reply. Exact
+  reads differ: a node's full handle passed as the query answers that one
+  entity. MCP `doc_context` returns a passage handle's body with `bodies`
+  omitted and only `bodies: false` suppresses it; MCP `code_context` has no
+  `bodies` option and returns the body, as do the HTTP `code-context` and
+  `doc-context` routes. A body that cannot be read leaves `body_reason`.
 - **Go method calls produce caller edges** (#532, OpenSpec
   `go-method-call-edges`). No Go method call produced an edge before, though
   the coverage contract claimed method calls. A call on the enclosing receiver or an
@@ -143,15 +153,22 @@ without a reseed: every boot's initial index republishes every file.
   still gives no edge, and `code_impact`'s description says so. `a.b.M()` and
   `f().M()` no longer link to an unrelated package function named `M`. On
   SemEngine's own repository this gives 2,365 method edges, none dangling.
-- **Go interfaces carry `implemented_by`** (#533, OpenSpec
-  `go-interface-implementers`). A concrete named type that declares every method
-  of an in-repo interface, with identical signatures, gets an `implements` edge,
-  so `code_impact` on the interface names its implementers. Only interfaces made
-  of explicitly declared methods count, in the type's own package or one it
-  imports; embedding, type sets, generics and build-tag variants give no edge.
-  A qualified type reference (`pkg.Type`) that names exactly one in-repo
-  declaration now resolves to it, so cross-package `referenced_by` is filled in
-  too.
+- **Go interfaces carry `implemented_by`, partially** (#533, OpenSpec
+  `go-interface-implementers`). A concrete named type gets an `implements` edge
+  to an in-repo interface, in its own package or one its package imports, when
+  it declares each of the interface's methods directly and every parameter and
+  result type is a supported form that compares equal: a named type declared
+  once, a predeclared type, a type behind an explicit alias or an in-repo
+  package name, or a slice of one of those. Pointers, maps, channels, function
+  types, variadics and unaliased external types such as `context.Context` give
+  no edge, so a type with `P(*Box)` or `Start(ctx context.Context)` is not
+  matched; nor are embedding, type sets, generics or build variants. An empty
+  `implemented_by` is not proof that an interface has no implementers. A
+  package-qualified type reference (`pkg.Type`) in a field, `var`, alias,
+  embed, parameter or result resolves to its in-repo definition when the
+  package declares the name once in a published file every build compiles, so
+  some cross-package `referenced_by` is filled in too. The exact coverage is in
+  `docs/design/code-edges-by-language.md`.
 - **Fixes that need no action.**
   - #557, #561: CI apt installs recover from a stalled or orphaned `apt-get`
     and install from a cached archive; the NATS test container retries a slow
@@ -161,8 +178,10 @@ without a reseed: every boot's initial index republishes every file.
   - Also internal: CI end-to-end ports moved out of the ephemeral range (#531),
     the mini dogfood deploy defaults to the released beta.12 image with LAN
     agent access (#528), and ateam is pinned at v0.4.13 (#538).
-- **Known open items.** A remote that is force-pushed leaves its source's poll
-  failing until the clone is removed by hand. Per-branch git sources of a
+- **Known open items.** When the remote is rewound or diverges from the
+  checkout, as after a force-push, each poll fails while the checkout cannot
+  fast-forward to the upstream tip; the poll recovers by itself once the
+  upstream tip again contains the checked-out commit. Per-branch git sources of a
   multi-branch repo read a local worktree and do not fetch. An edit that changes
   only an interface leaves stale `implements` edges until the next periodic
   reindex. Go method edges can be misattributed when two files fold onto one
@@ -453,10 +472,11 @@ cannot be upgraded in place. Consumers should read the
   honour `poll_interval` (#540), and a commit landing during startup is
   published (#549); `source_status` reports each repository's `head_commit` and
   `last_fetch_at` (#541); Go method calls and interface implementers produce
-  edges (#532, #533); `code_changes` reads only the two compared versions
+  partial edges (#532, #533); `code_changes` reads only the two compared versions
   (#535); MCP read tools name and scope a repository (#529), `code_impact`
-  pages every direct dependent (#534), and `code_search` and `doc_context`
-  return headings unless asked for bodies (#539).
+  pages every direct dependent in place of per-node `relations` (#534), and
+  MCP `code_search` and `doc_context` searches return headings unless asked for
+  bodies (#539).
 - `v1.0.0-beta.12` (breaking; fresh storage and re-ingest): the third
   SemEngine release, on `v0.1.0-alpha.8` plus untagged `b4def72` (graph-index
   stop and warm-restart fixes, #406/#403), plus the stop-path and idle-CPU
@@ -697,10 +717,12 @@ The list below is the shape up to the latest public tag, beta.13:
    the file does not declare. Remote repo sources fetch on each poll and honour
    `poll_interval` (#540); the first poll compares against the seed's HEAD
    (#549); `source_status` reports `head_commit` and `last_fetch_at` (#541);
-   Go method calls and interface implementers produce edges (#532, #533);
-   `code_changes` reads only the two compared versions (#535); MCP read tools
-   carry and accept `repository` (#529), `code_impact` pages dependents (#534),
-   and `code_search`/`doc_context` default to headings (#539; contract #542).
+   Go method calls and interface implementers produce partial edges (#532,
+   #533); `code_changes` reads only the two compared versions (#535); MCP read
+   tools carry and accept `repository` (#529); `code_impact` pages `dependents`
+   in place of `nodes[].relations`, a client change (#534); MCP `code_search`
+   and `doc_context` searches default to headings, while an exact handle still
+   returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544.
 2. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
