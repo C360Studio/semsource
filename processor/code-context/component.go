@@ -36,21 +36,12 @@ import (
 	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
 
-// codeScopeDomains are the entity-ID domain segments the "code" lens covers —
-// the languages the AST parsers stamp on code entity IDs. KEEP IN SYNC with the
-// registered AST parsers (source/ast/*/): a language present there but missing
-// here is silently excluded from code_context NL retrieval scope. Note the ID
-// domain is NOT the parser registration name (Go registers as "go" but stamps
-// "golang"), so this list is maintained by hand, not derived from the registry.
-var codeScopeDomains = []string{"golang", "python", "typescript", "javascript", "java", "svelte", "c", "cpp"}
-
-// docScopeDomains are the entity-ID domain segments the "docs" lens covers.
-// Doc/prose entities (handler/doc type "doc", handler/url type "page") live
-// under "web"; "config" joins them so dependency/manifest questions ("what
-// version of semstreams does this repo declare") answer through doc_context —
-// the audit proved the whole config domain was unreachable through every MCP
-// tool (search-ranking-and-reach D4).
-var docScopeDomains = []string{"web", "config"}
+// codeScopeDomains and docScopeDomains are the entity-ID domain segments each
+// lens covers; the lens packages own the lists (their handles follow them too).
+var (
+	codeScopeDomains = code.Domains
+	docScopeDomains  = docs.Domains
+)
 
 // maxBodyBytes bounds an HTTP request body (queries are small JSON).
 const maxBodyBytes = 1 << 20
@@ -236,23 +227,33 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 		fusion.WithMetrics(c.metrics),
 	}
 	scoped := repositoryClient{RetrievalClient: c.graph, lens: c.lensKind}
-	engine, err := fusion.NewEngine(scoped, resolver, logger, opts...)
+	search, exact := seedClients(scoped, c.lensKind)
+	engine, err := fusion.NewEngine(search, resolver, logger, opts...)
 	if err != nil {
 		return fmt.Errorf("create fusion engine: %w", err)
 	}
 	c.engine = engine
 	c.exactEngine = c.engine
-	if c.lensKind != "docs" {
-		// Code answers demand byte-exact symbol seeds (D4); search keeps the
-		// folded recall of the shared engine — discovery is where
-		// case-insensitivity is a feature, not a leak.
-		exactEngine, err := fusion.NewEngine(exactSeedClient{scoped}, resolver, logger, opts...)
+	if exact != nil {
+		exactEngine, err := fusion.NewEngine(exact, resolver, logger, opts...)
 		if err != nil {
 			return fmt.Errorf("create exact fusion engine: %w", err)
 		}
 		c.exactEngine = exactEngine
 	}
 	return nil
+}
+
+// seedClients wraps the graph client for the shared engine and, for the code
+// lens, the exact engine; exact is nil for docs, whose engine serves every verb.
+// Code answers demand byte-exact symbol seeds (D4); search keeps the folded
+// recall of the shared engine — discovery is where case-insensitivity is a
+// feature, not a leak. Both follow a full handle to its one entity (D5).
+func seedClients(g fusion.RetrievalClient, lensKind string) (search, exact fusion.RetrievalClient) {
+	if lensKind == "docs" {
+		return handleSeedClient{g, docs.IsHandle}, nil
+	}
+	return handleSeedClient{g, code.IsHandle}, handleSeedClient{exactSeedClient{g}, code.IsHandle}
 }
 
 // bodyResolver builds the verbatim-body resolver for hydration. It prefers the

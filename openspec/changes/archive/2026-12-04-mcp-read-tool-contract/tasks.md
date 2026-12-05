@@ -51,21 +51,29 @@ Each unit lands as its own PR in milestone I order: #529 → #534 → #539. Ever
 
 ## 3. Result size and handles (#539; D4, D5)
 
-- [ ] 3.1 Test first, then implement: `limit` (1–50) and `bodies` on `code_search` and `doc_context`; headings request
+- [x] 3.1 Test first, then implement: `limit` (1–50) and `bodies` on `code_search` and `doc_context`; headings request
   `want: [body]` alone, omit `body` at MCP and keep every truncation and failure signal; body scenarios hold on
   successful hydration and keep `body_reason` otherwise. Check: `go test -run 'TestResultSize'
   ./processor/mcp-gateway/`.
-- [ ] 3.2 Test first, then implement: a full code or docs handle resolves as one exact seed under the `repository`
+- [x] 3.2 Test first, then implement: a full code or docs handle resolves as one exact seed under the `repository`
   scope (the `StartAll` and `-10` neighbours are not seeds, an absent handle is a miss); partial-prefix and path
   queries unchanged. Check: `go test -run 'TestHandleSeed' ./source/fusion/lens/... ./processor/code-context/`.
-- [ ] 3.3 Test first, then implement: a bare exact handle to `doc_context` requests the passage body without `bodies`,
+- [x] 3.3 Test first, then implement: a bare exact handle to `doc_context` requests the passage body without `bodies`,
   and keeps `body_reason` when the body does not load. Check: `go test -run 'TestDocHandleBody'
   ./processor/mcp-gateway/`.
-- [ ] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded
+- [x] 3.4 Re-measure #539's table on a local stack: reply bytes for the five search and doc queries. Check: recorded
   in the PR.
+- [x] 3.5 Review round 1 on #553: every full docs handle, a config handle included, resolves exactly before the nl
+  fallback (the docs lens routes it to prefix; `handleSeedClient` answers a handle in every resolve mode, marked
+  deterministic); paths and partial prefixes keep their routes; present, absent and other-repository config handles
+  at the component boundary. Check: `go test -run 'TestHandleSeed' ./source/fusion/lens/docs/
+  ./processor/code-context/`.
+- [x] 3.6 Review round 1 on #553: an explicit `bodies: false` wins over the passage-handle default (headings, with
+  `body_reason` kept); `true` and omission return the body. Check: `go test -run TestDocHandleBody
+  ./processor/mcp-gateway/`.
 
 ## 4. Archive
 
-- [ ] 4.1 After #529, #534 and #539 are complete and #539's approving review record is posted: archive this change in
+- [x] 4.1 After #529, #534 and #539 are complete and #539's approving review record is posted: archive this change in
   a document-only commit that applies the deltas to the canonical specs, ticks every task, and passes `task
   spec:check` before auto-merge is armed.

@@ -102,11 +102,11 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
-		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'). Returns matching symbols with bodies. Each node names its `repository`; pass `repository` to start only from one. Reliable once embedding.ready is true (source_status). Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'), reliable once embedding.ready is true (source_status). Returns headings (name, path, lines, handle); `bodies` adds bodies, or pass a handle to code_context. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.codeSearch)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "doc_context",
-		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Returns headings (name, path, fragment, handle); `bodies` adds bodies, or pass a handle as query. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",

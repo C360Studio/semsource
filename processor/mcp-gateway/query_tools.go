@@ -11,8 +11,10 @@ import (
 
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/pkg/errs"
+	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/internal/exactint"
+	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
 
 // QueryInput is the shared argument for the fused query tools. The per-tool
@@ -25,6 +27,22 @@ type QueryInput struct {
 	// in the tool schema; the value is forwarded from the raw arguments by
 	// repositoryArgument, which keeps an explicit "" apart from an omission.
 	Repository string `json:"repository,omitempty" jsonschema:"optional: start only from this repository (a result's repository value)"`
+}
+
+// maxSearchLimit is the largest result count a code_search or doc_context
+// caller may ask for (D4); the default is the engine's Budget.MaxNodes, 20.
+const maxSearchLimit = 50
+
+// SearchInput is the code_search and doc_context argument set: the query plus
+// the caller's choice of result size (D4). Limit advertises the argument; the
+// handler reads its value from the raw arguments (searchLimit), because the SDK
+// decodes a float-normalized copy, as for code_impact's page.
+type SearchInput struct {
+	QueryInput
+	Limit *int `json:"limit,omitempty" jsonschema:"1-50, default 20"`
+	// Bodies is tri-state: omitted takes the query's default (headings, or the
+	// body for a bare passage handle); an explicit value wins (D4, D5).
+	Bodies *bool `json:"bodies,omitempty" jsonschema:"include bodies"`
 }
 
 // ImpactInput is the code_impact argument: a symbol name and a page of each
@@ -121,15 +139,108 @@ func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in
 }
 
 // codeSearch does semantic/natural-language discovery over the indexed code —
-// "where is the retry-with-backoff logic" — returning matching symbols + bodies.
-func (c *Component) codeSearch(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.search", in.Query, repositoryArgument(req))
+// "where is the retry-with-backoff logic" — returning matching symbol headings,
+// or bodies when asked (D4).
+func (c *Component) codeSearch(ctx context.Context, req *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, any, error) {
+	return c.searchQuery(ctx, "code.v1.search", req, in, false)
 }
 
 // docContext returns fused documentation context (READMEs/ADRs/prose) for a
-// query — the intended design, not just the code.
-func (c *Component) docContext(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "docs.v1.context", in.Query, repositoryArgument(req))
+// query — the intended design, not just the code. A passage handle as the query
+// returns that passage with its body (D5); anything else returns headings unless
+// bodies are asked for (D4).
+func (c *Component) docContext(ctx context.Context, req *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, any, error) {
+	return c.searchQuery(ctx, "docs.v1.context", req, in, docs.IsHandle(in.Query))
+}
+
+// searchQuery sends a sized search. With bodies (asked for, or a followed
+// handle when bodies is omitted) it is today's request plus the limit; for headings it asks for the
+// body facet alone, so no relations are read to be discarded, and leaves each
+// node's body out of the reply. The server still hydrates the bodies: no
+// supported request asks the engine for nodes without one.
+func (c *Component) searchQuery(ctx context.Context, subject string, call *mcp.CallToolRequest, in SearchInput, handle bool) (*mcp.CallToolResult, any, error) {
+	limit, ok := searchLimit(call)
+	if !ok {
+		return nil, nil, fmt.Errorf("limit must be an integer between 1 and %d", maxSearchLimit)
+	}
+	if in.Query == "" {
+		return nil, nil, fmt.Errorf("query is required")
+	}
+	req := fusion.Request{Query: in.Query, Budget: fusion.Budget{MaxNodes: int(limit)}}
+	headings := !handle
+	if in.Bodies != nil {
+		headings = !*in.Bodies
+	}
+	if headings {
+		req.Want = []fusion.Want{fusion.WantBody}
+	}
+	// The repository rides beside the fusion.Request fields, sent whenever the
+	// caller sent one (see fusionRequestBody).
+	data, err := json.Marshal(struct {
+		fusion.Request
+		Repository *string `json:"repository,omitempty"`
+	}{req, repositoryArgument(call)})
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal query: %w", err)
+	}
+	resp, err := c.fusionRequest(ctx, subject, data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if headings {
+		resp = withoutBodies(resp)
+	}
+	return textResult(withRepositories(resp)), nil, nil
+}
+
+// searchLimit reads a search's limit from the raw arguments as an exact
+// integer: 0 (the engine's default of 20) when omitted, and false for a null, a
+// non-integer or a value outside 1-maxSearchLimit.
+func searchLimit(req *mcp.CallToolRequest) (int64, bool) {
+	if req == nil || req.Params == nil || len(req.Params.Arguments) == 0 {
+		return 0, true
+	}
+	var args map[string]json.RawMessage
+	if json.Unmarshal(req.Params.Arguments, &args) != nil {
+		return 0, false
+	}
+	raw, sent := args["limit"]
+	if !sent {
+		return 0, true
+	}
+	limit, ok := exactint.Parse(raw)
+	if !ok || limit < 1 || limit > maxSearchLimit {
+		return 0, false
+	}
+	return limit, true
+}
+
+// withoutBodies removes "body" from every node of a fusion reply and keeps
+// every other field, so truncation and failure signals (truncated, body_reason,
+// misses, unhydrated, deferred) reach the caller unchanged. Fields are kept as
+// raw JSON, so a field this gateway does not know survives too. A reply that is
+// not a JSON object with a node list is returned as it came.
+func withoutBodies(raw []byte) []byte {
+	var reply map[string]json.RawMessage
+	if json.Unmarshal(raw, &reply) != nil || reply["nodes"] == nil {
+		return raw
+	}
+	var nodes []map[string]json.RawMessage
+	if json.Unmarshal(reply["nodes"], &nodes) != nil {
+		return raw
+	}
+	for _, n := range nodes {
+		delete(n, "body")
+	}
+	var err error
+	if reply["nodes"], err = json.Marshal(nodes); err != nil {
+		return raw
+	}
+	out, err := json.Marshal(reply)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // graphSearch answers a corpus-wide thematic question. It routes to
@@ -197,17 +308,26 @@ func (c *Component) fusionQuery(ctx context.Context, subject, query string, repo
 // verb subject and returns the reply with each identifiable node's repository
 // added.
 func (c *Component) fusionSend(ctx context.Context, subject string, data []byte) (*mcp.CallToolResult, any, error) {
+	resp, err := c.fusionRequest(ctx, subject, data)
+	if err != nil {
+		return nil, nil, err
+	}
+	return textResult(withRepositories(resp)), nil, nil
+}
+
+// fusionRequest sends one encoded fusion request and returns the reply bytes.
+func (c *Component) fusionRequest(ctx context.Context, subject string, data []byte) ([]byte, error) {
 	resp, err := c.request(ctx, subject, data)
 	if err != nil {
 		// Name a handler's error code, as the source tools do, so an agent can
 		// tell a permanent refusal (not_enabled) from an outage it may retry.
 		var ce *errs.ClassifiedError
 		if errors.As(err, &ce) && ce.Code != "" {
-			return nil, nil, fmt.Errorf("fusion query failed: %s: %w", ce.Code, err)
+			return nil, fmt.Errorf("fusion query failed: %s: %w", ce.Code, err)
 		}
-		return nil, nil, fmt.Errorf("fusion query failed: %w", err)
+		return nil, fmt.Errorf("fusion query failed: %w", err)
 	}
-	return textResult(withRepositories(resp)), nil, nil
+	return resp, nil
 }
 
 // pageArguments reads code_impact's offset and limit from the raw arguments as

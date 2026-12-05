@@ -240,3 +240,43 @@ func TestLabelAndKindForPassages(t *testing.T) {
 		t.Errorf("kind = %q, want passage", got)
 	}
 }
+
+// TestHandleSeedIsHandle: a full six-part ID in the web or config domain is a
+// docs handle; a partial prefix and a code ID are not.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+func TestHandleSeedIsHandle(t *testing.T) {
+	cases := map[string]bool{
+		"acme.semsource-1a2b3c.github-com-acme-svc.web.passage.readme-1":      true,
+		"acme.semsource-1a2b3c.github-com-acme-svc.config.dependency.yaml-v3": true,
+		"acme.semsource-1a2b3c.github-com-acme-svc.web.passage":               false,
+		"acme.semsource-1a2b3c.github-com-acme-svc.golang.function.Start":     false,
+		"flake policy": false,
+	}
+	for q, want := range cases {
+		if got := IsHandle(q); got != want {
+			t.Errorf("IsHandle(%q) = %v, want %v", q, got, want)
+		}
+	}
+}
+
+// TestHandleSeedResolveMode: every full docs handle, a config dependency's
+// included, routes to prefix (exact resolution) rather than nl, while partial
+// prefixes, paths and prose keep their routes. The config handle is the case
+// no older rule matched: its domain is not web and ".yaml-v3" is no doc
+// extension, so it fell to nl search.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+func TestHandleSeedResolveMode(t *testing.T) {
+	cases := map[string]fusion.ResolveMode{
+		"acme.semsource-1a2b3c.github-com-acme-a.config.dependency.yaml-v3": fusion.ResolveModePrefix,
+		"acme.semsource-1a2b3c.github-com-acme-a.web.passage.readme-1":      fusion.ResolveModePrefix,
+		"acme.semsource-1a2b3c.github-com-acme-a.config.dependency":         fusion.ResolveModeNL,
+		"acme.semsource-1a2b3c.github-com-acme-a.web.passage":               fusion.ResolveModePrefix,
+		"docs/README.md": fusion.ResolveModePrefix,
+		"flake policy":   fusion.ResolveModeNL,
+	}
+	for q, want := range cases {
+		if got := New().ResolveMode(q); got != want {
+			t.Errorf("ResolveMode(%q) = %v, want %v", q, got, want)
+		}
+	}
+}

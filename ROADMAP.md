@@ -105,6 +105,14 @@ tag is cut (#543).
   last built from and handed to publication, and, for a source configured by
   URL, `last_fetch_at`. A failed poll sets `last_error` (`WATCH_FAILED`, with
   the cause) until a poll succeeds. `status.phase` keeps its meaning.
+- **`code_search` and `doc_context` return headings unless asked for bodies**
+  (#539, OpenSpec `mcp-read-tool-contract`). Both take `limit` (1–50, default 20)
+  and `bodies`; without `bodies` each node keeps its name, path, lines or section
+  and handle, and every truncation and failure signal, but not its body. A node's
+  full handle passed as the query to `code_context` or `doc_context` answers that
+  one entity with its body (unless `bodies: false`), through MCP and the HTTP
+  routes alike. This changes the default every MCP client gets: pass
+  `bodies: true` for the old reply.
 - **Upgrade note: the composition generation moves from 6 to 7.** On the
   first boot of beta.13 the file's configuration replaces the retained one,
   and sources added at runtime that are not in `semsource.json` are deleted.

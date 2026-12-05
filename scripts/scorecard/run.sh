@@ -152,6 +152,11 @@ for i in $(seq 0 $((n - 1))); do
 	band=$(jq -r '.band' <<<"$q")
 	tool=$(jq -r '.tool' <<<"$q")
 	args=$(jq -c '.args' <<<"$q")
+	# Grading reads bodies, which code_search and doc_context leave out unless
+	# asked for since #539; ask, so scores stay comparable with earlier runs.
+	case "$tool" in
+	code_search | doc_context) args=$(jq -c '{bodies: true} + .' <<<"$args") ;;
+	esac
 
 	# Ask the question $repeats times, grading each. The FIRST call's answer and
 	# metrics are what get retained — it is the one a real caller's first request

@@ -9,6 +9,7 @@ package code
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/c360studio/semengine/message"
@@ -46,6 +47,23 @@ func (*Lens) ResolveMode(query string) fusion.ResolveMode {
 		return fusion.ResolveModePrefix
 	}
 	return fusion.ResolveModeSymbol
+}
+
+// Domains are the entity-ID domain segments the code lens covers: the
+// languages the AST parsers stamp on code entity IDs. KEEP IN SYNC with the
+// registered AST parsers (source/ast/*/): a language present there but missing
+// here is excluded from code_context NL retrieval scope and its handles are not
+// followed. The ID domain is NOT the parser registration name (Go registers as
+// "go" but stamps "golang"), so this list is maintained by hand.
+var Domains = []string{"golang", "python", "typescript", "javascript", "java", "svelte", "c", "cpp"}
+
+// IsHandle reports whether query is a full entity ID in one of Domains: a node
+// handle, which processor/code-context resolves as exactly that entity. The
+// domain test keeps a six-part dotted Java or Python qualified name, whose
+// fourth segment is a package, a symbol query.
+func IsHandle(query string) bool {
+	id, err := message.ParseEntityID(strings.TrimSpace(query))
+	return err == nil && slices.Contains(Domains, id.Domain)
 }
 
 // IsPath reports whether a whitespace-free query is a file path with a

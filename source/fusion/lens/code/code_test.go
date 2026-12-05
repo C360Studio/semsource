@@ -231,3 +231,23 @@ func TestCodeLens_ImpactExcludesContainment(t *testing.T) {
 		t.Fatalf("extended_by relation = %+v; want single AsyncClient", got)
 	}
 }
+
+// TestHandleSeedIsHandle: only a full six-part ID in a code domain is a handle.
+// A six-part Java qualified name has a package where the domain sits, so it
+// stays a symbol query; a five-part prefix and a docs ID are not code handles.
+// spec: fusion-gateway / A full handle resolves as one exact seed
+func TestHandleSeedIsHandle(t *testing.T) {
+	cases := map[string]bool{
+		"acme.semsource-1a2b3c.github-com-acme-svc.golang.function.Start":    true,
+		" acme.semsource-1a2b3c.github-com-acme-svc.java.method.Client-send": true,
+		"acme.semsource-1a2b3c.github-com-acme-svc.golang.function":          false,
+		"com.example.service.http.Client.send":                               false,
+		"acme.semsource-1a2b3c.github-com-acme-svc.web.passage.readme-1":     false,
+		"Start": false,
+	}
+	for q, want := range cases {
+		if got := IsHandle(q); got != want {
+			t.Errorf("IsHandle(%q) = %v, want %v", q, got, want)
+		}
+	}
+}
