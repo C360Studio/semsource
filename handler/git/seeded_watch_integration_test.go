@@ -61,6 +61,7 @@ func TestGitHandler_SeededWatch_CommitBeforeWatchStartIsPublished(t *testing.T) 
 			if err != nil {
 				t.Fatalf("WatchSeeded: %v", err)
 			}
+			stopWatch(t, cancel, ch)
 			select {
 			case ev, ok := <-ch:
 				if !ok {
@@ -104,6 +105,7 @@ func TestGitHandler_SeededWatch_RemoteDownAtWatchStartStillPolls(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WatchSeeded with the remote gone: %v, want a running watch", err)
 	}
+	stopWatch(t, cancel, ch)
 	if ch == nil {
 		t.Fatal("WatchSeeded returned no channel")
 	}
