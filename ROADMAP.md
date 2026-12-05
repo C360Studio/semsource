@@ -2,13 +2,15 @@
 
 SemSource is in **public beta**. The current public tag is `v1.0.0-beta.13`,
 the fourth SemEngine release, on the same SemEngine pin as beta.12
-(`v0.1.0-alpha.8` plus untagged `b4def72`). It **upgrades in place**: no fresh
-storage and no re-ingest. Before upgrading, add any source you added at runtime
-and want to keep to `semsource.json`, because the first beta.13 boot deletes
-the ones the file does not declare. MCP discovery through `code_search` and
+(`v0.1.0-alpha.8` plus untagged `b4def72`). It is **breaking**, like beta.12:
+upgrading from beta.12 needs fresh storage and a re-ingest, because some git
+branch entity IDs changed and only a reseed clears old false Go call edges.
+Before upgrading, add any source you added at runtime and want to keep to
+`semsource.json`. MCP discovery through `code_search` and
 `doc_context` now returns headings unless the caller passes `bodies: true`, and
 `code_impact` returns paged `dependents` in place of per-node `relations`. See
-[v1.0.0-beta.13](#v100-beta13-critical-dogfood-fixes).
+[v1.0.0-beta.13](#v100-beta13-critical-dogfood-fixes) and the
+[beta.13 adoption note](docs/integration/beta13-adoption-note.md).
 
 The previous tags, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
@@ -56,16 +58,29 @@ The fourth SemEngine release. It carries the fixes from dogfooding beta.12
 [#543](https://github.com/C360Studio/semsource/issues/543). The SemEngine pin is
 unchanged from beta.12: `v0.1.0-alpha.8` plus untagged commit `b4def72`.
 
-**It upgrades in place.** No entity ID changes, so beta.12 storage is kept and
-nothing needs a re-ingest; there is no adoption note. Two things change for an
-upgrade all the same:
+**It cannot be upgraded in place.** Upgrading from beta.12 means fresh NATS
+storage and a re-ingest: `docker compose down -v`, then `docker compose up -d`.
+Consumers should read the
+[beta.13 adoption note](docs/integration/beta13-adoption-note.md) first.
 
-- **Runtime-added sources not in `semsource.json` are deleted on the first
-  boot.** The composition generation moves from 6 to 7 (#540), so the first
-  beta.13 boot replaces the retained configuration with the file's, and the
-  existing newer-file rule deletes retained-only components: sources added at
-  runtime that the file does not declare. Add each one you want to keep to
-  `semsource.json` before upgrading. The file also wins the other way: a
+- **Some git branch IDs changed** (#558). The branch name is now read with
+  `git symbolic-ref` instead of `git rev-parse --abbrev-ref` plus
+  `strings.TrimSpace`. A branch that shares its name with a tag moves from
+  `heads_2fmain` to `main`, and a name ending in bytes `TrimSpace` removed
+  moves from `release` to `release_c2_a0` (`release` followed by U+00A0). An
+  ordinary branch and a detached HEAD keep their IDs. IDs are never aliased or
+  rewritten, so a kept store would hold both. Every other ID is unchanged.
+- **The reseed clears old false Go call edges.** Beta.12 linked `a.b.M()` to an
+  unrelated package function named `M` (#532). On a kept store that
+  `calls` fact would stay: the initial index republishes every file without
+  reconciliation, and the next sweep skips the unchanged file. New caller and
+  implementer edges (#532, #533) appear on the first boot either way.
+- **Put runtime-added sources in `semsource.json` first.** They live in the
+  retained configuration, which the reseed empties with the rest of NATS. A
+  store kept anyway loses them too: the composition generation moves from 6 to
+  7 (#540), so the first beta.13 boot replaces the retained configuration with
+  the file's, and the existing newer-file rule deletes retained-only
+  components the file does not declare. The file also wins the other way: a
   source the file declares but that was disabled at runtime comes back on, so
   remove it from the file first if it must stay off.
 - **MCP discovery returns headings by default** (#539, below). A
@@ -74,9 +89,6 @@ upgrade all the same:
   passed to MCP `doc_context` still returns its body.
 - **`code_impact` nodes no longer carry `relations`** (#534, below). A client
   that read `nodes[].relations` reads the paged `dependents` object instead.
-
-The new Go caller and implementer edges (#532, #533) appear after the upgrade
-without a reseed: every boot's initial index republishes every file.
 
 - **A remote repo source follows its remote** (#540, OpenSpec
   `remote-repo-follows-upstream`). Each poll of a source configured by URL
@@ -466,9 +478,11 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
-- `v1.0.0-beta.13` (upgrades in place; runtime-added sources missing from
-  `semsource.json` are deleted on the first boot): the fourth SemEngine
-  release, on the beta.12 pin. Remote repo sources fetch on each poll and
+- `v1.0.0-beta.13` (breaking; fresh storage and re-ingest): the fourth
+  SemEngine release, on the beta.12 pin. Git branch IDs change for a branch
+  that shares its name with a tag or ends in bytes `TrimSpace` removed (#558),
+  and the reseed clears old false Go call edges; runtime-added sources belong in
+  `semsource.json` first (composition generation 6 to 7, #540). Remote repo sources fetch on each poll and
   honour `poll_interval` (#540), and a commit landing during startup is
   published (#549); `source_status` reports each repository's `head_commit` and
   `last_fetch_at` (#541); Go method calls and interface implementers produce
@@ -710,11 +724,14 @@ narrative above is the public summary, this list keeps the per-tag mechanics.
 
 The list below is the shape up to the latest public tag, beta.13:
 
-1. `v1.0.0-beta.13` is the fourth SemEngine release — **non-breaking**: the
-   beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), no entity
-   ID change, no fresh storage, no reseed. The composition generation moves 6 to
-   7 (#540), so the first boot deletes retained-only (runtime-added) components
-   the file does not declare. Remote repo sources fetch on each poll and honour
+1. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+   beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
+   storage and a reseed. Git branch IDs change for a branch sharing its name
+   with a tag (`heads_2fmain` → `main`) or ending in bytes `TrimSpace` removed
+   (`release` → `release_c2_a0`); ordinary and detached branches are unchanged
+   (#558). The reseed clears old false Go call edges (#532). The composition
+   generation moves 6 to 7 (#540), so a kept store's first boot deletes
+   retained-only (runtime-added) components the file does not declare. Remote repo sources fetch on each poll and honour
    `poll_interval` (#540); the first poll compares against the seed's HEAD
    (#549); `source_status` reports `head_commit` and `last_fetch_at` (#541);
    Go method calls and interface implementers produce partial edges (#532,
@@ -723,7 +740,8 @@ The list below is the shape up to the latest public tag, beta.13:
    in place of `nodes[].relations`, a client change (#534); MCP `code_search`
    and `doc_context` searches default to headings, while an exact handle still
    returns its body (#539; contract #542).
-   Acceptance is the PR-level proofs; the mini moves to the tag in #544.
+   Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
+   `docs/integration/beta13-adoption-note.md`.
 2. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
