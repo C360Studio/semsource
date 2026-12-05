@@ -256,12 +256,18 @@ func TestGitHandler_Ingest_CommitHasFileTouchEdges(t *testing.T) {
 // Watch (requires git binary)
 // --------------------------------------------------------------------------
 
+// TestGitHandler_Watch_DetectsNewCommit: the change event for a commit made
+// after startup carries that commit, as a raw entity and as typed state for
+// the new HEAD's SHA (read with git, not from the handler) under the
+// configured authority.
+//
 // spec: openspec/specs/typed-source-change-events/spec.md#Requirement: Git watch changes carry typed entity state
 func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 	repoDir := initTempRepo(t)
 
 	cfg := githandler.DefaultConfig()
 	cfg.PollInterval = 80 * time.Millisecond
+	cfg.Authority = testAuthority("acme")
 	h := githandler.New(cfg)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -281,6 +287,7 @@ func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 
 	// Add a commit to trigger a change.
 	addCommit(t, repoDir, "watched.go", "watch trigger commit")
+	head := gitHead(t, repoDir)
 
 	select {
 	case ev := <-ch:
@@ -295,6 +302,14 @@ func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 		}
 		if !hasCommit {
 			t.Error("watch ChangeEvent should contain commit entities")
+		}
+		if !carriesCommit(ev.EntityStates, map[string]bool{head: true}) {
+			t.Errorf("watch ChangeEvent carries no typed commit state for the new HEAD %s (%d states)", head, len(ev.EntityStates))
+		}
+		for _, st := range ev.EntityStates {
+			if findPredicate(st.Triples, "source.git.commit-sha") != nil && !strings.HasPrefix(st.ID, "acme.test-platform.") {
+				t.Errorf("commit state %q is not under the configured authority acme.test-platform", st.ID)
+			}
 		}
 	case <-ctx.Done():
 		t.Error("timed out waiting for watch event after new commit")
