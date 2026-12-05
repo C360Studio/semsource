@@ -4,9 +4,10 @@ SemSource is in **public beta**. The current public tag is `v1.0.0-beta.13`,
 the fourth SemEngine release, on the same SemEngine pin as beta.12
 (`v0.1.0-alpha.8` plus untagged `b4def72`). It is **breaking**, like beta.12:
 upgrading from beta.12 needs fresh storage and a re-ingest, because some git
-branch entity IDs changed and only a reseed clears old false Go call edges.
-Before upgrading, add any source you added at runtime and want to keep to
-`semsource.json`. MCP discovery through `code_search` and
+branch entity IDs changed and a kept store can keep old false Go call edges.
+The fresh store mints a new platform identity, so consumers re-resolve every
+saved entity handle afterwards. Before upgrading, add any source you added at
+runtime and want to keep to the config file the stack mounts. MCP discovery through `code_search` and
 `doc_context` now returns headings unless the caller passes `bodies: true`, and
 `code_impact` returns paged `dependents` in place of per-node `relations`. See
 [v1.0.0-beta.13](#v100-beta13-critical-dogfood-fixes) and the
@@ -58,24 +59,36 @@ The fourth SemEngine release. It carries the fixes from dogfooding beta.12
 [#543](https://github.com/C360Studio/semsource/issues/543). The SemEngine pin is
 unchanged from beta.12: `v0.1.0-alpha.8` plus untagged commit `b4def72`.
 
-**It cannot be upgraded in place.** Upgrading from beta.12 means fresh NATS
-storage and a re-ingest: `docker compose down -v`, then `docker compose up -d`.
-Consumers should read the
-[beta.13 adoption note](docs/integration/beta13-adoption-note.md) first.
+**It cannot be upgraded in place.** Upgrading from beta.12 means resetting
+SemSource's own NATS storage and re-ingesting on the beta.13 binary. The
+[beta.13 adoption note](docs/integration/beta13-adoption-note.md) has the
+Compose recipe: check the rendered model with `docker compose config`, build or
+pull beta.13 and validate the mounted config file before anything is removed,
+then remove only the `nats-data` volume (`down -v` would also take the Caddy
+and clone volumes) and start again. Consumers should read it first.
 
-- **Some git branch IDs changed** (#558). The branch name is now read with
-  `git symbolic-ref` instead of `git rev-parse --abbrev-ref` plus
-  `strings.TrimSpace`. A branch that shares its name with a tag moves from
-  `heads_2fmain` to `main`, and a name ending in bytes `TrimSpace` removed
-  moves from `release` to `release_c2_a0` (`release` followed by U+00A0). An
-  ordinary branch and a detached HEAD keep their IDs. IDs are never aliased or
-  rewritten, so a kept store would hold both. Every other ID is unchanged.
-- **The reseed clears old false Go call edges.** Beta.12 linked `a.b.M()` to an
-  unrelated package function named `M` (#532). On a kept store that
-  `calls` fact would stay: the initial index republishes every file without
-  reconciliation, and the next sweep skips the unchanged file. New caller and
-  implementer edges (#532, #533) appear on the first boot either way.
-- **Put runtime-added sources in `semsource.json` first.** They live in the
+- **Every saved entity handle must be re-resolved.** The fresh store mints a
+  new platform identity, the second segment of every full local entity ID, so
+  a handle saved before the reset misses afterwards even when its other
+  segments are unchanged.
+- **Some git branch instances changed** (#558). The branch name is now read
+  with `git symbolic-ref` instead of `git rev-parse --abbrev-ref` plus
+  `strings.TrimSpace`: Git no longer abbreviates a branch whose short name is
+  ambiguous with another ref to `heads/<name>`, and whitespace at either end of
+  the name is no longer trimmed. For example, `main` with a tag `main` moves
+  from `heads_2fmain` to `main`, `origin/release` beside a remote-tracking ref
+  of that spelling from `heads_2forigin_2frelease` to `origin_2frelease`, and
+  `release` followed by U+00A0 from `release` to `release_c2_a0`. An ordinary
+  branch and a detached HEAD keep their instances. IDs are never aliased or
+  rewritten, so a kept store would hold both.
+- **The reseed clears every old false Go call edge.** Beta.12 linked `a.b.M()`
+  to an unrelated package function named `M` (#532). On a kept store some of
+  these would survive: the initial index republishes without reconciliation,
+  so a caller left with no call keeps its old `calls` fact until a later
+  reconciled edit, while a caller with a real call loses the false one. New
+  caller and implementer edges (#532, #533) appear on the first boot either
+  way.
+- **Put runtime-added sources in the mounted config file first.** They live in the
   retained configuration, which the reseed empties with the rest of NATS. A
   store kept anyway loses them too: the composition generation moves from 6 to
   7 (#540), so the first beta.13 boot replaces the retained configuration with
@@ -130,9 +143,9 @@ Consumers should read the
   it are unchanged.
 - **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
   `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
-  `dependents`, keyed by its handle: production code before tests, then by
-  repository, path and line, each with `role`, `path`, `line`, `handle`,
-  `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
+  `dependents`, keyed by its handle, one entry per distinct role and dependent
+  handle: production code before tests, then by repository, path and line,
+  each with `role`, `path`, `line`, `handle`, `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
   default 25), `next_offset` names the next page, and `complete: false` says a
   read left a dependent out. There is no cutoff: dependents are hydrated in
   batches of at most 50, so a symbol with thousands of callers still pages.
@@ -479,10 +492,12 @@ cannot be upgraded in place. Consumers should read the
 ## Recently Shipped
 
 - `v1.0.0-beta.13` (breaking; fresh storage and re-ingest): the fourth
-  SemEngine release, on the beta.12 pin. Git branch IDs change for a branch
-  that shares its name with a tag or ends in bytes `TrimSpace` removed (#558),
-  and the reseed clears old false Go call edges; runtime-added sources belong in
-  `semsource.json` first (composition generation 6 to 7, #540). Remote repo sources fetch on each poll and
+  SemEngine release, on the beta.12 pin. The fresh store re-mints the platform
+  identity, so every saved handle is re-resolved; git branch instances change
+  where Git abbreviated an ambiguous name or `TrimSpace` cut whitespace at
+  either end (#558); the reseed clears every old false Go call edge; and
+  runtime-added sources belong in the mounted config file first (composition
+  generation 6 to 7, #540). Remote repo sources fetch on each poll and
   honour `poll_interval` (#540), and a commit landing during startup is
   published (#549); `source_status` reports each repository's `head_commit` and
   `last_fetch_at` (#541); Go method calls and interface implementers produce
@@ -726,12 +741,17 @@ The list below is the shape up to the latest public tag, beta.13:
 
 1. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
-   storage and a reseed. Git branch IDs change for a branch sharing its name
-   with a tag (`heads_2fmain` → `main`) or ending in bytes `TrimSpace` removed
-   (`release` → `release_c2_a0`); ordinary and detached branches are unchanged
-   (#558). The reseed clears old false Go call edges (#532). The composition
-   generation moves 6 to 7 (#540), so a kept store's first boot deletes
-   retained-only (runtime-added) components the file does not declare. Remote repo sources fetch on each poll and honour
+   storage and a reseed of the owned NATS volume only. The fresh store
+   re-mints the platform identity (second ID segment), so every saved handle
+   is re-resolved. Git branch instances change where `--abbrev-ref` gave
+   `heads/<name>` for an ambiguous name or `TrimSpace` cut whitespace at either
+   end, for example `heads_2fmain` → `main`, `heads_2forigin_2frelease` →
+   `origin_2frelease`, `release` → `release_c2_a0`; ordinary and detached
+   branches keep theirs (#558). Some old false Go call edges would survive a
+   kept store; the reseed clears them all (#532). The composition generation
+   moves 6 to 7 (#540), so a kept store's first boot deletes retained-only
+   (runtime-added) components the file does not declare. Remote repo sources
+   fetch on each poll and honour
    `poll_interval` (#540); the first poll compares against the seed's HEAD
    (#549); `source_status` reports `head_commit` and `last_fetch_at` (#541);
    Go method calls and interface implementers produce partial edges (#532,

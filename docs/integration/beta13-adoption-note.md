@@ -7,40 +7,62 @@ the delta since beta.12; the tag is tracked on #543. Coming from beta.11 or earl
 
 ## What you must do
 
-**1. Put every source you want to keep in `semsource.json`.** A source added at runtime (over HTTP, MCP or NATS)
-lives only in the retained configuration in NATS. The reseed in item 2 empties NATS, so such a source is gone after
-it. A store kept anyway loses it too: the composition generation moves from 6 to 7 (#540), so the first beta.13 boot
-replaces the retained configuration with the file's, and the newer-file rule deletes retained-only components the
-file does not declare. The file wins the other way as well: a source the file declares but that was disabled at
-runtime comes back on. Remove it from the file first if it must stay off. Run `semsource validate` before you
-restart.
+**1. Put every source you want to keep in the config file the stack mounts.** A source added at runtime (over HTTP,
+MCP or NATS) lives only in the retained configuration in NATS. The reset in item 2 empties that store, so such a
+source is gone after it. A store kept anyway loses it too: the composition generation moves from 6 to 7 (#540), so
+the first beta.13 boot replaces the retained configuration with the file's, and the newer-file rule deletes
+retained-only components the file does not declare. The file wins the other way as well: a source the file declares
+but that was disabled at runtime comes back on. Remove it from the file first if it must stay off.
 
-**2. Provision fresh storage and re-ingest.** Some git branch entity IDs changed, and old false Go call edges are
-cleared only by a reseed. There is no alias, rewrite, or migration. For Compose:
+The file is the one the `semsource` service is started with, not necessarily a `semsource.json` beside you. In the
+repository's `docker-compose.yml` it is `configs/${SEMSOURCE_CONFIG:-mvp.json}`, mounted read-only at
+`/etc/semsource/`. In `deploy/dogfood/compose.yml` it is `deploy/dogfood/${SEMSOURCE_CONFIG}` from the instance env
+file. Item 2 shows how to confirm which file and validate it.
+
+**2. Reset SemSource's own NATS storage and re-ingest, on the beta.13 binary.** Some git branch entity IDs changed, and
+a kept store can keep old false Go call edges ([below](#why-an-in-place-upgrade-is-not-enough)). There is no alias,
+rewrite, or migration. Run every command with the same Compose project, env file and profiles you started the stack
+with (here `$C`):
 
 ```bash
-docker compose down -v   # removes the nats-data volume
-docker compose up -d     # fresh provision + reseed from source
+C="docker compose"            # add the -p, --env-file, -f and --profile flags you run the stack with
+git checkout v1.0.0-beta.13   # the root docker-compose.yml builds the core image from this checkout
+
+# Before anything destructive, render the model and check:
+#   - services.semsource: `build` (root file) or `image` (dogfood: set SEMSOURCE_IMAGE to the beta.13 image),
+#     its `--config` path and the bind mount behind it, and NATS_URL (nats://nats:4222 means the bundled NATS);
+#   - volumes.nats-data.name: the one volume this reset removes.
+$C config
+
+$C build semsource            # root file only; with an image, `$C pull semsource` instead
+$C run --rm --no-deps semsource validate --config /etc/semsource/<the file from config>
+
+$C down                                                       # stops the stack; keeps every volume
+docker volume rm "$($C config --format json | jq -r '.volumes["nats-data"].name')"
+$C up -d                                                      # fresh provision + reseed from source
 ```
 
-Wait for `/source-manifest/status` → `phase: "ready"`, then `index.ready: true`, before the first query. Two reasons
-an in-place upgrade is not enough:
+Remove only `nats-data`. `down -v` would also remove the `ui` profile's Caddy volumes (`caddy-data`, `caddy-config`)
+and the dogfood stack's `repos` clone volume, which this upgrade does not need emptied. With an external NATS
+(`NATS_URL` pointing elsewhere), the local volume holds nothing of SemSource's: provision a fresh JetStream store for
+this deployment on that server instead, as you did for beta.12.
 
-1. **Git branch IDs changed for two kinds of branch name** ([next section](#entity-id-changes-since-beta12)). IDs
-   are never aliased or rewritten, so on a kept store beta.12's branch entity stays in `ENTITY_STATES` beside the
-   new one, as an orphan.
-2. **Old false Go call edges persist on a kept store.** Beta.12 linked `a.b.M()` and `f().M()` to an unrelated
-   package function named `M` (#532). Beta.13 emits no such call. The initial index republishes every file without
-   reconciliation, and SemEngine keeps a predicate the incoming payload omits, so the old
-   `code.relationship.calls` fact stays. The next periodic sweep skips the unchanged file, so the false caller stays
-   until that file changes. The reseed clears it.
+Then wait for `/source-manifest/status` → `phase: "ready"` and `index.ready: true` before structural queries
+(`code_context`, `code_impact`, name lookups). `code_search` is reliable once `embedding.ready` is true as well.
 
-**3. Move `code_impact` readers to the paged `dependents` object.** MCP `code_impact` nodes no longer carry the
+**3. Re-resolve every saved entity handle after the reset.** The fresh store mints a new platform identity, the second
+segment of every full local entity ID (`{org}.{platform}.…`), and nothing carries the old one over. So every handle a
+consumer saved before the reset misses afterwards, whatever its type, including code, commit and document handles
+whose other segments are unchanged. Look them up again by name, path or query once the stack is ready. The branch
+instances in [Entity-ID changes](#entity-id-changes-since-beta12) change on top of that.
+
+**4. Move `code_impact` readers to the paged `dependents` object.** MCP `code_impact` nodes no longer carry the
 12-per-role `relations` (#534). Each resolved symbol's direct dependents come back in a top-level `dependents` object,
 keyed by the symbol's handle:
 
-- `entries`: one per dependent, with `role`, `name`, `kind`, `path`, `line`, `handle`, `repository` and `test`,
-  ordered production first, then by repository, path, line, role and handle;
+- `entries`: one per distinct role and dependent handle, so a type that both implements and references an interface
+  is listed twice, with different roles. Each has `role`, `name`, `kind`, `path`, `line`, `handle`, `repository` and
+  `test`, ordered production first, then by repository, path, line, role and handle;
 - `total`, `offset` and `next_offset` (absent on the last page);
 - `complete`: `false` when a read left a dependent out. The entries that were read stay listed.
 
@@ -48,30 +70,46 @@ keyed by the symbol's handle:
 symbol with thousands of callers pages. An out-of-range value is a tool error. The HTTP `code-context/impact` route
 answers as before unless a request carries a `dependents` page.
 
-**4. Pass `bodies: true` to MCP searches that read bodies.** MCP `code_search` and `doc_context` take `limit` (an
+**5. Pass `bodies: true` to MCP searches that read bodies.** MCP `code_search` and `doc_context` take `limit` (an
 integer 1–50, default 20) and `bodies` (#539). Without `bodies`, a search returns headings: each node keeps its name,
 path, lines or section, handle, `repository` and every truncation and failure signal, but not its body.
-`bodies: true` gives the beta.12 reply. A non-integer or out-of-range `limit` is a tool error. These are the only two
-tools that take either argument.
+`bodies: true` gives the beta.12 reply. A non-integer or out-of-range `limit` is a tool error. `bodies` belongs to
+these two tools only; `code_impact` also takes a `limit`, with its own range (item 4).
 
 Exact reads differ. A node's full handle passed as the query answers that one entity. MCP `doc_context` returns a
 passage handle's body when `bodies` is omitted, and only `bodies: false` suppresses it. MCP `code_context` has no
 `bodies` option and returns the body, as do the HTTP `code-context` and `doc-context` routes. A body that cannot be
 read leaves `body_reason`.
 
+## Why an in-place upgrade is not enough
+
+1. **Git branch IDs changed** ([next section](#entity-id-changes-since-beta12)). IDs are never aliased or rewritten,
+   so on a kept store beta.12's branch entity would stay in `ENTITY_STATES` beside the new one, as an orphan.
+2. **Some old false Go call edges survive on a kept store.** Beta.12 linked `a.b.M()` and `f().M()` to an unrelated
+   package function named `M` (#532); beta.13 emits no such call. The initial index republishes every file without
+   reconciliation, and SemEngine replaces a predicate the incoming payload carries but keeps one it omits. So a caller
+   that still makes at least one real call loses the false edge on the first boot, while a caller left with no call
+   keeps it until a later reconciled edit of that file. The clean reseed clears them all.
+
 ## Entity-ID changes since beta.12
 
-Only git branch entities change, and only for two kinds of branch name (#558, which reads the branch name with
-`git symbolic-ref` instead of `git rev-parse --abbrev-ref` plus `strings.TrimSpace`):
+The full-handle change in [item 3](#what-you-must-do) applies to every entity. Beyond it, only git branch instances
+change. #558 reads the branch name with `git symbolic-ref` instead of `git rev-parse --abbrev-ref` plus
+`strings.TrimSpace`, so:
 
-| Branch name | beta.12 instance | beta.13 instance |
+- a branch whose short name is ambiguous with another ref, such as a tag or a remote-tracking ref of the same
+  spelling, is no longer abbreviated by Git to `heads/<name>`;
+- Unicode whitespace at either end of the name is no longer trimmed.
+
+Examples, not an exhaustive list:
+
+| Branch | beta.12 instance | beta.13 instance |
 | --- | --- | --- |
-| A branch that shares its name with a tag (`main` with a tag `main`) | `heads_2fmain` | `main` |
-| A name ending in bytes `TrimSpace` removed (`release` followed by U+00A0) | `release` | `release_c2_a0` |
+| `main`, with a tag `main` | `heads_2fmain` | `main` |
+| `origin/release`, with a remote-tracking ref `origin/release` | `heads_2forigin_2frelease` | `origin_2frelease` |
+| `release` followed by U+00A0 | `release` | `release_c2_a0` |
+| U+00A0 followed by `release` | `release` | `0_c2_a0release` |
 | An ordinary branch, and a detached HEAD | `ordinary`, `HEAD` | unchanged |
-
-Code, commit, document, config-file, url and media IDs are the same as in beta.12. Anything that stores or hard-codes
-one of the changed branch IDs must re-resolve it after the reseed.
 
 ## Additions that need no action
 
