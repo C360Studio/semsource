@@ -1,14 +1,19 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.12`
-(2026-11-26), the third SemEngine release, on SemEngine `v0.1.0-alpha.8` plus three
-graph-index fixes (untagged `b4def72`). It is
-**breaking**: upgrading from beta.11 needs fresh storage and a re-ingest, and a
-`semsource.json` that sets `streams` no longer loads. See
-[v1.0.0-beta.12](#v100-beta12-dogfood-hardening) and the
-[beta.12 adoption note](docs/integration/beta12-adoption-note.md).
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.13`,
+the fourth SemEngine release, on the same SemEngine pin as beta.12
+(`v0.1.0-alpha.8` plus untagged `b4def72`). It is **breaking**, like beta.12:
+upgrading from beta.12 needs fresh storage and a re-ingest, because some git
+branch entity IDs changed and a kept store can keep old false Go call edges.
+The fresh store mints a new platform identity, so consumers re-resolve every
+saved entity handle afterwards. Before upgrading, add any source you added at
+runtime and want to keep to the config file the stack mounts. MCP discovery through `code_search` and
+`doc_context` now returns headings unless the caller passes `bodies: true`, and
+`code_impact` returns paged `dependents` in place of per-node `relations`. See
+[v1.0.0-beta.13](#v100-beta13-critical-dogfood-fixes) and the
+[beta.13 adoption note](docs/integration/beta13-adoption-note.md).
 
-The previous tags, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 `v1.0.0-beta.9` is the onboarding release — and the **first non-breaking
 release in the beta line**: no substrate cutover, no fresh storage, no
@@ -47,15 +52,62 @@ confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
 
-## v1.0.0-beta.13 (unreleased): Critical Dogfood Fixes
+## v1.0.0-beta.13: Critical Dogfood Fixes
 
-Fixes from dogfooding beta.12 (milestone I). Release notes are completed when the
-tag is cut (#543).
+The fourth SemEngine release. It carries the fixes from dogfooding beta.12
+(milestone I) and is tracked on
+[#543](https://github.com/C360Studio/semsource/issues/543). The SemEngine pin is
+unchanged from beta.12: `v0.1.0-alpha.8` plus untagged commit `b4def72`.
+
+**It cannot be upgraded in place.** Upgrading from beta.12 means resetting
+SemSource's own NATS storage and re-ingesting on the beta.13 binary. The
+[beta.13 adoption note](docs/integration/beta13-adoption-note.md) has the
+Compose recipe: check the rendered model with `docker compose config`, build or
+pull beta.13 and validate the mounted config file before anything is removed,
+then remove only the `nats-data` volume (`down -v` would also take the Caddy
+and clone volumes) and start again. Consumers should read it first.
+
+- **Every saved entity handle must be re-resolved.** The fresh store mints a
+  new platform identity, the second segment of every full local entity ID, so
+  a handle saved before the reset misses afterwards even when its other
+  segments are unchanged.
+- **Some git branch instances changed** (#558). The branch name is now read
+  with `git symbolic-ref` instead of `git rev-parse --abbrev-ref` plus
+  `strings.TrimSpace`: Git no longer abbreviates a branch whose short name is
+  ambiguous with another ref to `heads/<name>`, and whitespace at either end of
+  the name is no longer trimmed. For example, `main` with a tag `main` moves
+  from `heads_2fmain` to `main`, `origin/release` beside a remote-tracking ref
+  of that spelling from `heads_2forigin_2frelease` to `origin_2frelease`, and
+  `release` followed by U+00A0 from `release` to `release_c2_a0`. An ordinary
+  branch and a detached HEAD keep their instances. IDs are never aliased or
+  rewritten, so a kept store would hold both.
+- **The reseed clears every old false Go call edge.** Beta.12 linked `a.b.M()`
+  to an unrelated package function named `M` (#532). On a kept store some of
+  these would survive: the initial index republishes without reconciliation,
+  so a caller left with no call keeps its old `calls` fact until a later
+  reconciled edit, while a caller with a real call loses the false one. New
+  caller and implementer edges (#532, #533) appear on the first boot either
+  way.
+- **Put runtime-added sources in the mounted config file first.** They live in the
+  retained configuration, which the reseed empties with the rest of NATS. A
+  store kept anyway loses them too: the composition generation moves from 6 to
+  7 (#540), so the first beta.13 boot replaces the retained configuration with
+  the file's, and the existing newer-file rule deletes retained-only
+  components the file does not declare. The file also wins the other way: a
+  source the file declares but that was disabled at runtime comes back on, so
+  remove it from the file first if it must stay off.
+- **MCP discovery returns headings by default** (#539, below). A
+  `code_search` or `doc_context` search that needs node bodies passes
+  `bodies: true`; those are the only two tools that take it. An exact handle
+  passed to MCP `doc_context` still returns its body.
+- **`code_impact` nodes no longer carry `relations`** (#534, below). A client
+  that read `nodes[].relations` reads the paged `dependents` object instead.
 
 - **A remote repo source follows its remote** (#540, OpenSpec
   `remote-repo-follows-upstream`). Each poll of a source configured by URL
-  fetches and fast-forwards its checkout, so a pushed commit reaches the git,
-  code, doc and config graph within one poll. Before, the checkout stayed at
+  fetches and fast-forwards its checkout, so a pushed commit produces the git
+  change event within one poll; how soon each index built from the checkout
+  becomes queryable is not bounded by this change. Before, the checkout stayed at
   the boot pull until a restart. A failed fetch counts on the source's
   `error_count` every poll and logs one `Warn` when it starts failing and one
   `Info` when it recovers. A repo source's `poll_interval` now reaches its git
@@ -63,8 +115,8 @@ tag is cut (#543).
 - **A commit landing during startup is published** (#549, OpenSpec
   `git-watch-starts-from-seed`). A git source's first poll now compares
   against the HEAD its startup ingest built from, so a commit made or pushed
-  between that ingest and the watch start is published within one poll
-  instead of waiting for the next commit. Starting the watch no longer
+  between that ingest and the watch start produces its git change event within
+  one poll instead of waiting for the next commit. Starting the watch no longer
   contacts the remote: a remote that is down at that moment is a counted,
   retried poll failure, where before the source ran with no poll loop until a
   restart.
@@ -76,8 +128,9 @@ tag is cut (#543).
   version has nothing indexed, the note names the configured versions to retry
   with: versions are a source's `version` setting, never git tags or commits.
 - **MCP read tools name and scope a repository** (#529, OpenSpec
-  `mcp-read-tool-contract`). Every `code_search`, `code_context`, `code_impact`
-  and `doc_context` node with a handle, and every `graph_search` match, carries
+  `mcp-read-tool-contract`, specified in #542 for this item and the next two).
+  Every `code_search`, `code_context`, `code_impact` and `doc_context` node with
+  a handle, and every `graph_search` match, carries
   `repository`: the source system of its entity ID, for example
   `github-com-c360studio-semsparql`. Those four tools take an optional
   `repository` argument with the same value, which limits where the question
@@ -90,9 +143,9 @@ tag is cut (#543).
   it are unchanged.
 - **`code_impact` pages every direct dependent, production first** (#534, OpenSpec
   `mcp-read-tool-contract`). Each resolved symbol's direct dependents come back in
-  `dependents`, keyed by its handle: production code before tests, then by
-  repository, path and line, each with `role`, `path`, `line`, `handle`,
-  `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
+  `dependents`, keyed by its handle, one entry per distinct role and dependent
+  handle: production code before tests, then by repository, path and line,
+  each with `role`, `path`, `line`, `handle`, `repository` and `test`. `code_impact` takes `offset` and `limit` (1-100,
   default 25), `next_offset` names the next page, and `complete: false` says a
   read left a dependent out. There is no cutoff: dependents are hydrated in
   batches of at most 50, so a symbol with thousands of callers still pages.
@@ -105,18 +158,63 @@ tag is cut (#543).
   last built from and handed to publication, and, for a source configured by
   URL, `last_fetch_at`. A failed poll sets `last_error` (`WATCH_FAILED`, with
   the cause) until a poll succeeds. `status.phase` keeps its meaning.
-- **`code_search` and `doc_context` return headings unless asked for bodies**
-  (#539, OpenSpec `mcp-read-tool-contract`). Both take `limit` (1–50, default 20)
-  and `bodies`; without `bodies` each node keeps its name, path, lines or section
-  and handle, and every truncation and failure signal, but not its body. A node's
-  full handle passed as the query to `code_context` or `doc_context` answers that
-  one entity with its body (unless `bodies: false`), through MCP and the HTTP
-  routes alike. This changes the default every MCP client gets: pass
-  `bodies: true` for the old reply.
-- **Upgrade note: the composition generation moves from 6 to 7.** On the
-  first boot of beta.13 the file's configuration replaces the retained one,
-  and sources added at runtime that are not in `semsource.json` are deleted.
-  Add any runtime-added source you want to keep to the file before upgrading.
+- **MCP discovery returns headings unless asked for bodies** (#539, OpenSpec
+  `mcp-read-tool-contract`). MCP `code_search` and `doc_context` take `limit`
+  (1–50, default 20) and `bodies`; a search without `bodies` keeps each node's
+  name, path, lines or section, handle, and every truncation and failure
+  signal, but not its body. Pass `bodies: true` for the beta.12 reply. Exact
+  reads differ: a node's full handle passed as the query answers that one
+  entity. MCP `doc_context` returns a passage handle's body with `bodies`
+  omitted and only `bodies: false` suppresses it; MCP `code_context` has no
+  `bodies` option and returns the body, as do the HTTP `code-context` and
+  `doc-context` routes. A body that cannot be read leaves `body_reason`.
+- **Go method calls produce caller edges** (#532, OpenSpec
+  `go-method-call-edges`). No Go method call produced an edge before, though
+  the coverage contract claimed method calls. A call on the enclosing receiver or an
+  explicitly typed parameter, including through fields declared on its type, now
+  links to the method when the method is declared directly on that type in the
+  same package or an in-repo import. A call through an interface, a promoted
+  method, a local variable, a generic function or type, or an external type
+  still gives no edge, and `code_impact`'s description says so. `a.b.M()` and
+  `f().M()` no longer link to an unrelated package function named `M`. On
+  SemEngine's own repository this gives 2,365 method edges, none dangling.
+- **Go interfaces carry `implemented_by`, partially** (#533, OpenSpec
+  `go-interface-implementers`). A concrete named type gets an `implements` edge
+  to an in-repo interface, in its own package or one its package imports, when
+  it declares each of the interface's methods directly and every parameter and
+  result type is a supported form that compares equal: a named type declared
+  once, a predeclared type, a type behind an explicit alias or an in-repo
+  package name, or a slice of one of those. Pointers, maps, channels, function
+  types, variadics and unaliased external types such as `context.Context` give
+  no edge, so a type with `P(*Box)` or `Start(ctx context.Context)` is not
+  matched; nor are embedding, type sets, generics or build variants. An empty
+  `implemented_by` is not proof that an interface has no implementers. A
+  package-qualified type reference (`pkg.Type`) in a field, `var`, alias,
+  embed, parameter or result resolves to its in-repo definition when the
+  package declares the name once in a published file every build compiles, so
+  some cross-package `referenced_by` is filled in too. The exact coverage is in
+  `docs/design/code-edges-by-language.md`.
+- **Fixes that need no action.**
+  - #557, #561: CI apt installs recover from a stalled or orphaned `apt-get`
+    and install from a cached archive; the NATS test container retries a slow
+    start.
+  - #569: the git freshness tests wait for the watcher to stop before their
+    temporary directory is removed.
+  - Also internal: CI end-to-end ports moved out of the ephemeral range (#531),
+    the mini dogfood deploy defaults to the released beta.12 image with LAN
+    agent access (#528), and ateam is pinned at v0.4.13 (#538).
+- **Known open items.** When the remote is rewound or diverges from the
+  checkout, as after a force-push, each poll fails while the checkout cannot
+  fast-forward to the upstream tip; the poll recovers by itself once the
+  upstream tip again contains the checked-out commit. Per-branch git sources of a
+  multi-branch repo read a local worktree and do not fetch. An edit that changes
+  only an interface leaves stale `implements` edges until the next periodic
+  reindex. Go method edges can be misattributed when two files fold onto one
+  ID (#562), and a raw-string cgo import is not treated as conditional (#563).
+  Concurrent local checkout changes can be observed out of step (#567).
+- **Evidence.** The acceptance proofs are the per-PR tests and gates. The
+  move of the mini to the released beta.13 image, with a check that its sources
+  follow `main`, follows the tag (#544).
 
 ## v1.0.0-beta.12: Dogfood Hardening
 
@@ -393,6 +491,21 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
+- `v1.0.0-beta.13` (breaking; fresh storage and re-ingest): the fourth
+  SemEngine release, on the beta.12 pin. The fresh store re-mints the platform
+  identity, so every saved handle is re-resolved; git branch instances change
+  where Git abbreviated an ambiguous name or `TrimSpace` cut whitespace at
+  either end (#558); the reseed clears every old false Go call edge; and
+  runtime-added sources belong in the mounted config file first (composition
+  generation 6 to 7, #540). Remote repo sources fetch on each poll and
+  honour `poll_interval` (#540), and a commit landing during startup is
+  published (#549); `source_status` reports each repository's `head_commit` and
+  `last_fetch_at` (#541); Go method calls and interface implementers produce
+  partial edges (#532, #533); `code_changes` reads only the two compared versions
+  (#535); MCP read tools name and scope a repository (#529), `code_impact`
+  pages every direct dependent in place of per-node `relations` (#534), and
+  MCP `code_search` and `doc_context` searches return headings unless asked for
+  bodies (#539).
 - `v1.0.0-beta.12` (breaking; fresh storage and re-ingest): the third
   SemEngine release, on `v0.1.0-alpha.8` plus untagged `b4def72` (graph-index
   stop and warm-restart fixes, #406/#403), plus the stop-path and idle-CPU
@@ -624,9 +737,32 @@ is how we prioritize.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.12:
+The list below is the shape up to the latest public tag, beta.13:
 
-1. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+1. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+   beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
+   storage and a reseed of the owned NATS volume only. The fresh store
+   re-mints the platform identity (second ID segment), so every saved handle
+   is re-resolved. Git branch instances change where `--abbrev-ref` gave
+   `heads/<name>` for an ambiguous name or `TrimSpace` cut whitespace at either
+   end, for example `heads_2fmain` → `main`, `heads_2forigin_2frelease` →
+   `origin_2frelease`, `release` → `release_c2_a0`; ordinary and detached
+   branches keep theirs (#558). Some old false Go call edges would survive a
+   kept store; the reseed clears them all (#532). The composition generation
+   moves 6 to 7 (#540), so a kept store's first boot deletes retained-only
+   (runtime-added) components the file does not declare. Remote repo sources
+   fetch on each poll and honour
+   `poll_interval` (#540); the first poll compares against the seed's HEAD
+   (#549); `source_status` reports `head_commit` and `last_fetch_at` (#541);
+   Go method calls and interface implementers produce partial edges (#532,
+   #533); `code_changes` reads only the two compared versions (#535); MCP read
+   tools carry and accept `repository` (#529); `code_impact` pages `dependents`
+   in place of `nodes[].relations`, a client change (#534); MCP `code_search`
+   and `doc_context` searches default to headings, while an exact handle still
+   returns its body (#539; contract #542).
+   Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
+   `docs/integration/beta13-adoption-note.md`.
+2. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -635,13 +771,13 @@ The list below is the shape up to the latest public tag, beta.12:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-2. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+3. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-3. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+4. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -649,7 +785,7 @@ The list below is the shape up to the latest public tag, beta.12:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-4. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+5. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -663,7 +799,7 @@ The list below is the shape up to the latest public tag, beta.12:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-5. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+6. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -679,7 +815,7 @@ The list below is the shape up to the latest public tag, beta.12:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-6. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+7. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
@@ -701,21 +837,21 @@ The list below is the shape up to the latest public tag, beta.12:
    `OpenCatalogReader`. The `graph.query.searchGraph` and `graph.query.summary` operations
    SURVIVE the query-contract closure (the removals were aggregate Go wrappers and shared
    agentic tool registrations).
-7. Core ingestion, governed entity publishing, source manifest/status, fusion
+8. Core ingestion, governed entity publishing, source manifest/status, fusion
    tools, version diffs, and consumer query integration are present.
-8. The default Compose profile is UI-free: `docker compose up` resolves only
+9. The default Compose profile is UI-free: `docker compose up` resolves only
    NATS and SemSource (semembed sits behind the `semantic` profile). In deployment documentation, "headless" means
    this omitted workbench profile; it is not the removed `mode: "headless"`
    configuration value, which must continue to fail validation.
-9. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
+10. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
    workbench. This is a breaking replacement for the former sibling SemTeams UI
    mapping; SemTeams owns its packaging and consumes unchanged SemSource HTTP,
    MCP, NATS, GraphQL, and governed graph contracts.
-10. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
+11. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
    checkout or host Node.js. Local development is explicit through
    `docker-compose.ui-dev.yml` or `task ui:smoke:dev`; `task ui:e2e` uses the
    lockfile-matched container runner.
-11. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
+12. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
    revision `25b2816d14a147c1d6eb7b54e40668b51ba3574a` at manifest digest
    `sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`
    for `linux/amd64` and `linux/arm64`, including registry, local, Compose-rendered,
@@ -726,7 +862,7 @@ The list below is the shape up to the latest public tag, beta.12:
    uses the adopted SemStreams #533 facet in `v1.0.0-beta.153` through the existing
    code-context route, with local and real-profile acceptance; GraphQL is not part
    of that slice.
-12. Active follow-ups are query-index readiness/scale, GraphQL capabilities
+13. Active follow-ups are query-index readiness/scale, GraphQL capabilities
    alignment, code/version intelligence, and federation validation (#184
    easy-button onboarding closed in beta.9; both v1 blockers were done at
    beta.9, and the v1 gate then remaining was SemStreams reaching v1; the
