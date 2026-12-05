@@ -445,7 +445,6 @@ func (r *statesFailureRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
 
 func (r *statesFailureRecorder) WithGroup(string) slog.Handler { return r }
 
-// spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: A cancelled producer stops publishing
 func TestGitHandler_Watch_ClosesOnContextCancel(t *testing.T) {
 	repoDir := initTempRepo(t)
 
@@ -459,7 +458,6 @@ func TestGitHandler_Watch_ClosesOnContextCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
-	stopWatch(t, cancel, ch)
 
 	cancel()
 
