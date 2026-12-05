@@ -69,7 +69,15 @@ func TestBuildStatusReportFreshness(t *testing.T) {
 	if stop == nil {
 		t.Fatal("startPolling started no poll loop")
 	}
-	defer stop()
+	// Cancel the poll loop, then wait for its consumer and for the watch
+	// channel to close, before t.TempDir removes the checkout it fetches
+	// into (#569); the go test -timeout deadline bounds a stuck watch.
+	t.Cleanup(func() {
+		stop()
+		if err := c.workers.Wait(context.Background()); err != nil {
+			t.Errorf("join the poll loop: %v", err)
+		}
+	})
 
 	// 3. A poll fails: the remote is gone.
 	moved := upstream + "-moved"

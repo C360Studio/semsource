@@ -128,6 +128,7 @@ func TestWatch_RefusesBeforeReadingHEAD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch: %v", err)
 	}
+	stopWatch(t, cancel, ch)
 	// A change event proves the poll holds a baseline and is ticking:
 	// commit in the inner repository until one arrives (the baseline is
 	// recorded asynchronously, so a commit made before it is no change).

@@ -72,6 +72,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 
 		// (b) An unchanged poll advances only the fetch time.
 		f1 := waitFresh(ctx, t, h, "an unchanged poll's fetch", func(f githandler.Freshness) bool {
@@ -146,6 +147,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 		b := commitOnto(t, upstream, tracked, a, "forward")
 		waitForCommit(ctx, t, ch, b)
 		waitFresh(ctx, t, h, "Head to name the forward commit", func(f githandler.Freshness) bool { return f.Head == b })
@@ -197,6 +199,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 
 		failed := waitFresh(ctx, t, h, "the rebuild to fail", func(f githandler.Freshness) bool {
 			return strings.Contains(f.PollError, "injected rebuild failure")
@@ -303,6 +306,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 
 		var ev handler.ChangeEvent
 		select {
@@ -391,6 +395,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 
 		first := nextEvent(ctx, t, ch)
 		requireBranch(t, "first event", first, mainBranch, b)
@@ -431,6 +436,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 		requireBranch(t, "event after the switch", nextEvent(ctx, t, ch), "same", a)
 	})
 
@@ -522,6 +528,7 @@ func TestGitHandler_Freshness(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WatchSeeded: %v", err)
 		}
+		stopWatch(t, cancel, ch)
 		addCommit(t, repo, "local.go", "a local commit")
 		local := gitHead(t, repo)
 		waitForCommit(ctx, t, ch, local)
