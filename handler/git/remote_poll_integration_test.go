@@ -61,6 +61,7 @@ func TestGitHandler_Watch_RemoteSourceFollowsRemote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	addCommit(t, upstream, "pushed.go", "commit pushed after the watch started")
 	want := gitHead(t, upstream)
@@ -106,6 +107,7 @@ func TestGitHandler_Watch_FailedFetchCountedAndWarnedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	moved := upstream + "-moved"
 	if err := os.Rename(upstream, moved); err != nil {
@@ -168,6 +170,7 @@ func TestGitHandler_Watch_PathSourceDoesNotFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	// The baseline HEAD is read asynchronously, so commit until an event
 	// carrying one of these commits arrives, as the other path-source watch
@@ -234,6 +237,7 @@ func TestGitHandler_Watch_RemoteRewindOrDivergenceIsAFailedPoll(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Watch() error = %v", err)
 				}
+				stopWatch(t, cancel, ch)
 
 				// Control: a forward update on the tracked branch is published.
 				b := commitOnto(t, upstream, tracked, a, "forward")
@@ -317,6 +321,25 @@ func carriesCommit(states []*handler.EntityState, shas map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// stopWatch registers a cleanup that cancels the watch and drains ch until it
+// closes, so the poll goroutine and every git subprocess it waits for have
+// exited before t.TempDir's RemoveAll runs: cleanups run last-registered
+// first, and the test's directories were made before the watch started
+// (#569). It never gives up early, since returning would let the removal race
+// a live subprocess; the go test -timeout deadline bounds a stuck watch. Call
+// it once the watch has returned its channel.
+func stopWatch(t *testing.T, cancel context.CancelFunc, ch <-chan handler.ChangeEvent) {
+	t.Helper()
+	if ch == nil {
+		return
+	}
+	t.Cleanup(func() {
+		cancel()
+		for range ch {
+		}
+	})
 }
 
 // waitForCommit reads events until one carries a commit state with SHA want.

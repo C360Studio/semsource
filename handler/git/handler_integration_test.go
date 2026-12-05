@@ -256,6 +256,7 @@ func TestGitHandler_Ingest_CommitHasFileTouchEdges(t *testing.T) {
 // Watch (requires git binary)
 // --------------------------------------------------------------------------
 
+// spec: openspec/specs/typed-source-change-events/spec.md#Requirement: Git watch changes carry typed entity state
 func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 	repoDir := initTempRepo(t)
 
@@ -270,6 +271,7 @@ func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 	if ch == nil {
 		t.Fatal("Watch() returned nil channel with watch enabled")
 	}
@@ -319,6 +321,7 @@ func TestGitHandler_Watch_CarriesEntityStates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	commit := time.NewTicker(200 * time.Millisecond)
 	defer commit.Stop()
@@ -372,6 +375,7 @@ func TestGitHandler_Watch_RetriesHeadChangeWhenStatesFail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	commit := time.NewTicker(200 * time.Millisecond)
 	defer commit.Stop()
@@ -426,6 +430,7 @@ func (r *statesFailureRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
 
 func (r *statesFailureRecorder) WithGroup(string) slog.Handler { return r }
 
+// spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: A cancelled producer stops publishing
 func TestGitHandler_Watch_ClosesOnContextCancel(t *testing.T) {
 	repoDir := initTempRepo(t)
 
@@ -439,6 +444,7 @@ func TestGitHandler_Watch_ClosesOnContextCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	cancel()
 
@@ -484,6 +490,7 @@ func TestGitHandler_Watch_KeepsURLSystemSlug(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 	commit := time.NewTicker(200 * time.Millisecond)
 	defer commit.Stop()
 	for n := 0; ; n++ {
