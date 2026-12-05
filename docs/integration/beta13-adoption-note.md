@@ -21,31 +21,61 @@ file. Item 2 shows how to confirm which file and validate it.
 
 **2. Reset SemSource's own NATS storage and re-ingest, on the beta.13 binary.** Some git branch entity IDs changed, and
 a kept store can keep old false Go call edges ([below](#why-an-in-place-upgrade-is-not-enough)). There is no alias,
-rewrite, or migration. Run every command with the same Compose project, env file and profiles you started the stack
-with (here `$C`):
+rewrite, or migration.
+
+**With an external NATS** (`NATS_URL` pointing anywhere but the bundled `nats://nats:4222`), do not run the block
+below: the local `nats-data` volume holds nothing of SemSource's, though Compose still renders its name. Provision a
+fresh, empty JetStream store for this deployment on that server by its own procedure, then build or pull beta.13,
+validate the config and start the stack.
+
+**With the bundled NATS**, run the block below as one Bash sequence. Set `compose` to the exact Compose invocation you
+start the stack with (project, env file, `-f` and profiles) and `stack` to `root` or `dogfood`. The block stops at the
+first failure. Only a successful checkout and build (root) or pull of the beta.13 image you name (dogfood), a rendered
+model with a `--config` path, the bundled `NATS_URL` and an existing NATS volume, and a passing validation of that
+config reach `down`, the removal of that one volume, and `up -d`, in that order.
 
 ```bash
-C="docker compose"            # add the -p, --env-file, -f and --profile flags you run the stack with
-git checkout v1.0.0-beta.13   # the root docker-compose.yml builds the core image from this checkout
+(
+  set -euo pipefail
+  compose=(docker compose)   # add the -p, --env-file, -f and --profile flags you run the stack with
+  stack=root                 # root: build from the beta.13 checkout; dogfood: pull the image below
+  beta13_image=""            # dogfood only: the released beta.13 image, by tag and digest
 
-# Before anything destructive, render the model and check:
-#   - services.semsource: `build` (root file) or `image` (dogfood: set SEMSOURCE_IMAGE to the beta.13 image),
-#     its `--config` path and the bind mount behind it, and NATS_URL (nats://nats:4222 means the bundled NATS);
-#   - volumes.nats-data.name: the one volume this reset removes.
-$C config
+  case "$stack" in
+    root)
+      git checkout v1.0.0-beta.13
+      "${compose[@]}" build semsource
+      ;;
+    dogfood)
+      case "$beta13_image" in
+        *1.0.0-beta.13*) export SEMSOURCE_IMAGE="$beta13_image" ;;
+        *) echo "set beta13_image to the beta.13 image" >&2; exit 1 ;;
+      esac
+      "${compose[@]}" pull semsource
+      ;;
+    *) echo "stack must be root or dogfood" >&2; exit 1 ;;
+  esac
 
-$C build semsource            # root file only; with an image, `$C pull semsource` instead
-$C run --rm --no-deps semsource validate --config /etc/semsource/<the file from config>
+  model=$("${compose[@]}" config --format json)
+  config=$(jq -r '.services.semsource.command as $c | ($c | index("--config")) as $i
+    | if $i == null then "" else $c[$i + 1] end' <<<"$model")
+  nats_url=$(jq -r '.services.semsource.environment.NATS_URL // ""' <<<"$model")
+  volume=$(jq -r '.volumes["nats-data"].name // ""' <<<"$model")
+  [ -n "$config" ] || { echo "the rendered semsource service has no --config" >&2; exit 1; }
+  [ "$nats_url" = "nats://nats:4222" ] || { echo "NATS_URL is $nats_url, not the bundled NATS" >&2; exit 1; }
+  [ -n "$volume" ] || { echo "the rendered model has no nats-data volume" >&2; exit 1; }
+  docker volume inspect "$volume" >/dev/null
 
-$C down                                                       # stops the stack; keeps every volume
-docker volume rm "$($C config --format json | jq -r '.volumes["nats-data"].name')"
-$C up -d                                                      # fresh provision + reseed from source
+  "${compose[@]}" run --rm --no-deps semsource validate --config "$config"
+
+  "${compose[@]}" down          # stops the stack; keeps every volume
+  docker volume rm "$volume"    # only this project's NATS storage
+  "${compose[@]}" up -d         # fresh provision + reseed from source
+)
 ```
 
 Remove only `nats-data`. `down -v` would also remove the `ui` profile's Caddy volumes (`caddy-data`, `caddy-config`)
-and the dogfood stack's `repos` clone volume, which this upgrade does not need emptied. With an external NATS
-(`NATS_URL` pointing elsewhere), the local volume holds nothing of SemSource's: provision a fresh JetStream store for
-this deployment on that server instead, as you did for beta.12.
+and the dogfood stack's `repos` clone volume, which this upgrade does not need emptied.
 
 Then wait for `/source-manifest/status` → `phase: "ready"` and `index.ready: true` before structural queries
 (`code_context`, `code_impact`, name lookups). `code_search` is reliable once `embedding.ready` is true as well.
