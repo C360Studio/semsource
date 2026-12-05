@@ -61,6 +61,7 @@ func TestGitHandler_Watch_RemoteSourceFollowsRemote(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	addCommit(t, upstream, "pushed.go", "commit pushed after the watch started")
 	want := gitHead(t, upstream)
@@ -106,6 +107,7 @@ func TestGitHandler_Watch_FailedFetchCountedAndWarnedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	moved := upstream + "-moved"
 	if err := os.Rename(upstream, moved); err != nil {
@@ -168,6 +170,7 @@ func TestGitHandler_Watch_PathSourceDoesNotFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	// The baseline HEAD is read asynchronously, so commit until an event
 	// carrying one of these commits arrives, as the other path-source watch
@@ -234,6 +237,7 @@ func TestGitHandler_Watch_RemoteRewindOrDivergenceIsAFailedPoll(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Watch() error = %v", err)
 				}
+				stopWatch(t, cancel, ch)
 
 				// Control: a forward update on the tracked branch is published.
 				b := commitOnto(t, upstream, tracked, a, "forward")
@@ -320,6 +324,34 @@ func carriesCommit(states []*handler.EntityState, shas map[string]bool) bool {
 }
 
 // waitForCommit reads events until one carries a commit state with SHA want.
+// stopWatch registers a cleanup that cancels the watch and waits for ch to
+// close, so the poll goroutine and the git subprocess it runs have exited
+// before t.TempDir's RemoveAll runs: cleanups run last-registered first, and
+// the test's directories were made before the watch started (#569). Call it
+// once the watch has returned its channel.
+func stopWatch(t *testing.T, cancel context.CancelFunc, ch <-chan handler.ChangeEvent) {
+	t.Helper()
+	if ch == nil {
+		return
+	}
+	t.Cleanup(func() {
+		cancel()
+		timeout := time.NewTimer(10 * time.Second)
+		defer timeout.Stop()
+		for {
+			select {
+			case _, ok := <-ch:
+				if !ok {
+					return
+				}
+			case <-timeout.C:
+				t.Error("watch channel still open 10s after cancel; its poll goroutine did not stop")
+				return
+			}
+		}
+	})
+}
+
 func waitForCommit(ctx context.Context, t *testing.T, ch <-chan handler.ChangeEvent, want string) {
 	t.Helper()
 	for {

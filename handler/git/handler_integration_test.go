@@ -270,6 +270,7 @@ func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 	if ch == nil {
 		t.Fatal("Watch() returned nil channel with watch enabled")
 	}
@@ -319,6 +320,7 @@ func TestGitHandler_Watch_CarriesEntityStates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	commit := time.NewTicker(200 * time.Millisecond)
 	defer commit.Stop()
@@ -372,6 +374,7 @@ func TestGitHandler_Watch_RetriesHeadChangeWhenStatesFail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	commit := time.NewTicker(200 * time.Millisecond)
 	defer commit.Stop()
@@ -439,6 +442,7 @@ func TestGitHandler_Watch_ClosesOnContextCancel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 
 	cancel()
 
@@ -484,6 +488,7 @@ func TestGitHandler_Watch_KeepsURLSystemSlug(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Watch() error = %v", err)
 	}
+	stopWatch(t, cancel, ch)
 	commit := time.NewTicker(200 * time.Millisecond)
 	defer commit.Stop()
 	for n := 0; ; n++ {
