@@ -1,4 +1,4 @@
-# code_impact says callers in other indexed repositories are not linked — tasks
+# code_impact says the index does not link calls across repositories — tasks
 
 ## 0. Approval
 
@@ -7,29 +7,31 @@
 
 ## 1. Repro (each fails on main unless marked a guard)
 
-- [ ] 1.1 `listDependents` with the cross-repository flag on a healthy Go function seed returns the sentence as
-  `note` with `complete` true. Premise: `dependents.go:225,237` set only `seedNote`. Test:
-  `TestImpactDependentsCrossRepositoryNote/healthy_read`.
-- [ ] 1.2 With the flag, a failed neighbors read keeps the note with `complete` false. Premise: `dependents.go:241`
-  continues after construction. Test: `.../failed_read_keeps_the_note`.
-- [ ] 1.3 With the flag, a Go interface seed's note is the interface sentence, one space, the cross-repository
-  sentence. Test: `.../go_interface_carries_both`.
-- [ ] 1.4 `fuse` sets the flag only for the code lens with more than one source system: two systems on the code
-  lens yield the note; one system, or two on the docs lens, yield none (the one-system and docs cases are guards).
-  Premise: design D2. Test: `TestFuseCrossRepositoryNoteFollowsSourceSystems`.
-- [ ] 1.5 Guard (passes on main): existing no-note and Go-interface-note tests keep passing with the flag off.
+- [ ] 1.1 `listDependents` on the code lens, healthy read, Go function seed (one boot repository): `note` is the
+  cross-repository sentence alone, `complete` true. Premise: `dependents.go:237` sets only `seedNote`, "" here.
+  Test: `TestImpactDependentsCrossRepositoryNote/healthy_read`.
+- [ ] 1.2 A failed neighbors read keeps that note with `complete` false. Premise: `dependents.go:241` continues
+  after construction. Test: `.../failed_read_keeps_the_note`.
+- [ ] 1.3 A Go interface seed's note is #575's sentence, one space, the cross-repository sentence, on healthy and
+  failed reads. Premise: `seedNote` returns #575's sentence alone. Test: update
+  `TestImpactDependentsGoInterfaceCarriesNote`.
+- [ ] 1.4 A Go struct and a Python class seed carry the cross-repository sentence alone (no interface sentence).
+  Test: update `TestImpactDependentsOtherSeedsCarryNoNote` (renamed to match).
+- [ ] 1.5 Guard (passes on main): the docs lens's no-read branch carries no cross-repository sentence and keeps a Go
+  interface's #575 sentence alone. Test: `TestImpactDependentsLensWithoutImpactPredicatesKeepsInterfaceNote`.
+- [ ] 1.6 Guard: the note survives the MCP projection. Test: update `TestCodeImpactDependentsNoteSurvivesProjection`.
 
 ## 2. Implementation
 
-- [ ] 2.1 `listDependents` takes the cross-repository flag and appends the sentence to every seed's note at
-  construction; `fuse` computes the flag (design D2, D3).
+- [ ] 2.1 `crossRepositoryNote` constant; the code path at `dependents.go:237` sets `goInterfaceNote + " " +
+  crossRepositoryNote` for a Go interface handle and `crossRepositoryNote` otherwise (design D2, D3).
 
 ## 3. Verification
 
 - [ ] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/code-context/...
   ./processor/mcp-gateway/...`, `task spec:check`, `ateam test-spec --base origin/main`.
-- [ ] 3.2 Overlay mutants (flag ignored, flag forced on, `> 1` as `> 0`, lens check dropped, sentence dropped on
-  the Go interface path) are each caught.
+- [ ] 3.2 Overlay mutants (sentence never set on the code path, set only after a successful read, interface
+  sentence dropped from the combined value, cross-repository sentence added on the docs branch) are each caught.
 
 ## 4. Archive
 

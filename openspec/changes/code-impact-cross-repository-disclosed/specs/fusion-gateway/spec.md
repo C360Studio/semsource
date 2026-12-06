@@ -2,30 +2,27 @@
 
 ## ADDED Requirements
 
-### Requirement: Dependents say that other indexed repositories are not linked
+### Requirement: Code impact dependents say the index does not link calls across repositories
 
-When the code lens has more than one boot source system, each paged seed SHALL carry, on healthy and incomplete
-reads, a `dependents.note` that ends with: "This list holds dependents in the seed's own repository only: calls and
-references from other indexed repositories are not linked." `note` SHALL NOT change `complete`. With one boot source
-system, and on the docs lens, no seed SHALL carry this sentence.
+Every paged code impact seed SHALL carry, on healthy and incomplete reads, a `dependents.note` that ends with: "This
+index does not link calls across repositories." `note` SHALL NOT change `complete`. A lens whose impact walks no
+predicates (the docs lens) SHALL NOT carry this sentence.
 
-#### Scenario: A multi-repository instance discloses unlinked callers
+#### Scenario: A healthy read with one boot repository carries the sentence
 
-- **GIVEN** a code lens over `github-com-acme-engine` and `github-com-acme-app`, and a healthy graph
-- **WHEN** `code_impact` resolves the Go function `SubscribeForRequests` in `github-com-acme-engine`
+- **GIVEN** a code lens over one boot source system and a healthy graph
+- **WHEN** `code_impact` resolves the Go function `SubscribeForRequests`
 - **THEN** its dependents carry `"complete": true` and `note` equal to that sentence
 
-#### Scenario: A failed read keeps the disclosure
+#### Scenario: A failed read keeps the sentence
 
-- **GIVEN** the same two-repository code lens
-- **WHEN** a seed's neighbors read fails
+- **WHEN** a code seed's neighbors read fails
 - **THEN** its dependents carry `"complete": false` and the same `note`
 
-#### Scenario: A single-repository instance carries no disclosure
+#### Scenario: The docs lens carries no cross-repository sentence
 
-- **GIVEN** a code lens over one boot source system
-- **WHEN** `code_impact` resolves a Go function
-- **THEN** its dependents carry no `note`
+- **WHEN** a docs impact request pages a seed's dependents
+- **THEN** no seed's `note` contains that sentence
 
 ## MODIFIED Requirements
 
@@ -34,29 +31,22 @@ system, and on the docs lens, no seed SHALL carry this sentence.
 Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads that begins with: "This
 index can omit implementers declared in test files, implementers outside the interface's own package and its
 importing packages, other interfaces with the same or a larger method set, and references inside function bodies."
-When present, the cross-repository sentence SHALL follow it after one space. `note` SHALL NOT change
-`complete`; no other seed SHALL carry this sentence.
+On the code lens the cross-repository sentence SHALL follow it after one space. `note` SHALL NOT change `complete`;
+no other seed SHALL carry this sentence.
 
 #### Scenario: A healthy read of a Go interface carries the note
 
-- **GIVEN** `graph.Graphable` (a Go interface) with three indexed implementers, a healthy graph and one boot source
-  system
+- **GIVEN** `graph.Graphable` (a Go interface) with three indexed implementers and a healthy graph
 - **WHEN** `code_impact` is called with `{"query": "Graphable"}`
-- **THEN** its dependents carry `"complete": true`, `total` 3 and `note` equal to that sentence
+- **THEN** its dependents carry `"complete": true`, `total` 3 and `note` equal to that sentence, one space, then the
+  cross-repository sentence
 
 #### Scenario: A failed read of a Go interface keeps the note
 
 - **WHEN** `code_impact` resolves a Go interface seed and its neighbors read fails
 - **THEN** its dependents carry `"complete": false` and the same `note`
 
-#### Scenario: A Go interface on a multi-repository instance carries both sentences
+#### Scenario: Other code seeds carry the cross-repository sentence alone
 
-- **GIVEN** a code lens with two boot source systems
-- **WHEN** `code_impact` resolves a Go interface seed
-- **THEN** its `note` is the interface sentence, one space, then the cross-repository sentence
-
-#### Scenario: Other seeds carry no note
-
-- **GIVEN** a code lens with one boot source system
 - **WHEN** `code_impact` resolves a Go function, a Go struct or a Python class
-- **THEN** its dependents carry no `note`
+- **THEN** its dependents' `note` is the cross-repository sentence alone
