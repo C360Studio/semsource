@@ -73,7 +73,15 @@
   `TestGoParser_InternalTestFieldHopsSeeTestFields`.
 - [x] 5.5 Re-run the semengine `4c91ebf8` acceptance and record it on the PR.
 
-## 6. Archive
+## 6. Review round 2 (REQUEST CHANGES at 2cf7b28, https://github.com/C360Studio/semsource/pull/586#issuecomment-7458583378)
 
-- [ ] 6.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 6.1 `docs/design/code-edges-by-language.md`: the constructor rule applies in production and same-package
+  internal tests, not `package x_test` (checked against `TestGoParser_ExternalTestPackageTypesNoLocal`); internal
+  test declarations also serve the field steps that follow (`TestGoParser_InternalTestFieldHopsSeeTestFields`);
+  the obsolete raw-string cgo (#563) limitation is removed from the method and implementer sections (checked by
+  `TestGoParser_FirstDotAndCgoOverridesAreConditional` with the cgo import as a raw string, in an overlay).
+
+## 7. Archive
+
+- [ ] 7.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.
