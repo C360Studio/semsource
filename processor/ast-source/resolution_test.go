@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -289,7 +290,7 @@ func (f *foldFixture) payloadIDs() []string {
 const twoFuncCaller = "package caller\nimport \"example.com/app/dep\"\nfunc Call(d dep.Deps) { d.Client.Run() }\nfunc Other() {}\n"
 
 // TestSeed_PartialEnqueueKeepsTheReconcileOwed — the seed's publication of
-// the caller is refused after the file entity and Call → A.Run reach the queue,
+// the caller is refused once the file entity and Call → A.Run fill the queue,
 // and they are delivered. The dependency then becomes an interface, removing
 // Call's only target while its bytes stay the same; the next healthy sweep
 // still asks to reconcile Call, which withdraws the delivered edge (review
@@ -310,14 +311,34 @@ func TestSeed_PartialEnqueueKeepsTheReconcileOwed(t *testing.T) {
 		t.Fatalf("dry run never published %s", caller)
 	}
 
+	// The refusal comes from the full queue, never from a timer. The buffer
+	// refuses a write whose deadline has already passed before it looks for
+	// space (semengine buffer.WriteWithContext), so a short send timeout that
+	// expired under load refused the caller's first payload with room left
+	// (#573). With an hour-long timeout the seed waits at payload room+1, and
+	// it is cancelled only once the queue holds exactly room.
 	f := newGoFixture(t)
 	f.write("caller/caller.go", twoFuncCaller)
-	refusing, err := entitypub.New(f.client, f.c.logger, entitypub.WithCapacity(room), entitypub.WithSendTimeout(time.Millisecond))
+	refusing, err := entitypub.New(f.client, f.c.logger, entitypub.WithCapacity(room), entitypub.WithSendTimeout(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.c.publisher = refusing
-	_, _ = f.c.seedPath(f.ctx, f.pw) // refused partway, by design
+	seedCtx, cancelSeed := context.WithCancel(f.ctx)
+	filled := make(chan struct{})
+	go func() {
+		defer close(filled)
+		for refusing.Pending() < room && seedCtx.Err() == nil {
+			runtime.Gosched()
+		}
+		cancelSeed()
+	}()
+	_, _ = f.c.seedPath(seedCtx, f.pw) // refused at payload room+1, by design
+	cancelSeed()
+	<-filled
+	if n := refusing.Pending(); n != room {
+		t.Fatalf("the seed enqueued %d payloads, want exactly the measured room %d", n, room)
+	}
 	if fp, ok := f.c.getFileHash(f.pw, "caller/caller.go"); !ok || fp != pendingReconcile {
 		t.Fatalf("a partly enqueued caller recorded %q (known=%v), want the pending marker", fp, ok)
 	}
