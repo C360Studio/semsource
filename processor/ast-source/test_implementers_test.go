@@ -52,11 +52,11 @@ func newImporterWalk(t *testing.T) (*Component, *pathWatcher, string, *atomic.In
 
 // newGoComponent builds a default component over root (Go only) and returns
 // its path watcher and Go parser, with the component's own admission rules.
-func newGoComponent(t *testing.T, root string) (*Component, *pathWatcher, *golang.Parser) {
+func newGoComponent(t *testing.T, root string, excludes ...string) (*Component, *pathWatcher, *golang.Parser) {
 	t.Helper()
 	var logBuf bytes.Buffer
 	c := &Component{
-		config:    Config{WatchPaths: []WatchPathConfig{{Path: root, Org: "acme", Project: "proj", Languages: []string{"go"}}}},
+		config:    Config{WatchPaths: []WatchPathConfig{{Path: root, Org: "acme", Project: "proj", Languages: []string{"go"}, Excludes: excludes}}},
 		authority: entityid.Authority{Org: "acme", Platform: "test"},
 		logger:    slog.New(slog.NewTextHandler(&logBuf, nil)),
 	}
@@ -273,5 +273,101 @@ func TestParseDirectory_ImporterDiscoveryHonorsCancellation(t *testing.T) {
 	}
 	if n := after.Load(); n != 0 {
 		t.Errorf("discovery admitted %d directories after the cancellation, want 0", n)
+	}
+}
+
+// appModuleFiles is the message/graph shape as a module at prefix.
+func appModuleFiles(prefix, path string) map[string]string {
+	return map[string]string{
+		prefix + "/go.mod":            "module " + path + "\n",
+		prefix + "/message/triple.go": "package message\ntype Triple struct{}\n",
+		prefix + "/message/storable_test.go": "package message\ntype TestStoredEntity struct{}\n" +
+			"func (t *TestStoredEntity) EntityID() string { return \"\" }\n",
+		prefix + "/graph/graphable.go": "package graph\nimport \"" + path + "/message\"\nvar _ message.Triple\n" +
+			"type Graphable interface { EntityID() string }\n",
+	}
+}
+
+// storedHasModuleGraphable reports whether module prefix's TestStoredEntity
+// names that module's Graphable.
+func storedHasModuleGraphable(results []*semsourceast.ParseResult, prefix string) bool {
+	auth := entityid.Authority{Org: "acme", Platform: "test"}
+	stored := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeStruct, "TestStoredEntity",
+		prefix+"/message/storable_test.go").ID
+	iface := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeInterface, "Graphable",
+		prefix+"/graph/graphable.go").ID
+	for _, r := range results {
+		for _, e := range r.Entities {
+			if e.ID == stored && slices.Contains(e.Implements, iface) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestParseDirectory_DiscoveryStartsOnlyInAdmittedModules — review round 2
+// finding 3 through the default component. An ordinary nested module keeps
+// the edge; a module under vendor/ (which the component's walk parses) gets
+// none; a module under a configured exclude (excluded/), parsed by a watch
+// event, gets none.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestParseDirectory_DiscoveryStartsOnlyInAdmittedModules(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, appModuleFiles("mod", "example.com/mod"))
+	writeTree(t, root, appModuleFiles("vendor/example.com/app", "example.com/app"))
+	writeTree(t, root, appModuleFiles("excluded/app", "example.com/excluded"))
+	c, pw, _ := newGoComponent(t, root, "excluded")
+	results, err := c.parseDirectory(context.Background(), pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !storedHasModuleGraphable(results, "mod") {
+		t.Error("mod (ordinary nested module): TestStoredEntity lacks its Graphable edge")
+	}
+	if storedHasModuleGraphable(results, "vendor/example.com/app") {
+		t.Error("vendor/example.com/app: TestStoredEntity -> Graphable emitted")
+	}
+	watch, err := c.parseFileWithWatcher(context.Background(), pw, filepath.Join(root, "excluded/app/message/storable_test.go"))
+	if err != nil || watch == nil {
+		t.Fatalf("watch parse: %v, %v", watch, err)
+	}
+	if storedHasModuleGraphable([]*semsourceast.ParseResult{watch}, "excluded/app") {
+		t.Error("excluded/app: TestStoredEntity -> Graphable emitted")
+	}
+}
+
+// TestParseDirectory_CancellationInFinalCallback — review round 2 finding 4
+// through the component's sweep: canceled in the admission of the lexically
+// last directory, the sweep still fails with the cancellation. A guard, not a
+// reproduction: the sweep walks the same entries as discovery, so its own
+// per-entry check would stop it even without the fix; the parser-level
+// TestGoParser_CancellationInFinalCallback is the reproduction.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestParseDirectory_CancellationInFinalCallback(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, importerWalkFixture)
+	// Empty, so it is the walk's last entry (a file in it would come later).
+	if err := os.Mkdir(filepath.Join(root, "zzz_last"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c, pw, gp := newGoComponent(t, root)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var fired atomic.Bool
+	gp.SetDirAdmission(func(dir string) bool {
+		if dir == "zzz_last" && !fired.Load() {
+			fired.Store(true)
+			cancel()
+		}
+		return pw.admitsDir(dir)
+	})
+	if _, err := c.parseDirectory(ctx, pw); !errors.Is(err, context.Canceled) {
+		t.Errorf("sweep err = %v, want context.Canceled", err)
+	}
+	if !fired.Load() {
+		t.Fatal("discovery never reached zzz_last")
 	}
 }

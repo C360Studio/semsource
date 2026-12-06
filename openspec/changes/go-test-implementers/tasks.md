@@ -84,6 +84,22 @@
 - [x] R1.5 Non-blocking: `TestRepositoryTreeIDsAreUnique` shares one walk scope across its parses.
 - [x] R1.6 Re-run task 3.1 on semengine `4c91ebf8` at the round-1 head.
 
+## 6. Review round 2
+
+- [x] R2.1 Finding 1 (review 7461666694): `recvTypeName` accepts only one receiver field with at most one name,
+  `ast.Unparen` around at most one optional star, then an identifier, for test methods and production competitor
+  evidence. Test: `TestGoParser_MalformedReceiversGiveNoEdge` (the reviewer's `**T`, `*(*T)`, two names, two fields;
+  my `T[int]`, `*r.T`, `[2]T`; nested parentheses as positives).
+- [x] R2.2 Finding 3: the starting module's path from the source root has no hidden or vendor segment, and the walk
+  checks admission (its starting directory included) before module lookup. Tests:
+  `TestGoParser_DiscoveryStartsOnlyInAdmittedModules` (nested and testdata positives; vendor, hidden,
+  refused-ancestor and, with no owning source, nested-git-root negatives; an importer in the refused module's root),
+  `TestGoParser_DiscoveryNeverReadsExcludedModules`, `TestParseDirectory_DiscoveryStartsOnlyInAdmittedModules`.
+- [x] R2.3 Finding 4: discovery checks the context after the walk, so a cancellation in the last callback fails the
+  parse and the walk scope keeps nothing. Tests: `TestGoParser_CancellationInFinalCallback` (cold; walk-scoped retry
+  after an import removal); `TestParseDirectory_CancellationInFinalCallback` as a guard.
+- [x] R2.4 Re-run task 3.1 on semengine `4c91ebf8` at the round-2 head.
+
 ## 4. Close
 
 - [ ] 4.1 Archive the change after the approving review record.

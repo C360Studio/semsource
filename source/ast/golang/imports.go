@@ -344,28 +344,30 @@ func harvestStructFields(fields map[string]map[string]goDeclType, ambiguous map[
 // harvestMethod records a method under its receiver's type name. A blank
 // method is not recorded, nor a method on a generic type, whose receiver
 // (`*Box[T]`) is no bare ident.
-// recvTypeName returns the receiver's type name with any parentheses around
-// the receiver or its pointee removed (`(T)`, `*(T)`, `(*T)`): the spelling
-// the test-implementer path reads (review round 1 finding 1). A generic
-// receiver reports false. The production tables keep harvestMethod's reading.
+// recvTypeName returns the receiver's base type name when the receiver is a
+// legal method receiver: one field with at most one name, whose type is T or
+// *T with any parentheses around the whole or the pointee (`(T)`, `*(T)`,
+// `(*T)`). Anything else (`**T`, `*(*T)`, two names or fields, a generic,
+// qualified or composite type) reports false: the test-implementer path's
+// reading of methods and production competitors (review rounds 1 and 2,
+// finding 1). The production tables keep harvestMethod's reading.
 func recvTypeName(d *goast.FuncDecl) (string, bool) {
-	if d.Recv == nil || len(d.Recv.List) == 0 || d.Name.Name == "_" {
+	if d.Recv == nil || len(d.Recv.List) != 1 || d.Name.Name == "_" {
 		return "", false
 	}
-	recv := d.Recv.List[0].Type
-	for {
-		switch t := recv.(type) {
-		case *goast.ParenExpr:
-			recv = t.X
-			continue
-		case *goast.StarExpr:
-			recv = t.X
-			continue
-		case *goast.Ident:
-			return t.Name, true
-		}
+	field := d.Recv.List[0]
+	if len(field.Names) > 1 {
 		return "", false
 	}
+	recv := goast.Unparen(field.Type)
+	if star, ok := recv.(*goast.StarExpr); ok {
+		recv = goast.Unparen(star.X)
+	}
+	id, ok := recv.(*goast.Ident)
+	if !ok {
+		return "", false
+	}
+	return id.Name, true
 }
 
 func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string, constrained bool) {

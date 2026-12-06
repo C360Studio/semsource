@@ -573,3 +573,210 @@ func TestGoParser_ImporterDiscoveryHonorsCancellation(t *testing.T) {
 		}
 	})
 }
+
+// TestGoParser_MalformedReceiversGiveNoEdge — review round 2 finding 1. Only
+// a legal receiver (one field, at most one name, T or *T with parentheses
+// around the whole or the pointee) declares a method on the test type. The
+// reviewer's four shapes and three more of mine each give no edge; nested
+// parentheses around a legal receiver keep it.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_MalformedReceiversGiveNoEdge(t *testing.T) {
+	ents := parseGoEntities(t, map[string]string{
+		"go.mod": "module example.com/app\n",
+		"r/i.go": "package r\ntype I interface { M() }\ntype Other struct{}\n",
+		"r/bad_test.go": "package r\n" +
+			"type DoubleStar struct{}\nfunc (r **DoubleStar) M() {}\n" +
+			"type StarParenStar struct{}\nfunc (r *(*StarParenStar)) M() {}\n" +
+			"type TwoNames struct{}\nfunc (a, b TwoNames) M() {}\n" +
+			"type TwoFields struct{}\nfunc (a TwoFields, b Other) M() {}\n" +
+			"type Indexed struct{}\nfunc (r Indexed[int]) M() {}\n" +
+			"type Qualified struct{}\nfunc (r *r.Qualified) M() {}\n" +
+			"type Array struct{}\nfunc (r [2]Array) M() {}\n",
+		"r/good_test.go": "package r\n" +
+			"type Nested struct{}\nfunc (r ((*(Nested)))) M() {}\n" +
+			"type NamedParen struct{}\nfunc (r (*(NamedParen))) M() {}\n",
+	})
+	i := ifaceID("I", "r/i.go")
+	want := []string{
+		typeDefID(ast.TypeStruct, "NamedParen", "r/good_test.go") + " -> " + i,
+		typeDefID(ast.TypeStruct, "Nested", "r/good_test.go") + " -> " + i,
+	}
+	if got := implementsPairs(ents); !slices.Equal(got, want) {
+		t.Errorf("implements pairs =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// appModule is graphableFixture's message/graph shape as a module at prefix
+// (a directory under the root, with its own go.mod named path).
+func appModule(f map[string]string, prefix, path string) {
+	f[prefix+"/go.mod"] = "module " + path + "\n"
+	f[prefix+"/message/triple.go"] = "package message\ntype Triple struct{}\n"
+	f[prefix+"/message/storable_test.go"] = "package message\ntype TestStoredEntity struct{}\n" +
+		"func (t *TestStoredEntity) EntityID() string { return \"\" }\n"
+	f[prefix+"/graph/graphable.go"] = "package graph\nimport \"" + path + "/message\"\nvar _ message.Triple\n" +
+		"type Graphable interface { EntityID() string }\n"
+}
+
+// storedEdgeIn reports whether the TestStoredEntity of module prefix carries
+// the Graphable edge of the same module.
+func storedEdgeIn(results []*ast.ParseResult, prefix string) bool {
+	return hasEdge(results, typeDefID(ast.TypeStruct, "TestStoredEntity", prefix+"/message/storable_test.go"),
+		ifaceID("Graphable", prefix+"/graph/graphable.go"))
+}
+
+// TestGoParser_DiscoveryStartsOnlyInAdmittedModules — review round 2 finding
+// 3 through Go's ParseDirectory. A module's reverse importers are searched
+// only when its own path from the root passes D2: an ordinary nested module
+// and one under testdata (admitted by this standalone parser) keep the edge;
+// modules under vendor/, .hidden/ and an ancestor the admission refuses
+// (excluded/) get none, and so does one under a nested git root when no
+// owning source decides (my case, parsed cold since the walk skips it).
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_DiscoveryStartsOnlyInAdmittedModules(t *testing.T) {
+	f := map[string]string{}
+	appModule(f, "mod", "example.com/mod")
+	appModule(f, "testdata/app", "example.com/td")
+	appModule(f, "vendor/example.com/app", "example.com/app")
+	appModule(f, ".hidden/app", "example.com/hidden")
+	appModule(f, "excluded/app", "example.com/excluded")
+	// An importer in the refused module's own root directory: only the
+	// walk's admission of its starting directory keeps it out.
+	f["excluded/app/root.go"] = "package app\nimport \"example.com/excluded/message\"\nvar _ message.Triple\n" +
+		"type Named interface { EntityID() string }\n"
+	appModule(f, "gitsub/app", "example.com/gitsub")
+	f["gitsub/.git/HEAD"] = "ref: refs/heads/main\n"
+	root := writeFixture(t, f)
+	p := NewParser(testAuthority("acme"), "proj", root)
+	p.SetDirAdmission(func(dir string) bool { return strings.Split(filepath.ToSlash(dir), "/")[0] != "excluded" })
+	results, err := p.ParseDirectory(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for prefix, want := range map[string]bool{
+		"mod": true, "testdata/app": true,
+		"vendor/example.com/app": false, ".hidden/app": false, "excluded/app": false,
+	} {
+		if got := storedEdgeIn(results, prefix); got != want {
+			t.Errorf("%s: TestStoredEntity -> Graphable = %v, want %v", prefix, got, want)
+		}
+		if want {
+			continue
+		}
+		// A refused module's test type has no candidates beyond its own
+		// package and production imports, which declare no interface.
+		stored := typeDefID(ast.TypeStruct, "TestStoredEntity", prefix+"/message/storable_test.go")
+		for _, r := range results {
+			for _, e := range r.Entities {
+				if e.ID == stored && len(e.Implements) != 0 {
+					t.Errorf("%s: TestStoredEntity implements %v, want none", prefix, e.Implements)
+				}
+			}
+		}
+	}
+	// With no owning source the parser's own rule refuses a nested git root.
+	bare := NewParser(testAuthority("acme"), "proj", root)
+	res, err := bare.ParseFile(context.Background(), filepath.Join(root, "gitsub/app/message/storable_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storedEdgeIn([]*ast.ParseResult{res}, "gitsub/app") {
+		t.Error("gitsub/app (under a nested git root): TestStoredEntity -> Graphable emitted")
+	}
+}
+
+// TestGoParser_DiscoveryNeverReadsExcludedModules — review round 2 finding 3:
+// admission precedes module lookup, so discovery from the root module never
+// reads the go.mod of a directory the admission refuses.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_DiscoveryNeverReadsExcludedModules(t *testing.T) {
+	f := graphableFixture()
+	f["excluded/go.mod"] = "module example.com/excluded\n"
+	f["excluded/x.go"] = "package x\n"
+	root := writeFixture(t, f)
+	p := NewParser(testAuthority("acme"), "proj", root)
+	p.SetDirAdmission(func(dir string) bool { return strings.Split(filepath.ToSlash(dir), "/")[0] != "excluded" })
+	res, err := p.ParseFile(context.Background(), filepath.Join(root, "message/storable_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasEdge([]*ast.ParseResult{res}, typeDefID(ast.TypeStruct, "TestStoredEntity", "message/storable_test.go"),
+		ifaceID("Graphable", "graph/graphable.go")) {
+		t.Fatal("positive control: TestStoredEntity lacks its Graphable edge")
+	}
+	if _, read := p.modCache["excluded"]; read {
+		t.Error("discovery looked up the module of excluded/, which the admission refuses")
+	}
+}
+
+// TestGoParser_CancellationInFinalCallback — review round 2 finding 4: a
+// cancellation in the admission of the lexically last directory (zzz_last)
+// still fails the parse, cold and walk-scoped, and the walk scope keeps no
+// map: after graph drops its import, a retry in the same live scope omits the
+// edge.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_CancellationInFinalCallback(t *testing.T) {
+	f := walkFixture()
+	// zzz_last must be empty: any file in it would be a later walk entry,
+	// where the per-entry check already stops.
+	mkLast := func(root string) {
+		if err := os.Mkdir(filepath.Join(root, "zzz_last"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored := typeDefID(ast.TypeStruct, "TestStoredEntity", "message/storable_test.go")
+	graphable := ifaceID("Graphable", "graph/graphable.go")
+	cancelAtLast := func(p *Parser, cancel context.CancelFunc, armed *atomic.Bool) {
+		p.SetDirAdmission(func(dir string) bool {
+			if dir == "zzz_last" && armed.Load() {
+				armed.Store(false)
+				cancel()
+			}
+			return true
+		})
+	}
+
+	t.Run("cold", func(t *testing.T) {
+		root := writeFixture(t, f)
+		mkLast(root)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		p := NewParser(testAuthority("acme"), "proj", root)
+		var armed atomic.Bool
+		armed.Store(true)
+		cancelAtLast(p, cancel, &armed)
+		if _, err := p.ParseFile(ctx, filepath.Join(root, "message/storable_test.go")); !errors.Is(err, context.Canceled) {
+			t.Errorf("cold parse err = %v, want context.Canceled", err)
+		}
+		if armed.Load() {
+			t.Fatal("discovery never reached zzz_last")
+		}
+	})
+	t.Run("walk scope keeps nothing", func(t *testing.T) {
+		root := writeFixture(t, f)
+		mkLast(root)
+		scoped := ast.WithWalkScope(context.Background())
+		ctx, cancel := context.WithCancel(scoped)
+		defer cancel()
+		p := NewParser(testAuthority("acme"), "proj", root)
+		var armed atomic.Bool
+		armed.Store(true)
+		cancelAtLast(p, cancel, &armed)
+		if _, err := p.ParseFile(ctx, filepath.Join(root, "message/storable_test.go")); !errors.Is(err, context.Canceled) {
+			t.Fatalf("scoped parse err = %v, want context.Canceled", err)
+		}
+		if err := os.Remove(filepath.Join(root, "graph/use.go")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := p.ParseFile(scoped, filepath.Join(root, "message/storable_test.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasEdge([]*ast.ParseResult{res}, stored, graphable) {
+			t.Errorf("retry in the live scope kept %s -> Graphable from the canceled discovery", stored)
+		}
+	})
+}

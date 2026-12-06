@@ -62,6 +62,17 @@ func (p *Parser) importersOf(dir string) []string {
 // at every directory and returns its error.
 func (p *Parser) discoverImporters(ctx context.Context, moduleDir string) (map[string][]string, error) {
 	out := make(map[string][]string)
+	// The starting module must itself satisfy D2: no hidden or vendor segment
+	// anywhere on its path from the source root (review round 2 finding 3).
+	// Its admission is the walk's first check below. A module below an
+	// excluded directory has no importers.
+	if moduleDir != "." {
+		for _, seg := range strings.Split(filepath.ToSlash(moduleDir), "/") {
+			if excludedDirName(seg) {
+				return out, nil
+			}
+		}
+	}
 	root := filepath.Join(p.repoRoot, moduleDir)
 	_, err := inroot.Walk(root, func(path string, info os.FileInfo, werr error) error {
 		if cerr := ctx.Err(); cerr != nil {
@@ -74,16 +85,16 @@ func (p *Parser) discoverImporters(ctx context.Context, moduleDir string) (map[s
 		if rerr != nil {
 			return filepath.SkipDir
 		}
-		if path != root {
-			if base := info.Name(); strings.HasPrefix(base, ".") || base == "vendor" {
-				return filepath.SkipDir
-			}
-			if p.moduleOrigin(rel).moduleDir != moduleDir {
-				return filepath.SkipDir // another module, as methodImportDir reads it
-			}
+		if path != root && excludedDirName(info.Name()) {
+			return filepath.SkipDir
 		}
+		// Admission before module lookup: an excluded directory's go.mod is
+		// never read (review round 2 finding 3).
 		if !p.admitsDir(rel) {
 			return filepath.SkipDir
+		}
+		if path != root && p.moduleOrigin(rel).moduleDir != moduleDir {
+			return filepath.SkipDir // another module, as methodImportDir reads it
 		}
 		from := filepath.Join(rel, "x.go") // methodImportDir reads only the directory
 		for imp := range p.packageScan(rel).importPaths {
@@ -99,5 +110,16 @@ func (p *Parser) discoverImporters(ctx context.Context, moduleDir string) (map[s
 	if err != nil {
 		return nil, err
 	}
+	// A cancellation during the last directory's callback has no later entry
+	// to stop at: check once more so the caller caches nothing (review round 2
+	// finding 4).
+	if cerr := ctx.Err(); cerr != nil {
+		return nil, cerr
+	}
 	return out, nil
+}
+
+// excludedDirName reports a directory name D2 never searches: hidden or vendor.
+func excludedDirName(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "vendor"
 }
