@@ -34,13 +34,16 @@ read. The docs lens keeps its early return (`:219-228`) and its notes unchanged.
 `fuse`: the limit holds at every count, and a count of boot sources would hide a true statement (and miss sources
 added after boot).
 
-### D3 One note string, two fixed values (ruled)
+### D3 One note string that preserves the seed-specific note (ruled)
 
-`note` stays one string. On the code path a Go interface seed gets `goInterfaceNote + " " + crossRepositoryNote`,
-every other seed `crossRepositoryNote`; both are constants, no join helper. Rejected: `notes []string` (breaks the
-field #575 shipped a day earlier); a separate field (a second disclosure field for one fixed sentence). #575's
-Requirement changes from "the note is this sentence" to "the note begins with this sentence"; its "other seeds carry
-no note" scenario becomes "other code seeds carry the cross-repository sentence alone".
+On the code path, preserve the seed-specific note. If it is nonempty, append one space and "This index does not link
+calls across repositories." Otherwise use the cross-repository sentence alone. The seed-specific note stays
+`seedNote`'s single decision; this needs only that string and an empty check, so at today's main it yields #575's
+sentence plus the suffix on a Go interface and the suffix alone elsewhere, and a Go method sentence from #577 (PR
+#586) survives in either landing order. Rejected: two fixed values keyed on the interface check (would drop a method
+sentence and duplicate `seedNote`); `notes []string` (breaks the field #575 shipped a day earlier); a separate field.
+#575's Requirement changes from "the note is this sentence" to "the note begins with this sentence"; its "other seeds
+carry no note" scenario becomes "seeds without a seed-specific note carry the cross-repository sentence alone".
 
 ## Risks / Trade-offs
 
@@ -53,4 +56,4 @@ Additive text in an existing optional field; no identity change, no reseed. Roll
 
 ## Open Questions
 
-- None. D1-D3 follow the judge's ruling of 2026-12-06 on PR #587; a fresh ruling is due at the revised digest.
+- None. D1-D3 follow the judge's rulings of 2026-12-06 on PR #587; a fresh ruling is due at the revised digest.
