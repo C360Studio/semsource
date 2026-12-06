@@ -37,6 +37,7 @@ import (
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
 	semsourceast "github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/ast/golang"
 	"github.com/c360studio/semsource/source/ontology"
 	"github.com/c360studio/semsource/workspace"
 )
@@ -233,6 +234,11 @@ type Component struct {
 	lifecycleTrigger func(ctx context.Context, req graph.LifecycleRunRequest) error
 	// now is the lifecycle resync clock; nil means time.Now.
 	now func() time.Time
+
+	// peers is the registry of Go declaration views this source publishes to
+	// and resolves cross-repository calls from (go-cross-repository-call-edges
+	// D2); nil disables both.
+	peers *peerRegistry
 }
 
 func (c *Component) clock() time.Time {
@@ -314,6 +320,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		logger:      deps.GetLogger(),
 		platform:    deps.Platform,
 		fileHashes:  make(map[string]string),
+		peers:       processPeers,
 	}
 
 	return c, nil
@@ -423,6 +430,9 @@ func (c *Component) Start(ctx context.Context) error {
 		return fmt.Errorf("component already running")
 	}
 	c.mu.Unlock()
+	if c.peers != nil {
+		c.peers.open(c)
+	}
 
 	runCtx := context.WithoutCancel(ctx)
 	c.publisher.Start(runCtx)
@@ -567,6 +577,7 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 	}
 	pw.filesMu.Unlock()
 
+	accepted := true
 	for _, result := range results {
 		// A cancelled seed stops at the next file rather than publishing on.
 		if err := ctx.Err(); err != nil {
@@ -577,8 +588,10 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 				"path", result.Path,
 				"error", err)
 			c.incrementErrors()
+			accepted = false
 		}
 	}
+	c.installView(pw, results, accepted)
 	return len(results), nil
 }
 
@@ -827,6 +840,7 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 	c.publishContainers(ctx, pw, setChanged, true, true, true)
 	pw.filesMu.Unlock()
 
+	accepted := true
 	for _, result := range results {
 		if err := ctx.Err(); err != nil {
 			return scanned, published, err
@@ -850,9 +864,11 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 				"path", result.Path,
 				"error", err)
 			c.incrementErrors()
+			accepted = false
 		}
 		published++
 	}
+	c.installView(pw, results, accepted)
 
 	// A path added or gone since the last pass (a delete no watch event saw,
 	// with watch off or while it was down, including of a file that no longer
@@ -930,6 +946,7 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*semsourceast.ParseResult, error) {
 	var results []*semsourceast.ParseResult
 	failed := map[string]bool{}
+	peers := c.peerLookup(pw) // one registry read per pass (D2)
 
 	skipped, err := inroot.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -954,7 +971,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 			return nil
 		}
 
-		result, err := c.parseFileWithWatcher(ctx, pw, path)
+		result, err := c.parseFile(ctx, pw, path, peers)
 		if err != nil {
 			c.logger.Warn("Failed to parse file",
 				"path", path,
@@ -979,8 +996,14 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 	return results, nil
 }
 
-// parseFileWithWatcher parses a single file using the appropriate parser from the pathWatcher.
+// parseFileWithWatcher parses a single file using the appropriate parser from
+// the pathWatcher, resolving cross-repository calls from a fresh registry read.
 func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, filePath string) (*semsourceast.ParseResult, error) {
+	return c.parseFile(ctx, pw, filePath, c.peerLookup(pw))
+}
+
+// parseFile is parseFileWithWatcher with the peer lookup of the caller's pass.
+func (c *Component) parseFile(ctx context.Context, pw *pathWatcher, filePath string, peers golang.PeerLookup) (*semsourceast.ParseResult, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 
 	// Routed through the precomputed table rather than by scanning pw.parsers.
@@ -1013,6 +1036,9 @@ func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, f
 	}
 
 	pw.parseMu.Lock()
+	if pv, ok := parser.(peerViewer); ok {
+		pv.SetPeers(peers)
+	}
 	res, err := parser.ParseFile(ctx, filePath)
 	pw.parseMu.Unlock()
 	if err == nil && res != nil {
@@ -1298,6 +1324,9 @@ func (c *Component) Stop(ctx context.Context) error {
 	// so what it still holds is counted rather than abandoned (#451). An
 	// expired ctx makes its flush bound fire at once.
 	var result error
+	if c.peers != nil {
+		c.peers.close(c) // its paths stop serving other sources at once (D2)
+	}
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
 		result = errors.Join(result, fmt.Errorf("join seed: %w", err))

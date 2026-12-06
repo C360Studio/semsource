@@ -1,0 +1,306 @@
+package golang
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/c360studio/semsource/entityid"
+	"github.com/c360studio/semsource/source/ast"
+)
+
+var crossAuth = entityid.Authority{Org: "acme", Platform: "test"}
+
+// writePeerTree writes files (root-relative path -> source) under root.
+func writePeerTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for rel, src := range files {
+		full := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// indexPeer parses every Go file of root with its own parser and returns the
+// results and the View that pass publishes. drop lists root-relative files
+// whose symbols the pass does not publish (a cap, the asset guard or the
+// fold), and dirs the walk skips altogether.
+func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.ParseResult, *View) {
+	t.Helper()
+	p := NewParser(crossAuth, project, root)
+	var results []*ast.ParseResult
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		for _, d := range drop {
+			if rel == d || strings.HasPrefix(rel, d+"/") {
+				return nil
+			}
+		}
+		r, err := p.ParseFile(context.Background(), path)
+		if err != nil {
+			t.Fatalf("parse %s: %v", rel, err)
+		}
+		results = append(results, r)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return results, p.BuildView(results)
+}
+
+// servedBy is the owning source's lookup over views: the one view whose
+// module path equals or slash-prefixes the import path.
+func servedBy(views ...*View) PeerLookup {
+	return func(importPath string) *PeerPackage {
+		var owner *View
+		for _, v := range views {
+			if v == nil || (importPath != v.ModulePath && !strings.HasPrefix(importPath, v.ModulePath+"/")) {
+				continue
+			}
+			if owner != nil {
+				return nil
+			}
+			owner = v
+		}
+		if owner == nil {
+			return nil
+		}
+		return owner.Packages[importPath]
+	}
+}
+
+// peerCallsOf parses rel under root with peers and returns the calls of the
+// entity id.
+func peerCallsOf(t *testing.T, project, root, rel, id string, peers PeerLookup) []string {
+	t.Helper()
+	p := NewParser(crossAuth, project, root)
+	p.SetPeers(peers)
+	r, err := p.ParseFile(context.Background(), filepath.Join(root, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range r.Entities {
+		if e.ID == id {
+			return e.Calls
+		}
+	}
+	t.Fatalf("%s declares no %s", rel, id)
+	return nil
+}
+
+func peerMethod(project, recv, name, rel string) string {
+	return ast.NewScopedCodeEntity(crossAuth, "golang", project, ast.TypeMethod, []string{recv}, name, rel).ID
+}
+
+func peerFunction(project, name, rel string) string {
+	return ast.NewCodeEntity(crossAuth, "golang", project, ast.TypeFunction, name, rel).ID
+}
+
+// publishedID returns the ID of the entity the peer's pass published under
+// name and type, failing unless exactly one exists.
+func publishedID(t *testing.T, results []*ast.ParseResult, typ ast.CodeEntityType, name string) string {
+	t.Helper()
+	var ids []string
+	for _, r := range results {
+		for _, e := range r.Entities {
+			if e.Type == typ && e.Name == name {
+				ids = append(ids, e.ID)
+			}
+		}
+	}
+	if len(ids) != 1 {
+		t.Fatalf("peer published %v for %s %s, want one", ids, typ, name)
+	}
+	return ids[0]
+}
+
+const engineClient = `package natsclient
+
+type Client struct{}
+
+func (c *Client) SubscribeForRequests() {}
+
+func NewClient() *Client { return &Client{} }
+`
+
+func engineTree(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	writePeerTree(t, root, map[string]string{
+		"go.mod":                 "module example.org/engine\n",
+		"natsclient/client.go":   engineClient,
+		"natsclient/twice_a.go":  "//go:build linux\n\npackage natsclient\n\nfunc Twice() {}\n",
+		"natsclient/twice_b.go":  "//go:build !linux\n\npackage natsclient\n\nfunc Twice() {}\n",
+		"natsclient/capped.go":   "package natsclient\n\nfunc Capped() {}\n",
+		"hidden/hidden.go":       "package hidden\n\nfunc Hidden() {}\n",
+		"nested/go.mod":          "module example.org/engine/nested\n",
+		"nested/nested.go":       "package nested\n\nfunc Nested() {}\n",
+		"natsclient/internal.go": "package natsclient\n\nfunc (c *Client) Close() {}\n",
+	})
+	return root
+}
+
+const appComponent = `package component
+
+import (
+	"example.org/engine/hidden"
+	"example.org/engine/natsclient"
+	"example.org/engine/nested"
+)
+
+// Client is the app's own type of the same name as the engine's.
+type Client struct{}
+
+func (c *Client) SubscribeForRequests() {}
+
+type Component struct {
+	client *natsclient.Client
+}
+
+func (c *Component) subscribeVerb() {
+	c.client.SubscribeForRequests()
+}
+
+func build() {
+	natsclient.NewClient()
+}
+
+func viaLocal() {
+	c := natsclient.NewClient()
+	c.SubscribeForRequests()
+}
+
+func guards() {
+	natsclient.Gone()
+	natsclient.Twice()
+	natsclient.Capped()
+	hidden.Hidden()
+	nested.Nested()
+}
+`
+
+// TestCrossRepositoryCalls: calls into another indexed repository's root
+// module link to the IDs that repository's pass published, and to nothing it
+// did not publish.
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestCrossRepositoryCalls(t *testing.T) {
+	engine := engineTree(t)
+	engineResults, view := indexPeer(t, "engine", engine, "natsclient/capped.go", "hidden")
+	app := t.TempDir()
+	writePeerTree(t, app, map[string]string{
+		"go.mod":                 "module example.org/app\n",
+		"component/component.go": appComponent,
+	})
+	const rel = "component/component.go"
+	peers := servedBy(view)
+
+	t.Run("method_through_field", func(t *testing.T) {
+		want := publishedID(t, engineResults, ast.TypeMethod, "SubscribeForRequests")
+		got := peerCallsOf(t, "app", app, rel, peerMethod("app", "Component", "subscribeVerb", rel), peers)
+		if !slices.Contains(got, want) {
+			t.Fatalf("subscribeVerb calls %v, want the engine's published %s", got, want)
+		}
+		if slices.Contains(got, peerMethod("app", "Client", "SubscribeForRequests", rel)) {
+			t.Fatalf("subscribeVerb reached the app's own Client: %v", got)
+		}
+	})
+
+	t.Run("package_function_unique", func(t *testing.T) {
+		want := publishedID(t, engineResults, ast.TypeFunction, "NewClient")
+		got := peerCallsOf(t, "app", app, rel, peerFunction("app", "build", rel), peers)
+		if !slices.Equal(got, []string{want}) {
+			t.Fatalf("build calls %v, want [%s]", got, want)
+		}
+	})
+
+	t.Run("peer_constructor_same_named_type", func(t *testing.T) {
+		want := publishedID(t, engineResults, ast.TypeMethod, "SubscribeForRequests")
+		got := peerCallsOf(t, "app", app, rel, peerFunction("app", "viaLocal", rel), peers)
+		if !slices.Contains(got, want) {
+			t.Fatalf("viaLocal calls %v, want the engine's %s", got, want)
+		}
+		if slices.Contains(got, peerMethod("app", "Client", "SubscribeForRequests", rel)) {
+			t.Fatalf("the engine constructor's *Client was captured by the app's Client: %v", got)
+		}
+	})
+
+	t.Run("no_edge_without_an_admitted_target", func(t *testing.T) {
+		got := peerCallsOf(t, "app", app, rel, peerFunction("app", "guards", rel), peers)
+		for _, c := range got {
+			if strings.Contains(c, ".engine.") || strings.Contains(c, "engine-nested") {
+				t.Errorf("guards gained an edge into the engine: %s", c)
+			}
+		}
+		for _, name := range []string{"natsclient.Gone", "natsclient.Twice", "natsclient.Capped", "hidden.Hidden", "nested.Nested"} {
+			want := "external:example.org/engine/" + name
+			if !slices.Contains(got, want) {
+				t.Errorf("guards calls %v, want %s kept external", got, want)
+			}
+		}
+	})
+
+	t.Run("no_peers_resolves_as_before", func(t *testing.T) {
+		got := peerCallsOf(t, "app", app, rel, peerMethod("app", "Component", "subscribeVerb", rel), nil)
+		if len(got) != 0 {
+			t.Fatalf("without peers subscribeVerb calls %v, want none", got)
+		}
+		got = peerCallsOf(t, "app", app, rel, peerFunction("app", "build", rel), nil)
+		if !slices.Equal(got, []string{"external:example.org/engine/natsclient.NewClient"}) {
+			t.Fatalf("without peers build calls %v", got)
+		}
+	})
+}
+
+// TestCrossRepositoryCalls_PrefixInferredDirIsNotLocal: a caller module
+// example.org/sdk with no v2/ directory imports a separately indexed module
+// example.org/sdk/v2. The directory its module prefix infers holds no package,
+// so the peer's admitted package resolves the function, the constructor's
+// result and its method; a local v2/ package keeps the local result even when
+// it lacks the symbol (judge ruling 7461488068).
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestCrossRepositoryCalls_PrefixInferredDirIsNotLocal(t *testing.T) {
+	v2 := t.TempDir()
+	writePeerTree(t, v2, map[string]string{
+		"go.mod":    "module example.org/sdk/v2\n",
+		"client.go": "package sdkv2\n\ntype Client struct{}\n\nfunc (c *Client) Close() {}\n\nfunc NewClient() *Client { return &Client{} }\n",
+	})
+	v2Results, view := indexPeer(t, "sdk-v2", v2)
+	newClient := publishedID(t, v2Results, ast.TypeFunction, "NewClient")
+	closeID := publishedID(t, v2Results, ast.TypeMethod, "Close")
+
+	const caller = "package sdk\n\nimport \"example.org/sdk/v2\"\n\nfunc Build() {\n\tsdkv2.NewClient()\n}\n\nfunc Use() {\n\tc := sdkv2.NewClient()\n\tc.Close()\n}\n"
+	sdk := t.TempDir()
+	writePeerTree(t, sdk, map[string]string{"go.mod": "module example.org/sdk\n", "sdk.go": caller})
+
+	if got := peerCallsOf(t, "sdk", sdk, "sdk.go", peerFunction("sdk", "Build", "sdk.go"), servedBy(view)); !slices.Equal(got, []string{newClient}) {
+		t.Fatalf("Build calls %v, want the peer's published [%s]", got, newClient)
+	}
+	got := peerCallsOf(t, "sdk", sdk, "sdk.go", peerFunction("sdk", "Use", "sdk.go"), servedBy(view))
+	if !slices.Contains(got, newClient) || !slices.Contains(got, closeID) {
+		t.Fatalf("Use calls %v, want %s and %s", got, newClient, closeID)
+	}
+
+	// A local v2/ package exists but declares neither symbol: the local result
+	// stands and nothing links to the peer.
+	writePeerTree(t, sdk, map[string]string{"v2/v2.go": "package sdkv2\n\ntype Client struct{}\n"})
+	for _, fn := range []string{"Build", "Use"} {
+		for _, c := range peerCallsOf(t, "sdk", sdk, "sdk.go", peerFunction("sdk", fn, "sdk.go"), servedBy(view)) {
+			if c == newClient || c == closeID {
+				t.Errorf("%s linked to the peer's %s although the caller has a local v2 package", fn, c)
+			}
+		}
+	}
+}

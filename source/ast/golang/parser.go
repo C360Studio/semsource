@@ -59,6 +59,12 @@ type Parser struct {
 	// memo holds directory answers for the duration of one ParseFile.
 	memo *parseMemo
 
+	// peers, when set by the owning source, returns the package another
+	// indexed repository admitted at an import path; call resolution consults
+	// it for an import the caller's module has no package for
+	// (go-cross-repository-call-edges D1).
+	peers PeerLookup
+
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
 	// validated by a name+size+mtime signature (see imports.go), so a bulk index
@@ -605,6 +611,14 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 				}
 			}
+		}
+		// An import the caller's module has no package for, served by another
+		// indexed repository, links to the ID that repository admitted
+		// (go-cross-repository-call-edges D1).
+		if id, ok := p.peerFuncID(pkgAlias, funcPart, filePath); ok {
+			return id
+		}
+		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// External function: create reference ID with import path
 			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
 		}

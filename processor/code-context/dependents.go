@@ -191,7 +191,19 @@ type dependent struct {
 	Handle     string `json:"handle"`
 	Repository string `json:"repository"`
 	Test       bool   `json:"test"`
+	// LinkedBy says how a caller in another repository was linked: by import
+	// path and symbol name against that repository's index, not by the
+	// version the caller pins (go-cross-repository-call-edges D4).
+	LinkedBy string `json:"linked_by,omitempty"`
 }
+
+// linkedByImportPathAndSymbol is the only cross-repository link mechanism:
+// a Go call resolved against another indexed repository's admitted package.
+const linkedByImportPathAndSymbol = "import_path_and_symbol"
+
+// callerRole is the incoming role of a calls edge (the code lens's
+// ast.CodeCalls edge spec).
+const callerRole = "caller"
 
 // impactRoles maps each predicate the lens's impact facet walks to its incoming
 // role, the same edge specs the engine's impact closure walks.
@@ -269,7 +281,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 	}
 	for handle, d := range out {
-		d.page(lens, edges[handle], hydrated, page)
+		d.page(lens, systemOf(handle), edges[handle], hydrated, page)
 	}
 	return out
 }
@@ -280,7 +292,7 @@ type dependentEdge struct{ role, source string }
 // page builds d's entries from the seed's edges whose source hydrated, sorts
 // them, and keeps the requested page. A source that did not hydrate makes d
 // incomplete.
-func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
+func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
 		ent := hydrated[e.source]
@@ -289,7 +301,7 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			continue
 		}
 		loc := lens.Location(ent)
-		all = append(all, dependent{
+		dep := dependent{
 			Role:       e.role,
 			Name:       lens.Label(ent),
 			Kind:       lens.Kind(ent),
@@ -298,7 +310,11 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			Handle:     ent.ID,
 			Repository: systemOf(ent.ID),
 			Test:       ent.First(ast.CodeTest) != "",
-		})
+		}
+		if e.role == callerRole && dep.Repository != "" && seedSystem != "" && dep.Repository != seedSystem {
+			dep.LinkedBy = linkedByImportPathAndSymbol
+		}
+		all = append(all, dep)
 	}
 	slices.SortFunc(all, compareDependents)
 	d.Total = len(all)

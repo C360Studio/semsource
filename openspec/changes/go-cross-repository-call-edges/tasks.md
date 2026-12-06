@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
+- [x] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
 
 ## 1. Repro (each fails on main unless marked a guard)
 
@@ -16,33 +16,33 @@ The fixture is two temp repositories:
   (`go.mod` `example.org/sdk/v2`, root package `sdkv2` with `type Client struct{}`, `func (c *Client) Close()` and
   `func NewClient() *Client`).
 
-- [ ] 1.1 With `engine`'s snapshot visible to `app`, `c.client.SubscribeForRequests()` in `app` emits a `calls` edge
+- [x] 1.1 With `engine`'s snapshot visible to `app`, `c.client.SubscribeForRequests()` in `app` emits a `calls` edge
   equal to the method ID `engine`'s pass admitted. Premise: `methodImportDir` refuses the import (`gomod.go:113`).
   Test: `TestCrossRepositoryCalls/method_through_field`.
-- [ ] 1.2 `natsclient.NewClient()` targets `engine`'s admitted function ID, not `external:`. With a second
+- [x] 1.2 `natsclient.NewClient()` targets `engine`'s admitted function ID, not `external:`. With a second
   declaration of `NewClient` in `engine` (two files, or one constrained file), it stays `external:`. Premise:
   `parser.go:597`. Test: `.../package_function_unique`.
-- [ ] 1.3 `c := natsclient.NewClient(); c.SubscribeForRequests()` in `app` targets `engine`'s method, never `app`'s
+- [x] 1.3 `c := natsclient.NewClient(); c.SubscribeForRequests()` in `app` targets `engine`'s method, never `app`'s
   same-named `Client` (#577 path, `locals.go:96,162,203`). Test: `.../peer_constructor_same_named_type`.
-- [ ] 1.3a In `sdk`, `sdkv2.NewClient()` targets the ID `sdkv2`'s pass published, and `c := sdkv2.NewClient();
+- [x] 1.3a In `sdk`, `sdkv2.NewClient()` targets the ID `sdkv2`'s pass published, and `c := sdkv2.NewClient();
   c.Close()` targets `sdkv2`'s `Close`. Premise: `inRepoImportDir` maps `example.org/sdk/v2` to the absent local
   `v2` on the prefix alone (`gomod.go:97-123`), so the call stays `external:`. With a local `v2/` package
   present but its symbol missing, the local result is kept. Test: `.../prefix_inferred_dir_is_not_local`.
-- [ ] 1.4 Guard (passes on main). Each of these emits no edge (a function call stays `external:`): a symbol
+- [x] 1.4 Guard (passes on main). Each of these emits no edge (a function call stays `external:`): a symbol
   `engine` does not declare; one in an excluded dir, an over-cap file or `engine`'s fold set; a nested module
   inside `engine`; a module path two registrations claim; a prefix that is not slash-delimited; and a peer under
   another authority. Test: `.../no_edge_without_an_admitted_target`.
-- [ ] 1.5 Guard: with no registration, every existing `source/ast/golang` test passes unchanged.
-- [ ] 1.6 Reconciliation, with `app`'s bytes unchanged throughout. Test: `TestPeerReconciliation` in
+- [x] 1.5 Guard: with no registration, every existing `source/ast/golang` test passes unchanged.
+- [x] 1.6 Reconciliation, with `app`'s bytes unchanged throughout. Test: `TestPeerReconciliation` in
   `processor/ast-source`.
   - Rename: `engine` renames `SubscribeForRequests` and completes a pass. After the rename and the caller's
     reconciling pass, the retained old target loses the caller and the renamed target has no such caller.
   - Move: `engine` moves the same receiver and method name to a different defining file and completes a pass. Its
     admitted ID changes, and after `app`'s reconciling pass the caller has moved from the old ID to the new one.
-- [ ] 1.7 `code_impact`: a `caller` whose repository differs from the seed's carries `linked_by`. Neither a
+- [x] 1.7 `code_impact`: a `caller` whose repository differs from the seed's carries `linked_by`. Neither a
   same-repository caller nor a cross-system `implemented_by` or `referenced_by` entry does. Test:
   `TestImpactCallersLinkedByAcrossRepositories`.
-- [ ] 1.8 Registry, under `-race` with explicit synchronization (no sleeps). Test: `TestPeerRegistry`, with these
+- [x] 1.8 Registry, under `-race` with explicit synchronization (no sleeps). Test: `TestPeerRegistry`, with these
   subtests:
   - startup: no view before the peer's first successful pass; a view once it completes;
   - publication gate: a refused first publication leaves the path unavailable, and its ID is exposed only after a
@@ -56,16 +56,16 @@ The fixture is two temp repositories:
 
 ## 2. Implementation
 
-- [ ] 2.1 `source/ast/golang`: build a declaration view from a pass's admitted entities and package scans (types
+- [x] 2.1 `source/ast/golang`: build a declaration view from a pass's admitted entities and package scans (types
   bound to an (import path, name) pair). Add a second package-location kind (peer view, import path) on the call
   paths only: `callNameToEntityID`, `resolveMethodCall`, `initializerFunc`, `resultType` and `uniqueTypeDir`.
   Install a peer lookup hook in the style of `SetDirAdmission` (design D1, D3).
-- [ ] 2.2 `processor/ast-source`: a process-wide registry keyed by authority, with registrations identified by
+- [x] 2.2 `processor/ast-source`: a process-wide registry keyed by authority, with registrations identified by
   path watcher. Build the candidate from the folded pass. Install it only once the pass completes and all required
   declaration publications have been accepted by the existing publisher. On cancellation or refusal, keep the
   previous successful view, or leave the path unavailable before its first success. `Stop` removes its
   component's registrations; each consumer pass reads the registry once, excluding only its own path (design D2).
-- [ ] 2.3 `processor/code-context`: `linked_by` on `caller` dependents whose system differs from the seed's
+- [x] 2.3 `processor/code-context`: `linked_by` on `caller` dependents whose system differs from the seed's
   (design D4).
 
 ## 3. Verification

@@ -1,0 +1,155 @@
+package astsource
+
+import (
+	"strings"
+	"sync"
+
+	"github.com/c360studio/semsource/entityid"
+	semsourceast "github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/ast/golang"
+)
+
+// peerViewer is implemented by parsers that publish a view of the declarations
+// a pass admitted and resolve calls against other paths' views (Go;
+// go-cross-repository-call-edges D1, D2).
+type peerViewer interface {
+	SetPeers(lookup golang.PeerLookup)
+	BuildView(results []*semsourceast.ParseResult) *golang.View
+}
+
+// peerRegistry is the process-wide table of Go declaration views, by effective
+// authority. A registration is identified by its path watcher, which lives as
+// long as the path it watches; a replacement component has distinct watchers.
+// Views are immutable, so a reader holds no lock while it resolves (D2).
+type peerRegistry struct {
+	mu     sync.RWMutex
+	paths  map[entityid.Authority]map[*pathWatcher]peerRegistration
+	closed map[*Component]bool
+}
+
+type peerRegistration struct {
+	owner *Component
+	view  *golang.View
+}
+
+func newPeerRegistry() *peerRegistry {
+	return &peerRegistry{
+		paths:  make(map[entityid.Authority]map[*pathWatcher]peerRegistration),
+		closed: make(map[*Component]bool),
+	}
+}
+
+// processPeers is the registry every AST source of this process shares, so a
+// repository indexed by one source links to one indexed by another.
+var processPeers = newPeerRegistry()
+
+// install makes view pw's current view, replacing its previous one, unless
+// owner has stopped.
+func (r *peerRegistry) install(authority entityid.Authority, owner *Component, pw *pathWatcher, view *golang.View) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed[owner] {
+		return
+	}
+	regs := r.paths[authority]
+	if regs == nil {
+		regs = make(map[*pathWatcher]peerRegistration)
+		r.paths[authority] = regs
+	}
+	regs[pw] = peerRegistration{owner: owner, view: view}
+}
+
+// withdraw removes pw's registration: its root no longer declares a module.
+func (r *peerRegistry) withdraw(authority entityid.Authority, pw *pathWatcher) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.paths[authority], pw)
+}
+
+// open lets owner install again (a Start after a Stop).
+func (r *peerRegistry) open(owner *Component) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.closed, owner)
+}
+
+// close removes every registration of owner's path watchers and refuses its
+// later installs, so a pass still finishing after Stop cannot re-register.
+func (r *peerRegistry) close(owner *Component) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed[owner] = true
+	for _, regs := range r.paths {
+		for pw, reg := range regs {
+			if reg.owner == owner {
+				delete(regs, pw)
+			}
+		}
+	}
+}
+
+// lookup takes one synchronized snapshot of the views in authority, excluding
+// only self's registration: every other path, a sibling of the same component
+// included, takes part in the unique-owner check. An import path is served by
+// a view whose module path equals it or is a slash-delimited prefix of it, and
+// only when exactly one view matches.
+func (r *peerRegistry) lookup(authority entityid.Authority, self *pathWatcher) golang.PeerLookup {
+	r.mu.RLock()
+	var views []*golang.View
+	for pw, reg := range r.paths[authority] {
+		if pw != self {
+			views = append(views, reg.view)
+		}
+	}
+	r.mu.RUnlock()
+	if len(views) == 0 {
+		return nil
+	}
+	return func(importPath string) *golang.PeerPackage {
+		var owner *golang.View
+		for _, v := range views {
+			if importPath != v.ModulePath && !strings.HasPrefix(importPath, v.ModulePath+"/") {
+				continue
+			}
+			if owner != nil {
+				return nil // two claimants: no owner
+			}
+			owner = v
+		}
+		if owner == nil {
+			return nil
+		}
+		return owner.Packages[importPath]
+	}
+}
+
+// peerLookup is the lookup one pass (or one watch event) of pw resolves with.
+func (c *Component) peerLookup(pw *pathWatcher) golang.PeerLookup {
+	if c.peers == nil {
+		return nil
+	}
+	return c.peers.lookup(c.authority, pw)
+}
+
+// installView publishes pw's view after a full pass. The candidate is built
+// from the folded pass and installed only once the pass completed and the
+// publisher accepted every publication it required; otherwise the previous
+// successful view stays, or the path stays unavailable before its first
+// success (D2).
+func (c *Component) installView(pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool) {
+	if c.peers == nil || !accepted {
+		return
+	}
+	parser, ok := pw.parsers["go"].(peerViewer)
+	if !ok {
+		return
+	}
+	pw.parseMu.Lock()
+	view := parser.BuildView(results)
+	pw.parseMu.Unlock()
+	if view == nil {
+		c.peers.withdraw(c.authority, pw)
+		return
+	}
+	c.peers.install(c.authority, c, pw, view)
+}

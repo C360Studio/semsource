@@ -698,3 +698,55 @@ func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 		}
 	}
 }
+
+// TestImpactCallersLinkedByAcrossRepositories: a caller in another repository
+// says it was linked by import path and symbol; a same-repository caller and
+// cross-repository implementers and references carry no label, and the label
+// leaves complete alone.
+// spec: fusion-gateway / A caller in another repository says how it is linked
+func TestImpactCallersLinkedByAcrossRepositories(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	local := addFunc(g, "github-com-acme-engine", "Initialize", "processor/graph-ingest/component.go", 88, false)
+	cross := addFunc(g, "github-com-acme-semsource", "subscribeVerb", "processor/code-context/component.go", 281, false)
+	impl := addFunc(g, "github-com-acme-semsource", "Decoder", "graph/decoder.go", 12, false)
+	ref := addFunc(g, "github-com-acme-semsource", "decodeRef", "graph/ref.go", 7, false)
+	g.AddEdge(local, ast.CodeCalls, depSeed)
+	g.AddEdge(cross, ast.CodeCalls, depSeed)
+	g.AddEdge(impl, ast.CodeImplements, depSeed)
+	g.AddEdge(ref, ast.CodeReferences, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+		var got struct {
+			Dependents map[string]struct {
+				Entries []struct {
+					Role     string  `json:"role"`
+					Handle   string  `json:"handle"`
+					Path     string  `json:"path"`
+					Line     int     `json:"line"`
+					LinkedBy *string `json:"linked_by"`
+				} `json:"entries"`
+				Complete bool `json:"complete"`
+			} `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		d := got.Dependents[depSeed]
+		if !d.Complete || len(d.Entries) != 4 {
+			t.Fatalf("%s: complete=%v with %d entries, want true with 4", handler, d.Complete, len(d.Entries))
+		}
+		for _, e := range d.Entries {
+			labelled := e.LinkedBy != nil
+			want := e.Handle == cross
+			if labelled != want || (labelled && *e.LinkedBy != "import_path_and_symbol") {
+				t.Errorf("%s: %s (%s) linked_by=%v, want labelled=%v", handler, e.Handle, e.Role, e.LinkedBy, want)
+			}
+			if e.Handle == cross && (e.Path != "processor/code-context/component.go" || e.Line != 281) {
+				t.Errorf("%s: the cross-repository caller is at %s:%d", handler, e.Path, e.Line)
+			}
+		}
+	}
+}
