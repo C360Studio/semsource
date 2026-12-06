@@ -13,15 +13,15 @@ absence is part of this contract.
 #### Scenario: Per-language call forms
 
 - **WHEN** the contract is read for a language
-- **THEN** it states: **Go** — package-function calls (same package or in-repo import) and method
-  calls on the enclosing receiver, a typed parameter, a short-declared local initialised by a
-  same-package function's unique concrete result, or (in same-package tests) a local initialised by
-  a typed parameter's declared field, through declared fields, to a method declared on that type;
-  other local-variable receivers, promoted methods, calls through interfaces, type parameters and
-  external types, and callees bound to function-typed parameters or locals, are dropped; **Python** — the existing seeded coverage; **Java** — class-qualified static,
-  own-class/`this.`, and declared-receiver instance calls through the supers walk; **TypeScript
-  and Svelte** — direct calls bound through in-file definitions or in-tree imports, plus
-  own-class/`this.` calls; **C** — name-bound direct calls to in-tree functions
+- **THEN** it states: **Go** — package-function calls (same package or in-repo import) and method calls on the
+  enclosing receiver, a typed parameter, a short-declared local initialised by a same-package or in-repo imported
+  function's unique concrete result, or (in same-package tests) a local initialised by a typed parameter's declared
+  field, through declared fields, to a method declared on that type; other local-variable receivers, promoted
+  methods, calls through interfaces, type parameters and external types, and callees bound to function-typed
+  parameters or locals, are dropped; **Python** — the existing seeded coverage; **Java** — class-qualified static,
+  own-class/`this.`, and declared-receiver instance calls through the supers walk; **TypeScript and Svelte** —
+  direct calls bound through in-file definitions or in-tree imports, plus own-class/`this.` calls; **C** —
+  name-bound direct calls to in-tree functions
 
 #### Scenario: Coverage is disclosed where consumers read
 
@@ -34,15 +34,15 @@ absence is part of this contract.
 
 - **WHEN** an agent reads the `code_impact` tool description
 - **THEN** it states that Go omits interface and promoted method calls and most local-receiver
-  calls, and names the two local forms that resolve
+  calls, and names the local forms that resolve
 
 ### Requirement: Go method calls resolve through declared receiver types
 
 For Go sources, a call `x.M(...)` or `x.f1.f2.M(...)` SHALL resolve to the entity ID of method `M` (scoped by its
 receiver type, built against the file declaring `M`) when `x` is the enclosing method's receiver, an explicitly
-typed parameter, or a local the rules below type, each `f` is a field explicitly declared on the current type, and `M` is declared directly on the
-final type, in the same package or an in-repo imported package. A selector that requires promotion SHALL give no
-edge.
+typed parameter, or a local the rules below type, each `f` is a field explicitly declared on the current type, and
+`M` is declared directly on the final type, in the same package or an in-repo imported package. A selector that
+requires promotion SHALL give no edge.
 
 #### Scenario: Call on the method receiver
 
@@ -87,12 +87,13 @@ edge.
 
 ## ADDED Requirements
 
-### Requirement: Go locals are typed by a unique same-package function result
+### Requirement: Go locals are typed by a unique package function result
 
-In production files and same-package internal tests, a short-declared local initialised by a call to a
-same-package function SHALL type a method call's receiver only when the name binds uniquely to an unconstrained,
-non-generic package function, the assignment arity and result position match, and the written result identifies a
-supported concrete receiver. At any ambiguous or unsupported step no edge SHALL be emitted.
+In production files and same-package internal tests, a short-declared local initialised by a call to a same-package
+function, or an imported in-repo package's function bound through the caller's imports, SHALL type a method call's
+receiver only when the name binds uniquely to an unconstrained, non-generic package function, the assignment arity
+and result position match, and the written result identifies a supported concrete receiver. At any ambiguous or
+unsupported step no edge SHALL be emitted.
 
 #### Scenario: Constructor result in a test, directly and in a closure
 
@@ -108,11 +109,19 @@ supported concrete receiver. At any ambiguous or unsupported step no edge SHALL 
 - **WHEN** a production function of `natsclient` calls `c, err := NewClient(url)` then `c.Close()`
 - **THEN** its `calls` includes `Client`'s `Close`, and its other targets are unchanged
 
+#### Scenario: Constructor result from an imported package
+
+- **GIVEN** an in-repo package `natsclient` declaring `func NewClient(urls string) (*Client, error)` and
+  `func (c *Client) Close()`
+- **WHEN** a production function in another package calls `c, err := natsclient.NewClient(url)` then `c.Close()`
+- **THEN** its `calls` includes `Client`'s `Close`, and its other targets are unchanged
+
 #### Scenario: Ambiguous or unsupported initialisers give no edge
 
 - **WHEN** the local is initialised by a function declared in two files, by one declared in a constrained file
   alongside an unconstrained one (in either file order), by a generic function, by one whose result at that
-  position is an interface, a slice or a type parameter, with mismatched arity, by an imported function, a method
+  position is an interface, a slice or a type parameter, with mismatched arity, by a function of an external module, a
+  blank- or dot-imported, excluded or nested-module package, or a qualifier bound to two packages, by a method
   call, a literal, `new`, a type assertion or `range`, or when the callee name is shadowed by a local
 - **THEN** no `code.relationship.calls` edge is emitted for the method call
 

@@ -11,16 +11,20 @@
   accepts only a `*Field`. Test: `TestGoParser_LocalFromSamePackageFunctionResult/test`.
 - [ ] 1.2 Rule (a) in production: the same shape in a production caller gives the edge, and the caller's other
   targets equal a literal list. Test: `.../production`.
-- [ ] 1.3 Rule (a) through a test helper, and rule (b) through a test struct's field, in an internal test
+- [ ] 1.3 Rule (a) through an imported in-repo function (`c, err := natsclient.NewClient(url)` in another
+  package, aliased and unaliased imports) gives the edge; an external-module, blank, dot, excluded or
+  nested-module import, or an ambiguous qualifier, gives none. Premise: `resolveQualifier` (`methods.go:96-117`)
+  types no local today. Test: `.../imported`.
+- [ ] 1.4 Rule (a) through a test helper, and rule (b) through a test struct's field, in an internal test
   (`connectedRequestClient`, `tc.c` shapes). Premise: `imports.go:115` skips `_test.go`.
   Test: `TestGoParser_TestDeclarationsTypeInternalTests`.
-- [ ] 1.4 Guard: a production declaration plus a competing internal test declaration, and a `helper_linux_test.go`
+- [ ] 1.5 Guard: a production declaration plus a competing internal test declaration, and a `helper_linux_test.go`
   declaration, in both parse orders: the production caller's targets equal literal expected values (not a second
   parse under the new rule); the internal test caller gets no edge; a `p_test` caller gets none from test
   declarations. Premise: `buildconstraint.go:35-47` misses the `_test` suffix.
   Test: `TestGoParser_TestDeclarationsNeverReachProduction`.
-- [ ] 1.5 Guard (fails if 2.2 over-resolves): two-file, constrained-competitor (either order), generic, interface,
-  slice and type-parameter results; arity mismatch; imported function, method-call, literal, `new`, type-assertion
+- [ ] 1.6 Guard (fails if 2.2 over-resolves): two-file, constrained-competitor (either order), generic, interface,
+  slice and type-parameter results; arity mismatch; method-call, literal, `new`, type-assertion
   and `range` initialisers; shadowed callee. Test: `TestGoParser_UnsupportedLocalInitialisersInert`.
 
 ## 2. Resolution (D1-D3)
@@ -31,7 +35,7 @@
   `buildConstrained` drops a trailing `_test` (D2, D3). Test: extend `TestPackageScan_FuncsHarvested`.
 - [ ] 2.2 `resolveMethodCall` (`methods.go:288-339`) types a base whose `Obj.Decl` is an `*AssignStmt` with
   `Tok == DEFINE` and one call RHS per rule (a), or one selector RHS per rule (b) in an internal test, then reuses
-  the field hops and the production method lookup. Tests: 1.1-1.3, 1.5.
+  the field hops and the production method lookup. Tests: 1.1-1.4, 1.6.
 
 ## 3. Disclosure (D4)
 
@@ -45,7 +49,8 @@
   (design Context) has a `calls` edge from its enclosing function to the production `Client.SubscribeForRequests`,
   with the distinct caller entities listed separately and each `test: true`; 0 dangling. Production gains only
   edges rule (a) admits and every existing production edge is unchanged, verified as a before/after diff listing
-  each added production edge.
+  each added production edge, with imported-form edges (rule (a) through an imported function) reported separately
+  from same-package ones.
 - [ ] 4.2 `task lint`, `go test ./...`, `go test -race -tags=integration ./source/... ./processor/ast-source/...`,
   `task spec:check`, `ateam test-spec --base origin/main`; overlay mutants of the uniqueness count, the arity check,
   the internal-test gate and the `_test` suffix strip are each caught.

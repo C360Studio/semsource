@@ -2,16 +2,18 @@
 
 ## Binding scope
 
-Two owner rulings on PR #586 bind this change:
+Three owner rulings on PR #586 bind this change:
 
 - 2026-12-06, comment 7457705283: "i would like to have them fixed and not just noted". #577's 13 callers are
   recovered as call edges; disclosure alone does not satisfy it (overrides the judge's comment 7457659481).
 - 2026-12-06, comment 7457800711: "Production too". The same conservative rule (a unique, non-generic package
   function result, otherwise no edge) also types production locals. "Production results unchanged" becomes
   "production gains only edges this rule admits; no existing production edge changes".
+- 2026-12-06, comment 7457858940: "Include imported" (answering O1). Rule (a) also types a local initialised by an
+  imported package's function, under the same conservative rule, with its own before/after production diff.
 
 Within that scope, D1-D4 take the judge's narrowed wording (comment 7457771945), with rule (a) widened to
-production.
+production and to imported functions.
 
 ## Context
 
@@ -19,6 +21,10 @@ production.
   `resolveMethodCall` (`:542`), else keeps the raw inert `"c.M"` (`:556`). `resolveMethodCall`
   (`source/ast/golang/methods.go:288-339`) types the base only when `Obj.Decl` is a receiver or parameter `*Field`
   in `typedParams` (`:304-306`, `:236-266`); a `:=` local (`*AssignStmt`) gives "".
+- `resolveQualifier` (`methods.go:96-117`) binds a qualifier as the compiler does (no blank or dot import; an
+  unaliased in-repo import by its declared package name, which must be unique); `methodImportDir`
+  (`gomod.go:114`) and `admitsDir` map it to an admitted in-repo directory of this module. Function-kind calls use
+  the looser `importMap` (`parser.go:584`) and keep doing so.
 - `paramType` (`methods.go:347-370`) checks an unqualified name against the file scope (`:363`) and the scanned
   package's name (`:366`). Field hops and the final method use `packageScan` tables with ambiguity and admission
   guards (`methods.go:316-338`).
@@ -40,15 +46,18 @@ Non-goals: see the proposal.
 
 ## Decisions
 
-### D1 Which locals are typed (judge's wording, rule (a) widened by the owner)
+### D1 Which locals are typed (judge's wording, rule (a) widened by the owner twice)
 
-"In production files and in a same-package internal test, resolve a method on a short-declared local initialized
-by (a) a call to a same-package function with a concrete declared result at that local's position. In a
-same-package internal test, also resolve one initialized by (b) a directly declared field of an explicitly typed
-parameter. Use the bound local declaration, including inside a closure." A single call with matching result arity
-suffices (`x := F()`, `x, err := F()`). Reuse the parameter, field and method lookup. Out: general RHS pairing,
-recursive local inference, literal and `new` typing, method-result typing, imported function initializers.
-Rejected: the earlier D1-A (all declaration forms), which adds production edges no ruling admits.
+"In production files and in a same-package internal test, resolve a method on a short-declared local initialized by
+(a) a call to a same-package function, or to an imported package's function resolved through the declaring file's
+import binding to an indexed package, with a concrete declared result at that local's position. In a same-package
+internal test, also resolve one initialized by (b) a directly declared field of an explicitly typed parameter. Use
+the bound local declaration, including inside a closure." A single call with matching result arity suffices (`x :=
+F()`, `x, err := F()`). Reuse the parameter, field and method lookup. An imported callee `pkg.F` needs `pkg` to have
+no same-file `Obj`, `resolveQualifier` to bind it, and its directory to be admitted; its uniqueness is counted in
+that package's production tables only. Out: general RHS pairing, recursive local inference, literal and `new`
+typing, method-result typing, external-module functions. Rejected: the earlier D1-A (all declaration forms), which
+adds production edges no ruling admits.
 
 ### D2 Uniqueness (judge's wording, unchanged)
 
@@ -67,18 +76,19 @@ leave every production caller's targets identical." The same scan harvests inter
 the directory's package; `p_test` excluded) into separate test-function and test-field tables; the production
 tables are built from production files alone, as today. The signature covers test files so an edit refreshes the
 tables. `buildConstrained` drops a trailing `_test` before judging GOOS/GOARCH. An internal test caller's
-uniqueness count spans production and test declarations. Rejected: test-file methods as targets, and widening
-parameter, package-function or imported-package lookup.
+uniqueness count spans production and test declarations. An imported package's test declarations are never consulted
+(Go cannot import them). Rejected: test-file methods as targets, and widening parameter lookup.
 
 ### D4 Disclosure (judge's wording, updated for production)
 
 The `code_impact` clause becomes: "Go omits interface and promoted method calls and most local-receiver calls;
-locals from a same-package function's result resolve, and in same-package tests also from typed parameter fields."
-The coverage spec and `docs/design/code-edges-by-language.md` name the two forms. Reply and `complete` unchanged.
+locals from an in-repo function's result resolve, and in same-package tests also from typed parameter fields."
+The coverage spec and `docs/design/code-edges-by-language.md` name the forms. Reply and `complete` unchanged.
 
 ## Risks / Trade-offs
 
-- Production edges are added: the before/after diff on semengine lists each one for review.
+- Production edges are added: the before/after diff on semengine lists each one for review, imported-form edges
+  separately (the larger share: ~381 candidate sites against ~92 same-package, both upper bounds).
 - Production drift from test code: tested with a real production declaration plus a competing test declaration in
   both parse orders, against literal expected targets, not against a second parse under the new rule.
 - Watch: the sweep re-resolves callers and compares targets (`processor/ast-source/resolution.go`).
@@ -89,6 +99,5 @@ Additive. Edges appear on the next parse of each file; no identity change, no re
 
 ## Open Questions
 
-- O1 (owner, recommended: keep out). Imported constructors (`x, err := pkg.NewX()`) are the larger production form
-  (~381 candidate sites on semengine against ~92 same-package, both upper bounds). Neither ruling names them and no
-  reported site needs them; the owner's "Production too" does not require them. A follow-up issue can take them.
+- O1 closed: the owner ruled "Include imported" (comment 7457858940); rule (a) covers imported in-repo functions
+  (D1). No open questions remain.
