@@ -2,25 +2,25 @@
 
 ## ADDED Requirements
 
-### Requirement: Dependents name the classes the index does not record
+### Requirement: Go interface dependents disclose what the index omits
 
-A seed's dependents SHALL carry `note`, one sentence naming the dependent classes the index never records for the
-seed's language and kind, when there are any, and SHALL omit it otherwise. For a Go interface the note SHALL name
-implementers in packages that neither declare nor import the interface's package, interfaces whose methods include
-it, implementers in external test packages, and uses inside function bodies. `note` SHALL NOT change `complete`.
+Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
+implementers declared in test files, implementers outside the interface's own package and its importing packages,
+other interfaces with the same or a larger method set, and references inside function bodies." `note` SHALL NOT
+change `complete`, and no other seed SHALL carry it.
 
-#### Scenario: A Go interface's dependents say what is not listed
+#### Scenario: A healthy read of a Go interface carries the note
 
-- **GIVEN** a healthy read of `graph.Graphable` (a Go interface) returning three implementers
-- **WHEN** an impact request pages its dependents
-- **THEN** its dependents carry `"complete": true`, `total` 3 and a `note` naming each of those four classes
+- **GIVEN** `graph.Graphable` (a Go interface) with three indexed implementers and a healthy graph
+- **WHEN** `code_impact` is called with `{"query": "Graphable"}`
+- **THEN** its dependents carry `"complete": true`, `total` 3 and that `note`
 
-#### Scenario: A failed read stays incomplete with its note
+#### Scenario: A failed read of a Go interface keeps the note
 
-- **WHEN** the neighbors read of a Go interface seed fails
+- **WHEN** `code_impact` resolves a Go interface seed and its neighbors read fails
 - **THEN** its dependents carry `"complete": false` and the same `note`
 
-#### Scenario: A Go function has no note
+#### Scenario: Other seeds carry no note
 
-- **WHEN** an impact request pages the dependents of a Go function
+- **WHEN** `code_impact` resolves a Go function, a Go struct or a Python class
 - **THEN** its dependents carry no `note`
