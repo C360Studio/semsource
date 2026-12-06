@@ -16,6 +16,7 @@ import (
 // (go-method-call-edges D1).
 //
 // spec: code-call-graph / Go method calls resolve through declared receiver types
+// spec: code-call-graph / Go locals are typed by a unique package function result
 func TestPackageScan_FuncsHarvested(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, src string) {
@@ -63,6 +64,27 @@ func TestPackageScan_FuncsHarvested(t *testing.T) {
 	write("b.go", "package p\ntype M struct{}\nfunc (M) Beta() {}\nfunc Gamma() {}\n")
 	if got := p.packageFuncs(".")["Gamma"]; got != "b.go" {
 		t.Errorf("after sibling edit, funcs[Gamma] = %q, want b.go", got)
+	}
+
+	// go-local-receiver-call-edges D2-D3: every declaration of a package
+	// function is kept with its signature, so uniqueness is decided after
+	// counting; internal test functions live only in the separate test scan.
+	write("g.go", "package p\nfunc Gen[T any]() *M { return nil }\nfunc Two() {}\n")
+	write("h_linux.go", "package p\nfunc Two() {}\nfunc Plat() {}\n")
+	scan = p.packageScan(".")
+	if d, ok := uniqueFunc(scan.funcDecls["Alpha"]); !ok || d.rel != "a.go" || d.ft == nil {
+		t.Errorf("uniqueFunc(Alpha) = %+v,%v, want a.go", d, ok)
+	}
+	for _, name := range []string{"Gen", "Two", "Plat", "TestOnly", "Beta"} {
+		if d, ok := uniqueFunc(scan.funcDecls[name]); ok {
+			t.Errorf("uniqueFunc(%s) = %+v, want none (generic, competing, constrained, test-only or a method)", name, d)
+		}
+	}
+	if got := len(scan.funcDecls["Two"]); got != 2 {
+		t.Errorf("funcDecls[Two] holds %d declarations, want both counted", got)
+	}
+	if d, ok := uniqueFunc(p.testScan(".", "p").funcs["TestOnly"]); !ok || d.rel != "c_test.go" {
+		t.Errorf("testScan funcs[TestOnly] = %+v,%v, want c_test.go", d, ok)
 	}
 }
 

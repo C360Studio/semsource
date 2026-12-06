@@ -44,14 +44,26 @@ A **method** call resolves only when its receiver's type is written down where t
 parser can read it (`go-method-call-edges`, #532):
 
 - the receiver starts at the enclosing method's receiver or at a parameter with a written
-  named type (`c.M()`, `deps.M()`), function-literal parameters included;
+  named type (`c.M()`, `deps.M()`), function-literal parameters included, or at a
+  short-declared local typed by its initializer (`go-local-receiver-call-edges`, #577):
+  - a call to a package function, of the same package (`c, err := NewClient(url)`) or of an
+    in-repo import (`c, err := natsclient.NewClient(url)`), whose declared result at the
+    local's position is a named type, in production and tests alike. The function must be
+    declared once, in a file every build compiles, and not be generic; an imported one
+    needs exactly one import of the caller's file binding its qualifier;
+  - in a test file of the package's own (internal) tests only, a field declared directly on
+    an explicitly typed parameter's type (`c := tc.c`). Such a test file also sees its
+    package's internal test helpers and struct types for these two lookups; production
+    files, other packages and external `p_test` packages never do, and the final method
+    always comes from production declarations;
 - it may then go through struct fields declared directly on each type, in the same
   package or an in-repo import (`c.natsClient.RequestClassified()`,
   `deps.Manager.Started()`), an embedded field named explicitly (`w.Client.M()`) included;
 - the method must be declared directly on the final type.
 
-Everything else is dropped, never guessed: calls on local variables (`kv := New(); kv.M()`),
-promoted methods (`s.Close()` where `Close` comes from an embedded struct), calls through
+Everything else is dropped, never guessed: other locals (`var kv = New()`, `kv := &KVStore{}`,
+`new(T)`, a method's result, a type assertion, `range`, a channel receive, a type switch, a
+function of another module), promoted methods (`s.Close()` where `Close` comes from an embedded struct), calls through
 interfaces, type parameters, external types, and anything inside a generic function or a
 method of a generic type. So are calls whose target is not certain: a method or type
 declared in competing build-variant files or in any build-constrained file (`//go:build`,
@@ -63,7 +75,7 @@ behind a linked directory), and a file whose symbols the source does not publish
 per-file symbol cap, the minified-asset guard, or the file-ID collision fold). A sweep republishes a
 caller whose resolved targets moved even when its own bytes did not, so a dependency edit
 reaches the graph on the next periodic index. `code_impact` on a Go method therefore lists the callers that
-hold the concrete type in a receiver, parameter or field; zero callers is not proof of
+hold the concrete type in a receiver, parameter, field or such a local; zero callers is not proof of
 none, and the tool description says so. Two known gaps remain open: two files whose paths
 fold to one file ID can still attribute a caller to the surviving package (#562), and an
 `import "C"` written as a raw string is not seen as a cgo constraint (#563).

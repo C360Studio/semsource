@@ -205,18 +205,20 @@ func (p *Parser) SetFileAdmission(admit func(rel string, symbols int) bool) {
 // ParseFile, not once per call site. Each ParseFile starts empty, so a watch
 // edit between two parses is always seen.
 type parseMemo struct {
-	scans   map[string]pkgTypesEntry
-	origins map[string]modOrigin
-	admits  map[string]bool
-	files   map[string]bool // file admission answers, by repo-relative path
+	scans     map[string]pkgTypesEntry
+	testScans map[string]testDeclEntry
+	origins   map[string]modOrigin
+	admits    map[string]bool
+	files     map[string]bool // file admission answers, by repo-relative path
 }
 
 func newParseMemo() *parseMemo {
 	return &parseMemo{
-		scans:   make(map[string]pkgTypesEntry),
-		origins: make(map[string]modOrigin),
-		admits:  make(map[string]bool),
-		files:   make(map[string]bool),
+		scans:     make(map[string]pkgTypesEntry),
+		testScans: make(map[string]testDeclEntry),
+		origins:   make(map[string]modOrigin),
+		admits:    make(map[string]bool),
+		files:     make(map[string]bool),
 	}
 }
 
@@ -281,7 +283,8 @@ func genericReceiver(expr goast.Expr) bool {
 // resolveMethodCall returns the entity ID of the method a selector call
 // reaches, or "" when it cannot be confirmed. The chain must start at an ident
 // bound to one of params, whose written type is a package-level type of this
-// file's own package or an import-qualified type, follow only fields declared
+// file's own package or an import-qualified type, or at a short-declared local
+// localType types (go-local-receiver-call-edges D1), follow only fields declared
 // directly on each type, and end at a method declared directly on the final
 // type, in this package or an admitted in-repo import (D1-D3). Promotion,
 // interfaces, external, local, ambiguous and unknown types all report "" (D4).
@@ -300,11 +303,21 @@ func (p *Parser) resolveMethodCall(sel *goast.SelectorExpr, params map[*goast.Fi
 	if !ok || base.Obj == nil || base.Obj.Kind != goast.Var {
 		return ""
 	}
-	field, ok := base.Obj.Decl.(*goast.Field)
-	if !ok || !params[field] {
+	var t goDeclType
+	switch decl := base.Obj.Decl.(type) {
+	case *goast.Field:
+		if !params[decl] {
+			return ""
+		}
+		t, ok = p.paramType(decl.Type, filePath)
+	case *goast.AssignStmt:
+		if params == nil { // a generic function resolves nothing (typedParams)
+			return ""
+		}
+		t, ok = p.localType(base, decl, params, filePath)
+	default:
 		return ""
 	}
-	t, ok := p.paramType(field.Type, filePath)
 	if !ok {
 		return ""
 	}

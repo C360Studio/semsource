@@ -15,7 +15,8 @@ func goIgnoredName(name string) bool {
 // a `//go:build` or `// +build` line above its package clause, it imports "C"
 // (an implicit cgo constraint), or its name ends in a known GOOS or GOARCH
 // suffix (go/build's goodOSArchFile rule, which judges the name before its
-// first dot, so impl_linux.gen.go is Linux-only).
+// first dot, so impl_linux.gen.go is Linux-only). A trailing `_test` is dropped
+// first, as go/build does, so helper_linux_test.go is Linux-only too.
 func buildConstrained(f *goast.File, name string) bool {
 	for _, imp := range f.Imports {
 		if imp.Path != nil && imp.Path.Value == `"C"` {
@@ -35,6 +36,7 @@ func buildConstrained(f *goast.File, name string) bool {
 	if dot := strings.Index(name, "."); dot >= 0 {
 		name = name[:dot]
 	}
+	name = strings.TrimSuffix(name, "_test")
 	i := strings.Index(name, "_")
 	if i < 0 {
 		return false
