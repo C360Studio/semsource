@@ -2,89 +2,86 @@
 
 ## Binding scope
 
-The owner's ruling of 2026-12-06 on PR #586 (https://github.com/C360Studio/semsource/pull/586#issuecomment-7457705283,
-"i would like to have them fixed and not just noted") binds this change: #577's 13 callers are recovered as call
-edges; disclosure alone does not satisfy it. It overrides the judge's ruling (comment 7457659481) on D1, D2 and D3.
-Within that scope a judge may still rule on the options below.
+Two owner rulings on PR #586 bind this change:
+
+- 2026-12-06, comment 7457705283: "i would like to have them fixed and not just noted". #577's 13 callers are
+  recovered as call edges; disclosure alone does not satisfy it (overrides the judge's comment 7457659481).
+- 2026-12-06, comment 7457800711: "Production too". The same conservative rule (a unique, non-generic package
+  function result, otherwise no edge) also types production locals. "Production results unchanged" becomes
+  "production gains only edges this rule admits; no existing production edge changes".
+
+Within that scope, D1-D4 take the judge's narrowed wording (comment 7457771945), with rule (a) widened to
+production.
 
 ## Context
 
 - `extractFunctionCalls` (`source/ast/golang/parser.go:508-566`) sends a selector on a same-file value to
   `resolveMethodCall` (`:542`), else keeps the raw inert `"c.M"` (`:556`). `resolveMethodCall`
   (`source/ast/golang/methods.go:288-339`) types the base only when `Obj.Decl` is a receiver or parameter `*Field`
-  in `typedParams` (`:304-306`, `:236-266`); a `var` (`*ValueSpec`) or `:=` (`*AssignStmt`) local gives "".
+  in `typedParams` (`:304-306`, `:236-266`); a `:=` local (`*AssignStmt`) gives "".
 - `paramType` (`methods.go:347-370`) checks an unqualified name against the file scope (`:363`) and the scanned
   package's name (`:366`). Field hops and the final method use `packageScan` tables with ambiguity and admission
   guards (`methods.go:316-338`).
-- `packageScan` (`source/ast/golang/imports.go:87-98`, memo `:91-95`; cache by name+size+mtime signature `:138`)
-  skips `_test.go` (`:115`). `harvest` (`:234-280`) records `funcs[name] = rel` first-wins (`:276-277`), with no
-  signature and no competing/constrained marker. `methodDecls` (`implements.go:23-50`) already keeps each method's
-  `*FuncType` and imports, valid only while `methods[T][M]` names that file (unique, unconstrained).
-- The parser knows the file's package clause (`parser.go:131`); `ast.IsTestPath` (`source/ast/testpath.go:20`)
-  marks `_test.go`.
-- go/parser's resolver: a `:=` local's `Obj.Decl` is its `*AssignStmt`, including `if`/`switch` inits; `range`
-  gets a synthetic `AssignStmt` with RHS `UnaryExpr{Op: RANGE}`; a type-switch symbol's is the `x := y.(type)`
-  statement. RHS idents bind before the LHS is declared. A closure shares the outer local's `Obj`.
-- #577's 13 sites at semengine `4c91ebf8`, all in unconstrained `package natsclient` test files: 9 after
+- `packageScan` (`source/ast/golang/imports.go:87-98`; signature cache `:138`) skips `_test.go` (`:115`).
+  `harvest` (`:234-280`) records `funcs[name] = rel` first-wins (`:276-277`): it cannot establish uniqueness.
+- `buildConstrained` (`source/ast/golang/buildconstraint.go:19-47`) judges the last `_` segment of the name before
+  its first dot, so `helper_linux_test.go` reads as unconstrained; go/build drops a trailing `_test` first.
+- go/parser's resolver gives a `:=` local `Obj.Decl` = its `*AssignStmt` (also `range`'s synthetic one, with RHS
+  `UnaryExpr{RANGE}`); RHS idents bind before the LHS; a closure shares the outer local's `Obj`.
+- #577's sites at semengine `4c91ebf8`, all unconstrained `package natsclient` test files: 9 after
   `c, err := NewClient(…)` (`natsclient/client.go:306`, `(*Client, error)`); 3 after `connectedRequestClient(t)`
-  (`request_handler_root_test.go:19`, returns `*Client`); 1 after `c := tc.c` in `runTableOp(t, tc *tableClient, …)`
-  (`client_close_final_test.go:634` declares `c *Client`).
+  (`request_handler_root_test.go:19`, `*Client`); 1 after `c := tc.c` in `runTableOp(t, tc *tableClient, …)`
+  (`client_close_final_test.go:634`, field `c *Client`).
 
 ## Goals / Non-Goals
 
-Goal: a method call on a local whose declaration fixes its static type resolves as a parameter does, and all 13
-sites resolve; no call gets a wrong edge and no production caller's edges change. Non-goals: see the proposal.
+Goal: the 13 sites resolve; production gains only rule (a)'s edges; no existing edge changes; no wrong edge.
+Non-goals: see the proposal.
 
 ## Decisions
 
-### D1 How a local is typed (recommended: A)
+### D1 Which locals are typed (judge's wording, rule (a) widened by the owner)
 
-- **A. From its declaration**, by a depth-bounded (8) `localType`: `var x T` (explicit type); or the initializer
-  for that name, paired `Lhs[i]=Rhs[i]` when counts match, else result `i` of a single call whose result count is
-  `len(Lhs)`: `T{}`/`pkg.T{}`; `&T{}` (`UnaryExpr` with `Op == AND` only, so `range` never matches); `new(T)` with
-  `new` unshadowed; a field chain `y.f…`; a call `F(…)`/`pkg.F(…)` (function-kind as `extractFunctionCalls`
-  decides: no same-file `Obj` or `Kind == Fun`); a call `y.M(…)` on a typed base. Go fixes a local's type at its
-  declaration, so later assignments cannot change it. `y` recurses through the same rule or `typedParams`.
-- **B. Function results only** (no literals, fields or method results): the 9 `NewClient` sites only.
+"In production files and in a same-package internal test, resolve a method on a short-declared local initialized
+by (a) a call to a same-package function with a concrete declared result at that local's position. In a
+same-package internal test, also resolve one initialized by (b) a directly declared field of an explicitly typed
+parameter. Use the bound local declaration, including inside a closure." A single call with matching result arity
+suffices (`x := F()`, `x, err := F()`). Reuse the parameter, field and method lookup. Out: general RHS pairing,
+recursive local inference, literal and `new` typing, method-result typing, imported function initializers.
+Rejected: the earlier D1-A (all declaration forms), which adds production edges no ruling admits.
 
-### D2 Ambiguous declarations type nothing (recommended: A)
+### D2 Uniqueness (judge's wording, unchanged)
 
-- **A.** `harvest` adds `funcDecls[name] = {rel, *FuncType, imports}`, blanked as competing when a second file,
-  or any build-constrained file, declares the name (as `harvestMethod` does); a generic function records nothing.
-  Method results read `methodDecls`, which already obey the same rule. A result is used only when it is a named
-  type (`declaredType`: `T`, `*T`, `pkg.T`); a result that is an interface types a receiver whose method lookup
-  finds nothing, so it stays inert. Qualifiers bind against the declaring file's imports.
-- **B.** Take the first declaration, as `funcs` does for function-kind calls. More edges under build variants, but
-  a wrong one is possible.
+"Use a result only when the called name binds uniquely to an unconstrained, non-generic package function, the
+assignment arity and result position match, and the written result identifies a supported concrete receiver. At any
+ambiguous or unsupported step, emit no edge." `harvest` counts every declaration of the name before filtering for a
+usable signature, so a generic or constrained competitor invalidates a usable candidate in either scan order.
+Lexical shadowing (the callee ident's `Obj` must be absent or `Kind == Fun`), declaring-file import binding of the
+result type (`declaredType`), and the final-target admission check stay as they are.
 
-### D3 Test-file declarations (owner-scoped: test view for same-package tests)
+### D3 Isolation of test declarations (judge's wording)
 
-- **A. A test view for internal test callers.** When the file being parsed is `_test.go` and its package clause is
-  the directory's package name, lookups in its own directory read a second scan of the production files plus the
-  internal test files (same package clause; `p_test` files excluded), cached under its own key and signature.
-  Every other lookup (production callers, imported packages, external test packages) reads today's scan unchanged.
-  A name declared in both a production and a test file, or in a constrained test file, is competing and types
-  nothing. Methods declared in internal test files become targets for these callers only, under `admitsFile`.
-- **B. One scan including test files for everyone.** Simpler, but production callers would see test types; ruled
-  out by the scope ("production results must not change").
+"Only the new lookup in an internal test may consult that directory's same-package test helpers and struct
+fields. Resolve the final method against the existing production method table. Changes to test declarations must
+leave every production caller's targets identical." The same scan harvests internal test files (package clause =
+the directory's package; `p_test` excluded) into separate test-function and test-field tables; the production
+tables are built from production files alone, as today. The signature covers test files so an edit refreshes the
+tables. `buildConstrained` drops a trailing `_test` before judging GOOS/GOARCH. An internal test caller's
+uniqueness count spans production and test declarations. Rejected: test-file methods as targets, and widening
+parameter, package-function or imported-package lookup.
 
-### D4 Disclosure of what remains (recommended: A)
+### D4 Disclosure (judge's wording, updated for production)
 
-- **A.** Coverage scenario, `docs/design/code-edges-by-language.md`, and the description's clause "no callers via
-  interfaces, promoted methods or locals" becomes "… or locals from type assertions, range or p_test helpers"
-  (tools/list has 380 bytes free). No reply field.
-- **B.** Also a `dependents.note` on Go method seeds for the remaining classes.
+The `code_impact` clause becomes: "Go omits interface and promoted method calls and most local-receiver calls;
+locals from a same-package function's result resolve, and in same-package tests also from typed parameter fields."
+The coverage spec and `docs/design/code-edges-by-language.md` name the two forms. Reply and `complete` unchanged.
 
 ## Risks / Trade-offs
 
-- Wrong edges: guarded by D2 (unique, unconstrained, non-generic, named result) and the `Op == AND` check;
-  shadowed `T`, `new` or `F` give no type (`paramType`'s file-scope check; `Obj.Kind`).
-- Production drift: the test view is a separate cache entry; a guard test parses a production caller with and
-  without a competing test helper and asserts identical calls.
-- Watch: the sweep re-resolves callers and compares targets (`processor/ast-source/resolution.go`), so a test
-  helper edit moves its callers' edges; the test view's signature covers the test files.
-- Scan cost: a second scan only for directories with internal test callers, once per signature.
-- Go `code_impact` answers change; the scorecard's Go questions are re-run.
+- Production edges are added: the before/after diff on semengine lists each one for review.
+- Production drift from test code: tested with a real production declaration plus a competing test declaration in
+  both parse orders, against literal expected targets, not against a second parse under the new rule.
+- Watch: the sweep re-resolves callers and compares targets (`processor/ast-source/resolution.go`).
 
 ## Migration Plan
 
@@ -92,4 +89,6 @@ Additive. Edges appear on the next parse of each file; no identity change, no re
 
 ## Open Questions
 
-- D1, D2 and D4 recommend A. D3-A follows the owner's scope; D3-B is listed only to show it was ruled out.
+- O1 (owner, recommended: keep out). Imported constructors (`x, err := pkg.NewX()`) are the larger production form
+  (~381 candidate sites on semengine against ~92 same-package, both upper bounds). Neither ruling names them and no
+  reported site needs them; the owner's "Production too" does not require them. A follow-up issue can take them.

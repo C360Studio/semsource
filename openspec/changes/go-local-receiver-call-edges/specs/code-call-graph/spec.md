@@ -14,13 +14,11 @@ absence is part of this contract.
 
 - **WHEN** the contract is read for a language
 - **THEN** it states: **Go** — package-function calls (same package or in-repo import) and method
-  calls on the enclosing receiver, a typed parameter, or a local its declaration types (an
-  explicit type, a literal, `new`, a field, or the unique declared result of the initialising
-  function or method; internal test files also see their package's test declarations), through
-  declared fields, to a method declared on that type; locals from type assertions, `range`,
-  channel receives or type switches, an external test package's own declarations, promoted
-  methods, calls through interfaces, type parameters and external types, and callees bound to
-  function-typed parameters or locals, are dropped; **Python** — the existing seeded coverage; **Java** — class-qualified static,
+  calls on the enclosing receiver, a typed parameter, a short-declared local initialised by a
+  same-package function's unique concrete result, or (in same-package tests) a local initialised by
+  a typed parameter's declared field, through declared fields, to a method declared on that type;
+  other local-variable receivers, promoted methods, calls through interfaces, type parameters and
+  external types, and callees bound to function-typed parameters or locals, are dropped; **Python** — the existing seeded coverage; **Java** — class-qualified static,
   own-class/`this.`, and declared-receiver instance calls through the supers walk; **TypeScript
   and Svelte** — direct calls bound through in-file definitions or in-tree imports, plus
   own-class/`this.` calls; **C** — name-bound direct calls to in-tree functions
@@ -35,14 +33,14 @@ absence is part of this contract.
 #### Scenario: Go method coverage is disclosed on the impact tool
 
 - **WHEN** an agent reads the `code_impact` tool description
-- **THEN** it states that Go method coverage is partial, including calls through interfaces and
-  promoted methods and on locals from type assertions or `range`
+- **THEN** it states that Go omits interface and promoted method calls and most local-receiver
+  calls, and names the two local forms that resolve
 
 ### Requirement: Go method calls resolve through declared receiver types
 
 For Go sources, a call `x.M(...)` or `x.f1.f2.M(...)` SHALL resolve to the entity ID of method `M` (scoped by its
 receiver type, built against the file declaring `M`) when `x` is the enclosing method's receiver, an explicitly
-typed parameter, or a local typed by its declaration, each `f` is a field explicitly declared on the current type, and `M` is declared directly on the
+typed parameter, or a local the rules below type, each `f` is a field explicitly declared on the current type, and `M` is declared directly on the
 final type, in the same package or an in-repo imported package. A selector that requires promotion SHALL give no
 edge.
 
@@ -82,16 +80,21 @@ edge.
   `s.Close()`
 - **THEN** no `code.relationship.calls` edge is emitted for that call
 
+#### Scenario: Local-variable receiver gives no edge
+
+- **WHEN** a body declares `kv := &KVStore{}` and calls `kv.Get()`
+- **THEN** no `code.relationship.calls` edge is emitted for that call
+
 ## ADDED Requirements
 
-### Requirement: Go locals are typed only by their declaration
+### Requirement: Go locals are typed by a unique same-package function result
 
-A Go local SHALL type a method call's receiver only when its declaration fixes its type: `var x T`, or an
-initializer `T{}`, `&T{}`, `new(T)`, a field chain from a typed base, or a call whose callee is a package function
-or a method on a typed base, declared in exactly one unconstrained file, non-generic, with a named type at the
-local's result position. Any other local SHALL give no edge.
+In production files and same-package internal tests, a short-declared local initialised by a call to a
+same-package function SHALL type a method call's receiver only when the name binds uniquely to an unconstrained,
+non-generic package function, the assignment arity and result position match, and the written result identifies a
+supported concrete receiver. At any ambiguous or unsupported step no edge SHALL be emitted.
 
-#### Scenario: Local from a function result
+#### Scenario: Constructor result in a test, directly and in a closure
 
 - **GIVEN** `natsclient` declaring `func NewClient(urls string) (*Client, error)` and `func (c *Client)
   SubscribeForRequests()` in production files
@@ -100,27 +103,26 @@ local's result position. Any other local SHALL give no edge.
 - **THEN** the test's `calls` includes the `Client`-scoped `SubscribeForRequests` entity ID, and `code_impact` on
   `SubscribeForRequests` names it with `test: true`
 
-#### Scenario: Local from a literal, a field or a method result
+#### Scenario: Constructor result in production
 
-- **WHEN** a body declares `var a KVStore`, `b := &KVStore{}`, `c := KVStore{}`, `d := new(KVStore)`,
-  `e := s.store` (`store` a declared `*KVStore` field of typed parameter `s`) and `f := s.Store()` (`Store`
-  declared on `s`'s type returning `*KVStore`), and calls `Get()` on each
-- **THEN** each call resolves to `KVStore`'s `Get`
+- **WHEN** a production function of `natsclient` calls `c, err := NewClient(url)` then `c.Close()`
+- **THEN** its `calls` includes `Client`'s `Close`, and its other targets are unchanged
 
-#### Scenario: Ambiguous or untyped locals give no edge
+#### Scenario: Ambiguous or unsupported initialisers give no edge
 
-- **WHEN** a body calls `Get()` on a local from a function declared in two build-variant files, declared only in a
-  constrained file, generic, or returning an interface or `[]*KVStore`; from `y := v.(*KVStore)`; from
-  `for _, z := range []KVStore{{}}`; from a `select` receive or a type-switch symbol; or where `new`, `KVStore` or
-  the function is shadowed by a local declaration
-- **THEN** no `code.relationship.calls` edge is emitted for those calls
+- **WHEN** the local is initialised by a function declared in two files, by one declared in a constrained file
+  alongside an unconstrained one (in either file order), by a generic function, by one whose result at that
+  position is an interface, a slice or a type parameter, with mismatched arity, by an imported function, a method
+  call, a literal, `new`, a type assertion or `range`, or when the callee name is shadowed by a local
+- **THEN** no `code.relationship.calls` edge is emitted for the method call
 
-### Requirement: Test declarations type only their own package's tests
+### Requirement: Test declarations type only same-package internal test callers
 
-A `_test.go` file whose package clause is its directory's package SHALL also see that directory's internal test
-files when typing locals, parameters and fields and finding methods. Production files, other packages and external
-test packages (`p_test`) SHALL NOT see them, and a name declared in both a production and a test file SHALL type
-nothing.
+Only the local-typing lookup in a same-package internal test SHALL consult that directory's same-package test
+helpers and struct fields, including a local initialised by a directly declared field of an explicitly typed
+parameter. The final method SHALL resolve against the production method table. Changes to test declarations SHALL
+leave every production caller's targets identical. File-name build constraints SHALL be judged with a trailing
+`_test` removed.
 
 #### Scenario: A test helper's result types a test caller
 
@@ -132,13 +134,14 @@ nothing.
 #### Scenario: A test struct's field types a test caller
 
 - **GIVEN** `type tableClient struct{ c *Client }` in an internal test file
-- **WHEN** `func runTableOp(tc *tableClient)` in an internal test calls `c := tc.c` then `c.SubscribeForRequests()`
+- **WHEN** `func runTableOp(t *testing.T, tc *tableClient)` in an internal test calls `c := tc.c` then
+  `c.SubscribeForRequests()`
 - **THEN** that call resolves to `Client`'s `SubscribeForRequests`
 
-#### Scenario: Production callers do not see test declarations
+#### Scenario: Test declarations never change production targets
 
-- **GIVEN** a production file calling `x := Make()` then `x.Run()`, with `Make` declared only in an internal test
-  file
-- **WHEN** the package is parsed
-- **THEN** the production caller's `calls` are identical to a parse without that test file, and an external
-  `package p_test` caller of `Make` gets no method edge from it
+- **GIVEN** a production function `NewStore` and a production caller `s, _ := NewStore(); s.Get()`
+- **WHEN** an internal test file also declares a competing `NewStore`, or `helper_linux_test.go` declares one, in
+  either parse order
+- **THEN** the production caller's targets equal the literal set expected without the test file, an internal test
+  caller of `NewStore` gets no edge, and an external `package p_test` caller gets none from test declarations
