@@ -65,13 +65,21 @@ Coming from beta.12 or earlier, do the
 beta.14 in place.
 
 - **New Go edges appear on the first boot.** The initial index republishes
-  every file, and each payload carries its new `calls` and `implements`
-  facts. One edge can go away: a file that imports cgo through a raw-string or
-  escaped path is now build-constrained (below), so its declarations no longer
-  count as evidence, and an edge only they supported is no longer produced. On
-  a kept store such an edge goes on the
-  first boot when its caller still makes another call, and otherwise at that
-  file's next reconciled edit, as beta.13 described for false edges.
+  every file without reconciliation, and SemEngine applies each entity's
+  payload per predicate: a predicate the payload carries replaces that
+  entity's previous values, and a predicate it omits keeps them until a
+  reconciled publish of that entity, such as its file's next edit. New `calls`
+  and `implements` facts therefore arrive on the first boot.
+- **A few facts can drop out, and a kept store may hold them.** A file that
+  imports cgo through a raw-string or escaped path is now build-constrained
+  (below), so its declarations no longer count as evidence. An `implements`
+  edge, a method call or a type reference that only they supported is no
+  longer produced: the type's `implements` list can come out empty, the call
+  is kept as its literal text, and the type reference becomes an external
+  marker. Under the rule above, the old value goes on the first boot when that
+  entity's payload still carries the predicate, and otherwise stays until a
+  reconciled publish of the entity. A fresh store has none of them. This
+  affects only repositories with such an import.
 - **Clients see one additive field.** A Go interface's `dependents` object can
   carry `note` (#575, below). Nothing is removed or renamed.
 
@@ -97,10 +105,10 @@ beta.14 in place.
   `implemented_by` with `test: true`. Its candidates also include the direct
   importers of its package, which reaches, for example, a `message` test type
   implementing `graph.Graphable`. A test type or method declared twice or in a
-  constrained file gives no edge, and production `implements` edges are
-  unchanged. Importers are discovered once per module per seed or sweep walk;
-  Go's `ParseDirectory` took a median 21% longer on the acceptance corpus
-  (2,798 ms to 3,376 ms).
+  constrained file gives no edge. On #589's acceptance corpus no production
+  `implements` edge changed. Importers are discovered once per module per seed or sweep walk;
+  Go's `ParseDirectory` took a median 21–25% longer across #589's two
+  acceptance runs (2,798 to 3,376 ms, then 2,681 to 3,344 ms).
 - **A Go interface's `dependents` names what the index can omit** (#575,
   OpenSpec `go-interface-dependents-disclosed`). `code_impact` adds `note` to
   the `dependents` of a Go interface handle, including when the neighbours
@@ -109,13 +117,14 @@ beta.14 in place.
   anything is for that interface. `complete` keeps its meaning, and no other
   seed carries a note.
 - **Fixes that need no action.**
-  - #490: the image build retries a transient `go mod download` failure up to
-    three times, 5 s apart; a persistent failure still fails the build.
+  - #490: the image build retries a transient `go mod download` failure, with
+    up to three attempts 5 s apart; a persistent failure still fails the build.
   - #573: the `ast-source` partial-enqueue test no longer refuses on a 1 ms
     timer under load.
 - **Known open items.** Callers in another indexed repository are not linked
-  (#576, #581; deferred to milestone F). After a git fetch, `source_status`'s
-  `head_commit` and `last_fetch_at` trail the graph by 20–30 s (#585), so an
+  (#576, #581; deferred to milestone F). On the mini, `source_status` showed the new
+  `head_commit` and `last_fetch_at` only 20–30 s after the fetch, while the
+  graph already answered within 8.4 s of it (#585, one measured fetch), so an
   agent reading them can under-report freshness. Go method edges can still be
   misattributed when two files fold onto one ID (#562), and concurrent local
   checkout changes can be observed out of step (#567).
@@ -825,16 +834,19 @@ The list below is the shape up to the latest public tag, beta.14:
    beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
-   store on the first boot's republish. Locals short-declared from one call
+   store on the first boot's republish (SemEngine replaces a carried
+   predicate per entity and keeps an omitted one until reconciliation). Locals short-declared from one call
    to a uniquely declared, unconstrained, non-generic in-repo function
    (same package or one bound import) type method calls in production and
    tests; in same-package internal tests `c := tc.c` from a typed parameter
    does too (#577). `buildConstrained` drops `_test` before the GOOS/GOARCH
-   check and decodes the cgo import path (part of #563), so an edge typed only
-   by a raw-string cgo file's declarations goes. Same-package internal test
+   check and decodes the cgo import path (part of #563), so an `implements` edge,
+   call or type reference only a raw-string cgo file's declarations supported
+   is no longer produced; a kept store keeps the old value where the entity's
+   payload omits that predicate, until a reconciled publish. Same-package internal test
    types get `implements` edges, with importers of their package as
    candidates, discovered once per module per walk (#588; `ParseDirectory`
-   median +21%). A Go interface's `dependents` carries `note`, additive (#575).
+   median +21–25% across two acceptance runs). A Go interface's `dependents` carries `note`, additive (#575).
    #490 retries `go mod download` in the image build; #573 fixes a test timer.
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
