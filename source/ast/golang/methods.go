@@ -304,6 +304,7 @@ func (p *Parser) resolveMethodCall(sel *goast.SelectorExpr, params map[*goast.Fi
 		return ""
 	}
 	var t goDeclType
+	local := false
 	switch decl := base.Obj.Decl.(type) {
 	case *goast.Field:
 		if !params[decl] {
@@ -315,26 +316,36 @@ func (p *Parser) resolveMethodCall(sel *goast.SelectorExpr, params map[*goast.Fi
 			return ""
 		}
 		t, ok = p.localType(base, decl, params, filePath)
+		local = true
 	default:
 		return ""
 	}
 	if !ok {
 		return ""
 	}
+	// A typed local's path binds every qualifier uniquely in the file that
+	// wrote it, and in an internal test reads the package's combined field
+	// declarations at each same-package hop (go-local-receiver-call-edges
+	// review round 1); the final method stays production-only.
+	typeDir := p.typeDir
+	if local {
+		typeDir = p.uniqueTypeDir
+	}
+	testView := local && p.internalTest(filePath)
 	for i := len(path) - 1; i >= 0; i-- {
-		dir, ok := p.typeDir(t)
+		dir, ok := typeDir(t)
 		if !ok {
 			return ""
 		}
-		scan := p.packageScan(dir)
-		if scan.ambiguousTypes[t.name] {
+		fields, ok := p.declaredFields(t.name, dir, testView && t.qual == "" && dir == filepath.Dir(filePath))
+		if !ok {
 			return ""
 		}
-		if t, ok = scan.fields[t.name][path[i]]; !ok {
+		if t, ok = fields[path[i]]; !ok {
 			return ""
 		}
 	}
-	dir, ok := p.typeDir(t)
+	dir, ok := typeDir(t)
 	if !ok {
 		return ""
 	}

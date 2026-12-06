@@ -58,7 +58,22 @@
   `task spec:check`, `ateam test-spec --base origin/main`; overlay mutants of the uniqueness count, the arity check,
   the internal-test gate and the `_test` suffix strip are each caught.
 
-## 5. Archive
+## 5. Review round 1 (REQUEST CHANGES at 30cb8d7, https://github.com/C360Studio/semsource/pull/586#issuecomment-7458332913)
 
-- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 5.1 A raw-string or escaped `import "C"` is cgo-conditional: `buildConstrained` decodes the path
+  (`buildconstraint.go:22`; the classifier half of #563). Test: `TestGoParser_CgoRawImportConstrainsInitializers`
+  (production constructor and internal test helper; plain constructor as positive control).
+- [x] 5.2 Every qualifier on a typed local's path binds through exactly one import of the file that wrote the type:
+  constructor result, field hop, rule (b) parameter, final receiver (`uniqueTypeDir`). Test:
+  `TestGoParser_LocalPathBindsQualifiersUniquely` (duplicate aliases both orders, alias vs unaliased both orders).
+- [x] 5.3 An external test package types no local, gated before the initializer form (`localType`). Test:
+  `TestGoParser_ExternalTestPackageTypesNoLocal` (production and internal-test callers positive).
+- [x] 5.4 Each same-package field hop on an internal test's local path reads the combined unambiguous field
+  declarations (`declaredFields`); the final method stays production-only. Test:
+  `TestGoParser_InternalTestFieldHopsSeeTestFields`.
+- [x] 5.5 Re-run the semengine `4c91ebf8` acceptance and record it on the PR.
+
+## 6. Archive
+
+- [ ] 6.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.

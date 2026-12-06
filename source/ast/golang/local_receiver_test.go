@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -312,6 +313,150 @@ func TestBuildConstrained_TestSuffix(t *testing.T) {
 	} {
 		if got := buildConstrained(f, name); got != want {
 			t.Errorf("buildConstrained(%s) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// TestGoParser_CgoRawImportConstrainsInitializers — review round 1, finding
+// 1 (#563's classifier): a file importing C through a raw or escaped string
+// literal is cgo-conditional, so its Make is not the unique constructor, for
+// a production caller and for an internal test caller of a test-file helper.
+// Oracle: with CGO_ENABLED=0 `go list` drops the cgo file and the !cgo file's
+// `var Make` (a func value, never a declaration) is what x := Make() calls, so
+// no Run of either type is confirmed. Plain is the positive control.
+//
+// spec: code-call-graph / Go locals are typed by a unique package function result
+// spec: code-call-graph / Test declarations type only same-package internal test callers
+func TestGoParser_CgoRawImportConstrainsInitializers(t *testing.T) {
+	clientRun := methodID("Client", "Run", "u/k.go")
+	otherRun := methodID("Other", "Run", "u/k.go")
+	ents := parseAllGo(t, "proj", map[string]string{
+		"go.mod": "module example.com/app\n",
+		"u/k.go": "package u\ntype Client struct{}\nfunc (Client) Run() {}\n" +
+			"type Other struct{}\nfunc (Other) Run() {}\nfunc Plain() Client { return Client{} }\n",
+		"u/lib_cgo.go":     "package u\nimport `C`\nfunc Make() Client { return Client{} }\n",
+		"u/lib_nocgo.go":   "//go:build !cgo\n\npackage u\nvar Make = func() Other { return Other{} }\n",
+		"u/esc_cgo.go":     "package u\nimport \"\\x43\"\nfunc MakeEsc() Client { return Client{} }\n",
+		"u/use.go":         "package u\nfunc Use() {\n\tx := Make()\n\tx.Run()\n}\nfunc UseEsc() {\n\tx := MakeEsc()\n\tx.Run()\n}\nfunc UsePlain() {\n\tx := Plain()\n\tx.Run()\n}\n",
+		"u/helper_test.go": "package u\nimport `C`\nfunc makeT() Client { return Client{} }\n",
+		"u/caller_test.go": "package u\nimport \"testing\"\nfunc TestMake(t *testing.T) {\n\tx := makeT()\n\tx.Run()\n}\n",
+	})
+	if got := callsOf(t, ents, "UsePlain"); !slices.Contains(got, clientRun) {
+		t.Fatalf("positive control: UsePlain.Calls = %v, want %s", got, clientRun)
+	}
+	for _, fn := range []string{"Use", "UseEsc", "TestMake"} {
+		got := callsOf(t, ents, fn)
+		if slices.Contains(got, clientRun) || slices.Contains(got, otherRun) {
+			t.Errorf("%s.Calls = %v, want no Run edge: the constructor's file is cgo-conditional", fn, got)
+		}
+	}
+}
+
+// TestGoParser_LocalPathBindsQualifiersUniquely — review round 1, finding 2:
+// on a typed local's path every qualifier binds through exactly one import of
+// the file that wrote the type: the constructor's result, a field hop's field
+// and a rule (b) parameter. qa and qb both declare `package q` with the same
+// shape, so a first-match binding would show as one of their Run methods. Each
+// case runs for duplicate aliases in both orders and an alias colliding with an
+// unaliased package's declared name in both orders; the single-import variants
+// are the positive controls and must reach qa's Run.
+//
+// spec: code-call-graph / Go locals are typed by a unique package function result
+// spec: code-call-graph / Test declarations type only same-package internal test callers
+func TestGoParser_LocalPathBindsQualifiersUniquely(t *testing.T) {
+	q := "package q\ntype Client struct{}\nfunc (Client) Run() {}\ntype Holder struct{ C Client }\n"
+	files := map[string]string{
+		"go.mod":     "module example.com/app\n",
+		"qa/q.go":    q,
+		"qb/q.go":    q,
+		"use/use.go": "package use\n",
+	}
+	variants := map[string]string{
+		"OK":         "\t\"example.com/app/qa\"\n",
+		"DupAB":      "\tq \"example.com/app/qa\"\n\tq \"example.com/app/qb\"\n",
+		"DupBA":      "\tq \"example.com/app/qb\"\n\tq \"example.com/app/qa\"\n",
+		"AliasFirst": "\tq \"example.com/app/qb\"\n\t\"example.com/app/qa\"\n",
+		"AliasLast":  "\t\"example.com/app/qa\"\n\tq \"example.com/app/qb\"\n",
+	}
+	var callers []string
+	for v, imports := range variants {
+		// The constructor's result and a field's type are written in mk/<v>.go.
+		files["mk/"+v+".go"] = "package mk\nimport (\n" + imports + ")\n" +
+			"func New" + v + "() q.Client { return q.Client{} }\n" +
+			"type Holder" + v + " struct{ C q.Client }\n" +
+			"func MakeHolder" + v + "() Holder" + v + " { return Holder" + v + "{} }\n"
+		files["use/"+v+".go"] = "package use\nimport \"example.com/app/mk\"\n" +
+			"func Result" + v + "() {\n\tx := mk.New" + v + "()\n\tx.Run()\n}\n" +
+			"func Hop" + v + "() {\n\th := mk.MakeHolder" + v + "()\n\th.C.Run()\n}\n"
+		// A rule (b) parameter typed q.Holder in the caller's file, and a field
+		// of a test struct whose declaring test file has the same imports.
+		files["use/"+v+"_test.go"] = "package use\nimport (\n" + imports + ")\n" +
+			"type tHolder" + v + " struct{ C q.Client }\n" +
+			"func Param" + v + "(o *q.Holder) {\n\tc := o.C\n\tc.Run()\n}\n" +
+			"func Field" + v + "(p *tHolder" + v + ") {\n\tx := p.C\n\tx.Run()\n}\n"
+		callers = append(callers, "Result"+v, "Hop"+v, "Param"+v, "Field"+v)
+	}
+	ents := parseAllGo(t, "proj", files)
+	qaRun, qbRun := methodID("Client", "Run", "qa/q.go"), methodID("Client", "Run", "qb/q.go")
+	for _, fn := range callers {
+		got := callsOf(t, ents, fn)
+		ok := strings.HasSuffix(fn, "OK")
+		if ok && !slices.Contains(got, qaRun) {
+			t.Errorf("positive control %s.Calls = %v, want %s", fn, got, qaRun)
+		}
+		if !ok && (slices.Contains(got, qaRun) || slices.Contains(got, qbRun)) {
+			t.Errorf("%s.Calls = %v, want no Run edge: its qualifier binds two packages", fn, got)
+		}
+	}
+}
+
+// TestGoParser_ExternalTestPackageTypesNoLocal — review round 1, finding 3:
+// an external test package (package svc_test) types no local, so its imported
+// constructor call gives no method edge, while the same call in production
+// and in an internal test does.
+//
+// spec: code-call-graph / Go locals are typed by a unique package function result
+func TestGoParser_ExternalTestPackageTypesNoLocal(t *testing.T) {
+	run := methodID("Client", "Run", "dep/dep.go")
+	call := "{\n\tx := dep.New()\n\tx.Run()\n}\n"
+	ents := parseAllGo(t, "proj", map[string]string{
+		"go.mod":         "module example.com/app\n",
+		"dep/dep.go":     "package dep\ntype Client struct{}\nfunc (Client) Run() {}\nfunc New() Client { return Client{} }\n",
+		"svc/svc.go":     "package svc\nimport \"example.com/app/dep\"\nfunc Prod() " + call,
+		"svc/in_test.go": "package svc\nimport \"example.com/app/dep\"\nfunc Internal() " + call,
+		"svc/ex_test.go": "package svc_test\nimport \"example.com/app/dep\"\nfunc External() " + call,
+	})
+	for _, fn := range []string{"Prod", "Internal"} {
+		if got := callsOf(t, ents, fn); !slices.Contains(got, run) {
+			t.Errorf("%s.Calls = %v, want %s", fn, got, run)
+		}
+	}
+	if got := callsOf(t, ents, "External"); slices.Contains(got, run) {
+		t.Errorf("External.Calls = %v, want no edge from an external test package", got)
+	}
+}
+
+// TestGoParser_InternalTestFieldHopsSeeTestFields — review round 1, finding 4:
+// a field chain from either local form in an internal test reads the package's
+// combined field declarations at each hop: h := MakeHolder(); h.C.Run() and
+// h := o.H; h.C.Run(), with Holder and Outer declared in a test file, reach
+// the production Client.Run.
+//
+// spec: code-call-graph / Test declarations type only same-package internal test callers
+func TestGoParser_InternalTestFieldHopsSeeTestFields(t *testing.T) {
+	run := methodID("Client", "Run", "u/k.go")
+	ents := parseAllGo(t, "proj", map[string]string{
+		"go.mod": "module example.com/app\n",
+		"u/k.go": "package u\ntype Client struct{}\nfunc (Client) Run() {}\n",
+		"u/h_test.go": "package u\ntype Holder struct{ C Client }\nfunc MakeHolder() Holder { return Holder{} }\n" +
+			"type Outer struct{ H Holder }\n",
+		"u/c_test.go": "package u\nimport \"testing\"\n" +
+			"func TestHop(t *testing.T) {\n\th := MakeHolder()\n\th.C.Run()\n}\n" +
+			"func viaParam(o *Outer) {\n\th := o.H\n\th.C.Run()\n}\n",
+	})
+	for _, fn := range []string{"TestHop", "viaParam"} {
+		if got := callsOf(t, ents, fn); !slices.Contains(got, run) {
+			t.Errorf("%s.Calls = %v, want %s", fn, got, run)
 		}
 	}
 }

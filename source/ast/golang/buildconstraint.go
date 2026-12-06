@@ -3,6 +3,7 @@ package golang
 import (
 	goast "go/ast"
 	"go/build/constraint"
+	"strconv"
 	"strings"
 )
 
@@ -13,13 +14,17 @@ func goIgnoredName(name string) bool {
 
 // buildConstrained reports whether f compiles only in some builds: it carries
 // a `//go:build` or `// +build` line above its package clause, it imports "C"
-// (an implicit cgo constraint), or its name ends in a known GOOS or GOARCH
+// (an implicit cgo constraint; the path is decoded as the compiler decodes it,
+// so a raw-string or escaped spelling counts, #563), or its name ends in a known GOOS or GOARCH
 // suffix (go/build's goodOSArchFile rule, which judges the name before its
 // first dot, so impl_linux.gen.go is Linux-only). A trailing `_test` is dropped
 // first, as go/build does, so helper_linux_test.go is Linux-only too.
 func buildConstrained(f *goast.File, name string) bool {
 	for _, imp := range f.Imports {
-		if imp.Path != nil && imp.Path.Value == `"C"` {
+		if imp.Path == nil {
+			continue
+		}
+		if path, err := strconv.Unquote(imp.Path.Value); err == nil && path == "C" {
 			return true
 		}
 	}

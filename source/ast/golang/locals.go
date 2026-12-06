@@ -62,6 +62,9 @@ func (p *Parser) localType(local *goast.Ident, as *goast.AssignStmt, params map[
 	if as.Tok != token.DEFINE || len(as.Rhs) != 1 {
 		return goDeclType{}, false
 	}
+	if strings.HasSuffix(filePath, "_test.go") && !p.internalTest(filePath) {
+		return goDeclType{}, false // an external test package types no local (D1)
+	}
 	pos := slices.IndexFunc(as.Lhs, func(e goast.Expr) bool {
 		id, ok := e.(*goast.Ident)
 		return ok && id.Obj == local.Obj
@@ -111,7 +114,7 @@ func (p *Parser) initializerFunc(call *goast.CallExpr, filePath string) (goFuncD
 		if !ok || q.Obj != nil {
 			return goFuncDecl{}, false
 		}
-		path, ok := p.uniqueBinding(q.Name, filePath)
+		path, ok := p.uniqueBinding(q.Name, p.importSpecs, filePath)
 		if !ok {
 			return goFuncDecl{}, false
 		}
@@ -124,16 +127,16 @@ func (p *Parser) initializerFunc(call *goast.CallExpr, filePath string) (goFuncD
 	return goFuncDecl{}, false
 }
 
-// uniqueBinding returns the import path qual binds when exactly one import of
-// the file being parsed binds it: explicit aliases and the declared package
-// names of unaliased admitted in-repo imports count together; blank and dot
-// imports bind nothing. Unlike resolveQualifier it never stops at the first
-// alias, so a duplicate binding reports false (judge ruling on PR #586,
+// uniqueBinding returns the import path qual binds when exactly one of the
+// imports of the file at fromRel binds it: explicit aliases and the declared
+// package names of unaliased admitted in-repo imports count together; blank
+// and dot imports bind nothing. Unlike resolveQualifier it never stops at the
+// first alias, so a duplicate binding reports false (judge ruling on PR #586,
 // comment 7457910085).
-func (p *Parser) uniqueBinding(qual, fromRel string) (string, bool) {
+func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) (string, bool) {
 	var found string
 	matches := 0
-	for _, imp := range p.importSpecs {
+	for _, imp := range imports {
 		switch imp.name {
 		case "_", ".":
 			continue
@@ -151,6 +154,47 @@ func (p *Parser) uniqueBinding(qual, fromRel string) (string, bool) {
 		}
 	}
 	return found, matches == 1
+}
+
+// uniqueTypeDir is typeDir for a typed local's path: a qualifier must bind
+// through exactly one import of the file that wrote the type (uniqueBinding),
+// at the parameter, every field hop and the final receiver (review round 1).
+func (p *Parser) uniqueTypeDir(t goDeclType) (string, bool) {
+	if t.qual == "" {
+		return filepath.Dir(t.fromRel), true
+	}
+	path, ok := p.uniqueBinding(t.qual, t.imports, t.fromRel)
+	if !ok {
+		return "", false
+	}
+	dir, ok := p.methodImportDir(path, t.fromRel)
+	if !ok || !p.admitsDir(dir) {
+		return "", false
+	}
+	return dir, true
+}
+
+// declaredFields returns the directly declared fields of type name in dir.
+// With withTests (an internal test's own package on the local path) the
+// package's internal test declarations count too: a name declared in both, or
+// ambiguous in either, has none.
+func (p *Parser) declaredFields(name, dir string, withTests bool) (map[string]goDeclType, bool) {
+	scan := p.packageScan(dir)
+	fields, declared := scan.fields[name]
+	ambiguous := scan.ambiguousTypes[name]
+	if withTests {
+		ts := p.testScan(dir, scan.pkgName)
+		if testFields, inTest := ts.fields[name]; inTest || ts.ambiguous[name] {
+			if declared || ambiguous || !inTest {
+				return nil, false
+			}
+			return testFields, true
+		}
+	}
+	if !declared || ambiguous {
+		return nil, false
+	}
+	return fields, true
 }
 
 // resultType reads the declared result at pos when the function's results,
@@ -188,23 +232,12 @@ func (p *Parser) paramFieldType(sel *goast.SelectorExpr, params map[*goast.Field
 	if !ok {
 		return goDeclType{}, false
 	}
-	dir, ok := p.typeDir(pt)
+	dir, ok := p.uniqueTypeDir(pt)
 	if !ok {
 		return goDeclType{}, false
 	}
-	scan := p.packageScan(dir)
-	fields, declared := scan.fields[pt.name]
-	ambiguous := scan.ambiguousTypes[pt.name]
-	if pt.qual == "" && dir == filepath.Dir(filePath) {
-		ts := p.testScan(dir, scan.pkgName)
-		if testFields, inTest := ts.fields[pt.name]; inTest || ts.ambiguous[pt.name] {
-			if declared || ambiguous || !inTest {
-				return goDeclType{}, false
-			}
-			fields, declared = testFields, true
-		}
-	}
-	if !declared || ambiguous {
+	fields, ok := p.declaredFields(pt.name, dir, pt.qual == "" && dir == filepath.Dir(filePath))
+	if !ok {
 		return goDeclType{}, false
 	}
 	t, ok := fields[sel.Sel.Name]
