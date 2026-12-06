@@ -222,7 +222,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		// list is an unfiltered read on the wire.
 		for _, n := range resp.Nodes {
 			if n.Handle != "" {
-				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true}
+				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true, Note: seedNote(n.Handle)}
 			}
 		}
 		return out

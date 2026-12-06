@@ -466,6 +466,23 @@ func TestImpactDependentsLensWithoutImpactPredicatesReadsNothing(t *testing.T) {
 	}
 }
 
+// TestImpactDependentsLensWithoutImpactPredicatesKeepsInterfaceNote: a caller
+// may scope docs impact to Go, so a Go interface seed reaches the docs lens's
+// no-read branch; its page still carries the note, with no read made.
+// spec: fusion-gateway / Go interface dependents disclose what the index omits
+// spec: fusion-gateway / An impact request can page its seeds' direct dependents
+func TestImpactDependentsLensWithoutImpactPredicatesKeepsInterfaceNote(t *testing.T) {
+	const iface = depPrefix + "github-com-acme-engine.golang.interface.Graphable"
+	g := &recordingGraph{MemGraph: fusiontest.NewMemGraph()}
+	resp := fusion.Response{Nodes: []fusion.Node{{Name: "Graphable", Handle: iface}}}
+	d := listDependents(context.Background(), g, docs.New(), resp, dependentsPage{Limit: 25})[iface]
+	raw, _ := json.Marshal(d)
+	want := `{"entries":[],"total":0,"offset":0,"complete":true,"note":"` + wantInterfaceNote + `"}`
+	if string(raw) != want || g.unfiltered != 0 {
+		t.Fatalf("docs lens page = %s after %d unfiltered reads\nwant %s and no read", raw, g.unfiltered, want)
+	}
+}
+
 // spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
 func TestImpactDependentsEmptyPageDefaultsTo25(t *testing.T) {
 	g := fusiontest.NewMemGraph()

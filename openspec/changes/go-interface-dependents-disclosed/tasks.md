@@ -10,7 +10,7 @@
   Premise: `dependents.go:150-158` has no note. Test: `TestImpactDependentsGoInterfaceCarriesNote/healthy_read`.
 - [x] 1.2 A failed neighbors read on a Go interface seed returns `complete` false and the same note.
   Premise: `dependents.go:218` continues before any other field is set. Test: `.../failed_read_keeps_the_note`.
-- [x] 1.3 A Go function, a Go struct and a Python class seed carry no note (the struct case kills a mutant that
+- [x] 1.3 Guard (passes on main): a Go function, a Go struct and a Python class seed carry no note (the struct case kills a mutant that
   matches the language only; a TypeScript interface one that matches the kind only). Premise: design D2.
   Test: `TestImpactDependentsOtherSeedsCarryNoNote`.
 - [x] 1.4 Guard (passes on main): a `code_impact` reply carries the note through the MCP gateway unchanged.
@@ -26,7 +26,15 @@
   ./processor/mcp-gateway/...`, `task spec:check`, `ateam test-spec --base origin/main`.
 - [x] 3.2 Overlay mutants of the note's domain and type checks are each caught.
 
-## 4. Archive
+## 4. Review round 1 (REQUEST CHANGES at b914004)
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 4.1 The docs lens's no-read branch keeps a Go interface seed's note, with no read made. Premise:
+  `dependents.go:225` built the page without it. Test: `TestImpactDependentsLensWithoutImpactPredicatesKeepsInterfaceNote`.
+- [x] 4.2 Task 1.3 labelled a guard. Correction to `proposal.md` § Why, left unedited because the edit would make the
+  judged digest stale (`sha256:a1844e5163bf`): `complete: false` means a read left some out; no read did, so it is
+  true. The spec delta and the code use that polarity.
+
+## 5. Archive
+
+- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.
