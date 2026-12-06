@@ -60,6 +60,14 @@ func (entry pkgTypesEntry) uniqueDecl(name string) (goTypeDecl, bool) {
 	return d, true
 }
 
+// ownDeclares reports whether an own-package production file the go tool
+// compiles declares type name, in any build: the evidence uniqueDecl reads,
+// which ignored and foreign-package files never enter.
+func (entry pkgTypesEntry) ownDeclares(name string) bool {
+	_, ok := entry.decls[name]
+	return ok || entry.ambiguousTypes[name]
+}
+
 // uniqueMethod returns the declaration of method m declared directly on type
 // t, when exactly one unconstrained own-package file declares it.
 func (entry pkgTypesEntry) uniqueMethod(t, m string) (goMethodDecl, bool) {
@@ -111,6 +119,9 @@ func (p *Parser) implementsOf(ts *goast.TypeSpec, filePath string) []string {
 	if _, isIface := ts.Type.(*goast.InterfaceType); isIface {
 		return nil
 	}
+	if p.internalTest(filePath) {
+		return p.testImplementsOf(ts, filePath)
+	}
 	dir := filepath.Dir(filePath)
 	scan := p.packageScan(dir)
 	if scan.pkgName == "" || scan.pkgName != p.filePkg {
@@ -120,9 +131,61 @@ func (p *Parser) implementsOf(ts *goast.TypeSpec, filePath string) []string {
 	if d, ok := scan.uniqueDecl(name); !ok || d.rel != filePath || len(scan.methods[name]) == 0 {
 		return nil
 	}
+	methodOf := func(m string) (goMethodDecl, bool) { return scan.uniqueMethod(name, m) }
+	return p.matchInterfaces(dir, methodOf, p.candidateDirs(dir, scan, filePath), keyRules{}, keyRules{})
+}
 
+// testImplementsOf is implementsOf for a type declared in a same-package
+// internal test file (go-test-implementers D1-D3): the type and its methods
+// come from the directory's internal test declarations, each declared once,
+// unconstrained, with no production declaration of the name; candidates add
+// the type's package's direct importers (D2); both signatures bind strictly
+// in their declaring files, and the test method's bare names see the test
+// declarations first (D3). Production types never reach this path.
+func (p *Parser) testImplementsOf(ts *goast.TypeSpec, filePath string) []string {
+	dir := filepath.Dir(filePath)
+	scan := p.packageScan(dir)
+	name := ts.Name.Name
+	// Own-package evidence only: an ignored or foreign-package file's type
+	// of this name is not a competitor (review round 1 finding 2).
+	if scan.ownDeclares(name) {
+		return nil
+	}
+	tests := p.testScan(dir, scan.pkgName)
+	if d, ok := tests.uniqueType(name); !ok || d.rel != filePath || len(tests.methods[name]) == 0 {
+		return nil
+	}
+	// A production declaration of a needed method, constrained or not, is a
+	// competitor (review round 1 finding 1).
+	methodOf := func(m string) (goMethodDecl, bool) {
+		if scan.methodSeen[name][m] {
+			return goMethodDecl{}, false
+		}
+		return tests.uniqueMethod(name, m)
+	}
+	cands := p.candidateDirs(dir, scan, filePath)
+	seen := make(map[string]bool, len(cands))
+	for _, c := range cands {
+		seen[c] = true
+	}
+	var extra []string
+	for _, imp := range p.importersOf(filepath.Clean(dir)) {
+		if !seen[imp] {
+			seen[imp] = true
+			extra = append(extra, imp)
+		}
+	}
+	sort.Strings(extra)
+	return p.matchInterfaces(dir, methodOf, append(cands, extra...),
+		keyRules{strict: true}, keyRules{strict: true, shadow: &tests})
+}
+
+// matchInterfaces returns the IDs of the interfaces in dirs that the type in
+// directory dir, whose methods methodOf returns, satisfies: iface rules key the
+// interface's signatures, impl rules the type's.
+func (p *Parser) matchInterfaces(dir string, methodOf func(string) (goMethodDecl, bool), dirs []string, iface, impl keyRules) []string {
 	var out []string
-	for _, cdir := range p.candidateDirs(dir, scan, filePath) {
+	for _, cdir := range dirs {
 		cscan := p.packageScan(cdir)
 		names := make([]string, 0, len(cscan.decls))
 		for n := range cscan.decls {
@@ -139,7 +202,7 @@ func (p *Parser) implementsOf(ts *goast.TypeSpec, filePath string) []string {
 			if _, isIface := idecl.spec.Type.(*goast.InterfaceType); !isIface {
 				continue
 			}
-			if !p.satisfies(scan, name, dir, idecl, cdir) || !p.admitsFile(idecl.rel, cscan.symbols[idecl.rel]) {
+			if !p.satisfies(methodOf, dir, idecl, cdir, iface, impl) || !p.admitsFile(idecl.rel, cscan.symbols[idecl.rel]) {
 				continue
 			}
 			out = append(out, ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeInterface, iname, idecl.rel).ID)
@@ -169,10 +232,11 @@ func (p *Parser) candidateDirs(dir string, scan pkgTypesEntry, filePath string) 
 	return append([]string{filepath.Clean(dir)}, imported...)
 }
 
-// satisfies reports whether type tname of tscan (directory tdir) declares
-// directly every method of the interface idecl (directory idir) with an
-// identical supported signature (D3, D4).
-func (p *Parser) satisfies(tscan pkgTypesEntry, tname, tdir string, idecl goTypeDecl, idir string) bool {
+// satisfies reports whether the type in directory tdir whose directly
+// declared methods methodOf returns declares every method of the interface
+// idecl (directory idir) with an identical supported signature (D3, D4),
+// keying the interface's signatures by iface and the type's by impl.
+func (p *Parser) satisfies(methodOf func(string) (goMethodDecl, bool), tdir string, idecl goTypeDecl, idir string, iface, impl keyRules) bool {
 	if idecl.spec.TypeParams != nil || idecl.spec.Assign.IsValid() {
 		return false
 	}
@@ -199,15 +263,15 @@ func (p *Parser) satisfies(tscan pkgTypesEntry, tname, tdir string, idecl goType
 		if !goast.IsExported(m) && filepath.Clean(tdir) != filepath.Clean(idir) {
 			return false // an unexported method belongs to its own package
 		}
-		tm, ok := tscan.uniqueMethod(tname, m)
+		tm, ok := methodOf(m)
 		if !ok {
 			return false
 		}
-		want, ok := p.signatureKey(ft, idecl.imports, idecl.rel)
+		want, ok := p.signatureKey(ft, idecl.imports, idecl.rel, iface)
 		if !ok {
 			return false
 		}
-		got, ok := p.signatureKey(tm.ft, tm.imports, tm.rel)
+		got, ok := p.signatureKey(tm.ft, tm.imports, tm.rel, impl)
 		if !ok || got != want {
 			return false
 		}
@@ -215,11 +279,21 @@ func (p *Parser) satisfies(tscan pkgTypesEntry, tname, tdir string, idecl goType
 	return true
 }
 
+// keyRules selects how typeKey binds names. The zero value is the production
+// rule. On the test-implementer path (go-test-implementers D3) strict binds a
+// qualifier only through exactly one import (uniqueBinding), and shadow, the
+// directory's internal test declarations, makes a bare name any of them
+// declares unsupported before a production or predeclared type is accepted.
+type keyRules struct {
+	strict bool
+	shadow *testDeclEntry
+}
+
 // signatureKey renders a signature's parameter and result types, each
 // normalized in its declaring file (typeKey); names are dropped and a grouped
 // `a, b T` counts twice. Any unsupported type, a variadic or type parameters
 // report false (D4).
-func (p *Parser) signatureKey(ft *goast.FuncType, imports []goImport, rel string) (string, bool) {
+func (p *Parser) signatureKey(ft *goast.FuncType, imports []goImport, rel string, r keyRules) (string, bool) {
 	if ft == nil || ft.TypeParams != nil {
 		return "", false
 	}
@@ -228,7 +302,7 @@ func (p *Parser) signatureKey(ft *goast.FuncType, imports []goImport, rel string
 		b.WriteByte('(')
 		if fl != nil {
 			for _, f := range fl.List {
-				k, ok := p.typeKey(f.Type, imports, rel)
+				k, ok := p.typeKey(f.Type, imports, rel, r)
 				if !ok {
 					return false
 				}
@@ -258,12 +332,21 @@ func (p *Parser) signatureKey(ft *goast.FuncType, imports []goImport, rel string
 // to an admitted in-repo package declaring N the same way (`dir:<dir>.N`), or
 // by explicit alias to an external path (`path:<path>.N`); and a slice of one
 // of those. Everything else is unsupported until a named case needs it.
-func (p *Parser) typeKey(expr goast.Expr, imports []goImport, rel string) (string, bool) {
+func (p *Parser) typeKey(expr goast.Expr, imports []goImport, rel string, r keyRules) (string, bool) {
 	switch t := expr.(type) {
 	case *goast.Ident:
+		if r.shadow != nil && r.shadow.declares(t.Name) {
+			return "", false
+		}
 		dir := filepath.Clean(filepath.Dir(rel))
 		scan := p.packageScan(dir)
-		if _, declared := scan.types[t.Name]; declared {
+		declared := false
+		if r.strict {
+			declared = scan.ownDeclares(t.Name) // review round 1 finding 2
+		} else {
+			_, declared = scan.types[t.Name]
+		}
+		if declared {
 			if _, ok := scan.uniqueDecl(t.Name); !ok {
 				return "", false
 			}
@@ -278,7 +361,12 @@ func (p *Parser) typeKey(expr goast.Expr, imports []goImport, rel string) (strin
 		if !ok {
 			return "", false
 		}
-		path, ok := p.resolveQualifier(q.Name, imports, rel)
+		var path string
+		if r.strict {
+			path, ok = p.uniqueBinding(q.Name, imports, rel)
+		} else {
+			path, ok = p.resolveQualifier(q.Name, imports, rel)
+		}
 		if !ok {
 			return "", false
 		}
@@ -304,7 +392,7 @@ func (p *Parser) typeKey(expr goast.Expr, imports []goImport, rel string) (strin
 		default:
 			return "", false
 		}
-		k, ok := p.typeKey(t.Elt, imports, rel)
+		k, ok := p.typeKey(t.Elt, imports, rel, r)
 		if !ok {
 			return "", false
 		}

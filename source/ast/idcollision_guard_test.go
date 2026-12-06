@@ -48,6 +48,9 @@ func duplicateIDs(t *testing.T, root string, skipDir func(name string) bool) map
 	}
 
 	dups := map[string][]string{}
+	// One bulk walk, one walk scope: its parses share importer discovery
+	// (go-test-implementers D5) instead of rescanning the module per file.
+	ctx := ast.WithWalkScope(context.Background())
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -62,7 +65,7 @@ func duplicateIDs(t *testing.T, root string, skipDir func(name string) bool) map
 		if !ok {
 			return nil
 		}
-		res, err := parsers[lang].ParseFile(context.Background(), path)
+		res, err := parsers[lang].ParseFile(ctx, path)
 		if err != nil || res == nil {
 			return nil // parse failures are other tests' concern
 		}

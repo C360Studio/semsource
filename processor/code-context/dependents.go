@@ -163,13 +163,14 @@ type dependents struct {
 }
 
 // goInterfaceNote is what a Go interface's dependents can leave out by
-// construction (go-interface-dependents-disclosed D2, #575): the package scan
-// skips test files, implementers are matched only in the interface's own and
-// importing packages and never among interfaces, and references come from
-// declarations, not function bodies.
-const goInterfaceNote = "This index can omit implementers declared in test files, implementers outside the " +
-	"interface's own package and its importing packages, other interfaces with the same or a larger method set, " +
-	"and references inside function bodies."
+// construction (go-interface-dependents-disclosed D2, #575; narrowed by
+// go-test-implementers D4, #588): only internal, unconstrained test files are
+// scanned for implementers, implementers are matched only in the interface's
+// own and importing packages (test types also in their importers) and never
+// among interfaces, and references come from declarations, not function bodies.
+const goInterfaceNote = "This index can omit implementers declared in external test packages or build-constrained " +
+	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
+	"same or a larger method set, and references inside function bodies."
 
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
 // interface entity, otherwise "".
