@@ -21,10 +21,11 @@ production and to imported functions.
   `resolveMethodCall` (`:542`), else keeps the raw inert `"c.M"` (`:556`). `resolveMethodCall`
   (`source/ast/golang/methods.go:288-339`) types the base only when `Obj.Decl` is a receiver or parameter `*Field`
   in `typedParams` (`:304-306`, `:236-266`); a `:=` local (`*AssignStmt`) gives "".
-- `resolveQualifier` (`methods.go:96-117`) binds a qualifier as the compiler does (no blank or dot import; an
-  unaliased in-repo import by its declared package name, which must be unique); `methodImportDir`
-  (`gomod.go:114`) and `admitsDir` map it to an admitted in-repo directory of this module. Function-kind calls use
-  the looser `importMap` (`parser.go:584`) and keep doing so.
+- `resolveQualifier` (`methods.go:96-117`) skips blank and dot imports and binds an unaliased in-repo import by its
+  declared package name, which must be unique, but returns on the first matching explicit alias (`:110-112`), so
+  duplicate aliases or an alias colliding with an unaliased package name can bind the wrong package;
+  `methodImportDir` (`gomod.go:114`) and `admitsDir` map it to an admitted in-repo directory of this module.
+  Function-kind calls use the looser `importMap` (`parser.go:584`) and keep doing so.
 - `paramType` (`methods.go:347-370`) checks an unqualified name against the file scope (`:363`) and the scanned
   package's name (`:366`). Field hops and the final method use `packageScan` tables with ambiguity and admission
   guards (`methods.go:316-338`).
@@ -54,10 +55,12 @@ import binding to an indexed package, with a concrete declared result at that lo
 internal test, also resolve one initialized by (b) a directly declared field of an explicitly typed parameter. Use
 the bound local declaration, including inside a closure." A single call with matching result arity suffices (`x :=
 F()`, `x, err := F()`). Reuse the parameter, field and method lookup. An imported callee `pkg.F` needs `pkg` to have
-no same-file `Obj`, `resolveQualifier` to bind it, and its directory to be admitted; its uniqueness is counted in
-that package's production tables only. Out: general RHS pairing, recursive local inference, literal and `new`
-typing, method-result typing, external-module functions. Rejected: the earlier D1-A (all declaration forms), which
-adds production edges no ruling admits.
+no same-file `Obj`. "For an imported initializer, require exactly one matching import binding in the caller's file.
+Count explicit aliases and matching declared package names of unaliased imports together. Ignore blank and dot
+imports. Resolve the unique binding through the existing module and directory admission checks, then apply D2 in
+that package's production declarations." (judge, comment 7457910085). Out: general RHS pairing, recursive local
+inference, literal and `new` typing, method-result typing, external-module functions. Rejected: the earlier D1-A
+(all declaration forms), which adds production edges no ruling admits.
 
 ### D2 Uniqueness (judge's wording, unchanged)
 

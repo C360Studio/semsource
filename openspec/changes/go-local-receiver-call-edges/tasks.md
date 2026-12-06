@@ -13,7 +13,10 @@
   targets equal a literal list. Test: `.../production`.
 - [ ] 1.3 Rule (a) through an imported in-repo function (`c, err := natsclient.NewClient(url)` in another
   package, aliased and unaliased imports) gives the edge; an external-module, blank, dot, excluded or
-  nested-module import, or an ambiguous qualifier, gives none. Premise: `resolveQualifier` (`methods.go:96-117`)
+  nested-module import gives none. Exactly one matching import binding in the caller's file is required, explicit
+  aliases and matching declared package names of unaliased imports counted together, blank and dot imports
+  ignored: duplicate aliases, and an alias colliding with an unaliased package name, each in both import orders,
+  give no method edge. Premise: `resolveQualifier` returns on the first matching alias (`methods.go:110-112`) and
   types no local today. Test: `.../imported`.
 - [ ] 1.4 Rule (a) through a test helper, and rule (b) through a test struct's field, in an internal test
   (`connectedRequestClient`, `tc.c` shapes). Premise: `imports.go:115` skips `_test.go`.
