@@ -13,9 +13,9 @@ function bodies." `note` SHALL NOT change `complete`, and no other seed SHALL ca
 
 - **GIVEN** `graph.Graphable` (a Go interface) with three indexed production and eight internal test implementers
   and a healthy graph
-- **WHEN** `code_impact` is called with `{"query": "Graphable"}`
-- **THEN** its dependents carry `"complete": true`, `total` 11, the test implementers with `test: true`, and that
-  `note`, which no longer names test files in general
+- **WHEN** `code_impact` is called with `{"query": "Graphable"}` and every page is followed
+- **THEN** its dependents carry `"complete": true` and that `note`, which no longer names test files in general,
+  and the eight test handles appear under the `implemented_by` role with `test: true`
 
 #### Scenario: A failed read of a Go interface keeps the note
 

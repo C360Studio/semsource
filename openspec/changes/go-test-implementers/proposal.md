@@ -29,8 +29,9 @@ production candidate rule never searches `graph`; the owner ruled it in by widen
   only, so no production entity's `implements` changes, and a method declared in a test file never counts.
 - The Go interface `dependents.note` stops naming test files in general and names only what stays omitted:
   implementers in external `_test` packages or build-constrained files.
-- Acceptance on semengine `4c91ebf8`: all eight test implementers of `graph.Graphable` are listed with
-  `test: true`, 0 dangling edges, and every production entity's `implements` is identical before and after.
+- Acceptance on semengine `4c91ebf8`: the eight named test handles appear under `implemented_by` of
+  `graph.Graphable` across pages with `test: true`, 0 dangling edges, and every production entity's `implements`
+  is identical before and after.
 
 ## Decisions you are making by approving
 
@@ -40,18 +41,19 @@ Approving accepts the recommended option of each decision unless you name anothe
   package's internal tests declare, under `implemented_by` with `test: true`, on the next reindex.
 - **Test types are also matched against packages that import theirs (owner's ruling).** A fake in `message`'s tests
   is checked against interfaces in `graph` because `graph` imports `message`, so all eight `graph.Graphable` test
-  implementers are listed. Production types keep today's candidates; an interface only a test file imports is still
-  not searched, and the note still covers those.
-- **Finding importers walks the module.** The parser has no package index, so a test file declaring a type with
-  methods lists the module's directories once per parse; the cost is measured on semengine and marked as a shortcut.
+  implementers are listed. Production types keep today's candidates; interfaces only a test file imports are not.
+- **Finding importers costs one module listing per index pass**, shared by every file in it (a lone watch parse
+  lists for itself); the cost is measured on semengine before and after.
+- **Doubtful signatures give no edge.** A test double with an import name bound twice, or beside a test type
+  shadowing a built-in (`type string int`), is left out rather than matched by lookalike.
 - **Build-tagged and external-package tests stay unlisted.** `//go:build integration` test doubles and `package
   p_test` types give no edge, matching how the index treats every constrained or foreign declaration; the note says so.
 
 ## Non-goals
 
 - Interfaces declared in test files as targets; methods declared in test files counting for production types.
-- Widening production candidates (the #533 ruling); interface-to-interface matches; references in function bodies.
-- `go/types`; other languages; the `code_impact` description text (it already says Go `implemented_by` is partial).
+- Widening production candidates (#533); interface-to-interface matches; body references; `go/types`; other
+  languages; the `code_impact` description text (it already says Go `implemented_by` is partial).
 
 ## Consumers
 

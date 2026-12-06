@@ -7,7 +7,9 @@ Owner decision 2026-12-06, recorded on #588 and in milestone J: the missing depe
 #577 (`036823a`) supplies the internal test-file view this change reuses; the #533 candidate-package ruling stands
 for production types. Owner ruling on PR #589, 2026-12-06 (comment 7460771751), on O2 and O1 as it bears on it:
 "All 8: widen for tests": all eight test implementers of `graph.Graphable`, including `message.TestStoredEntity`,
-with the candidate search widened for test types only; production candidates and edges stay identical.
+with the candidate search widened for test types only; production candidates and edges stay identical. Judge
+ruling No at `sha256:9626ceef3bf6` (comment 7460834855) replaced D3, D5's discovery and task 2.2a, and aligned the
+spec and acceptance oracle; its replacement wording is used verbatim below.
 
 ## Context
 
@@ -43,11 +45,9 @@ directory's internal test files declare it exactly once, in an unconstrained fil
 declare the name. The existing guards apply: non-generic, non-alias, non-interface. Its methods are those declared
 directly on it in internal test files, each exactly once and unconstrained (D3's rule from
 go-interface-implementers, read from the test tables). A method on a production type declared in a test file never
-counts, and a production type's `implementsOf` never reads the test tables.
-
-- A (recommended): as above.
-- B: also accept types in external `p_test` packages. Rejected: a second package's scan and identity rules for
-  little gain, and #577 excluded them for the same reason.
+counts, and a production type's `implementsOf` never reads the test tables. Competing declarations are counted
+before any filtering, including two declarations in one file and a constrained competitor beside an unconstrained
+one (in either file order). Types in external `p_test` packages are rejected, as #577 rejected them.
 
 ### D2 Candidate interfaces (owner's ruling)
 
@@ -55,8 +55,8 @@ Go implementation is structural, so candidate packages bound where the parser lo
 rests on `satisfies` and the declaration guards. For a production type, candidates are unchanged (`candidateDirs`).
 For a qualifying test type in directory `D`, they are `candidateDirs` plus every reverse importer of `D`: an
 admitted directory of `D`'s module whose production files import a path that `methodImportDir` maps to `D` (same
-module, admitted), found by walking the module root with the walk's rules (no link, hidden, `vendor`, nested git
-root or nested module directory, the owning source's `admitDir`). This is the narrowest rule reaching
+module, admitted), discovered per D5 under the walk's rules (no link, hidden, `vendor`, nested git root or nested
+module directory, the owning source's `admitDir`). This is the narrowest rule reaching
 `message.TestStoredEntity`: `message`'s test file cannot import `graph` (cycle), but `graph` imports `message`.
 
 Interfaces declared in test files are never targets. Rejected: the test file's own imports (the owner's question
@@ -64,8 +64,14 @@ described this, but it cannot reach the eighth and widens further); all packages
 
 ### D3 Signatures
 
-Method signatures key through the existing `typeKey`, bound against the declaring test file's imports. A signature
-naming a test-declared type is unsupported (the identifier case reads the production scan) and gives no edge.
+For a test implementer match, bind each signature in the file that declares it. On both sides a qualifier must
+have exactly one binding under #577's `uniqueBinding` rule. Count explicit aliases and matching unaliased package
+names together. Blank and dot imports do not bind a qualifier. For an unqualified name in a test method, consult the
+same-package test declarations before accepting a production or predeclared type. A test-declared type, competing
+declaration, or unsupported binding gives no edge. Production interface signatures use their production
+declarations. Apply these checks only on the new test-implementer path.
+
+(`resolveQualifier` stops at the first alias, `methods.go:96-117`; `typeKey` reads production then predeclared.)
 
 ### D4 The note
 
@@ -78,21 +84,29 @@ placement are unchanged.
 
 `testDeclEntry` gains `decls` (type name -> `goTypeDecl`), `methods` (type -> method -> `goMethodDecl`) and their
 ambiguity, harvested in `scanTests`' existing pass. `implementsOf` picks the declaration and method lookup by
-`internalTest(filePath)`; `satisfies` takes the method lookup instead of a `pkgTypesEntry`. Reverse importers
-are computed lazily, only when a qualifying test type has a method, once per `ParseFile` in `parseMemo`, from
-`packageScan` entries (signature-cached across parses).
+`internalTest(filePath)`; `satisfies` takes the method lookup and a signature-key function instead of a
+`pkgTypesEntry`, so the production path is unchanged.
+
+Discover direct importers once per admitted module for a seed or sweep that needs them. Share a pass-local map from
+imported package to importing directories, using the existing directory admission, module mapping and production
+import sets. Every qualifying file in that pass sees the complete map regardless of parse order. An isolated
+test-file parse can build it on demand. Rebuild on the next pass so an added or removed importer is reflected.
+
+Mechanically: `parseDirectory` (`processor/ast-source/component.go:930`) opens and closes a pass on parsers that
+offer it (an optional interface, under the same `parseMu`); the Go parser holds the map for the open pass, filled
+lazily per module on the first qualifying file. Outside a pass (a watch parse) the map lives in `parseMemo` for
+that one parse. No persistent index or invalidation.
 
 ## Risks / Trade-offs
 
-- A test type sharing a name with a production type does not compile; D1 still refuses it rather than trusting the
-  parse order.
 - Test types add edges to production interfaces, so `implemented_by` totals grow on reindex; entries carry
   `test: true` and sort after production ones (existing dependents ordering).
 - Watch freshness for test types is the existing sweep shortcut (`resolution.go:52`), no worse than production; a
   new importer is picked up by the next sweep the same way.
-- The module walk costs a directory listing per admitted directory for each test file declaring a qualifying type.
-  Marked `// shortcut:` (upgrade when the source supplies its package index); 3.1 measures whole-parse time on
-  semengine before and after.
+- Discovery costs one listing per admitted directory of a module per pass that needs it (the per-file walk is
+  gone); an isolated watch parse of a qualifying test file pays it once. 3.1 measures whole-parse time on semengine
+  before and after.
+- A watch parse between passes sees importers as of that parse; a pass-local map never outlives its pass.
 - Widely imported packages (`message`) gain many test edges; 3.1 lists them. Each is a true structural match.
 
 ## Migration Plan
