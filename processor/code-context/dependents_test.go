@@ -617,9 +617,9 @@ func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
 }
 
 // wantInterfaceNote is the requirement's sentence, copied as a literal oracle.
-const wantInterfaceNote = "This index can omit implementers declared in test files, implementers outside the " +
-	"interface's own package and its importing packages, other interfaces with the same or a larger method set, " +
-	"and references inside function bodies."
+const wantInterfaceNote = "This index can omit implementers declared in external test packages or " +
+	"build-constrained files, implementers outside the interface's own package and its importing packages, " +
+	"other interfaces with the same or a larger method set, and references inside function bodies."
 
 // TestImpactDependentsGoInterfaceCarriesNote: a Go interface seed's dependents
 // carry the note beside complete and total on a healthy read, and keep it when

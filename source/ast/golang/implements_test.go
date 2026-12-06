@@ -303,7 +303,7 @@ func TestGoSignatureNormalization(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %q: %v", c.src, err)
 		}
-		got, ok := p.typeKey(expr, imports, "p/p.go")
+		got, ok := p.typeKey(expr, imports, "p/p.go", keyRules{})
 		if c.want == "" {
 			if ok {
 				t.Errorf("typeKey(%s) = %q, want unsupported", c.src, got)
@@ -322,7 +322,7 @@ func TestGoSignatureNormalization(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %q: %v", src, err)
 		}
-		return p.signatureKey(expr.(*goast.FuncType), imports, "p/p.go")
+		return p.signatureKey(expr.(*goast.FuncType), imports, "p/p.go", keyRules{})
 	}
 	if got, ok := sig("func(a, b string, c []Local) (int, error)"); !ok || got != "(string,string,[]dir:p.Local,)(int,dir:p.error,)" {
 		t.Errorf("signatureKey = %q,%v", got, ok)
