@@ -26,7 +26,9 @@ import (
 // when a same-spelled call on a local value came first (A, B) and keeps a
 // package function twice under two spellings (C); this walker keeps each
 // package call once. A dropped chain (D6) never consumes the bare name: w.Use
-// keeps Load (review round 9).
+// keeps Load (review round 9). Its local is a `var` declaration, which
+// go-local-receiver-call-edges does not type (only `v := mk()` is typed), so
+// the chain stays dropped.
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
 func TestGoParser_DedupByTargetIsTheWalkersSecondDifference(t *testing.T) {
@@ -34,7 +36,7 @@ func TestGoParser_DedupByTargetIsTheWalkersSecondDifference(t *testing.T) {
 		"d/d.go": "package d\n\nimport (\n\t\"example.org/probe/q\"\n\tq2 \"example.org/probe/q\"\n)\n\ntype T struct{}\n\nfunc (T) F() {}\n\nfunc g(func(T)) {}\n\nfunc A() {\n\t{\n\t\tq := T{}\n\t\tq.F()\n\t}\n\tq.F()\n}\n\nfunc B() {\n\tg(func(q T) { q.F() })\n\tq.F()\n}\n\nfunc C() {\n\tq.F()\n\tq2.F()\n}\n",
 		"go.mod": "module example.org/probe\n",
 		"q/q.go": "package q\n\nfunc F() {}\n",
-		"w/w.go": "package w\n\ntype L struct{}\n\nfunc (L) Load() {}\n\ntype S struct{ b L }\n\nfunc mk() S { return S{} }\n\nfunc Load() {}\n\nfunc Use() {\n\tv := mk()\n\tv.b.Load()\n\tLoad()\n}\n",
+		"w/w.go": "package w\n\ntype L struct{}\n\nfunc (L) Load() {}\n\ntype S struct{ b L }\n\nfunc mk() S { return S{} }\n\nfunc Load() {}\n\nfunc Use() {\n\tvar v = mk()\n\tv.b.Load()\n\tLoad()\n}\n",
 	})
 	qF := funcID("F", "q/q.go")
 	for name, want := range map[string][]string{

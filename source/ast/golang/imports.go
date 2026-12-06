@@ -50,6 +50,7 @@ type pkgTypesEntry struct {
 	pkgName        string
 	types          map[string]goLocalType
 	funcs          map[string]string
+	funcDecls      map[string][]goFuncDecl // every own-package declaration of each package function
 	methods        map[string]map[string]string
 	fields         map[string]map[string]goDeclType
 	ambiguousTypes map[string]bool
@@ -143,6 +144,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		sig:            sig.String(),
 		types:          make(map[string]goLocalType),
 		funcs:          make(map[string]string),
+		funcDecls:      make(map[string][]goFuncDecl),
 		methods:        make(map[string]map[string]string),
 		fields:         make(map[string]map[string]goDeclType),
 		ambiguousTypes: make(map[string]bool),
@@ -276,6 +278,9 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 			if _, exists := entry.funcs[d.Name.Name]; !exists {
 				entry.funcs[d.Name.Name] = rel
 			}
+			if ownPackage {
+				entry.funcDecls[d.Name.Name] = append(entry.funcDecls[d.Name.Name], newFuncDecl(d, rel, imports, constrained))
+			}
 		}
 	}
 }
@@ -284,16 +289,22 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 // type: each named field under its name, an embedded field under its type
 // name, with the written type when it is a named type (see declaredType).
 func (entry pkgTypesEntry) harvestFields(ts *goast.TypeSpec, imports []goImport, rel string, constrained bool) {
+	harvestStructFields(entry.fields, entry.ambiguousTypes, ts, imports, rel, constrained)
+}
+
+// harvestStructFields is harvestFields over explicit tables, shared with the
+// internal test declarations (testDeclEntry).
+func harvestStructFields(fields map[string]map[string]goDeclType, ambiguous map[string]bool, ts *goast.TypeSpec, imports []goImport, rel string, constrained bool) {
 	name := ts.Name.Name
-	if _, seen := entry.fields[name]; seen || constrained || entry.ambiguousTypes[name] {
+	if _, seen := fields[name]; seen || constrained || ambiguous[name] {
 		// A second or build-constrained declaration (a build variant): the
 		// type is not the same in every build, so neither its fields nor its
 		// methods are trusted.
-		entry.ambiguousTypes[name] = true
-		delete(entry.fields, name)
+		ambiguous[name] = true
+		delete(fields, name)
 		return
 	}
-	entry.fields[name] = nil // declared; its fields follow when it is a struct
+	fields[name] = nil // declared; its fields follow when it is a struct
 	st, ok := ts.Type.(*goast.StructType)
 	// A generic struct's fields may be typed by its type parameters. No
 	// resolvable chain reaches them today (only its own generic methods could,
@@ -315,7 +326,7 @@ func (entry pkgTypesEntry) harvestFields(ts *goast.TypeSpec, imports []goImport,
 			m[n.Name] = t
 		}
 	}
-	entry.fields[name] = m
+	fields[name] = m
 }
 
 // harvestMethod records a method under its receiver's type name. A blank
