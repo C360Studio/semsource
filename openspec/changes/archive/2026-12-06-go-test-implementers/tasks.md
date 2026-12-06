@@ -109,4 +109,4 @@
 
 ## 4. Close
 
-- [ ] 4.1 Archive the change after the approving review record.
+- [x] 4.1 Archive the change after the approving review record.
