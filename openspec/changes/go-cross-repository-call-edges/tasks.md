@@ -13,6 +13,9 @@ The fixture is two temp repositories:
   `func (c *Client) SubscribeForRequests()` and `func NewClient() *Client`.
 - `app` has `go.mod` `example.org/app`, a `Component` with field `client *natsclient.Client`, and its own
   `type Client struct{}` with a method `SubscribeForRequests`.
+- A second pair at their own checkout roots: `sdk` (`go.mod` `example.org/sdk`, no `v2/` directory) and `sdkv2`
+  (`go.mod` `example.org/sdk/v2`, root package `sdkv2` with `type Client struct{}`, `func (c *Client) Close()` and
+  `func NewClient() *Client`).
 
 - [ ] 1.1 With `engine`'s snapshot visible to `app`, `c.client.SubscribeForRequests()` in `app` emits a `calls` edge
   equal to the method ID `engine`'s pass admitted. Premise: `methodImportDir` refuses the import (`gomod.go:113`).
@@ -22,6 +25,10 @@ The fixture is two temp repositories:
   `parser.go:597`. Test: `.../package_function_unique`.
 - [ ] 1.3 `c := natsclient.NewClient(); c.SubscribeForRequests()` in `app` targets `engine`'s method, never `app`'s
   same-named `Client` (#577 path, `locals.go:96,162,203`). Test: `.../peer_constructor_same_named_type`.
+- [ ] 1.3a In `sdk`, `sdkv2.NewClient()` targets the ID `sdkv2`'s pass published, and `c := sdkv2.NewClient();
+  c.Close()` targets `sdkv2`'s `Close`. Premise: `inRepoImportDir` maps `example.org/sdk/v2` to the absent local
+  `v2` on the prefix alone (`gomod.go:97-123`), so the call stays `external:`. With a local `v2/` package
+  present but its symbol missing, the local result is kept. Test: `.../prefix_inferred_dir_is_not_local`.
 - [ ] 1.4 Guard (passes on main). Each of these emits no edge (a function call stays `external:`): a symbol
   `engine` does not declare; one in an excluded dir, an over-cap file or `engine`'s fold set; a nested module
   inside `engine`; a module path two registrations claim; a prefix that is not slash-delimited; and a peer under

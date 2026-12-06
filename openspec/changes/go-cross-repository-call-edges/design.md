@@ -28,14 +28,17 @@
 ### D1 The caller emits its own edge to the admitted ID (recommended)
 
 The caller emits its own calls edge to the exact ID admitted by the defining source, including its defining file
-and receiver scope. Parsing stays where it is: once `inRepoImportDir`/`methodImportDir` decline an import path, call
-resolution looks it up in the peer snapshots (D2) and copies the target ID from the snapshot entry. There is no
-second ID builder, alias, peer-entity write or second edge writer; rule 1 permits a reference to another source's
-definition under the same retained authority. A package-qualified call first binds its qualifier through exactly
+and receiver scope. Resolve a package served by the caller's own module with the existing local rules. A directory
+inferred solely from the caller's module prefix does not establish that the package is local. When the caller has
+no package there and a unique peer serves the import from its separately indexed root module, use that peer's
+admitted package for function, field, result and method lookup. If the local package exists but its symbol is
+missing or ineligible, preserve the local result. The existing package scan (`imports.go:101-111`) decides "no
+package there", since `inRepoImportDir` accepts `example.org/sdk/v2` in module `example.org/sdk` on the prefix alone
+(`gomod.go:97-123`). The ID is copied from the D2 view: no second ID builder, alias, peer write or edge writer. A package-qualified call first binds its qualifier through exactly
 one of the file's imports, counting aliases and the snapshot's agreed package name for unaliased imports, as
 `uniqueBinding` does (`locals.go:136`), then needs exactly one eligible declaration of that name, or it stays
-`external:` (two files or a constrained file give no entry). Resolution inside the caller's own module, including
-the first-declaration `packageFuncs` table, is unchanged. Rejected: query-time matching (a method call on another
+`external:` (two files or a constrained file give no entry). Local resolution, including the first-declaration
+`packageFuncs` table, is unchanged. Rejected: query-time matching (a method call on another
 module's type leaves no marker), and a post-ingest linker (a second writer of edges for entities it does not own).
 
 ### D2 Peers publish a read-only snapshot of admitted declarations (recommended)
@@ -66,8 +69,8 @@ declarations with indexing, and withdraws its own registration on stop.
   path's registration. Every other path participates in the unique-owner check, including a sibling in the same
   component (one AST source can own both roots). An import path matches a view whose module path equals it or is
   a slash-delimited prefix of it (`example.org/eng` does not serve `example.org/engine`), and needs exactly one
-  eligible owner; two claimants give none. The consumer's own module always resolves locally first. Lookups never read the peer's disk, live parser
-  or admission callbacks, so a frozen peer is linked by what its pass admitted even after its checkout changes.
+  eligible owner; two claimants give none. A package the caller's module has resolves locally (D1). Lookups never
+  read the peer's disk, live parser or admission callbacks, so a frozen peer stays linked by what it admitted.
 
 Rejected: per-consumer peer parsers over the peer's disk (they link symbols the peer never indexed and lose ones
 it still serves once a frozen checkout changes, and copy a parser per consumer-peer pair); a boot-time peer list
@@ -100,16 +103,13 @@ The two-repository test (semengine and semsource checkouts) runs `code_impact {"
 and asserts, on semengine's `(*natsclient.Client).SubscribeForRequests`, the incoming semsource `caller`
 `(*Component).subscribeVerb`, identified by repository `github-com-c360studio-semsource` and path
 `processor/code-context/component.go`, with `linked_by`. At `036823a` it verifies the reported declaration start,
-281, and the call at 283 within that declaration (line 283 holds `c.client.SubscribeForRequests(`, inside the
-caller's span from 281 to its end line). The page does not expose call-site lines, and this change adds none.
+281, and the call at 283 within that declaration. The page adds no call-site lines.
 
 ## Risks / Trade-offs
 
-- Staleness: until the caller's reconciling pass, an edge can point at a symbol the peer removed (which can stay
-  queryable under retention, so the stale caller is listed until then) or miss one it added.
-- A pinned older API is linked to today's symbol of the same name; `linked_by` is the only signal.
-- Two package-location kinds on #577's merged path; confusing them is the main implementation risk, which the
-  same-named-type test covers.
+- Staleness: until the caller's reconciling pass, an edge can point at a removed symbol (still queryable under
+  retention) or miss an added one. A pinned older API links to today's same-named symbol; `linked_by` is the signal.
+- Two package-location kinds on #577's merged path; confusing them is the main implementation risk (tests 1.3, 1.3a).
 
 ## Migration Plan
 

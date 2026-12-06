@@ -5,9 +5,9 @@
 ### Requirement: Go calls into another indexed repository resolve to that repository's admitted entity
 
 When a Go import path equals, or has as a slash-delimited prefix, the root module path of exactly one other Go path
-indexed under the same authority, a package-qualified call and a method call the resolver confirms SHALL emit the
-caller's own `calls` edge to the ID that path's last successful index admitted. Neither the caller's pinned version
-nor the peer's disk SHALL be read.
+indexed under the same authority, and the caller's own module has no package there, a package-qualified call and a
+method call the resolver confirms SHALL emit the caller's own `calls` edge to the ID that path's last successful
+index admitted. Neither the caller's pinned version nor the peer's disk SHALL be read.
 
 #### Scenario: A method on another repository's type through a field
 
@@ -30,6 +30,14 @@ nor the peer's disk SHALL be read.
 - **WHEN** a consumer function calls `c := natsclient.NewClient(url)` then `c.SubscribeForRequests()`, where
   semengine's `NewClient` returns unqualified `*Client`
 - **THEN** its `calls` include semengine's `(*Client).SubscribeForRequests` and not the consumer's own method
+
+#### Scenario: A directory inferred from the caller's module prefix is not local
+
+- **GIVEN** the caller's root module is `example.org/sdk` with no `v2/` directory, and a separately indexed root
+  module `example.org/sdk/v2` publishes `NewClient` and `(*Client).Close` in package `sdkv2`
+- **WHEN** the caller calls `sdkv2.NewClient()`, and `c := sdkv2.NewClient()` then `c.Close()`
+- **THEN** the function edge targets the ID `example.org/sdk/v2` published, and the method edge its `Close`
+- **AND** when the caller has a local `v2/` package whose symbol is missing or ineligible, the local result stands
 
 #### Scenario: A symbol the other index did not admit
 
