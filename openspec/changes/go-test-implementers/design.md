@@ -4,7 +4,10 @@
 
 Owner decision 2026-12-06, recorded on #588 and in milestone J: the missing dependents are fixed, not only noted.
 #575's `dependents.note` (`51f250b`) must stop claiming test-file implementers are omitted once they are listed.
-#577 (`036823a`) supplies the internal test-file view this change reuses; the #533 candidate-package ruling stands.
+#577 (`036823a`) supplies the internal test-file view this change reuses; the #533 candidate-package ruling stands
+for production types. Owner ruling on PR #589, 2026-12-06 (comment 7460771751), on O2 and O1 as it bears on it:
+"All 8: widen for tests": all eight test implementers of `graph.Graphable`, including `message.TestStoredEntity`,
+with the candidate search widened for test types only; production candidates and edges stay identical.
 
 ## Context
 
@@ -46,14 +49,18 @@ counts, and a production type's `implementsOf` never reads the test tables.
 - B: also accept types in external `p_test` packages. Rejected: a second package's scan and identity rules for
   little gain, and #577 excluded them for the same reason.
 
-### D2 Candidate interfaces
+### D2 Candidate interfaces (owner's ruling)
 
-- A (recommended): unchanged — production interfaces of the type's own package and of the in-repo packages its
-  production files import (`candidateDirs`). A test type is matched exactly as a production type would be.
-- B: also the declaring test file's own imports. Lists the rare test double for an interface only tests import,
-  but makes the candidate rule differ by file kind.
+Go implementation is structural, so candidate packages bound where the parser looks; an edge's correctness still
+rests on `satisfies` and the declaration guards. For a production type, candidates are unchanged (`candidateDirs`).
+For a qualifying test type in directory `D`, they are `candidateDirs` plus every reverse importer of `D`: an
+admitted directory of `D`'s module whose production files import a path that `methodImportDir` maps to `D` (same
+module, admitted), found by walking the module root with the walk's rules (no link, hidden, `vendor`, nested git
+root or nested module directory, the owning source's `admitDir`). This is the narrowest rule reaching
+`message.TestStoredEntity`: `message`'s test file cannot import `graph` (cycle), but `graph` imports `message`.
 
-Interfaces declared in test files are never targets under either option.
+Interfaces declared in test files are never targets. Rejected: the test file's own imports (the owner's question
+described this, but it cannot reach the eighth and widens further); all packages of the module.
 
 ### D3 Signatures
 
@@ -71,7 +78,9 @@ placement are unchanged.
 
 `testDeclEntry` gains `decls` (type name -> `goTypeDecl`), `methods` (type -> method -> `goMethodDecl`) and their
 ambiguity, harvested in `scanTests`' existing pass. `implementsOf` picks the declaration and method lookup by
-`internalTest(filePath)`; `satisfies` takes the method lookup instead of a `pkgTypesEntry`. No new cache.
+`internalTest(filePath)`; `satisfies` takes the method lookup instead of a `pkgTypesEntry`. Reverse importers
+are computed lazily, only when a qualifying test type has a method, once per `ParseFile` in `parseMemo`, from
+`packageScan` entries (signature-cached across parses).
 
 ## Risks / Trade-offs
 
@@ -79,7 +88,12 @@ ambiguity, harvested in `scanTests`' existing pass. `implementsOf` picks the dec
   parse order.
 - Test types add edges to production interfaces, so `implemented_by` totals grow on reindex; entries carry
   `test: true` and sort after production ones (existing dependents ordering).
-- Watch freshness for test types is the existing sweep shortcut (`resolution.go:52`), no worse than production.
+- Watch freshness for test types is the existing sweep shortcut (`resolution.go:52`), no worse than production; a
+  new importer is picked up by the next sweep the same way.
+- The module walk costs a directory listing per admitted directory for each test file declaring a qualifying type.
+  Marked `// shortcut:` (upgrade when the source supplies its package index); 3.1 measures whole-parse time on
+  semengine before and after.
+- Widely imported packages (`message`) gain many test edges; 3.1 lists them. Each is a true structural match.
 
 ## Migration Plan
 
@@ -87,6 +101,6 @@ None: the next index or sweep republishes test files whose `Implements` changed.
 
 ## Open Questions
 
-- O1 (D2): production-reachable candidates only (A, recommended) or also the test file's imports (B)?
-- O2 (acceptance): the issue says eight on `graph.Graphable`; seven are reachable under the #533 rule. Accept seven
-  and leave `message.TestStoredEntity` to the note (A, recommended), or widen candidates for test types only (B)?
+- O1 (D2): closed by the owner's ruling (comment 7460771751): candidates widen for test types only, by D2's reverse
+  importers; production candidates are unchanged.
+- O2 (acceptance): closed by the same ruling: all eight test implementers of `graph.Graphable`.
