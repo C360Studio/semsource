@@ -67,6 +67,16 @@ type Parser struct {
 	// parseFileWithWatcher lock (#44 D6).
 	pkgTypesCache map[string]pkgTypesEntry
 
+	// testDeclCache is pkgTypesCache's counterpart for a directory's internal
+	// test declarations (testScan), consulted only when typing a local in an
+	// internal test file (go-local-receiver-call-edges D3).
+	testDeclCache map[string]testDeclEntry
+
+	// recv is the receiver list of the function whose calls are being
+	// extracted: rule (b) types a local from a parameter's field, never the
+	// receiver's (go-local-receiver-call-edges D1).
+	recv *goast.FieldList
+
 	// modCache memoizes nearest-go.mod module mappings per directory (see
 	// gomod.go), validated by a go.mod presence signature along the walk, under
 	// the same per-source-path serialization as pkgTypesCache.
@@ -351,7 +361,9 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 
 	// Extract function calls - resolve to entity IDs
 	if fn.Body != nil {
+		p.recv = fn.Recv
 		calls := p.extractFunctionCalls(fn.Body, typedParams(fn), filePath)
+		p.recv = nil
 		entity.Calls = calls
 	}
 
