@@ -1,6 +1,7 @@
 # Go method calls on locals produce caller edges
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:39d082fea36d
 
 Track: design (adds two `code-call-graph` Requirements and modifies two). Scope set by the owner's rulings on PR
 #586 of 2026-12-06: "i would like to have them fixed and not just noted" (7457705283), "Production too"
