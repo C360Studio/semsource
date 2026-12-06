@@ -96,13 +96,23 @@ func (p *Parser) discoverImporters(ctx context.Context, moduleDir string) (map[s
 		if path != root && p.moduleOrigin(rel).moduleDir != moduleDir {
 			return filepath.SkipDir // another module, as methodImportDir reads it
 		}
-		from := filepath.Join(rel, "x.go") // methodImportDir reads only the directory
+		from := filepath.Join(rel, "x.go") // inRepoImportDir reads only the directory
+		origin := p.moduleOrigin(rel)
 		for imp := range p.packageScan(rel).importPaths {
-			target, ok := p.methodImportDir(imp, from)
-			if !ok || filepath.Clean(target) == filepath.Clean(rel) {
+			// methodImportDir's mapping, reordered: the target's admission
+			// before its module lookup, so a refused target's go.mod is never
+			// read (judge ruling, comment 7462014588).
+			target, ok := p.inRepoImportDir(imp, from)
+			if !ok {
 				continue
 			}
 			target = filepath.Clean(target)
+			if target == filepath.Clean(rel) || !p.admitsDir(target) {
+				continue
+			}
+			if t := p.moduleOrigin(target); t.moduleDir != origin.moduleDir || t.modulePath != origin.modulePath {
+				continue
+			}
 			out[target] = append(out[target], filepath.Clean(rel))
 		}
 		return nil

@@ -686,15 +686,22 @@ func TestGoParser_DiscoveryStartsOnlyInAdmittedModules(t *testing.T) {
 	}
 }
 
-// TestGoParser_DiscoveryNeverReadsExcludedModules — review round 2 finding 3:
-// admission precedes module lookup, so discovery from the root module never
-// reads the go.mod of a directory the admission refuses.
+// TestGoParser_DiscoveryNeverReadsExcludedModules — review round 2 finding 3
+// and the judge's ruling on round 3: admission precedes module lookup, both
+// for the directories discovery visits and for the targets of their imports,
+// so discovery from the root module never reads the go.mod of a directory the
+// admission refuses, even when an admitted package imports it.
 //
 // spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
 func TestGoParser_DiscoveryNeverReadsExcludedModules(t *testing.T) {
 	f := graphableFixture()
-	f["excluded/go.mod"] = "module example.com/excluded\n"
-	f["excluded/x.go"] = "package x\n"
+	// An admitted bridge imports the excluded module through a local replace,
+	// an ordinary multi-module layout (judge ruling, comment 7462014588).
+	f["go.mod"] = "module example.com/app\n\nrequire example.com/app/excluded v0.0.0\n\n" +
+		"replace example.com/app/excluded => ./excluded\n"
+	f["excluded/go.mod"] = "module example.com/app/excluded\n"
+	f["excluded/x.go"] = "package excluded\n"
+	f["bridge/bridge.go"] = "package bridge\nimport \"example.com/app/excluded\"\n"
 	root := writeFixture(t, f)
 	p := NewParser(testAuthority("acme"), "proj", root)
 	p.SetDirAdmission(func(dir string) bool { return strings.Split(filepath.ToSlash(dir), "/")[0] != "excluded" })

@@ -100,6 +100,13 @@
   after an import removal); `TestParseDirectory_CancellationInFinalCallback` as a guard.
 - [x] R2.4 Re-run task 3.1 on semengine `4c91ebf8` at the round-2 head.
 
+## 7. Review round 3
+
+- [x] R3.1 Judge ruling on round 3 (comment 7462014588): discovery maps each import target, checks its admission,
+  then its module ownership, so an admitted importer of a refused module never causes that module's go.mod to be
+  read. Test: `TestGoParser_DiscoveryNeverReadsExcludedModules` (bridge importing the excluded module through a
+  local replace).
+
 ## 4. Close
 
 - [ ] 4.1 Archive the change after the approving review record.
