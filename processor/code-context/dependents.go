@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/internal/exactint"
@@ -149,13 +150,35 @@ type reply struct {
 
 // dependents is one seed's page of direct dependents. Complete is false when the
 // read may have left a dependent out: the neighbors read failed or reported
-// damaged entities, or a dependent did not hydrate.
+// damaged entities, or a dependent did not hydrate. Note names the dependent
+// classes the index never records for the seed's kind (seedNote); it never
+// changes Complete.
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
 	Offset     int         `json:"offset"`
 	NextOffset *int        `json:"next_offset,omitempty"`
 	Complete   bool        `json:"complete"`
+	Note       string      `json:"note,omitempty"`
+}
+
+// goInterfaceNote is what a Go interface's dependents can leave out by
+// construction (go-interface-dependents-disclosed D2, #575): the package scan
+// skips test files, implementers are matched only in the interface's own and
+// importing packages and never among interfaces, and references come from
+// declarations, not function bodies.
+const goInterfaceNote = "This index can omit implementers declared in test files, implementers outside the " +
+	"interface's own package and its importing packages, other interfaces with the same or a larger method set, " +
+	"and references inside function bodies."
+
+// seedNote returns the note for a seed handle: goInterfaceNote for a Go
+// interface entity, otherwise "".
+func seedNote(handle string) string {
+	eid, err := message.ParseEntityID(handle)
+	if err != nil || eid.Domain != "golang" || eid.Type != string(ast.TypeInterface) {
+		return ""
+	}
+	return goInterfaceNote
 }
 
 // dependent is one entity with an incoming impact edge to the seed.
@@ -199,7 +222,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		// list is an unfiltered read on the wire.
 		for _, n := range resp.Nodes {
 			if n.Handle != "" {
-				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true}
+				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true, Note: seedNote(n.Handle)}
 			}
 		}
 		return out
@@ -211,7 +234,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		if n.Handle == "" || out[n.Handle] != nil {
 			continue
 		}
-		d := &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true}
+		d := &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true, Note: seedNote(n.Handle)}
 		out[n.Handle] = d
 		nb, err := g.Neighbors(ctx, n.Handle, preds, fusion.Incoming)
 		if err != nil {

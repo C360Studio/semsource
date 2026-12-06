@@ -142,3 +142,26 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 		}
 	}
 }
+
+// TestCodeImpactDependentsNoteSurvivesProjection: a Go interface seed's note
+// reaches the agent byte for byte through the repository projection, which
+// rewrites a reply whose node has a handle.
+// spec: fusion-gateway / Go interface dependents disclose what the index omits
+func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
+	const (
+		seed = "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable"
+		page = `{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index can omit implementers ` +
+			`declared in test files, implementers outside the interface's own package and its importing packages, ` +
+			`other interfaces with the same or a larger method set, and references inside function bodies."}`
+	)
+	c := newTestComponent(nil)
+	c.requestFn = func(context.Context, string, []byte) ([]byte, error) {
+		return []byte(`{"provenance":"deterministic","nodes":[{"name":"Graphable","handle":"` + seed + `"}],` +
+			`"truncated":false,"contract_version":"2","dependents":{"` + seed + `":` + page + `}}`), nil
+	}
+	res := callTool(t, connect(t, c), "code_impact", map[string]any{"query": "Graphable"})
+	text := res.Content[0].(*mcp.TextContent).Text
+	if res.IsError || !strings.Contains(text, `"repository":"github-com-acme-engine"`) || !strings.Contains(text, page) {
+		t.Fatalf("projected reply lost the node repository or the dependents note: %s", text)
+	}
+}

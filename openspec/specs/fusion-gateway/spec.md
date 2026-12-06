@@ -444,3 +444,26 @@ NOT be a seed. Partial-prefix and path queries SHALL keep their existing resolut
 - **WHEN** either lens is queried with a well-formed ID that no entity has
 - **THEN** the reply is a miss with no nodes
 
+### Requirement: Go interface dependents disclose what the index omits
+
+Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
+implementers declared in test files, implementers outside the interface's own package and its importing packages,
+other interfaces with the same or a larger method set, and references inside function bodies." `note` SHALL NOT
+change `complete`, and no other seed SHALL carry it.
+
+#### Scenario: A healthy read of a Go interface carries the note
+
+- **GIVEN** `graph.Graphable` (a Go interface) with three indexed implementers and a healthy graph
+- **WHEN** `code_impact` is called with `{"query": "Graphable"}`
+- **THEN** its dependents carry `"complete": true`, `total` 3 and that `note`
+
+#### Scenario: A failed read of a Go interface keeps the note
+
+- **WHEN** `code_impact` resolves a Go interface seed and its neighbors read fails
+- **THEN** its dependents carry `"complete": false` and the same `note`
+
+#### Scenario: Other seeds carry no note
+
+- **WHEN** `code_impact` resolves a Go function, a Go struct or a Python class
+- **THEN** its dependents carry no `note`
+
