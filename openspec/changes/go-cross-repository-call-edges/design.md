@@ -4,85 +4,112 @@
 
 - Binding scope: the owner's ruling of 2026-12-06 on PR #587
   (https://github.com/C360Studio/semsource/pull/587#issuecomment-7457712927) — "#576 cross-repo linking": link
-  callers in another indexed repository, not only disclose them; #581's body is the problem statement and its
-  acceptance (semsource's `component.go:283` among `SubscribeForRequests` dependents on the mini) stands.
-- Each `repo` source spawns its own `ast-source` component (`internal/sourcespawn/sourcespawn.go:426`); the mini
-  runs six (`deploy/dogfood/sem.json`). Each watch path builds one parser per language with the deployment
-  authority, its scoped system slug and its root (`processor/ast-source/component.go:350-384`), and installs that
-  path's admission rules (`resolution.go:150-157`: excluded/hidden dirs, nested git roots, per-file symbol cap,
-  asset guard). `parseMu` serializes a path's parsers (`component.go:70-75`); `foldedIDs` under `foldMu` holds the
-  IDs its last pass minted but did not publish (`component.go:78-81`, `resolution.go:165-210`).
-- Go function calls: `callNameToEntityID` (`source/ast/golang/parser.go:571`) maps `pkg.Func` through
-  `inRepoImportDir` (`gomod.go:97`, the caller's nearest module only) and `packageFuncs`; anything else becomes
-  `external:<import path>.<name>` (`parser.go:597`), which matches no entity.
-- Go method calls: `resolveMethodCall` (`methods.go:288-345`) walks a typed receiver/parameter through declared
-  fields; each hop's package comes from `typeDir` → `resolveQualifier` → `methodImportDir` (`methods.go:96-136`,
-  `gomod.go:113`), which refuse anything outside the caller's module, so `c.client.SubscribeForRequests` (field
-  `client *natsclient.Client`, `processor/code-context/component.go:90`) emits nothing. The target ID is
-  `ast.NewScopedCodeEntity(authority, "golang", project, TypeMethod, [type], name, defFile)`.
-- Fingerprints include call targets, and every full reindex reparses and republishes a file whose targets changed
-  (`resolution.go:81-120`, `component.go:741-760`, `index_interval` default 60 s, `config.go:112`).
-
-## Goals / Non-Goals
-
-Goal: the dogfood call, and every Go call shape the resolver confirms in-repo, links to the other indexed
-repository's entity. Non-goals: see the proposal.
+  callers in another indexed repository, not only disclose them; #581's acceptance stands. This revision applies the
+  judge's replacements at `sha256:86fc4f03c651` (comment 7461335822), in its wording where given.
+- Each `repo` source spawns its own `ast-source` (`internal/sourcespawn/sourcespawn.go:426`); a path's parser gets
+  the effective authority from `deps.Platform`, the version-scoped system and the root
+  (`processor/ast-source/component.go:276,350,381`); definition IDs end in `entityid.Authority.Build`
+  (`source/ast/entities.go:111-133`). `Start` returns before the seed; a path's first fold comes later, in
+  `seedPath` (`component.go:436-454,532-545`). A frozen checkout can change or vanish after its single pass
+  (`sourcespawn/components.go:105-117`).
+- Go calls: `callNameToEntityID` (`source/ast/golang/parser.go:571`) resolves `pkg.Func` only inside the caller's
+  module (`inRepoImportDir`, `gomod.go:97`; first-declaration `packageFuncs`, `imports.go:267-283`), else
+  `external:<path>.<name>` (`parser.go:597`). `resolveMethodCall` (`methods.go:291-369`) types a parameter or, since
+  #577, a local (`locals.go:96,162,203`) and walks fields; every hop's package comes from `methodImportDir`
+  (`gomod.go:113`), own module only, so `c.client.SubscribeForRequests` (`processor/code-context/component.go:90`)
+  emits nothing.
+- Fingerprints include call targets; a full pass republishes any file whose targets changed (`resolution.go:81-120`).
+  `code_impact` knows each dependent's incoming role (`caller` for `calls`, `source/fusion/lens/code/code.go:100`)
+  and reports the caller's declaration start as `line` (`parser.go:318-319`, `dependents.go:247-254,283-301`).
 
 ## Decisions
 
-### D1 Parse-time resolution against the other checkout (recommended)
+### D1 The caller emits its own edge to the admitted ID (recommended)
 
-A package location becomes (lookup parser, repo-relative dir) instead of a dir in the caller's root. When
-`inRepoImportDir`/`methodImportDir` decline an import path, the resolver asks the peer table (D2) for the one
-repository whose root `go.mod` module path equals or prefixes it; the remainder maps to a dir in that root,
-which must lie in that root module (no nested `go.mod` between, as `methodImportDir` requires in-repo). Package
-scans, qualifier binding (an unaliased import binds the package name the peer's scan reads, never a guess from the
-path), field hops and method lookup then run on the peer's lookup parser, and the edge target is minted with the
-peer's authority, scoped system and defining file — the same call the peer's own parser makes, so the ID
-byte-matches the published definition. Nothing is aliased or rewritten; an ID the peer would not mint gives no edge.
-Rejected: query-time matching (method calls on another module's type leave no marker to match, and the graph
-indexes incoming edges by entity ID, not by literal); a post-ingest linker (a second writer of edges for entities
-it does not own, with its own retraction lifecycle).
+The caller emits its own calls edge to the exact ID admitted by the defining source, including its defining file
+and receiver scope. Parsing stays where it is: once `inRepoImportDir`/`methodImportDir` decline an import path, call
+resolution looks it up in the peer snapshots (D2) and copies the target ID from the snapshot entry. There is no
+second ID builder, alias, peer-entity write or second edge writer; rule 1 permits a reference to another source's
+definition under the same retained authority. A package-qualified call first binds its qualifier through exactly
+one of the file's imports, counting aliases and the snapshot's agreed package name for unaliased imports, as
+`uniqueBinding` does (`locals.go:136`), then needs exactly one eligible declaration of that name, or it stays
+`external:` (two files or a constrained file give no entry). Resolution inside the caller's own module, including
+the first-declaration `packageFuncs` table, is unchanged. Rejected: query-time matching (a method call on another
+module's type leaves no marker), and a post-ingest linker (a second writer of edges for entities it does not own).
 
-### D2 Peers from the running AST sources (recommended)
+### D2 Peers publish a read-only snapshot of admitted declarations (recommended)
 
-`processor/ast-source` keeps one in-process peer table keyed by deployment authority. A watch path whose
-languages include Go registers at `Start` (root, scoped system, root module path, its `admitsDir`, file admission
-and a read of `foldedIDs` under `foldMu`) and deregisters at `Stop`. Each consumer path builds its own lookup-only
-Go parser per peer (`CreateParser("go", …)` plus the peer's admission closures, which read only config and disk),
-used under the consumer's `parseMu`, so no parser instance is shared across goroutines. A peer whose module path
-is claimed by two registered paths, or equals the consumer's own, is not used. Rejected: a boot-time peer list
-from the composition root (misses sources added while running, the flaw the first judge ruling named for #576).
+Each Go path exposes a read-only view of the declarations its index admitted, including their existing IDs and the
+type information needed for field and result lookup. Readers in the same effective authority take a synchronized
+snapshot. A path becomes usable after its first successful index and fold, refreshes its module identity and
+declarations with indexing, and withdraws its own registration on stop.
 
-### D3 Scope: Go function and method calls (recommended)
+- **Content.** The root `go.mod` module path and, per admitted package of that root module (no nested `go.mod` in
+  between): its agreed package name; each function with exactly one eligible declaration, with its admitted ID
+  and declared result types; each unambiguous type's directly declared fields and the admitted ID of each method
+  declared directly on it.
+- **Build.** At the end of a successful full pass (seed or sweep), after `withholdFoldedTargets` and `setFolded`.
+  IDs come only from that pass's admitted entities. Field and result types are bound with the owner's own
+  `uniqueBinding`/`methodImportDir` into (import path, type name), so each type carries its declaring repository;
+  a type outside the owner's module is left out. The view is immutable; a per-file watch event does not refresh it
+  (`// shortcut: watch-only edits reach peers at the next sweep; upgrade if sweeps are disabled in practice`).
+- **Registry.** One process-wide table in `processor/ast-source` under a `sync.RWMutex`: effective authority →
+  registrations keyed by (component token, watch path), each holding one view pointer that a refresh swaps. `Stop`
+  withdraws only its own token, so a late `Stop` cannot remove a replacement's registration. The consumer's
+  `parseMu` plays no part in protecting it.
+- **Match.** A consumer pass reads the registry once, under its authority, without its own token's registrations.
+  An import path matches a view whose module path equals it or is a slash-delimited prefix of it
+  (`example.org/eng` does not serve `example.org/engine`), and needs exactly one eligible owner; two claimants give
+  none. The consumer's own module always resolves locally first. Lookups never read the peer's disk, live parser
+  or admission callbacks, so a frozen peer is linked by what its pass admitted even after its checkout changes.
 
-`pkg.Func` calls and the method chains `resolveMethodCall` confirms. Whatever receiver typing #577 adds (PR #586,
-locals typed by declarations) composes through the same package-location seam: a local typed from a peer
-function's declared result resolves its method on the peer. Neither change needs the other for its acceptance.
-References, implements, embeds and extends, and other languages, are a follow-up issue.
+Rejected: per-consumer peer parsers over the peer's disk (they link symbols the peer never indexed and lose ones
+it still serves once a frozen checkout changes, and copy a parser per consumer-peer pair); a boot-time peer list
+(misses sources added while running).
 
-### D4 Version and absent symbols (recommended)
+### D3 Scope: Go calls, with the declaring repository threaded through local typing (recommended)
 
-Links are by import path and symbol name against the peer's checkout; the caller's `go.mod` require/replace is
-not read. `code_impact` marks every dependent whose `repository` differs from its seed's with
-`"linked_by": "import_path_and_symbol"` (computed at page time from the two system segments; only this mechanism
-mints cross-system edges). A symbol absent from the checkout, in a dir or file the peer does not publish, in
-competing build-variant files, or in the peer's `foldedIDs`, gives no edge. After the peer changes, the caller's
-edges converge at its next full reindex (60 s for a watched source, `sourcespawn/components.go:114-117`); a
-one-shot snapshot source keeps the links its single pass found.
+Peer lookup runs only from the call paths: `callNameToEntityID`, `resolveMethodCall`'s parameter and field hops
+and final method lookup, and #577's local typing (`initializerFunc`, `resultType`, `uniqueTypeDir`;
+`methods.go:326-363`). A type location becomes either a directory in the caller's module or a (peer view, import
+path) pair, so a peer constructor returning unqualified `*Client` yields the peer's `natsclient.Client` from its
+snapshot entry, and a consumer type also named `Client` cannot capture it. References, implements, embeds and
+extends share `typeDir`/`resolveQualifier` and keep in-repo-only behaviour; they and other languages are a
+follow-up issue.
+
+### D4 Version semantics, label and freshness (recommended)
+
+Links are by import path and symbol name against the peer's last admitted index; the caller's `go.mod`
+require/replace is not read. A symbol the view holds no entry for (absent, unpublished, folded, competing,
+constrained or not unique) gets no edge. Mark a cross-system Go caller of this kind with `linked_by:
+import_path_and_symbol`: page construction already knows the incoming role, so the label goes on a `caller` whose
+system differs from the seed's, and never on a cross-system implementer or reference. `complete` stays about the
+graph read. A tracked caller reconciles added, moved and removed targets on its first successful full pass that
+observes the peer's updated index. A caller without a periodic pass has no interval guarantee; a one-shot caller
+retains its seed result. Sixty seconds is the spawned watched-source default (`sourcespawn/components.go:114-117`).
+
+## Acceptance
+
+The two-repository test (semengine and semsource checkouts) runs `code_impact {"query": "SubscribeForRequests"}`
+and asserts, on semengine's `(*natsclient.Client).SubscribeForRequests`, the incoming semsource `caller`
+`(*Component).subscribeVerb` with `linked_by`. Its `line` is the declaration start, 281 at `036823a`. The test
+proves the call at `processor/code-context/component.go:283` from the file: line 283 holds
+`c.client.SubscribeForRequests(`, the caller's declared span (281 to its end line) contains it, and no other
+semsource dependent's span does. The page does not expose call-site lines, and this change adds none.
 
 ## Risks / Trade-offs
 
-- Staleness: between a peer change and the caller's next reindex an edge can point at a symbol the peer removed
-  (inert: no such entity) or miss one it added.
+- Staleness: until the caller's reconciling pass, an edge can point at a symbol the peer removed (which can stay
+  queryable under retention, so the stale caller is listed until then) or miss one it added.
 - A pinned older API is linked to today's symbol of the same name; `linked_by` is the only signal.
-- Reindex cost grows by the peer packages a caller imports (scans are memoized per pass).
-- Overlap with PR #586 in `source/ast/golang/methods.go`: whichever lands second rebases onto the seam.
+- Memory: one immutable view per Go path, sized by its package declarations.
+- Two package-location kinds on #577's merged path; confusing them is the main implementation risk, which the
+  same-named-type test covers.
 
 ## Migration Plan
 
-New edges only; no identity change and no reseed. Existing deployments gain links at the first reindex after
-upgrade. Rollback is a revert (the next reindex republishes callers without the edges).
+New edges only; no identity change and no reseed. Rollback is a revert: the next full pass republishes callers
+without the edges.
 
 ## Open Questions
 

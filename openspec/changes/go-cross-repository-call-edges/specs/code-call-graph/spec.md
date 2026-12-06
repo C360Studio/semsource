@@ -2,46 +2,107 @@
 
 ## ADDED Requirements
 
-### Requirement: Go calls into another indexed repository resolve to that repository's entity
+### Requirement: Go calls into another indexed repository resolve to that repository's admitted entity
 
-When a Go import path lies in the root module of exactly one other repository indexed by a running AST source of
-the same deployment, a package-qualified call and a method call the resolver confirms SHALL resolve against that
-repository's checkout and emit a `calls` edge to the entity ID that repository mints, under its walk and publish
-rules. The caller's pinned version SHALL NOT be consulted. No other call SHALL gain an edge.
+When a Go import path equals, or has as a slash-delimited prefix, the root module path of exactly one other Go path
+indexed under the same authority, a package-qualified call and a method call the resolver confirms SHALL emit the
+caller's own `calls` edge to the ID that path's last successful index admitted. Neither the caller's pinned version
+nor the peer's disk SHALL be read.
 
 #### Scenario: A method on another repository's type through a field
 
 - **GIVEN** semengine and semsource are indexed on one instance, and semsource's
   `processor/code-context/component.go` declares `client *natsclient.Client` on `Component`
 - **WHEN** `(*Component).subscribeVerb` calls `c.client.SubscribeForRequests(…)`
-- **THEN** its `calls` include semengine's `(*Client).SubscribeForRequests` entity ID, byte-equal to the ID
-  semengine's source publishes
+- **THEN** its `calls` include semengine's `(*Client).SubscribeForRequests` entity ID, equal to the ID semengine's
+  source admitted
 
-#### Scenario: A package function in another repository
+#### Scenario: A package function declared once in another repository
 
-- **WHEN** a consumer file calls `natsclient.NewClient(url)` and semengine declares `NewClient` in `natsclient`
-- **THEN** the call edge targets semengine's `NewClient` entity ID, not an `external:` marker
+- **WHEN** a consumer file calls `natsclient.NewClient(url)` and semengine admitted exactly one eligible `NewClient`
+  in `natsclient`
+- **THEN** the call edge targets that admitted ID, not an `external:` marker
+- **AND** when `natsclient` declares `NewClient` in two files, or in a constrained file, the call stays `external:`
 
-#### Scenario: A symbol the indexed checkout does not declare
+#### Scenario: A peer constructor's result is the peer's type
 
-- **WHEN** a consumer calls `natsclient.Gone()` or a method `Gone` that semengine's checkout does not declare, or
-  declares only in a directory or file semengine's source does not publish
+- **GIVEN** the consumer's package also declares `type Client` with a method `SubscribeForRequests`
+- **WHEN** a consumer function calls `c := natsclient.NewClient(url)` then `c.SubscribeForRequests()`, where
+  semengine's `NewClient` returns unqualified `*Client`
+- **THEN** its `calls` include semengine's `(*Client).SubscribeForRequests` and not the consumer's own method
+
+#### Scenario: A symbol the other index did not admit
+
+- **WHEN** a consumer calls `natsclient.Gone()` or a method `Gone` that semengine's last index did not admit
+  (undeclared, in an unpublished directory or file, folded, or declared in competing files)
 - **THEN** no `calls` edge is emitted for that call
 
-#### Scenario: An unindexed or ambiguous module stays external
+#### Scenario: An unserved or ambiguous module stays external
 
-- **WHEN** the import path belongs to no indexed repository's root module, to a nested module inside one, or to a
-  module path two indexed repositories both declare
+- **WHEN** the import path belongs to no indexed Go path's root module, to a nested module inside one, to a
+  module path two registrations claim, to a path whose prefix match is not slash-delimited, or only to a path
+  under another authority
 - **THEN** the call resolves as before this change: a function call stays an `external:` marker and a method call
   emits no edge
 
-#### Scenario: A repository added while running is linked at the next reindex
+#### Scenario: Links follow the other repository's index, not its disk
+
+- **GIVEN** a frozen semengine source has completed its single pass
+- **WHEN** its checkout then gains a function `Later` and is later deleted, and the consumer runs a full pass
+- **THEN** a call to `natsclient.Later` stays `external:`, and the `SubscribeForRequests` call keeps its edge
+
+#### Scenario: A repository added while running is linked once it has indexed
 
 - **GIVEN** semsource is indexed and semengine is added while the instance runs
-- **WHEN** semsource's source completes its next full reindex after semengine's source has started
-- **THEN** the `SubscribeForRequests` call edge is published, without a restart
+- **WHEN** semsource completes a full pass before semengine's first index and fold, and then another after it
+- **THEN** the first pass emits no `SubscribeForRequests` edge and the second does, without a restart
+
+#### Scenario: A removed target loses its caller at reconciliation
+
+- **GIVEN** semsource's call is linked to `SubscribeForRequests`
+- **WHEN** semengine renames the method and completes a pass, and semsource's caller file is unchanged
+- **THEN** after semsource's first successful full pass that observes semengine's updated index, `code_impact` on
+  the old target no longer lists the caller, even while the old target remains queryable
 
 ## MODIFIED Requirements
+
+### Requirement: Go locals are typed by a unique package function result
+
+In production files and same-package internal tests, a short-declared local initialised by a call to a same-package
+function, an imported in-repo package's function, or a function another indexed repository admitted, bound through
+the caller's imports, SHALL type a method call's receiver only when the name binds uniquely to an unconstrained,
+non-generic function, arity and result position match, and the result identifies a supported concrete receiver.
+
+#### Scenario: Constructor result in a test, directly and in a closure
+
+- **GIVEN** `natsclient` declaring `func NewClient(urls string) (*Client, error)` and `func (c *Client)
+  SubscribeForRequests()` in production files
+- **WHEN** a test in `package natsclient` calls `c, err := NewClient(url)`, then `c.SubscribeForRequests()`
+  directly and inside a `t.Run` closure
+- **THEN** the test's `calls` includes the `Client`-scoped `SubscribeForRequests` entity ID, and `code_impact` on
+  `SubscribeForRequests` names it with `test: true`
+
+#### Scenario: Constructor result in production
+
+- **WHEN** a production function of `natsclient` calls `c, err := NewClient(url)` then `c.Close()`
+- **THEN** its `calls` includes `Client`'s `Close`, and its other targets are unchanged
+
+#### Scenario: Constructor result from an imported package
+
+- **GIVEN** an in-repo package `natsclient` declaring `func NewClient(urls string) (*Client, error)` and
+  `func (c *Client) Close()`
+- **WHEN** a production function in another package calls `c, err := natsclient.NewClient(url)` then `c.Close()`
+- **THEN** its `calls` includes `Client`'s `Close`, and its other targets are unchanged
+
+#### Scenario: Ambiguous or unsupported initialisers give no edge
+
+- **WHEN** the local is initialised by a function declared in two files, by one declared in a constrained file
+  alongside an unconstrained one (in either file order), by a generic function, by one whose result at that
+  position is an interface, a slice or a type parameter, with mismatched arity, by a function of a module no
+  indexed repository serves, a blank- or dot-imported, excluded or nested-module package, or a qualifier bound to
+  two packages, by a method call, a literal, `new`, a type assertion or `range`, or when the callee name is
+  shadowed by a local
+- **THEN** no `code.relationship.calls` edge is emitted for the method call
 
 ### Requirement: Unresolved Go selector calls never produce a wrong edge
 
@@ -83,11 +144,13 @@ target, not by spelling.
   a method edge needs an unambiguous package name, one every candidate file of the directory declares, where a
   `package documentation` file never counts
 
-#### Scenario: Function-kind calls resolve as before this change
+#### Scenario: Function-kind calls resolve as before this change, unless another repository serves them
 
 - **WHEN** a call site is function-kind: a bare callee, or a selector on an identifier with no same-file
   declaration (a package-qualified call)
-- **THEN** it resolves exactly as before this change, whatever the imported directory's files declare
+- **THEN** it resolves exactly as before this change, whatever the imported directory's files declare, except
+  that a package-qualified call whose import another indexed repository serves resolves against that repository's
+  admitted declarations
 - **AND** a selector on any other receiver is a method call: when unresolved it emits no edge and never falls back
   to a same-named package function, and calls are deduplicated by resolved target, not by spelling
 
