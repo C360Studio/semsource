@@ -32,8 +32,13 @@
   pass-local map from imported package to importing directories, using the existing directory admission, module
   mapping and production import sets. Every qualifying file in that pass sees the complete map regardless of parse
   order. An isolated test-file parse can build it on demand. Rebuild on the next pass so an added or removed
-  importer is reflected. Tests: two qualifying files share one discovery in a bulk pass; a cold single-file parse
-  finds the reverse-importer edge; removing the import drops the edge on the next sweep.
+  importer is reflected. Each bulk directory walk owns its lazy per-module importer map and passes it only to the
+  file parses it starts (the AST component's seed/sweep walk and the Go parser's `ParseDirectory`); a watch or
+  standalone parse uses its own per-file memo, even mid-sweep; the per-file lock scope is unchanged. Tests: through
+  both bulk entry points, two qualifying files share one discovery; a cold single-file parse finds the
+  reverse-importer edge; removing the import drops the edge on the next sweep; interleaving, with explicit
+  synchronization (no sleeps, `-race`): pause the sweep after discovery, remove the import, assert a watch parse of
+  the qualifying test file omits the edge, then resume the sweep.
 - [ ] 2.2b D3 signature binding on the test-implementer path only: `uniqueBinding` for qualifiers on both sides,
   test declarations before production or predeclared names, competitors counted before filtering.
 - [ ] 2.3 `goInterfaceNote` (`processor/code-context/dependents.go`) and its tests take D4's text.

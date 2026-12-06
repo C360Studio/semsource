@@ -9,7 +9,7 @@ for production types. Owner ruling on PR #589, 2026-12-06 (comment 7460771751), 
 "All 8: widen for tests": all eight test implementers of `graph.Graphable`, including `message.TestStoredEntity`,
 with the candidate search widened for test types only; production candidates and edges stay identical. Judge
 ruling No at `sha256:9626ceef3bf6` (comment 7460834855) replaced D3, D5's discovery and task 2.2a, and aligned the
-spec and acceptance oracle; its replacement wording is used verbatim below.
+spec and acceptance oracle; its wording is used verbatim, as is D5's walk scope (No at `07d536028d51`, 7460893781).
 
 ## Context
 
@@ -92,10 +92,10 @@ imported package to importing directories, using the existing directory admissio
 import sets. Every qualifying file in that pass sees the complete map regardless of parse order. An isolated
 test-file parse can build it on demand. Rebuild on the next pass so an added or removed importer is reflected.
 
-Mechanically: `parseDirectory` (`processor/ast-source/component.go:930`) opens and closes a pass on parsers that
-offer it (an optional interface, under the same `parseMu`); the Go parser holds the map for the open pass, filled
-lazily per module on the first qualifying file. Outside a pass (a watch parse) the map lives in `parseMemo` for
-that one parse. No persistent index or invalidation.
+Each bulk directory walk owns its lazy per-module importer map and passes it only to the file parses it starts. Use
+this in both the AST component's seed/sweep walk and the Go parser's directory walk. An ordinary watch or
+standalone file parse uses its own per-file memo, including while a sweep is in progress. Keep the existing
+per-file lock scope. The map expires with its owning walk. (Carried in the walk's parse context.)
 
 ## Risks / Trade-offs
 
@@ -106,7 +106,7 @@ that one parse. No persistent index or invalidation.
 - Discovery costs one listing per admitted directory of a module per pass that needs it (the per-file walk is
   gone); an isolated watch parse of a qualifying test file pays it once. 3.1 measures whole-parse time on semengine
   before and after.
-- A watch parse between passes sees importers as of that parse; a pass-local map never outlives its pass.
+- A sweep's map may go stale mid-walk (fixed next sweep); a watch parse never reads it and sees current importers.
 - Widely imported packages (`message`) gain many test edges; 3.1 lists them. Each is a true structural match.
 
 ## Migration Plan
