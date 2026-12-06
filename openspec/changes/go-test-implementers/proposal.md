@@ -1,6 +1,7 @@
 # Go test-file types implement the interfaces their declared methods satisfy
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:c3dd91fb8284
 
 Track: design (adds a `code-reference-resolution` Requirement, modifies a `code-call-graph` and a `fusion-gateway`
 one). Scope set by the owner's decision of 2026-12-06 recorded on #588 (fix the missing implementers, not only note
