@@ -598,3 +598,86 @@ func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
 		}
 	}
 }
+
+// wantInterfaceNote is the requirement's sentence, copied as a literal oracle.
+const wantInterfaceNote = "This index can omit implementers declared in test files, implementers outside the " +
+	"interface's own package and its importing packages, other interfaces with the same or a larger method set, " +
+	"and references inside function bodies."
+
+// TestImpactDependentsGoInterfaceCarriesNote: a Go interface seed's dependents
+// carry the note beside complete and total on a healthy read, and keep it when
+// the neighbors read fails (#575: total 3, complete true read as "three things
+// depend on this").
+// spec: fusion-gateway / Go interface dependents disclose what the index omits
+func TestImpactDependentsGoInterfaceCarriesNote(t *testing.T) {
+	const iface = depPrefix + "github-com-acme-engine.golang.interface.Graphable"
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(iface, map[string]any{ast.DcTitle: "Graphable", ast.CodeType: "interface", ast.CodePath: "graph/graphable.go"})
+	g.SetResolve("Graphable", iface)
+	for _, s := range []struct{ name, path string }{
+		{"ContainerEntity", "graph/inference/container_entity.go"},
+		{"HarnessEntity", "pkg/lifecycle/harness_entity.go"},
+		{"StoredMessage", "storage/objectstore/stored_message.go"},
+	} {
+		id := depPrefix + "github-com-acme-engine.golang.struct." + s.name
+		g.AddEntity(id, map[string]any{ast.DcTitle: s.name, ast.CodeType: "struct", ast.CodePath: s.path, ast.CodeStartLine: 30})
+		g.AddEdge(id, ast.CodeImplements, iface)
+	}
+
+	t.Run("healthy read", func(t *testing.T) {
+		c := newTestComponent("code", g, fusiontest.NewMemStore())
+		var got struct {
+			Dependents map[string]struct {
+				Entries  []dependent `json:"entries"`
+				Total    int         `json:"total"`
+				Complete bool        `json:"complete"`
+				Note     *string     `json:"note"`
+			} `json:"dependents"`
+		}
+		if err := json.Unmarshal(mustServe(t, c, "impact", []byte(`{"query":"Graphable","dependents":{}}`)), &got); err != nil {
+			t.Fatal(err)
+		}
+		d := got.Dependents[iface]
+		if !d.Complete || d.Total != 3 || d.Note == nil || *d.Note != wantInterfaceNote {
+			t.Fatalf("dependents = %+v, want complete true, total 3 and the note", d)
+		}
+		for _, e := range d.Entries {
+			if e.Role != "implemented_by" {
+				t.Fatalf("entry %s role %q, want implemented_by", e.Name, e.Role)
+			}
+		}
+	})
+	t.Run("failed read keeps the note", func(t *testing.T) {
+		ig := &incomingGraph{MemGraph: g, seed: iface, err: errors.New("relationships: timeout")}
+		resp := fusion.Response{Nodes: []fusion.Node{{Name: "Graphable", Handle: iface}}}
+		d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[iface]
+		raw, _ := json.Marshal(d)
+		want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantInterfaceNote + `"}`
+		if string(raw) != want {
+			t.Fatalf("failed read = %s\nwant %s", raw, want)
+		}
+	})
+}
+
+// TestImpactDependentsOtherSeedsCarryNoNote: only a Go interface gets the note.
+// A Go struct (same language) and a TypeScript interface (same kind) each kill
+// a check of one segment alone; a Go function, a Python class and a handle that
+// is not an entity ID carry none either.
+// spec: fusion-gateway / Go interface dependents disclose what the index omits
+func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
+	for _, seed := range []string{
+		depPrefix + "github-com-acme-engine.golang.function.NewDecoder",
+		depPrefix + "github-com-acme-engine.golang.struct.StoredMessage",
+		depPrefix + "github-com-acme-engine.python.class.User",
+		depPrefix + "github-com-acme-web.typescript.interface.Props",
+		"golang.interface.NotAnID",
+	} {
+		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed}
+		resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
+		d := listDependents(context.Background(), g, code.New(), resp, dependentsPage{Limit: 25})[seed]
+		raw, _ := json.Marshal(d)
+		if strings.Contains(string(raw), `"note"`) {
+			t.Fatalf("%s: dependents = %s, want no note", seed, raw)
+		}
+	}
+}
