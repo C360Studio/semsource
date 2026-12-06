@@ -70,16 +70,18 @@ beta.14 in place.
   entity's previous values, and a predicate it omits keeps them until a
   reconciled publish of that entity, such as its file's next edit. New `calls`
   and `implements` facts therefore arrive on the first boot.
-- **A few facts can drop out, and a kept store may hold them.** A file that
-  imports cgo through a raw-string or escaped path is now build-constrained
-  (below), so its declarations no longer count as evidence. An `implements`
-  edge, a method call or a type reference that only they supported is no
-  longer produced: the type's `implements` list can come out empty, the call
-  is kept as its literal text, and the type reference becomes an external
-  marker. Under the rule above, the old value goes on the first boot when that
-  entity's payload still carries the predicate, and otherwise stays until a
-  reconciled publish of the entity. A fresh store has none of them. This
-  affects only repositories with such an import.
+- **A few facts can drop out, and a kept store may hold them.** Some files
+  beta.13 read as unconditional are now build-constrained (below): for
+  example, one that imports cgo through a raw-string or escaped path, or a
+  production file named like `override_linux_test.gen.go`. Their declarations
+  no longer count as evidence, so an `implements` edge, a method call or a
+  type reference that only they supported is no longer produced. The type's
+  `implements` list can come out empty, a call can be kept as its literal text
+  or dropped, and the type reference can become an external marker. Under the
+  rule above, the old value goes on the first boot when that entity's payload
+  still carries the predicate, and otherwise stays until a reconciled publish
+  of the entity. This can happen wherever beta.14 newly classifies a
+  supporting file as build-constrained; a fresh store has none of them.
 - **Clients see one additive field.** A Go interface's `dependents` object can
   carry `note` (#575, below). Nothing is removed or renamed.
 
@@ -107,8 +109,9 @@ beta.14 in place.
   implementing `graph.Graphable`. A test type or method declared twice or in a
   constrained file gives no edge. On #589's acceptance corpus no production
   `implements` edge changed. Importers are discovered once per module per seed or sweep walk;
-  Go's `ParseDirectory` took a median 21–25% longer across #589's two
-  acceptance runs (2,798 to 3,376 ms, then 2,681 to 3,344 ms).
+  Go's `ParseDirectory` took a median 21–27% longer across #589's three
+  acceptance comparisons (2,798 to 3,376 ms, 2,471 to 3,126 ms, and 2,681 to
+  3,344 ms).
 - **A Go interface's `dependents` names what the index can omit** (#575,
   OpenSpec `go-interface-dependents-disclosed`). `code_impact` adds `note` to
   the `dependents` of a Go interface handle, including when the neighbours
@@ -841,12 +844,13 @@ The list below is the shape up to the latest public tag, beta.14:
    tests; in same-package internal tests `c := tc.c` from a typed parameter
    does too (#577). `buildConstrained` drops `_test` before the GOOS/GOARCH
    check and decodes the cgo import path (part of #563), so an `implements` edge,
-   call or type reference only a raw-string cgo file's declarations supported
-   is no longer produced; a kept store keeps the old value where the entity's
+   call or type reference supported only by a newly constrained file (for
+   example a raw-string cgo import, or `x_linux_test.gen.go`) is no longer
+   produced; a kept store keeps the old value where the entity's
    payload omits that predicate, until a reconciled publish. Same-package internal test
    types get `implements` edges, with importers of their package as
    candidates, discovered once per module per walk (#588; `ParseDirectory`
-   median +21–25% across two acceptance runs). A Go interface's `dependents` carries `note`, additive (#575).
+   median +21–27% across three acceptance comparisons). A Go interface's `dependents` carries `note`, additive (#575).
    #490 retries `go mod download` in the image build; #573 fixes a test timer.
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
