@@ -1,6 +1,7 @@
 # Go interface dependents disclose what the index omits
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:9f19dde1e2d8
 
 Track: design (adds a `fusion-gateway` Requirement and a `note` field to the dependents reply). Revised to the
 judge's ruling of 2026-12-06 on PR #584 (No at `sha256:541fc6c279c7`: D1 B, D2 narrowed to Go interface seeds, D3 A).
