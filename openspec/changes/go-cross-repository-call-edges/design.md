@@ -5,7 +5,8 @@
 - Binding scope: the owner's ruling of 2026-12-06 on PR #587
   (https://github.com/C360Studio/semsource/pull/587#issuecomment-7457712927) — "#576 cross-repo linking": link
   callers in another indexed repository, not only disclose them; #581's acceptance stands. This revision applies the
-  judge's replacements at `sha256:86fc4f03c651` (comment 7461335822), in its wording where given.
+  judge's replacements at `sha256:86fc4f03c651` (comment 7461335822) and `sha256:41c35f665690` (comment
+  7461435279), in their wording where given.
 - Each `repo` source spawns its own `ast-source` (`internal/sourcespawn/sourcespawn.go:426`); a path's parser gets
   the effective authority from `deps.Platform`, the version-scoped system and the root
   (`processor/ast-source/component.go:276,350,381`); definition IDs end in `entityid.Authority.Build`
@@ -48,19 +49,24 @@ declarations with indexing, and withdraws its own registration on stop.
   between): its agreed package name; each function with exactly one eligible declaration, with its admitted ID
   and declared result types; each unambiguous type's directly declared fields and the admitted ID of each method
   declared directly on it.
-- **Build.** At the end of a successful full pass (seed or sweep), after `withholdFoldedTargets` and `setFolded`.
-  IDs come only from that pass's admitted entities. Field and result types are bound with the owner's own
+- **Build.** Build the candidate from the folded pass. Install it only once the pass completes and all required
+  declaration publications have been accepted by the existing publisher. On cancellation or refusal, keep the
+  previous successful view, or leave the path unavailable before its first success. Seed and sweep log per-file
+  publication errors and can still return success (`component.go:570-582,830-863`), so the existing publication
+  outcome decides, with no graph read-back. IDs come only from that pass's admitted entities. Field and result types are bound with the owner's own
   `uniqueBinding`/`methodImportDir` into (import path, type name), so each type carries its declaring repository;
   a type outside the owner's module is left out. The view is immutable; a per-file watch event does not refresh it
   (`// shortcut: watch-only edits reach peers at the next sweep; upgrade if sweeps are disabled in practice`).
 - **Registry.** One process-wide table in `processor/ast-source` under a `sync.RWMutex`: effective authority →
-  registrations keyed by (component token, watch path), each holding one view pointer that a refresh swaps. `Stop`
-  withdraws only its own token, so a late `Stop` cannot remove a replacement's registration. The consumer's
-  `parseMu` plays no part in protecting it.
-- **Match.** A consumer pass reads the registry once, under its authority, without its own token's registrations.
-  An import path matches a view whose module path equals it or is a slash-delimited prefix of it
-  (`example.org/eng` does not serve `example.org/engine`), and needs exactly one eligible owner; two claimants give
-  none. The consumer's own module always resolves locally first. Lookups never read the peer's disk, live parser
+  registrations identified by their path watcher (`component.go:327-395`), each holding one view pointer that a
+  refresh swaps. `Stop` removes the registrations of its component's own path watchers; a replacement has distinct
+  watchers, so a late `Stop` cannot remove them. No component token is minted. The consumer's `parseMu` plays no
+  part in protecting the table.
+- **Match.** A consumer pass reads the registry once. Within the effective authority, exclude only the calling
+  path's registration. Every other path participates in the unique-owner check, including a sibling in the same
+  component (one AST source can own both roots). An import path matches a view whose module path equals it or is
+  a slash-delimited prefix of it (`example.org/eng` does not serve `example.org/engine`), and needs exactly one
+  eligible owner; two claimants give none. The consumer's own module always resolves locally first. Lookups never read the peer's disk, live parser
   or admission callbacks, so a frozen peer is linked by what its pass admitted even after its checkout changes.
 
 Rejected: per-consumer peer parsers over the peer's disk (they link symbols the peer never indexed and lose ones
@@ -92,24 +98,22 @@ retains its seed result. Sixty seconds is the spawned watched-source default (`s
 
 The two-repository test (semengine and semsource checkouts) runs `code_impact {"query": "SubscribeForRequests"}`
 and asserts, on semengine's `(*natsclient.Client).SubscribeForRequests`, the incoming semsource `caller`
-`(*Component).subscribeVerb` with `linked_by`. Its `line` is the declaration start, 281 at `036823a`. The test
-proves the call at `processor/code-context/component.go:283` from the file: line 283 holds
-`c.client.SubscribeForRequests(`, the caller's declared span (281 to its end line) contains it, and no other
-semsource dependent's span does. The page does not expose call-site lines, and this change adds none.
+`(*Component).subscribeVerb`, identified by repository `github-com-c360studio-semsource` and path
+`processor/code-context/component.go`, with `linked_by`. At `036823a` it verifies the reported declaration start,
+281, and the call at 283 within that declaration (line 283 holds `c.client.SubscribeForRequests(`, inside the
+caller's span from 281 to its end line). The page does not expose call-site lines, and this change adds none.
 
 ## Risks / Trade-offs
 
 - Staleness: until the caller's reconciling pass, an edge can point at a symbol the peer removed (which can stay
   queryable under retention, so the stale caller is listed until then) or miss one it added.
 - A pinned older API is linked to today's symbol of the same name; `linked_by` is the only signal.
-- Memory: one immutable view per Go path, sized by its package declarations.
 - Two package-location kinds on #577's merged path; confusing them is the main implementation risk, which the
   same-named-type test covers.
 
 ## Migration Plan
 
-New edges only; no identity change and no reseed. Rollback is a revert: the next full pass republishes callers
-without the edges.
+New edges only; no identity change and no reseed. Rollback is a revert (the next full pass drops the edges).
 
 ## Open Questions
 

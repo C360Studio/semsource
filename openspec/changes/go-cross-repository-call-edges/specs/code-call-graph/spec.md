@@ -34,8 +34,9 @@ nor the peer's disk SHALL be read.
 #### Scenario: A symbol the other index did not admit
 
 - **WHEN** a consumer calls `natsclient.Gone()` or a method `Gone` that semengine's last index did not admit
-  (undeclared, in an unpublished directory or file, folded, or declared in competing files)
-- **THEN** no `calls` edge is emitted for that call
+  (undeclared, in an unpublished directory or file, folded, declared in competing files, or not accepted by
+  semengine's publisher)
+- **THEN** that call emits no edge to an admitted entity
 
 #### Scenario: An unserved or ambiguous module stays external
 
@@ -61,8 +62,20 @@ nor the peer's disk SHALL be read.
 
 - **GIVEN** semsource's call is linked to `SubscribeForRequests`
 - **WHEN** semengine renames the method and completes a pass, and semsource's caller file is unchanged
-- **THEN** after semsource's first successful full pass that observes semengine's updated index, `code_impact` on
-  the old target no longer lists the caller, even while the old target remains queryable
+- **THEN** after the rename and the caller's reconciling pass, the retained old target loses the caller and the
+  renamed target has no such caller
+
+#### Scenario: A moved definition takes its unchanged caller
+
+- **GIVEN** semsource's call is linked to `SubscribeForRequests`
+- **WHEN** semengine moves the same receiver and method name to a different defining file and completes a pass,
+  and semsource's caller file is unchanged
+- **THEN** after semsource's reconciling pass the caller's edge targets the newly admitted ID and not the old one
+
+#### Scenario: Sibling paths of one source link to each other
+
+- **WHEN** one AST source indexes both the consumer and semengine roots as separate watch paths
+- **THEN** the consumer's call links to semengine's admitted ID as it would across two sources
 
 ## MODIFIED Requirements
 

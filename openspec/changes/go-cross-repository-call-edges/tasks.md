@@ -27,16 +27,21 @@ The fixture is two temp repositories:
   inside `engine`; a module path two registrations claim; a prefix that is not slash-delimited; and a peer under
   another authority. Test: `.../no_edge_without_an_admitted_target`.
 - [ ] 1.5 Guard: with no registration, every existing `source/ast/golang` test passes unchanged.
-- [ ] 1.6 Reconciliation: `engine` renames `SubscribeForRequests` and completes a pass while `app`'s bytes stay
-  unchanged. After `app`'s next full pass, `code_impact` on the old target no longer lists `app`'s caller, even
-  though the old target stays queryable. The new target gains it. Test: `TestPeerReconciliationDropsOldCaller`
-  in `processor/ast-source`.
+- [ ] 1.6 Reconciliation, with `app`'s bytes unchanged throughout. Test: `TestPeerReconciliation` in
+  `processor/ast-source`.
+  - Rename: `engine` renames `SubscribeForRequests` and completes a pass. After the rename and the caller's
+    reconciling pass, the retained old target loses the caller and the renamed target has no such caller.
+  - Move: `engine` moves the same receiver and method name to a different defining file and completes a pass. Its
+    admitted ID changes, and after `app`'s reconciling pass the caller has moved from the old ID to the new one.
 - [ ] 1.7 `code_impact`: a `caller` whose repository differs from the seed's carries `linked_by`. Neither a
   same-repository caller nor a cross-system `implemented_by` or `referenced_by` entry does. Test:
   `TestImpactCallersLinkedByAcrossRepositories`.
 - [ ] 1.8 Registry, under `-race` with explicit synchronization (no sleeps). Test: `TestPeerRegistry`, with these
   subtests:
-  - startup: no view before the peer's first index and fold; a view once it completes;
+  - startup: no view before the peer's first successful pass; a view once it completes;
+  - publication gate: a refused first publication leaves the path unavailable, and its ID is exposed only after a
+    successful retry; a refused or cancelled later pass keeps the previous view;
+  - two roots in one component: `app` and `engine` under one AST source link to each other;
   - concurrent refresh: a consumer pass reads while the peer swaps views;
   - stop/replacement: a late `Stop` of an old component leaves its replacement registered;
   - duplicate claims;
@@ -49,9 +54,11 @@ The fixture is two temp repositories:
   bound to an (import path, name) pair). Add a second package-location kind (peer view, import path) on the call
   paths only: `callNameToEntityID`, `resolveMethodCall`, `initializerFunc`, `resultType` and `uniqueTypeDir`.
   Install a peer lookup hook in the style of `SetDirAdmission` (design D1, D3).
-- [ ] 2.2 `processor/ast-source`: a process-wide registry keyed by authority, component token and watch path. Add
-  view publication after the fold in the seed and each sweep, withdrawal on `Stop` by token, and one registry
-  read per consumer pass (design D2).
+- [ ] 2.2 `processor/ast-source`: a process-wide registry keyed by authority, with registrations identified by
+  path watcher. Build the candidate from the folded pass. Install it only once the pass completes and all required
+  declaration publications have been accepted by the existing publisher. On cancellation or refusal, keep the
+  previous successful view, or leave the path unavailable before its first success. `Stop` removes its
+  component's registrations; each consumer pass reads the registry once, excluding only its own path (design D2).
 - [ ] 2.3 `processor/code-context`: `linked_by` on `caller` dependents whose system differs from the seed's
   (design D4).
 
@@ -62,20 +69,22 @@ The fixture is two temp repositories:
 - [ ] 3.2 Each of these overlay mutants is caught:
   - the peer hook is ignored;
   - the consumer's own registration is eligible;
+  - a sibling path in the same component is excluded;
+  - a view is installed despite a refused publication;
   - two claimants are accepted;
   - prefix matching is not slash-delimited;
   - the authority filter is skipped;
   - a non-unique function is accepted;
   - the view reads disk instead of admitted IDs;
-  - `Stop` withdraws by path instead of token;
+  - `Stop` removes registrations of another component's watchers;
   - `linked_by` is put on a non-caller role.
 - [ ] 3.3 Specialist reviews: `graph-event-reviewer` (edge targets, identity, reconciliation) and
   `go-component-reviewer` (registry lifecycle) on the diff. Findings are fixed or answered.
 - [ ] 3.4 Acceptance on a two-repository local stack (semengine and semsource checkouts): `code_impact
-  {"query": "SubscribeForRequests"}` on `(*natsclient.Client).SubscribeForRequests` lists the semsource caller
-  `(*Component).subscribeVerb` with `linked_by`, at `line` 281. The check also confirms these, read from the
-  file: line 283 holds `c.client.SubscribeForRequests(`, the caller's span contains 283, and no other semsource
-  dependent's span does. The mini re-check stays with #544 DoD 3.
+  {"query": "SubscribeForRequests"}` on `(*natsclient.Client).SubscribeForRequests` lists the caller
+  `(*Component).subscribeVerb`, identified by repository `github-com-c360studio-semsource` and path
+  `processor/code-context/component.go`, with `linked_by`. At `036823a` the check verifies its reported
+  declaration start, 281, and the call at 283 within that declaration. The mini re-check stays with #544 DoD 3.
 
 ## 4. Archive
 
