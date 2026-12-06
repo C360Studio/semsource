@@ -75,6 +75,11 @@ type pathWatcher struct {
 	// otherwise drive the same parser instance concurrently.
 	parseMu sync.Mutex
 
+	// walkFileDone, when set by a test, runs after each file parseDirectory
+	// parses, outside parseMu, where a watch parse may run between files
+	// (go-test-implementers task 2.2a).
+	walkFileDone func(path string)
+
 	// foldMu guards foldedIDs: the IDs the last seed or sweep minted that the
 	// collision fold did not publish, so a watch-path caller never targets one.
 	foldMu    sync.Mutex
@@ -930,6 +935,10 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*semsourceast.ParseResult, error) {
 	var results []*semsourceast.ParseResult
 	failed := map[string]bool{}
+	// This seed or sweep walk owns its scope: the parses it starts share one
+	// discovery per module, and a watch parse never sees it
+	// (go-test-implementers D5).
+	ctx = semsourceast.WithWalkScope(ctx)
 
 	skipped, err := inroot.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -955,6 +964,9 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 		}
 
 		result, err := c.parseFileWithWatcher(ctx, pw, path)
+		if pw.walkFileDone != nil {
+			pw.walkFileDone(path)
+		}
 		if err != nil {
 			c.logger.Warn("Failed to parse file",
 				"path", path,

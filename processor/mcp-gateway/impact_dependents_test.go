@@ -151,7 +151,7 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 	const (
 		seed = "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable"
 		page = `{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index can omit implementers ` +
-			`declared in test files, implementers outside the interface's own package and its importing packages, ` +
+			`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
 			`other interfaces with the same or a larger method set, and references inside function bodies."}`
 	)
 	c := newTestComponent(nil)

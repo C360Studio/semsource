@@ -77,6 +77,11 @@ type Parser struct {
 	// receiver's (go-local-receiver-call-edges D1).
 	recv *goast.FieldList
 
+	// walkFileDone, when set by a test, runs after each file ParseDirectory
+	// parses, between files, as the component's per-file lock allows a watch
+	// parse to run (go-test-implementers task 2.2a).
+	walkFileDone func(path string)
+
 	// modCache memoizes nearest-go.mod module mappings per directory (see
 	// gomod.go), validated by a go.mod presence signature along the walk, under
 	// the same per-source-path serialization as pkgTypesCache.
@@ -111,6 +116,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	hash := ast.ComputeHash(content)
 
 	p.memo = newParseMemo()
+	p.memo.walk = ast.WalkScopeFrom(ctx)
 	defer func() { p.memo = nil }()
 
 	// Get relative path from repo root
@@ -177,6 +183,9 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 // ParseDirectory parses all Go files in a directory
 func (p *Parser) ParseDirectory(ctx context.Context, dirPath string) ([]*ast.ParseResult, error) {
 	var results []*ast.ParseResult
+	// This walk owns its scope: its file parses share one importer discovery
+	// per module (go-test-implementers D5).
+	ctx = ast.WithWalkScope(ctx)
 
 	skipped, err := inroot.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -214,6 +223,9 @@ func (p *Parser) ParseDirectory(ctx context.Context, dirPath string) ([]*ast.Par
 		}
 
 		results = append(results, result)
+		if p.walkFileDone != nil {
+			p.walkFileDone(path)
+		}
 		return nil
 	})
 
