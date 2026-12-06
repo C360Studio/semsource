@@ -5,7 +5,9 @@ RUN apk add --no-cache git gcc musl-dev
 
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+# Bounded retry: one transient module-proxy error must not fail the build (#490).
+COPY scripts/go-mod-download.sh ./scripts/
+RUN ./scripts/go-mod-download.sh
 
 COPY . .
 # VERSION is injected into `semsource version` and the startup log. Precedence:
