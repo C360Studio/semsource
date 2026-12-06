@@ -29,14 +29,18 @@ func WalkScopeFrom(ctx context.Context) *WalkScope {
 }
 
 // Value returns the scope's value under key, calling build on first use.
-// build runs under the scope's lock.
-func (s *WalkScope) Value(key any, build func() any) any {
+// build runs under the scope's lock; a build error is returned and nothing is
+// stored, so a canceled build never leaves a partial value behind.
+func (s *WalkScope) Value(key any, build func() (any, error)) (any, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if v, ok := s.vals[key]; ok {
-		return v
+		return v, nil
 	}
-	v := build()
+	v, err := build()
+	if err != nil {
+		return nil, err
+	}
 	s.vals[key] = v
-	return v
+	return v, nil
 }

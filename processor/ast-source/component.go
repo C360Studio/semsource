@@ -967,6 +967,9 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 		if pw.walkFileDone != nil {
 			pw.walkFileDone(path)
 		}
+		if err != nil && ctx.Err() != nil {
+			return ctx.Err() // a canceled parse ends the walk
+		}
 		if err != nil {
 			c.logger.Warn("Failed to parse file",
 				"path", path,

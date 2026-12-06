@@ -88,18 +88,11 @@ func (e testDeclEntry) uniqueMethod(t, m string) (goMethodDecl, bool) {
 // harvestMethod records a test file's method declaration (D1): a second or
 // constrained declaration marks the method bad, whichever comes first.
 func (e testDeclEntry) harvestMethod(d *goast.FuncDecl, rel string, imports []goImport, constrained bool) {
-	if len(d.Recv.List) == 0 || d.Name.Name == "_" {
-		return
-	}
-	recv := d.Recv.List[0].Type
-	if s, ok := recv.(*goast.StarExpr); ok {
-		recv = s.X
-	}
-	id, ok := recv.(*goast.Ident)
+	t, ok := recvTypeName(d)
 	if !ok {
 		return // a generic receiver: the type is generic and never qualifies
 	}
-	t, m := id.Name, d.Name.Name
+	m := d.Name.Name
 	if e.methods[t] == nil {
 		e.methods[t] = make(map[string]goMethodDecl)
 		e.badMethods[t] = make(map[string]bool)

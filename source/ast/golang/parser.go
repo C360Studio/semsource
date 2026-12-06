@@ -117,6 +117,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 
 	p.memo = newParseMemo()
 	p.memo.walk = ast.WalkScopeFrom(ctx)
+	p.memo.ctx = ctx
 	defer func() { p.memo = nil }()
 
 	// Get relative path from repo root
@@ -177,6 +178,11 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	}
 	fileEntity.Contains = childIDs
 
+	// Importer discovery stops at a cancellation; the parse reports it rather
+	// than a result missing those edges (review round 1 finding 4).
+	if p.memo.err != nil {
+		return nil, p.memo.err
+	}
 	return result, nil
 }
 
@@ -218,6 +224,9 @@ func (p *Parser) ParseDirectory(ctx context.Context, dirPath string) ([]*ast.Par
 
 		result, err := p.ParseFile(ctx, path)
 		if err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr // a canceled parse ends the walk
+			}
 			// Log error but continue with other files
 			return nil
 		}

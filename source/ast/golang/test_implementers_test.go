@@ -2,6 +2,7 @@ package golang
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -357,37 +358,218 @@ func TestGoParser_WatchParseMidWalkSeesCurrentImporters(t *testing.T) {
 	}
 }
 
-// TestGoParser_ImportersFollowWalkRules — importer discovery skips what the
-// source walk skips (D2): a hidden, `_`-prefixed or testdata directory and a
-// nested module each import message and declare an interface
-// TestStoredEntity satisfies, and none becomes a candidate.
+// TestGoParser_TestTypeMethodCompetitors — review round 1 finding 1. A needed
+// method counts only when it is the sole declaration in any build: a
+// production competitor (plain, Linux-only, or with a parenthesized
+// receiver) and a test competitor spelled with parentheses each give no edge,
+// for value and pointer receivers; a parenthesized sole receiver keeps the
+// edge.
 //
 // spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
-func TestGoParser_ImportersFollowWalkRules(t *testing.T) {
-	f := graphableFixture()
-	iface := func(pkg string) string {
+func TestGoParser_TestTypeMethodCompetitors(t *testing.T) {
+	ents := parseGoEntities(t, map[string]string{
+		"go.mod": "module example.com/app\n",
+		"m/i.go": "package m\ntype I interface { M() }\n",
+		// Sole declarations: plain and three parenthesized spellings.
+		"m/sole_test.go": "package m\n" +
+			"type SoleVal struct{}\nfunc (SoleVal) M() {}\n" +
+			"type ParenVal struct{}\nfunc (_ (ParenVal)) M() {}\n" +
+			"type ParenPtr struct{}\nfunc (_ *(ParenPtr)) M() {}\n" +
+			"type ParenPtr2 struct{}\nfunc (_ (*ParenPtr2)) M() {}\n",
+		// Test competitors spelled with parentheses in a Linux-only test file.
+		"m/dup_test.go":       "package m\ntype DupVal struct{}\nfunc (DupVal) M() {}\ntype DupPtr struct{}\nfunc (_ *DupPtr) M() {}\n",
+		"m/dup_linux_test.go": "package m\nfunc (_ (DupVal)) M() {}\nfunc (_ (*DupPtr)) M() {}\n",
+		// Production competitors: ordinary, Linux-only, parenthesized.
+		"m/comp_test.go": "package m\n" +
+			"type ProdVal struct{}\nfunc (ProdVal) M() {}\n" +
+			"type ProdPtrL struct{}\nfunc (_ *ProdPtrL) M() {}\n" +
+			"type ProdParen struct{}\nfunc (ProdParen) M() {}\n",
+		"m/p.go":       "package m\nfunc (ProdVal) M() {}\nfunc (_ (ProdParen)) M() {}\n",
+		"m/p_linux.go": "package m\nfunc (_ *ProdPtrL) M() {}\n",
+	})
+	i := ifaceID("I", "m/i.go")
+	want := []string{
+		typeDefID(ast.TypeStruct, "ParenPtr", "m/sole_test.go") + " -> " + i,
+		typeDefID(ast.TypeStruct, "ParenPtr2", "m/sole_test.go") + " -> " + i,
+		typeDefID(ast.TypeStruct, "ParenVal", "m/sole_test.go") + " -> " + i,
+		typeDefID(ast.TypeStruct, "SoleVal", "m/sole_test.go") + " -> " + i,
+	}
+	sort.Strings(want)
+	if got := implementsPairs(ents); !slices.Equal(got, want) {
+		t.Errorf("implements pairs =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestGoParser_IgnoredFilesNeverHideTestImplementers — review round 1
+// finding 2. Files the go tool does not compile into the package (an
+// `_`-prefixed or dot-prefixed name, a `package documentation` file) declare
+// nothing that competes with a test type or shadows a predeclared name.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_IgnoredFilesNeverHideTestImplementers(t *testing.T) {
+	ents := parseGoEntities(t, map[string]string{
+		"go.mod":         "module example.com/app\n",
+		"n/i.go":         "package n\ntype I interface { M() string }\n",
+		"n/fake_test.go": "package n\ntype Fake struct{}\nfunc (Fake) M() string { return \"\" }\n",
+		"n/_example.go":  "package n\ntype Fake int\n",
+		"n/.shadow.go":   "package n\ntype string int\n",
+		"n/doc.go":       "package documentation\ntype Fake struct{}\n",
+	})
+	want := []string{typeDefID(ast.TypeStruct, "Fake", "n/fake_test.go") + " -> " + ifaceID("I", "n/i.go")}
+	if got := implementsPairs(ents); !slices.Equal(got, want) {
+		t.Errorf("implements pairs =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// d2Fixture adds importers of message to graphableFixture, each declaring an
+// interface TestStoredEntity satisfies: testdata and `_` directories (the
+// owning source's admission decides), vendor and hidden directories (never
+// searched), and a genuine nested module (another module). graph's go.mod is
+// a link that leaves the root, which the module resolver ignores, so graph
+// stays in the root module. It returns the root.
+func d2Fixture(t *testing.T) string {
+	t.Helper()
+	named := func(pkg string) string {
 		return "package " + pkg + "\nimport \"example.com/app/message\"\nvar _ message.Triple\n" +
 			"type Named interface { EntityID() string }\n"
 	}
-	f[".hidden/h.go"] = iface("h")
-	f["_skip/s.go"] = iface("s")
-	f["testdata/td.go"] = iface("td")
+	f := graphableFixture()
+	f["testdata/td/td.go"] = named("td")
+	f["_under/u.go"] = named("u")
+	f["vendor/example.com/lib/lib.go"] = named("lib")
+	f[".hidden/h.go"] = named("h")
 	f["nested/go.mod"] = "module example.com/app/nested\n"
-	f["nested/n.go"] = iface("n")
-	ents := parseGoEntities(t, f)
-	stored := typeDefID(ast.TypeStruct, "TestStoredEntity", "message/storable_test.go")
-	var got []string
-	for _, pair := range implementsPairs(ents) {
-		if strings.HasPrefix(pair, stored+" -> ") {
-			got = append(got, pair)
-		}
+	f["nested/n.go"] = named("n")
+	root := writeFixture(t, f)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "go.mod"), []byte("module example.com/elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Symlink(filepath.Join(outside, "go.mod"), filepath.Join(root, "graph", "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// d2Want is TestStoredEntity's exact edge set over d2Fixture when testdata
+// and `_` directories are admitted.
+func d2Want(id func(name, file string) string) []string {
 	want := []string{
-		stored + " -> " + ifaceID("Graphable", "graph/graphable.go"),
-		stored + " -> " + ifaceID("Storable", "message/triple.go"),
+		id("Graphable", "graph/graphable.go"),
+		id("Storable", "message/triple.go"),
+		id("Named", "testdata/td/td.go"),
+		id("Named", "_under/u.go"),
 	}
 	sort.Strings(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("TestStoredEntity edges =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	return want
+}
+
+// TestGoParser_ImporterDiscoveryFollowsD2 — review round 1 finding 3, for the
+// standalone parser (no owning source: every directory but vendor is
+// admitted). Literal oracle: the four interfaces of d2Want and none of the
+// vendor, hidden or nested-module ones.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_ImporterDiscoveryFollowsD2(t *testing.T) {
+	root := d2Fixture(t)
+	p := NewParser(testAuthority("acme"), "proj", root)
+	res, err := p.ParseFile(context.Background(), filepath.Join(root, "message/storable_test.go"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	var got []string
+	for _, e := range res.Entities {
+		if e.Name == "TestStoredEntity" {
+			got = append(got, e.Implements...)
+		}
+	}
+	sort.Strings(got)
+	if want := d2Want(ifaceID); !slices.Equal(got, want) {
+		t.Errorf("TestStoredEntity implements =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestGoParser_ImporterDiscoveryHonorsCancellation — review round 1 finding
+// 4. The parse context is canceled when discovery admits its first directory
+// (aaa, which only discovery reaches): the walk admits no further directory,
+// the cold parse and the bulk walk both fail with the cancellation, and a
+// later parse in the same walk scope rediscovers instead of reading a partial
+// map.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestGoParser_ImporterDiscoveryHonorsCancellation(t *testing.T) {
+	f := walkFixture()
+	f["aaa/a.go"] = "package aaa\n"
+	root := writeFixture(t, f)
+	stored := typeDefID(ast.TypeStruct, "TestStoredEntity", "message/storable_test.go")
+	graphable := ifaceID("Graphable", "graph/graphable.go")
+
+	// cancelAtFirst installs an admission that cancels on its first sight of
+	// aaa while armed, and counts every admission made after that.
+	cancelAtFirst := func(p *Parser, cancel context.CancelFunc) (after, aaa *atomic.Int64, armed *atomic.Bool) {
+		after, aaa, armed = new(atomic.Int64), new(atomic.Int64), new(atomic.Bool)
+		armed.Store(true)
+		var fired atomic.Bool
+		p.SetDirAdmission(func(dir string) bool {
+			if fired.Load() {
+				after.Add(1)
+			}
+			if dir == "aaa" {
+				aaa.Add(1)
+				if armed.Load() && !fired.Load() {
+					fired.Store(true)
+					cancel()
+				}
+			}
+			return true
+		})
+		return after, aaa, armed
+	}
+
+	t.Run("cold", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		p := NewParser(testAuthority("acme"), "proj", root)
+		after, _, _ := cancelAtFirst(p, cancel)
+		_, err := p.ParseFile(ctx, filepath.Join(root, "message/storable_test.go"))
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("cold parse err = %v, want context.Canceled", err)
+		}
+		if n := after.Load(); n != 0 {
+			t.Errorf("discovery admitted %d directories after the cancellation, want 0", n)
+		}
+	})
+	t.Run("bulk", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		p := NewParser(testAuthority("acme"), "proj", root)
+		after, _, _ := cancelAtFirst(p, cancel)
+		if _, err := p.ParseDirectory(ctx, root); !errors.Is(err, context.Canceled) {
+			t.Errorf("ParseDirectory err = %v, want context.Canceled", err)
+		}
+		if n := after.Load(); n != 0 {
+			t.Errorf("discovery admitted %d directories after the cancellation, want 0", n)
+		}
+	})
+	t.Run("no partial map", func(t *testing.T) {
+		scoped := ast.WithWalkScope(context.Background())
+		ctx, cancel := context.WithCancel(scoped)
+		defer cancel()
+		p := NewParser(testAuthority("acme"), "proj", root)
+		_, aaa, armed := cancelAtFirst(p, cancel)
+		if _, err := p.ParseFile(ctx, filepath.Join(root, "message/storable_test.go")); !errors.Is(err, context.Canceled) {
+			t.Fatalf("first parse err = %v, want context.Canceled", err)
+		}
+		armed.Store(false)
+		res, err := p.ParseFile(scoped, filepath.Join(root, "message/storable_test.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasEdge([]*ast.ParseResult{res}, stored, graphable) {
+			t.Errorf("the second parse in the scope lacks %s -> Graphable", stored)
+		}
+		if n := aaa.Load(); n != 2 {
+			t.Errorf("aaa admitted %d times, want 2 (the canceled map was not kept)", n)
+		}
+	})
 }

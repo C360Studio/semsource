@@ -63,6 +63,27 @@
 - [x] 3.2 `task lint`, `go test ./...`, `go test -race ./source/ast/golang/ ./processor/code-context/`, `task
   spec:check`, `ateam test-spec`.
 
+## 5. Review round 1
+
+- [x] R1.1 Finding 1 (review 7461386934): a needed method counts only when no own-package production file declares
+  it in any build (`methodSeen`), and test and production receivers are read with parentheses removed
+  (`recvTypeName`). Test: `TestGoParser_TestTypeMethodCompetitors` (sole and duplicate, value and pointer, plain,
+  Linux-only and parenthesized); production parity stays `TestGoParser_TestFilesNeverChangeProductionImplements`.
+- [x] R1.2 Finding 2: the test-type collision check and strict bare-name lookup read own-package evidence
+  (`ownDeclares`), so ignored (`_`, `.`) and `package documentation` files neither compete nor shadow. Test:
+  `TestGoParser_IgnoredFilesNeverHideTestImplementers`; real collisions stay in
+  `TestGoParser_TestTypeImplementersInert`.
+- [x] R1.3 Finding 3: discovery skips hidden and vendor directories always, leaves testdata and `_` to the owning
+  source's admission, and prunes only directories `moduleOrigin` assigns to another module (a go.mod link out of the
+  root does not split). Tests: `TestGoParser_ImporterDiscoveryFollowsD2`,
+  `TestParseDirectory_ImporterDiscoveryFollowsD2` (genuine nested module as the negative control).
+- [x] R1.4 Finding 4: discovery polls the parse context per directory, the parse fails with the cancellation, both
+  bulk walks return it, and `WalkScope.Value` stores nothing on error. Tests:
+  `TestGoParser_ImporterDiscoveryHonorsCancellation` (cold, bulk, no partial map),
+  `TestParseDirectory_ImporterDiscoveryHonorsCancellation`.
+- [x] R1.5 Non-blocking: `TestRepositoryTreeIDsAreUnique` shares one walk scope across its parses.
+- [x] R1.6 Re-run task 3.1 on semengine `4c91ebf8` at the round-1 head.
+
 ## 4. Close
 
 - [ ] 4.1 Archive the change after the approving review record.

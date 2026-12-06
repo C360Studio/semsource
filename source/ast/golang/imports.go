@@ -58,6 +58,11 @@ type pkgTypesEntry struct {
 	decls          map[string]goTypeDecl
 	methodDecls    map[string]map[string]goMethodDecl
 	importPaths    map[string]bool
+	// methodSeen records every own-package method declaration, constrained or
+	// not, by receiver type name with parentheses removed. Only the
+	// test-implementer path reads it, as competitor evidence
+	// (go-test-implementers D1, review round 1 finding 1).
+	methodSeen map[string]map[string]bool
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -152,6 +157,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		decls:          make(map[string]goTypeDecl),
 		methodDecls:    make(map[string]map[string]goMethodDecl),
 		importPaths:    make(map[string]bool),
+		methodSeen:     make(map[string]map[string]bool),
 	}
 	fset := token.NewFileSet()
 	var files []*goast.File
@@ -272,6 +278,12 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 				if ownPackage {
 					harvestMethod(entry.methods, d, rel, constrained)
 					entry.recordMethodDecl(d, rel, imports)
+					if t, ok := recvTypeName(d); ok {
+						if entry.methodSeen[t] == nil {
+							entry.methodSeen[t] = make(map[string]bool)
+						}
+						entry.methodSeen[t][d.Name.Name] = true
+					}
 				}
 				continue
 			}
@@ -332,6 +344,30 @@ func harvestStructFields(fields map[string]map[string]goDeclType, ambiguous map[
 // harvestMethod records a method under its receiver's type name. A blank
 // method is not recorded, nor a method on a generic type, whose receiver
 // (`*Box[T]`) is no bare ident.
+// recvTypeName returns the receiver's type name with any parentheses around
+// the receiver or its pointee removed (`(T)`, `*(T)`, `(*T)`): the spelling
+// the test-implementer path reads (review round 1 finding 1). A generic
+// receiver reports false. The production tables keep harvestMethod's reading.
+func recvTypeName(d *goast.FuncDecl) (string, bool) {
+	if d.Recv == nil || len(d.Recv.List) == 0 || d.Name.Name == "_" {
+		return "", false
+	}
+	recv := d.Recv.List[0].Type
+	for {
+		switch t := recv.(type) {
+		case *goast.ParenExpr:
+			recv = t.X
+			continue
+		case *goast.StarExpr:
+			recv = t.X
+			continue
+		case *goast.Ident:
+			return t.Name, true
+		}
+		return "", false
+	}
+}
+
 func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string, constrained bool) {
 	if len(d.Recv.List) == 0 || d.Name.Name == "_" {
 		return

@@ -60,6 +60,14 @@ func (entry pkgTypesEntry) uniqueDecl(name string) (goTypeDecl, bool) {
 	return d, true
 }
 
+// ownDeclares reports whether an own-package production file the go tool
+// compiles declares type name, in any build: the evidence uniqueDecl reads,
+// which ignored and foreign-package files never enter.
+func (entry pkgTypesEntry) ownDeclares(name string) bool {
+	_, ok := entry.decls[name]
+	return ok || entry.ambiguousTypes[name]
+}
+
 // uniqueMethod returns the declaration of method m declared directly on type
 // t, when exactly one unconstrained own-package file declares it.
 func (entry pkgTypesEntry) uniqueMethod(t, m string) (goMethodDecl, bool) {
@@ -138,14 +146,23 @@ func (p *Parser) testImplementsOf(ts *goast.TypeSpec, filePath string) []string 
 	dir := filepath.Dir(filePath)
 	scan := p.packageScan(dir)
 	name := ts.Name.Name
-	if _, inProd := scan.types[name]; inProd || scan.ambiguousTypes[name] {
+	// Own-package evidence only: an ignored or foreign-package file's type
+	// of this name is not a competitor (review round 1 finding 2).
+	if scan.ownDeclares(name) {
 		return nil
 	}
 	tests := p.testScan(dir, scan.pkgName)
 	if d, ok := tests.uniqueType(name); !ok || d.rel != filePath || len(tests.methods[name]) == 0 {
 		return nil
 	}
-	methodOf := func(m string) (goMethodDecl, bool) { return tests.uniqueMethod(name, m) }
+	// A production declaration of a needed method, constrained or not, is a
+	// competitor (review round 1 finding 1).
+	methodOf := func(m string) (goMethodDecl, bool) {
+		if scan.methodSeen[name][m] {
+			return goMethodDecl{}, false
+		}
+		return tests.uniqueMethod(name, m)
+	}
 	cands := p.candidateDirs(dir, scan, filePath)
 	seen := make(map[string]bool, len(cands))
 	for _, c := range cands {
@@ -323,7 +340,13 @@ func (p *Parser) typeKey(expr goast.Expr, imports []goImport, rel string, r keyR
 		}
 		dir := filepath.Clean(filepath.Dir(rel))
 		scan := p.packageScan(dir)
-		if _, declared := scan.types[t.Name]; declared {
+		declared := false
+		if r.strict {
+			declared = scan.ownDeclares(t.Name) // review round 1 finding 2
+		} else {
+			_, declared = scan.types[t.Name]
+		}
+		if declared {
 			if _, ok := scan.uniqueDecl(t.Name); !ok {
 				return "", false
 			}

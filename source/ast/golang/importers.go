@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,21 +18,35 @@ type importersKey struct {
 // importersOf returns the admitted directories of dir's module whose
 // production files import dir (go-test-implementers D2). The module's map is
 // discovered once per bulk walk and shared with every parse that walk starts;
-// a watch or standalone parse discovers it for itself (D5).
+// a watch or standalone parse discovers it for itself (D5). A cancellation
+// during discovery is recorded on the parse, which then fails, and no partial
+// map is kept.
 func (p *Parser) importersOf(dir string) []string {
 	origin := p.moduleOrigin(dir)
-	if origin.modulePath == "" || p.memo == nil {
+	if origin.modulePath == "" || p.memo == nil || p.memo.err != nil {
 		return nil
 	}
+	ctx := p.memo.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if p.memo.walk != nil {
-		m := p.memo.walk.Value(importersKey{p: p, moduleDir: origin.moduleDir}, func() any {
-			return p.discoverImporters(origin.moduleDir)
-		}).(map[string][]string)
-		return m[dir]
+		v, err := p.memo.walk.Value(importersKey{p: p, moduleDir: origin.moduleDir}, func() (any, error) {
+			return p.discoverImporters(ctx, origin.moduleDir)
+		})
+		if err != nil {
+			p.memo.err = err
+			return nil
+		}
+		return v.(map[string][]string)[dir]
 	}
 	m, ok := p.memo.importers[origin.moduleDir]
 	if !ok {
-		m = p.discoverImporters(origin.moduleDir)
+		var err error
+		if m, err = p.discoverImporters(ctx, origin.moduleDir); err != nil {
+			p.memo.err = err
+			return nil
+		}
 		p.memo.importers[origin.moduleDir] = m
 	}
 	return m[dir]
@@ -40,14 +55,19 @@ func (p *Parser) importersOf(dir string) []string {
 // discoverImporters maps each directory of the module rooted at moduleDir to
 // the admitted directories whose production files import it, through the
 // existing module mapping and admission (methodImportDir, admitsDir). The
-// walk follows the source walk's rules: no link, hidden or `_` directory, no
-// testdata, no nested module, nothing the directory admission refuses.
-// Importer lists are in walk (lexical) order.
-func (p *Parser) discoverImporters(moduleDir string) map[string][]string {
+// walk follows D2: no link (the walk lists one without descending), no
+// hidden or vendor directory, no directory of another module by the module
+// resolver's own reading (moduleOrigin), and nothing the owning source's
+// admission refuses. Importer lists are in walk (lexical) order. It polls ctx
+// at every directory and returns its error.
+func (p *Parser) discoverImporters(ctx context.Context, moduleDir string) (map[string][]string, error) {
 	out := make(map[string][]string)
 	root := filepath.Join(p.repoRoot, moduleDir)
-	_, _ = inroot.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || !info.IsDir() {
+	_, err := inroot.Walk(root, func(path string, info os.FileInfo, werr error) error {
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		if werr != nil || !info.IsDir() {
 			return nil
 		}
 		rel, rerr := filepath.Rel(p.repoRoot, path)
@@ -55,14 +75,11 @@ func (p *Parser) discoverImporters(moduleDir string) map[string][]string {
 			return filepath.SkipDir
 		}
 		if path != root {
-			base := info.Name()
-			if strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") || base == "testdata" {
+			if base := info.Name(); strings.HasPrefix(base, ".") || base == "vendor" {
 				return filepath.SkipDir
 			}
-			if _, serr := os.Stat(filepath.Join(path, "go.mod")); serr == nil {
-				// Another module: methodImportDir would refuse its imports
-				// anyway; skipping saves walking it.
-				return filepath.SkipDir
+			if p.moduleOrigin(rel).moduleDir != moduleDir {
+				return filepath.SkipDir // another module, as methodImportDir reads it
 			}
 		}
 		if !p.admitsDir(rel) {
@@ -79,5 +96,8 @@ func (p *Parser) discoverImporters(moduleDir string) map[string][]string {
 		}
 		return nil
 	})
-	return out
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

@@ -3,10 +3,12 @@ package astsource
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"sync/atomic"
 	"testing"
 
@@ -36,15 +38,22 @@ var importerWalkFixture = map[string]string{
 func newImporterWalk(t *testing.T) (*Component, *pathWatcher, string, *atomic.Int64) {
 	t.Helper()
 	root := t.TempDir()
-	for rel, src := range importerWalkFixture {
-		abs := filepath.Join(root, rel)
-		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-			t.Fatal(err)
+	writeTree(t, root, importerWalkFixture)
+	c, pw, gp := newGoComponent(t, root)
+	var n atomic.Int64
+	gp.SetDirAdmission(func(dir string) bool {
+		if dir == "zmarker" {
+			n.Add(1)
 		}
-		if err := os.WriteFile(abs, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+		return pw.admitsDir(dir)
+	})
+	return c, pw, root, &n
+}
+
+// newGoComponent builds a default component over root (Go only) and returns
+// its path watcher and Go parser, with the component's own admission rules.
+func newGoComponent(t *testing.T, root string) (*Component, *pathWatcher, *golang.Parser) {
+	t.Helper()
 	var logBuf bytes.Buffer
 	c := &Component{
 		config:    Config{WatchPaths: []WatchPathConfig{{Path: root, Org: "acme", Project: "proj", Languages: []string{"go"}}}},
@@ -59,14 +68,7 @@ func newImporterWalk(t *testing.T) (*Component, *pathWatcher, string, *atomic.In
 	if !ok {
 		t.Fatalf("go parser is %T", pw.parsers["go"])
 	}
-	var n atomic.Int64
-	gp.SetDirAdmission(func(dir string) bool {
-		if dir == "zmarker" {
-			n.Add(1)
-		}
-		return true
-	})
-	return c, pw, root, &n
+	return c, pw, gp
 }
 
 // graphableID is the oracle: Graphable's definition ID, built against the
@@ -170,5 +172,106 @@ func TestParseDirectory_WatchParseMidSweepSeesCurrentImporters(t *testing.T) {
 	}
 	if !storedHasGraphable(s.results) {
 		t.Error("the sweep lost its snapshot: TestStoredEntity lacks its Graphable edge")
+	}
+}
+
+// TestParseDirectory_ImporterDiscoveryFollowsD2 — review round 1 finding 3
+// through the default component: its admission decides testdata and `_`
+// directories (admitted here), vendor and hidden directories are never
+// searched even though the component's callback admits vendor, a genuine
+// nested module is another module, and graph's go.mod link out of the root
+// does not split graph from the root module. Literal oracle: exactly these
+// four interface IDs on TestStoredEntity.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestParseDirectory_ImporterDiscoveryFollowsD2(t *testing.T) {
+	named := func(pkg string) string {
+		return "package " + pkg + "\nimport \"example.com/app/message\"\nvar _ message.Triple\n" +
+			"type Named interface { EntityID() string }\n"
+	}
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"go.mod":            "module example.com/app\n",
+		"message/triple.go": "package message\ntype Triple struct{}\ntype Storable interface { EntityID() string }\n",
+		"message/storable_test.go": "package message\ntype TestStoredEntity struct{}\n" +
+			"func (t *TestStoredEntity) EntityID() string { return \"\" }\n",
+		"graph/graphable.go":            "package graph\nimport \"example.com/app/message\"\nvar _ message.Triple\ntype Graphable interface { EntityID() string }\n",
+		"testdata/td/td.go":             named("td"),
+		"_under/u.go":                   named("u"),
+		"vendor/example.com/lib/lib.go": named("lib"),
+		".hidden/h.go":                  named("h"),
+		"nested/go.mod":                 "module example.com/app/nested\n",
+		"nested/n.go":                   named("n"),
+	})
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "go.mod"), []byte("module example.com/elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "go.mod"), filepath.Join(root, "graph", "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	c, pw, _ := newGoComponent(t, root)
+	results, err := c.parseDirectory(context.Background(), pw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(name, file string) string {
+		return semsourceast.NewCodeEntity(entityid.Authority{Org: "acme", Platform: "test"}, "golang", "proj",
+			semsourceast.TypeInterface, name, file).ID
+	}
+	want := []string{
+		id("Graphable", "graph/graphable.go"),
+		id("Storable", "message/triple.go"),
+		id("Named", "testdata/td/td.go"),
+		id("Named", "_under/u.go"),
+	}
+	sort.Strings(want)
+	var got []string
+	for _, r := range results {
+		for _, e := range r.Entities {
+			if e.Name == "TestStoredEntity" {
+				got = append(got, e.Implements...)
+			}
+		}
+	}
+	sort.Strings(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("TestStoredEntity implements =\n%v\nwant\n%v", got, want)
+	}
+}
+
+// TestParseDirectory_ImporterDiscoveryHonorsCancellation — review round 1
+// finding 4 through the component's sweep: canceled when discovery admits its
+// first directory, the walk admits no further directory and the sweep fails
+// with the cancellation.
+//
+// spec: code-reference-resolution / Go internal test types implement production interfaces by the same rule
+func TestParseDirectory_ImporterDiscoveryHonorsCancellation(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, importerWalkFixture)
+	writeTree(t, root, map[string]string{"aaa/a.go": "package aaa\n"})
+	c, pw, gp := newGoComponent(t, root)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var fired atomic.Bool
+	var after atomic.Int64
+	gp.SetDirAdmission(func(dir string) bool {
+		if fired.Load() {
+			after.Add(1)
+		}
+		if dir == "aaa" && !fired.Load() {
+			fired.Store(true)
+			cancel()
+		}
+		return pw.admitsDir(dir)
+	})
+	if _, err := c.parseDirectory(ctx, pw); !errors.Is(err, context.Canceled) {
+		t.Errorf("sweep err = %v, want context.Canceled", err)
+	}
+	if !fired.Load() {
+		t.Fatal("discovery never admitted aaa: the cancellation did not happen inside it")
+	}
+	if n := after.Load(); n != 0 {
+		t.Errorf("discovery admitted %d directories after the cancellation, want 0", n)
 	}
 }
