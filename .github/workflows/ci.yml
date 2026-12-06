@@ -138,6 +138,11 @@ jobs:
           task tools:openspec
           task spec:check
 
+      # The image build's module download retries a transient proxy error
+      # (#490); a fake go proves the bound without the network.
+      - name: Image build download retry contract
+        run: ./scripts/test-go-mod-download.sh
+
   ui-quality:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
