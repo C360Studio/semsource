@@ -46,9 +46,10 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 	want := strings.TrimSpace(q.Query)
 	keep := make(map[string]bool, len(hydration.Entities))
 	for _, e := range hydration.Entities {
-		// A stale entity is not live code (#458): a symbol removed from its
-		// file, or one whose file is gone. A full handle still reaches it.
-		if e.First(ast.DcTitle) == want && !isStale(e) {
+		// A symbol removed from a file that still exists is not live code
+		// (#458); a deleted file's symbols stay visible. A full handle still
+		// reaches either.
+		if e.First(ast.DcTitle) == want && !isSymbolRemoved(e) {
 			keep[e.ID] = true
 		}
 	}

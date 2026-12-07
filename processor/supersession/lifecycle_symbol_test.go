@@ -297,3 +297,50 @@ func TestDecideLifecycleActions_FilesKeepPathRule(t *testing.T) {
 	toMark, toClear, _ = decideLifecycleActions(unmarked, graph.LifecycleReasonPathMissing, statPresent)
 	assertNoActions(t, toMark, toClear, "unmarked file, folder and C++ member")
 }
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_ReasonFollowsTheFile(t *testing.T) {
+	// The judge's case on PR #594 (D1): q.go holds Run and Other. Deleting it
+	// marks Run path_missing; recreating it with only Other must turn Run's
+	// reason to symbol_removed (readers key visibility on the reason); a
+	// second deletion must turn it back. Each marker is written only when it
+	// differs, so a repeat pass over a settled graph writes nothing.
+	symRun := "acme.semsource.sys.golang.function.q-go-Run"
+	symOther := "acme.semsource.sys.golang.function.q-go-Other"
+	g := []gtypes.EntityState{
+		codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symRun, symOther),
+		codeNode(symRun, semsourceast.TypeFunction, "q.go", symFile, ""),
+		codeNode(symOther, semsourceast.TypeFunction, "q.go", symFile, ""),
+	}
+	pass := func(stat func(string) bool) ([]message.Triple, []string) {
+		toMark, toClear, _ := decideLifecycleActions(g, graph.LifecycleReasonPathMissing, stat)
+		g = applyPass(g, toMark, toClear)
+		return toMark, toClear
+	}
+
+	// 1. q.go deleted.
+	toMark, toClear := pass(statMissing)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonPathMissing, symFile, symRun, symOther)
+	if len(toClear) != 0 {
+		t.Errorf("deletion cleared %v", toClear)
+	}
+
+	// 2. q.go recreated with only Other: the file is republished without Run
+	// in contains; its lifecycle group (path_missing) is not part of the
+	// republish, so the pass clears it.
+	g[0] = codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, graph.LifecycleReasonPathMissing, symOther)
+	toMark, toClear = pass(statPresent)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonSymbolRemoved, symRun)
+	assertClearedExactly(t, toClear, symFile, symOther)
+	toMark, toClear = pass(statPresent)
+	assertNoActions(t, toMark, toClear, "repeat pass after recreation")
+
+	// 3. q.go deleted again.
+	toMark, toClear = pass(statMissing)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonPathMissing, symFile, symRun, symOther)
+	if len(toClear) != 0 {
+		t.Errorf("second deletion cleared %v", toClear)
+	}
+	toMark, toClear = pass(statMissing)
+	assertNoActions(t, toMark, toClear, "repeat pass after the second deletion")
+}

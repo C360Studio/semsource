@@ -5,6 +5,7 @@ import (
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semsource/graph"
 	semsourceast "github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // containment is a symbol's verdict from its declared parents (entity-staleness,
@@ -53,22 +54,33 @@ func isCodeSymbol(triples []message.Triple) bool {
 	return tripleString(triples, semsourceast.CodePath) != "" && tripleString(triples, semsourceast.CodeBelongsTo) != ""
 }
 
-// judge appends a symbol's action to toMark or toClear: a removed symbol not yet
-// marked is marked symbol_removed, a live symbol that is marked is cleared, and
-// unknown leaves it as it is. The caller has already kept source_removed.
+// judge appends a symbol's action to toMark or toClear (D1): a removed symbol
+// takes symbol_removed, replacing a filesystem reason it carries; a live symbol
+// that is marked is cleared; unknown leaves it as found. A marker is written
+// only when it differs. The caller has already kept source_removed.
 func (j *containmentJudge) judge(symbol gtypes.EntityState, toMark []message.Triple, toClear []string) ([]message.Triple, []string) {
-	marked := isMarkedStale(symbol.Triples)
 	switch j.verdict(symbol.ID) {
 	case containmentRemoved:
-		if !marked {
+		if staleReason(symbol.Triples) != graph.LifecycleReasonSymbolRemoved {
 			toMark = append(toMark, staleTriple(symbol.ID, graph.LifecycleReasonSymbolRemoved))
 		}
 	case containmentLive:
-		if marked {
+		if isMarkedStale(symbol.Triples) {
 			toClear = append(toClear, symbol.ID)
 		}
 	}
 	return toMark, toClear
+}
+
+// staleReason returns the reason an entity's marker carries, or "" when it
+// carries none.
+func staleReason(triples []message.Triple) string {
+	for _, tr := range triples {
+		if tr.Predicate == source.EntityLifecycleStale {
+			return lifecycleReason(tr.Object)
+		}
+	}
+	return ""
 }
 
 // verdict follows id's declared parent toward its file. The link to a parent

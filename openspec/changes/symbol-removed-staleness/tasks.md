@@ -2,14 +2,14 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+- [x] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
 
 ## 1. Repro and guards (each fails on main unless marked a guard)
 
 - [x] 1.1 Pass, pure core: a symbol whose file entity no longer lists it is marked `symbol_removed`; its sibling
   still listed is untouched. Premise: `lifecycle.go:550` clears and never marks a present-path code
   entity. Test: `TestDecideLifecycleActions_SymbolRemoved` (expected marks are literal IDs and reasons).
-- [ ] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
+- [x] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
   or class) is absent from the judged set, or whose chain has a cycle, is neither marked nor cleared (marked and
   unmarked cases); a symbol of a deleted file takes the path reason; `source_removed` is kept. Two-pass
   histories, each pass fed the previous pass's marker writes: (a) the judge's case on PR #594 (pass 1 sees file
@@ -25,7 +25,7 @@
   the result and lists it in `Contains`, on a fixture with nested members; C++ asserted as the known exception
   (namespace/class members have no `ContainedBy`). Test: `TestParsers_DeclaredParentListsChild` in `source/ast` (C++
   exception tracked as #595).
-- [ ] 1.5 Readers: a `symbol_removed` dependent is left out of entries and `total`; a `symbol_removed` exact seed
+- [x] 1.5 Readers: a `symbol_removed` dependent is left out of entries and `total`; a `symbol_removed` exact seed
   is dropped, an all-removed match is a miss, a live match beside a removed one is kept; a `path_missing` exact
   seed and dependent are kept (Tier 0 `deleted_query_visibility`); a handle query still resolves a marked entity.
   Premise: `dependents.go:290-306`, `exact_seed.go:48-63`. Tests: `TestImpactDependentsLeaveOutStaleCallers`,
@@ -35,9 +35,9 @@
 
 - [x] 2.1 `graph.LifecycleReasonSymbolRemoved` and the vocabulary description (`graph/lifecycle.go:30-42`,
   `source/vocabulary/lifecycle.go:39`).
-- [ ] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only
+- [x] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only
   (`processor/supersession/containment.go`), with both reason transitions (D1).
-- [ ] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4): `symbol_removed` only.
+- [x] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4): `symbol_removed` only.
 
 ## 3. Upstream and follow-ups
 
@@ -50,7 +50,7 @@
 - [x] 4.1 Integration: a watched Go root, delete a function from a file that stays, wait for the pass, and read
   the marker through graph query; restore it and read the clear.
   Test: `TestIntegration_SymbolRemovedFromLiveFile` in `internal/governance`.
-- [ ] 4.4 Acceptance (D1): for one retained handle, exact lookup through code-context hits after its file is
+- [x] 4.4 Acceptance (D1): for one retained handle, exact lookup through code-context hits after its file is
   deleted, misses after the file is recreated without it, and hits after a second deletion.
   Test: `TestIntegration_SymbolReasonFollowsTheFile` in `internal/governance`.
 - 4.2 After release (no checkbox: done after merge, recorded on #458): on the mini, `code_impact

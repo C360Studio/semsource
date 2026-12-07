@@ -15,12 +15,14 @@ import (
 	"github.com/c360studio/semengine/metric"
 	"github.com/c360studio/semengine/natsclient"
 	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/pkg/fusion"
 	"github.com/c360studio/semengine/types"
 
 	"github.com/c360studio/semsource/entityid"
 	semsourcegraph "github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/natstest"
 	astsource "github.com/c360studio/semsource/processor/ast-source"
+	codecontext "github.com/c360studio/semsource/processor/code-context"
 	"github.com/c360studio/semsource/processor/supersession"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -186,4 +188,155 @@ func waitContains(t *testing.T, ctx context.Context, qc *natsclient.Client, pare
 		time.Sleep(150 * time.Millisecond)
 	}
 	t.Fatalf("%s contains %s = %v not reached after %s", parent, child, want, timeout)
+}
+
+// TestIntegration_SymbolReasonFollowsTheFile is #458's D1 acceptance case,
+// through code-context's exact lookup over NATS: for one retained handle, `Run`
+// is found after its file is deleted, not found after the file is recreated
+// without it, and found again after a second deletion. Visibility follows the
+// marker's reason (D4), so the reason must follow the file.
+//
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
+	ctx := context.Background()
+	tc := natstest.New(t,
+		natstest.WithJetStream(),
+		natstest.WithStreams(natstest.Stream{Name: "GRAPH", Subjects: []string{"graph.ingest.entity"}}),
+	)
+	if _, err := BootstrapStandalone(nil); err != nil {
+		t.Fatalf("BootstrapStandalone() error = %v", err)
+	}
+	reg := payloadregistry.New()
+	if err := semsourcegraph.RegisterPayloads(reg); err != nil {
+		t.Fatalf("RegisterPayloads() error = %v", err)
+	}
+	mr := metric.NewMetricsRegistry()
+	ingest := startGraphIngest(t, ctx, tc.Client, reg, mr)
+	t.Cleanup(func() { _ = stopWithin(5*time.Second, ingest.Stop) })
+	index := startGraphIndex(t, ctx, tc.Client, mr)
+	t.Cleanup(func() { _ = stopWithin(5*time.Second, index.Stop) })
+	q := startGraphQuery(t, ctx, tc.Client, mr)
+	t.Cleanup(func() { _ = stopWithin(5*time.Second, q.Stop) })
+	platform := types.PlatformMeta{Org: "acme", Platform: "test-a1b2c3"}
+
+	const org, project, instance = "acme", "svc", "ast-source-svc"
+	root := t.TempDir()
+	qPath := filepath.Join(root, "q.go")
+	const both = "package pkg\n\nfunc Run() int {\n\treturn 1\n}\n\nfunc Other() int {\n\treturn 2\n}\n"
+	const onlyOther = "package pkg\n\nfunc Other() int {\n\treturn 2\n}\n"
+	writeSource(t, qPath, both)
+
+	scfg, _ := json.Marshal(map[string]any{"max_entities": 1000})
+	sdisc, err := supersession.NewComponent(scfg, component.Dependencies{NATSClient: tc.Client, Platform: platform})
+	if err != nil {
+		t.Fatalf("supersession NewComponent: %v", err)
+	}
+	scomp := sdisc.(*supersession.Component)
+	if err := scomp.Start(ctx); err != nil {
+		t.Fatalf("supersession Start: %v", err)
+	}
+	t.Cleanup(func() { _ = stopWithin(5*time.Second, scomp.Stop) })
+
+	astCfg, _ := json.Marshal(map[string]any{
+		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{"go"}}},
+		"instance_name":  instance,
+		"watch_enabled":  true,
+		"index_interval": "", // the recreate pass is triggered below once the edit has landed
+	})
+	disc, err := astsource.NewComponent(astCfg, component.Dependencies{NATSClient: tc.Client, Platform: platform})
+	if err != nil {
+		t.Fatalf("ast-source NewComponent: %v", err)
+	}
+	astComp := disc.(*astsource.Component)
+	if err := astComp.Initialize(); err != nil {
+		t.Fatalf("ast-source Initialize: %v", err)
+	}
+	if err := astComp.Start(ctx); err != nil {
+		t.Fatalf("ast-source Start: %v", err)
+	}
+	t.Cleanup(func() { _ = stopWithin(5*time.Second, astComp.Stop) })
+
+	system := entityid.ScopedSystemSlug(project, "")
+	ccfg, _ := json.Marshal(map[string]any{"lens": "code", "source_systems": []string{system}, "semantic_enabled": false})
+	cdisc, err := codecontext.NewComponent(ccfg, component.Dependencies{NATSClient: tc.Client, Platform: platform})
+	if err != nil {
+		t.Fatalf("code-context NewComponent: %v", err)
+	}
+	ccomp := cdisc.(*codecontext.Component)
+	if err := ccomp.Start(ctx); err != nil {
+		t.Fatalf("code-context Start: %v", err)
+	}
+	t.Cleanup(func() { _ = stopWithin(5*time.Second, ccomp.Stop) })
+
+	prefix := org + ".test-a1b2c3." + system + ".golang"
+	var file, run *semgraph.EntityState
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		ents := prefixAll(ctx, tc.Client, prefix)
+		file, run = pickFileEntity(ents, "q.go"), pickByNameVersion(ents, "Run", "")
+		if file != nil && run != nil && listsChild(file, run.ID) {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	if file == nil || run == nil {
+		t.Fatalf("not indexed: file=%v Run=%v", file != nil, run != nil)
+	}
+	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
+
+	// 1. Delete q.go: the watch delete's pass marks Run with a filesystem
+	// reason, and Run is still found by name (Tier 0's deletion contract).
+	if err := os.Remove(qPath); err != nil {
+		t.Fatalf("remove q.go: %v", err)
+	}
+	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, source.LifecycleReasonFileDeleted, 20*time.Second)
+	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
+
+	// 2. Recreate q.go without Run: once the file's contains omits it, a pass
+	// turns Run's reason to symbol_removed and the name stops being found.
+	writeSource(t, qPath, onlyOther)
+	waitContains(t, ctx, tc.Client, file.ID, run.ID, false, 20*time.Second)
+	if _, err := semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
+		Org: org, Systems: []string{system}, RootPath: root,
+		Reason: semsourcegraph.LifecycleReasonPathMissing,
+		Owner:  semsourcegraph.LifecycleOwner(instance, root),
+	}); err != nil {
+		t.Fatalf("trigger lifecycle pass: %v", err)
+	}
+	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, semsourcegraph.LifecycleReasonSymbolRemoved, 20*time.Second)
+	waitLookup(t, ctx, tc.Client, "Run", run.ID, false, 20*time.Second)
+
+	// 3. Delete q.go again: Run takes the filesystem reason back and is found.
+	if err := os.Remove(qPath); err != nil {
+		t.Fatalf("remove q.go again: %v", err)
+	}
+	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, source.LifecycleReasonFileDeleted, 20*time.Second)
+	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
+}
+
+// waitLookup polls code-context's exact lookup for name until handle is (want)
+// or is not among the reply's nodes on a ready reply, or fails after timeout.
+func waitLookup(t *testing.T, ctx context.Context, qc *natsclient.Client, name, handle string, want bool, timeout time.Duration) {
+	t.Helper()
+	body, _ := json.Marshal(fusion.Request{Query: name})
+	var last []string
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		raw, err := qc.RequestClassified(ctx, "code.v1.context", body, 5*time.Second)
+		var resp fusion.Response
+		if err == nil && json.Unmarshal(raw, &resp) == nil && !resp.Deferred {
+			last = last[:0]
+			found := false
+			for _, n := range resp.Nodes {
+				last = append(last, n.Handle)
+				found = found || n.Handle == handle
+			}
+			if found == want {
+				return
+			}
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	t.Fatalf("lookup %q: want found=%v for %s, last nodes %v", name, want, handle, last)
 }

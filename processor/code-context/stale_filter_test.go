@@ -13,14 +13,16 @@ import (
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
-// Code answers leave stale symbols out (#458). The fixtures mirror #593: three
-// subscribeQueries methods deleted from files that still exist (marked
-// symbol_removed) beside the one that is still live.
+// Code answers leave symbols removed from a live file out (#458). The fixtures
+// mirror #593: subscribeQueries methods deleted from files that still exist
+// (marked symbol_removed) beside the one that is still live. A deleted file's
+// symbols (path_missing) keep their visibility, as Tier 0 requires.
 const (
 	staleSystem = "github-com-acme-engine"
 	liveSubQ    = depPrefix + staleSystem + ".golang.method.graph-query-query-go-Component-subscribeQueries"
 	ghostSubQ   = depPrefix + staleSystem + ".golang.method.graph-index-query-go-Component-subscribeQueries"
 	ghostOnly   = depPrefix + staleSystem + ".golang.function.removedHelper"
+	deletedRun  = depPrefix + staleSystem + ".golang.function.Run"
 )
 
 func addMethod(g *fusiontest.MemGraph, id, title, path string, line int, marker string) {
@@ -31,7 +33,7 @@ func addMethod(g *fusiontest.MemGraph, id, title, path string, line int, marker 
 	g.AddEntity(id, props)
 }
 
-// spec: fusion-gateway / Code answers leave out stale symbols
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
 func TestImpactDependentsLeaveOutStaleCallers(t *testing.T) {
 	g := fusiontest.NewMemGraph()
 	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
@@ -57,13 +59,14 @@ func TestImpactDependentsLeaveOutStaleCallers(t *testing.T) {
 	for _, e := range d.Entries {
 		handles = append(handles, e.Handle)
 	}
-	if !slices.Equal(handles, []string{liveSubQ}) || d.Total != 1 || !d.Complete {
-		t.Fatalf("dependents = %v total %d complete %v; want only the live caller, total 1, complete",
-			handles, d.Total, d.Complete)
+	// Ordered by path: gone.go (the deleted file's caller) before processor/.
+	if want := []string{deleted, liveSubQ}; !slices.Equal(handles, want) || d.Total != 2 || !d.Complete {
+		t.Fatalf("dependents = %v total %d complete %v; want %v (symbol_removed left out, path_missing kept), total 2, complete",
+			handles, d.Total, d.Complete, want)
 	}
 }
 
-// spec: fusion-gateway / Code answers leave out stale symbols
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
 func TestExactSeedsLeaveOutStaleSymbols(t *testing.T) {
 	g := fusiontest.NewMemGraph()
 	addMethod(g, liveSubQ, "subscribeQueries", "processor/graph-query/query.go", 40, "")
@@ -72,6 +75,8 @@ func TestExactSeedsLeaveOutStaleSymbols(t *testing.T) {
 	g.SetResolve("subscribeQueries", ghostSubQ, liveSubQ)
 	g.SetResolve("removedHelper", ghostOnly)
 	g.SetResolve(ghostOnly, ghostOnly)
+	addMethod(g, deletedRun, "Run", "alpha/greet.go", 5, graph.LifecycleReasonPathMissing)
+	g.SetResolve("Run", deletedRun)
 	c := newSeededComponent(t, "code", g, fusiontest.NewMemStore())
 
 	for _, verb := range []string{"context", "impact", "callers", "callees"} {
@@ -83,6 +88,12 @@ func TestExactSeedsLeaveOutStaleSymbols(t *testing.T) {
 		miss := decodeResp(t, mustServe(t, c, verb, mustJSON(fusion.Request{Query: "removedHelper"})))
 		if len(miss.Nodes) != 0 || len(miss.Misses) != 1 {
 			t.Errorf("%s removedHelper: nodes = %v, misses = %+v; want a miss", verb, nodeHandles(miss), miss.Misses)
+		}
+
+		// A deleted file's symbol is still an exact match (Tier 0).
+		hit := decodeResp(t, mustServe(t, c, verb, mustJSON(fusion.Request{Query: "Run"})))
+		if got := nodeHandles(hit); !slices.Equal(got, []string{deletedRun}) {
+			t.Errorf("%s Run (path_missing): handles = %v, want [%s]", verb, got, deletedRun)
 		}
 	}
 

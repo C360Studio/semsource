@@ -507,7 +507,9 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		present := stat(path)
 		if !present {
 			for i := range group {
-				if !isMarkedStale(group[i].Triples) {
+				// A symbol_removed symbol whose file then goes missing takes the
+				// filesystem reason (#458 D1): visibility follows the reason.
+				if !isMarkedStale(group[i].Triples) || staleReason(group[i].Triples) == graph.LifecycleReasonSymbolRemoved {
 					toMark = append(toMark, staleTriple(group[i].ID, missingPathReason(reason)))
 				}
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/fusion"
 
+	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/exactint"
 	"github.com/c360studio/semsource/source/ast"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -281,8 +282,9 @@ type dependentEdge struct{ role, source string }
 
 // page builds d's entries from the seed's edges whose source hydrated, sorts
 // them, and keeps the requested page. A source that did not hydrate makes d
-// incomplete. A stale source is left out, from the total too: a caller
-// removed from the code cannot break when the seed changes (#458).
+// incomplete. A source marked symbol_removed is left out, from the total too:
+// a caller removed from a file that still exists cannot break when the seed
+// changes (#458). Other stale reasons keep their visibility.
 func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
@@ -291,7 +293,7 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			d.Complete = false
 			continue
 		}
-		if isStale(ent) {
+		if isSymbolRemoved(ent) {
 			continue
 		}
 		loc := lens.Location(ent)
@@ -337,17 +339,13 @@ func compareDependents(a, b dependent) int {
 	)
 }
 
-// isStale reports whether an entity carries the staleness marker, whatever its
-// reason.
+// isSymbolRemoved reports whether an entity is marked symbol_removed (#458).
+// A deleted file's symbols carry a filesystem reason and stay visible, as the
+// deletion contract and Tier 0's deleted_query_visibility require.
 //
 // shortcut: only the dependents page and exact symbol seeds read it; the
-// engine's callers/callees relations and impact counts still include a stale
+// engine's callers/callees relations and impact counts still include such an
 // entity. Upgrade when semengine#899 gives the lens an exclusion hook.
-func isStale(e *fusion.Entity) bool {
-	for _, tr := range e.Triples {
-		if tr.Predicate == source.EntityLifecycleStale {
-			return true
-		}
-	}
-	return false
+func isSymbolRemoved(e *fusion.Entity) bool {
+	return e.First(source.EntityLifecycleStale) == graph.LifecycleReasonSymbolRemoved
 }
