@@ -1,0 +1,140 @@
+{"time":"2026-12-07T19:32:45.794544898Z","level":"INFO","msg":"semsource starting","version":"1.0.0-beta.15","namespace":"c360","sources":3,"branch_watchers":0}
+{"time":"2026-12-07T19:32:45.794701233Z","level":"INFO","msg":"connecting to NATS","url":"nats://nats:4222"}
+{"time":"2026-12-07T19:32:45.794738949Z","level":"INFO","msg":"Connecting to NATS","urls":"nats://nats:4222"}
+{"time":"2026-12-07T19:32:45.801004598Z","level":"INFO","msg":"Successfully connected to NATS","urls":"nats://nats:4222"}
+{"time":"2026-12-07T19:32:45.811493428Z","level":"INFO","msg":"connected to NATS","url":"nats://nats:4222"}
+{"time":"2026-12-07T19:32:45.817280182Z","level":"INFO","msg":"Created JetStream stream","stream":"FLOWS","subjects":["flows.>"],"storage":"memory","source":"framework constant (config/streams.go)","max_age":300000000000,"max_bytes":10485760,"discard":"DiscardOld","duplicates":0}
+{"time":"2026-12-07T19:32:45.819662952Z","level":"INFO","msg":"Created JetStream stream","stream":"GOVERNANCE_VERDICT_AUDIT","subjects":["governance.verdict.>"],"storage":"file","source":"framework constant (config/streams.go)","max_age":7776000000000000,"max_bytes":524288000,"discard":"DiscardOld","duplicates":0}
+{"time":"2026-12-07T19:32:45.819707272Z","level":"WARN","msg":"Stream declares discard=new: at its ceiling this stream REFUSES writes rather than evicting","stream":"GRAPH","source":"config.streams[\"GRAPH\"]; component \"ast-source-workspace\" port \"graph.ingest\"; component \"cfgfile-source-workspace\" port \"graph.ingest\"; component \"doc-source-workspace\" port \"graph.ingest\"; component \"source-manifest\" port \"graph.ingest\"; component \"source-manifest\" port \"graph.ingest.predicates\"; component \"source-manifest\" port \"graph.ingest.status\"","max_bytes":268435456,"max_age":3600000000000,"hint":"discard must be \"old\" or \"new\": \"old\" evicts the oldest messages once the stream reaches max_bytes or max_age (the write succeeds, the loss is silent); \"new\" refuses the write instead, which a producer at the ceiling sees as NATS 503 err_code=10077 \"maximum bytes exceeded\" on every publish — including a replacement of an existing message — until something is deleted"}
+{"time":"2026-12-07T19:32:45.821027187Z","level":"INFO","msg":"Created JetStream stream","stream":"GRAPH","subjects":["graph.ingest.entity","graph.ingest.batch","graph.ingest.manifest","graph.ingest.status","graph.ingest.predicates"],"storage":"file","source":"config.streams[\"GRAPH\"]; component \"ast-source-workspace\" port \"graph.ingest\"; component \"cfgfile-source-workspace\" port \"graph.ingest\"; component \"doc-source-workspace\" port \"graph.ingest\"; component \"source-manifest\" port \"graph.ingest\"; component \"source-manifest\" port \"graph.ingest.predicates\"; component \"source-manifest\" port \"graph.ingest.status\"","max_age":3600000000000,"max_bytes":268435456,"discard":"DiscardNew","duplicates":0}
+{"time":"2026-12-07T19:32:45.822580159Z","level":"INFO","msg":"Created JetStream stream","stream":"HEALTH","subjects":["health.>"],"storage":"memory","source":"framework constant (config/streams.go)","max_age":300000000000,"max_bytes":10485760,"discard":"DiscardOld","duplicates":0}
+{"time":"2026-12-07T19:32:45.824014917Z","level":"INFO","msg":"Created JetStream stream","stream":"LOGS","subjects":["logs.>"],"storage":"file","source":"framework constant (config/streams.go)","max_age":3600000000000,"max_bytes":104857600,"discard":"DiscardOld","duplicates":0}
+{"time":"2026-12-07T19:32:45.825813124Z","level":"INFO","msg":"Created JetStream stream","stream":"MAX_DELIVERY_EVENTS","subjects":["$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.>"],"storage":"file","source":"framework constant (config/streams.go)","max_age":604800000000000,"max_bytes":67108864,"discard":"DiscardOld","duplicates":0}
+{"time":"2026-12-07T19:32:45.827011287Z","level":"INFO","msg":"Created JetStream stream","stream":"METRICS","subjects":["metrics.>"],"storage":"memory","source":"framework constant (config/streams.go)","max_age":300000000000,"max_bytes":52428800,"discard":"DiscardOld","duplicates":0}
+{"time":"2026-12-07T19:32:45.827073579Z","level":"INFO","msg":"Ensured JetStream streams","count":7,"archival":0}
+{"time":"2026-12-07T19:32:45.827080938Z","level":"INFO","msg":"JetStream streams ready"}
+{"time":"2026-12-07T19:32:45.827298297Z","level":"INFO","msg":"projection intent declared","owner":"semsource.source-service","contract":"semsource.entity.v1","predicates":139}
+{"time":"2026-12-07T19:32:45.830959022Z","level":"INFO","msg":"Created new KV bucket","bucket":"semengine_config_c360_semsource"}
+{"time":"2026-12-07T19:32:45.843021644Z","level":"INFO","msg":"Minted platform identity","org":"c360","stem":"semsource","platform":"semsource-b6ab88"}
+{"time":"2026-12-07T19:32:45.844029163Z","level":"INFO","msg":"First boot detected, pushing config to KV"}
+{"time":"2026-12-07T19:32:45.868674204Z","level":"INFO","msg":"component factories registered","count":23}
+{"time":"2026-12-07T19:32:45.876854336Z","level":"WARN","msg":"composition finding","type":"disconnected_node","component":"code-context","port":"","message":"component has no connections"}
+{"time":"2026-12-07T19:32:45.876891702Z","level":"WARN","msg":"composition finding","type":"disconnected_node","component":"doc-context","port":"","message":"component has no connections"}
+{"time":"2026-12-07T19:32:45.876895401Z","level":"WARN","msg":"composition finding","type":"disconnected_node","component":"mcp-gateway","port":"","message":"component has no connections"}
+{"time":"2026-12-07T19:32:45.876897319Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"graph-index","port":"alias_index","message":"output port 'alias_index' (watch): optional_index_unwatched"}
+{"time":"2026-12-07T19:32:45.876899135Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"graph-index","port":"incoming_index","message":"output port 'incoming_index' (watch): optional_index_unwatched"}
+{"time":"2026-12-07T19:32:45.876900944Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"graph-index","port":"outgoing_index","message":"output port 'outgoing_index' (watch): optional_index_unwatched"}
+{"time":"2026-12-07T19:32:45.876902658Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"graph-index","port":"predicate_index","message":"output port 'predicate_index' (watch): optional_index_unwatched"}
+{"time":"2026-12-07T19:32:45.876904403Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"graph-ingest","port":"mutations","message":"input port 'mutations' (request): optional_api_unused"}
+{"time":"2026-12-07T19:32:45.876906096Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"objectstore","port":"stored","message":"output port 'stored' (stream): no_subscribers"}
+{"time":"2026-12-07T19:32:45.876907809Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"objectstore","port":"write","message":"input port 'write' (stream): no_publishers"}
+{"time":"2026-12-07T19:32:45.876909487Z","level":"WARN","msg":"composition finding","type":"orphaned_port","component":"supersession","port":"source.lifecycle","message":"input port 'source.lifecycle' (request): optional_api_unused"}
+{"time":"2026-12-07T19:32:45.876911759Z","level":"INFO","msg":"composition validated at boot","status":"warnings","errors":0,"warnings":11,"components":16,"edges":13}
+{"time":"2026-12-07T19:32:45.885501614Z","level":"INFO","msg":"listening for code-context queries","subject":"docs.v1.context"}
+{"time":"2026-12-07T19:32:45.885512745Z","level":"INFO","msg":"Starting cfgfile-source initial ingest","paths":["/workspace"],"org":"c360","watch_enabled":false}
+{"time":"2026-12-07T19:32:45.886290528Z","level":"INFO","msg":"mcp-gateway started"}
+{"time":"2026-12-07T19:32:45.886408569Z","level":"INFO","msg":"listening for source queries","subject":"graph.query.sources"}
+{"time":"2026-12-07T19:32:45.887617637Z","level":"INFO","msg":"listening for code-context queries","subject":"code.v1.context"}
+{"time":"2026-12-07T19:32:45.887758073Z","level":"WARN","msg":"applied-state view unavailable; upgrades are refused with 503 until it opens and catches up again","component":"websocket","listener":"0.0.0.0:7890","error":"framework bucket \"ENTITY_STATES\" is not ready: its owner (graph-ingest) has not provisioned it in this deployment","retry_in":5000000000}
+{"time":"2026-12-07T19:32:45.887960733Z","level":"WARN","msg":"community view unavailable; searches answer without group records until it opens again","component":"graph-query","error":"framework bucket \"COMMUNITY_INDEX\" is not ready: its owner (graph-clustering) has not provisioned it in this deployment","retry_in":5000000000}
+{"time":"2026-12-07T19:32:45.888085092Z","level":"INFO","msg":"source manifest broadcast published","namespace":"c360"}
+{"time":"2026-12-07T19:32:45.88810413Z","level":"INFO","msg":"listening for code-context queries","subject":"docs.v1.callers"}
+{"time":"2026-12-07T19:32:45.890222431Z","level":"INFO","msg":"supersession listening for run requests","subject":"graph.supersession.run"}
+{"time":"2026-12-07T19:32:45.890391979Z","level":"INFO","msg":"supersession listening for version-diff queries","subject":"graph.query.versionDiff"}
+{"time":"2026-12-07T19:32:45.890420591Z","level":"INFO","msg":"supersession listening for lifecycle-run requests","subject":"graph.lifecycle.run"}
+{"time":"2026-12-07T19:32:45.890436639Z","level":"INFO","msg":"listening for predicate queries","subject":"graph.query.predicates"}
+{"time":"2026-12-07T19:32:45.890458997Z","level":"INFO","msg":"listening for code-context queries","subject":"docs.v1.callees"}
+{"time":"2026-12-07T19:32:45.890457334Z","level":"INFO","msg":"listening for code-context queries","subject":"code.v1.callers"}
+{"time":"2026-12-07T19:32:45.891216325Z","level":"INFO","msg":"listening for code-context queries","subject":"code.v1.callees"}
+{"time":"2026-12-07T19:32:45.891279426Z","level":"INFO","msg":"listening for code-context queries","subject":"docs.v1.impact"}
+{"time":"2026-12-07T19:32:45.891998706Z","level":"INFO","msg":"Initializing path watcher","path":"/workspace","org":"c360","project":"workspace","languages":["go","typescript","javascript","java","python","svelte"]}
+{"time":"2026-12-07T19:32:45.892059387Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-07T19:32:45.89218693Z","level":"INFO","msg":"listening for code-context queries","subject":"code.v1.impact"}
+{"time":"2026-12-07T19:32:45.892221861Z","level":"INFO","msg":"Starting doc-source initial ingest","paths":["/workspace"],"org":"c360","watch_enabled":false}
+{"time":"2026-12-07T19:32:45.892431869Z","level":"INFO","msg":"predicate schema broadcast published","namespace":"c360"}
+{"time":"2026-12-07T19:32:45.892484406Z","level":"INFO","msg":"listening for code-context queries","subject":"docs.v1.file"}
+{"time":"2026-12-07T19:32:45.892571802Z","level":"INFO","msg":"Created new KV bucket","bucket":"ENTITY_STATES"}
+{"time":"2026-12-07T19:32:45.892644508Z","level":"INFO","msg":"listening for code-context queries","subject":"docs.v1.search"}
+{"time":"2026-12-07T19:32:45.892689211Z","level":"INFO","msg":"listening for code-context queries","subject":"code.v1.file"}
+{"time":"2026-12-07T19:32:45.893165952Z","level":"INFO","msg":"listening for code-context queries","subject":"code.v1.search"}
+{"time":"2026-12-07T19:32:45.894638446Z","level":"INFO","msg":"listening for status queries","subject":"graph.query.status"}
+{"time":"2026-12-07T19:32:45.895431167Z","level":"INFO","msg":"listening for summary queries","subject":"graph.query.sourceSummary"}
+{"time":"2026-12-07T19:32:45.896154052Z","level":"INFO","msg":"listening for ingest requests","add_subject":"graph.ingest.add.c360","remove_subject":"graph.ingest.remove.c360"}
+{"time":"2026-12-07T19:32:45.898645517Z","level":"INFO","msg":"query handlers registered","component":"graph-query","subjects":["graph.query.entity","graph.query.batch","graph.query.prefix","graph.query.prefixIDs","graph.query.byName","graph.query.predicate","graph.query.entityByAlias","graph.query.relationships","graph.query.pathSearch","graph.query.hierarchyStats","graph.query.summary","graph.query.localSearch","graph.query.globalSearch","graph.query.searchGraph","graph.query.mergedSearch","graph.query.semantic","graph.query.similar","graph.query.spatial","graph.query.temporal"]}
+{"time":"2026-12-07T19:32:45.900257713Z","level":"INFO","msg":"Created new KV bucket","bucket":"GRAPH_INGEST_APPLIED_SEQ"}
+{"time":"2026-12-07T19:32:45.911137436Z","level":"INFO","msg":"Created new KV bucket","bucket":"GRAPH_STATUS"}
+{"time":"2026-12-07T19:32:45.918415465Z","level":"INFO","msg":"JetStream consumer acknowledgement policy applied","component":"graph-ingest","port":"entity_stream","stream":"GRAPH","consumer":"graph-ingest-graph-ingest-entity","policy_source":"server","requested_max_ack_pending":0,"effective_max_ack_pending":1000}
+{"time":"2026-12-07T19:32:45.922018249Z","level":"INFO","msg":"query handlers registered","component":"graph-ingest","subjects":["graph.ingest.query.entity","graph.ingest.query.batch","graph.ingest.query.prefix","graph.ingest.query.prefixIDs"]}
+{"time":"2026-12-07T19:32:45.924335964Z","level":"INFO","msg":"mutation handlers registered","component":"graph-ingest","subjects":["graph.mutation.entity.create","graph.mutation.entity.reconcile","graph.mutation.triple.append","graph.mutation.entity.delete"]}
+{"time":"2026-12-07T19:32:45.924386306Z","level":"INFO","msg":"component started","component":"graph-ingest","component":"graph-ingest","start_time":"2026-12-07T19:32:45.924383886Z"}
+{"time":"2026-12-07T19:32:46.387251932Z","level":"INFO","msg":"resource available","component":"graph-lexical","resource":"ENTITY_STATES","attempt":2}
+{"time":"2026-12-07T19:32:46.388739159Z","level":"INFO","msg":"resource available","component":"graph-index","resource":"ENTITY_STATES","attempt":2}
+{"time":"2026-12-07T19:32:46.388841596Z","level":"INFO","msg":"resource available","component":"graph-embedding","resource":"ENTITY_STATES","attempt":2}
+{"time":"2026-12-07T19:32:46.389908048Z","level":"INFO","msg":"Using existing KV bucket","bucket":"GRAPH_STATUS"}
+{"time":"2026-12-07T19:32:46.391969263Z","level":"INFO","msg":"Using existing KV bucket","bucket":"GRAPH_STATUS"}
+{"time":"2026-12-07T19:32:46.391969121Z","level":"INFO","msg":"Using existing KV bucket","bucket":"GRAPH_STATUS"}
+{"time":"2026-12-07T19:32:46.394403312Z","level":"INFO","msg":"query handlers registered","component":"graph-lexical","subjects":["graph.lexical.query.search"]}
+{"time":"2026-12-07T19:32:46.397662783Z","level":"INFO","msg":"Created new KV bucket","bucket":"OUTGOING_INDEX"}
+{"time":"2026-12-07T19:32:46.397697135Z","level":"INFO","msg":"Created new KV bucket","bucket":"EMBEDDING_INDEX"}
+{"time":"2026-12-07T19:32:46.40269188Z","level":"INFO","msg":"Created new KV bucket","bucket":"INCOMING_INDEX"}
+{"time":"2026-12-07T19:32:46.403451456Z","level":"INFO","msg":"Created new KV bucket","bucket":"EMBEDDING_DEDUP"}
+{"time":"2026-12-07T19:32:46.407562268Z","level":"INFO","msg":"Created new KV bucket","bucket":"ALIAS_INDEX"}
+{"time":"2026-12-07T19:32:46.408994152Z","level":"INFO","msg":"query handlers registered","component":"graph-embedding","subjects":["graph.embedding.query.search","graph.embedding.query.similar"]}
+{"time":"2026-12-07T19:32:46.409179102Z","level":"INFO","msg":"initial build in progress","component":"graph-embedding","key":"graph-embedding","delivered":0,"observed_revision":0,"indexed_revision":0}
+{"time":"2026-12-07T19:32:46.409376288Z","level":"INFO","msg":"Embedding worker running","component":"graph-embedding","workers":5}
+{"time":"2026-12-07T19:32:46.412910418Z","level":"INFO","msg":"Created new KV bucket","bucket":"PREDICATE_INDEX"}
+{"time":"2026-12-07T19:32:46.417569981Z","level":"INFO","msg":"Created new KV bucket","bucket":"NAME_INDEX"}
+{"time":"2026-12-07T19:32:46.421755587Z","level":"INFO","msg":"Created new KV bucket","bucket":"GRAPH_INDEX_RECORDS"}
+{"time":"2026-12-07T19:32:46.428847377Z","level":"INFO","msg":"query handlers registered","component":"graph-index","subjects":["graph.index.query.outgoing","graph.index.query.incoming","graph.index.query.alias","graph.index.query.predicate","graph.index.query.predicateList","graph.index.query.predicateStats","graph.index.query.predicateCompound","graph.index.query.byName"]}
+{"time":"2026-12-07T19:32:46.429057705Z","level":"INFO","msg":"heartbeat started","service":"heartbeat","interval":30000000000}
+{"time":"2026-12-07T19:32:46.429118658Z","level":"INFO","msg":"Metrics service started","port":9091,"path":"/metrics","manager_owned":true}
+{"time":"2026-12-07T19:32:46.429161079Z","level":"INFO","msg":"ComponentManager HTTP handlers registered","prefix":"/components/"}
+{"time":"2026-12-07T19:32:46.429252286Z","level":"INFO","msg":"registered HTTP handler","path":"/doc-context/context"}
+{"time":"2026-12-07T19:32:46.429261592Z","level":"INFO","msg":"registered HTTP handler","path":"/doc-context/callers"}
+{"time":"2026-12-07T19:32:46.429265702Z","level":"INFO","msg":"registered HTTP handler","path":"/doc-context/callees"}
+{"time":"2026-12-07T19:32:46.429269267Z","level":"INFO","msg":"registered HTTP handler","path":"/doc-context/impact"}
+{"time":"2026-12-07T19:32:46.429273813Z","level":"INFO","msg":"registered HTTP handler","path":"/doc-context/file"}
+{"time":"2026-12-07T19:32:46.429277231Z","level":"INFO","msg":"registered HTTP handler","path":"/doc-context/search"}
+{"time":"2026-12-07T19:32:46.429274813Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"0s","goroutines":221,"components_healthy":15,"components_total":16}
+{"time":"2026-12-07T19:32:46.429294495Z","level":"INFO","msg":"registered HTTP handler","path":"/supersession/versionDiff"}
+{"time":"2026-12-07T19:32:46.42942822Z","level":"INFO","msg":"registered HTTP handlers","path":"/source-manifest/sources"}
+{"time":"2026-12-07T19:32:46.429471527Z","level":"INFO","msg":"registered HTTP handler","path":"/source-manifest/status"}
+{"time":"2026-12-07T19:32:46.429477982Z","level":"INFO","msg":"registered HTTP handler","path":"/source-manifest/health"}
+{"time":"2026-12-07T19:32:46.429482654Z","level":"INFO","msg":"registered HTTP handler","path":"/source-manifest/capabilities"}
+{"time":"2026-12-07T19:32:46.429487006Z","level":"INFO","msg":"registered HTTP handler","path":"/source-manifest/predicates"}
+{"time":"2026-12-07T19:32:46.429492938Z","level":"INFO","msg":"registered HTTP handler","path":"/source-manifest/summary"}
+{"time":"2026-12-07T19:32:46.429498771Z","level":"INFO","msg":"registered HTTP handler","path":"/code-context/context"}
+{"time":"2026-12-07T19:32:46.429502775Z","level":"INFO","msg":"registered HTTP handler","path":"/code-context/callers"}
+{"time":"2026-12-07T19:32:46.429506298Z","level":"INFO","msg":"registered HTTP handler","path":"/code-context/callees"}
+{"time":"2026-12-07T19:32:46.42950986Z","level":"INFO","msg":"registered HTTP handler","path":"/code-context/impact"}
+{"time":"2026-12-07T19:32:46.429513457Z","level":"INFO","msg":"registered HTTP handler","path":"/code-context/file"}
+{"time":"2026-12-07T19:32:46.429517258Z","level":"INFO","msg":"registered HTTP handler","path":"/code-context/search"}
+{"time":"2026-12-07T19:32:46.429526244Z","level":"INFO","msg":"registered MCP endpoint","path":"/mcp-gateway/mcp","auth":false}
+{"time":"2026-12-07T19:32:46.429536983Z","level":"INFO","msg":"All services started","count":3,"port":8080}
+{"time":"2026-12-07T19:32:46.429541138Z","level":"INFO","msg":"semsource running — waiting for shutdown signal"}
+{"time":"2026-12-07T19:32:46.60620265Z","level":"INFO","msg":"Cfgfile-source initial ingest complete","paths":["/workspace"],"entities_published":126}
+{"time":"2026-12-07T19:32:47.866123962Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace"],"entities_published":1225}
+{"time":"2026-12-07T19:33:00.482752824Z","level":"INFO","msg":"Initial index complete","paths":1,"files":627,"entities":6477,"parse_failures":0}
+{"time":"2026-12-07T19:33:00.484014766Z","level":"INFO","msg":"all sources seeded — seed complete","total_entities":7828,"sources":3}
+{"time":"2026-12-07T19:33:09.385200852Z","level":"WARN","msg":"entity text cut at max_text_len; words past it are not indexed","component":"graph-lexical","entity":"c360.semsource-b6ab88.workspace.golang.function.test-e2e-e2e_test-go-TestE2E_OSH_JavaMavenIngest","max_text_len":16000}
+{"time":"2026-12-07T19:33:16.428398188Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"30s","goroutines":229,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:33:46.42689671Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"1m0s","goroutines":232,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:34:16.426731598Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"1m30s","goroutines":229,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:34:46.424180708Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"2m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:35:16.423716143Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"2m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:35:46.422381583Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"3m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:36:16.421540403Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"3m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:36:46.420270453Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"4m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:37:16.419359909Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"4m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:37:46.417434204Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"5m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:38:16.416930976Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"5m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:38:46.41553213Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"6m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:39:16.41433879Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"6m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:39:46.414665108Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"7m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:40:16.412093826Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"7m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:40:46.411504297Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"8m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:41:16.410105772Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"8m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:41:46.408520069Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"9m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:42:16.407556662Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"9m30s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:42:46.407020344Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"10m0s","goroutines":228,"components_healthy":16,"components_total":16}
+{"time":"2026-12-07T19:43:16.405222935Z","level":"INFO","msg":"System heartbeat","service":"heartbeat","uptime":"10m30s","goroutines":222,"components_healthy":16,"components_total":16}

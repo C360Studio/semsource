@@ -1,0 +1,2 @@
+# beta15-tier0-dogfood-B vs beta15-tier0-dogfood-rep (fresh storage), handles with the first two ID segments (per-store platform authority) stripped; node handles then dependents handles, in order
+identical 36/36

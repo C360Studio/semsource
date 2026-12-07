@@ -1,0 +1,27 @@
+questions_version: 3
+
+band         beta10-tier0-osh-B (B)        beta15-tier0-osh-B (B)
+code         2/3  87645 B                  3/3  108409 B
+composition  2/2  3292 B                   0/2  4249 B
+config       3/3  19320 B                  3/3  22128 B
+doc          2/2  38210 B                  2/2  39298 B
+impact       1/1  1962 B                   0/1  3754 B
+negative     2/2  24690 B                  2/2  25395 B
+TOTAL        12/13  175119 B (~43779 tok)  10/13  203233 B (~50808 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band         beta10-tier0-osh-B (B)  beta15-tier0-osh-B (B)
+code         71 / 131 ms             145 / 237 ms
+composition  152 / 152 ms            258 / 258 ms
+config       24 / 25 ms              48 / 52 ms
+doc          88 / 88 ms              309 / 309 ms
+impact       177 / 177 ms            342 / 342 ms
+negative     65 / 65 ms              204 / 204 ms
+ALL          71 / 177 ms             145 / 342 ms
+  beta10-tier0-osh-B: measured on arm64/Darwin
+  beta15-tier0-osh-B: measured on x86_64/Darwin
+!!! latency measured on DIFFERENT machine classes — compare recall/cost, not wall-clock
+
+session-fixed schema overhead (excluded from figures above):
+  beta10-tier0-osh-B: 7657 B (~1914 tok), 9 tools
+  beta15-tier0-osh-B: 10005 B (~2501 tok), 9 tools

@@ -85,8 +85,10 @@ Rules that apply to every kind:
 
 - **SemEngine `v0.1.0-alpha.8`** (#378), Tier 0 by default. Tier 1 stays opt-in (`graph.semantic_search`, see
   [`configs/tiers/README.md`](../../configs/tiers/README.md)); it was qualified on alpha.7 (#327) and the shipped
-  config now declares `dimensions: 384` so a restart keeps stored vectors (#378; measurement on SemSource is post-tag,
-  #387). At Tier 1 only, `graph_search` relevance is a rank score of at most 2/61 with `word_rank`/`vector_rank` and
+  config now declares `dimensions: 384` so a restart keeps stored vectors (#378). Measured after the tag (#387, on the
+  released beta.15 image, dogfood corpus `b4c2cfd9026b20b5`, 7,828 entities): a cold seed made 7,270 embedding
+  requests (1,426,023 tokens) in 638 s; a restart over the same store made **none** and was ready again within 32 s
+  ([`SUMMARY-beta15-tier0.md`](../../scripts/scorecard/results/SUMMARY-beta15-tier0.md)). At Tier 1 only, `graph_search` relevance is a rank score of at most 2/61 with `word_rank`/`vector_rank` and
   a `merge` block, so a client that thresholds `relevance` on the word scale breaks, and `embedding.ready` also waits
   for graph-embedding (#327).
 - **NATS `max_pending` 512 MiB.** If you run your own NATS instead of the bundled Compose service, set
