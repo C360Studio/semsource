@@ -2,51 +2,54 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+- [x] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
 
 ## 1. Repro and guards (each fails on main unless marked a guard)
 
-- [ ] 1.1 Pass, pure core: a symbol whose file entity no longer lists it is marked `symbol_removed`; its sibling
+- [x] 1.1 Pass, pure core: a symbol whose file entity no longer lists it is marked `symbol_removed`; its sibling
   still listed is untouched. Premise: `lifecycle.go:550` clears and never marks a present-path code
   entity. Test: `TestDecideLifecycleActions_SymbolRemoved` (expected marks are literal IDs and reasons).
-- [ ] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
+- [x] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
   or class) is absent from the judged set, or whose chain has a cycle, is neither marked nor cleared (marked and
   unmarked cases); a symbol of a deleted file takes the path reason; `source_removed` is kept. Two-pass
   histories, each pass fed the previous pass's marker writes: (a) the judge's case on PR #594 (pass 1 sees file
   and class, not the method, and marks the class; pass 2 sees all three): the method is marked on pass 2 and
   stays marked on a pass 3; (b) a new function before its file's new `contains`: marked on pass 1, cleared on
   pass 2. Test: same file, table cases with literal expected marks.
-- [ ] 1.3 Guard: a file entity whose `belongs` names a folder that does not list it, a folder, and a C++ member
+- [x] 1.3 Guard: a file entity whose `belongs` names a folder that does not list it, a folder, and a C++ member
   with no `belongs`, each with a present path, keep today's path-only result (a marked one clears, an unmarked
   one stays). Premise: `hierarchy.go:32,158-162`. Test: `TestDecideLifecycleActions_FilesKeepPathRule`.
-- [ ] 1.4 Guard (D1 seam): for each parser (Go, Java, Python, TS, Svelte, C), every entity's `ContainedBy` is in
+- [x] 1.4 Guard (D1 seam): for each parser (Go, Java, Python, TS, Svelte, C), every entity's `ContainedBy` is in
   the result and lists it in `Contains`, on a fixture with nested members; C++ asserted as the known exception
-  (namespace/class members have no `ContainedBy`). Test: `TestParsers_BelongsParentListsChild` in `source/ast`.
-- [ ] 1.5 Readers: a marked dependent is left out of entries and `total`; a marked exact seed is dropped, an
+  (namespace/class members have no `ContainedBy`). Test: `TestParsers_DeclaredParentListsChild` in `source/ast` (C++ exception tracked as #595).
+- [x] 1.5 Readers: a marked dependent is left out of entries and `total`; a marked exact seed is dropped, an
   all-marked match is a miss, a live match beside a marked one is kept; a handle query still resolves a marked
-  entity. Premise: `dependents.go:290-306`, `exact_seed.go:48-63`. Tests in `processor/code-context`.
+  entity. Premise: `dependents.go:290-306`, `exact_seed.go:48-63`. Tests: `TestImpactDependentsLeaveOutStaleCallers`, `TestExactSeedsLeaveOutStaleSymbols`.
 
 ## 2. Implementation
 
-- [ ] 2.1 `graph.LifecycleReasonSymbolRemoved` and the vocabulary description (`graph/lifecycle.go:30-42`,
+- [x] 2.1 `graph.LifecycleReasonSymbolRemoved` and the vocabulary description (`graph/lifecycle.go:30-42`,
   `source/vocabulary/lifecycle.go:39`).
-- [ ] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only.
-- [ ] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4).
+- [x] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only
+  (`processor/supersession/containment.go`).
+- [x] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4).
 
 ## 3. Upstream and follow-ups
 
-- [ ] 3.1 File the semengine issue (D5): relations and impact closure count marked entities, no lens exclusion
-  hook; mechanism, file:line, reproduction, this workaround.
-- [ ] 3.2 File the semsource follow-up (D6): C++ namespace/class members carry no `belongs`/`contains`.
+- [x] 3.1 File the semengine issue (D5): relations and impact closure count marked entities, no lens exclusion
+  hook; mechanism, file:line, reproduction, this workaround. Filed as C360Studio/semengine#899.
+- [x] 3.2 File the semsource follow-up (D6): C++ namespace/class members carry no `belongs`/`contains`. Filed as #595.
 
 ## 4. Verification
 
-- [ ] 4.1 Integration: a watched Go root, delete a function from a file that stays, wait for the pass, and read
-  the marker through graph query; restore it and read the clear. Test in `processor/supersession` or
-  `processor/ast-source` integration tests.
-- [ ] 4.2 Mini (owner-run or with the owner's go-ahead) after release: `code_impact SubscribeForRequests` on
-  semengine lists no `subscribeQueries`, and the three ghosts carry `symbol_removed`.
-- [ ] 4.3 `task verify`, `task spec:check`, `go test -race -tags=integration ./processor/supersession/...
+- [x] 4.1 Integration: a watched Go root, delete a function from a file that stays, wait for the pass, and read
+  the marker through graph query; restore it and read the clear.
+  Test: `TestIntegration_SymbolRemovedFromLiveFile` in `internal/governance`.
+- 4.2 After release (no checkbox: done after merge, recorded on #458): on the mini, `code_impact
+  SubscribeForRequests` on semengine lists no `subscribeQueries` dependent, and the three ghosts carry
+  `symbol_removed`.
+
+- [x] 4.3 `task verify`, `task spec:check`, `go test -race -tags=integration ./processor/supersession/...
   ./processor/code-context/...`.
 
 ## 5. Archive

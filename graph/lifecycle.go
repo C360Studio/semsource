@@ -40,6 +40,12 @@ const (
 	// video was edited. Like a removed passage, no filesystem check can see
 	// it, since the keyframe carries the path of a video that is present.
 	LifecycleReasonKeyframeRemoved = "keyframe_removed"
+	// LifecycleReasonSymbolRemoved marks a code symbol whose file still
+	// exists but whose declared parent (the file, or a class or other
+	// container in it) no longer lists it: the symbol was deleted from the
+	// file. The symbol carries the path of a file that is present, so only
+	// the containment edges show it (#458).
+	LifecycleReasonSymbolRemoved = "symbol_removed"
 )
 
 // lifecycleTriggerTimeout bounds one request/reply round trip to the

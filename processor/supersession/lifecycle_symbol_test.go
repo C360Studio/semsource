@@ -1,0 +1,299 @@
+package supersession
+
+import (
+	"testing"
+
+	gtypes "github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semsource/graph"
+	semsourceast "github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
+)
+
+// Containment coverage for decideLifecycleActions (#458). A symbol deleted from
+// a file that still exists keeps that file's path, so stat says "present"; the
+// file entity's contains edges, reindexed without it, are the evidence. The
+// expected marks below are literal IDs and reasons, read off each fixture's
+// edges by hand.
+
+const (
+	symFile    = "acme.semsource.sys.golang.file.q-go"
+	symA       = "acme.semsource.sys.golang.function.q-go-A"
+	symB       = "acme.semsource.sys.golang.function.q-go-B"
+	symFolder  = "acme.semsource.sys.code.folder.pkg"
+	javaFile   = "acme.semsource.sys.java.file.A-java"
+	javaClass  = "acme.semsource.sys.java.class.A-java-A"
+	javaMethod = "acme.semsource.sys.java.method.A-java-A-m"
+	javaOther  = "acme.semsource.sys.java.class.A-java-Other"
+)
+
+// codeNode builds an AST entity as the pass reads it: type, path, optional
+// declared parent, contains edges, and an optional marker reason.
+func codeNode(id string, typ semsourceast.CodeEntityType, path, parent, marker string, contains ...string) gtypes.EntityState {
+	tr := []message.Triple{
+		{Subject: id, Predicate: semsourceast.CodeType, Object: string(typ)},
+		{Subject: id, Predicate: semsourceast.CodePath, Object: path},
+	}
+	if parent != "" {
+		tr = append(tr, message.Triple{Subject: id, Predicate: semsourceast.CodeBelongsTo, Object: parent})
+	}
+	for _, c := range contains {
+		tr = append(tr, message.Triple{Subject: id, Predicate: semsourceast.CodeContains, Object: c})
+	}
+	if marker != "" {
+		tr = append(tr, message.Triple{Subject: id, Predicate: source.EntityLifecycleStale, Object: marker})
+	}
+	return gtypes.EntityState{ID: id, Triples: tr}
+}
+
+// applyPass writes a pass's decisions back onto the entities the way the
+// mutation lane leaves them, so a later pass reads the earlier pass's markers.
+func applyPass(entities []gtypes.EntityState, toMark []message.Triple, toClear []string) []gtypes.EntityState {
+	marks := make(map[string]message.Triple, len(toMark))
+	for _, tr := range toMark {
+		marks[tr.Subject] = tr
+	}
+	clears := make(map[string]bool, len(toClear))
+	for _, id := range toClear {
+		clears[id] = true
+	}
+	out := make([]gtypes.EntityState, len(entities))
+	for i, e := range entities {
+		var kept []message.Triple
+		for _, tr := range e.Triples {
+			if tr.Predicate == source.EntityLifecycleStale && (clears[e.ID] || marks[e.ID].Subject != "") {
+				continue
+			}
+			kept = append(kept, tr)
+		}
+		if m, ok := marks[e.ID]; ok {
+			kept = append(kept, m)
+		}
+		out[i] = gtypes.EntityState{ID: e.ID, Triples: kept}
+	}
+	return out
+}
+
+// byIDs picks entities out of a graph by ID: what one pass's listing returned.
+func byIDs(graphState []gtypes.EntityState, ids ...string) []gtypes.EntityState {
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []gtypes.EntityState
+	for _, e := range graphState {
+		if want[e.ID] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_SymbolRemoved(t *testing.T) {
+	// B was deleted from q.go; the reindexed file lists only A. B's own
+	// belongs edge still names q.go.
+	entities := []gtypes.EntityState{
+		codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symA),
+		codeNode(symA, semsourceast.TypeFunction, "q.go", symFile, ""),
+		codeNode(symB, semsourceast.TypeFunction, "q.go", symFile, ""),
+	}
+	toMark, toClear, _ := decideLifecycleActions(entities, graph.LifecycleReasonPathMissing, statPresent)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonSymbolRemoved, symB)
+	if len(toClear) != 0 {
+		t.Errorf("cleared %v, want none", toClear)
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_SymbolContainment(t *testing.T) {
+	marked := graph.LifecycleReasonSymbolRemoved
+	cases := []struct {
+		name      string
+		entities  []gtypes.EntityState
+		stat      func(string) bool
+		wantMark  map[string]string
+		wantClear []string
+	}{{
+		name: "a class removed with its method marks both",
+		entities: []gtypes.EntityState{
+			codeNode(javaFile, semsourceast.TypeFile, "A.java", symFolder, "", javaOther),
+			codeNode(javaOther, semsourceast.TypeClass, "A.java", javaFile, ""),
+			codeNode(javaClass, semsourceast.TypeClass, "A.java", javaFile, "", javaMethod),
+			codeNode(javaMethod, semsourceast.TypeMethod, "A.java", javaClass, ""),
+		},
+		stat:     statPresent,
+		wantMark: map[string]string{javaClass: marked, javaMethod: marked},
+	}, {
+		name: "a method its live class no longer lists is marked, the class is not",
+		entities: []gtypes.EntityState{
+			codeNode(javaFile, semsourceast.TypeFile, "A.java", symFolder, "", javaClass),
+			codeNode(javaClass, semsourceast.TypeClass, "A.java", javaFile, ""),
+			codeNode(javaMethod, semsourceast.TypeMethod, "A.java", javaClass, ""),
+		},
+		stat:     statPresent,
+		wantMark: map[string]string{javaMethod: marked},
+	}, {
+		name: "a restored symbol clears",
+		entities: []gtypes.EntityState{
+			codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symA, symB),
+			codeNode(symB, semsourceast.TypeFunction, "q.go", symFile, marked),
+		},
+		stat:      statPresent,
+		wantClear: []string{symB},
+	}, {
+		name: "a method under a live class clears its path_missing marker",
+		entities: []gtypes.EntityState{
+			codeNode(javaFile, semsourceast.TypeFile, "A.java", symFolder, "", javaClass),
+			codeNode(javaClass, semsourceast.TypeClass, "A.java", javaFile, "", javaMethod),
+			codeNode(javaMethod, semsourceast.TypeMethod, "A.java", javaClass, graph.LifecycleReasonPathMissing),
+		},
+		stat:      statPresent,
+		wantClear: []string{javaMethod},
+	}, {
+		name: "a file missing from the pass leaves marked and unmarked symbols as they are",
+		entities: []gtypes.EntityState{
+			codeNode(symA, semsourceast.TypeFunction, "q.go", symFile, marked),
+			codeNode(symB, semsourceast.TypeFunction, "q.go", symFile, ""),
+		},
+		stat: statPresent,
+	}, {
+		name: "a class missing from the pass leaves its method as it is",
+		entities: []gtypes.EntityState{
+			codeNode(javaFile, semsourceast.TypeFile, "A.java", symFolder, ""),
+			codeNode(javaMethod, semsourceast.TypeMethod, "A.java", javaClass, marked),
+		},
+		stat: statPresent,
+	}, {
+		name: "a cycle gives no verdict",
+		entities: []gtypes.EntityState{
+			codeNode(javaClass, semsourceast.TypeClass, "A.java", javaMethod, "", javaMethod),
+			codeNode(javaMethod, semsourceast.TypeMethod, "A.java", javaClass, marked, javaClass),
+		},
+		stat: statPresent,
+	}, {
+		name: "a symbol of a deleted file takes the path reason",
+		entities: []gtypes.EntityState{
+			codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symA),
+			codeNode(symA, semsourceast.TypeFunction, "q.go", symFile, ""),
+			codeNode(symB, semsourceast.TypeFunction, "q.go", symFile, ""),
+		},
+		stat: statMissing,
+		wantMark: map[string]string{
+			symFile: graph.LifecycleReasonPathMissing,
+			symA:    graph.LifecycleReasonPathMissing,
+			symB:    graph.LifecycleReasonPathMissing,
+		},
+	}, {
+		name: "source_removed is kept on a removed and on a live symbol",
+		entities: []gtypes.EntityState{
+			codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symA),
+			codeNode(symA, semsourceast.TypeFunction, "q.go", symFile, graph.LifecycleReasonSourceRemoved),
+			codeNode(symB, semsourceast.TypeFunction, "q.go", symFile, graph.LifecycleReasonSourceRemoved),
+		},
+		stat: statPresent,
+	}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			toMark, toClear, _ := decideLifecycleActions(tc.entities, graph.LifecycleReasonPathMissing, tc.stat)
+			assertMarks(t, toMark, tc.wantMark)
+			if len(tc.wantClear) == 0 && len(toClear) != 0 {
+				t.Errorf("cleared %v, want none", sortedCopy(toClear))
+			} else if len(tc.wantClear) != 0 {
+				assertClearedExactly(t, toClear, tc.wantClear...)
+			}
+		})
+	}
+}
+
+// assertMarks checks that exactly want's IDs were marked, each with its reason.
+func assertMarks(t *testing.T, toMark []message.Triple, want map[string]string) {
+	t.Helper()
+	got := markedByID(t, toMark)
+	for id, reason := range want {
+		if got[id] != reason {
+			t.Errorf("%s marked %q, want %q", id, got[id], reason)
+		}
+	}
+	for id := range got {
+		if _, ok := want[id]; !ok {
+			t.Errorf("%s marked %q, want it left alone", id, got[id])
+		}
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_RemovedClassMethodMarkedOnALaterPass(t *testing.T) {
+	// The judge's history on PR #594: class A (with method m) is deleted from a
+	// Java file that stays. Pass 1's listing has the file and A but not m, and
+	// marks A. That marker write must not stop pass 2 from marking m: A's
+	// retained contains still lists m, but the file still omits A.
+	g := []gtypes.EntityState{
+		codeNode(javaFile, semsourceast.TypeFile, "A.java", symFolder, "", javaOther),
+		codeNode(javaOther, semsourceast.TypeClass, "A.java", javaFile, ""),
+		codeNode(javaClass, semsourceast.TypeClass, "A.java", javaFile, "", javaMethod),
+		codeNode(javaMethod, semsourceast.TypeMethod, "A.java", javaClass, ""),
+	}
+
+	toMark, toClear, _ := decideLifecycleActions(byIDs(g, javaFile, javaOther, javaClass), graph.LifecycleReasonPathMissing, statPresent)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonSymbolRemoved, javaClass)
+	g = applyPass(g, toMark, toClear)
+
+	toMark, toClear, _ = decideLifecycleActions(g, graph.LifecycleReasonPathMissing, statPresent)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonSymbolRemoved, javaMethod)
+	if len(toClear) != 0 {
+		t.Errorf("pass 2 cleared %v, want none", toClear)
+	}
+	g = applyPass(g, toMark, toClear)
+
+	toMark, toClear, _ = decideLifecycleActions(g, graph.LifecycleReasonPathMissing, statPresent)
+	assertNoActions(t, toMark, toClear, "pass 3 over the settled graph")
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_PartlyAppliedEditConverges(t *testing.T) {
+	// A new function N is applied before its file's new contains set. A pass
+	// between the two writes marks N; the next pass, after the file's write,
+	// clears it.
+	g := []gtypes.EntityState{
+		codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symA),
+		codeNode(symA, semsourceast.TypeFunction, "q.go", symFile, ""),
+		codeNode(symB, semsourceast.TypeFunction, "q.go", symFile, ""),
+	}
+	toMark, toClear, _ := decideLifecycleActions(g, graph.LifecycleReasonPathMissing, statPresent)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonSymbolRemoved, symB)
+	g = applyPass(g, toMark, toClear)
+
+	g[0] = codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", symA, symB)
+	toMark, toClear, _ = decideLifecycleActions(g, graph.LifecycleReasonPathMissing, statPresent)
+	if len(toMark) != 0 {
+		t.Errorf("pass 2 marked %v, want none", sortedKeys(markedByID(t, toMark)))
+	}
+	assertClearedExactly(t, toClear, symB)
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_FilesKeepPathRule(t *testing.T) {
+	// A file and a folder declare parents too (hierarchy.go), and a C++ member
+	// declares none. With a present path each keeps today's rule: a marked one
+	// clears and an unmarked one stays, whatever its parent lists.
+	cppMember := "acme.semsource.sys.cpp.method.a-cpp-n-A-m"
+	marked := []gtypes.EntityState{
+		codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, graph.LifecycleReasonPathMissing),
+		codeNode(symFolder, semsourceast.TypeFolder, "pkg", "acme.semsource.sys.code.repo.sys", graph.LifecycleReasonPathMissing),
+		codeNode(cppMember, semsourceast.TypeMethod, "a.cpp", "", graph.LifecycleReasonPathMissing),
+	}
+	toMark, toClear, _ := decideLifecycleActions(marked, graph.LifecycleReasonPathMissing, statPresent)
+	if len(toMark) != 0 {
+		t.Errorf("marked %v, want none", sortedKeys(markedByID(t, toMark)))
+	}
+	assertClearedExactly(t, toClear, symFile, symFolder, cppMember)
+
+	unmarked := []gtypes.EntityState{
+		codeNode(symFolder, semsourceast.TypeFolder, "pkg", "acme.semsource.sys.code.repo.sys", ""),
+		codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, ""),
+		codeNode(cppMember, semsourceast.TypeMethod, "a.cpp", "", ""),
+	}
+	toMark, toClear, _ = decideLifecycleActions(unmarked, graph.LifecycleReasonPathMissing, statPresent)
+	assertNoActions(t, toMark, toClear, "unmarked file, folder and C++ member")
+}

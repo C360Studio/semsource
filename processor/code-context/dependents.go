@@ -13,6 +13,7 @@ import (
 
 	"github.com/c360studio/semsource/internal/exactint"
 	"github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // Dependents page bounds (mcp-read-tool-contract D3).
@@ -280,13 +281,17 @@ type dependentEdge struct{ role, source string }
 
 // page builds d's entries from the seed's edges whose source hydrated, sorts
 // them, and keeps the requested page. A source that did not hydrate makes d
-// incomplete.
+// incomplete. A stale source is left out, from the total too: a caller
+// removed from the code cannot break when the seed changes (#458).
 func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
 		ent := hydrated[e.source]
 		if ent == nil {
 			d.Complete = false
+			continue
+		}
+		if isStale(ent) {
 			continue
 		}
 		loc := lens.Location(ent)
@@ -330,4 +335,19 @@ func compareDependents(a, b dependent) int {
 		cmp.Compare(a.Role, b.Role),
 		cmp.Compare(a.Handle, b.Handle),
 	)
+}
+
+// isStale reports whether an entity carries the staleness marker, whatever its
+// reason.
+//
+// shortcut: only the dependents page and exact symbol seeds read it; the
+// engine's callers/callees relations and impact counts still include a stale
+// entity. Upgrade when semengine#899 gives the lens an exclusion hook.
+func isStale(e *fusion.Entity) bool {
+	for _, tr := range e.Triples {
+		if tr.Predicate == source.EntityLifecycleStale {
+			return true
+		}
+	}
+	return false
 }

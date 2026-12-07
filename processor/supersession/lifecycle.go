@@ -492,6 +492,7 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		}
 	}
 	videos := keyframeListings(inScope)
+	symbols := newContainmentJudge(inScope)
 	byPath := make(map[string][]gtypes.EntityState)
 	for i := range inScope {
 		p, ok := presenceKey(inScope[i].Triples)
@@ -520,6 +521,12 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		// index < count rather than stat().
 		for i := range group {
 			if isSourceRemoved(group[i].Triples) {
+				continue
+			}
+			if isCodeSymbol(group[i].Triples) {
+				// A symbol deleted from a file that is still here keeps that
+				// file's path; only its declared parents show it is gone (#458).
+				toMark, toClear = symbols.judge(group[i], toMark, toClear)
 				continue
 			}
 			if parent, ok := keyframeParent(group[i].Triples); ok {
