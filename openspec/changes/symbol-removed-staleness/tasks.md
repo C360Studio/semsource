@@ -80,6 +80,23 @@
 - [x] 5.5 Finding 5: both integration tests wait for a watcher-delivered probe before their first one-shot
   operation (`awaitRootWatching`). Checked with a 3 s delay before watcher registration (overlay): both pass.
 
-## 6. Archive
+## 6. Review round 2 (PR #594 comment 7485801224, REQUEST CHANGES at bfdea45)
 
-- [ ] 6.1 Archive this change after the approving review record.
+- [x] 6.1 Finding 1: exact symbol seeds hydrate in resolve order only as many candidates as the answer still
+  needs (at most 50 per read), refilling after exclusions, so a fault past a full answer cannot fail it. Tests:
+  `TestExactSeedsStopReadingOnceTheAnswerIsFull` (51 live, 51st read fails; fails on `bfdea45`),
+  `TestExactSeedsKeepALiveMatchPastTheCandidateWindow` now also with 60 removed.
+- [x] 6.2 Finding 2: the edit pass waits for the publisher to settle for as long as publication takes, on the
+  watch context, through one waiter per path that waits again for edits arriving meanwhile. Tests:
+  `TestWatchEdit_PassWaitsForPublicationToSettle` (held publish: no pass; released: one, settled; a second edit
+  gets its own), `TestWatchEdit_PendingPassEndsWithTheWatch` (cancelled watch: no pass, worker joins).
+- [x] 6.3 Finding 3: a watch delete names its path (`LifecycleRunRequest.Deleted`); the pass relabels that
+  path's `path_missing` entities `file_deleted`, and no other path. Tests:
+  `TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder` (two files, both orders, a previously missing
+  unrelated file, a directory), the three `deleted` refusals, `Deleted` asserted on the ast-source request; the
+  governance test overlaps a sibling write with the second delete and fails with the relabel removed when the
+  delete request is delayed 2 s. `awaitRootWatching` checks before it writes again.
+
+## 7. Archive
+
+- [ ] 7.1 Archive this change after the approving review record.

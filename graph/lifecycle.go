@@ -98,6 +98,14 @@ type LifecycleRunRequest struct {
 	// sweep would stat another root's artifacts in the wrong directory and mark
 	// live entities stale (#286). Required whenever RootPath or Absent is set.
 	Owner string `json:"owner,omitempty"`
+
+	// Deleted is the root-relative, slash-separated path (file or directory) a
+	// watch-delete event observed. Valid only with Reason file_deleted and
+	// RootPath. A missing entity at or under it that an earlier pass marked
+	// path_missing takes file_deleted, so the trigger that saw the delete
+	// names the reason whichever pass ran first (#458); other missing paths
+	// keep theirs.
+	Deleted string `json:"deleted,omitempty"`
 }
 
 // LifecycleOwner returns the owner key a source writes on the entities one of

@@ -93,6 +93,11 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 	if stat == nil && req.Reason == graph.LifecycleReasonSymbolRemoved {
 		return fmt.Errorf("lifecycle run: reason %s is derived from containment and needs a liveness oracle", req.Reason)
 	}
+	if req.Deleted != "" && (req.Reason != graph.LifecycleReasonFileDeleted || req.RootPath == "" ||
+		!filepath.IsLocal(filepath.FromSlash(req.Deleted))) {
+		return fmt.Errorf("lifecycle run: deleted needs reason %s, root_path, and a path local to the root",
+			graph.LifecycleReasonFileDeleted)
+	}
 	return nil
 }
 
@@ -174,7 +179,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
 	}
 	judged := append(inScope, omitted...)
-	toMark, toClear, pathCount := decideLifecycleActions(judged, req.Reason, statFn)
+	toMark, toClear, pathCount := decideRequest(judged, req, statFn)
 	if err := ctx.Err(); err != nil {
 		// Stop came during the scan or the reads: what it decided is not acted on.
 		return graph.LifecycleRunResponse{}, false, err
@@ -468,6 +473,43 @@ func mediaPresent(root, rel string) bool {
 // otherwise. A passage or keyframe reason is evidence about a file that is
 // present, so it never describes a missing one, whichever pass finds it
 // (#517).
+// decideRequest is one request's decisions: decideLifecycleActions, plus the
+// relabel of a path a watch delete observed.
+func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
+	toMark, toClear, pathCount = decideLifecycleActions(judged, req.Reason, stat)
+	return append(toMark, observedDeleteRelabels(judged, req.Deleted, stat)...), toClear, pathCount
+}
+
+// observedDeleteRelabels marks file_deleted on the missing entities at or under
+// the path a watch delete observed that an earlier pass already marked
+// path_missing (#458 review round 2, finding 3): a sibling's edit pass or the
+// recovery pass can see the deletion first. Unmarked and symbol_removed
+// entities there already take file_deleted from decideLifecycleActions; a
+// missing path the delete did not name keeps its reason.
+func observedDeleteRelabels(entities []gtypes.EntityState, deleted string, stat func(path string) bool) []message.Triple {
+	if deleted == "" || stat == nil {
+		return nil
+	}
+	var out []message.Triple
+	present := make(map[string]bool)
+	for i := range entities {
+		p, ok := presenceKey(entities[i].Triples)
+		if !ok || (p != deleted && !strings.HasPrefix(p, deleted+"/")) ||
+			staleReason(entities[i].Triples) != graph.LifecycleReasonPathMissing {
+			continue
+		}
+		live, seen := present[p]
+		if !seen {
+			live = stat(p)
+			present[p] = live
+		}
+		if !live {
+			out = append(out, staleTriple(entities[i].ID, graph.LifecycleReasonFileDeleted))
+		}
+	}
+	return out
+}
+
 func missingPathReason(reason string) string {
 	if reason == graph.LifecycleReasonFileDeleted {
 		return reason

@@ -126,6 +126,11 @@ type pathWatcher struct {
 	// sent (UnixNano; 0 before the first), so a sweep can resync after
 	// lifecycleResyncInterval without seeing a change.
 	lastLifecyclePass atomic.Int64
+	// editPassWaiting is set while a worker waits for the publisher to settle
+	// before an edit's staleness pass; editPassDirty records an edit that
+	// worker has not yet waited for (triggerLifecycleAfterSettle).
+	editPassWaiting atomic.Bool
+	editPassDirty   atomic.Bool
 }
 
 // Component implements the ast-source processor.
@@ -708,7 +713,9 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 		c.logger.Debug("File deleted", "path", event.Path)
 		c.watchContainers(ctx, pw, func() []string { return pw.removeFiles(event.Path) })
 		if c.deleteTriggersLifecycleRun() {
-			c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonFileDeleted)
+			req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
+			req.Deleted = filepath.ToSlash(event.Path)
+			c.workers.Go(func() { c.sendLifecycleRequest(ctx, pw, req) })
 		}
 	}
 
@@ -914,20 +921,37 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 	c.workers.Go(func() { c.sendLifecycleRun(ctx, pw, reason) })
 }
 
-// triggerLifecycleAfterSettle runs the staleness pass for a watch path once the
-// publisher has sent a watched create or modify (#458 D2). Settling reports
-// publication, not graph-ingest's apply, so a pass can still read the file's
-// earlier contains set; the recovery pass bounds that. A publisher still busy
-// after lifecycleTriggerTimeout does not hold the pass back.
+// triggerLifecycleAfterSettle runs the staleness pass for a watch path once
+// every entity the publisher has accepted, this edit's included, is published
+// or has failed terminally (#458 D2, review round 2 finding 2). One waiter per
+// path waits as long as publication takes, until the watch ends; an edit that
+// arrives meanwhile marks the path dirty and the waiter waits again after its
+// send, so each edit is followed by a pass that starts after it settled.
+// Settling reports publication, not graph-ingest's apply; the recovery pass
+// bounds that.
 func (c *Component) triggerLifecycleAfterSettle(ctx context.Context, pw *pathWatcher) {
+	pw.editPassDirty.Store(true)
+	if !pw.editPassWaiting.CompareAndSwap(false, true) {
+		return
+	}
 	c.workers.Go(func() {
-		waitCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
-		_ = c.publisher.WaitSettled(waitCtx)
-		cancel()
-		if ctx.Err() != nil {
-			return
+		for {
+			pw.editPassDirty.Store(false)
+			if c.publisher.WaitSettled(ctx) != nil {
+				pw.editPassWaiting.Store(false)
+				return
+			}
+			c.sendLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+			if pw.editPassDirty.Load() {
+				continue
+			}
+			pw.editPassWaiting.Store(false)
+			// An edit that found the waiter still set before the line above
+			// has marked the path dirty: take the waiter back for it.
+			if !pw.editPassDirty.Load() || !pw.editPassWaiting.CompareAndSwap(false, true) {
+				return
+			}
 		}
-		c.sendLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
 	})
 }
 
@@ -964,7 +988,11 @@ func (c *Component) runLifecycleRecovery(ctx context.Context, ticks <-chan time.
 // sendLifecycleRun sends one staleness request for pw and records whether it
 // was accepted, so a refused one is retried by the next sweep.
 func (c *Component) sendLifecycleRun(ctx context.Context, pw *pathWatcher, reason string) {
-	req := lifecycleRunRequestFor(pw, reason)
+	c.sendLifecycleRequest(ctx, pw, lifecycleRunRequestFor(pw, reason))
+}
+
+// sendLifecycleRequest sends req for pw and records whether it was accepted.
+func (c *Component) sendLifecycleRequest(ctx context.Context, pw *pathWatcher, req graph.LifecycleRunRequest) {
 	send := c.lifecycleTrigger
 	if send == nil {
 		send = func(ctx context.Context, req graph.LifecycleRunRequest) error {
@@ -984,7 +1012,7 @@ func (c *Component) sendLifecycleRun(ctx context.Context, pw *pathWatcher, reaso
 		// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
 		c.lifecycleFailing.Enter(c.logger,
 			"staleness lifecycle trigger is failing — retractions may linger",
-			"path", pw.root, "reason", reason, "error", err)
+			"path", pw.root, "reason", req.Reason, "error", err)
 	} else {
 		pw.lastLifecyclePass.Store(sentAt.UnixNano())
 		c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")

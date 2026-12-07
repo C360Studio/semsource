@@ -1,6 +1,7 @@
 package codecontext
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -110,32 +111,73 @@ func TestExactSeedsLeaveOutStaleSymbols(t *testing.T) {
 // spec: fusion-gateway / Code answers leave out symbols removed from a live file
 func TestExactSeedsKeepALiveMatchPastTheCandidateWindow(t *testing.T) {
 	// Review round 1, finding 1: the name index honours the engine's
-	// 40-candidate limit and orders equal titles by ID, so 40 removed Run
-	// methods sorting first must not hide the live one at position 41.
-	// limitedGraph cuts at the limit as the index does.
-	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
-	var order []string
-	for i := range 40 {
-		id := repoID(repoA, "method", fmt.Sprintf("a-%02d-go-Run", i))
-		addMethod(g.MemGraph, id, "Run", fmt.Sprintf("a%02d.go", i), 1, graph.LifecycleReasonSymbolRemoved)
-		order = append(order, id)
-	}
-	live := repoID(repoA, "method", "z-go-Run")
-	addMethod(g.MemGraph, live, "Run", "z.go", 1, "")
-	order = append(order, live)
-	g.SetResolve("Run", order...)
-	c := newRepositoryComponent(t, "code", g)
+	// 40-candidate limit and orders equal titles by ID, so removed Run methods
+	// sorting first must not hide the live one after them. 60 crosses more
+	// than one read (round 2, finding 1). limitedGraph cuts at the limit as
+	// the index does.
+	for _, removed := range []int{40, 60} {
+		g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+		var order []string
+		for i := range removed {
+			id := repoID(repoA, "method", fmt.Sprintf("a-%02d-go-Run", i))
+			addMethod(g.MemGraph, id, "Run", fmt.Sprintf("a%02d.go", i), 1, graph.LifecycleReasonSymbolRemoved)
+			order = append(order, id)
+		}
+		live := repoID(repoA, "method", "z-go-Run")
+		addMethod(g.MemGraph, live, "Run", "z.go", 1, "")
+		order = append(order, live)
+		g.SetResolve("Run", order...)
+		c := newRepositoryComponent(t, "code", g)
 
-	for _, repository := range []string{"", repoA} {
-		for _, verb := range []string{"context", "callers", "callees", "impact"} {
-			body := `{"query":"Run"`
-			if repository != "" {
-				body += `,"repository":"` + repository + `"`
-			}
-			resp := decodeResp(t, mustServe(t, c, verb, []byte(body+`}`)))
-			if got := nodeHandles(resp); !slices.Equal(got, []string{live}) {
-				t.Errorf("%s, repository %q: handles = %v (misses %+v), want [%s]", verb, repository, got, resp.Misses, live)
+		for _, repository := range []string{"", repoA} {
+			for _, verb := range []string{"context", "callers", "callees", "impact"} {
+				body := `{"query":"Run"`
+				if repository != "" {
+					body += `,"repository":"` + repository + `"`
+				}
+				resp := decodeResp(t, mustServe(t, c, verb, []byte(body+`}`)))
+				if got := nodeHandles(resp); !slices.Equal(got, []string{live}) {
+					t.Errorf("%d removed, %s, repository %q: handles = %v (misses %+v), want [%s]",
+						removed, verb, repository, got, resp.Misses, live)
+				}
 			}
 		}
+	}
+}
+
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestExactSeedsStopReadingOnceTheAnswerIsFull(t *testing.T) {
+	// Review round 2, finding 1: with 51 live matches and the engine's limit
+	// of 40, a candidate past the answer is never read, so its failing read
+	// cannot fail the answer.
+	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph(), failing: map[string]bool{}}
+	var order []string
+	for i := range 51 {
+		id := repoID(repoA, "method", fmt.Sprintf("a-%02d-go-Run", i))
+		addMethod(g.MemGraph, id, "Run", fmt.Sprintf("a%02d.go", i), 1, "")
+		order = append(order, id)
+	}
+	g.failing[order[50]] = true
+	g.SetResolve("Run", order...)
+
+	res, err := exactSeedClient{g}.Resolve(context.Background(),
+		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:40]) {
+		t.Fatalf("seeds = %d %v, want the first 40 in resolve order", len(got), got)
+	}
+
+	// A read the answer does need still fails it (ready ≠ not-found).
+	g.failing = map[string]bool{order[10]: true}
+	if _, err := (exactSeedClient{g}).Resolve(context.Background(),
+		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40}); err == nil {
+		t.Fatal("a failed read inside the answer was not reported")
+	}
+
+	c := newRepositoryComponent(t, "code", &limitedGraph{MemGraph: g.MemGraph, failing: map[string]bool{order[50]: true}})
+	for _, verb := range []string{"context", "callers", "callees", "impact"} {
+		mustServe(t, c, verb, []byte(`{"query":"Run"}`))
 	}
 }

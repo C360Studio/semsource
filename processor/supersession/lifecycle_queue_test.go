@@ -167,6 +167,12 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	noOwner.Owner = ""
 	symbolNoOracle := lifecycleReq("docs")
 	symbolNoOracle.Reason, symbolNoOracle.RootPath, symbolNoOracle.Owner = graph.LifecycleReasonSymbolRemoved, "", ""
+	deletedSweep := lifecycleReq("docs")
+	deletedSweep.Reason, deletedSweep.Deleted = graph.LifecycleReasonPathMissing, "q.go"
+	deletedAbsent := lifecycleReq("docs")
+	deletedAbsent.RootPath, deletedAbsent.Absent, deletedAbsent.Deleted = "", []string{"q.go"}, "q.go"
+	deletedEscapes := lifecycleReq("docs")
+	deletedEscapes.Deleted = "../q.go"
 
 	for name, tt := range map[string]struct {
 		req  graph.LifecycleRunRequest
@@ -181,6 +187,10 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 		// #458 review round 1, finding 3: an unconditional pass would stamp
 		// symbol_removed on every entity in scope and readers would hide it.
 		"symbol removed without an oracle": {symbolNoOracle, "needs a liveness oracle"},
+		// Round 2, finding 3: only a watch delete names an observed path.
+		"deleted on a sweep request": {deletedSweep, "deleted needs reason"},
+		"deleted without a root":     {deletedAbsent, "deleted needs reason"},
+		"deleted outside the root":   {deletedEscapes, "deleted needs reason"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := send(t, c, tt.req); err == nil || !strings.Contains(err.Error(), tt.want) {

@@ -344,3 +344,66 @@ func TestDecideLifecycleActions_ReasonFollowsTheFile(t *testing.T) {
 	toMark, toClear = pass(statMissing)
 	assertNoActions(t, toMark, toClear, "repeat pass after the second deletion")
 }
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder(t *testing.T) {
+	// Review round 2, finding 3: q.go is deleted while a sibling's edit pass
+	// (path_missing, no observed path) runs too. Whichever pass runs first,
+	// q.go's entities end with file_deleted from the watch delete; old.go,
+	// missing and marked path_missing before, keeps its reason; the live
+	// sibling is left alone; a directory delete covers only its own subtree.
+	const (
+		qFile, qRun   = "acme.semsource.sys.golang.file.q-go", "acme.semsource.sys.golang.function.q-go-Run"
+		sFile, sSib   = "acme.semsource.sys.golang.file.s-go", "acme.semsource.sys.golang.function.s-go-Sib"
+		oldFile, oldF = "acme.semsource.sys.golang.file.old-go", "acme.semsource.sys.golang.function.old-go-Old"
+		dirX, abX     = "acme.semsource.sys.golang.function.d-x-go-X", "acme.semsource.sys.golang.function.dx-go-X"
+	)
+	initial := func() []gtypes.EntityState {
+		return []gtypes.EntityState{
+			codeNode(qFile, semsourceast.TypeFile, "q.go", symFolder, "", qRun),
+			codeNode(qRun, semsourceast.TypeFunction, "q.go", qFile, ""),
+			codeNode(sFile, semsourceast.TypeFile, "s.go", symFolder, "", sSib),
+			codeNode(sSib, semsourceast.TypeFunction, "s.go", sFile, ""),
+			codeNode(oldFile, semsourceast.TypeFile, "old.go", symFolder, graph.LifecycleReasonPathMissing, oldF),
+			codeNode(oldF, semsourceast.TypeFunction, "old.go", oldFile, graph.LifecycleReasonPathMissing),
+		}
+	}
+	missing := map[string]bool{"q.go": true, "old.go": true}
+	stat := func(p string) bool { return !missing[p] }
+	editPass := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonPathMissing}
+	deletePass := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: "q.go"}
+
+	for name, order := range map[string][]graph.LifecycleRunRequest{
+		"edit pass first":   {editPass, deletePass},
+		"delete pass first": {deletePass, editPass},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := initial()
+			for _, req := range order {
+				toMark, toClear, _ := decideRequest(g, req, stat)
+				g = applyPass(g, toMark, toClear)
+			}
+			for id, want := range map[string]string{
+				qFile: graph.LifecycleReasonFileDeleted, qRun: graph.LifecycleReasonFileDeleted,
+				oldFile: graph.LifecycleReasonPathMissing, oldF: graph.LifecycleReasonPathMissing,
+				sFile: "", sSib: "",
+			} {
+				if got := staleReason(byIDs(g, id)[0].Triples); got != want {
+					t.Errorf("%s = %q, want %q", id, got, want)
+				}
+			}
+			toMark, toClear, _ := decideRequest(g, deletePass, stat)
+			assertNoActions(t, toMark, toClear, "a repeat delete pass")
+		})
+	}
+
+	t.Run("directory", func(t *testing.T) {
+		g := []gtypes.EntityState{
+			codeNode(dirX, semsourceast.TypeFunction, "d/x.go", "", graph.LifecycleReasonPathMissing),
+			codeNode(abX, semsourceast.TypeFunction, "dx.go", "", graph.LifecycleReasonPathMissing),
+		}
+		gone := func(string) bool { return false }
+		toMark, _, _ := decideRequest(g, graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: "d"}, gone)
+		assertMarks(t, toMark, map[string]string{dirX: graph.LifecycleReasonFileDeleted})
+	})
+}

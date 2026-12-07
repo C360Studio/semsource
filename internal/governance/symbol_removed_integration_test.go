@@ -296,6 +296,10 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 	if err := os.Remove(qPath); err != nil {
 		t.Fatalf("remove q.go again: %v", err)
 	}
+	// A sibling edit at the same moment runs its own pass, which may see q.go
+	// missing first and mark path_missing; the watch delete still names the
+	// reason (#458 review round 2, finding 3).
+	writeSource(t, filepath.Join(root, "s.go"), "package pkg\n\nfunc Sibling() {}\n")
 	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, source.LifecycleReasonFileDeleted, 20*time.Second)
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
 }
@@ -337,17 +341,17 @@ func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client,
 	deadline := time.Now().Add(30 * time.Second)
 	for round := 0; time.Now().Before(deadline); round++ {
 		ents := prefixAll(ctx, qc, systemPrefix)
-		if pickByType(ents, semsourceast.TypeRepo) != nil {
-			writeSource(t, filepath.Join(root, "probe.go"), fmt.Sprintf("package pkg\n\nfunc Probe%d() {}\n", round))
-			for _, e := range ents {
-				for _, tr := range e.Triples {
-					if tr.Predicate == semsourceast.DcTitle {
-						if title, ok := tr.Object.(string); ok && strings.HasPrefix(title, "Probe") {
-							return
-						}
+		for _, e := range ents {
+			for _, tr := range e.Triples {
+				if tr.Predicate == semsourceast.DcTitle {
+					if title, ok := tr.Object.(string); ok && strings.HasPrefix(title, "Probe") {
+						return // checked before writing again: no extra edit pass
 					}
 				}
 			}
+		}
+		if pickByType(ents, semsourceast.TypeRepo) != nil {
+			writeSource(t, filepath.Join(root, "probe.go"), fmt.Sprintf("package pkg\n\nfunc Probe%d() {}\n", round))
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
