@@ -5,8 +5,10 @@ package governance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +111,8 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 	if file == nil || a == nil || b == nil {
 		t.Fatalf("not all entities indexed: file=%v A=%v B=%v", file != nil, a != nil, b != nil)
 	}
+
+	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
 
 	pass := func() {
 		t.Helper()
@@ -284,6 +288,7 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 		t.Fatalf("not indexed: file=%v Run=%v", file != nil, run != nil)
 	}
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
+	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
 
 	// 1. Delete q.go: the watch delete's pass marks Run with a filesystem
 	// reason, and Run is still found by name (Tier 0's deletion contract).
@@ -339,4 +344,44 @@ func waitLookup(t *testing.T, ctx context.Context, qc *natsclient.Client, name, 
 		time.Sleep(150 * time.Millisecond)
 	}
 	t.Fatalf("lookup %q: want found=%v for %s, last nodes %v", name, want, handle, last)
+}
+
+// awaitRootWatching proves the watcher delivers events before a test acts once
+// (a delete cannot be re-applied; #458 review round 1, finding 5). The seed is
+// readable before the watcher starts, so it waits for the repo entity, which
+// the seed publishes after its walk, and then rewrites probe.go under root
+// with a new function each round until the graph shows one: a write made
+// before the watcher started is lost, and the next round's write is not.
+func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client, root, systemPrefix string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for round := 0; time.Now().Before(deadline); round++ {
+		ents := prefixAll(ctx, qc, systemPrefix)
+		if pickByType(ents, semsourceast.TypeRepo) != nil {
+			writeSource(t, filepath.Join(root, "probe.go"), fmt.Sprintf("package pkg\n\nfunc Probe%d() {}\n", round))
+			for _, e := range ents {
+				for _, tr := range e.Triples {
+					if tr.Predicate == semsourceast.DcTitle {
+						if title, ok := tr.Object.(string); ok && strings.HasPrefix(title, "Probe") {
+							return
+						}
+					}
+				}
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatalf("watcher under %s never delivered a probe write", root)
+}
+
+// pickByType returns the first AST entity of the given type, or nil.
+func pickByType(ents []semgraph.EntityState, typ semsourceast.CodeEntityType) *semgraph.EntityState {
+	for i := range ents {
+		for _, tr := range ents[i].Triples {
+			if tr.Predicate == semsourceast.CodeType && tr.Object == string(typ) {
+				return &ents[i]
+			}
+		}
+	}
+	return nil
 }

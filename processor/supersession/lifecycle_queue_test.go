@@ -165,6 +165,8 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	bothOracles.Absent = []string{"a.md"}
 	noOwner := lifecycleReq("docs")
 	noOwner.Owner = ""
+	symbolNoOracle := lifecycleReq("docs")
+	symbolNoOracle.Reason, symbolNoOracle.RootPath, symbolNoOracle.Owner = graph.LifecycleReasonSymbolRemoved, "", ""
 
 	for name, tt := range map[string]struct {
 		req  graph.LifecycleRunRequest
@@ -176,6 +178,9 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 		"no systems":     {noSystems, "org and systems are required"},
 		"two oracles":    {bothOracles, "mutually exclusive"},
 		"no owner":       {noOwner, "owner is required"},
+		// #458 review round 1, finding 3: an unconditional pass would stamp
+		// symbol_removed on every entity in scope and readers would hide it.
+		"symbol removed without an oracle": {symbolNoOracle, "needs a liveness oracle"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := send(t, c, tt.req); err == nil || !strings.Contains(err.Error(), tt.want) {

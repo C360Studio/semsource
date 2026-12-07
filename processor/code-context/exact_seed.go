@@ -2,6 +2,7 @@ package codecontext
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/c360studio/semengine/pkg/fusion"
@@ -32,25 +33,36 @@ type exactSeedClient struct {
 // beta.157 a Seed carries Similarity/HasSimilarity, and projecting to IDs here
 // would discard the resolve mode's own scoring before the engine ever saw it.
 func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
+	if q.Mode != fusion.ResolveModeSymbol {
+		return c.RetrievalClient.Resolve(ctx, q)
+	}
+	// The filter runs before the caller's limit, not after: the name index
+	// orders equal titles by ID, so lookalikes or removed symbols could fill
+	// the engine's whole candidate window and hide a live exact match behind
+	// them (#458 review round 1, finding 1). Resolve uncut, filter, then cut.
+	limit := q.Limit
+	q.Limit = 0
 	res, err := c.RetrievalClient.Resolve(ctx, q)
-	if err != nil || q.Mode != fusion.ResolveModeSymbol || len(res.Seeds) == 0 {
+	if err != nil || len(res.Seeds) == 0 {
 		return res, err
 	}
-	hydration, err := c.RetrievalClient.Entities(ctx, fusion.SeedIDs(res.Seeds))
-	if err != nil {
-		// A backend failure must stay a failure (ready ≠ not-found): silently
-		// returning the unfiltered seeds would defeat the filter exactly when
-		// the graph is degraded.
-		return fusion.Resolution{}, err
-	}
 	want := strings.TrimSpace(q.Query)
-	keep := make(map[string]bool, len(hydration.Entities))
-	for _, e := range hydration.Entities {
-		// A symbol removed from a file that still exists is not live code
-		// (#458); a deleted file's symbols stay visible. A full handle still
-		// reaches either.
-		if e.First(ast.DcTitle) == want && !isSymbolRemoved(e) {
-			keep[e.ID] = true
+	keep := make(map[string]bool, len(res.Seeds))
+	for chunk := range slices.Chunk(fusion.SeedIDs(res.Seeds), hydrateBatchSize) {
+		hydration, err := c.RetrievalClient.Entities(ctx, chunk)
+		if err != nil {
+			// A backend failure must stay a failure (ready ≠ not-found):
+			// silently returning the unfiltered seeds would defeat the filter
+			// exactly when the graph is degraded.
+			return fusion.Resolution{}, err
+		}
+		for _, e := range hydration.Entities {
+			// A symbol removed from a file that still exists is not live code
+			// (#458); a deleted file's symbols stay visible. A full handle
+			// still reaches either.
+			if e.First(ast.DcTitle) == want && !isSymbolRemoved(e) {
+				keep[e.ID] = true
+			}
 		}
 	}
 	// A seed that did not hydrate is dropped, because its display name could not
@@ -64,6 +76,9 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 		if keep[s.ID] {
 			exact = append(exact, s)
 		}
+	}
+	if limit > 0 && len(exact) > limit {
+		exact = exact[:limit]
 	}
 	res.Seeds = exact
 	return res, nil

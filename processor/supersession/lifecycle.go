@@ -82,8 +82,18 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 	if req.Org != c.authority.Org {
 		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
 	}
-	_, err := livenessOracle(req)
-	return err
+	stat, err := livenessOracle(req)
+	if err != nil {
+		return err
+	}
+	// symbol_removed is derived from observed containment loss, and readers
+	// hide what carries it (#458). A request with no liveness oracle stamps
+	// its reason on every unmarked entity in scope, so it would hide live
+	// code; such a request may not carry it (review round 1, finding 3).
+	if stat == nil && req.Reason == graph.LifecycleReasonSymbolRemoved {
+		return fmt.Errorf("lifecycle run: reason %s is derived from containment and needs a liveness oracle", req.Reason)
+	}
+	return nil
 }
 
 // runLifecyclePass enumerates every entity in req.Org+req.Systems' scope and

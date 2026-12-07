@@ -60,6 +60,22 @@
 - [x] 4.3 `task verify`, `task spec:check`, `go test -race -tags=integration ./processor/supersession/...
   ./processor/code-context/...`.
 
-## 5. Archive
+## 5. Review round 1 (PR #594 comment 7484995586, REQUEST CHANGES at 54a999d)
 
-- [ ] 5.1 Archive this change after the approving review record.
+- [x] 5.1 Finding 1: exact symbol seeds filter (title, `symbol_removed`) before the caller's limit, hydrating in
+  batches of 50, so 40 removed matches cannot hide a live 41st. Premise: `exact_seed.go:35` passed the engine's
+  limit through; `repository.go:172` cuts scoped resolves. Test: `TestExactSeedsKeepALiveMatchPastTheCandidateWindow`
+  (context, callers, callees, impact; with and without repository; `limitedGraph`).
+- [ ] 5.2 Finding 2: a watched edit converges without a periodic sweep, or the limit is re-ruled. Awaits the
+  ruling asked on PR #594 (design change: D2 and the proposal's timing bullet).
+- [x] 5.3 Finding 3: a request with no liveness oracle may not carry `symbol_removed`. Premise:
+  `lifecycle.go:72` admitted it and `:476` stamps the request reason on every unmarked entity. Test:
+  `TestInvalidLifecycleRequestIsRefusedAndNotQueued/symbol_removed_without_an_oracle`.
+- [ ] 5.4 Finding 4: the delta and D1's acceptance name the reason per deleting trigger (watch delete
+  `file_deleted`, sweep `path_missing`). Awaits the same ruling (design change: D1 acceptance text).
+- [x] 5.5 Finding 5: both integration tests wait for a watcher-delivered probe before their first one-shot
+  operation (`awaitRootWatching`). Checked with a 3 s delay before watcher registration (overlay): both pass.
+
+## 6. Archive
+
+- [ ] 6.1 Archive this change after the approving review record.
