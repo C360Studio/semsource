@@ -1,0 +1,51 @@
+# A symbol removed from a file that still exists goes stale — tasks
+
+## 0. Approval
+
+- [ ] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+  Hold: OPEN-Q proposal awaits owner approval
+
+## 1. Repro and guards (each fails on main unless marked a guard)
+
+- [ ] 1.1 Pass, pure core: a symbol whose file entity is newer and no longer lists it is marked `symbol_removed`;
+  its sibling still listed is untouched. Premise: `lifecycle.go:550` clears and never marks a present-path code
+  entity. Test: `TestDecideLifecycleActions_SymbolRemoved` (expected marks are literal IDs and reasons).
+- [ ] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol newer than its
+  file, or whose file is absent from the judged set, is neither marked nor cleared (marked and unmarked cases);
+  a symbol of a deleted file takes the path reason; `source_removed` is kept; a containment cycle is unknown.
+  Test: same file, table cases with literal expected marks.
+- [ ] 1.3 Guard: an entity with no `belongs` edge (file, folder, C++ member) keeps today's path-only result.
+  Test: `TestDecideLifecycleActions_NoBelongsKeepsPathRule`.
+- [ ] 1.4 Guard (D1 seam): for each parser (Go, Java, Python, TS, Svelte, C), every entity's `ContainedBy` is in
+  the result and lists it in `Contains`, on a fixture with nested members; C++ asserted as the known exception
+  (namespace/class members have no `ContainedBy`). Test: `TestParsers_BelongsParentListsChild` in `source/ast`.
+- [ ] 1.5 Readers: a marked dependent is left out of entries and `total`; a marked exact seed is dropped, an
+  all-marked match is a miss, a live match beside a marked one is kept; a handle query still resolves a marked
+  entity. Premise: `dependents.go:290-306`, `exact_seed.go:48-63`. Tests in `processor/code-context`.
+
+## 2. Implementation
+
+- [ ] 2.1 `graph.LifecycleReasonSymbolRemoved` and the vocabulary description (`graph/lifecycle.go:30-42`,
+  `source/vocabulary/lifecycle.go:39`).
+- [ ] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), using `UpdatedAt` from the judged states.
+- [ ] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4).
+
+## 3. Upstream and follow-ups
+
+- [ ] 3.1 File the semengine issue (D5): relations and impact closure count marked entities, no lens exclusion
+  hook; mechanism, file:line, reproduction, this workaround.
+- [ ] 3.2 File the semsource follow-up (D6): C++ namespace/class members carry no `belongs`/`contains`.
+
+## 4. Verification
+
+- [ ] 4.1 Integration: a watched Go root, delete a function from a file that stays, wait for the pass, and read
+  the marker through graph query; restore it and read the clear. Test in `processor/supersession` or
+  `processor/ast-source` integration tests.
+- [ ] 4.2 Mini (owner-run or with the owner's go-ahead) after release: `code_impact SubscribeForRequests` on
+  semengine lists no `subscribeQueries`, and the three ghosts carry `symbol_removed`.
+- [ ] 4.3 `task verify`, `task spec:check`, `go test -race -tags=integration ./processor/supersession/...
+  ./processor/code-context/...`.
+
+## 5. Archive
+
+- [ ] 5.1 Archive this change after the approving review record.
