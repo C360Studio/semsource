@@ -296,9 +296,10 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 	if err := os.Remove(qPath); err != nil {
 		t.Fatalf("remove q.go again: %v", err)
 	}
-	// A sibling edit at the same moment runs its own pass, which may see q.go
-	// missing first and mark path_missing; the watch delete still names the
-	// reason (#458 review round 2, finding 3).
+	// A sibling edit at the same moment runs its own pass. The delete's pass
+	// is sent first, so this rarely orders the sibling's first; the reverse
+	// order is TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder,
+	// and on this stack the delete request delayed 2 s (#458 round 2, 3).
 	writeSource(t, filepath.Join(root, "s.go"), "package pkg\n\nfunc Sibling() {}\n")
 	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, source.LifecycleReasonFileDeleted, 20*time.Second)
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)

@@ -66,7 +66,8 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 	}
 	if req.Absent == nil {
 		for i := range q.pending {
-			if reflect.DeepEqual(q.pending[i], req) {
+			if sameButDeleted(q.pending[i], req) {
+				q.pending[i].Deleted = unionPaths(q.pending[i].Deleted, req.Deleted)
 				return true, nil
 			}
 		}
@@ -140,7 +141,28 @@ func (q *lifecycleQueue) size() int {
 func normalizeLifecycleRequest(req graph.LifecycleRunRequest) graph.LifecycleRunRequest {
 	req.Systems = slices.Clone(req.Systems)
 	slices.Sort(req.Systems)
+	req.Deleted = unionPaths(nil, req.Deleted)
 	return req
+}
+
+// sameButDeleted reports whether two requests are equal apart from Deleted.
+// Merging Deleted into an earlier pending slot is safe, unlike Absent: it
+// records deletes already observed, and the pass stats each path again when
+// it runs, so a path recreated since is left alone.
+func sameButDeleted(a, b graph.LifecycleRunRequest) bool {
+	a.Deleted, b.Deleted = nil, nil
+	return reflect.DeepEqual(a, b)
+}
+
+// unionPaths returns the sorted, de-duplicated union of a and b, nil when both
+// are empty.
+func unionPaths(a, b []string) []string {
+	if len(a)+len(b) == 0 {
+		return nil
+	}
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // runLifecycleQueue is the one lifecycle worker: it runs queued passes in

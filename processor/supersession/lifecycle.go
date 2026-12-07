@@ -93,10 +93,13 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 	if stat == nil && req.Reason == graph.LifecycleReasonSymbolRemoved {
 		return fmt.Errorf("lifecycle run: reason %s is derived from containment and needs a liveness oracle", req.Reason)
 	}
-	if req.Deleted != "" && (req.Reason != graph.LifecycleReasonFileDeleted || req.RootPath == "" ||
-		!filepath.IsLocal(filepath.FromSlash(req.Deleted))) {
-		return fmt.Errorf("lifecycle run: deleted needs reason %s, root_path, and a path local to the root",
-			graph.LifecycleReasonFileDeleted)
+	if len(req.Deleted) > 0 && (req.Reason != graph.LifecycleReasonFileDeleted || req.RootPath == "") {
+		return fmt.Errorf("lifecycle run: deleted needs reason %s and root_path", graph.LifecycleReasonFileDeleted)
+	}
+	for _, p := range req.Deleted {
+		if !filepath.IsLocal(filepath.FromSlash(p)) {
+			return fmt.Errorf("lifecycle run: deleted path %q is not local to the root", p)
+		}
 	}
 	return nil
 }
@@ -468,11 +471,6 @@ func mediaPresent(root, rel string) bool {
 	return true
 }
 
-// missingPathReason is the reason a pass stamps on an entity whose path is
-// gone: the request's own when it is a filesystem reason, path_missing
-// otherwise. A passage or keyframe reason is evidence about a file that is
-// present, so it never describes a missing one, whichever pass finds it
-// (#517).
 // decideRequest is one request's decisions: decideLifecycleActions, plus the
 // relabel of a path a watch delete observed.
 func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
@@ -486,16 +484,19 @@ func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, s
 // recovery pass can see the deletion first. Unmarked and symbol_removed
 // entities there already take file_deleted from decideLifecycleActions; a
 // missing path the delete did not name keeps its reason.
-func observedDeleteRelabels(entities []gtypes.EntityState, deleted string, stat func(path string) bool) []message.Triple {
-	if deleted == "" || stat == nil {
+func observedDeleteRelabels(entities []gtypes.EntityState, deleted []string, stat func(path string) bool) []message.Triple {
+	if len(deleted) == 0 || stat == nil {
 		return nil
+	}
+	named := make(map[string]bool, len(deleted))
+	for _, d := range deleted {
+		named[d] = true
 	}
 	var out []message.Triple
 	present := make(map[string]bool)
 	for i := range entities {
 		p, ok := presenceKey(entities[i].Triples)
-		if !ok || (p != deleted && !strings.HasPrefix(p, deleted+"/")) ||
-			staleReason(entities[i].Triples) != graph.LifecycleReasonPathMissing {
+		if !ok || !underNamed(p, named) || staleReason(entities[i].Triples) != graph.LifecycleReasonPathMissing {
 			continue
 		}
 		live, seen := present[p]
@@ -510,6 +511,25 @@ func observedDeleteRelabels(entities []gtypes.EntityState, deleted string, stat 
 	return out
 }
 
+// underNamed reports whether p, or a directory above it, is a named path.
+func underNamed(p string, named map[string]bool) bool {
+	for {
+		if named[p] {
+			return true
+		}
+		i := strings.LastIndex(p, "/")
+		if i < 0 {
+			return false
+		}
+		p = p[:i]
+	}
+}
+
+// missingPathReason is the reason a pass stamps on an entity whose path is
+// gone: the request's own when it is a filesystem reason, path_missing
+// otherwise. A passage or keyframe reason is evidence about a file that is
+// present, so it never describes a missing one, whichever pass finds it
+// (#517).
 func missingPathReason(reason string) string {
 	if reason == graph.LifecycleReasonFileDeleted {
 		return reason

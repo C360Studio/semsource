@@ -82,20 +82,24 @@
 
 ## 6. Review round 2 (PR #594 comment 7485801224, REQUEST CHANGES at bfdea45)
 
-- [x] 6.1 Finding 1: exact symbol seeds hydrate in resolve order only as many candidates as the answer still
-  needs (at most 50 per read), refilling after exclusions, so a fault past a full answer cannot fail it. Tests:
-  `TestExactSeedsStopReadingOnceTheAnswerIsFull` (51 live, 51st read fails; fails on `bfdea45`),
-  `TestExactSeedsKeepALiveMatchPastTheCandidateWindow` now also with 60 removed.
+- [x] 6.1 Finding 1: exact symbol seeds hydrate in resolve order in batches of 50 until the answer is full;
+  a failed batch larger than the remaining need is read again cut to that need, so a fault past a full answer
+  cannot fail it and reads stay full batches. Tests: `TestExactSeedsStopReadingOnceTheAnswerIsFull` (51 live,
+  46th read fails; fails on `bfdea45`), `TestExactSeedsReadFullBatchesPastLookalikes` (39 exact + 300
+  lookalikes in at most 8 reads; 301 on `9ec6a43`), `TestExactSeedsKeepALiveMatchPastTheCandidateWindow` (40
+  and 60 removed).
 - [x] 6.2 Finding 2: the edit pass waits for the publisher to settle for as long as publication takes, on the
-  watch context, through one waiter per path that waits again for edits arriving meanwhile. Tests:
-  `TestWatchEdit_PassWaitsForPublicationToSettle` (held publish: no pass; released: one, settled; a second edit
-  gets its own), `TestWatchEdit_PendingPassEndsWithTheWatch` (cancelled watch: no pass, worker joins).
-- [x] 6.3 Finding 3: a watch delete names its path (`LifecycleRunRequest.Deleted`); the pass relabels that
-  path's `path_missing` entities `file_deleted`, and no other path. Tests:
-  `TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder` (two files, both orders, a previously missing
-  unrelated file, a directory), the three `deleted` refusals, `Deleted` asserted on the ast-source request; the
-  governance test overlaps a sibling write with the second delete and fails with the relabel removed when the
-  delete request is delayed 2 s. `awaitRootWatching` checks before it writes again.
+  watch context, through one waiter per path that takes edits arriving meanwhile, and sends nothing once the
+  watch has ended. Tests: `TestWatchEdit_PassWaitsForPublicationToSettle`,
+  `TestWatchEdit_EditDuringASendGetsItsOwnPass` (fails with the retake removed),
+  `TestWatchEdit_PendingPassEndsWithTheWatch`, `TestWatchEdit_CancelledWatchWithIdlePublisherSendsNothing`.
+- [x] 6.3 Finding 3: watch deletes name their paths (`LifecycleRunRequest.Deleted`, a set merged into a pending
+  request that differs only there); the pass relabels those paths' `path_missing` entities `file_deleted`, and
+  no other path. Tests: `TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder` (two files, both orders,
+  a previously missing unrelated file, merged paths, a directory), `TestWatchDeleteBurstStaysOnePendingPass`
+  (400 deletes queue one pass), the three `deleted` refusals, `Deleted` on the ast-source request; on the real
+  stack the delete request delayed 2 s fails with the relabel removed. `awaitRootWatching` checks before it
+  writes again.
 
 ## 7. Archive
 

@@ -39,9 +39,7 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 	// orders equal titles by ID, so lookalikes or removed symbols could fill
 	// the engine's whole candidate window and hide a live exact match behind
 	// them (#458 review round 1, finding 1). Resolve uncut, then hydrate in
-	// resolve order only as many candidates as the answer still needs, so a
-	// candidate past a full answer is never read and its fault cannot fail it
-	// (round 2, finding 1).
+	// resolve order until the answer is full.
 	limit := q.Limit
 	q.Limit = 0
 	res, err := c.RetrievalClient.Resolve(ctx, q)
@@ -57,19 +55,22 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 	// indistinguishable from a shorter slice.
 	exact := make([]fusion.Seed, 0, min(len(res.Seeds), max(limit, 0)+hydrateBatchSize))
 	for next := 0; next < len(res.Seeds) && (limit <= 0 || len(exact) < limit); {
-		n := hydrateBatchSize
-		if limit > 0 {
-			n = min(n, limit-len(exact))
-		}
-		batch := res.Seeds[next:min(next+n, len(res.Seeds))]
-		next += len(batch)
+		batch := res.Seeds[next:min(next+hydrateBatchSize, len(res.Seeds))]
 		hydration, err := c.RetrievalClient.Entities(ctx, fusion.SeedIDs(batch))
+		if need := limit - len(exact); err != nil && limit > 0 && len(batch) > need {
+			// The failure may lie past what the answer needs: read only the
+			// needed candidates again, so a surplus fault cannot fail a full
+			// answer while reads stay full batches (round 2, finding 1).
+			batch = batch[:need]
+			hydration, err = c.RetrievalClient.Entities(ctx, fusion.SeedIDs(batch))
+		}
 		if err != nil {
 			// A backend failure must stay a failure (ready ≠ not-found):
 			// silently returning the unfiltered seeds would defeat the filter
 			// exactly when the graph is degraded.
 			return fusion.Resolution{}, err
 		}
+		next += len(batch)
 		keep := make(map[string]bool, len(batch))
 		for _, e := range hydration.Entities {
 			// A symbol removed from a file that still exists is not live code
@@ -80,7 +81,7 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 			}
 		}
 		for _, s := range batch {
-			if keep[s.ID] {
+			if keep[s.ID] && (limit <= 0 || len(exact) < limit) {
 				exact = append(exact, s)
 			}
 		}

@@ -158,7 +158,7 @@ func TestWatchDelete_FailedLifecycleTriggerIsRetriedBySweep(t *testing.T) {
 	}
 	// The request names the path the watcher saw deleted (#458 round 2,
 	// finding 3), so the pass can honour it over an earlier path_missing.
-	if got := rec.take(); len(got) != 1 || got[0].Reason != graph.LifecycleReasonFileDeleted || got[0].Deleted != "a/c/y.ts" {
+	if got := rec.take(); len(got) != 1 || got[0].Reason != graph.LifecycleReasonFileDeleted || !slices.Equal(got[0].Deleted, []string{"a/c/y.ts"}) {
 		t.Fatalf("the watch delete sent %+v, want one file_deleted run naming a/c/y.ts", got)
 	}
 	f.reindex()
@@ -373,6 +373,53 @@ func TestWatchEdit_PassWaitsForPublicationToSettle(t *testing.T) {
 	wantOnePathMissingRun(t, f, rec.take(), "a second watch modify")
 	if !slices.Equal(*settled, []bool{true, true}) {
 		t.Errorf("settled when sent = %v, want [true true]", *settled)
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_EditDuringASendGetsItsOwnPass(t *testing.T) {
+	// The waiter's dirty-flag retake: an edit that settles while the previous
+	// pass is still being sent finds the waiter set, so the waiter must take
+	// it after the send rather than leave it to the recovery tick (component
+	// specialist on PR #594 round 2).
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	inSend, hold := make(chan struct{}), make(chan struct{})
+	first := true // read and written only by the single waiter
+	f.c.lifecycleTrigger = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+		if first {
+			first = false
+			close(inSend)
+			<-hold
+		}
+		return rec.send(ctx, req)
+	}
+	f.write("a/c/y.ts", "export function why() {}\nexport function more() {}\n")
+	f.watchModify("a/c/y.ts")
+	<-inSend
+	f.write("a/c/y.ts", "export function why() {}\n")
+	f.watchModify("a/c/y.ts")
+	close(hold)
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.take(); len(got) != 2 {
+		t.Fatalf("passes = %d, want 2 (the second edit settled while the first pass was being sent)", len(got))
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_CancelledWatchWithIdlePublisherSendsNothing(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	f.c.triggerLifecycleAfterSettle(ctx, f.pw)
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("an ended watch sent %+v, want nothing", got)
 	}
 }
 

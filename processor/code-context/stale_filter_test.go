@@ -148,8 +148,8 @@ func TestExactSeedsKeepALiveMatchPastTheCandidateWindow(t *testing.T) {
 // spec: fusion-gateway / Code answers leave out symbols removed from a live file
 func TestExactSeedsStopReadingOnceTheAnswerIsFull(t *testing.T) {
 	// Review round 2, finding 1: with 51 live matches and the engine's limit
-	// of 40, a candidate past the answer is never read, so its failing read
-	// cannot fail the answer.
+	// of 40, a failing read of a candidate past the answer (the 46th, inside
+	// the first batch of 50) cannot fail the answer.
 	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph(), failing: map[string]bool{}}
 	var order []string
 	for i := range 51 {
@@ -157,7 +157,7 @@ func TestExactSeedsStopReadingOnceTheAnswerIsFull(t *testing.T) {
 		addMethod(g.MemGraph, id, "Run", fmt.Sprintf("a%02d.go", i), 1, "")
 		order = append(order, id)
 	}
-	g.failing[order[50]] = true
+	g.failing[order[45]] = true
 	g.SetResolve("Run", order...)
 
 	res, err := exactSeedClient{g}.Resolve(context.Background(),
@@ -176,8 +176,38 @@ func TestExactSeedsStopReadingOnceTheAnswerIsFull(t *testing.T) {
 		t.Fatal("a failed read inside the answer was not reported")
 	}
 
-	c := newRepositoryComponent(t, "code", &limitedGraph{MemGraph: g.MemGraph, failing: map[string]bool{order[50]: true}})
+	c := newRepositoryComponent(t, "code", &limitedGraph{MemGraph: g.MemGraph, failing: map[string]bool{order[45]: true}})
 	for _, verb := range []string{"context", "callers", "callees", "impact"} {
 		mustServe(t, c, verb, []byte(`{"query":"Run"}`))
+	}
+}
+
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestExactSeedsReadFullBatchesPastLookalikes(t *testing.T) {
+	// A few exact matches followed by many case lookalikes are read in full
+	// batches, not one candidate per read (component specialist, PR #594
+	// round 2: 39 exact Run and 300 run took 301 reads).
+	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph()}
+	var order []string
+	for i := range 339 {
+		title, name := "Run", fmt.Sprintf("a-%03d-go-Run", i)
+		if i >= 39 {
+			title, name = "run", fmt.Sprintf("b-%03d-py-run", i)
+		}
+		id := repoID(repoA, "method", name)
+		addMethod(g.MemGraph, id, title, "x.go", 1, "")
+		order = append(order, id)
+	}
+	g.SetResolve("Run", order...)
+	res, err := exactSeedClient{g}.Resolve(context.Background(),
+		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:39]) {
+		t.Fatalf("seeds = %d, want the 39 exact matches", len(got))
+	}
+	if reads := g.reads.Load(); reads > 1+7 { // one resolve, ceil(339/50) hydrations
+		t.Errorf("reads = %d, want at most 8", reads)
 	}
 }

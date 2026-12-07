@@ -371,7 +371,7 @@ func TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder(t *testing.T) {
 	missing := map[string]bool{"q.go": true, "old.go": true}
 	stat := func(p string) bool { return !missing[p] }
 	editPass := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonPathMissing}
-	deletePass := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: "q.go"}
+	deletePass := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: []string{"q.go"}}
 
 	for name, order := range map[string][]graph.LifecycleRunRequest{
 		"edit pass first":   {editPass, deletePass},
@@ -397,13 +397,29 @@ func TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder(t *testing.T) {
 		})
 	}
 
+	t.Run("merged paths", func(t *testing.T) {
+		// A merged request names two deleted paths: both are relabelled,
+		// old.go, missing but not named, is not.
+		g := initial()
+		g = applyPass(g, func() []message.Triple { m, _, _ := decideRequest(g, editPass, stat); return m }(), nil)
+		missing["s.go"] = true
+		defer delete(missing, "s.go")
+		g = applyPass(g, func() []message.Triple { m, _, _ := decideRequest(g, editPass, stat); return m }(), nil)
+		merged := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: []string{"q.go", "s.go"}}
+		toMark, _, _ := decideRequest(g, merged, stat)
+		assertMarks(t, toMark, map[string]string{
+			qFile: graph.LifecycleReasonFileDeleted, qRun: graph.LifecycleReasonFileDeleted,
+			sFile: graph.LifecycleReasonFileDeleted, sSib: graph.LifecycleReasonFileDeleted,
+		})
+	})
+
 	t.Run("directory", func(t *testing.T) {
 		g := []gtypes.EntityState{
 			codeNode(dirX, semsourceast.TypeFunction, "d/x.go", "", graph.LifecycleReasonPathMissing),
 			codeNode(abX, semsourceast.TypeFunction, "dx.go", "", graph.LifecycleReasonPathMissing),
 		}
 		gone := func(string) bool { return false }
-		toMark, _, _ := decideRequest(g, graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: "d"}, gone)
+		toMark, _, _ := decideRequest(g, graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, Deleted: []string{"d"}}, gone)
 		assertMarks(t, toMark, map[string]string{dirX: graph.LifecycleReasonFileDeleted})
 	})
 }

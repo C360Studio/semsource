@@ -714,7 +714,7 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 		c.watchContainers(ctx, pw, func() []string { return pw.removeFiles(event.Path) })
 		if c.deleteTriggersLifecycleRun() {
 			req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
-			req.Deleted = filepath.ToSlash(event.Path)
+			req.Deleted = []string{filepath.ToSlash(event.Path)}
 			c.workers.Go(func() { c.sendLifecycleRequest(ctx, pw, req) })
 		}
 	}
@@ -937,7 +937,9 @@ func (c *Component) triggerLifecycleAfterSettle(ctx context.Context, pw *pathWat
 	c.workers.Go(func() {
 		for {
 			pw.editPassDirty.Store(false)
-			if c.publisher.WaitSettled(ctx) != nil {
+			// WaitSettled answers an idle publisher before it looks at ctx: a
+			// watch that ended meanwhile sends nothing.
+			if c.publisher.WaitSettled(ctx) != nil || ctx.Err() != nil {
 				pw.editPassWaiting.Store(false)
 				return
 			}

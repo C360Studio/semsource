@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -168,11 +169,11 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	symbolNoOracle := lifecycleReq("docs")
 	symbolNoOracle.Reason, symbolNoOracle.RootPath, symbolNoOracle.Owner = graph.LifecycleReasonSymbolRemoved, "", ""
 	deletedSweep := lifecycleReq("docs")
-	deletedSweep.Reason, deletedSweep.Deleted = graph.LifecycleReasonPathMissing, "q.go"
+	deletedSweep.Reason, deletedSweep.Deleted = graph.LifecycleReasonPathMissing, []string{"q.go"}
 	deletedAbsent := lifecycleReq("docs")
-	deletedAbsent.RootPath, deletedAbsent.Absent, deletedAbsent.Deleted = "", []string{"q.go"}, "q.go"
+	deletedAbsent.RootPath, deletedAbsent.Absent, deletedAbsent.Deleted = "", []string{"q.go"}, []string{"q.go"}
 	deletedEscapes := lifecycleReq("docs")
-	deletedEscapes.Deleted = "../q.go"
+	deletedEscapes.Deleted = []string{"a.go", "../q.go"}
 
 	for name, tt := range map[string]struct {
 		req  graph.LifecycleRunRequest
@@ -190,7 +191,7 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 		// Round 2, finding 3: only a watch delete names an observed path.
 		"deleted on a sweep request": {deletedSweep, "deleted needs reason"},
 		"deleted without a root":     {deletedAbsent, "deleted needs reason"},
-		"deleted outside the root":   {deletedEscapes, "deleted needs reason"},
+		"deleted outside the root":   {deletedEscapes, "not local to the root"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := send(t, c, tt.req); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -498,5 +499,37 @@ func TestStopDuringMutationsWritesNoFurther(t *testing.T) {
 	}
 	if res := <-results; !errors.Is(res.err, context.Canceled) {
 		t.Fatalf("pass ended with %v, want cancellation", res.err)
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestWatchDeleteBurstStaysOnePendingPass(t *testing.T) {
+	// #458 review round 2, finding 3 follow-up: each watch delete names its
+	// path, so requests differ only in Deleted. A pending one absorbs the
+	// next one's paths: a checkout that deletes 400 files queues one pass
+	// carrying all 400, not 256 passes and 144 refusals.
+	var q lifecycleQueue
+	var want []string
+	for i := range 400 {
+		p := fmt.Sprintf("pkg/f%03d.go", i)
+		want = append(want, p)
+		req := lifecycleReq("sys")
+		req.Deleted = []string{p}
+		merged, err := q.push(normalizeLifecycleRequest(req))
+		if err != nil {
+			t.Fatalf("delete %d refused: %v", i, err)
+		}
+		if merged != (i > 0) {
+			t.Fatalf("delete %d merged = %v", i, merged)
+		}
+	}
+	if q.size() != 1 || !slices.Equal(q.pending[0].Deleted, want) {
+		t.Fatalf("pending = %d, deleted %d paths; want 1 carrying all 400", q.size(), len(q.pending[0].Deleted))
+	}
+	// A request that differs in more than Deleted is still its own pass.
+	sweep := lifecycleReq("sys")
+	sweep.Reason = graph.LifecycleReasonPathMissing
+	if merged, err := q.push(normalizeLifecycleRequest(sweep)); err != nil || merged || q.size() != 2 {
+		t.Fatalf("a sweep request merged=%v err=%v size=%d, want its own slot", merged, err, q.size())
 	}
 }
