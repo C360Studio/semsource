@@ -262,3 +262,95 @@ func TestExactSeedsDoNotWaitOnASlowCandidatePastTheAnswer(t *testing.T) {
 		t.Fatal("the deadline was spent")
 	}
 }
+
+// runGraph builds 51 Run methods in resolve order, with a case lookalike at
+// index 5, so the first needed read of 40 keeps 39 and a second step needs 1.
+func runGraph() (*limitedGraph, []string) {
+	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph(), failing: map[string]bool{}, slow: map[string]bool{}}
+	var order []string
+	for i := range 51 {
+		id := repoID(repoA, "method", fmt.Sprintf("a-%02d-go-Run", i))
+		title := "Run"
+		if i == 5 {
+			title = "run"
+		}
+		addMethod(g.MemGraph, id, title, fmt.Sprintf("a%02d.go", i), 1, "")
+		order = append(order, id)
+	}
+	g.SetResolve("Run", order...)
+	return g, order
+}
+
+// wantRun is the 40 exact matches of runGraph: every index but 5, to 40.
+func wantRun(order []string) []string {
+	return append(slices.Clone(order[:5]), order[6:41]...)
+}
+
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestExactSeedsSecondStepRacesTheReadAhead(t *testing.T) {
+	// Component specialist on 7122a24: the second step, with a read-ahead of
+	// [40,50) still pending, must race a needed read of the one remaining
+	// slot against it and never wait on it alone.
+	resolve := func(g *limitedGraph) ([]string, error, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		res, err := exactSeedClient{RetrievalClient: g}.Resolve(ctx,
+			fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
+		return fusion.SeedIDs(res.Seeds), err, ctx.Err()
+	}
+
+	t.Run("needed read wins", func(t *testing.T) {
+		// The read-ahead holds a slow surplus candidate (45) and never ends.
+		g, order := runGraph()
+		g.slow[order[45]] = true
+		got, err, spent := resolve(g)
+		if err != nil || spent != nil || !slices.Equal(got, wantRun(order)) {
+			t.Fatalf("seeds %d err %v deadline %v; want the 40 matches, deadline unspent", len(got), err, spent)
+		}
+	})
+	t.Run("read-ahead wins", func(t *testing.T) {
+		// Every one-ID read is slow: the second step's needed read never
+		// ends, and the read-ahead, held until that read has started,
+		// answers it from the race.
+		g, order := runGraph()
+		g.slowSingles = true
+		g.aheadWaits = make(chan struct{})
+		got, err, spent := resolve(g)
+		if err != nil || spent != nil || !slices.Equal(got, wantRun(order)) {
+			t.Fatalf("seeds %d err %v deadline %v; want the 40 matches, deadline unspent", len(got), err, spent)
+		}
+	})
+	t.Run("needed read fails beside a pending read-ahead", func(t *testing.T) {
+		// Candidate 40 is needed and its one-ID read fails, while the
+		// read-ahead covering it is held by 45: the resolve fails at once.
+		g, order := runGraph()
+		g.slow[order[45]] = true
+		g.failSize = 1
+		_, err, spent := resolve(g)
+		if err == nil || spent != nil {
+			t.Fatalf("err %v deadline %v; want the needed read's error, deadline unspent", err, spent)
+		}
+	})
+}
+
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestExactSeedsReadAgainWhatAFailedReadAheadHeld(t *testing.T) {
+	// A read-ahead that failed is dropped and the needed part of its range is
+	// read again. Reads run in order, so the drop is the path taken.
+	g, order := runGraph()
+	g.failSize = 10
+	inOrder := exactSeedClient{RetrievalClient: g, spawn: func(read func()) { read() }}
+	res, err := inOrder.Resolve(context.Background(),
+		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, wantRun(order)) {
+		t.Fatalf("seeds = %d, want the 40 matches", len(got))
+	}
+	// resolve, 40, the failed 10, the remaining 1, and the next read-ahead of
+	// [41,51), which fails too and is never needed.
+	if reads := g.reads.Load(); reads != 5 {
+		t.Errorf("reads = %d, want 5", reads)
+	}
+}

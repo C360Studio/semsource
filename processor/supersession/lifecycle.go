@@ -478,14 +478,30 @@ func mediaPresent(root, rel string) bool {
 // the pass found by itself (#458 D1, review round 3 finding 2). Without
 // Deleted, every missing path takes the request's reason, as before.
 func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
-	var named map[string]bool
+	var observed func(path string) bool
 	if len(req.Deleted) > 0 {
-		named = make(map[string]bool, len(req.Deleted))
+		named := make(map[string]bool, len(req.Deleted))
 		for _, d := range req.Deleted {
 			named[cleanDeleted(d)] = true
 		}
+		observed = func(p string) bool { return underNamed(rootRelative(req.RootPath, p), named) }
 	}
-	return decideLifecycleActionsNamed(judged, req.Reason, named, stat)
+	return decideLifecycleActionsNamed(judged, req.Reason, observed, stat)
+}
+
+// rootRelative is a presence key as a slash-separated path below root: a media
+// key loses its mark, an absolute config path is made relative to root. A
+// path outside root returns "", which no name matches.
+func rootRelative(root, p string) string {
+	p = strings.TrimPrefix(p, mediaPathMark)
+	if filepath.IsAbs(p) {
+		rel, err := filepath.Rel(root, p)
+		if err != nil || !filepath.IsLocal(rel) {
+			return ""
+		}
+		p = rel
+	}
+	return filepath.ToSlash(p)
 }
 
 // cleanDeleted is a named path's canonical spelling: slash-separated and
@@ -537,10 +553,10 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 // path_missing, and path_missing otherwise; without it, the request's own. A
 // symbol_removed symbol whose file then goes missing takes the filesystem
 // reason (#458 D1): visibility follows the reason. Other markers stay.
-func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reason string, named map[string]bool) []message.Triple {
+func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reason string, named func(path string) bool) []message.Triple {
 	want, observed := missingPathReason(reason), false
 	if named != nil {
-		observed = underNamed(path, named)
+		observed = named(path)
 		want = graph.LifecycleReasonPathMissing
 		if observed {
 			want = graph.LifecycleReasonFileDeleted
@@ -559,7 +575,7 @@ func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reas
 // decideLifecycleActionsNamed is decideLifecycleActions for a request naming
 // observed deletes (decideRequest); named is nil for any other request. Each
 // path is stat-ed once and each entity gets at most one action.
-func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, named map[string]bool, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
+func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, named func(path string) bool, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
 	if stat == nil {
 		// Nothing to check liveness against — the source itself is gone, so
 		// every in-scope entity is unconditionally stale.

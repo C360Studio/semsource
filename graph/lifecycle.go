@@ -101,11 +101,11 @@ type LifecycleRunRequest struct {
 
 	// Deleted lists the root-relative, slash-separated paths (file or
 	// directory) watch-delete events observed. Valid only with Reason
-	// file_deleted and RootPath. A missing entity at or under one that an
-	// earlier pass marked path_missing takes file_deleted, so the trigger that
-	// saw the delete names the reason whichever pass ran first (#458); other
-	// missing paths keep theirs. A pending request that differs only here
-	// absorbs a new one's paths, so a burst of deletes stays one pass.
+	// file_deleted and RootPath. With it, the pass chooses each missing path's
+	// reason: file_deleted at or under a named path (also replacing an earlier
+	// pass's path_missing), path_missing for any other missing path (#458 D1).
+	// The newest pending request that differs only here absorbs a new one's
+	// paths, so a burst of deletes stays one pass.
 	Deleted []string `json:"deleted,omitempty"`
 }
 

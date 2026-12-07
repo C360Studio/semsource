@@ -569,3 +569,33 @@ func TestWatchDeleteDoesNotJumpAnOlderSnapshot(t *testing.T) {
 		t.Fatalf("c.go merged=%v err=%v pending=%v, want it joined to b.go's slot", merged, err, q.pending[2].Deleted)
 	}
 }
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestWatchDeleteJoinsOnlyTheNewestNamingRequest(t *testing.T) {
+	// Graph-event specialist on 7122a24. A snapshot whose systems overlap the
+	// deletes' without being equal still judges their entities, so b.go's
+	// delete keeps its slot behind it. A pending request naming no deletes
+	// keeps its own reason for unnamed paths, so it absorbs none.
+	var q lifecycleQueue
+	delA, delB := lifecycleReq("s1"), lifecycleReq("s1")
+	delA.Deleted, delB.Deleted = []string{"a.go"}, []string{"b.go"}
+	snap := lifecycleReq("s1", "s2")
+	snap.RootPath, snap.Absent = "", []string{}
+	for _, req := range []graph.LifecycleRunRequest{delA, snap, delB} {
+		if merged, err := q.push(normalizeLifecycleRequest(req)); err != nil || merged {
+			t.Fatalf("push %+v: merged=%v err=%v, want its own slot", req, merged, err)
+		}
+	}
+
+	var legacyFirst lifecycleQueue
+	if _, err := legacyFirst.push(normalizeLifecycleRequest(lifecycleReq("s1"))); err != nil {
+		t.Fatal(err)
+	}
+	if merged, err := legacyFirst.push(normalizeLifecycleRequest(delB)); err != nil || merged || legacyFirst.size() != 2 {
+		t.Fatalf("a delete merged=%v err=%v size=%d into a request naming none, want its own slot",
+			merged, err, legacyFirst.size())
+	}
+	if legacyFirst.pending[0].Deleted != nil {
+		t.Errorf("the legacy request gained deleted paths %v", legacyFirst.pending[0].Deleted)
+	}
+}

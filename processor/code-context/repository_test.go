@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -51,6 +52,15 @@ type limitedGraph struct {
 	// failing IDs fail the whole batch read that asks for them; slow IDs hold
 	// it until its context ends.
 	failing, slow map[string]bool
+	// slowSingles holds every one-ID read until its context ends; failSize
+	// fails every read of exactly that many IDs.
+	slowSingles bool
+	failSize    int
+	// aheadWaits, when set, holds every read of 2-39 IDs until a one-ID read
+	// has started, so a read-ahead finishes only after the needed read it
+	// races.
+	aheadWaits chan struct{}
+	singleOnce sync.Once
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
@@ -70,6 +80,23 @@ func (g *limitedGraph) Entity(ctx context.Context, id string) (*fusion.Entity, e
 
 func (g *limitedGraph) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
 	g.reads.Add(1)
+	if g.failSize > 0 && len(ids) == g.failSize {
+		return fusion.Hydration{}, errors.New("batch read failed")
+	}
+	if g.aheadWaits != nil && len(ids) == 1 {
+		g.singleOnce.Do(func() { close(g.aheadWaits) })
+	}
+	if g.aheadWaits != nil && len(ids) > 1 && len(ids) < 40 {
+		select {
+		case <-g.aheadWaits:
+		case <-ctx.Done():
+			return fusion.Hydration{}, ctx.Err()
+		}
+	}
+	if g.slowSingles && len(ids) == 1 {
+		<-ctx.Done()
+		return fusion.Hydration{}, ctx.Err()
+	}
 	for _, id := range ids {
 		if g.failing[id] {
 			return fusion.Hydration{}, errors.New("batch read failed")

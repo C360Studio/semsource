@@ -473,3 +473,38 @@ func TestDecideRequest_OneObservationPerPath(t *testing.T) {
 		}
 	}
 }
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideRequest_ObservedDeleteMatchesMediaAndConfigPaths(t *testing.T) {
+	// Graph-event specialist on 7122a24: a media presence key carries its
+	// mark and a config path is absolute, so a named delete must compare them
+	// root-relative, unmarked or already path_missing. A config file outside
+	// the root never matches.
+	const (
+		media, cfg, doc, outside = "acme.semsource.sys.media.image.a", "acme.semsource.sys.config.file.gomod",
+			"acme.semsource.sys.web.doc.readme", "acme.semsource.sys.config.file.other"
+	)
+	node := func(id, pred, path, marker string) gtypes.EntityState {
+		tr := []message.Triple{{Subject: id, Predicate: pred, Object: path}}
+		if marker != "" {
+			tr = append(tr, message.Triple{Subject: id, Predicate: source.EntityLifecycleStale, Object: marker})
+		}
+		return gtypes.EntityState{ID: id, Triples: tr}
+	}
+	gone := func(string) bool { return false }
+	req := graph.LifecycleRunRequest{Reason: graph.LifecycleReasonFileDeleted, RootPath: "/repo",
+		Deleted: []string{"img/a.png", "go.mod", "README.md", "elsewhere/go.mod"}}
+	for _, prior := range []string{"", graph.LifecycleReasonPathMissing} {
+		g := []gtypes.EntityState{
+			node(media, source.MediaFilePath, "img/a.png", prior),
+			node(cfg, source.ConfigFilePath, "/repo/go.mod", prior),
+			node(doc, source.DocFilePath, "README.md", prior),
+			node(outside, source.ConfigFilePath, "/elsewhere/go.mod", ""),
+		}
+		toMark, _, _ := decideRequest(g, req, gone)
+		assertMarks(t, toMark, map[string]string{
+			media: graph.LifecycleReasonFileDeleted, cfg: graph.LifecycleReasonFileDeleted,
+			doc: graph.LifecycleReasonFileDeleted, outside: graph.LifecycleReasonPathMissing,
+		})
+	}
+}

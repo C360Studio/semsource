@@ -76,6 +76,7 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 			need = min(need, limit-len(exact))
 		}
 		if ahead != nil && ahead.settled() && ahead.err != nil {
+			ahead.cancel()
 			ahead = nil // a failed read-ahead is never needed; its range is read again
 		}
 		r, nextAhead, err := c.readStep(ctx, res.Seeds, next, need, limit > 0, ahead)
@@ -116,6 +117,12 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 // otherwise it reads at most need candidates, starting a read-ahead of the
 // rest of a batch behind them when readAhead is set, and waits only for that
 // needed read, or for a covering read-ahead that succeeds first.
+//
+// shortcut: while a covering read-ahead is pending, each step starts a fresh
+// read of only the remaining slots, so when a large reply is much slower than
+// a small one (size-bound latency) a run of lookalikes can cost up to about
+// one request per two candidates; wall time never exceeds the read-ahead's own.
+// Upgrade if exact lookups show up as graph request load.
 func (c exactSeedClient) readStep(ctx context.Context, seeds []fusion.Seed, next, need int, readAhead bool, ahead *seedRead) (r, nextAhead *seedRead, err error) {
 	if ahead != nil && ahead.start <= next && ahead.ok() {
 		return ahead, nil, nil
