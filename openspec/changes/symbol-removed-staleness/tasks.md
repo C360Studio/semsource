@@ -3,7 +3,6 @@
 ## 0. Approval
 
 - [ ] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro and guards (each fails on main unless marked a guard)
 
