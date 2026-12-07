@@ -144,4 +144,4 @@
 
 ## 9. Archive
 
-- [ ] 9.1 Archive this change after the approving review record.
+- [x] 9.1 Archive this change after the approving review record (PR #594 comment 7488876186, APPROVE at 6c52c21).
