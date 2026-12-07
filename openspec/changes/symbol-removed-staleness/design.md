@@ -38,7 +38,7 @@ All lines at `8d7fe70` unless marked.
 ## Goals / Non-Goals
 
 Goals: mark a removed symbol once the pass sees its file's reindexed containment; clear it when it returns;
-leave it unchanged when a link is unavailable; stop listing marked entities in dependents and exact symbol seeds.
+leave it unchanged when a link is unavailable; stop listing `symbol_removed` entities in dependents and exact symbol seeds.
 Non-goals: see `proposal.md`.
 
 ## Decisions
@@ -71,11 +71,14 @@ transient marker on a fresh symbol can last up to that interval (30 minutes), du
 **D3. New reason `symbol_removed` (recommended) / reuse `path_missing`.** The reason tells an operator why; a
 path that stats with `path_missing` would read as a bug.
 
-**D4. Readers drop marked entities (recommended) / keep them flagged `stale: true` / filter in a `Neighbors`
-wrapper.** Dropping is one `isMarked` check where the entity is already read: `page` (also out of `total`) and
-`exactSeedClient` (a seed set left empty becomes the engine's ready+absent miss). Any reason counts: a deleted
-file's symbol is no more live. A flag adds reply surface every consumer must learn. A `Neighbors` wrapper adds a
-read per neighbour call (up to 200 for one impact closure). The handle path stays unfiltered.
+**D4. Readers drop `symbol_removed` entities (recommended; the judge's ruling on PR #594, comment 7484311506) /
+drop every stale reason / keep them flagged `stale: true` / filter in a `Neighbors` wrapper.** Exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents and when selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If every exact match is excluded, return a miss. Preserve existing visibility for other stale reasons and allow direct lookup by full handle. It is one
+reason check where the entity is already read: `page` (before `total`) and `exactSeedClient` (a seed set left
+empty becomes the engine's ready+absent miss). Every stale reason would break the deletion visibility contract
+(`openspec/specs/entity-staleness/spec.md:17-20`, Tier 0 `deleted_query_visibility` at
+`test/setup03a/qualification_test.go:265-274`). Accepted limit: a caller from a deleted file can still appear in
+dependents. A flag adds reply surface every consumer must learn. A `Neighbors` wrapper adds a read per neighbour
+call (up to 200 for one impact closure).
 
 **D5. Engine-computed relations and impact counts: file a semengine issue (recommended) / leave unrecorded.**
 The gap is in the substrate (no exclusion hook); per AGENTS.md rule 2 it goes upstream with file:line evidence,
@@ -92,7 +95,8 @@ every C++ entity's edges and widens review; unjudged is safe (no false mark).
   at most the resync interval. Task 1.2's two-pass history and 4.1 assert convergence once the graph settles.
 - A prefix listing that omits S (#821) leaves a ghost unmarked until a later pass; readOmittedStale covers only
   remembered marks. This is the existing shortcut's limit, unchanged.
-- D4 makes a name that only matches removed code a miss with suggestions, not a demoted hit.
+- D4 makes a name that only matches removed code a miss with suggestions, not a demoted hit; a deleted file's
+  symbols keep today's demoted visibility.
 
 ## Migration Plan
 

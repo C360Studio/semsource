@@ -2,12 +2,12 @@
 
 ## ADDED Requirements
 
-### Requirement: Code answers leave out stale symbols
+### Requirement: Code answers leave out symbols removed from a live file
 
-The code lens SHALL leave every entity carrying `entity.lifecycle.stale` out of an impact request's dependents
-page and its `total`, and out of the exact symbol seeds of the answer verbs; when every exact match is marked, the
-reply is a miss. A full handle SHALL still resolve a marked entity. Engine-computed relations and impact counts MAY
-still include one.
+The code lens SHALL exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents
+and when selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If
+every exact match is excluded, the reply SHALL be a miss. Other stale reasons SHALL keep their visibility, and a
+full handle SHALL resolve any entity. Engine-computed relations and impact counts MAY still include one.
 
 #### Scenario: A removed caller is not a dependent
 
@@ -26,6 +26,12 @@ still include one.
 - **GIVEN** two functions titled `subscribeQueries`, one marked `symbol_removed`
 - **WHEN** `code_context` is asked for `subscribeQueries`
 - **THEN** only the unmarked function is a seed
+
+#### Scenario: A deleted file's symbol is still an exact match
+
+- **GIVEN** the only function titled `Run` is marked `path_missing` because its file was deleted
+- **WHEN** `code_context` is asked for `Run`
+- **THEN** that function is returned
 
 #### Scenario: A marked entity is reachable by handle
 

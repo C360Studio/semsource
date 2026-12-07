@@ -2,7 +2,8 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+- [ ] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro and guards (each fails on main unless marked a guard)
 
@@ -22,9 +23,11 @@
 - [x] 1.4 Guard (D1 seam): for each parser (Go, Java, Python, TS, Svelte, C), every entity's `ContainedBy` is in
   the result and lists it in `Contains`, on a fixture with nested members; C++ asserted as the known exception
   (namespace/class members have no `ContainedBy`). Test: `TestParsers_DeclaredParentListsChild` in `source/ast` (C++ exception tracked as #595).
-- [x] 1.5 Readers: a marked dependent is left out of entries and `total`; a marked exact seed is dropped, an
-  all-marked match is a miss, a live match beside a marked one is kept; a handle query still resolves a marked
-  entity. Premise: `dependents.go:290-306`, `exact_seed.go:48-63`. Tests: `TestImpactDependentsLeaveOutStaleCallers`, `TestExactSeedsLeaveOutStaleSymbols`.
+- [ ] 1.5 Readers: a `symbol_removed` dependent is left out of entries and `total`; a `symbol_removed` exact seed
+  is dropped, an all-removed match is a miss, a live match beside a removed one is kept; a `path_missing` exact
+  seed and dependent are kept (Tier 0 `deleted_query_visibility`); a handle query still resolves a marked entity.
+  Premise: `dependents.go:290-306`, `exact_seed.go:48-63`. Tests: `TestImpactDependentsLeaveOutStaleCallers`,
+  `TestExactSeedsLeaveOutStaleSymbols`.
 
 ## 2. Implementation
 
@@ -32,7 +35,7 @@
   `source/vocabulary/lifecycle.go:39`).
 - [x] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only
   (`processor/supersession/containment.go`).
-- [x] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4).
+- [ ] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4): `symbol_removed` only.
 
 ## 3. Upstream and follow-ups
 

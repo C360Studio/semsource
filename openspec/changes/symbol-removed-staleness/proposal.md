@@ -1,7 +1,6 @@
 # A symbol removed from a file that still exists goes stale
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:c0a7ea38c39a
 
 Track: design (adds an `entity-staleness` Requirement and a `fusion-gateway` Requirement). Scope set by the owner's
 ruling on #458 of 2026-12-07: "a symbol removed from a file that still exists is a phantom and must be marked
@@ -25,9 +24,10 @@ while the method's own `belongs` edge still names that file.
   folders and repos keep today's path rule.
 - The pass judges the edges it reads, with no timestamps. A pass that runs while an edit is partly applied may
   get a symbol wrong; the next pass over the applied edit corrects it.
-- `code_impact`'s dependents page and the exact symbol seeds of `code_context`, `code_callers`,
-  `code_callees` and `code_impact` leave out entities carrying the staleness marker. Both already read the
-  entity, so no read is added. A full handle still resolves a marked entity: retained history stays reachable.
+- Exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents and when
+  selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If every
+  exact match is excluded, return a miss. Preserve existing visibility for other stale reasons and allow direct
+  lookup by full handle. Both readers already read the entity, so no read is added.
 - The callers/callees relations and impact counts the engine computes still include a marked caller. That gap is
   semengine's; this change files the issue there and records the limit in the spec.
 
@@ -41,9 +41,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   its file, the symbol is neither marked nor cleared on that pass.
 - **A brand-new function can briefly read as removed.** If a pass runs while an edit is half applied, a new
   function may be marked and hidden from answers until the next pass, at most about 30 minutes later.
-- **Code answers stop naming any stale symbol** (deleted file or removed symbol): the dependents list and the
-  matches for a symbol name leave them out, so a name that only matches removed code reads as not found. Asking
-  by full handle still returns it.
+- **Code answers stop naming a symbol removed from a file that still exists**: the dependents list and the
+  matches for a symbol name leave it out, so a name that only matches removed code reads as not found. A symbol
+  whose whole file was deleted stays findable and ranked lower, as today, and can still appear among dependents.
+  Asking by full handle still returns either.
 - **Callers and impact counts computed inside semengine may still include a removed caller** until semengine
   adds a way to exclude it; an issue is filed there.
 - **C++ members inside a namespace or class stay unjudged**, because the C++ parser links them to no parent.
