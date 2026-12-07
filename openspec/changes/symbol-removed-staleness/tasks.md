@@ -10,19 +10,22 @@
 - [x] 1.1 Pass, pure core: a symbol whose file entity no longer lists it is marked `symbol_removed`; its sibling
   still listed is untouched. Premise: `lifecycle.go:550` clears and never marks a present-path code
   entity. Test: `TestDecideLifecycleActions_SymbolRemoved` (expected marks are literal IDs and reasons).
-- [x] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
+- [ ] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
   or class) is absent from the judged set, or whose chain has a cycle, is neither marked nor cleared (marked and
   unmarked cases); a symbol of a deleted file takes the path reason; `source_removed` is kept. Two-pass
   histories, each pass fed the previous pass's marker writes: (a) the judge's case on PR #594 (pass 1 sees file
   and class, not the method, and marks the class; pass 2 sees all three): the method is marked on pass 2 and
   stays marked on a pass 3; (b) a new function before its file's new `contains`: marked on pass 1, cleared on
-  pass 2. Test: same file, table cases with literal expected marks.
+  pass 2; (c) the reason follows the file: `path_missing` after deletion, `symbol_removed` after recreation
+  without the symbol, `path_missing` after a second deletion, each written only when it differs.
+  Test: same file, table cases with literal expected marks; (c) `TestDecideLifecycleActions_ReasonFollowsTheFile`.
 - [x] 1.3 Guard: a file entity whose `belongs` names a folder that does not list it, a folder, and a C++ member
   with no `belongs`, each with a present path, keep today's path-only result (a marked one clears, an unmarked
   one stays). Premise: `hierarchy.go:32,158-162`. Test: `TestDecideLifecycleActions_FilesKeepPathRule`.
 - [x] 1.4 Guard (D1 seam): for each parser (Go, Java, Python, TS, Svelte, C), every entity's `ContainedBy` is in
   the result and lists it in `Contains`, on a fixture with nested members; C++ asserted as the known exception
-  (namespace/class members have no `ContainedBy`). Test: `TestParsers_DeclaredParentListsChild` in `source/ast` (C++ exception tracked as #595).
+  (namespace/class members have no `ContainedBy`). Test: `TestParsers_DeclaredParentListsChild` in `source/ast` (C++
+  exception tracked as #595).
 - [ ] 1.5 Readers: a `symbol_removed` dependent is left out of entries and `total`; a `symbol_removed` exact seed
   is dropped, an all-removed match is a miss, a live match beside a removed one is kept; a `path_missing` exact
   seed and dependent are kept (Tier 0 `deleted_query_visibility`); a handle query still resolves a marked entity.
@@ -33,8 +36,8 @@
 
 - [x] 2.1 `graph.LifecycleReasonSymbolRemoved` and the vocabulary description (`graph/lifecycle.go:30-42`,
   `source/vocabulary/lifecycle.go:39`).
-- [x] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only
-  (`processor/supersession/containment.go`).
+- [ ] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only
+  (`processor/supersession/containment.go`), with both reason transitions (D1).
 - [ ] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4): `symbol_removed` only.
 
 ## 3. Upstream and follow-ups
@@ -48,6 +51,9 @@
 - [x] 4.1 Integration: a watched Go root, delete a function from a file that stays, wait for the pass, and read
   the marker through graph query; restore it and read the clear.
   Test: `TestIntegration_SymbolRemovedFromLiveFile` in `internal/governance`.
+- [ ] 4.4 Acceptance (D1): for one retained handle, exact lookup through code-context hits after its file is
+  deleted, misses after the file is recreated without it, and hits after a second deletion.
+  Test: `TestIntegration_SymbolReasonFollowsTheFile` in `internal/governance`.
 - 4.2 After release (no checkbox: done after merge, recorded on #458): on the mini, `code_impact
   SubscribeForRequests` on semengine lists no `subscribeQueries` dependent, and the three ghosts carry
   `symbol_removed`.

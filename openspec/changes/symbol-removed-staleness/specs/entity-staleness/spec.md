@@ -4,11 +4,11 @@
 
 ### Requirement: A symbol removed from a file that still exists goes stale
 
-For a symbol in a present file (a code entity, not a file, folder or repo, with `code.structure.belongs`), the
-staleness pass SHALL follow its declared parents in the pass to the file. A complete chain of
-parents listing their child in `code.structure.contains` makes it live, clearing any marker but `source_removed`.
-A present parent omitting its declared child SHALL mark that child and its descendants `symbol_removed`. A parent
-not in the pass, or a cycle, alone SHALL change nothing.
+For a symbol (a code entity, not a file, folder or repo, with `code.structure.belongs`) in a present file, the
+staleness pass SHALL follow its declared parents in the pass to the file. A parent omitting its declared child
+SHALL set the child's and its descendants' reason to `symbol_removed`, replacing a filesystem reason. A complete
+reciprocal `code.structure.contains` chain clears any marker but `source_removed`. A missing parent or a cycle
+alone SHALL change nothing.
 
 #### Scenario: A method deleted from a file that still exists is marked
 
@@ -53,6 +53,14 @@ not in the pass, or a cycle, alone SHALL change nothing.
 - **GIVEN** a marked and an unmarked symbol whose file entity the pass's listing left out
 - **WHEN** the pass completes
 - **THEN** neither symbol's marker changes
+
+#### Scenario: The reason follows the file through delete, recreate and delete
+
+- **GIVEN** a watched `q.go` with `Run` and `Other`
+- **WHEN** `q.go` is deleted and the pass completes, then recreated with only `Other` and reindexed and the pass
+  completes, then deleted again and the pass completes
+- **THEN** `Run` carries `path_missing`, then `symbol_removed`, then `path_missing`, and an exact lookup of
+  `Run` hits, misses, then hits
 
 #### Scenario: A symbol in a deleted file keeps the path reason
 

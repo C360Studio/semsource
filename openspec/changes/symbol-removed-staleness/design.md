@@ -38,7 +38,8 @@ All lines at `8d7fe70` unless marked.
 ## Goals / Non-Goals
 
 Goals: mark a removed symbol once the pass sees its file's reindexed containment; clear it when it returns;
-leave it unchanged when a link is unavailable; stop listing `symbol_removed` entities in dependents and exact symbol seeds.
+leave it unchanged when a link is unavailable; stop listing `symbol_removed` entities in dependents and exact symbol
+seeds.
 Non-goals: see `proposal.md`.
 
 ## Decisions
@@ -46,13 +47,18 @@ Non-goals: see `proposal.md`.
 **D1. Follow declared parents to the file (recommended) / reach down from file entities / diff at publish
 time.** The rule covers symbols only: code entities whose `code.artifact.type` is not `file`, `folder` or `repo`
 and that carry `belongs`, in a present file. Files, folders and repos keep today's path rule, though they carry
-`belongs` too. For a symbol, follow its declared parents within the owner's pass up to the file entity:
-- a complete chain of reciprocal links (each parent lists the child below it in `contains`) to the file
-  establishes liveness, which clears any marker but `source_removed`;
-- a present parent that omits its declared child establishes removal for that child and its descendants, marked
-  `symbol_removed` if unmarked;
-- an unavailable link target (a parent not in the pass) or a cycle, with no omission found, leaves the marker
-  unchanged. `source_removed` is always preserved.
+`belongs` too. For a symbol, follow its declared parents within the owner's pass up to the file entity. A
+present parent that omits its declared child is an omission for that child and its descendants; a chain of
+reciprocal links (each parent lists the child below it in `contains`) to the file is complete. Then, in the
+judge's wording (PR #594, comment 7484384902): Preserve `source_removed`. For a symbol in a present file, an
+observed parent omission sets its stale reason to `symbol_removed`, including when it already carries a filesystem
+reason. A complete reciprocal chain to the file clears the marker. An unavailable parent or cycle alone leaves it as
+found. If the file is subsequently missing, a symbol carrying `symbol_removed` takes the applicable filesystem
+reason. Write only when the required marker differs.
+Since D4 keys visibility on the reason, a stale reason would change the answer: the missing-path rule
+(`lifecycle.go:506-513`) today skips an entity that already carries any marker, so both transitions are new.
+*Acceptance (same retained handle):* exact lookup hits after its file is deleted (`path_missing`), misses after
+the file is recreated without it (`symbol_removed`), and hits again after a second deletion (`path_missing`).
 The design fixes the result; traversal and caching are the implementation's. Reaching down from files marks
 every child of a container the listing omitted. Diffing at publish time needs the prior `contains` set stored,
 which the ruling forbids.
@@ -72,7 +78,10 @@ transient marker on a fresh symbol can last up to that interval (30 minutes), du
 path that stats with `path_missing` would read as a bug.
 
 **D4. Readers drop `symbol_removed` entities (recommended; the judge's ruling on PR #594, comment 7484311506) /
-drop every stale reason / keep them flagged `stale: true` / filter in a `Neighbors` wrapper.** Exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents and when selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If every exact match is excluded, return a miss. Preserve existing visibility for other stale reasons and allow direct lookup by full handle. It is one
+drop every stale reason / keep them flagged `stale: true` / filter in a `Neighbors` wrapper.** Exclude entities
+marked `symbol_removed` before counting and paging `code_impact` dependents and when selecting exact symbol seeds
+for `code_context`, `code_callers`, `code_callees` and `code_impact`. If every exact match is excluded, return a
+miss. Preserve existing visibility for other stale reasons and allow direct lookup by full handle. It is one
 reason check where the entity is already read: `page` (before `total`) and `exactSeedClient` (a seed set left
 empty becomes the engine's ready+absent miss). Every stale reason would break the deletion visibility contract
 (`openspec/specs/entity-staleness/spec.md:17-20`, Tier 0 `deleted_query_visibility` at
