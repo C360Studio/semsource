@@ -1,0 +1,23 @@
+# #387 Tier 1 restart re-embed override: the RELEASED v1.0.0-beta.15 core image
+# pinned by index digest, tier 1 (graph.semantic_search, dimensions 384) against
+# the compose semembed 0.2.1 pin, the frozen dogfood corpus, isolated project
+# (-p semb15t1) and loopback ports, beside the live dogfood stack on the mini,
+# which it never touches. TIER1_CONFIGS holds tier1.json; TIER1_CORPUS is the
+# corpus tree. semembed's metrics are published on 127.0.0.1:27081.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource:1.0.0-beta.15@sha256:16e1992d36d727067d4f3e51c400c677a05a7c60418f50e780e2e08daa80fa40
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:27080:8080"
+    volumes: !override
+      - ${TIER1_CONFIGS:?set TIER1_CONFIGS}:/etc/semsource:ro
+      - ${TIER1_CORPUS:?set TIER1_CORPUS}:/workspace:ro
+    restart: "no"
+  nats:
+    ports: !override
+      - "127.0.0.1:27222:4222"
+      - "127.0.0.1:27822:8222"
+  semembed:
+    ports: !override
+      - "127.0.0.1:27081:8081"
