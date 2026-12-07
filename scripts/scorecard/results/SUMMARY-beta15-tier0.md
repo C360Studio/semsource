@@ -84,13 +84,33 @@ holds the grader fixed.
 **Entities and bytes.**
 - Dogfood has 7,828 entities, the same as #337. That is #329's collision guard.
 - OSH has 28,464, 3 more than #337's 28,461. This is not investigated.
-- Context bytes rise 7.3% on dogfood and 16.1% on OSH. Bodies are byte-identical (D01: 20 nodes, 18,101 body bytes
-  in both runs).
-  - **Dogfood:** `code_impact` answers grow from 12.3 to 28.6 KB, because of the `dependents` block (composition
-    band 8.0 → 16.2 KB, impact 4.2 → 12.3 KB). Every other answer grows 4.5% (547.0 → 571.5 KB), from the
-    per-node `repository` field (#529, PR #550) with no change in body bytes.
-  - **OSH:** 20.6 KB of the 28.1 KB rise is C03's new result set (body bytes 13.8 → 33.3 KB). The rest is the
-    `repository` field and `dependents` (`code_impact` 5.3 → 8.0 KB).
+- **Context bytes rise 7.3% on dogfood (559.2 → 600.1 KB) and 16.1% on OSH (175.1 → 203.2 KB).** Below, the
+  answers are split by tool and body bytes are reported separately from context bytes. #337's run
+  (`fix329-*-B.json`, before #529) is the intermediate point.
+
+  | answers | beta.10 body / context | #337 body / context | beta.15 body / context |
+  |---|---|---|---|
+  | dogfood, 30 not `code_impact` | 353,878 / 546,980 | 363,216 / 557,104 | 363,216 / 571,485 |
+  | dogfood, 6 `code_impact` | 2,412 / 12,257 | 2,412 / 12,257 | 2,412 / 28,570 |
+  | OSH, 10 not `code_impact` | 113,060 / 169,865 | 132,582 / 190,086 | 132,582 / 195,230 |
+  | OSH, 3 `code_impact` | 937 / 5,254 | 937 / 5,177 | 937 / 8,003 |
+
+  - **Dogfood, the 30 answers that are not `code_impact`:**
+    - **beta.10 → #337:** 10 of these answers returned different bodies: D04, D06, D10, C04, C06, N02, L01, L02,
+      L06 and LX03. L01, for example, went from 6,275 to 8,228 body bytes. Together that is +9,338 body bytes and
+      +10,124 context bytes. The other 20 bodies are byte-identical (D01, for instance: 20 nodes, 18,101 bytes).
+      These are changed retrieval results in #337's range, and no cause is claimed for them.
+    - **#337 → beta.15:** bodies are identical, and context rises 14,381 B. Of that, 12,175 B are the 487
+      `"repository":"…"` pairs that #529 (PR #550) added to the nodes (measured from the answers). The remaining
+      2,206 B are not attributed.
+  - **Dogfood, `code_impact`:** answers grow from 12.3 to 28.6 KB. Those answers now carry the `dependents` block
+    (#534); the composition band goes 8.0 → 16.2 KB and impact 4.2 → 12.3 KB.
+  - **OSH, the 10 answers that are not `code_impact`:**
+    - **beta.10 → #337:** only C03's body changed (13,787 → 33,309 B, +20,640 context).
+    - **#337 → beta.15:** context rises 5,144 B, of which 3,750 B are 150 `repository` pairs. The rest includes
+      changed graph match properties, for example a `source.config.file-path` property on G01's top
+      match, and is not attributed further.
+  - **OSH, `code_impact`:** 5.3 → 8.0 KB (`dependents`).
 - The tools/list schema grows from 7,657 B to 10,005 B (the #529/#534/#539 arguments). It is session-fixed and excluded from the per-band figures.
 
 ## R1
@@ -145,11 +165,12 @@ embeds again once the embedder declares its dimensions (semengine#722, adopted i
   - `embedding.indexed_revision` went from 7,828 to 15,656, with the target equal.
 
   Every entity was re-published and none needed a provider call.
-- **Request counts compare** with alpha.7. **Seconds compare only within this column** (different machine). alpha.7's
+- **Request counts compare** with alpha.7. **Seconds compare only within this column** (different machine), and
+  they are the time until readiness was observed at 30-second polling, so each is an upper bound that may be up to 30 s too high. alpha.7's
   10 restart requests were already within noise, and the change to 0 is consistent with the `dimensions` fix.
 - **The seed's GRAPH stream** ended at 25 messages / 53.5 KB (`graph-stream-seeded.json`). Since #394 it no
   longer retains consumed messages.
-- **Not investigated:** the restarted process logged one WARN, "configuration file differs from the retained
+- **Not investigated:** the restarted process logged 15 WARN records after its new `StartedAt`, one of them configuration drift: "configuration file differs from the retained
   configuration" for `components.source-manifest` only (`semsource-restart.log`), although the file was byte-identical.
   The retained configuration stayed in effect and every outcome above holds.
 - **Evidence:** [`beta15-tier1/evidence-dogfood/`](beta15-tier1/evidence-dogfood/) holds the poll log, both status

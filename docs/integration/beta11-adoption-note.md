@@ -87,7 +87,7 @@ Rules that apply to every kind:
   [`configs/tiers/README.md`](../../configs/tiers/README.md)); it was qualified on alpha.7 (#327) and the shipped
   config now declares `dimensions: 384` so a restart keeps stored vectors (#378). Measured after the tag (#387, on the
   released beta.15 image, dogfood corpus `b4c2cfd9026b20b5`, 7,828 entities): a cold seed made 7,270 embedding
-  requests (1,426,023 tokens) in 638 s; a restart over the same store made **none** and was ready again in 32 s
+  requests (1,426,023 tokens) in 638 s; a restart over the same store made **none** and was ready again within 32 s
   ([`SUMMARY-beta15-tier0.md`](../../scripts/scorecard/results/SUMMARY-beta15-tier0.md)). At Tier 1 only, `graph_search` relevance is a rank score of at most 2/61 with `word_rank`/`vector_rank` and
   a `merge` block, so a client that thresholds `relevance` on the word scale breaks, and `embedding.ready` also waits
   for graph-embedding (#327).
