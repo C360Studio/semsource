@@ -917,12 +917,11 @@ The list below is the shape up to the latest public tag, beta.15:
    a cycle changes nothing; a later missing file gives the filesystem reason.
    Files, folders and repos keep the path rule; C++ members stay on it (#595).
    A watched edit triggers the pass once the publisher settles, and a recovery
-   pass runs every 30 minutes while watching. Boot runs no pass, so a kept
-   store's phantoms are marked by the first sweep, edit or recovery pass after
-   the republish, but only where the parent still has a member: a file or class
-   that lost its last member before the boot republishes no `contains`, keeps
-   its old list, and its removed symbols read as live until a reconciled edit
-   to that file. `code_impact` dependents (entries and `total`) and exact
+   pass runs every 30 minutes while watching. Boot runs no pass. After boot,
+   the first sweep, watched edit or recovery pass can mark a phantom once its
+   stored parent no longer lists it. If a file or class lost its last member
+   while SemSource was down, its old edge can survive startup until a
+   reconciled edit to that file. `code_impact` dependents (entries and `total`) and exact
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
