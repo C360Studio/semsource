@@ -68,9 +68,10 @@ beta.15 in place. From beta.13, beta.14's in-place notes apply too.
   reconciliation. A file or class that still declares at least one member
   carries `contains`, which replaces its stored list, so a later staleness pass
   marks every symbol it no longer lists. A file or class that lost its last
-  member while SemSource was down carries no `contains` at all, so its old list is kept and its removed symbols still read
-  as live, until a reconciled publish of that file, such as its next watched
-  edit (the known gap in `entity-publish-integrity`). To check one, make a
+  member while SemSource was down carries no `contains` at all, so its old
+  list is kept and its removed symbols still read as live until a reconciled
+  publish of that file, such as its next watched edit (the known gap in
+  `entity-publish-integrity`). To check one, make a
   watched edit to the affected file, then look for `symbol_removed` after the
   next pass. Boot itself runs no pass: the first comes with the first periodic
   sweep (`index_interval`), the first watched edit, or the 30-minute recovery
