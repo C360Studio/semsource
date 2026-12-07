@@ -31,9 +31,9 @@ import (
 )
 
 // TestIntegration_SymbolRemovedFromLiveFile proves #458 over a real graph stack
-// and a real ast-source: a function deleted from a watched file that stays is
-// marked symbol_removed by the staleness pass once the file's reindexed
-// contains set lands, its live sibling is not, and restoring the function
+// and a real ast-source with periodic indexing off: a function deleted from a
+// watched file that stays is marked symbol_removed by the pass the watcher's
+// edit triggers, its live sibling is not, and restoring the function
 // clears the marker.
 //
 // spec: entity-staleness / A symbol removed from a file that still exists goes stale
@@ -70,7 +70,7 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{"go"}}},
 		"instance_name":  instance,
 		"watch_enabled":  true,
-		"index_interval": "", // passes are triggered below, after each edit has landed
+		"index_interval": "", // no sweep: only the watcher's own triggers run the pass (#458 round 1, finding 2)
 	})
 	disc, err := astsource.NewComponent(astCfg, component.Dependencies{NATSClient: tc.Client, Platform: platform})
 	if err != nil {
@@ -114,22 +114,10 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 
 	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
 
-	pass := func() {
-		t.Helper()
-		if _, err := semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
-			Org: org, Systems: []string{system}, RootPath: root,
-			Reason: semsourcegraph.LifecycleReasonPathMissing,
-			Owner:  semsourcegraph.LifecycleOwner(instance, root),
-		}); err != nil {
-			t.Fatalf("trigger lifecycle pass: %v", err)
-		}
-	}
-
-	// Delete B from q.go; q.go stays. Once the file's reindexed contains set
-	// omits B, a pass marks B and leaves A.
+	// Delete B from q.go; q.go stays. The watcher's edit triggers the pass
+	// (#458 D2); nothing else is requested, and no sweep runs.
 	writeSource(t, qPath, onlyA)
 	waitContains(t, ctx, tc.Client, file.ID, b.ID, false, 20*time.Second)
-	pass()
 	waitTriple(t, ctx, tc.Client, b.ID, source.EntityLifecycleStale, semsourcegraph.LifecycleReasonSymbolRemoved, 20*time.Second)
 	if e, ok := fetchEntity(ctx, tc.Client, a.ID); !ok {
 		t.Errorf("A was not retained")
@@ -137,10 +125,9 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 		t.Errorf("live A was marked symbol_removed")
 	}
 
-	// Restore B: once the file lists it again, a pass clears the marker.
+	// Restore B through the watcher alone: its pass clears the marker.
 	writeSource(t, qPath, both)
 	waitContains(t, ctx, tc.Client, file.ID, b.ID, true, 20*time.Second)
-	pass()
 	waitPredicateAbsent(t, ctx, tc.Client, b.ID, source.EntityLifecycleStale, 20*time.Second)
 }
 
@@ -246,7 +233,7 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{"go"}}},
 		"instance_name":  instance,
 		"watch_enabled":  true,
-		"index_interval": "", // the recreate pass is triggered below once the edit has landed
+		"index_interval": "", // no sweep: only the watcher's own triggers run the pass
 	})
 	disc, err := astsource.NewComponent(astCfg, component.Dependencies{NATSClient: tc.Client, Platform: platform})
 	if err != nil {
@@ -298,17 +285,10 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, source.LifecycleReasonFileDeleted, 20*time.Second)
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
 
-	// 2. Recreate q.go without Run: once the file's contains omits it, a pass
-	// turns Run's reason to symbol_removed and the name stops being found.
+	// 2. Recreate q.go without Run: the watcher's create triggers the pass,
+	// which turns Run's reason to symbol_removed; the name stops being found.
 	writeSource(t, qPath, onlyOther)
 	waitContains(t, ctx, tc.Client, file.ID, run.ID, false, 20*time.Second)
-	if _, err := semsourcegraph.PublishLifecycleTrigger(ctx, tc.Client, semsourcegraph.LifecycleRunRequest{
-		Org: org, Systems: []string{system}, RootPath: root,
-		Reason: semsourcegraph.LifecycleReasonPathMissing,
-		Owner:  semsourcegraph.LifecycleOwner(instance, root),
-	}); err != nil {
-		t.Fatalf("trigger lifecycle pass: %v", err)
-	}
 	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, semsourcegraph.LifecycleReasonSymbolRemoved, 20*time.Second)
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, false, 20*time.Second)
 

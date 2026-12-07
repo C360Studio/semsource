@@ -51,7 +51,8 @@ const lifecycleTriggerTimeout = 30 * time.Second
 // staleness pass. A sweep runs one only after boot or a change (#438); this
 // heals what the change test misses (a pass that ran before the graph saw
 // the sweep's writes, a nested boundary's delete) at a cost the dogfood
-// host measured as idle-cheap (index_interval: 30m).
+// host measured as idle-cheap (index_interval: 30m). While watching, the
+// recovery pass also runs at this interval whatever index_interval is (#458).
 const lifecycleResyncInterval = 30 * time.Minute
 
 // astSourceSchema defines the configuration schema for the ast-source component.
@@ -526,6 +527,9 @@ func (c *Component) runSeed(ctx context.Context) error {
 		cancel := c.startPeriodicIndex(ctx)
 		cancels = append(cancels, cancel)
 	}
+	if c.config.WatchEnabled {
+		cancels = append(cancels, c.startLifecycleRecovery(ctx))
+	}
 
 	c.mu.Lock()
 	c.cancelFuncs = append(c.cancelFuncs, cancels...)
@@ -693,6 +697,11 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 					"path", event.Path,
 					"error", err)
 				c.incrementErrors()
+			} else {
+				// A symbol the edit removed or restored is judged by the
+				// file's new contains set, which no sweep may come to read
+				// (#458 D2).
+				c.triggerLifecycleAfterSettle(ctx, pw)
 			}
 		}
 	case semsourceast.OpDelete:
@@ -902,6 +911,59 @@ func lifecycleRunRequestFor(pw *pathWatcher, reason string) graph.LifecycleRunRe
 // explicit index_interval" is a legitimate tracked source (D5), not a frozen
 // one, and the two call sites have different preconditions.
 func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, reason string) {
+	c.workers.Go(func() { c.sendLifecycleRun(ctx, pw, reason) })
+}
+
+// triggerLifecycleAfterSettle runs the staleness pass for a watch path once the
+// publisher has sent a watched create or modify (#458 D2). Settling reports
+// publication, not graph-ingest's apply, so a pass can still read the file's
+// earlier contains set; the recovery pass bounds that. A publisher still busy
+// after lifecycleTriggerTimeout does not hold the pass back.
+func (c *Component) triggerLifecycleAfterSettle(ctx context.Context, pw *pathWatcher) {
+	c.workers.Go(func() {
+		waitCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
+		_ = c.publisher.WaitSettled(waitCtx)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		c.sendLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+	})
+}
+
+// startLifecycleRecovery runs the staleness pass for every watch path each
+// lifecycleResyncInterval while watching, whatever index_interval is (#458
+// D2): an edit whose pass read containment graph-ingest had not yet applied
+// is re-judged within that interval even when no sweep runs. Every tick runs
+// the pass; a due check that skipped one could stretch the bound past it.
+func (c *Component) startLifecycleRecovery(ctx context.Context) context.CancelFunc {
+	recoveryCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	c.workers.Go(func() {
+		ticker := time.NewTicker(lifecycleResyncInterval)
+		defer ticker.Stop()
+		c.runLifecycleRecovery(recoveryCtx, ticker.C)
+	})
+	return cancel
+}
+
+// runLifecycleRecovery triggers a pass for every watch path on each tick until
+// ctx ends.
+func (c *Component) runLifecycleRecovery(ctx context.Context, ticks <-chan time.Time) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
+			for _, pw := range c.watchers {
+				c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+			}
+		}
+	}
+}
+
+// sendLifecycleRun sends one staleness request for pw and records whether it
+// was accepted, so a refused one is retried by the next sweep.
+func (c *Component) sendLifecycleRun(ctx context.Context, pw *pathWatcher, reason string) {
 	req := lifecycleRunRequestFor(pw, reason)
 	send := c.lifecycleTrigger
 	if send == nil {
@@ -911,24 +973,22 @@ func (c *Component) triggerLifecycleRun(ctx context.Context, pw *pathWatcher, re
 		}
 	}
 	sentAt := c.clock()
-	c.workers.Go(func() {
-		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
-		defer cancel()
-		if err := send(runCtx, req); err != nil {
-			// The request was refused or unanswered, so no pass is queued
-			// and the next sweep retries. A pass that fails after being
-			// accepted is not seen here; the resync retries it.
-			pw.lifecycleCurrent.Store(false)
-			// "degraded" is in the original message: when this fails, staleness
-			// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
-			c.lifecycleFailing.Enter(c.logger,
-				"staleness lifecycle trigger is failing — retractions may linger",
-				"path", pw.root, "reason", reason, "error", err)
-		} else {
-			pw.lastLifecyclePass.Store(sentAt.UnixNano())
-			c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
-		}
-	})
+	runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
+	defer cancel()
+	if err := send(runCtx, req); err != nil {
+		// The request was refused or unanswered, so no pass is queued
+		// and the next sweep retries. A pass that fails after being
+		// accepted is not seen here; the resync retries it.
+		pw.lifecycleCurrent.Store(false)
+		// "degraded" is in the original message: when this fails, staleness
+		// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
+		c.lifecycleFailing.Enter(c.logger,
+			"staleness lifecycle trigger is failing — retractions may linger",
+			"path", pw.root, "reason", reason, "error", err)
+	} else {
+		pw.lastLifecyclePass.Store(sentAt.UnixNano())
+		c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
+	}
 }
 
 // parseDirectory parses all source files in a directory using the path's configured parsers.

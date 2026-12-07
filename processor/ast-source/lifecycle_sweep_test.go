@@ -122,6 +122,10 @@ func TestSweep_WatchEventMakesNextSweepRunLifecyclePass(t *testing.T) {
 	// case where only the watch event can make the pass run.
 	f.write("a/c/y.ts", "export function why() {}\nexport function again() {}\n")
 	f.watchModify("a/c/y.ts")
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a watch modify (#458 D2)")
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "a sweep after a watch modify")
 }
@@ -224,6 +228,10 @@ func TestSweep_WatchRestoreWithSameContentRunsLifecyclePass(t *testing.T) {
 		t.Fatalf("parse %s: result=%v err=%v", rel, res, err)
 	}
 	f.c.handleWatchEvent(f.ctx, f.pw, semsourceast.WatchEvent{Operation: semsourceast.OpCreate, Path: rel, Result: res})
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a watch create (#458 D2)")
 	f.settle()
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a watch restore with the same content")
@@ -301,5 +309,59 @@ func TestSweep_SameRelativeNameInTwoWatchPathsStaysIdle(t *testing.T) {
 	f.reindex()
 	if got := rec.take(); len(got) != 0 {
 		t.Errorf("an idle sweep over two paths sharing a relative name ran %d passes, want 0: %+v", len(got), got)
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_TriggersLifecyclePassAfterSettle(t *testing.T) {
+	// #458 D2: a watched edit is judged without waiting for a sweep, which
+	// index_interval "" never starts. The pass is sent only after the
+	// publisher has settled the edit's entities.
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	var sentPending []int
+	f.c.lifecycleTrigger = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+		sentPending = append(sentPending, int(f.c.publisher.Pending()))
+		return rec.send(ctx, req)
+	}
+	f.write("a/c/y.ts", "export function why() {}\n")
+	f.watchModify("a/c/y.ts")
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a watch modify with no sweep")
+	if len(sentPending) != 1 || sentPending[0] != 0 {
+		t.Errorf("publisher pending when the pass was sent = %v, want [0]", sentPending)
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestLifecycleRecovery_RunsAPassEveryTick(t *testing.T) {
+	// #458 D2: while watching, every recovery tick runs the pass for every
+	// watch path, with no due check that could skip one and stretch the
+	// bound past lifecycleResyncInterval.
+	f, rec := newSweepFixture(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	ticks := make(chan time.Time)
+	done := make(chan struct{})
+	go func() {
+		f.c.runLifecycleRecovery(ctx, ticks)
+		close(done)
+	}()
+	ticks <- time.Unix(0, 0)
+	ticks <- time.Unix(0, 0) // accepted only once the first tick was handled
+	cancel()
+	<-done
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := rec.take()
+	if len(got) != 2 {
+		t.Fatalf("two ticks ran %d passes, want 2: %+v", len(got), got)
+	}
+	for _, req := range got {
+		if req.Reason != graph.LifecycleReasonPathMissing || req.RootPath != f.pw.root {
+			t.Errorf("recovery run = %+v, want a path_missing run for %s", req, f.pw.root)
+		}
 	}
 }
