@@ -63,14 +63,20 @@ Coming from beta.12 or earlier, do the
 [beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
 beta.15 in place. From beta.13, beta.14's in-place notes apply too.
 
-- **Symbols already removed on a kept store are marked by the first pass after
-  boot.** The first boot republishes every file, so each file's `contains`
-  lists only the symbols it still declares. The staleness pass then marks every
-  symbol its file no longer lists. Boot itself runs no pass: the first comes
-  with the first periodic sweep (`index_interval`), the first watched edit, or
-  the 30-minute recovery pass while watching. A source with neither watching
-  nor `index_interval` is not re-judged. A pass that read the graph before the
-  republish applied is corrected by the next one.
+- **Symbols already removed on a kept store are marked once their stored
+  parent stops listing them.** The first boot republishes every file without
+  reconciliation. A file or class that still declares at least one member
+  carries `contains`, which replaces its stored list, so a later staleness pass
+  marks every symbol it no longer lists. A file or class that lost its last
+  member while SemSource was down carries no `contains` at all, so its old list is kept and its removed symbols still read
+  as live, until a reconciled publish of that file, such as its next watched
+  edit (the known gap in `entity-publish-integrity`). To check one, make a
+  watched edit to the affected file, then look for `symbol_removed` after the
+  next pass. Boot itself runs no pass: the first comes with the first periodic
+  sweep (`index_interval`), the first watched edit, or the 30-minute recovery
+  pass while watching. A source with neither watching nor `index_interval` is
+  not re-judged. A pass that read the graph before the republish applied is
+  corrected by the next one.
 - **Clients see one new stale reason and fewer stale answers.**
   `entity.lifecycle.stale` can carry `symbol_removed`; no field is added,
   removed or renamed. The results that leave such a symbol out are described
@@ -912,7 +918,10 @@ The list below is the shape up to the latest public tag, beta.15:
    A watched edit triggers the pass once the publisher settles, and a recovery
    pass runs every 30 minutes while watching. Boot runs no pass, so a kept
    store's phantoms are marked by the first sweep, edit or recovery pass after
-   the republish. `code_impact` dependents (entries and `total`) and exact
+   the republish, but only where the parent still has a member: a file or class
+   that lost its last member before the boot republishes no `contains`, keeps
+   its old list, and its removed symbols read as live until a reconciled edit
+   to that file. `code_impact` dependents (entries and `total`) and exact
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
