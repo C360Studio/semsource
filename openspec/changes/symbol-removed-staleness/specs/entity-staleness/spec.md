@@ -59,8 +59,21 @@ alone SHALL change nothing.
 - **GIVEN** a watched `q.go` with `Run` and `Other`
 - **WHEN** `q.go` is deleted and the pass completes, then recreated with only `Other` and reindexed and the pass
   completes, then deleted again and the pass completes
-- **THEN** `Run` carries `path_missing`, then `symbol_removed`, then `path_missing`, and an exact lookup of
-  `Run` hits, misses, then hits
+- **THEN** `Run` carries `file_deleted` (the watch-delete trigger), then `symbol_removed`, then `file_deleted`,
+  and an exact lookup of `Run` hits, misses, then hits
+
+#### Scenario: A deletion the sweep finds gives the sweep's reason
+
+- **GIVEN** `q.go` with `Run` and `Other`, deleted while no watch event is seen
+- **WHEN** the sweep's pass finds it missing, `q.go` is recreated with only `Other`, and the sweep later finds it
+  missing again
+- **THEN** `Run` carries `path_missing`, then `symbol_removed`, then `path_missing`
+
+#### Scenario: A watched edit converges without periodic indexing
+
+- **GIVEN** a watched root with `index_interval` empty and `q.go` holding `A` and `B`
+- **WHEN** `B` is deleted from `q.go` through the watcher, and later restored
+- **THEN** `B` carries `symbol_removed` and then no marker, with no other pass requested
 
 #### Scenario: A symbol in a deleted file keeps the path reason
 

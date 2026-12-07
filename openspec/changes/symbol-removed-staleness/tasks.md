@@ -2,7 +2,8 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+- [ ] 0.1 Owner (or judge, within the owner's ruling on #458) approves `proposal.md` and `design.md`.
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro and guards (each fails on main unless marked a guard)
 
@@ -66,13 +67,17 @@
   batches of 50, so 40 removed matches cannot hide a live 41st. Premise: `exact_seed.go:35` passed the engine's
   limit through; `repository.go:172` cuts scoped resolves. Test: `TestExactSeedsKeepALiveMatchPastTheCandidateWindow`
   (context, callers, callees, impact; with and without repository; `limitedGraph`).
-- [ ] 5.2 Finding 2: a watched edit converges without a periodic sweep, or the limit is re-ruled. Awaits the
-  ruling asked on PR #594 (design change: D2 and the proposal's timing bullet).
+- [ ] 5.2 Finding 2 (judge's ruling, comment 7485166680): after publishing a watched create or modify, wait for
+  the publisher to settle and trigger the staleness pass for that watch path; while watching, schedule a
+  recovery pass at `lifecycleResyncInterval` independent of `index_interval`. Premise: `component.go:525,674,
+  781-782`. Tests: unit tests for the edit trigger and the recovery tick (fake clock); the two `internal/governance`
+  integration tests drop their injected pass calls and run with `index_interval: ""`.
 - [x] 5.3 Finding 3: a request with no liveness oracle may not carry `symbol_removed`. Premise:
   `lifecycle.go:72` admitted it and `:476` stamps the request reason on every unmarked entity. Test:
   `TestInvalidLifecycleRequestIsRefusedAndNotQueued/symbol_removed_without_an_oracle`.
-- [ ] 5.4 Finding 4: the delta and D1's acceptance name the reason per deleting trigger (watch delete
-  `file_deleted`, sweep `path_missing`). Awaits the same ruling (design change: D1 acceptance text).
+- [ ] 5.4 Finding 4 (same ruling): the reason is named by the deleting trigger; the watch integration test
+  asserts `file_deleted → symbol_removed → file_deleted`, `TestDecideLifecycleActions_ReasonFollowsTheFile` the
+  `path_missing` transitions.
 - [x] 5.5 Finding 5: both integration tests wait for a watcher-delivered probe before their first one-shot
   operation (`awaitRootWatching`). Checked with a 3 s delay before watcher registration (overlay): both pass.
 

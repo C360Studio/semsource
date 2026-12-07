@@ -1,12 +1,10 @@
 # A symbol removed from a file that still exists goes stale
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:69b488b1f67d
 
-Track: design (adds an `entity-staleness` Requirement and a `fusion-gateway` Requirement). Scope set by the owner's
-ruling on #458 of 2026-12-07: "a symbol removed from a file that still exists is a phantom and must be marked
-stale", with the agreed direction (a containment rule in the staleness pass; readers stop presenting marked
-entities as live; no per-symbol versions, no stored prior sets, no new state).
+Track: design (adds an `entity-staleness` and a `fusion-gateway` Requirement). Scope: the owner's #458 ruling
+(2026-12-07), "a symbol removed from a file that still exists is a phantom and must be marked stale": a
+containment rule in the staleness pass, readers stop presenting it as live, no per-symbol versions or new state.
 
 ## Why
 
@@ -22,8 +20,9 @@ file's `contains` no longer lists them while their own `belongs` still names the
   the new reason `symbol_removed`, replacing a filesystem reason it already carries. A parent missing from the
   pass, or a cycle, changes nothing. If the file later goes missing, a `symbol_removed` symbol takes the
   filesystem reason. A marker is written only when it differs. Files, folders and repos keep today's path rule.
-- The pass judges the edges it reads, with no timestamps. A pass that runs while an edit is partly applied may
-  get a symbol wrong; the next pass over the applied edit corrects it.
+- The pass judges the edges it reads, with no timestamps. A watched create or edit triggers the pass once its
+  writes are published, and a recovery pass runs about every 30 minutes while watching, whatever
+  `index_interval` is; a pass that reads a half-applied edit is corrected by the next.
 - Exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents and when
   selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If every
   exact match is excluded, return a miss. Preserve existing visibility for other stale reasons and allow direct
@@ -36,25 +35,25 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 - **A function or method deleted from a file that still exists is marked stale once the file is reindexed.**
   It is kept in the graph, and comes back live if the code returns. Nothing new is stored to decide it.
-- **The reason follows the file.** A function whose file was deleted stays findable; if the file comes back
-  without it, it stops being found; if the file is deleted again, it is findable again, as any deleted file's
-  symbols are.
+- **The reason follows the file.** A function whose file was deleted stays findable (marked by how the deletion
+  was seen); if the file comes back without it, it stops being found; deleted again, it is findable again.
 - **When the evidence is incomplete, nothing changes.** If the pass cannot see a parent between the symbol and
   its file, the symbol is neither marked nor cleared on that pass.
-- **A brand-new function can briefly read as removed.** If a pass runs while an edit is half applied, a new
-  function may be marked and hidden from answers until the next pass, at most about 30 minutes later.
+- **Edits are re-checked right away, with a 30-minute backstop.** A removed or restored function is usually
+  updated seconds after the edit, even with periodic indexing off; one caught half applied is fixed within about
+  30 minutes, and may be briefly hidden or shown until then.
 - **Code answers stop naming a symbol removed from a file that still exists**: the dependents list and the
   matches for a symbol name leave it out, so a name that only matches removed code reads as not found. A symbol
   whose whole file was deleted stays findable and ranked lower, as today, and can still appear among dependents.
   Asking by full handle still returns either.
-- **Callers and impact counts computed inside semengine may still include a removed caller**; issue filed.
-- **C++ members inside a namespace or class stay unjudged** (the parser gives them no parent); follow-up issue.
+- **Callers/impact counts computed inside semengine may still include a removed caller**, and **C++ namespace or
+  class members stay unjudged** (no parent link); an issue is filed for each.
 
 ## Non-goals
 
-- The restart gap (#336): an edit made while semsource was down still waits for a full reindex.
-- Search and natural-language results, which keep today's demotion of marked entities.
-- Retracting a removed symbol's own edges, or any change to entity IDs or retention. No reseed.
+- The restart gap (#336): an edit made while semsource was down waits for a full reindex.
+- Search and natural-language results (keep today's demotion); retracting a removed symbol's edges; any ID or
+  retention change. No reseed.
 
 ## Consumers
 
