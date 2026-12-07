@@ -7,15 +7,19 @@
 
 ## 1. Repro and guards (each fails on main unless marked a guard)
 
-- [ ] 1.1 Pass, pure core: a symbol whose file entity is newer and no longer lists it is marked `symbol_removed`;
-  its sibling still listed is untouched. Premise: `lifecycle.go:550` clears and never marks a present-path code
+- [ ] 1.1 Pass, pure core: a symbol whose file entity no longer lists it is marked `symbol_removed`; its sibling
+  still listed is untouched. Premise: `lifecycle.go:550` clears and never marks a present-path code
   entity. Test: `TestDecideLifecycleActions_SymbolRemoved` (expected marks are literal IDs and reasons).
-- [ ] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol newer than its
-  file, or whose file is absent from the judged set, is neither marked nor cleared (marked and unmarked cases);
-  a symbol of a deleted file takes the path reason; `source_removed` is kept; a containment cycle is unknown.
-  Test: same file, table cases with literal expected marks.
-- [ ] 1.3 Guard: an entity with no `belongs` edge (file, folder, C++ member) keeps today's path-only result.
-  Test: `TestDecideLifecycleActions_NoBelongsKeepsPathRule`.
+- [ ] 1.2 Pass: a class removed with its method marks both; a restored symbol clears; a symbol whose parent (file
+  or class) is absent from the judged set, or whose chain has a cycle, is neither marked nor cleared (marked and
+  unmarked cases); a symbol of a deleted file takes the path reason; `source_removed` is kept. Two-pass
+  histories, each pass fed the previous pass's marker writes: (a) the judge's case on PR #594 (pass 1 sees file
+  and class, not the method, and marks the class; pass 2 sees all three): the method is marked on pass 2 and
+  stays marked on a pass 3; (b) a new function before its file's new `contains`: marked on pass 1, cleared on
+  pass 2. Test: same file, table cases with literal expected marks.
+- [ ] 1.3 Guard: a file entity whose `belongs` names a folder that does not list it, a folder, and a C++ member
+  with no `belongs`, each with a present path, keep today's path-only result (a marked one clears, an unmarked
+  one stays). Premise: `hierarchy.go:32,158-162`. Test: `TestDecideLifecycleActions_FilesKeepPathRule`.
 - [ ] 1.4 Guard (D1 seam): for each parser (Go, Java, Python, TS, Svelte, C), every entity's `ContainedBy` is in
   the result and lists it in `Contains`, on a fixture with nested members; C++ asserted as the known exception
   (namespace/class members have no `ContainedBy`). Test: `TestParsers_BelongsParentListsChild` in `source/ast`.
@@ -27,7 +31,7 @@
 
 - [ ] 2.1 `graph.LifecycleReasonSymbolRemoved` and the vocabulary description (`graph/lifecycle.go:30-42`,
   `source/vocabulary/lifecycle.go:39`).
-- [ ] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), using `UpdatedAt` from the judged states.
+- [ ] 2.2 Containment verdict in `decideLifecycleActions` (D1, D2), from the judged states' edges only.
 - [ ] 2.3 Reader filters in `dependents.go` `page` and `exact_seed.go` (D4).
 
 ## 3. Upstream and follow-ups

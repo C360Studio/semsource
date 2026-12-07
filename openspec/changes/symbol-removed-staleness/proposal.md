@@ -17,10 +17,13 @@ while the method's own `belongs` edge still names that file.
 
 ## What Changes
 
-- The staleness pass judges every code symbol that has a `belongs` parent: when the parent is in the pass,
-  was written after the symbol, and does not list it in `contains` (or is itself judged removed), the symbol is
-  marked with the new reason `symbol_removed`. When the parent lists it and is live, any marker except
-  `source_removed` clears. A parent missing from the pass, or older than the symbol, is no evidence either way.
+- The staleness pass follows each code symbol's declared parents (`belongs`) up to its file. A complete chain
+  of parents that list their child in `contains` makes the symbol live, which clears any marker except
+  `source_removed`. A parent in the pass that omits its declared child marks that child and everything under it
+  with the new reason `symbol_removed`. A parent missing from the pass, or a cycle, changes nothing. Files,
+  folders and repos keep today's path rule.
+- The pass judges the edges it reads, with no timestamps. A pass that runs while an edit is partly applied may
+  get a symbol wrong; the next pass over the applied edit corrects it.
 - `code_impact`'s dependents page and the exact symbol seeds of `code_context`, `code_callers`,
   `code_callees` and `code_impact` leave out entities carrying the staleness marker. Both already read the
   entity, so no read is added. A full handle still resolves a marked entity: retained history stays reachable.
@@ -33,8 +36,10 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 - **A function or method deleted from a file that still exists is marked stale once the file is reindexed.**
   It is kept in the graph, and comes back live if the code returns. Nothing new is stored to decide it.
-- **When the evidence is incomplete, nothing changes.** If the pass cannot see the containing file, or the file
-  was written before the symbol, the symbol is neither marked nor cleared on that pass.
+- **When the evidence is incomplete, nothing changes.** If the pass cannot see a parent between the symbol and
+  its file, the symbol is neither marked nor cleared on that pass.
+- **A brand-new function can briefly read as removed.** If a pass runs while an edit is half applied, a new
+  function may be marked and hidden from answers until the next pass, at most about 30 minutes later.
 - **Code answers stop naming any stale symbol** (deleted file or removed symbol): the dependents list and the
   matches for a symbol name leave them out, so a name that only matches removed code reads as not found. Asking
   by full handle still returns it.

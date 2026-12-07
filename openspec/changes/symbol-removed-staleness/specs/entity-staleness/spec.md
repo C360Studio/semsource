@@ -4,11 +4,11 @@
 
 ### Requirement: A symbol removed from a file that still exists goes stale
 
-The staleness pass SHALL judge a code entity with a `code.structure.belongs` parent and a present path by
-containment. It is live when its parent is in the pass, lists it in `code.structure.contains`, and is a file or
-itself live; then any marker but `source_removed` clears. It is removed, marked `symbol_removed`, when its parent is
-in the pass and is itself removed, or was written after it and does not list it. Otherwise the pass leaves it as
-it is.
+For a symbol in a present file (a code entity, not a file, folder or repo, with `code.structure.belongs`), the
+staleness pass SHALL follow its declared parents in the pass to the file. A complete chain of
+parents listing their child in `code.structure.contains` makes it live, clearing any marker but `source_removed`.
+A present parent omitting its declared child SHALL mark that child and its descendants `symbol_removed`. A parent
+not in the pass, or a cycle, alone SHALL change nothing.
 
 #### Scenario: A method deleted from a file that still exists is marked
 
@@ -28,11 +28,25 @@ it is.
 - **WHEN** it is restored to its file, the file is reindexed and the pass completes
 - **THEN** it carries no marker
 
-#### Scenario: A symbol written after its file's last write is not marked
+#### Scenario: A removed class's method is marked after the class's own marker write
 
-- **GIVEN** a new function whose entity was applied before its file's new `contains` set
-- **WHEN** the pass runs between the two writes
-- **THEN** the function is neither marked nor cleared
+- **GIVEN** class `A` with method `m` deleted from a Java file that still exists, the file reindexed, and a first
+  pass that saw the file and `A` but not `m` and marked `A`
+- **WHEN** a later pass sees the file, `A` and `m`
+- **THEN** `m` carries `symbol_removed` and `A` keeps it, on that pass and every later one
+
+#### Scenario: A partly applied edit converges on the next pass
+
+- **GIVEN** a new function whose entity was applied before its file's new `contains` set, and a pass between the
+  two writes that marked it `symbol_removed`
+- **WHEN** the next pass runs after both writes
+- **THEN** the function carries no marker
+
+#### Scenario: A file keeps the path rule
+
+- **GIVEN** an indexed file entity whose `belongs` names a folder that does not list it
+- **WHEN** the pass completes and the file exists
+- **THEN** the file carries no marker
 
 #### Scenario: A symbol whose file is not in the pass is left as it is
 

@@ -23,8 +23,9 @@ All lines at `8d7fe70` unless marked.
   child in `Contains` for every entity of Go, Java (nested classes and methods under their class), Python, TS
   (methods under their class), Svelte (script symbols under the component) and C. C++ members of a namespace or
   class have no `ContainedBy` at all, and the namespace lists no children; only top-level ones belong to the file.
-- Graph-ingest stamps `UpdatedAt` with its own clock on every applied write (semengine `b4def72`,
-  `processor/graph-ingest/entity_writes.go:254,367,449`; `graph/types.go:42`).
+- File entities also carry `belongs`, to their folder or repo (`source/ast/hierarchy.go:32`), and folders to
+  their parent folder or repo (`:158-162`). `code.artifact.type` names `file`, `folder` and `repo`
+  (`source/ast/predicates.go:24,103-105`).
 - AST triggers: an edit resets `lifecycleCurrent` (`processor/ast-source/component.go:674`), so the next sweep runs
   the pass (`:781-782`). A pass may run before that sweep's buffered writes land (shortcut, `:775-779`).
 - Readers: `listDependents` hydrates every dependent and `page` lists each one hydrated (`processor/code-context/
@@ -36,26 +37,36 @@ All lines at `8d7fe70` unless marked.
 
 ## Goals / Non-Goals
 
-Goals: mark a removed symbol on the pass after its file is reindexed; clear it when it returns; never mark on
-incomplete evidence; stop listing marked entities in dependents and exact symbol seeds.
+Goals: mark a removed symbol once the pass sees its file's reindexed containment; clear it when it returns;
+leave it unchanged when a link is unavailable; stop listing marked entities in dependents and exact symbol seeds.
 Non-goals: see `proposal.md`.
 
 ## Decisions
 
-**D1. Judge each `belongs` link (recommended) / reach down from file entities / diff at publish time.**
-A symbol S with a `belongs` parent P in a present file is: *live* when P is in the pass, P's `contains` lists S,
-and P is a file entity or itself live; *removed* when P is in the pass and either P is itself removed, or P was
-written after S (`P.UpdatedAt > S.UpdatedAt`) and does not list S; *unknown* otherwise. Removed marks (if
-unmarked); live clears any marker but `source_removed`; unknown does nothing. Computed once per pass over the
-judged set, memoised, with a cycle read as unknown. Entities without `belongs` keep today's path-only rule. Reaching down from files marks every child of a container the listing omitted. Diffing at
-publish time needs the prior `contains` set stored, which the ruling forbids.
+**D1. Follow declared parents to the file (recommended) / reach down from file entities / diff at publish
+time.** The rule covers symbols only: code entities whose `code.artifact.type` is not `file`, `folder` or `repo`
+and that carry `belongs`, in a present file. Files, folders and repos keep today's path rule, though they carry
+`belongs` too. For a symbol, follow its declared parents within the owner's pass up to the file entity:
+- a complete chain of reciprocal links (each parent lists the child below it in `contains`) to the file
+  establishes liveness, which clears any marker but `source_removed`;
+- a present parent that omits its declared child establishes removal for that child and its descendants, marked
+  `symbol_removed` if unmarked;
+- an unavailable link target (a parent not in the pass) or a cycle, with no omission found, leaves the marker
+  unchanged. `source_removed` is always preserved.
+The design fixes the result; traversal and caching are the implementation's. Reaching down from files marks
+every child of a container the listing omitted. Diffing at publish time needs the prior `contains` set stored,
+which the ruling forbids.
 *Adopter seam:* a parser must list each child in its `ContainedBy`'s `Contains`; a parser that sets
 `ContainedBy` without that would get its symbols marked. Task 1.4 guards this per language.
 
-**D2. The write-order guard (recommended) / none.** Without it, a new symbol applied before its file's new
-`contains` reads as removed, and with D3 a fresh function vanishes from answers until the next pass (up to 30
-minutes, per the `:775-779` shortcut). With it, S newer than P is unknown. A ghost is never republished, so its
-file's later write always outdates it. A marker write bumps S, which only defers a mark that is already in place.
+**D2. Judge the containment the pass sees and converge on the next pass (recommended) / order by write time.**
+No timestamp is compared: `UpdatedAt` orders every graph write, the pass's own markers included, so it cannot tell
+which AST containment set is current. In the judge's counterexample (PR #594), the class's marker write moved it
+past its file, and a write-order guard then left the class's method unmarked on every later complete pass. The
+pass therefore judges the edges it reads. While an edit is partly applied (a new symbol before its file's new
+`contains`, or the reverse), a pass can mark a live symbol or miss a removed one; the next pass over the applied
+edit corrects it. A mixed write is resolved by the existing periodic resync (`component.go:775-779`), so a
+transient marker on a fresh symbol can last up to that interval (30 minutes), during which D4 hides it.
 
 **D3. New reason `symbol_removed` (recommended) / reuse `path_missing`.** The reason tells an operator why; a
 path that stats with `path_missing` would read as a bug.
@@ -77,7 +88,8 @@ every C++ entity's edges and widens review; unjudged is safe (no false mark).
 
 - A parser regression that drops a child from `Contains` marks live symbols and hides them from answers (D1 seam).
   Task 1.4 pins the invariant per language on fixtures.
-- Graph-ingest clock skew is not a factor: both stamps come from the same process.
+- Transient mixed writes (D2): a fresh symbol can be marked and hidden until the next pass over the applied edit,
+  at most the resync interval. Task 1.2's two-pass history and 4.1 assert convergence once the graph settles.
 - A prefix listing that omits S (#821) leaves a ghost unmarked until a later pass; readOmittedStale covers only
   remembered marks. This is the existing shortcut's limit, unchanged.
 - D4 makes a name that only matches removed code a miss with suggestions, not a demoted hit.
