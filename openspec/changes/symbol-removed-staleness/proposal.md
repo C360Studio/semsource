@@ -1,6 +1,7 @@
 # A symbol removed from a file that still exists goes stale
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:b40b15380311
 
 Track: design (adds an `entity-staleness` and a `fusion-gateway` Requirement). Scope: the owner's #458 ruling
 (2026-12-07), "a symbol removed from a file that still exists is a phantom and must be marked stale": a
