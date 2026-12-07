@@ -98,15 +98,20 @@ holds the grader fixed.
   - **Dogfood, the 30 answers that are not `code_impact`:**
     - **beta.10 → #337:** 10 of these answers returned different bodies: D04, D06, D10, C04, C06, N02, L01, L02,
       L06 and LX03. L01, for example, went from 6,275 to 8,228 body bytes. Together that is +9,338 body bytes and
-      +10,124 context bytes. The other 20 bodies are byte-identical (D01, for instance: 20 nodes, 18,101 bytes).
-      These are changed retrieval results in #337's range, and no cause is claimed for them.
+      +10,124 context bytes.
+    - Twelve more answers return the same set of bodies, but in a different order, and their byte counts are
+      unchanged: D01, D02, D03, D08, D09, C05, X01, X02, L03, L04, L05 and L07. D01, for example, has 20 nodes and
+      18,101 body bytes in all three runs.
+    - The remaining 8 are unchanged.
+    - These changes happen in the stretch between beta.10 and #337, and no cause is claimed for them.
     - **#337 → beta.15:** bodies are identical, and context rises 14,381 B. Of that, 12,175 B are the 487
       `"repository":"…"` pairs that #529 (PR #550) added to the nodes (measured from the answers). The remaining
       2,206 B are not attributed.
   - **Dogfood, `code_impact`:** answers grow from 12.3 to 28.6 KB. Those answers now carry the `dependents` block
     (#534); the composition band goes 8.0 → 16.2 KB and impact 4.2 → 12.3 KB.
   - **OSH, the 10 answers that are not `code_impact`:**
-    - **beta.10 → #337:** only C03's body changed (13,787 → 33,309 B, +20,640 context).
+    - **beta.10 → #337:** only C03 returned different bodies (13,787 → 33,309 B, +20,140 context). The other answers
+      add 81 B between them. D01 and N02 return the same bodies in a different order.
     - **#337 → beta.15:** context rises 5,144 B, of which 3,750 B are 150 `repository` pairs. The rest includes
       changed graph match properties, for example a `source.config.file-path` property on G01's top
       match, and is not attributed further.
