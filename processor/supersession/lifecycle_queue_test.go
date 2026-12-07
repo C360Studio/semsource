@@ -174,6 +174,8 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	deletedAbsent.RootPath, deletedAbsent.Absent, deletedAbsent.Deleted = "", []string{"q.go"}, []string{"q.go"}
 	deletedEscapes := lifecycleReq("docs")
 	deletedEscapes.Deleted = []string{"a.go", "../q.go"}
+	deletedRoot := lifecycleReq("docs")
+	deletedRoot.Deleted = []string{"./"}
 
 	for name, tt := range map[string]struct {
 		req  graph.LifecycleRunRequest
@@ -191,7 +193,8 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 		// Round 2, finding 3: only a watch delete names an observed path.
 		"deleted on a sweep request": {deletedSweep, "deleted needs reason"},
 		"deleted without a root":     {deletedAbsent, "deleted needs reason"},
-		"deleted outside the root":   {deletedEscapes, "not local to the root"},
+		"deleted outside the root":   {deletedEscapes, "not a path below the root"},
+		"deleted root":               {deletedRoot, "not a path below the root"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := send(t, c, tt.req); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -531,5 +534,38 @@ func TestWatchDeleteBurstStaysOnePendingPass(t *testing.T) {
 	sweep.Reason = graph.LifecycleReasonPathMissing
 	if merged, err := q.push(normalizeLifecycleRequest(sweep)); err != nil || merged || q.size() != 2 {
 		t.Fatalf("a sweep request merged=%v err=%v size=%d, want its own slot", merged, err, q.size())
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestWatchDeleteDoesNotJumpAnOlderSnapshot(t *testing.T) {
+	// Review round 3, finding 4: delete a.go, a completed Absent snapshot of
+	// the same scope taken while b.go existed, then delete b.go. Merged into
+	// the first slot, b.go's delete would run before the snapshot, which
+	// would then clear it. It keeps its own slot after the snapshot; spellings
+	// of one path are one path.
+	var q lifecycleQueue
+	delA, delB := lifecycleReq("sys"), lifecycleReq("sys")
+	delA.Deleted, delB.Deleted = []string{"./a.go"}, []string{"b.go"}
+	snap := lifecycleReq("sys")
+	snap.RootPath, snap.Absent = "", []string{}
+	for _, req := range []graph.LifecycleRunRequest{delA, snap, delB} {
+		if merged, err := q.push(normalizeLifecycleRequest(req)); err != nil || merged {
+			t.Fatalf("push %+v: merged=%v err=%v, want its own slot", req, merged, err)
+		}
+	}
+	var got [][]string
+	for _, r := range q.pending {
+		got = append(got, r.Deleted)
+	}
+	want := [][]string{{"a.go"}, nil, {"b.go"}}
+	if len(got) != 3 || !slices.Equal(got[0], want[0]) || got[1] != nil || !slices.Equal(got[2], want[2]) {
+		t.Fatalf("pending deleted = %v, want %v in order", got, want)
+	}
+	// A later delete after b.go's joins b.go's slot: the burst still collapses.
+	delC := lifecycleReq("sys")
+	delC.Deleted = []string{"c.go"}
+	if merged, err := q.push(normalizeLifecycleRequest(delC)); err != nil || !merged || !slices.Equal(q.pending[2].Deleted, []string{"b.go", "c.go"}) {
+		t.Fatalf("c.go merged=%v err=%v pending=%v, want it joined to b.go's slot", merged, err, q.pending[2].Deleted)
 	}
 }

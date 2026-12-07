@@ -18,6 +18,7 @@ import (
 // TestExactSeedDecorator pins D4: symbol-mode resolves keep only byte-exact
 // display-name matches (methods by their bare name), zero survivors yield an
 // empty seed set (the engine's miss path), and NL mode passes through unfiltered.
+// spec: fusion-gateway / Impact seeds resolve exactly
 func TestExactSeedDecorator(t *testing.T) {
 	g := fusiontest.NewMemGraph()
 	exact := "o.semsource.golang.s.function.SystemSlug"
@@ -30,7 +31,7 @@ func TestExactSeedDecorator(t *testing.T) {
 	g.SetResolve("Fuse", method)
 	g.SetResolve("systemslug", lookalike, exact)
 
-	c := exactSeedClient{g}
+	c := exactSeedClient{RetrievalClient: g}
 	ctx := context.Background()
 
 	res, err := c.Resolve(ctx, fusion.ResolveQuery{Query: "SystemSlug", Mode: fusion.ResolveModeSymbol})
@@ -57,6 +58,7 @@ func TestExactSeedDecorator(t *testing.T) {
 // TestFuse_VerbEngineSelection pins the D4 verb split end-to-end through serve:
 // impact answers drop the case lookalike; search keeps folded recall. It also
 // pins D5: the impact response NAMES a direct dependent via the relations facet.
+// spec: fusion-gateway / Impact seeds resolve exactly
 func TestFuse_VerbEngineSelection(t *testing.T) {
 	g := fusiontest.NewMemGraph()
 	store := fusiontest.NewMemStore()
@@ -74,7 +76,7 @@ func TestFuse_VerbEngineSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exactEng, err := fusion.NewEngine(exactSeedClient{g}, resolver, slog.Default())
+	exactEng, err := fusion.NewEngine(exactSeedClient{RetrievalClient: g}, resolver, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}

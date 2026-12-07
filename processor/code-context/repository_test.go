@@ -48,8 +48,9 @@ type limitedGraph struct {
 	reads    atomic.Int64
 	// unreadable IDs hydrate as a per-entity fault, as a damaged entity does.
 	unreadable map[string]bool
-	// failing IDs fail the whole batch read that asks for them.
-	failing map[string]bool
+	// failing IDs fail the whole batch read that asks for them; slow IDs hold
+	// it until its context ends.
+	failing, slow map[string]bool
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
@@ -72,6 +73,10 @@ func (g *limitedGraph) Entities(ctx context.Context, ids []string) (fusion.Hydra
 	for _, id := range ids {
 		if g.failing[id] {
 			return fusion.Hydration{}, errors.New("batch read failed")
+		}
+		if g.slow[id] {
+			<-ctx.Done()
+			return fusion.Hydration{}, ctx.Err()
 		}
 	}
 	readable := make([]string, 0, len(ids))

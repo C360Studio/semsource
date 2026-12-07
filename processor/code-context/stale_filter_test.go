@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/c360studio/semengine/pkg/fusion"
 
@@ -160,7 +161,7 @@ func TestExactSeedsStopReadingOnceTheAnswerIsFull(t *testing.T) {
 	g.failing[order[45]] = true
 	g.SetResolve("Run", order...)
 
-	res, err := exactSeedClient{g}.Resolve(context.Background(),
+	res, err := exactSeedClient{RetrievalClient: g}.Resolve(context.Background(),
 		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -170,8 +171,10 @@ func TestExactSeedsStopReadingOnceTheAnswerIsFull(t *testing.T) {
 	}
 
 	// A read the answer does need still fails it (ready ≠ not-found).
-	g.failing = map[string]bool{order[10]: true}
-	if _, err := (exactSeedClient{g}).Resolve(context.Background(),
+	// A fresh graph value: the cancelled read-ahead above may still be reading
+	// g's fault set.
+	needed := &limitedGraph{MemGraph: g.MemGraph, failing: map[string]bool{order[10]: true}}
+	if _, err := (exactSeedClient{RetrievalClient: needed}).Resolve(context.Background(),
 		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40}); err == nil {
 		t.Fatal("a failed read inside the answer was not reported")
 	}
@@ -199,7 +202,9 @@ func TestExactSeedsReadFullBatchesPastLookalikes(t *testing.T) {
 		order = append(order, id)
 	}
 	g.SetResolve("Run", order...)
-	res, err := exactSeedClient{g}.Resolve(context.Background(),
+	// Reads run in the order they are started, so the count is exact.
+	inOrder := exactSeedClient{RetrievalClient: g, spawn: func(read func()) { read() }}
+	res, err := inOrder.Resolve(context.Background(),
 		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +212,53 @@ func TestExactSeedsReadFullBatchesPastLookalikes(t *testing.T) {
 	if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:39]) {
 		t.Fatalf("seeds = %d, want the 39 exact matches", len(got))
 	}
-	if reads := g.reads.Load(); reads > 1+7 { // one resolve, ceil(339/50) hydrations
-		t.Errorf("reads = %d, want at most 8", reads)
+	// One resolve, then per batch of 50 a short needed read and the
+	// read-ahead behind it: 15, not one read per candidate (301).
+	if reads := g.reads.Load(); reads != 15 {
+		t.Errorf("reads = %d, want 15", reads)
+	}
+}
+
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestExactSeedsDoNotWaitOnASlowCandidatePastTheAnswer(t *testing.T) {
+	// Review round 3, finding 1: 51 live Run methods, the first 40 readable at
+	// once and only the 46th slow until the caller's deadline. The answer is
+	// the first 40, without spending the deadline on a candidate it does not
+	// need, for the resolver and for every exact-answer verb.
+	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph(), slow: map[string]bool{}}
+	var order []string
+	for i := range 51 {
+		id := repoID(repoA, "method", fmt.Sprintf("a-%02d-go-Run", i))
+		addMethod(g.MemGraph, id, "Run", fmt.Sprintf("a%02d.go", i), 1, "")
+		order = append(order, id)
+	}
+	g.slow[order[45]] = true
+	g.SetResolve("Run", order...)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	res, err := exactSeedClient{RetrievalClient: g}.Resolve(ctx,
+		fusion.ResolveQuery{Query: "Run", Mode: fusion.ResolveModeSymbol, Limit: 40})
+	if err != nil {
+		t.Fatalf("resolve: %v (waited on the slow surplus candidate)", err)
+	}
+	if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:40]) {
+		t.Fatalf("seeds = %d, want the first 40 in resolve order", len(got))
+	}
+
+	c := newRepositoryComponent(t, "code", g)
+	for _, repository := range []string{"", repoA} {
+		for _, verb := range []string{"context", "callers", "callees", "impact"} {
+			body := `{"query":"Run"`
+			if repository != "" {
+				body += `,"repository":"` + repository + `"`
+			}
+			if _, err := c.serve(ctx, verb, []byte(body+`}`)); err != nil {
+				t.Errorf("%s, repository %q: %v", verb, repository, err)
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the deadline was spent")
 	}
 }

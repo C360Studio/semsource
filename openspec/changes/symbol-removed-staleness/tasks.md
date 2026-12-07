@@ -101,6 +101,24 @@
   stack the delete request delayed 2 s fails with the relabel removed. `awaitRootWatching` checks before it
   writes again.
 
-## 7. Archive
+## 7. Review round 3 (comment 7486777283 at 3538941; judge 7486857014 rules all four blocking)
 
-- [ ] 7.1 Archive this change after the approving review record.
+- [x] 7.1 Finding 1: each exact-seed step waits only on a read of at most the remaining slots; the rest of a
+  batch is read ahead and used only once it has succeeded or wins the race against the needed read it covers.
+  Tests: `TestExactSeedsDoNotWaitOnASlowCandidatePastTheAnswer` (46th slow until the deadline; resolver and the
+  four verbs, scoped and not; times out on `3538941`), `TestExactSeedsReadFullBatchesPastLookalikes` (exactly
+  15 reads with reads run in order), the immediate-error and later-live-match tests kept.
+- [x] 7.2 Finding 2: a request naming observed deletes chooses each missing path's reason in the grouped
+  decision: `file_deleted` at or under a named path, `path_missing` otherwise; without `Deleted`, the request's
+  reason as before; `source_removed` untouched. Named paths are cleaned (`./q.go` is `q.go`); the root is
+  refused. Tests: `TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder` (unrelated file unmarked,
+  `symbol_removed` or `path_missing`; both orders; both spellings), the `deleted root` refusal.
+- [x] 7.3 Finding 3: the second traversal is gone; one stat per path, at most one action per entity. Test:
+  `TestDecideRequest_OneObservationPerPath` (flipping oracle: one call per path, disjoint mark and clear).
+- [x] 7.4 Finding 4: a delete merges only into the newest pending request of its scope (org, systems,
+  owner), never past one. Test: `TestWatchDeleteDoesNotJumpAnOlderSnapshot` (delete a, `Absent` snapshot,
+  delete b stay in order; a later delete joins b); the 400-delete burst still queues one pass.
+
+## 8. Archive
+
+- [ ] 8.1 Archive this change after the approving review record.

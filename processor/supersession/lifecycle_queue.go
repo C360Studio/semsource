@@ -64,12 +64,28 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 	if q.sealed {
 		return false, errLifecycleStopping
 	}
-	if req.Absent == nil {
+	if req.Absent == nil && len(req.Deleted) == 0 {
 		for i := range q.pending {
+			if reflect.DeepEqual(q.pending[i], req) {
+				return true, nil
+			}
+		}
+	}
+	if len(req.Deleted) > 0 {
+		// Deleted records deletes already observed, so it may join only the
+		// newest pending request of its scope: moved ahead of an older
+		// snapshot of that scope (an Absent set, another root's view), the
+		// snapshot would run after it and undo it (#458 review round 3,
+		// finding 4). A contiguous burst still collapses into one pass.
+		for i := len(q.pending) - 1; i >= 0; i-- {
+			if !sameScope(q.pending[i], req) {
+				continue
+			}
 			if sameButDeleted(q.pending[i], req) {
 				q.pending[i].Deleted = unionPaths(q.pending[i].Deleted, req.Deleted)
 				return true, nil
 			}
+			break
 		}
 	}
 	if len(q.pending) >= lifecycleQueueLimit {
@@ -141,8 +157,18 @@ func (q *lifecycleQueue) size() int {
 func normalizeLifecycleRequest(req graph.LifecycleRunRequest) graph.LifecycleRunRequest {
 	req.Systems = slices.Clone(req.Systems)
 	slices.Sort(req.Systems)
-	req.Deleted = unionPaths(nil, req.Deleted)
+	deleted := make([]string, len(req.Deleted))
+	for i, p := range req.Deleted {
+		deleted[i] = cleanDeleted(p)
+	}
+	req.Deleted = unionPaths(nil, deleted)
 	return req
+}
+
+// sameScope reports whether two requests judge the same entities: the same
+// org, systems and owner.
+func sameScope(a, b graph.LifecycleRunRequest) bool {
+	return a.Org == b.Org && a.Owner == b.Owner && slices.Equal(a.Systems, b.Systems)
 }
 
 // sameButDeleted reports whether two requests are equal apart from Deleted.
