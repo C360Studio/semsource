@@ -11,8 +11,10 @@ import (
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/fusion"
 
+	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/exactint"
 	"github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // Dependents page bounds (mcp-read-tool-contract D3).
@@ -280,13 +282,18 @@ type dependentEdge struct{ role, source string }
 
 // page builds d's entries from the seed's edges whose source hydrated, sorts
 // them, and keeps the requested page. A source that did not hydrate makes d
-// incomplete.
+// incomplete. A source marked symbol_removed is left out, from the total too:
+// a caller removed from a file that still exists cannot break when the seed
+// changes (#458). Other stale reasons keep their visibility.
 func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
 		ent := hydrated[e.source]
 		if ent == nil {
 			d.Complete = false
+			continue
+		}
+		if isSymbolRemoved(ent) {
 			continue
 		}
 		loc := lens.Location(ent)
@@ -330,4 +337,15 @@ func compareDependents(a, b dependent) int {
 		cmp.Compare(a.Role, b.Role),
 		cmp.Compare(a.Handle, b.Handle),
 	)
+}
+
+// isSymbolRemoved reports whether an entity is marked symbol_removed (#458).
+// A deleted file's symbols carry a filesystem reason and stay visible, as the
+// deletion contract and Tier 0's deleted_query_visibility require.
+//
+// shortcut: only the dependents page and exact symbol seeds read it; the
+// engine's callers/callees relations and impact counts still include such an
+// entity. Upgrade when semengine#899 gives the lens an exclusion hook.
+func isSymbolRemoved(e *fusion.Entity) bool {
+	return e.First(source.EntityLifecycleStale) == graph.LifecycleReasonSymbolRemoved
 }

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -48,6 +49,15 @@ type limitedGraph struct {
 	reads    atomic.Int64
 	// unreadable IDs hydrate as a per-entity fault, as a damaged entity does.
 	unreadable map[string]bool
+	// failing IDs fail the whole batch read that asks for them. slow IDs hold
+	// it until its context ends, or, when serialized, until release: a
+	// serialized graph serves one batch read at a time, as graph-ingest's one
+	// subscription does, and a cancelled client does not free it.
+	failing, slow map[string]bool
+	serialized    bool
+	release       chan struct{}
+	serving       chan struct{} // the one serving slot, made on first use
+	slotOnce      sync.Once
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
@@ -67,6 +77,28 @@ func (g *limitedGraph) Entity(ctx context.Context, id string) (*fusion.Entity, e
 
 func (g *limitedGraph) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
 	g.reads.Add(1)
+	if g.serialized {
+		g.slotOnce.Do(func() { g.serving = make(chan struct{}, 1) })
+		select {
+		case g.serving <- struct{}{}:
+		case <-ctx.Done(): // the client gives up waiting; the slot stays held
+			return fusion.Hydration{}, ctx.Err()
+		}
+		defer func() { <-g.serving }()
+	}
+	for _, id := range ids {
+		if g.failing[id] {
+			return fusion.Hydration{}, errors.New("batch read failed")
+		}
+		if g.slow[id] {
+			if g.serialized {
+				<-g.release
+			} else {
+				<-ctx.Done()
+			}
+			return fusion.Hydration{}, ctx.Err()
+		}
+	}
 	readable := make([]string, 0, len(ids))
 	var faults []fusion.Unhydrated
 	for _, id := range ids {

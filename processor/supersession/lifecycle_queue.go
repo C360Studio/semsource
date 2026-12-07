@@ -64,11 +64,24 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 	if q.sealed {
 		return false, errLifecycleStopping
 	}
-	if req.Absent == nil {
+	if req.Absent == nil && len(req.Deleted) == 0 {
 		for i := range q.pending {
 			if reflect.DeepEqual(q.pending[i], req) {
 				return true, nil
 			}
+		}
+	}
+	if len(req.Deleted) > 0 {
+		// Deleted records deletes already observed, so it joins only the
+		// newest pending request, and only one that already names deletes:
+		// moved ahead of any other request (an Absent snapshot, another
+		// root's view, overlapping systems), that request would run after it
+		// and could undo it; merged into a request naming none, it would
+		// change that request's own reason for unnamed paths (#458 review
+		// round 3, finding 4). A contiguous burst still collapses into one.
+		if n := len(q.pending); n > 0 && len(q.pending[n-1].Deleted) > 0 && sameButDeleted(q.pending[n-1], req) {
+			q.pending[n-1].Deleted = unionPaths(q.pending[n-1].Deleted, req.Deleted)
+			return true, nil
 		}
 	}
 	if len(q.pending) >= lifecycleQueueLimit {
@@ -140,7 +153,32 @@ func (q *lifecycleQueue) size() int {
 func normalizeLifecycleRequest(req graph.LifecycleRunRequest) graph.LifecycleRunRequest {
 	req.Systems = slices.Clone(req.Systems)
 	slices.Sort(req.Systems)
+	deleted := make([]string, len(req.Deleted))
+	for i, p := range req.Deleted {
+		deleted[i] = cleanDeleted(p)
+	}
+	req.Deleted = unionPaths(nil, deleted)
 	return req
+}
+
+// sameButDeleted reports whether two requests are equal apart from Deleted.
+// Merging Deleted into an earlier pending slot is safe, unlike Absent: it
+// records deletes already observed, and the pass stats each path again when
+// it runs, so a path recreated since is left alone.
+func sameButDeleted(a, b graph.LifecycleRunRequest) bool {
+	a.Deleted, b.Deleted = nil, nil
+	return reflect.DeepEqual(a, b)
+}
+
+// unionPaths returns the sorted, de-duplicated union of a and b, nil when both
+// are empty.
+func unionPaths(a, b []string) []string {
+	if len(a)+len(b) == 0 {
+		return nil
+	}
+	out := slices.Concat(a, b)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // runLifecycleQueue is the one lifecycle worker: it runs queued passes in
