@@ -19,6 +19,7 @@ import (
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	semsourceast "github.com/c360studio/semsource/source/ast"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -597,5 +598,60 @@ func TestWatchDeleteJoinsOnlyTheNewestNamingRequest(t *testing.T) {
 	}
 	if legacyFirst.pending[0].Deleted != nil {
 		t.Errorf("the legacy request gained deleted paths %v", legacyFirst.pending[0].Deleted)
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestRepeatedDeleteStaysBehindASnapshot(t *testing.T) {
+	// Review round 4, finding 3: a delete naming q.go, an Absent snapshot of
+	// the same scope taken while q.go existed, then the same delete again,
+	// sent through the handler while another pass runs. All three are queued
+	// and run in arrival order, so replaying their decisions in that order
+	// leaves q.go file_deleted; merged into the first slot, the snapshot
+	// would run last and clear it.
+	r := newBlockingRequester()
+	c, results := queueComponent(t, r)
+	if _, err := send(t, c, lifecycleReq("other")); err != nil {
+		t.Fatal(err)
+	}
+	waitEntered(t, r)
+	del := lifecycleReq("sys")
+	del.Deleted = []string{"q.go"}
+	snap := lifecycleReq("sys")
+	snap.RootPath, snap.Absent = "", []string{}
+	for _, req := range []graph.LifecycleRunRequest{del, snap, del} {
+		if resp, err := send(t, c, req); err != nil || !resp.Accepted {
+			t.Fatalf("send: resp=%+v err=%v", resp, err)
+		}
+	}
+	if n := c.lifecycle.size(); n != 3 {
+		t.Fatalf("pending = %d, want 3 (the repeat stays behind the snapshot)", n)
+	}
+	close(r.release)
+	var ran []graph.LifecycleRunRequest
+	for len(ran) < 4 {
+		select {
+		case res := <-results:
+			ran = append(ran, res.req)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("only %d passes finished", len(ran))
+		}
+	}
+
+	const qFile = "acme.semsource.sys.golang.file.q-go"
+	g := []gtypes.EntityState{codeNode(qFile, semsourceast.TypeFile, "q.go", "", "")}
+	for _, req := range ran[1:] {
+		stat := func(string) bool { return false } // q.go is gone when each delete's pass runs
+		if req.Absent != nil {
+			if req.Deleted != nil {
+				t.Fatalf("the snapshot gained deleted paths %v", req.Deleted)
+			}
+			stat, _ = livenessOracle(req) // the snapshot: q.go present
+		}
+		toMark, toClear, _ := decideRequest(g, req, stat)
+		g = applyPass(g, toMark, toClear)
+	}
+	if got := staleReason(g[0].Triples); got != graph.LifecycleReasonFileDeleted {
+		t.Fatalf("q.go = %q after the passes ran in order %+v, want file_deleted", got, ran[1:])
 	}
 }

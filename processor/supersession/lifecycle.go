@@ -490,11 +490,16 @@ func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, s
 }
 
 // rootRelative is a presence key as a slash-separated path below root: a media
-// key loses its mark, an absolute config path is made relative to root. A
-// path outside root returns "", which no name matches.
+// key loses its mark, an absolute config path is made relative to root, made
+// absolute first as the liveness oracle's stat resolves it (a root of "." is
+// the working directory; round 4, finding 2). A path outside root returns "",
+// which no name matches.
 func rootRelative(root, p string) string {
 	p = strings.TrimPrefix(p, mediaPathMark)
 	if filepath.IsAbs(p) {
+		if abs, err := filepath.Abs(root); err == nil {
+			root = abs
+		}
 		rel, err := filepath.Rel(root, p)
 		if err != nil || !filepath.IsLocal(rel) {
 			return ""

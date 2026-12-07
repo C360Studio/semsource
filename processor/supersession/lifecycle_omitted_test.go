@@ -258,3 +258,38 @@ func setManifest(t *testing.T, path string, present bool) {
 		t.Fatal(err)
 	}
 }
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestNamedConfigDeleteUnderARelativeRoot(t *testing.T) {
+	// Review round 4, finding 2: a config entity's path is absolute. A named
+	// delete of go.mod gives it file_deleted whether the request spells its
+	// root absolute or relative ("." for the working directory), through
+	// admission and the pass.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	manifest := filepath.Join(root, "go.mod") // never created: deleted
+	for name, spelling := range map[string]string{"absolute": root, "relative": "."} {
+		t.Run(name, func(t *testing.T) {
+			m := &exactReadMutator{replayMutator: &replayMutator{entities: map[string]gtypes.EntityState{
+				svcModule: manifestEntity(svcModule, manifest, svcOwner),
+			}}}
+			p := &replayRequester{pages: map[string]gtypes.PrefixQueryResponse{"": {Entities: listing(m.entities, nil)}}}
+			c := replayComponent(p, nil)
+			c.mutClient = m
+			req := graph.LifecycleRunRequest{Org: "acme", Systems: []string{"svc-cfg"}, RootPath: spelling,
+				Reason: graph.LifecycleReasonFileDeleted, Owner: svcOwner, Deleted: []string{"./go.mod"}}
+			if err := c.validateLifecycleRequest(req); err != nil {
+				t.Fatalf("admission: %v", err)
+			}
+			if _, err := c.runLifecyclePass(context.Background(), normalizeLifecycleRequest(req)); err != nil {
+				t.Fatalf("pass: %v", err)
+			}
+			if got := staleReason(m.entities[svcModule].Triples); got != graph.LifecycleReasonFileDeleted {
+				t.Errorf("go.mod under root %q = %q, want file_deleted", spelling, got)
+			}
+		})
+	}
+}

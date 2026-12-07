@@ -49,18 +49,15 @@ type limitedGraph struct {
 	reads    atomic.Int64
 	// unreadable IDs hydrate as a per-entity fault, as a damaged entity does.
 	unreadable map[string]bool
-	// failing IDs fail the whole batch read that asks for them; slow IDs hold
-	// it until its context ends.
+	// failing IDs fail the whole batch read that asks for them. slow IDs hold
+	// it until its context ends, or, when serialized, until release: a
+	// serialized graph serves one batch read at a time, as graph-ingest's one
+	// subscription does, and a cancelled client does not free it.
 	failing, slow map[string]bool
-	// slowSingles holds every one-ID read until its context ends; failSize
-	// fails every read of exactly that many IDs.
-	slowSingles bool
-	failSize    int
-	// aheadWaits, when set, holds every read of 2-39 IDs until a one-ID read
-	// has started, so a read-ahead finishes only after the needed read it
-	// races.
-	aheadWaits chan struct{}
-	singleOnce sync.Once
+	serialized    bool
+	release       chan struct{}
+	serving       chan struct{} // the one serving slot, made on first use
+	slotOnce      sync.Once
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
@@ -80,29 +77,25 @@ func (g *limitedGraph) Entity(ctx context.Context, id string) (*fusion.Entity, e
 
 func (g *limitedGraph) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
 	g.reads.Add(1)
-	if g.failSize > 0 && len(ids) == g.failSize {
-		return fusion.Hydration{}, errors.New("batch read failed")
-	}
-	if g.aheadWaits != nil && len(ids) == 1 {
-		g.singleOnce.Do(func() { close(g.aheadWaits) })
-	}
-	if g.aheadWaits != nil && len(ids) > 1 && len(ids) < 40 {
+	if g.serialized {
+		g.slotOnce.Do(func() { g.serving = make(chan struct{}, 1) })
 		select {
-		case <-g.aheadWaits:
-		case <-ctx.Done():
+		case g.serving <- struct{}{}:
+		case <-ctx.Done(): // the client gives up waiting; the slot stays held
 			return fusion.Hydration{}, ctx.Err()
 		}
-	}
-	if g.slowSingles && len(ids) == 1 {
-		<-ctx.Done()
-		return fusion.Hydration{}, ctx.Err()
+		defer func() { <-g.serving }()
 	}
 	for _, id := range ids {
 		if g.failing[id] {
 			return fusion.Hydration{}, errors.New("batch read failed")
 		}
 		if g.slow[id] {
-			<-ctx.Done()
+			if g.serialized {
+				<-g.release
+			} else {
+				<-ctx.Done()
+			}
 			return fusion.Hydration{}, ctx.Err()
 		}
 	}

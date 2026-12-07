@@ -125,6 +125,23 @@
   delete joins b), `TestWatchDeleteJoinsOnlyTheNewestNamingRequest` (overlapping-systems snapshot; legacy
   request first); the 400-delete burst still queues one pass.
 
-## 8. Archive
+## 8. Review round 4 (comment 7488205476 at b36a4bb; judge 7488275716 rules all three blocking)
 
-- [ ] 8.1 Archive this change after the approving review record.
+- [x] 8.1 Finding 1 (judge's fix): the read-ahead, race and `spawn` seam are removed; exact seeds are read in
+  resolve order, each read capped at the remaining slots and the batch size, refilling after exclusions, so a
+  surplus candidate never reaches graph-ingest's one batch subscription. Tests:
+  `TestExactSeedsDoNotWaitOnASlowCandidatePastTheAnswer` (serialized responder, slow 46th; resolver and the four
+  verbs, scoped and not; times out on `b36a4bb`), later-live-match and immediate-error tests kept,
+  `TestExactSeedsLookalikeRunCost` pins the known cost (301 reads) behind a `// shortcut:` on the resolver.
+- [x] 8.2 Finding 2: the root is made absolute before an absolute stored path is compared with a named delete.
+  Test: `TestNamedConfigDeleteUnderARelativeRoot` (absolute and `.` roots, through admission and the pass;
+  `.` fails on `b36a4bb`).
+- [x] 8.3 Finding 3 (judge's fix): the queue code stays; the delta modifies the queue requirement: the
+  identical-request merge covers requests with neither an absent set nor deleted paths, named deletes coalesce
+  only at the tail, every other request keeps arrival order. Test: `TestRepeatedDeleteStaysBehindASnapshot`
+  (same-path repeat across a snapshot through the handler: three passes in order, `q.go` ends `file_deleted`;
+  fails when deletes may merge anywhere). The digest stays `b40b15380311`.
+
+## 9. Archive
+
+- [ ] 9.1 Archive this change after the approving review record.
