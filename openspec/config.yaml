@@ -23,6 +23,16 @@ context: |
   - SemConnect owns the OGC Connected Systems API bridge unless a change
     explicitly assigns a source-ingest responsibility to SemSource.
 
+  What SemSource is for (owner rulings 2026-12-08):
+  - It answers docs and topic search, and questions that cross repositories,
+    languages and kinds of thing (code, docs, config, commits).
+  - Non-goal: language-server parity inside one repository. For Go structure in
+    a checkout (who calls this, what implements this), the answer is `gopls`,
+    as `find` is for a filename and `grep` for a known string.
+  - Triage rule: an intra-repository parity finding goes to Backlog unless the
+    answer is confidently wrong. A wrong answer blocks; a missing edge the
+    reply admits to does not.
+
   Role split (three homes, three jobs):
   - openspec/specs/<capability>/spec.md = CURRENT TRUTH (Requirement +
     GIVEN/WHEN/THEN). Seed lazily when a change first touches a capability, distil

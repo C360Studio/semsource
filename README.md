@@ -4,8 +4,11 @@ SemSource scrapes the pile of code, docs, configs, URLs, and media in your proje
 into a live semantic knowledge graph (SKG) in [SemEngine](https://github.com/C360Studio/semengine).
 Humans and agents can ask what exists, what changed, where something is used, and
 whether the graph is ready without each tool inventing its own parser, cache, and rules.
-SemSource will not beat `find` for a filename or `grep` for a known string.
-It earns its keep when the answer depends on relationships, history, provenance, or live state.
+SemSource will not beat `find` for a filename, `grep` for a known string, or `gopls` for Go
+structure inside one checkout (who calls this, what implements this); language-server parity inside
+one repository is a non-goal. It earns its keep when the answer depends on relationships, history,
+provenance, or live state: docs and topic search, and questions that cross repositories, languages,
+and kinds of thing (code, docs, config, commits).
 
 Run it beside one project or many. Each instance emits stable IDs, provenance, and indexing intent, so
 downstream tools can inspect impact, compare versions, or build UI views without reverse-engineering
