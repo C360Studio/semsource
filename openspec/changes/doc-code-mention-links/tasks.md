@@ -5,7 +5,7 @@ request archives it. Each implementation task cites its premise and the test tha
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal approved by the judge at the digest recorded in `proposal.md`.
 
 ## 1. Design PR (#608)
 
