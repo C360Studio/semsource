@@ -99,6 +99,10 @@ Rules for agents:
   a symbol changes), `code_search` (natural-language code search), `doc_context` (READMEs/ADRs),
   `graph_search` (word search across code, docs, config and commits), `code_changes` (what
   changed between two versions).
+- For Go structure in your own checkout (who calls this, what implements this), use `gopls`;
+  for a filename or a known string, `find` and `grep`. Use SemSource for the rest: docs and
+  topic search, and questions across repositories, languages, and kinds of thing (code, docs,
+  config, commits).
 - **Never call `add_source` or `remove_source`.** The instance has no `SEMSOURCE_API_TOKEN`,
   so the write tools are open to the whole LAN. The source set is the owner's (#390).
 - The graph tracks each repository's `main`, polled every 5 minutes. Unpushed local changes and
