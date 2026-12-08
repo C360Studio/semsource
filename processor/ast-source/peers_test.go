@@ -1019,6 +1019,25 @@ func TestPeerRoundLimit(t *testing.T) {
 		}
 	})
 
+	t.Run("go_mod_declaring_no_module_keeps_the_previous_view", func(t *testing.T) {
+		// A go.mod read while an editor rewrites it in place can be empty.
+		// It declares no module, so the pass keeps its previous view rather
+		// than withdrawing it (component review W1).
+		reg := newPeerRegistry()
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		engRoot := engineRoot(t)
+		eng := newPeerPath(t, peerAuth, "engine", engRoot)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		seed(t, ce, eng)
+		writeFiles(t, engRoot, map[string]string{"go.mod": ""})
+		reindex(t, ce, eng)
+		caller, target := subscribeVerbID(peerAuth), engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+		if got := callerCalls(t, ca, app, caller); !slices.Contains(got, target) {
+			t.Fatalf("a go.mod declaring no module withdrew the previous view: caller calls %v", got)
+		}
+	})
+
 	t.Run("caller_renaming_its_own_module_keeps_its_own_package", func(t *testing.T) {
 		// Approval ruling 7529962718 (task 3R3.5a): with the caller's parser
 		// warm on example.org/one, its go.mod becomes example.org/two (size
@@ -1057,6 +1076,52 @@ func TestPeerRoundLimit(t *testing.T) {
 			t.Fatalf("a full pass linked the caller's own api.Run to the other checkout: %v", got)
 		}
 	})
+}
+
+// TestPeerNestedCallerRename: the own-module rule holds for a file of a
+// nested module too: with the caller's parser warm on svc/'s example.org/one,
+// svc/go.mod becomes example.org/two (size and mtime kept) and the file
+// imports example.org/two/api, which svc/api still serves. No pass links the
+// call to the separately indexed example.org/two (graph-event review finding 1).
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerNestedCallerRename(t *testing.T) {
+	reg := newPeerRegistry()
+	twoRoot := t.TempDir()
+	writeFiles(t, twoRoot, map[string]string{"go.mod": "module example.org/two\n", "api/api.go": "package api\n\nfunc Run() {}\n"})
+	two := newPeerPath(t, peerAuth, "two", twoRoot)
+	seed(t, newPeerComponent(t, reg, peerAuth, two), two)
+	peerRun := semsourceast.NewCodeEntity(peerAuth, "golang", "two", semsourceast.TypeFunction, "Run", "api/api.go").ID
+
+	root := t.TempDir()
+	useSrc := func(mod string) string {
+		return "package use\n\nimport \"" + mod + "/api\"\n\nfunc F() {\n\tapi.Run()\n}\n"
+	}
+	writeFiles(t, root, map[string]string{
+		"go.mod":         "module example.org/outer\n",
+		"svc/go.mod":     "module example.org/one\n",
+		"svc/api/api.go": "package api\n\nfunc Run() {}\n",
+		"svc/use/use.go": useSrc("example.org/one"),
+	})
+	app := newPeerPath(t, peerAuth, "app", root)
+	ca := newPeerComponent(t, reg, peerAuth, app)
+	seed(t, ca, app) // warms the module cache on example.org/one
+	renameModuleKeepingStat(t, filepath.Join(root, "svc"), "module example.org/two\n")
+	writeFiles(t, root, map[string]string{"svc/use/use.go": useSrc("example.org/two")})
+
+	fID := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "F", "svc/use/use.go").ID
+	if got := callerCalls(t, ca, app, fID); slices.Contains(got, peerRun) {
+		t.Fatalf("a full pass linked the nested module's own api.Run to the other checkout: %v", got)
+	}
+	watched, err := ca.parseFileWithWatcher(context.Background(), app, filepath.Join(root, "svc/use/use.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range watched.Entities {
+		if e.ID == fID && slices.Contains(e.Calls, peerRun) {
+			t.Fatalf("a watch parse linked the nested module's own api.Run to the other checkout: %v", e.Calls)
+		}
+	}
 }
 
 // renameModuleKeepingStat rewrites root's go.mod to content, which must be

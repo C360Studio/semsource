@@ -193,7 +193,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	if p.memo.err != nil {
 		return nil, p.memo.err
 	}
-	if p.memo.walk != nil {
+	if p.memo.walk != nil && p.peerRoot != "" { // only a pass with a module claim builds a view
 		result.GoDecls = p.passDeclsOf(relPath, file)
 	}
 	return result, nil

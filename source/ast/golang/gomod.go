@@ -138,12 +138,14 @@ func readModulePath(gomodAbs string) string {
 
 // ReadRootModule reads the module path the root go.mod of repoRoot declares,
 // once and uncached: a pass's claim of the module it serves
-// (go-cross-repository-call-edges R2-A). A go.mod that is absent, resolves
-// outside the root, or declares no module yields "" and no error, as
-// findModuleOrigin treats it; one that exists and cannot be read is an error.
+// (go-cross-repository-call-edges R2-A). A go.mod that is absent, or resolves
+// outside the root, yields "" and no error: the root declares no module. One
+// that exists and cannot be read, or declares no module (no Go tool accepts
+// it; an editor may be mid-save), is an error, and the pass keeps its
+// previous view.
 func ReadRootModule(repoRoot string) (string, error) {
 	gomod := filepath.Join(repoRoot, "go.mod")
-	if _, err := os.Lstat(gomod); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(gomod); errors.Is(err, fs.ErrNotExist) { // as findModuleOrigin: a dangling link is absent
 		return "", nil
 	}
 	if inroot.Escapes(repoRoot, gomod) {
@@ -153,7 +155,11 @@ func ReadRootModule(repoRoot string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read root go.mod: %w", err)
 	}
-	return modulePathOf(data), nil
+	mod := modulePathOf(data)
+	if mod == "" {
+		return "", errors.New("root go.mod declares no module")
+	}
+	return mod, nil
 }
 
 // modulePathOf is the module path a go.mod's contents declare, or "".

@@ -1114,7 +1114,11 @@ func (c *Component) walkPass(ctx context.Context, pw *pathWatcher) ([]*semsource
 // parseFileWithWatcher parses a single file using the appropriate parser from
 // the pathWatcher, resolving cross-repository calls from a fresh registry read.
 func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, filePath string) (*semsourceast.ParseResult, error) {
-	return c.parseFile(ctx, pw, filePath, c.passPeers(pw))
+	var peers passPeers
+	if pw.routes[strings.ToLower(filepath.Ext(filePath))] == "go" {
+		peers = c.passPeers(pw)
+	}
+	return c.parseFile(ctx, pw, filePath, peers)
 }
 
 // parseFile is parseFileWithWatcher with what the caller's pass resolves with.

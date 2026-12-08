@@ -164,7 +164,7 @@ Implementation:
 
 Verification:
 
-- [ ] 3R3.11 Re-run task 3.1's checks, overlay mutants for each new branch (claim-only owner, file-only result,
+- [x] 3R3.11 Re-run task 3.1's checks, overlay mutants for each new branch (claim-only owner, file-only result,
   watch parse outside a pass, uncached root read, caller's own-module check), the two-repository acceptance, and
   request a fresh review.
 

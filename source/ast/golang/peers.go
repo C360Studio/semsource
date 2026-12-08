@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -328,9 +329,9 @@ func (p *Parser) hasLocalPackage(dir string) bool {
 // is missing or ineligible there (D1).
 //
 // The cache behind inRepoImportDir may hold a stale module path, so a miss
-// there alone never authorizes a peer: for a file of the root module, the
-// module path read for this pass or parse (peerRoot) must find no local
-// package either (approval ruling 7529962718).
+// there alone never authorizes a peer: the caller's own module path, read
+// without the cache (ownModulePath), must find no local package either
+// (approval ruling 7529962718).
 func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 	if p.peers == nil {
 		return nil
@@ -338,15 +339,38 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 	if dir, ok := p.inRepoImportDir(importPath, fromRel); ok && p.hasLocalPackage(dir) {
 		return nil
 	}
-	if p.moduleOrigin(filepath.Dir(fromRel)).moduleDir == "." {
-		if p.peerRoot == "" {
-			return nil // the root's module is not known for this pass
+	if moduleDir := p.moduleOrigin(filepath.Dir(fromRel)).moduleDir; moduleDir != "" {
+		own := p.ownModulePath(moduleDir)
+		if own == "" {
+			return nil // the caller's own module is not known
 		}
-		if dir, ok := moduleDirOf(importPath, p.peerRoot); ok && p.hasLocalPackage(dir) {
+		if dir, ok := moduleDirOf(importPath, own); ok && p.hasLocalPackage(filepath.Join(moduleDir, dir)) {
 			return nil
 		}
 	}
 	return p.peers(importPath)
+}
+
+// ownModulePath is the module path the go.mod in moduleDir declares, read
+// without the module cache: the root module's from the claim read for this
+// pass or parse (peerRoot), a nested module's from one confined read per parse.
+func (p *Parser) ownModulePath(moduleDir string) string {
+	if moduleDir == "." {
+		return p.peerRoot
+	}
+	if p.memo != nil {
+		if mp, ok := p.memo.modPaths[moduleDir]; ok {
+			return mp
+		}
+	}
+	mp := ""
+	if gomod := filepath.Join(p.repoRoot, moduleDir, "go.mod"); !inroot.Escapes(p.repoRoot, gomod) {
+		mp = readModulePath(gomod)
+	}
+	if p.memo != nil {
+		p.memo.modPaths[moduleDir] = mp
+	}
+	return mp
 }
 
 // peerFuncID resolves a package-qualified call `qual.name` against a peer:

@@ -37,6 +37,8 @@ func writePeerTree(t *testing.T, root string, files map[string]string) {
 func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.ParseResult, *View) {
 	t.Helper()
 	p := NewParser(crossAuth, project, root)
+	mod := rootModule(t, root)
+	p.SetPeers(nil, mod) // the pass's module claim, read before its walk
 	var results []*ast.ParseResult
 	walk := ast.WithWalkScope(context.Background()) // a pass's parses carry their declarations
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
@@ -59,7 +61,7 @@ func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.Parse
 	if err != nil {
 		t.Fatal(err)
 	}
-	return results, p.BuildView(results, rootModule(t, root))
+	return results, p.BuildView(results, mod)
 }
 
 // rootModule is the pass's claim: the module path root's go.mod declares.
@@ -394,6 +396,7 @@ func TestWatchParsesRetainNoDeclarations(t *testing.T) {
 		root := t.TempDir()
 		writePeerTree(t, root, map[string]string{"go.mod": "module example.org/churn\n"})
 		p := NewParser(crossAuth, "churn", root)
+		p.SetPeers(nil, "example.org/churn") // a watch parse gets the root claim too
 		for i := range files {
 			rel := filepath.Join("pkg", "f"+strconv.Itoa(i)+".go")
 			writePeerTree(t, root, map[string]string{rel: "package pkg\n\ntype T" + strconv.Itoa(i) + " struct{}\n\nfunc F" + strconv.Itoa(i) + "() {}\n"})
@@ -417,7 +420,9 @@ func TestWatchParsesRetainNoDeclarations(t *testing.T) {
 	// A walk parse does carry them, on its own result.
 	root := t.TempDir()
 	writePeerTree(t, root, map[string]string{"go.mod": "module example.org/churn\n", "pkg/f.go": "package pkg\n\nfunc F() {}\n"})
-	r, err := NewParser(crossAuth, "churn", root).ParseFile(ast.WithWalkScope(context.Background()), filepath.Join(root, "pkg/f.go"))
+	walker := NewParser(crossAuth, "churn", root)
+	walker.SetPeers(nil, "example.org/churn")
+	r, err := walker.ParseFile(ast.WithWalkScope(context.Background()), filepath.Join(root, "pkg/f.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
