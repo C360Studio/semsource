@@ -153,8 +153,8 @@ type reply struct {
 // dependents is one seed's page of direct dependents. Complete is false when the
 // read may have left a dependent out: the neighbors read failed or reported
 // damaged entities, or a dependent did not hydrate. Note names the dependent
-// classes the index never records for the seed's kind (seedNote); it never
-// changes Complete.
+// classes the index never records, or may withhold, for the seed's kind
+// (seedNote); it never changes Complete.
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
@@ -174,14 +174,27 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
 	"same or a larger method set, and references inside function bodies."
 
+// goCrossRepoNote is which cross-repository Go callers the index withholds
+// rather than guess (go-cross-repository-call-edges, round-6 ruling 7533520338):
+// a caller under a go.work, one whose module replaces the import's module or a
+// parent, and one whose own package could not be inspected get no edge.
+const goCrossRepoNote = "Cross-repository Go callers may be missing when the caller is in a Go workspace, its " +
+	"module has a replacement covering the import, or its local package could not be inspected."
+
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity, otherwise "".
+// interface entity, goCrossRepoNote for a Go function or method, otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
-	if err != nil || eid.Domain != "golang" || eid.Type != string(ast.TypeInterface) {
+	if err != nil || eid.Domain != "golang" {
 		return ""
 	}
-	return goInterfaceNote
+	switch eid.Type {
+	case string(ast.TypeInterface):
+		return goInterfaceNote
+	case string(ast.TypeFunction), string(ast.TypeMethod):
+		return goCrossRepoNote
+	}
+	return ""
 }
 
 // dependent is one entity with an incoming impact edge to the seed.

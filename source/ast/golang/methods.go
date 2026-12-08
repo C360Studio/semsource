@@ -234,9 +234,10 @@ type parseMemo struct {
 	current  map[string]curModule
 	modPaths map[string]curModule
 	// replaces holds, by module directory, the module paths that module's
-	// go.mod replaces with a directory (localReplaces); nil value with a
-	// false entry in replacesKnown when it could not be read.
-	replaces map[string]replaceSet
+	// go.mod replaces (replacedPaths); workspace holds, by directory, whether
+	// a go.work lies at or above it (underWorkspace).
+	replaces  map[string]replaceSet
+	workspace map[string]bool
 	// failedScans is the walk's table of failed package scans (walkScan),
 	// fetched once when the parse starts; nil outside a walk.
 	failedScans *failedScans
@@ -253,6 +254,7 @@ func newParseMemo() *parseMemo {
 		current:   make(map[string]curModule),
 		modPaths:  make(map[string]curModule),
 		replaces:  make(map[string]replaceSet),
+		workspace: make(map[string]bool),
 	}
 }
 

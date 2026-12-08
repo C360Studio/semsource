@@ -117,6 +117,11 @@ func (p *Parser) inRepoImportDir(importPath, fromRelPath string) (string, bool) 
 // is declined (go-method-call-edges review round 2). Function calls keep
 // inRepoImportDir as it was (review round 9).
 func (p *Parser) methodImportDir(importPath, fromRelPath string) (string, bool) {
+	// An import withheld by the round-6 narrowing gets no directory its path
+	// alone suggests: constructors and methods through it stay unresolved.
+	if p.importUnresolved(importPath, fromRelPath) {
+		return "", false
+	}
 	dir, ok := p.inRepoImportDir(importPath, fromRelPath)
 	if !ok {
 		return "", false
@@ -209,13 +214,13 @@ func manifestData(repoRoot, rel string) (data []byte, present bool, err error) {
 	return data, true, nil
 }
 
-// localReplaces returns the module paths the go.mod at rel replaces with a
-// directory (replace example.org/sdk => ./third_party/sdk): imports the go
-// command resolves to a directory on disk, never to another indexed checkout
-// (graph review of 2cb61b5). replace is a main-module directive, so the file is
-// parsed strictly, as the go command parses the module it builds; a file that
-// does not parse is an error.
-func localReplaces(repoRoot, rel string) ([]string, error) {
+// replacedPaths returns the module paths the go.mod at rel replaces, whatever
+// the replacement's target or version: an import they cover is resolved by the
+// go command through a replacement this index does not follow, so it is never
+// attributed to another checkout (round-6 ruling 7533520338). replace is a
+// main-module directive, so the file is parsed strictly, as the go command
+// parses the module it builds; a file that does not parse is an error.
+func replacedPaths(repoRoot, rel string) ([]string, error) {
 	data, present, err := manifestData(repoRoot, rel)
 	if err != nil || !present {
 		return nil, err
@@ -224,13 +229,32 @@ func localReplaces(repoRoot, rel string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var olds []string
+	olds := make([]string, 0, len(f.Replace))
 	for _, r := range f.Replace {
-		if modfile.IsDirectoryPath(r.New.Path) {
-			olds = append(olds, r.Old.Path)
-		}
+		olds = append(olds, r.Old.Path)
 	}
 	return olds, nil
+}
+
+// inRootTarget classifies abs, a path under repoRoot that may be a link:
+// inside when it resolves inside the root; not inside, with no error, when it
+// is confirmed absent (including a dangling link) or resolves outside the root;
+// an error when a lookup the operating system refused leaves it unknown.
+func inRootTarget(repoRoot, abs string) (inside bool, err error) {
+	if _, err := os.Stat(abs); err != nil {
+		if isAbsent(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	resolvedRoot, err := inroot.Resolve(repoRoot)
+	if err != nil {
+		return false, err
+	}
+	if _, err := inroot.Resolve(abs); err != nil {
+		return false, err
+	}
+	return inroot.Inside(resolvedRoot, abs), nil
 }
 
 // manifestPresent classifies the go.mod at rel under repoRoot without the

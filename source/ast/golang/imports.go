@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -159,7 +158,11 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	absDir := filepath.Join(p.repoRoot, dir)
 	// A package directory reached through a link out of the root is never
 	// scanned: the walk never reads it, so its names are not definitions.
-	if inroot.Escapes(p.repoRoot, absDir) {
+	// A link that cannot be resolved leaves the package's ownership unknown
+	// (round-6 ruling 7533520338): the scan fails and is retried.
+	if inside, err := inRootTarget(p.repoRoot, absDir); err != nil {
+		return pkgTypesEntry{failed: true}
+	} else if !inside {
 		return pkgTypesEntry{}
 	}
 	entries, err := os.ReadDir(absDir)
@@ -176,8 +179,17 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		}
 		// The walk skips a link that leaves the root; harvesting names from it
 		// would read outside the root and aim edges at entities never minted.
-		if e.Type()&os.ModeSymlink != 0 && inroot.Escapes(p.repoRoot, filepath.Join(absDir, e.Name())) {
-			continue
+		// A confirmed outside or dangling link stays excluded; one whose
+		// target cannot be looked up fails the scan (ownership unknown).
+		if e.Type()&os.ModeSymlink != 0 {
+			inside, err := inRootTarget(p.repoRoot, filepath.Join(absDir, e.Name()))
+			if err != nil {
+				failed = true
+				continue
+			}
+			if !inside {
+				continue
+			}
 		}
 		goFiles = append(goFiles, e)
 		// Sign the file the parser reads: an admitted in-root link is signed

@@ -3,6 +3,7 @@ package golang
 import (
 	goast "go/ast"
 	"go/token"
+	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -351,6 +352,9 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 	if local, known := p.importIsLocal(importPath, fromRel); local || !known {
 		return nil
 	}
+	if p.importWithheld(importPath, fromRel) {
+		return nil
+	}
 	return p.peers(importPath)
 }
 
@@ -359,9 +363,6 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 // file of a nested module, the repository's root module, which a nested module
 // reaches through a replace directive (graph review of 54bab86). known is false
 // when the module evidence cannot be read.
-//
-// A module path either go.mod replaces with a directory is local too
-// (replacedLocally).
 //
 // shortcut: go.work is not read. A workspace module whose path lies under the
 // caller's or the root module's path is still found here; one with an
@@ -383,9 +384,6 @@ func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
 		}
 	}
 	for _, m := range mods {
-		if local, known := p.replacedLocally(m, importPath); local || !known {
-			return local, known
-		}
 		if local, known := p.moduleHasImport(m, importPath); local || !known {
 			return local, known
 		}
@@ -393,40 +391,101 @@ func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
 	return false, true
 }
 
-// replaceSet is one module's localReplaces answer.
+// replaceSet is one module's replacedPaths answer.
 type replaceSet struct {
 	olds  []string
 	known bool
 }
 
-// replacedLocally reports whether the go.mod in modDir replaces importPath, or
-// a module path it lies under, with a directory: the go command then reads
-// the package from disk, so it is never attributed to another checkout.
-//
-// shortcut: a replace to a directory outside the repository (=> ../engine)
-// withholds the peer even when that directory is the indexed checkout; compare
-// the target with the peer's root if that development layout needs its links.
-func (p *Parser) replacedLocally(modDir, importPath string) (local, known bool) {
-	set, ok := replaceSet{}, false
-	if p.memo != nil {
-		set, ok = p.memo.replaces[modDir]
+// importWithheld reports whether a call through importPath from the file
+// fromRel is withheld from every other checkout by the round-6 fail-closed
+// narrowing (ruling 7533520338): the file lies under a go.work, or its own
+// module's go.mod replaces the import's module path or a slash-delimited
+// parent of it, whatever the target or version. Evidence that cannot be read
+// withholds too. Only presence and path coverage are read; which directory the
+// go command would select is not decided.
+func (p *Parser) importWithheld(importPath, fromRel string) bool {
+	dir := filepath.Dir(fromRel)
+	if p.underWorkspace(dir) {
+		return true
 	}
+	modDir, ok := p.currentModuleDir(dir)
 	if !ok {
-		olds, err := localReplaces(p.repoRoot, filepath.Join(modDir, "go.mod"))
+		return true
+	}
+	if modDir == "" {
+		return false // no module, so no replace; importIsLocal leaves it unknown
+	}
+	set, cached := replaceSet{}, false
+	if p.memo != nil {
+		set, cached = p.memo.replaces[modDir]
+	}
+	if !cached {
+		olds, err := replacedPaths(p.repoRoot, filepath.Join(modDir, "go.mod"))
 		set = replaceSet{olds: olds, known: err == nil}
 		if p.memo != nil {
 			p.memo.replaces[modDir] = set
 		}
 	}
 	if !set.known {
-		return false, false
+		return true
 	}
 	for _, old := range set.olds {
 		if _, under := moduleDirOf(importPath, old); under {
-			return true, true
+			return true
 		}
 	}
-	return false, true
+	return false
+}
+
+// importUnresolved reports whether, with peers, a lookup through importPath
+// from fromRel stays unresolved: the import is withheld (importWithheld) and
+// the caller's module does not confirm it as its own package (importIsLocal).
+// Such a lookup gets neither another checkout's ID nor a caller-repository ID
+// derived from the import path alone; independently established local
+// packages still resolve.
+func (p *Parser) importUnresolved(importPath, fromRel string) bool {
+	if p.peers == nil || !p.importWithheld(importPath, fromRel) {
+		return false
+	}
+	local, known := p.importIsLocal(importPath, fromRel)
+	return !(local && known)
+}
+
+// underWorkspace reports whether a go.work file lies in dir (repo-relative) or
+// any directory above it, inside the root or above it, as the go command finds
+// one; a lookup the operating system refused counts as one. Only presence is
+// read (a stat), never the file.
+func (p *Parser) underWorkspace(dir string) bool {
+	if p.memo != nil {
+		if w, ok := p.memo.workspace[dir]; ok {
+			return w
+		}
+	}
+	w := p.findWorkspace(dir)
+	if p.memo != nil {
+		p.memo.workspace[dir] = w
+	}
+	return w
+}
+
+// findWorkspace is underWorkspace without the per-parse memo.
+func (p *Parser) findWorkspace(dir string) bool {
+	if filepath.IsAbs(dir) {
+		return true // a path the parser could not make repo-relative
+	}
+	start, err := filepath.Abs(filepath.Join(p.repoRoot, dir))
+	if err != nil {
+		return true
+	}
+	for d := start; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, "go.work")); err == nil || !isAbsent(err) {
+			return true
+		}
+		if filepath.Dir(d) == d {
+			return false
+		}
+	}
 }
 
 // moduleHasImport reports whether the module in modDir has a package at

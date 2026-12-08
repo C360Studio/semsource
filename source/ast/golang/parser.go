@@ -642,6 +642,11 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		// Function-kind calls otherwise resolve exactly as before
 		// go-method-call-edges (base 8bb2e46; review round 9): look up the
 		// import path for this package alias.
+		if importPath, ok := p.importMap[pkgAlias]; ok && p.importUnresolved(importPath, filePath) {
+			// Withheld by the round-6 narrowing: no ID from a directory the
+			// import path alone suggests.
+			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
+		}
 		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// An import path inside this file's own module resolves to the
 			// defining entity — byte-matching the definition's ID — when the
