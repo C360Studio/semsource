@@ -79,7 +79,7 @@ func TestPassageMentions(t *testing.T) {
 	longPath := strings.Repeat(strings.Repeat("c", 105)+"/", 5) + "f.go"
 	var first64 []string
 	for i := 0; i < 64; i++ {
-		first64 = append(first64, fmt.Sprintf("f%02d", i))
+		first64 = append(first64, fmt.Sprintf("`f%02d`", i))
 	}
 
 	cases := []struct {
@@ -90,14 +90,14 @@ func TestPassageMentions(t *testing.T) {
 			name:    "backticked name recorded, prose and fenced block not",
 			path:    "README.md",
 			content: "Call `natsclient.Client` to start.\n\n```go\nctx := x\n`InFence`\n```\n",
-			want:    [][]string{{"natsclient.Client"}},
+			want:    [][]string{{"`natsclient.Client`"}},
 		},
 		{
 			name: "identifier forms and paths, other spans dropped",
 			path: "README.md",
 			content: "Use `Name`, `Name()`, `a.b.Name`, `T.M`, `(*T).M`, `processor/supersession/`" +
 				" and `handler/doc/entities.go`, not `go test ./...`, `{x}`, `/usr/bin` or `a b`.\n",
-			want: [][]string{{"Name", "Name()", "a.b.Name", "T.M", "(*T).M", "processor/supersession", "handler/doc/entities.go"}},
+			want: [][]string{{"`Name`", "`Name()`", "`a.b.Name`", "`T.M`", "`(*T).M`", "processor/supersession", "handler/doc/entities.go"}},
 		},
 		{
 			name: "relative links resolve within the root; others dropped",
@@ -110,21 +110,21 @@ func TestPassageMentions(t *testing.T) {
 			name:    "a code span in link text comes before its target; a link in a span is not a link",
 			path:    "README.md",
 			content: "[`Foo`](x.go) then `[a](b.go)`.\n",
-			want:    [][]string{{"Foo", "./x.go"}},
+			want:    [][]string{{"`Foo`", "./x.go"}},
 		},
 		{
-			// D2 as amended on PR #631: a root-level target of identifier form
-			// keeps ./, so it cannot read as a symbol; a code span stays as written.
+			// D2 as amended on PR #631: an identifier form records its origin, a
+			// link target with ./ and a code span with its backticks; a path is bare.
 			name:    "a root-level link of identifier form is spelled as a path",
 			path:    "README.md",
-			content: "[f](./Start/), [m](./main.go), [d](docker-compose.yml), [p](pkg/x.go) and `main.go`.\n",
-			want:    [][]string{{"./Start", "./main.go", "docker-compose.yml", "pkg/x.go", "main.go"}},
+			content: "[f](./Start/), [m](./main.go), [d](docker-compose.yml), [p](pkg/x.go), `main.go`, `Start` and `pkg/y.go`.\n",
+			want:    [][]string{{"./Start", "./main.go", "docker-compose.yml", "pkg/x.go", "`main.go`", "`Start`", "pkg/y.go"}},
 		},
 		{
 			name:    "an AsciiDoc link to a root-level name is spelled as a path",
 			path:    "guide.adoc",
 			content: "See link:./Start/[f], link:main.go[m] and `Start`.\n",
-			want:    [][]string{{"./Start", "./main.go", "Start"}},
+			want:    [][]string{{"./Start", "./main.go", "`Start`"}},
 		},
 		{
 			name:    "a link up to a root-level name is spelled as a path",
@@ -143,56 +143,56 @@ func TestPassageMentions(t *testing.T) {
 			path: "docs/guide.adoc",
 			content: "= Guide\n\nUse `natsclient.Client`, `+Raw+`, link:../pkg/y.go[y] and xref:other.adoc[o].\n\n" +
 				"----\n`Listing`\n----\n\n....\n`Literal`\n....\n",
-			want: [][]string{{"natsclient.Client", "Raw", "pkg/y.go", "docs/other.adoc"}},
+			want: [][]string{{"`natsclient.Client`", "`Raw`", "pkg/y.go", "docs/other.adoc"}},
 		},
 		{
 			name:    "a six-segment dotted name stays a literal mention",
 			path:    "README.md",
 			content: "Call `org.apache.commons.lang3.StringUtils.isBlank`.\n",
-			want:    [][]string{{"org.apache.commons.lang3.StringUtils.isBlank"}},
+			want:    [][]string{{"`org.apache.commons.lang3.StringUtils.isBlank`"}},
 		},
 		// Literal content gives none, and a visible mention after it is kept.
 		{
 			name:    "markdown indented code block",
 			path:    "README.md",
 			content: "Intro `Before`.\n\n    `Indented` code\n\nAfter `Visible`.\n",
-			want:    [][]string{{"Before", "Visible"}},
+			want:    [][]string{{"`Before`", "`Visible`"}},
 		},
 		{
 			name:    "markdown list continuation is prose, not indented code",
 			path:    "README.md",
 			content: "1. Item\n\n    Continued `InList`.\n",
-			want:    [][]string{{"InList"}},
+			want:    [][]string{{"`InList`"}},
 		},
 		{
 			name:    "markdown fenced block inside a blockquote",
 			path:    "README.md",
 			content: "> ```\n> `Quoted`\n> ```\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "markdown leading thematic break is not front matter",
 			path:    "README.md",
 			content: "---\n\nCall `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc listing-styled paragraph",
 			path:    "guide.adoc",
 			content: "[listing]\n`Example` here\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc source-styled delimited block",
 			path:    "guide.adoc",
 			content: "[source,go]\n----\n`Example`\n----\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc single-line comment",
 			path:    "guide.adoc",
 			content: "// `Commented` link:x.go[x]\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		// Each token is read as the format writes it.
 		{
@@ -211,7 +211,7 @@ func TestPassageMentions(t *testing.T) {
 			name:    "escaped bracket is not a link",
 			path:    "docs/guide.md",
 			content: "\\[not](a.go) but `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "reference-style link resolves at its use site",
@@ -230,25 +230,25 @@ func TestPassageMentions(t *testing.T) {
 			path:    "README.md",
 			content: "[x][r] and `Visible`.\n\n[r]: pkg/" + strings.Repeat("a", 6100) + ".go\n",
 			// The 6100-byte definition line is itself cut into two passages.
-			want: [][]string{{"Visible"}, {}, {}},
+			want: [][]string{{"`Visible`"}, {}, {}},
 		},
 		{
 			name:    "a long path inside one passage is kept",
 			path:    "README.md",
 			content: "[p](" + longPath + ") and `Visible`.\n",
-			want:    [][]string{{longPath, "Visible"}},
+			want:    [][]string{{longPath, "`Visible`"}},
 		},
 		{
 			name:    "a label-less link",
 			path:    "README.md",
 			content: "[](pkg/x.go) and `Visible`.\n",
-			want:    [][]string{{"pkg/x.go", "Visible"}},
+			want:    [][]string{{"pkg/x.go", "`Visible`"}},
 		},
 		{
 			name:    "a badge-wrapped link keeps its target, not the image source",
 			path:    "README.md",
 			content: "[![](badge.png)](pkg/x.go) and `Visible`.\n",
-			want:    [][]string{{"pkg/x.go", "Visible"}},
+			want:    [][]string{{"pkg/x.go", "`Visible`"}},
 		},
 		{
 			name:    "entity references in a destination are decoded",
@@ -272,37 +272,37 @@ func TestPassageMentions(t *testing.T) {
 			name:    "asciidoc indented literal paragraph",
 			path:    "guide.adoc",
 			content: "Intro.\n\n  `Example` link:fake.go[fake]\n  more\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc indented list item is prose",
 			path:    "guide.adoc",
 			content: "Intro.\n\n  * `InList` item\n",
-			want:    [][]string{{"InList"}},
+			want:    [][]string{{"`InList`"}},
 		},
 		{
 			name:    "asciidoc source-styled open block across a blank line",
 			path:    "guide.adoc",
 			content: "[source]\n--\n`Example`\n\n`Example2`\n--\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "a fence opened inside front matter does not reach the body",
 			path:    "README.md",
 			content: "---\ndesc: |\n  ```\n---\n\nCall `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "an indented --- inside a YAML block scalar does not end the front matter",
 			path:    "README.md",
 			content: "---\ndescription: |\n  ---\ntitle: \"Use `Hidden`\"\n---\n\nCall `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc indented literal paragraph showing a fence ends at its blank line",
 			path:    "guide.adoc",
 			content: "Intro.\n\n  Example:\n  ----\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		// An indented delimiter is never a boundary (Asciidoctor 2.0.23 agrees
 		// on the first fixture: the listing holds the indented dashes).
@@ -310,43 +310,43 @@ func TestPassageMentions(t *testing.T) {
 			name:    "asciidoc indented delimiter inside a listing does not close it",
 			path:    "guide.adoc",
 			content: "----\n    ----\n`Hidden`\n----\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc literal paragraph whose first line is an indented delimiter",
 			path:    "guide.adoc",
 			content: "Intro.\n\n  ----\n  `Hidden`\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc listing-styled paragraph whose first line is an indented delimiter",
 			path:    "guide.adoc",
 			content: "[listing]\n  ----\n`Hidden`\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc source-styled paragraph whose first line is an indented delimiter",
 			path:    "guide.adoc",
 			content: "[source,go]\n  ----\n`Hidden`\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc source-styled open block holding an indented --",
 			path:    "guide.adoc",
 			content: "[source]\n--\n  --\n`Hidden`\n--\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc source-styled paragraph whose first line is an indented --",
 			path:    "guide.adoc",
 			content: "[source]\n  --\n`Hidden`\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "asciidoc standalone indented delimiter then a blank line",
 			path:    "guide.adoc",
 			content: "Intro.\n\n    ----\n\nThen `Visible`.\n",
-			want:    [][]string{{"Visible"}},
+			want:    [][]string{{"`Visible`"}},
 		},
 		{
 			name:    "a link definition inside front matter does not define the body's",
@@ -358,7 +358,7 @@ func TestPassageMentions(t *testing.T) {
 			name:    "non-ASCII path span",
 			path:    "README.md",
 			content: "Open `pkg/café.go` and `Größe`.\n",
-			want:    [][]string{{"pkg/café.go", "Größe"}},
+			want:    [][]string{{"pkg/café.go", "`Größe`"}},
 		},
 		{
 			name: "asciidoc local anchors give none, other documents do",
@@ -383,14 +383,14 @@ func TestPassageMentions(t *testing.T) {
 			name:    "front matter gives none",
 			path:    "README.md",
 			content: "---\ntitle: `Front`\n---\n\nCall `Body`.\n",
-			want:    [][]string{{"Body"}},
+			want:    [][]string{{"`Body`"}},
 		},
 		{
 			name: "each passage owns the mentions in its own range",
 			path: "README.md",
 			content: "# One\n\nCall `Alpha`. " + strings.Repeat("Prose fills the first section. ", 20) +
 				"\n\n# Two\n\nCall `Beta`. " + strings.Repeat("Prose fills the second section. ", 20) + "\n",
-			want: [][]string{{"Alpha"}, {"Beta"}},
+			want: [][]string{{"`Alpha`"}, {"`Beta`"}},
 		},
 	}
 	for _, tc := range cases {
@@ -447,11 +447,11 @@ func TestPassageMentionsAtHardCut(t *testing.T) {
 		// [a](pkg/a.go) ends at 5988, wholly before the cut; the next link
 		// crosses it. The first link's range stops at its own ')'.
 		{"a whole link before a crossing one", "README.md", early + "[a](pkg/a.go) " + crossing + " `After`\n",
-			[][]string{{"Before", "pkg/a.go"}, {"After"}}},
+			[][]string{{"`Before`", "pkg/a.go"}, {"`After`"}}},
 		// The crossing link comes first; [c](pkg/c.go) lies wholly after the
 		// cut. Its range starts at its own '['.
 		{"a whole link after a crossing one", "README.md", filler + crossing + " [c](pkg/c.go) `After`\n",
-			[][]string{{"Before"}, {"pkg/c.go", "After"}}},
+			[][]string{{"`Before`"}, {"pkg/c.go", "`After`"}}},
 		{"code span text crossing", "README.md", filler + "`" + strings.Repeat("a", 200) + "` `After`\n", nil},
 		// The text ends at 6000; only the closing backtick is past the cut.
 		{"code span closing backtick", "README.md", filler + "`aaaa` `After`\n", nil},
@@ -466,7 +466,7 @@ func TestPassageMentionsAtHardCut(t *testing.T) {
 			got := passageMentionLists(t, tc.path, tc.content)
 			want := tc.want
 			if want == nil {
-				want = [][]string{{"Before"}, {"After"}}
+				want = [][]string{{"`Before`"}, {"`After`"}}
 			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("mentions = %q, want %q", got, want)
@@ -491,7 +491,7 @@ func TestPassageMentionsSplitFence(t *testing.T) {
 	for _, l := range lists {
 		all = append(all, l...)
 	}
-	if want := []string{"Before", "After"}; !reflect.DeepEqual(all, want) {
+	if want := []string{"`Before`", "`After`"}; !reflect.DeepEqual(all, want) {
 		t.Errorf("mentions across passages = %q, want %q", all, want)
 	}
 }

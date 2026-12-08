@@ -435,11 +435,13 @@ func closingRun(t string, from, n int) int {
 }
 
 // spanMention returns a code span's trimmed text when it is an identifier form
-// or a path, with a path's trailing slash dropped.
+// or a path, with a path's trailing slash dropped. An identifier form keeps its
+// backticks, so it reads as an identifier, never as a root-level path (D2 as
+// amended on PR #631); a bare one is a mention recorded before that spelling.
 func spanMention(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	if identifierForm.MatchString(s) {
-		return s, true
+		return "`" + s + "`", true
 	}
 	if pathForm.MatchString(s) {
 		return strings.TrimSuffix(s, "/"), true

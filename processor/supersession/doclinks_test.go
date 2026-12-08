@@ -292,7 +292,22 @@ func fn(id, title, filePath, pkg string) gtypes.EntityState {
 	return linkCode(id, "function", title, filePath, pkg)
 }
 
+// passageWith records mentions as the doc source spells them: an identifier
+// form, written here bare, keeps its code span's backticks (D2).
 func passageWith(id string, mentions ...string) gtypes.EntityState {
+	spelled := make([]string, len(mentions))
+	for i, m := range mentions {
+		spelled[i] = m
+		if _, ok := parseIdentifier(m); ok {
+			spelled[i] = "`" + m + "`"
+		}
+	}
+	return retainedPassage(id, spelled...)
+}
+
+// retainedPassage records mentions exactly as given, as a passage the doc
+// source recorded before D2's spelling holds them.
+func retainedPassage(id string, mentions ...string) gtypes.EntityState {
 	triples := []message.Triple{
 		{Subject: id, Predicate: source.DocFilePath, Object: "docs/guide.md"},
 		{Subject: id, Predicate: source.DocChunkIndex, Object: 0},
@@ -314,17 +329,23 @@ func TestParseMention(t *testing.T) {
 		in   string
 		want mentionRef
 	}{
-		{"NewController", mentionRef{name: "NewController", quals: []string{}}},
-		{"Start()", mentionRef{name: "Start", quals: []string{}}},
-		{"natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}}},
-		{"a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}}},
-		{"(*T).M", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
-		{"(*T).M()", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
+		{"`NewController`", mentionRef{name: "NewController", quals: []string{}}},
+		{"`Start()`", mentionRef{name: "Start", quals: []string{}}},
+		{"`natsclient.Client`", mentionRef{name: "Client", quals: []string{"natsclient"}}},
+		{"`a.b.Name`", mentionRef{name: "Name", quals: []string{"b", "a"}}},
+		{"`(*T).M`", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
+		{"`(*T).M()`", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
 		{"processor/supersession", mentionRef{path: "processor/supersession"}},
 		{"processor/supersession/", mentionRef{path: "processor/supersession"}},
 		{"pkg/x.go", mentionRef{path: "pkg/x.go"}},
 		{"docker-compose.yml", mentionRef{path: "docker-compose.yml"}},
-		{"main.go", mentionRef{name: "go", quals: []string{"main"}}},
+		{"`main.go`", mentionRef{name: "go", quals: []string{"main"}}},
+		// A bare identifier form predates D2's spelling: its kind is unknown.
+		{"main.go", mentionRef{}},
+		{"Start", mentionRef{}},
+		{"a.b.Name", mentionRef{}},
+		{"`pkg/x.go`", mentionRef{}},
+		{"`Start", mentionRef{}},
 		{"./main.go", mentionRef{path: "main.go"}},
 		{"./Start", mentionRef{path: "Start"}},
 		{"./x", mentionRef{path: "x"}},
@@ -960,6 +981,8 @@ func TestLinkerKeepsExplicitPathsApartFromIdentifiers(t *testing.T) {
 	}{
 		{"./main.go", []string{mainFile}},
 		{"main.go", nil},
+		{"retained:Start", nil},
+		{"retained:main.go", nil},
 		{"./Start", []string{folder}},
 		{"Start", []string{startFn}},
 		{"Start()", []string{startFn}},
@@ -973,6 +996,9 @@ func TestLinkerKeepsExplicitPathsApartFromIdentifiers(t *testing.T) {
 				fn(startFn, "Start", "a.go", "svc"),
 				passageWith(p, tt.mention),
 			)
+			if bare, ok := strings.CutPrefix(tt.mention, "retained:"); ok {
+				w.put(retainedPassage(p, bare))
+			}
 			if err := w.pass(t); err != nil {
 				t.Fatal(err)
 			}
@@ -992,8 +1018,8 @@ func TestLinksToANewlyStaleTargetGoEvenFromAnOmittedPassage(t *testing.T) {
 		f = sysSvc + "golang.function.a-go-Start"
 		p = sysSvc + "web.chunk.p"
 	)
-	// q stays listed: a doc source the listing holds nothing of asks no index.
-	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"), passageWith(sysSvc+"web.chunk.q", "Nothing"))
+	// p is the sole passage, and the listing omits it.
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
 	if err := w.pass(t); err != nil {
 		t.Fatal(err)
 	}
@@ -1053,22 +1079,35 @@ func TestLinkerLinksNoFunctionForAMissingFolder(t *testing.T) {
 		startFn = sysSvc + "golang.function.a-go-Start"
 		p       = sysDocs + "web.chunk.p"
 	)
-	w := newLinkWorld(fn(startFn, "Start", "a.go", "svc"), passageWith(p, "./Start"))
+	for _, passage := range []gtypes.EntityState{passageWith(p, "./Start"), retainedPassage(p, "Start")} {
+		w := newLinkWorld(fn(startFn, "Start", "a.go", "svc"), passage)
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); got != nil {
+			t.Fatalf("%v: links = %v, want none", tripleStrings(passage.Triples, source.DocMention), got)
+		}
+	}
+	w := newLinkWorld(fn(startFn, "Start", "a.go", "svc"), passageWith(p, "Start"))
 	if err := w.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.links(p); got != nil {
-		t.Fatalf("links = %v, want none", got)
+	if got := w.links(p); !slices.Equal(got, []string{startFn}) {
+		t.Fatalf("`Start`: links = %v, want [%s]", got, startFn)
 	}
 	// A folder in another system, beside a function in the passage's own,
 	// is the only path candidate: the link goes to the folder.
 	const folder = sysOther + "code.folder.Start"
 	w = newLinkWorld(fn(sysDocs+"golang.function.a-go-Start", "Start", "a.go", "docs"), linkCode(folder, "folder", "Start", "Start", ""), passageWith(p, "./Start"))
+	w.put(retainedPassage(sysDocs+"web.chunk.r", "Start"))
 	if err := w.pass(t); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.links(p); !slices.Equal(got, []string{folder}) {
 		t.Fatalf("links = %v, want [%s]", got, folder)
+	}
+	if got := w.links(sysDocs + "web.chunk.r"); got != nil {
+		t.Fatalf("retained Start: links = %v, want none", got)
 	}
 }
 
@@ -1229,7 +1268,7 @@ func TestStaleTargetCleanupSurvivesAFailedAttempt(t *testing.T) {
 	)
 	setup := func(t *testing.T) *linkWorld {
 		t.Helper()
-		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"), passageWith(sysSvc+"web.chunk.q", "Nothing"))
+		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
 		if err := w.pass(t); err != nil {
 			t.Fatal(err)
 		}
@@ -1267,18 +1306,20 @@ func TestStaleTargetCleanupSurvivesAFailedAttempt(t *testing.T) {
 	}
 }
 
-// The specialist's R4-1: a pass holding stale code but no passage asks the
-// index nothing, so it never waits on the index's readiness.
+// D5 as ruled on PR #631 (comment 7533204263): an attempt observing stale code
+// asks for the holders once, and an empty holder array finishes the cleanup.
 //
 // spec: doc-code-links / A link goes away with its passage or its target
-func TestCodeOnlyPassListsNoHolders(t *testing.T) {
-	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-Start", "Start", "a.go", "svc"))
+func TestCodeOnlyPassFinishesOnAnEmptyHolderList(t *testing.T) {
+	const f = sysSvc + "golang.function.a-go-Start"
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"))
 	w.lookupErr = errors.New("must not be asked")
 	if err := w.pass(t, "a.go"); err != nil {
 		t.Fatal(err)
 	}
-	if !isMarkedStale(w.entities[sysSvc+"golang.function.a-go-Start"].Triples) || w.holderLists != 0 {
-		t.Fatalf("marked = %v, holder listings = %d, want marked and none", isMarkedStale(w.entities[sysSvc+"golang.function.a-go-Start"].Triples), w.holderLists)
+	if !isMarkedStale(w.entities[f].Triples) || w.holderLists != 1 || len(w.linkWrites) != 0 {
+		t.Fatalf("marked = %v, holder listings = %d, link writes = %v, want marked, one listing, no write",
+			isMarkedStale(w.entities[f].Triples), w.holderLists, w.linkWrites)
 	}
 }
 

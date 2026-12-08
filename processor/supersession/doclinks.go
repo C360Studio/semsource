@@ -59,25 +59,42 @@ func (r mentionRef) lookupKeys() []string {
 	return nil
 }
 
-// parseMention reads one recorded mention. `Name`, `Name()`, `a.b.Name`,
-// `T.M` and `(*T).M` name a symbol; a mention holding a slash, or one that is
-// no identifier form, names a path, and so does one starting with `./`: the
-// doc source records a root-level link target of identifier form that way
-// (D2 as amended on PR #631). A mention is never read both ways.
+// parseMention reads one recorded mention (D2, D3 as amended on PR #631). A
+// backticked mention is an identifier: `Name`, `Name()`, `a.b.Name`, `T.M` or
+// `(*T).M` names a symbol. A mention holding a slash (./Start included), or of
+// no identifier form, names a path. A bare mention of identifier form was
+// recorded before D2's spelling, from a code span or a link alike: its kind
+// cannot be established, so it names nothing until the passage is republished.
 func parseMention(m string) mentionRef {
+	if inner, ok := strings.CutPrefix(m, "`"); ok {
+		if inner, ok = strings.CutSuffix(inner, "`"); ok {
+			if ref, ok := parseIdentifier(inner); ok {
+				return ref
+			}
+		}
+		return mentionRef{}
+	}
+	if _, ok := parseIdentifier(m); ok {
+		return mentionRef{}
+	}
+	return parsePath(m)
+}
+
+// parseIdentifier reads an identifier form, or reports that m is none.
+func parseIdentifier(m string) (mentionRef, bool) {
 	ident, _ := strings.CutSuffix(m, "()")
 	if rest, ok := strings.CutPrefix(ident, "(*"); ok {
 		if typ, name, ok := strings.Cut(rest, ")."); ok && identPart.MatchString(typ) && identPart.MatchString(name) {
-			return mentionRef{name: name, quals: []string{typ}, recv: true}
+			return mentionRef{name: name, quals: []string{typ}, recv: true}, true
 		}
 	}
 	parts := strings.Split(ident, ".")
-	if !strings.Contains(m, "/") && !slices.ContainsFunc(parts, func(p string) bool { return !identPart.MatchString(p) }) {
-		quals := slices.Clone(parts[:len(parts)-1])
-		slices.Reverse(quals)
-		return mentionRef{name: parts[len(parts)-1], quals: quals}
+	if strings.Contains(m, "/") || slices.ContainsFunc(parts, func(p string) bool { return !identPart.MatchString(p) }) {
+		return mentionRef{}, false
 	}
-	return parsePath(m)
+	quals := slices.Clone(parts[:len(parts)-1])
+	slices.Reverse(quals)
+	return mentionRef{name: parts[len(parts)-1], quals: quals}, true
 }
 
 // parsePath reads a mention naming a file or folder under the root.
@@ -567,8 +584,8 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 	// A link to stale code goes even from a holder the listing omitted. The
 	// holders are listed on every pass holding stale code, not only the one
 	// that marked it, so a cleanup a failed attempt or request left is redone
-	// (D5). Only a code entity can be a link's target, and a pass holding no
-	// passage asks no index.
+	// (D5). Only a code entity can be a link's target. An empty holder array
+	// finishes the cleanup.
 	staleCode := false
 	for _, e := range l.g.byID {
 		if l.g.isStale(e) && tripleString(e.Triples, semsourceast.CodeType) != "" {
@@ -576,7 +593,7 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 			break
 		}
 	}
-	if !staleCode || len(ids) == 0 {
+	if !staleCode {
 		return ids, nil
 	}
 	if l.in.headErr != nil {
