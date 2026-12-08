@@ -250,6 +250,10 @@ type Component struct {
 	// and resolves cross-repository calls from (go-cross-repository-call-edges
 	// D2); nil disables both.
 	peers *peerRegistry
+	// peersClosed refuses this component's installs between its Stop and a
+	// later Start, so a pass finishing after Stop cannot re-register. Guarded
+	// by peers.mu, not c.mu.
+	peersClosed bool
 }
 
 func (c *Component) clock() time.Time {
@@ -605,7 +609,7 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 			accepted = false
 		}
 	}
-	c.installView(pw, results, accepted)
+	c.installView(ctx, pw, results, accepted)
 	return len(results), nil
 }
 
@@ -889,7 +893,7 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 		}
 		published++
 	}
-	c.installView(pw, results, accepted)
+	c.installView(ctx, pw, results, accepted)
 
 	// A path added or gone since the last pass (a delete no watch event saw,
 	// with watch off or while it was down, including of a file that no longer

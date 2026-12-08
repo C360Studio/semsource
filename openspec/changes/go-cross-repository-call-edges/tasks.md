@@ -84,9 +84,9 @@ The fixture is two temp repositories:
   - the view reads disk instead of admitted IDs;
   - `Stop` removes registrations of another component's watchers;
   - `linked_by` is put on a non-caller role.
-- [ ] 3.3 Specialist reviews: `graph-event-reviewer` (edge targets, identity, reconciliation) and
+- [x] 3.3 Specialist reviews: `graph-event-reviewer` (edge targets, identity, reconciliation) and
   `go-component-reviewer` (registry lifecycle) on the diff. Findings are fixed or answered.
-- [ ] 3.4 Acceptance on a two-repository local stack (semengine and semsource checkouts): `code_impact
+- [x] 3.4 Acceptance on a two-repository local stack (semengine and semsource checkouts): `code_impact
   {"query": "SubscribeForRequests"}` on `(*natsclient.Client).SubscribeForRequests` lists the caller
   `(*Component).subscribeVerb`, identified by repository `github-com-c360studio-semsource` and path
   `processor/code-context/component.go`, with `linked_by`. At `036823a` the check verifies its reported

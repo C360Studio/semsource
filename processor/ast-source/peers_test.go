@@ -298,6 +298,27 @@ func TestPeerRegistry(t *testing.T) {
 		}
 	})
 
+	t.Run("restart", func(t *testing.T) {
+		// Stop withdraws the engine's view and refuses a late pass; a later
+		// Start lets its next pass serve the view again.
+		reg := newPeerRegistry()
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		seed(t, ce, eng)
+		reg.close(ce)
+		reindex(t, ce, eng)
+		if got := callerCalls(t, ca, app, caller); slices.Contains(got, target) {
+			t.Fatalf("a stopped component's view still served the caller: %v", got)
+		}
+		reg.open(ce)
+		reindex(t, ce, eng)
+		if got := callerCalls(t, ca, app, caller); !slices.Contains(got, target) {
+			t.Fatalf("after a restart the caller calls %v, want %s", got, target)
+		}
+	})
+
 	t.Run("duplicate_and_prefix_claims", func(t *testing.T) {
 		reg := newPeerRegistry()
 		app := newPeerPath(t, peerAuth, "app", appRoot(t))

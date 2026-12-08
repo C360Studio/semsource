@@ -1,6 +1,7 @@
 package astsource
 
 import (
+	"context"
 	"strings"
 	"sync"
 
@@ -22,9 +23,8 @@ type peerViewer interface {
 // long as the path it watches; a replacement component has distinct watchers.
 // Views are immutable, so a reader holds no lock while it resolves (D2).
 type peerRegistry struct {
-	mu     sync.RWMutex
-	paths  map[entityid.Authority]map[*pathWatcher]peerRegistration
-	closed map[*Component]bool
+	mu    sync.RWMutex
+	paths map[entityid.Authority]map[*pathWatcher]peerRegistration
 }
 
 type peerRegistration struct {
@@ -34,8 +34,7 @@ type peerRegistration struct {
 
 func newPeerRegistry() *peerRegistry {
 	return &peerRegistry{
-		paths:  make(map[entityid.Authority]map[*pathWatcher]peerRegistration),
-		closed: make(map[*Component]bool),
+		paths: make(map[entityid.Authority]map[*pathWatcher]peerRegistration),
 	}
 }
 
@@ -48,7 +47,7 @@ var processPeers = newPeerRegistry()
 func (r *peerRegistry) install(authority entityid.Authority, owner *Component, pw *pathWatcher, view *golang.View) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed[owner] {
+	if owner.peersClosed {
 		return
 	}
 	regs := r.paths[authority]
@@ -70,7 +69,7 @@ func (r *peerRegistry) withdraw(authority entityid.Authority, pw *pathWatcher) {
 func (r *peerRegistry) open(owner *Component) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.closed, owner)
+	owner.peersClosed = false
 }
 
 // close removes every registration of owner's path watchers and refuses its
@@ -78,7 +77,7 @@ func (r *peerRegistry) open(owner *Component) {
 func (r *peerRegistry) close(owner *Component) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.closed[owner] = true
+	owner.peersClosed = true
 	for _, regs := range r.paths {
 		for pw, reg := range regs {
 			if reg.owner == owner {
@@ -105,6 +104,9 @@ func (r *peerRegistry) lookup(authority entityid.Authority, self *pathWatcher) g
 	if len(views) == 0 {
 		return nil
 	}
+	// shortcut: claimants are counted by module path, not by package, so an indexed example.org/sdk beside
+	// example.org/sdk/v2 leaves a third repository's sdk/v2 calls unlinked; upgrade to the longest matching
+	// module path if both module generations are indexed in practice
 	return func(importPath string) *golang.PeerPackage {
 		var owner *golang.View
 		for _, v := range views {
@@ -132,12 +134,19 @@ func (c *Component) peerLookup(pw *pathWatcher) golang.PeerLookup {
 }
 
 // installView publishes pw's view after a full pass. The candidate is built
-// from the folded pass and installed only once the pass completed and the
-// publisher accepted every publication it required; otherwise the previous
-// successful view stays, or the path stays unavailable before its first
-// success (D2).
-func (c *Component) installView(pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool) {
-	if c.peers == nil || !accepted {
+// from the folded pass and installed only once the pass completed uncancelled
+// and the publisher accepted every publication it required; otherwise the
+// previous successful view stays, or the path stays unavailable before its
+// first success (D2).
+//
+// shortcut: watch-only edits reach peers at the next sweep; upgrade if sweeps are disabled in practice
+func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool) {
+	if c.peers == nil || ctx.Err() != nil {
+		return
+	}
+	if !accepted {
+		c.logger.Info("Go declaration view not refreshed: a publication of this pass was refused; other repositories keep linking to the previous view",
+			"path", pw.root)
 		return
 	}
 	parser, ok := pw.parsers["go"].(peerViewer)
