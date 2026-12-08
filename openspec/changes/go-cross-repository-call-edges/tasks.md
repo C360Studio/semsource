@@ -5,6 +5,9 @@
 - [x] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
 - [x] 0.2 Owner (or judge) approves the revised `proposal.md`, `design.md` (§ Round-limit read: R1-A, R2-A, R3-A,
   main's module cache kept with its own issue) and spec deltas.
+- [ ] 0.3 Owner (or judge) approves the revised `proposal.md` and spec deltas for the round-6 fail-closed narrowing
+  (workspaces, covering replacements and uninspectable packages withhold the link; the Go function and method note).
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
@@ -216,6 +219,24 @@ Verification:
     table is fetched when a parse starts, outside any walk-scope build (`TestDeterminism_RepoCorpus` hung without
     that).
   - An import of unknown ownership no longer unbinds the file's other qualifiers.
+
+## 3R6. Review round 6 (REQUEST CHANGES, record 7533456156; judge ruling 7533520338: fail-closed narrowing)
+
+- [ ] 3R6.1 A caller under a `go.work` (its directory or any above) gets no peer edge, and its affected lookups stay
+  unresolved through function, constructor and method resolution, so the legacy local lookup cannot mint an ID from
+  a directory inferred from the import path. Full and watch parses.
+- [ ] 3R6.2 An import covered by a `replace` in the caller's own module on the imported path or a slash-delimited
+  parent (any target, any version, module-to-module included) is withheld the same way; an unrelated `replace`
+  leaves other imports eligible. Presence and path coverage only: remove `replacedLocally`'s directory inference.
+- [ ] 3R6.3 The package-directory and candidate-file guards treat a link that cannot be resolved as a failed scan
+  (ownership unknown, retried); a confirmed outside, absent or dangling target keeps its exclusion. Recovery needs no
+  source edit.
+- [ ] 3R6.4 Go function and method seeds carry the cross-repository `dependents.note` (zero-caller and mixed pages,
+  healthy and failed reads); `complete` and `linked_by` are unchanged.
+- [ ] 3R6.5 Verify: the round-6 fixtures (sibling `replace`, in-repo fork, workspace `use` and workspace `replace`,
+  version-scoped `replace`, the unreadable linked file) carry neither wrong ID on full and watch parses; positive
+  controls `subscribeVerb` -> `SubscribeForRequests` and an unaffected import with a unique peer still link; the
+  note on the reply.
 
 ## 4. Archive
 

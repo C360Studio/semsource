@@ -110,6 +110,30 @@ index admitted. Neither the caller's pinned version nor the peer's disk SHALL be
 - **THEN** the first call emits no edge to an admitted entity, and the `SubscribeForRequests` call links to
   semengine's admitted ID on the seed and after later sweeps
 
+#### Scenario: A caller in a Go workspace links no other checkout
+
+- **GIVEN** a caller file with a `go.work` in its directory or any directory above it
+- **WHEN** it calls a function, a constructor's result or a method of a package another indexed repository serves,
+  on a full pass or a watch parse
+- **THEN** no edge goes to that repository, and none to a caller-repository ID inferred from the import path alone
+
+#### Scenario: A replacement covering the import withholds the link
+
+- **GIVEN** the caller's own `go.mod` has a `replace` of the imported module path or a slash-delimited parent of it,
+  whatever its target or version
+- **WHEN** the caller calls a function, a constructor's result or a method of that import, on a full pass or a
+  watch parse
+- **THEN** no edge goes to another repository, and none to a caller-repository ID inferred from the import path alone
+- **AND** an import no `replace` covers still links to the one repository that serves it
+
+#### Scenario: A package the indexer cannot inspect withholds the link until it can
+
+- **GIVEN** two checkouts of one module, and the caller's package file is a link to an in-root file whose directory
+  cannot be searched, or a file that cannot be read
+- **WHEN** the caller calls into that package
+- **THEN** no edge goes to the other checkout
+- **AND** once the file can be read again, with no source edit, the call resolves to the caller's own declaration
+
 ## MODIFIED Requirements
 
 ### Requirement: Go locals are typed by a unique package function result
