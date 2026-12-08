@@ -138,19 +138,34 @@ type linkGraph struct {
 	// additions and exact reads that can change a resolution.
 	replies map[string]*lookupReply
 	changes int
+	// staleCode is set once the attempt observes a stale code entity, in the
+	// listing or in an exact read; it triggers the holder lookup (D5).
+	staleCode bool
 }
 
-func newLinkGraph(entities []gtypes.EntityState, applied map[string]bool, budget int) *linkGraph {
+// checkEvery returns ctx's error on every 1024th step of a scan, from the
+// first, so Stop interrupts a scan over a large authority.
+func checkEvery(ctx context.Context, i int) error {
+	if i&1023 == 0 {
+		return ctx.Err()
+	}
+	return nil
+}
+
+func newLinkGraph(ctx context.Context, entities []gtypes.EntityState, applied map[string]bool, budget int) (*linkGraph, error) {
 	g := &linkGraph{
 		byID: map[string]*gtypes.EntityState{}, byName: map[string][]string{}, byPath: map[string][]string{}, indexed: map[string]bool{},
 		stale: applied, exact: map[string]uint64{}, gone: map[string]bool{}, listed: map[string]bool{},
 		budget: budget, replies: map[string]*lookupReply{},
 	}
 	for i := range entities {
+		if err := checkEvery(ctx, i); err != nil {
+			return nil, err
+		}
 		g.listed[entities[i].ID] = true
 		g.put(&entities[i])
 	}
-	return g
+	return g, nil
 }
 
 // put adds or replaces an entity's state and indexes it by its title or path.
@@ -158,7 +173,11 @@ func newLinkGraph(entities []gtypes.EntityState, applied map[string]bool, budget
 // title and path from the current state.
 func (g *linkGraph) put(e *gtypes.EntityState) {
 	g.byID[e.ID] = e
-	switch semsourceast.CodeEntityType(tripleString(e.Triples, semsourceast.CodeType)) {
+	kind := tripleString(e.Triples, semsourceast.CodeType)
+	if kind != "" && g.isStale(e) {
+		g.staleCode = true
+	}
+	switch semsourceast.CodeEntityType(kind) {
 	case "", semsourceast.TypeRepo:
 	case semsourceast.TypeFile, semsourceast.TypeFolder:
 		if p := tripleString(e.Triples, semsourceast.CodePath); p != "" && !g.indexed[p+"\x00"+e.ID] {
@@ -520,7 +539,10 @@ func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut 
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	g := newLinkGraph(in.entities, in.applied, in.budget)
+	g, err := newLinkGraph(ctx, in.entities, in.applied, in.budget)
+	if err != nil {
+		return false, err
+	}
 	written := 0
 	defer func() {
 		if written > 0 || err != nil {
@@ -530,16 +552,14 @@ func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut 
 	l := &linker{c: c, look: look, mut: mut, g: g, in: in,
 		prefix: c.authority.Org + "." + c.authority.Platform + ".", failed: map[string]error{}}
 	passages, err := l.passages(ctx)
-	if err == nil {
-		err = ctx.Err()
-	}
 	if err != nil {
-		// A holder listing behind the head re-runs the pass, as a lookup does.
-		return isIndexBehind(err), err
+		return false, err
 	}
 	changed, err := l.decide(ctx, passages)
 	if err != nil {
-		return false, err
+		// A holder listing behind the head re-runs the pass, as a lookup
+		// does, and so does a passage newer than the attempt's head.
+		return isIndexBehind(err) || errors.Is(err, errFloorRaised), err
 	}
 	for _, id := range changed {
 		if err := ctx.Err(); err != nil {
@@ -569,34 +589,38 @@ type linker struct {
 	// state and revision each changed passage was read at.
 	failed  map[string]error
 	passage map[string]*gtypes.ExactEntity
+	// holdersListed records that the attempt's one holder lookup ran.
+	holdersListed bool
 }
 
-// passages returns the IDs of every entity that may hold mentions or links:
-// those the attempt holds, plus, when it marked a code entity stale, every holder
-// of a link the index names, read exactly (D5; review round 1, finding 5).
+// passages returns the IDs of the entities the attempt holds that hold
+// mentions or links.
 func (l *linker) passages(ctx context.Context) ([]string, error) {
 	var ids []string
 	for i := range l.in.entities {
+		if err := checkEvery(ctx, i); err != nil {
+			return nil, err
+		}
 		e := &l.in.entities[i]
 		if hasPredicate(e.Triples, source.DocMention) || hasPredicate(e.Triples, source.DocLinkMentions) {
 			ids = append(ids, e.ID)
 		}
 	}
-	// A link to stale code goes even from a holder the listing omitted. The
-	// holders are listed on every pass holding stale code, not only the one
-	// that marked it, so a cleanup a failed attempt or request left is redone
-	// (D5). Only a code entity can be a link's target. An empty holder array
-	// finishes the cleanup.
-	staleCode := false
-	for _, e := range l.g.byID {
-		if l.g.isStale(e) && tripleString(e.Triples, semsourceast.CodeType) != "" {
-			staleCode = true
-			break
-		}
+	return ids, nil
+}
+
+// holders lists, once per attempt and only once it has observed stale code
+// (in the listing, a marker it applied, or an exact read), every holder of a
+// link the index names, and returns those the attempt did not hold, read
+// exactly (D5). A link to stale code goes even from a holder the listing
+// omitted, and because the trigger is the stale code the attempt observes, a
+// cleanup a failed attempt or request left is redone. An empty holder array
+// finishes the cleanup.
+func (l *linker) holders(ctx context.Context) ([]string, error) {
+	if !l.g.staleCode || l.holdersListed {
+		return nil, nil
 	}
-	if !staleCode {
-		return ids, nil
-	}
+	l.holdersListed = true
 	if l.in.headErr != nil {
 		return nil, fmt.Errorf("read the entity-state head: %w", l.in.headErr)
 	}
@@ -604,6 +628,7 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list linked passages: %w", err)
 	}
+	var ids []string
 	for _, id := range holders {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -618,16 +643,27 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 			ids = append(ids, id)
 		}
 	}
+	l.g.changes++
 	return ids, nil
 }
 
 // decide confirms every passage whose links would change until a round of
 // confirmation changes nothing, and returns those passages, sorted. A budget
-// overrun or cancellation is returned; any other failure is recorded against
-// its passage.
+// overrun, a passage newer than the attempt's head, a failed holder lookup or
+// cancellation is returned; any other failure is recorded against its passage.
+// The holder lookup runs at the start of the round after the attempt first
+// observes stale code, and the passages it recovers are decided with the rest.
 func (l *linker) decide(ctx context.Context, passages []string) ([]string, error) {
 	l.passage = map[string]*gtypes.ExactEntity{}
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		recovered, err := l.holders(ctx)
+		if err != nil {
+			return nil, err
+		}
+		passages = append(passages, recovered...)
 		before := l.g.changes
 		var changed []string
 		for _, id := range passages {
@@ -645,7 +681,7 @@ func (l *linker) decide(ctx context.Context, passages []string) ([]string, error
 			// Lookups and reads are memoized, so confirming a passage again
 			// costs only what a competitor found since has added.
 			if err := l.confirmPassage(ctx, id); err != nil {
-				if errors.Is(err, errLinkBudget) || ctx.Err() != nil {
+				if errors.Is(err, errLinkBudget) || errors.Is(err, errFloorRaised) || ctx.Err() != nil {
 					return nil, err
 				}
 				l.failed[id] = err
@@ -680,22 +716,26 @@ func (l *linker) confirmPassage(ctx context.Context, id string) error {
 		if err != nil {
 			return fmt.Errorf("read passage %s for links: %w", id, err)
 		}
+		// A passage written after the attempt's head needs lookups and reads
+		// that cover it; the attempt's are older, so the pass starts again
+		// from a head that does (D3).
+		if exact.KVRevision > l.in.head {
+			return fmt.Errorf("passage %s at revision %d, attempt head %d: %w", id, exact.KVRevision, l.in.head, errFloorRaised)
+		}
 		l.passage[id] = exact
 		l.g.changes++
 	}
 	if l.g.isStale(exact.Entity) {
 		return nil
 	}
-	system := entityIDSystem(id)
+	// Every mention is confirmed, the ambiguous ones too: a removal rests on
+	// the complete lookup and exact scopes as an addition does.
 	for _, m := range tripleStrings(exact.Entity.Triples, source.DocMention) {
 		ref := parseMention(m)
 		if ref.empty() {
 			continue
 		}
-		if _, local := l.g.resolve(ref, system); local >= 2 {
-			continue // more candidates cannot make it unique
-		}
-		if err := l.confirm(ctx, ref, max(l.in.head, exact.KVRevision)); err != nil {
+		if err := l.confirm(ctx, ref); err != nil {
 			return fmt.Errorf("confirm mention %q of %s: %w", m, id, err)
 		}
 	}
@@ -704,21 +744,25 @@ func (l *linker) confirmPassage(ctx context.Context, id string) error {
 
 var errPassageGone = errors.New("passage deleted")
 
+// errFloorRaised ends an attempt that read a passage newer than its head; the
+// pass re-runs from a fresh head, dropping every reply, read and decision.
+var errFloorRaised = errors.New("passage newer than the attempt's head")
+
 // confirm looks up each of ref's keys and reads every candidate exactly. The
 // index must show each candidate that matches: one it leaves out was written
 // after the revision it reflects, or the index disagrees with the entity, and
 // either way uniqueness is not established.
-func (l *linker) confirm(ctx context.Context, ref mentionRef, minRevision uint64) error {
+func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
 	if l.in.headErr != nil {
 		return fmt.Errorf("read the entity-state head: %w", l.in.headErr)
 	}
 	for _, k := range ref.lookupKeys() {
-		// A reply asked for an earlier passage is reused only when it reflects
-		// this passage's floor too (D3).
-		if r := l.g.replies[k]; r != nil && r.indexed >= minRevision {
+		// Every passage the attempt decides is at or below its head, the floor
+		// every lookup is asked at, so a reply serves them all (D3).
+		if l.g.replies[k] != nil {
 			continue
 		}
-		reply, err := l.look.lookup(ctx, k, minRevision)
+		reply, err := l.look.lookup(ctx, k, l.in.head)
 		if err != nil {
 			return err
 		}
@@ -736,7 +780,10 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef, minRevision uint64
 	// enclosing entity, so read until no read adds one (D3).
 	for before := -1; before != l.g.changes; {
 		before = l.g.changes
-		for _, id := range l.g.candidates(ref) {
+		for i, id := range l.g.candidates(ref) {
+			if err := checkEvery(ctx, i); err != nil {
+				return err
+			}
 			for _, x := range append([]string{id}, l.g.scopeEntities(id)...) {
 				if err := l.g.readExact(ctx, l.mut, x); err != nil {
 					return err
@@ -782,6 +829,15 @@ func (l *linker) write(ctx context.Context, id string) error {
 	exact := l.passage[id]
 	if exact == nil {
 		return fmt.Errorf("passage %s was not read", id)
+	}
+	// A changed passage is written only on complete evidence: a mention left
+	// unconfirmed would read as no link and erase one (D3).
+	if !l.g.isStale(exact.Entity) {
+		for _, m := range tripleStrings(exact.Entity.Triples, source.DocMention) {
+			if ref := parseMention(m); !ref.empty() && !l.g.confirmed(ref) {
+				return fmt.Errorf("links of %s: mention %q is not confirmed", id, m)
+			}
+		}
 	}
 	desired := l.g.desiredLinks(exact.Entity, true)
 	if slices.Equal(desired, currentLinks(exact.Entity.Triples)) {

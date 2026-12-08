@@ -134,7 +134,9 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	// read and graph-ingest's compare, refusing the write with
 	// revision_mismatch (#424). Only that refusal, or the doc linker's index
 	// lookup refused as revision_not_reached (it asks for a revision written a
-	// moment before) or index_not_ready (the index's initial build), re-runs the pass, which re-reads current state, and only
+	// moment before) or index_not_ready (the index's initial build), or the linker
+	// reading a passage written after the attempt's head (it starts again from
+	// a head covering that passage), re-runs the pass, which re-reads current state, and only
 	// lifecycleAttempts times; the gate stays
 	// held across attempts (no attempt acquires it, so holding cannot deadlock,
 	// and no other pass interleaves). Every other failure returns at once.

@@ -48,7 +48,11 @@ type linkWorld struct {
 	// indexAtAsk makes a byName reply reflect exactly the revision asked for;
 	// head, when set, is the head the pass reads instead of rev.
 	indexAtAsk bool
+	// head is the head the pass reads for its first staleHeads reads, rev
+	// after; beforeRead runs before each exact read.
 	head       uint64
+	staleHeads int
+	beforeRead func(id string)
 	// ghosts are extra byName rows, per name, for IDs no longer stored;
 	// holderNotReached refuses that many holder listings as not yet indexed.
 	ghosts           map[string][]string
@@ -193,6 +197,9 @@ func (w *linkWorld) ids() []string {
 }
 
 func (w *linkWorld) ReadAuthoritative(_ context.Context, id string) (*gtypes.ExactEntity, error) {
+	if w.beforeRead != nil {
+		w.beforeRead(id)
+	}
 	e, ok := w.entities[id]
 	if !ok {
 		return nil, errs.ClassifiedCode(errs.ErrorInvalid, gtypes.ErrorCodeEntityNotFound, errors.New("not found"))
@@ -246,7 +253,8 @@ func (w *linkWorld) pass(t *testing.T, absent ...string) error {
 		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 		queryClient: &prefixQuerier{client: w}, mutClient: w,
 		entityHead: func(context.Context) (uint64, error) {
-			if w.head != 0 {
+			if w.staleHeads > 0 {
+				w.staleHeads--
 				return w.head, nil
 			}
 			return w.rev, nil
@@ -715,18 +723,27 @@ func TestLinkerConfirmsUniquenessWithACompleteLookup(t *testing.T) {
 			}
 		})
 	}
-	t.Run("two candidates in the listing remove a link with no lookup", func(t *testing.T) {
+	t.Run("two candidates in the listing remove a link only on a complete lookup", func(t *testing.T) {
+		// Round 3, finding 2 (comment 7533965379): a tie is not proven by the
+		// listing; a refused lookup leaves the link and fails the pass.
 		w := newLinkWorld(fn(c1, "NewController", "a.go", "svc"), passageWith(p, "NewController"))
 		if err := w.pass(t); err != nil {
 			t.Fatal(err)
 		}
 		w.put(fn(c2, "NewController", "b.go", "svc"))
-		w.lookupErr = errors.New("must not be asked")
+		w.lookupErr = errors.New("index unavailable")
+		if err := w.pass(t); err == nil {
+			t.Fatal("pass succeeded, want the refused lookup to fail it")
+		}
+		if got := w.links(p); !slices.Equal(got, []string{c1}) {
+			t.Fatalf("links after a refused lookup = %v, want [%s] kept", got, c1)
+		}
+		w.lookupErr = nil
 		if err := w.pass(t); err != nil {
 			t.Fatal(err)
 		}
 		if got := w.links(p); got != nil {
-			t.Fatalf("links = %v, want none", got)
+			t.Fatalf("links = %v, want none once the lookup confirms the tie", got)
 		}
 	})
 }
@@ -1113,31 +1130,69 @@ func TestLinkerLinksNoFunctionForAMissingFolder(t *testing.T) {
 	}
 }
 
-// A reply asked for one passage is reused for another only when it reflects
-// that passage's floor too (D3 as amended on PR #631).
+// Round 3, finding 1 (comment 7533965379): a passage written after the
+// attempt's head restarts the pass from a head covering it, so no decision
+// rests on a reply, an exact read or a remembered absence older than the
+// passage. Both passage orders.
 //
 // spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
-func TestLinkerAsksAgainBelowALaterPassagesFloor(t *testing.T) {
+func TestLinkerRestartsAboveTheAttemptsHead(t *testing.T) {
 	const (
-		f  = sysSvc + "golang.function.a-go-Start"
-		p1 = sysSvc + "web.chunk.p1"
-		p2 = sysSvc + "web.chunk.p2"
+		fileA = sysSvc + "golang.file.a-go"
+		a     = sysSvc + "golang.function.a-go-Start"
+		b     = sysSvc + "golang.function.b-go-Start"
+		other = sysSvc + "golang.function.o-go-Other"
 	)
-	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p1, "Start"))
-	w.head = w.rev
-	w.put(passageWith(p2, "Start"))
-	w.indexAtAsk = true
-	want := []uint64{w.head, w.revs[p2]}
-	if err := w.pass(t); err != nil {
-		t.Fatal(err)
+	file := func(pkg string) gtypes.EntityState {
+		return linkCode(fileA, "file", "a.go", "a.go", pkg, ref(semsourceast.CodeContains, a))
 	}
-	if !slices.Equal(w.minRevs, want) {
-		t.Fatalf("byName min revisions = %v, want %v", w.minRevs, want)
-	}
-	for _, p := range []string{p1, p2} {
-		if got := w.links(p); !slices.Equal(got, []string{f}) {
-			t.Fatalf("%s links = %v, want [%s]", p, got, f)
-		}
+	for _, order := range []struct{ name, first, second string }{
+		{"the edited passage last", sysSvc + "web.chunk.p1", sysSvc + "web.chunk.p2"},
+		{"the edited passage first", sysSvc + "web.chunk.p2", sysSvc + "web.chunk.p1"},
+	} {
+		// first already names the code; second is edited to name it once the
+		// pass has begun, just as the code changes.
+		t.Run("a package changed before the mention: "+order.name, func(t *testing.T) {
+			w := newLinkWorld(file("ctl"), linkCode(a, "function", "Start", "a.go", "", ref(semsourceast.CodeBelongsTo, fileA)),
+				fn(other, "Other", "o.go", "svc"), passageWith(order.first, "ctl.Start"), passageWith(order.second, "Other"))
+			edited := false
+			w.beforeRead = func(id string) {
+				if id == order.second && !edited {
+					edited = true
+					w.put(file("util"))
+					w.put(passageWith(order.second, "ctl.Start"))
+				}
+			}
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range []string{order.first, order.second} {
+				if got := w.links(p); got != nil {
+					t.Fatalf("%s links = %v, want none: a.go declares util", p, got)
+				}
+			}
+		})
+		t.Run("a competitor created before the mention: "+order.name, func(t *testing.T) {
+			w := newLinkWorld(fn(a, "Start", "a.go", "svc"), fn(other, "Other", "o.go", "svc"),
+				passageWith(order.first, "Start"), passageWith(order.second, "Other"))
+			w.ghosts = map[string][]string{"Start": {b}} // read as absent first
+			edited := false
+			w.beforeRead = func(id string) {
+				if id == order.second && !edited {
+					edited = true
+					w.put(fn(b, "Start", "b.go", "svc"))
+					w.put(passageWith(order.second, "Start"))
+				}
+			}
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range []string{order.first, order.second} {
+				if got := w.links(p); got != nil {
+					t.Fatalf("%s links = %v, want none: Start is ambiguous", p, got)
+				}
+			}
+		})
 	}
 }
 
@@ -1392,5 +1447,106 @@ func TestLinkerKeepsABacktickedFileNameApartFromAnIdentifier(t *testing.T) {
 				t.Fatalf("links = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Round 3, finding 2 (comment 7533965379): a competitor whose file the listing
+// omitted is judged on its exact scopes before it can erase a link.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerKeepsALinkAnOmittedScopeOnlySeemsToTie(t *testing.T) {
+	const (
+		fileA = sysSvc + "golang.file.a-go"
+		fileB = sysSvc + "golang.file.b-go"
+		a     = sysSvc + "golang.function.a-go-Start"
+		b     = sysSvc + "golang.function.b-go-Start"
+		p     = sysSvc + "web.chunk.p"
+	)
+	w := newLinkWorld(
+		linkCode(fileA, "file", "a.go", "a.go", "ctl", ref(semsourceast.CodeContains, a)),
+		linkCode(a, "function", "Start", "a.go", "", ref(semsourceast.CodeBelongsTo, fileA)),
+		linkCode(fileB, "file", "b.go", "b.go", "util", ref(semsourceast.CodeContains, b)),
+		linkCode(b, "function", "Start", "b.go", "", ref(semsourceast.CodeBelongsTo, fileB)),
+		passageWith(p, "ctl.Start"),
+	)
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); !slices.Equal(got, []string{a}) {
+		t.Fatalf("fixture: links = %v, want [%s]", got, a)
+	}
+	w.omit[fileB] = true
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); !slices.Equal(got, []string{a}) || len(w.names) == 1 {
+		t.Fatalf("links = %v after %d lookups, want [%s] kept after a second lookup", got, len(w.names), a)
+	}
+}
+
+// Round 3, finding 4 (comment 7533965379): stale code first seen in a
+// candidate's exact read triggers the holder lookup, and the holder it
+// recovers loses its link in the same pass.
+//
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestStaleCodeSeenInAReadTriggersTheHolderLookup(t *testing.T) {
+	const (
+		stale = sysSvc + "golang.function.t-go-Start"
+		other = sysSvc + "golang.function.o-go-Other"
+		p     = sysSvc + "web.chunk.p"
+		q     = sysSvc + "web.chunk.q"
+	)
+	w := newLinkWorld(fn(stale, "Start", "t.go", "svc"), fn(other, "Other", "o.go", "svc"), passageWith(p, "Start"))
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	// Marked by another root's pass, so this pass's marker judge leaves it.
+	marked := gtypes.EntityState{ID: stale, Triples: []message.Triple{staleMarkerTriple(stale)}}
+	for _, tr := range w.entities[stale].Triples {
+		if tr.Predicate == source.EntityLifecycleOwner {
+			tr.Object = "another-root"
+		}
+		marked.Triples = append(marked.Triples, tr)
+	}
+	w.put(marked)
+	// The listing omits the stale target and its holder; q's lookup for Start
+	// recovers the target, and Other makes q change.
+	w.omit[stale], w.omit[p] = true, true
+	w.put(passageWith(q, "Start", "Other"))
+	w.holderLists = 0
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); got != nil || w.holderLists != 1 {
+		t.Fatalf("p links = %v after %d holder lookups, want none after one", got, w.holderLists)
+	}
+	if got := w.links(q); !slices.Equal(got, []string{other}) {
+		t.Fatalf("q links = %v, want [%s]", got, other)
+	}
+}
+
+// Round 3, finding 6 (comment 7533965379): Stop interrupts the scans that run
+// before any request, graph construction and passage discovery, and the
+// candidate scan.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stop ends a running staleness pass
+func TestLinkerScansStopWhenCancelled(t *testing.T) {
+	code := []gtypes.EntityState{fn(sysSvc+"golang.function.a-go-Start", "Start", "a.go", "svc")}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := newLinkGraph(ctx, code, nil, 10); !errors.Is(err, context.Canceled) {
+		t.Fatalf("graph construction: err = %v, want context.Canceled", err)
+	}
+	g, err := newLinkGraph(context.Background(), code, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newLinkWorld(code...)
+	l := &linker{look: prefixQuerier{client: w}, mut: w, g: g, in: linkInput{entities: code, head: w.rev}, prefix: "acme.semsource."}
+	if _, err := l.passages(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("passage discovery: err = %v, want context.Canceled", err)
+	}
+	if err := l.confirm(ctx, mentionRef{name: "Start"}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("candidate scan: err = %v, want context.Canceled", err)
 	}
 }
