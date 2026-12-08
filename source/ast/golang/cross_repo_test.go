@@ -321,7 +321,7 @@ func TestCrossRepositoryCalls_PeerBindingBeforeLastSegment(t *testing.T) {
 	engine := t.TempDir()
 	writePeerTree(t, engine, map[string]string{
 		"go.mod":   "module example.org/engine/v2\n",
-		"port.go":  "package port\n\nfunc Run() {}\n",
+		"port.go":  "package port\n\ntype Client struct{}\n\nfunc (c *Client) Close() {}\n\nfunc Run() {}\n",
 		"other.go": "//go:build linux\n\npackage port\n\nfunc Other() {}\n",
 	})
 	results, view := indexPeer(t, "engine", engine)
@@ -332,10 +332,10 @@ func TestCrossRepositoryCalls_PeerBindingBeforeLastSegment(t *testing.T) {
 	writePeerTree(t, app, map[string]string{
 		"go.mod":            "module example.org/app\n",
 		"port/port.go":      "package port\n\nfunc Run() {}\n\nfunc Other() {}\n",
-		"util/port/port.go": "package localport\n\nfunc Run() {}\n",
+		"util/port/port.go": "package localport\n\ntype Client struct{}\n\nfunc (c *Client) Close() {}\n\nfunc Run() {}\n",
 		"blank/blank.go":    "package blank\n\nimport (\n\t_ \"example.org/app/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n",
 		"dot/dot.go":        "package dot\n\nimport (\n\t. \"example.org/app/port\"\n\t\"example.org/engine/v2\"\n)\n\nvar _ = Other\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n",
-		"named/named.go":    "package named\n\nimport (\n\t\"example.org/app/util/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n\nfunc G() {\n\tlocalport.Run()\n}\n",
+		"named/named.go":    "package named\n\nimport (\n\t\"example.org/app/util/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n\nfunc G() {\n\tlocalport.Run()\n}\n\nfunc H(c *port.Client) {\n\tc.Close()\n}\n",
 		"aliased/alias.go":  "package aliased\n\nimport (\n\tp \"example.org/app/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n\nfunc G() {\n\tp.Run()\n}\n",
 	})
 	served := servedBy(view)
@@ -353,5 +353,10 @@ func TestCrossRepositoryCalls_PeerBindingBeforeLastSegment(t *testing.T) {
 	}
 	if got := peerCallsOf(t, "app", app, "named/named.go", peerFunction("app", "G", "named/named.go"), served); slices.Contains(got, peerRun) {
 		t.Errorf("named: localport.Run() linked to the peer: %v", got)
+	}
+	// The method path binds by declared names too: port.Client is the peer's.
+	peerClose := publishedID(t, results, ast.TypeMethod, "Close")
+	if got := peerCallsOf(t, "app", app, "named/named.go", peerFunction("app", "H", "named/named.go"), served); !slices.Equal(got, []string{peerClose}) {
+		t.Errorf("named: H calls %v, want the peer's [%s]", got, peerClose)
 	}
 }
