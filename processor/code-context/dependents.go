@@ -174,14 +174,29 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
 	"same or a larger method set, and references inside function bodies."
 
+// goValueUseNote is what a Go function's or method's dependents can leave out
+// by construction (go-function-value-uses-disclosed, #605): calls are
+// extracted only from function and method bodies and only where the symbol is
+// the callee, so a use as a value (Factory: CreateX, a handler argument, a
+// table entry) and a call in a package-level var initializer have no edge.
+const goValueUseNote = "This index links only calls made inside function and method bodies, so it can omit " +
+	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
+	"initializers."
+
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity, otherwise "".
+// interface entity, goValueUseNote for a Go function or method, otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
-	if err != nil || eid.Domain != "golang" || eid.Type != string(ast.TypeInterface) {
+	if err != nil || eid.Domain != "golang" {
 		return ""
 	}
-	return goInterfaceNote
+	switch eid.Type {
+	case string(ast.TypeInterface):
+		return goInterfaceNote
+	case string(ast.TypeFunction), string(ast.TypeMethod):
+		return goValueUseNote
+	}
+	return ""
 }
 
 // dependent is one entity with an incoming impact edge to the seed.
