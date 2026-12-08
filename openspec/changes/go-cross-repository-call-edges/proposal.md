@@ -1,7 +1,7 @@
 # Go calls into another indexed repository link to that repository's symbol
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:22cb87b5105a
+Judged-by: codex (gpt-6.2-astra, high) sha256:db58ab0b2f08
 
 Track: design (adds and modifies `code-call-graph` and `fusion-gateway` Requirements; AST parse path and lifecycle).
 Owner ruling 2026-12-06: link these callers (PR #587). Revised to design.md's round-limit read (review round 3)

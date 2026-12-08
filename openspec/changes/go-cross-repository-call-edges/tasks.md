@@ -7,7 +7,6 @@
   main's module cache kept with its own issue) and spec deltas.
 - [ ] 0.3 Owner (or judge) approves the revised `proposal.md` and spec deltas for the round-6 fail-closed narrowing
   (workspaces, covering replacements and uninspectable packages withhold the link; the Go function and method note).
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
