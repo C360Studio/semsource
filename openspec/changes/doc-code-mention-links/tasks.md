@@ -9,9 +9,10 @@ request archives it. Each implementation task cites its premise and the test tha
 
 ## 1. Design PR (#608)
 
-- [ ] 1.1 Owner approves `proposal.md` and `design.md` at the digest `task spec:queue` prints.
-- [ ] 1.2 File three implementation issues from D1-D6 (sections 2, 3, 4 below), each naming this change, and place them in
-  milestone K after #608 in the order 2 -> 3 -> 4.
+- [x] 1.1 `proposal.md`, `design.md` and the spec delta approved at the digest `task spec:queue` prints (judged at
+  `sha256:345d3cef2469`, PR #617 comment 7527459792).
+- [x] 1.2 File three implementation issues from D1-D6 (sections 2, 3, 4 below), each naming this change, and place them in
+  milestone K after #608 in the order 2 -> 3 -> 4: #620 (section 2), #621 (section 3), #622 (sections 4 and 5).
 
 ## 2. Passages record mentions (D2)
 
