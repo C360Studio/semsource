@@ -236,6 +236,13 @@ Verification:
   version-scoped `replace`, the unreadable linked file) carry neither wrong ID on full and watch parses; positive
   controls `subscribeVerb` -> `SubscribeForRequests` and an unaffected import with a unique peer still link; the
   note on the reply.
+- [x] 3R6.6 Specialist follow-ups on 161d996. A withheld import resolves locally only to a package directly in the
+  caller's own module (`ownModulePackage`); a nested module whose path matches the import, under a replace pointing
+  elsewhere, no longer lends its declarations
+  (`TestPeerFailClosed/replace_of_the_import_gives_neither_the_peer_nor_the_decoy/*_matching_path`, failing at
+  161d996). The caller's own packages still resolve under a workspace
+  (`.../own_module_package_still_resolves_under_a_workspace`). `GOWORK` and a silent above-root workspace are marked
+  as a shortcut.
 
 ## 4. Archive
 

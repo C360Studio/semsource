@@ -364,10 +364,8 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 // reaches through a replace directive (graph review of 54bab86). known is false
 // when the module evidence cannot be read.
 //
-// shortcut: go.work is not read. A workspace module whose path lies under the
-// caller's or the root module's path is still found here; one with an
-// unrelated path (use ./third_party/sdk) is not. Read the workspace's use
-// directives if such a layout ever links wrongly.
+// A go.work's use directives are not read here; its presence alone withholds
+// every peer (importWithheld).
 func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
 	modDir, ok := p.currentModuleDir(filepath.Dir(fromRel))
 	if !ok || modDir == "" {
@@ -439,8 +437,8 @@ func (p *Parser) importWithheld(importPath, fromRel string) bool {
 }
 
 // importUnresolved reports whether, with peers, a lookup through importPath
-// from fromRel stays unresolved: the import is withheld (importWithheld) and
-// the caller's module does not confirm it as its own package (importIsLocal).
+// from fromRel stays unresolved: the import is withheld (importWithheld) and is
+// not a package directly in the caller's own module (ownModulePackage).
 // Such a lookup gets neither another checkout's ID nor a caller-repository ID
 // derived from the import path alone; independently established local
 // packages still resolve.
@@ -448,8 +446,34 @@ func (p *Parser) importUnresolved(importPath, fromRel string) bool {
 	if p.peers == nil || !p.importWithheld(importPath, fromRel) {
 		return false
 	}
-	local, known := p.importIsLocal(importPath, fromRel)
-	return !(local && known)
+	return !p.ownModulePackage(importPath, fromRel)
+}
+
+// ownModulePackage reports whether importPath names a package directly in the
+// module the file fromRel belongs to now: the go command always reads such a
+// package from the main module, whatever a replace or workspace says. A nested
+// module, or the root module seen from a nested one, is reached through a
+// replace or workspace that may select another directory, so it does not count
+// (graph review of 161d996).
+func (p *Parser) ownModulePackage(importPath, fromRel string) bool {
+	modDir, ok := p.currentModuleDir(filepath.Dir(fromRel))
+	if !ok || modDir == "" {
+		return false
+	}
+	modPath, ok := p.currentModulePath(modDir)
+	if !ok {
+		return false
+	}
+	dir, under := moduleDirOf(importPath, modPath)
+	if !under {
+		return false
+	}
+	dir = filepath.Join(modDir, dir)
+	if owner, ok := p.currentModuleDir(dir); !ok || owner != modDir {
+		return false
+	}
+	present, known := p.localPackage(dir)
+	return present && known
 }
 
 // underWorkspace reports whether a go.work file lies in dir (repo-relative) or
@@ -470,6 +494,11 @@ func (p *Parser) underWorkspace(dir string) bool {
 }
 
 // findWorkspace is underWorkspace without the per-parse memo.
+//
+// shortcut: the GOWORK environment variable (off, or a file elsewhere) is not
+// consulted, and a go.work above the source root withholds every peer of that
+// source without a log line; honour GOWORK and log the withholding if an
+// operator's parent-directory workspace ever hides links they expect.
 func (p *Parser) findWorkspace(dir string) bool {
 	if filepath.IsAbs(dir) {
 		return true // a path the parser could not make repo-relative

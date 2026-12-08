@@ -209,6 +209,10 @@ func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) 
 					continue
 				}
 				if !local {
+					// A withheld import may still bind here by the peer's name:
+					// binding only counts uniqueness, and peerPackageFor,
+					// methodImportDir and the legacy function path then
+					// withhold every target through it.
 					if pkg := p.peers(imp.path); pkg != nil && pkg.Name == qual {
 						// The agreed name of a package another indexed
 						// repository serves (go-cross-repository-call-edges D1).

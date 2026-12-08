@@ -1754,16 +1754,23 @@ func TestPeerFailClosed(t *testing.T) {
 	}
 
 	t.Run("replace_of_the_import_gives_neither_the_peer_nor_the_decoy", func(t *testing.T) {
-		// api/ is an unrelated module (example.org/tools) that the import path
-		// alone suggests; the caller's go.mod replaces example.org/one/api with
-		// the indexed sibling, or with an in-repo fork.
-		for name, replace := range map[string]string{"sibling": "../peer", "in_repo_fork": "./fork"} {
+		// api/ is a nested module the import path alone suggests, declaring an
+		// unrelated path (example.org/tools) or the import's own path; the
+		// caller's go.mod replaces example.org/one/api with the indexed
+		// sibling, or with an in-repo fork (graph review of 161d996).
+		for name, tc := range map[string]struct{ replace, nested string }{
+			"sibling":                    {"../peer", "example.org/tools"},
+			"in_repo_fork":               {"./fork", "example.org/tools"},
+			"sibling_matching_path":      {"../peer", "example.org/one/api"},
+			"in_repo_fork_matching_path": {"./fork", "example.org/one/api"},
+		} {
+			replace := tc.replace
 			t.Run(name, func(t *testing.T) {
 				reg := newPeerRegistry()
 				seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one/api\n", "api.go": apiSrc})
 				pw, c := app(t, reg, map[string]string{
 					"go.mod":       "module example.org/one\n\nrequire example.org/one/api v0.0.0\n\nreplace example.org/one/api => " + replace + "\n",
-					"api/go.mod":   "module example.org/tools\n",
+					"api/go.mod":   "module " + tc.nested + "\n",
 					"api/decoy.go": apiSrc,
 					"fork/go.mod":  "module example.org/one/api\n", "fork/api.go": apiSrc,
 					"use/use.go": useAPISrc("example.org/one/api"),
@@ -1825,6 +1832,22 @@ func TestPeerFailClosed(t *testing.T) {
 		full, watch := useCallsBoth(t, c, pw, "use/use.go")
 		check(t, "full pass", full, apiCalls("app", "api/api.go"), false)
 		check(t, "watch parse", watch, apiCalls("app", "api/api.go"), false)
+	})
+
+	t.Run("own_module_package_still_resolves_under_a_workspace", func(t *testing.T) {
+		// Positive control: a package directly in the caller's own module is
+		// read from the main module whatever go.work says, so the caller's
+		// function, constructor and method calls into it still resolve.
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/elsewhere\n", "x/x.go": "package x\n\nfunc X() {}\n"})
+		pw, c := app(t, reg, map[string]string{
+			"go.mod": "module example.org/one\n", "go.work": "go 1.26\n\nuse .\n",
+			"api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/one/api"),
+		})
+		seed(t, c, pw)
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		check(t, "full pass", full, apiCalls("app", "api/api.go"), true)
+		check(t, "watch parse", watch, apiCalls("app", "api/api.go"), true)
 	})
 
 	t.Run("unrelated_replace_leaves_the_import_linked", func(t *testing.T) {
