@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
@@ -101,8 +102,55 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	if e, ok := p.memo.scans[dir]; ok {
 		return e
 	}
-	e := p.scanPackage(dir)
+	e := p.walkScan(dir)
 	p.memo.scans[dir] = e
+	return e
+}
+
+// failedScansKey keys a parser's table of failed package scans in a walk's
+// scope.
+type failedScansKey struct{ p *Parser }
+
+// failedScans is one parser's table of failed package scans for one walk.
+type failedScans struct {
+	mu sync.Mutex
+	m  map[string]pkgTypesEntry
+}
+
+// walkFailedScans returns this parser's table of failed scans for the walk the
+// parse belongs to, or nil outside a walk. It is fetched when ParseFile starts,
+// never from inside another walk-scope build, whose lock it would wait on.
+func (p *Parser) walkFailedScans() *failedScans {
+	if p.memo.walk == nil {
+		return nil
+	}
+	v, _ := p.memo.walk.Value(failedScansKey{p: p}, func() (any, error) {
+		return &failedScans{m: make(map[string]pkgTypesEntry)}, nil
+	})
+	return v.(*failedScans)
+}
+
+// walkScan is scanPackage, except that inside a walk a failed scan is kept
+// for the rest of the walk. It is never cached across passes (round-5 ruling
+// 7532080306), but without this every sibling file's parse would scan the
+// directory again: quadratic in a testdata directory of fixtures that do not
+// parse. The next pass or watch parse retries it.
+func (p *Parser) walkScan(dir string) pkgTypesEntry {
+	fs := p.memo.failedScans
+	if fs == nil {
+		return p.scanPackage(dir)
+	}
+	fs.mu.Lock()
+	e, ok := fs.m[dir]
+	fs.mu.Unlock()
+	if ok {
+		return e
+	}
+	if e = p.scanPackage(dir); e.failed {
+		fs.mu.Lock()
+		fs.m[dir] = e
+		fs.mu.Unlock()
+	}
 	return e
 }
 
@@ -140,7 +188,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		}
 		if ierr == nil {
 			fmt.Fprintf(&sig, "%s:%d:%d;", e.Name(), info.Size(), info.ModTime().UnixNano())
-		} else {
+		} else if !isAbsent(ierr) { // a file removed since ReadDir is simply gone
 			failed = true
 		}
 	}
@@ -148,7 +196,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	if p.pkgTypesCache == nil {
 		p.pkgTypesCache = make(map[string]pkgTypesEntry)
 	}
-	if cached, ok := p.pkgTypesCache[dir]; ok && cached.sig == sig.String() {
+	if cached, ok := p.pkgTypesCache[dir]; ok && cached.sig == sig.String() && !failed {
 		return cached
 	}
 

@@ -128,6 +128,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.memo = newParseMemo()
 	p.memo.walk = ast.WalkScopeFrom(ctx)
 	p.memo.ctx = ctx
+	p.memo.failedScans = p.walkFailedScans()
 	defer func() { p.memo = nil }()
 
 	// Get relative path from repo root

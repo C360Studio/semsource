@@ -205,6 +205,17 @@ Verification:
   (`TestPeerConfirmedOwnership/binding_settles_the_owner_before_the_name`, with `sdk.Run` as the positive control).
 - [x] 3R5.4 Producer. A pass captures each file's module with `currentModuleDir`; a file of unknown ownership withholds
   its directory (`TestPeerConfirmedOwnership/producer_publishes_by_current_module_ownership`).
+- [x] 3R5.5 Specialist follow-ups on 2cb61b5.
+  - A module path the caller's or the root go.mod replaces with a directory is local: the major-version nested module
+    (`replace example.org/one/api/v2 => ./api`) and an unrelated path (`replace example.org/sdk => ./third_party/sdk`)
+    keep their calls local, and removing the replace restores the peer link. A go.mod whose replace directives cannot
+    be read withholds the peer (`TestPeerConfirmedOwnership/module_replaced_with_a_directory_stays_local`,
+    `.../unreadable_replace_directives_withhold_the_peer`).
+  - The nested-module and root-module rules also hold in a go.work workspace without replace.
+  - A failed scan is kept for the rest of its walk, not rescanned by every sibling, and retried by the next pass. Its
+    table is fetched when a parse starts, outside any walk-scope build (`TestDeterminism_RepoCorpus` hung without
+    that).
+  - An import of unknown ownership no longer unbinds the file's other qualifiers.
 
 ## 4. Archive
 

@@ -360,8 +360,13 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 // reaches through a replace directive (graph review of 54bab86). known is false
 // when the module evidence cannot be read.
 //
-// shortcut: a sibling nested module reached through go.work or replace is not
-// consulted; enumerate the repository's modules if a sibling ever links wrongly.
+// A module path either go.mod replaces with a directory is local too
+// (replacedLocally).
+//
+// shortcut: go.work is not read. A workspace module whose path lies under the
+// caller's or the root module's path is still found here; one with an
+// unrelated path (use ./third_party/sdk) is not. Read the workspace's use
+// directives if such a layout ever links wrongly.
 func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
 	modDir, ok := p.currentModuleDir(filepath.Dir(fromRel))
 	if !ok || modDir == "" {
@@ -378,8 +383,47 @@ func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
 		}
 	}
 	for _, m := range mods {
+		if local, known := p.replacedLocally(m, importPath); local || !known {
+			return local, known
+		}
 		if local, known := p.moduleHasImport(m, importPath); local || !known {
 			return local, known
+		}
+	}
+	return false, true
+}
+
+// replaceSet is one module's localReplaces answer.
+type replaceSet struct {
+	olds  []string
+	known bool
+}
+
+// replacedLocally reports whether the go.mod in modDir replaces importPath, or
+// a module path it lies under, with a directory: the go command then reads
+// the package from disk, so it is never attributed to another checkout.
+//
+// shortcut: a replace to a directory outside the repository (=> ../engine)
+// withholds the peer even when that directory is the indexed checkout; compare
+// the target with the peer's root if that development layout needs its links.
+func (p *Parser) replacedLocally(modDir, importPath string) (local, known bool) {
+	set, ok := replaceSet{}, false
+	if p.memo != nil {
+		set, ok = p.memo.replaces[modDir]
+	}
+	if !ok {
+		olds, err := localReplaces(p.repoRoot, filepath.Join(modDir, "go.mod"))
+		set = replaceSet{olds: olds, known: err == nil}
+		if p.memo != nil {
+			p.memo.replaces[modDir] = set
+		}
+	}
+	if !set.known {
+		return false, false
+	}
+	for _, old := range set.olds {
+		if _, under := moduleDirOf(importPath, old); under {
+			return true, true
 		}
 	}
 	return false, true

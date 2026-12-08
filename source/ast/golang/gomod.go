@@ -177,17 +177,8 @@ func ReadRootModule(repoRoot string) (string, error) {
 // the resolved file through os.Root at the resolved root, so it cannot leave
 // the root even if a link changes in between.
 func readManifest(repoRoot, rel string) (mod string, present bool, err error) {
-	resolvedRoot, target, present, err := locateManifest(repoRoot, rel)
+	data, present, err := manifestData(repoRoot, rel)
 	if err != nil || !present {
-		return "", false, err
-	}
-	root, err := os.OpenRoot(resolvedRoot)
-	if err != nil {
-		return "", false, err
-	}
-	defer root.Close()
-	data, err := root.ReadFile(target)
-	if err != nil {
 		return "", false, err
 	}
 	f, err := modfile.ParseLax(rel, data, nil)
@@ -198,6 +189,48 @@ func readManifest(repoRoot, rel string) (mod string, present bool, err error) {
 		return "", false, fmt.Errorf("%s declares no module", rel)
 	}
 	return f.Module.Mod.Path, true, nil
+}
+
+// manifestData reads the go.mod at rel under repoRoot as readManifest does:
+// absent only when confirmed absent, through os.Root at the resolved root.
+func manifestData(repoRoot, rel string) (data []byte, present bool, err error) {
+	resolvedRoot, target, present, err := locateManifest(repoRoot, rel)
+	if err != nil || !present {
+		return nil, false, err
+	}
+	root, err := os.OpenRoot(resolvedRoot)
+	if err != nil {
+		return nil, false, err
+	}
+	defer root.Close()
+	if data, err = root.ReadFile(target); err != nil {
+		return nil, false, err
+	}
+	return data, true, nil
+}
+
+// localReplaces returns the module paths the go.mod at rel replaces with a
+// directory (replace example.org/sdk => ./third_party/sdk): imports the go
+// command resolves to a directory on disk, never to another indexed checkout
+// (graph review of 2cb61b5). replace is a main-module directive, so the file is
+// parsed strictly, as the go command parses the module it builds; a file that
+// does not parse is an error.
+func localReplaces(repoRoot, rel string) ([]string, error) {
+	data, present, err := manifestData(repoRoot, rel)
+	if err != nil || !present {
+		return nil, err
+	}
+	f, err := modfile.Parse(rel, data, nil)
+	if err != nil {
+		return nil, err
+	}
+	var olds []string
+	for _, r := range f.Replace {
+		if modfile.IsDirectoryPath(r.New.Path) {
+			olds = append(olds, r.Old.Path)
+		}
+	}
+	return olds, nil
 }
 
 // manifestPresent classifies the go.mod at rel under repoRoot without the

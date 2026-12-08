@@ -1319,17 +1319,25 @@ func TestPeerOwnership(t *testing.T) {
 		// through replace, so example.org/one/api is the repository's own api,
 		// although a separate checkout of example.org/one serves it too (graph
 		// review of 54bab86).
-		reg := newPeerRegistry()
-		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc})
-		pw, c := app(t, reg, map[string]string{
-			"go.mod": "module example.org/one\n", "api/api.go": apiSrc,
-			"tools/go.mod":     "module example.org/one/tools\n\nrequire example.org/one v0.0.0\n\nreplace example.org/one => ../\n",
-			"tools/use/use.go": useAPISrc("example.org/one/api"),
-		})
-		seed(t, c, pw)
-		full, watch := useCallsBoth(t, c, pw, "tools/use/use.go")
-		wantNone(t, "full pass", full, apiCalls("peer", "api/api.go"))
-		wantNone(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+		// The same through a go.work workspace, without replace.
+		for name, extra := range map[string]map[string]string{
+			"replace":   {"tools/go.mod": "module example.org/one/tools\n\nrequire example.org/one v0.0.0\n\nreplace example.org/one => ../\n"},
+			"workspace": {"tools/go.mod": "module example.org/one/tools\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t./tools\n)\n"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				reg := newPeerRegistry()
+				seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc})
+				files := map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc, "tools/use/use.go": useAPISrc("example.org/one/api")}
+				for k, v := range extra {
+					files[k] = v
+				}
+				pw, c := app(t, reg, files)
+				seed(t, c, pw)
+				full, watch := useCallsBoth(t, c, pw, "tools/use/use.go")
+				wantNone(t, "full pass", full, apiCalls("peer", "api/api.go"))
+				wantNone(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+			})
+		}
 	})
 
 	t.Run("caller_own_package_stays_local", func(t *testing.T) {
@@ -1462,6 +1470,17 @@ func TestPeerConfirmedOwnership(t *testing.T) {
 				"tools/go.mod":     "module example.org/one/tools\n\nrequire example.org/one/api v0.0.0\n\nreplace example.org/one/api => ../api\n",
 				"tools/use/use.go": useAPISrc("example.org/one/api"),
 			}, "tools/use/use.go"},
+			// The same layouts as a go.work workspace, without replace.
+			"root_caller_workspace": {map[string]string{
+				"go.mod": "module example.org/one\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t./api\n)\n",
+				"api/go.mod": "module example.org/one/api\n", "api/api.go": apiSrc,
+				"use/use.go": useAPISrc("example.org/one/api"),
+			}, "use/use.go"},
+			"tools_caller_workspace": {map[string]string{
+				"go.mod": "module example.org/one\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t./api\n\t./tools\n)\n",
+				"api/go.mod": "module example.org/one/api\n", "api/api.go": apiSrc,
+				"tools/go.mod": "module example.org/one/tools\n", "tools/use/use.go": useAPISrc("example.org/one/api"),
+			}, "tools/use/use.go"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				reg := newPeerRegistry()
@@ -1473,6 +1492,74 @@ func TestPeerConfirmedOwnership(t *testing.T) {
 				check(t, "watch parse", watch, apiCalls("peer", "api.go"), false)
 			})
 		}
+	})
+
+	t.Run("module_replaced_with_a_directory_stays_local", func(t *testing.T) {
+		// The caller's go.mod replaces the imported module with a directory
+		// of the repository, so go list selects that directory, while a
+		// separate checkout of the module is indexed (graph review of
+		// 2cb61b5). Without the replace, the import is the checkout's.
+		for name, layout := range map[string]struct {
+			gomod, noReplace string
+			files            map[string]string
+			imp, peerMod     string
+		}{
+			"major_version_nested_module": {
+				"module example.org/one\n\nrequire example.org/one/api/v2 v2.0.0\n\nreplace example.org/one/api/v2 => ./api\n", "",
+				map[string]string{"api/go.mod": "module example.org/one/api/v2\n", "api/api.go": apiSrc},
+				"example.org/one/api/v2", "example.org/one/api/v2",
+			},
+			"unrelated_module_path": {
+				"module example.org/one\n\nrequire example.org/sdk v0.0.0\n\nreplace example.org/sdk => ./third_party/sdk\n",
+				"module example.org/one\n\nrequire example.org/sdk v0.0.0\n",
+				map[string]string{"third_party/sdk/go.mod": "module example.org/sdk\n", "third_party/sdk/api/api.go": apiSrc},
+				"example.org/sdk/api", "example.org/sdk",
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				reg := newPeerRegistry()
+				peerRel := "api.go"
+				peerFiles := map[string]string{"go.mod": "module " + layout.peerMod + "\n", "api.go": apiSrc}
+				if layout.imp != layout.peerMod {
+					peerRel = "api/api.go"
+					peerFiles = map[string]string{"go.mod": "module " + layout.peerMod + "\n", "api/api.go": apiSrc}
+				}
+				seedPeer(t, reg, peerFiles)
+				files := map[string]string{"go.mod": layout.gomod, "use/use.go": useAPISrc(layout.imp)}
+				for k, v := range layout.files {
+					files[k] = v
+				}
+				pw, c := app(t, reg, files)
+				seed(t, c, pw)
+				full, watch := useCallsBoth(t, c, pw, "use/use.go")
+				check(t, "full pass", full, apiCalls("peer", peerRel), false)
+				check(t, "watch parse", watch, apiCalls("peer", peerRel), false)
+				if layout.noReplace == "" {
+					return
+				}
+				writeFiles(t, pw.root, map[string]string{"go.mod": layout.noReplace})
+				full, watch = useCallsBoth(t, c, pw, "use/use.go")
+				check(t, "full pass without the replace", full, apiCalls("peer", peerRel), true)
+				check(t, "watch parse without the replace", watch, apiCalls("peer", peerRel), true)
+			})
+		}
+	})
+
+	t.Run("unreadable_replace_directives_withhold_the_peer", func(t *testing.T) {
+		// The caller's go.mod declares its module but does not parse as a
+		// main module (an unknown directive the go command rejects), so its
+		// replace directives are unknown and no peer is chosen.
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/two\n", "api/api.go": apiSrc})
+		pw, c := app(t, reg, map[string]string{"go.mod": "module example.org/app\n\nfrobnicate example.org/two\n", "use/use.go": useAPISrc("example.org/two/api")})
+		seed(t, c, pw)
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		check(t, "full pass", full, apiCalls("peer", "api/api.go"), false)
+		check(t, "watch parse", watch, apiCalls("peer", "api/api.go"), false)
+		writeFiles(t, pw.root, map[string]string{"go.mod": "module example.org/app\n"})
+		full, watch = useCallsBoth(t, c, pw, "use/use.go")
+		check(t, "full pass once it parses", full, apiCalls("peer", "api/api.go"), true)
+		check(t, "watch parse once it parses", watch, apiCalls("peer", "api/api.go"), true)
 	})
 
 	t.Run("failed_local_scan_withholds_the_peer_until_it_recovers", func(t *testing.T) {
@@ -1522,11 +1609,19 @@ func TestPeerConfirmedOwnership(t *testing.T) {
 				pw, c := app(t, reg, map[string]string{
 					"go.mod": "module example.org/one\n", "api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/one/api"),
 					"use/alias.go": "package use\n\nimport x \"example.org/one/api\"\n\nfunc A() {\n\tx.Run()\n}\n",
+					"b/b.go":       "package b\n\ntype D struct{}\n\nfunc (d *D) Go() {}\n\nfunc NewD() *D { return nil }\n",
+					"use/other.go": "package use\n\nimport (\n\t\"example.org/one/api\"\n\t\"example.org/one/b\"\n)\n\nvar _ = api.Run\n\nfunc O() {\n\tx := b.NewD()\n\tx.Go()\n}\n",
 				})
 				restore := broken(t, filepath.Join(pw.root, "api/api.go"))
 				seed(t, c, pw)
 				_, watch := useCallsBoth(t, c, pw, "use/use.go")
 				check(t, "watch parse while broken", watch, apiCalls("peer", "api/api.go"), false)
+				// A healthy local package in the same file still resolves.
+				other := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "O", "use/other.go").ID
+				goID := semsourceast.NewScopedCodeEntity(peerAuth, "golang", "app", semsourceast.TypeMethod, []string{"D"}, "Go", "b/b.go").ID
+				if got := callerCalls(t, c, pw, other); !slices.Contains(got, goID) {
+					t.Errorf("an import of unknown ownership unbound a healthy local package: O calls %v, want %s", got, goID)
+				}
 				aliased := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "A", "use/alias.go").ID
 				if got := callerCalls(t, c, pw, aliased); slices.Contains(got, apiCalls("peer", "api/api.go")["F"][0]) {
 					t.Errorf("an aliased import of unknown ownership linked to the other checkout: %v", got)

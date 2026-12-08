@@ -198,13 +198,15 @@ func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) 
 			continue
 		case "":
 			// With peers, the import's owner is settled first, from current
-			// module evidence, and only that owner's declared name is compared;
-			// an import of unknown ownership leaves the qualifier unbound
-			// (round-5 ruling 7532080306).
+			// module evidence, and only that owner's declared name is compared
+			// (round-5 ruling 7532080306). An import of unknown ownership binds
+			// nothing: if its package is named qual, no other unaliased import
+			// of a compiling file is, so qual stays unbound; other qualifiers
+			// are unaffected.
 			if p.peers != nil {
 				local, known := p.importIsLocal(imp.path, fromRel)
 				if !known {
-					return "", false
+					continue
 				}
 				if !local {
 					if pkg := p.peers(imp.path); pkg != nil && pkg.Name == qual {
