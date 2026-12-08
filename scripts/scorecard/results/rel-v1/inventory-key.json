@@ -40,7 +40,7 @@
       "id": "K4",
       "kind": "code",
       "repo": "semteams",
-      "what": "the copied contract type ManifestPayload, same wire type semsource/manifest/v1 (cmd/semteams/semsource/payload_manifest.go:11)",
+      "what": "the copied contract type ManifestPayload, same wire type semsource/manifest/v1 (cmd/semteams/semsource/payload_manifest.go:12)",
       "match": [
         "cmd/semteams/semsource/payload_manifest.go"
       ]

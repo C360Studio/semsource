@@ -27,7 +27,7 @@
       "tool": "code_impact",
       "args": { "query": "ManifestPayload" },
       "expect_all": ["marshalManifest", "TestProductionPayloadRegistryDecodesProductPayloads"],
-      "why": "The trial's inventory question, code half, in one call: what in semsource and semteams depends on semsource's manifest payload. semsource defines it (processor/source-manifest/payloads.go:15); its production dependent marshalManifest is at component.go:221. semteams copies the type byte for byte (cmd/semteams/semsource/payload_manifest.go:11) and depends on it in TestProductionPayloadRegistryDecodesProductPayloads (cmd/semteams/payload_registry_test.go:97). Both repositories' RegisterPayloads also reference it, but the shared name cannot tell them apart. The copy is a contract dependency, not an import, so gopls cannot connect the two. The governing-docs half and the full answer key are inventory.sh's (results/rel-v1/inventory-key.md)."
+      "why": "The trial's inventory question, code half, in one call: what in semsource and semteams depends on semsource's manifest payload. semsource defines it (processor/source-manifest/payloads.go:15); its production dependent marshalManifest is at component.go:221. semteams copies the type byte for byte (cmd/semteams/semsource/payload_manifest.go:12) and depends on it in TestProductionPayloadRegistryDecodesProductPayloads (cmd/semteams/payload_registry_test.go:97). Both repositories' RegisterPayloads also reference it, but the shared name cannot tell them apart. The copy is a contract dependency, not an import, so gopls cannot connect the two. The governing-docs half and the full answer key are inventory.sh's (results/rel-v1/inventory-key.md)."
     },
     {
       "id": "R04",

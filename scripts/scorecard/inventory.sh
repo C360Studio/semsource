@@ -72,7 +72,9 @@ way1() {
 	t0=$(now_ms)
 	(cd "$corpus" && bash -c "$cmd") >"$f" 2>&1 || true
 	t1=$(now_ms)
-	record grep-gopls "$cmd" "$f" $((t1 - t0))
+	# The recorded command names no local path: results are committed.
+	local shown="${cmd//"$gopls"/gopls}"
+	record grep-gopls "${shown//"$corpus"/<corpus>}" "$f" $((t1 - t0))
 }
 
 # The payload type and its wire-type value, by language server (semsource only:
