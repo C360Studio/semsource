@@ -2,7 +2,7 @@
 
 A follow-up to [`SUMMARY-beta15-tier0.md`](SUMMARY-beta15-tier0.md). SemSource runs only on the mini; a laptop
 on the same LAN ran the scorecard against it as a read-only consumer (owner, 2026-12-07). **The laptop got the
-same answers as the mini, byte for byte, and about the same latency (median 163 ms against 166.5 ms).** This is a new series: it does not compare
+same answers as the mini, byte for byte.** Each client's latency is recorded, but the two do not compare. This is a new series: it does not compare
 with the beta.10 or beta.15 regrades, which ran over loopback on other stacks.
 
 **Date:** 2026-12-08. **Stack:** the released image `ghcr.io/c360studio/semsource:1.0.0-beta.15@sha256:16e1992d…fa40`
@@ -20,9 +20,10 @@ the SemSource port. **Set:** dogfood `questions.json` v7 from `86626c0`. 7,828 e
 - **Answers:** the hash is `jq -c '[.results[]|{id,verdict,answer}]' <file> | shasum -a 256`, in full
   `d10e29cb75935e8c36ad1f9ef6189581bbcd475363ec152630d940d17c51a903` for both legs.
 - **Score:** 28/36 is the committed grader's figure, with the misses the beta.15 regrade explains (#598).
-- **Latency:** per question, the laptop's figure minus the mini's ranges from −28 ms to +30 ms, median −5 ms. The
-  laptop was faster on 21 of 36 questions, slower on 12 and equal on 3, so the LAN hop is not visible at this
-  resolution. One run each, a few minutes apart, on a host shared with the live dogfood stack.
+- **Latency:** each figure is what that client saw, timed around the whole MCP call including the client's own
+  `curl`, `sed` and `jq`. The two legs differ in both the client (M3 Pro against i7-8700B) and the path (LAN
+  against loopback), so they cannot say how much time the LAN adds; `scripts/scorecard/compare.sh` flags the pair
+  for its two architectures. One run each, a few minutes apart, on a host shared with the live dogfood stack.
 - **The hash differs from `beta15-tier0-dogfood-B`'s** although the verdicts are identical: each fresh stack mints
   its own platform id (`semsource-cedb12` here), and that id is part of every handle in the answers. Only the first
   question's difference was inspected.
@@ -52,5 +53,5 @@ The laptop posted its numbers and result file on #600; the file here is that one
 ## Not covered
 
 - OSH, Tier 1 and R1 from the laptop.
-- Repeats: one run per client, so the latency difference is an observation, not a measured effect.
+- LAN overhead: not determined. It needs the same client on both paths, and one run per client is all there is.
 - Wi-Fi against wired: the laptop's link type was not recorded.
