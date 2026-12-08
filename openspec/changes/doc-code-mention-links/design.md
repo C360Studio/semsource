@@ -1,115 +1,107 @@
 # Design
 
-Drafted by claude (claude-opus-5-5, high) for #608, from files opened at `6de88dc`.
+Drafted by claude (claude-opus-5-5, high) for #608 from files opened at `6de88dc`; revised to the judge's ruling
+on PR #617 (comment 7526602548: A for D1, corrections to D1-D6).
 
 ## Context
 
 - Passages: ID is path plus ordinal (`handler/doc/entities.go:152-154`); triples are type, path, mime, title,
   index, section, body reference and `code.structure.belongs` to the parent (`:206-232`). The body is only in the
-  blob store, so a mention extractor must run where `p.Body` is in hand (`:186-202`). No predicate links a doc to
-  code: the relational predicates are code-only (`source/ast/predicates.go:39-64`).
-- Code symbols carry their bare name as `dc.terms.title`, plus path, package, language, test and `belongs`
-  (`source/ast/entities.go:226-240`); scope lives only in the ID instance (`:170-182`). Parsers resolve edges per
-  file by rebuilding the target ID, never by a graph lookup (`source/ast/golang/parser.go:604-655`); a doc source
-  has no code knowledge to do the same. Main has no cross-repository resolution (#576/#581 are on PR #587).
-- Systems: a doc source's system is its project or root slug (`handler/doc/handler.go:98-105`), an AST source's the
-  branch-scoped project or path slug (`internal/sourcespawn/components.go:83-94`); equal slugs are not guaranteed.
-- Writes: a source publish merges per predicate, then reconciles group `source`, which covers every registered
-  `source.`/`code.` predicate (`graph/contract.go:35-64`, `internal/entitypub/reconcile.go:96-99`). The staleness
-  pass writes `entity.lifecycle.stale` on entities it does not produce, as its own reconcile group
-  (`graph/contract.go:79-84`, `source/vocabulary/lifecycle.go:18`).
-- The pass lists every entity state of the authority each run and refuses a truncated listing
-  (`processor/supersession/lifecycle.go:159-168`, `prefixquery.go:50`); it marks `symbol_removed`, path reasons and
-  `passage_removed` (`lifecycle.go:583-666`). Sources trigger it on writes (doc-source `component.go:603`,
-  ast-source `component.go:1001`), with a 30-minute ast-source resync (`ast-source/component.go:56`).
-- Readers: exact seeds and dependents drop `symbol_removed` only (`processor/code-context/exact_seed.go:84`,
-  `dependents.go:296`). Fusion walks each lens's `EdgeSpec` both ways (semengine `pkg/fusion/lens.go:125-130`); the
-  docs lens walks only `belongs` (`source/fusion/lens/docs/docs.go:119-128`), the code lens code edges
-  (`lens/code/code.go:98-110`). The graph index answers `incoming` for any entity-reference edge.
+  blob store, so mentions are extracted where `p.Body` is in hand (`:186-202`). No predicate links a doc to code
+  (`source/ast/predicates.go:39-64`).
+- Code symbols carry their bare name as `dc.terms.title`, plus path, package and `belongs` (`source/ast/entities.go:
+  226-240`); scope lives only in the ID instance (`:170-182`). A Go method belongs to its file and names its type
+  by `code.relationship.receiver` (`predicates.go:54`, `golang/parser.go:349`). Folders are entities
+  (`source/ast/hierarchy.go:37-60`). Parsers resolve edges per file by rebuilding the target ID
+  (`golang/parser.go:604-655`); a doc source has no code knowledge to do that.
+- Systems: a doc source's is its project or root slug (`handler/doc/handler.go:98-105`), an AST source's the
+  branch-scoped project or path slug (`internal/sourcespawn/components.go:83-94`); one checkout can have two.
+- Writes: a source publish reconciles group `source`, every registered `source.`/`code.` predicate
+  (`graph/contract.go:35-64`). The pass already reconciles `entity.lifecycle.stale` as its own group on entities it
+  does not produce (`contract.go:79-84`). A reconcile can fence at a read revision (semengine
+  `pkg/projection/mutation_types.go:44-53`), and the pass re-runs on revision conflicts (`lifecycle.go:132-152`).
+- The pass lists every entity state of the authority and refuses a truncated listing (`processor/supersession/
+  lifecycle.go:159-168`), but a listing can omit a key overwritten while it runs (semengine#821). Lookups that can
+  confirm a candidate set: `byName` (graph-index `query.go:641-700`) and `predicate` with a value (`query.go:309-330`).
+- Readers: fusion expands each lens's `EdgeSpec` both ways (`pkg/fusion/engine_lens.go:438-450`), fetching the far
+  entity by ID across domains and formatting it with the seed lens. The docs lens walks only `belongs`
+  (`source/fusion/lens/docs/docs.go:119-128`); the code lens locator reads code path and lines only
+  (`lens/code/code.go:120-126`).
 
 ## Goals / Non-Goals
 
-Goal: from a passage, the code it names; from a symbol, package or file, the passages naming it, both under the
-existing staleness rules. Non-goals are in the proposal.
+Goal: from a passage, the code it names; from a symbol, package or file, the passages naming it, under the existing
+staleness markers. Non-goals are in the proposal.
 
 ## Decisions
 
-### D1 The pass links; the passage owns only its mention strings (recommended)
+### D1 The lifecycle pass is the sole writer of doc-to-code edges (ruled: A)
 
-The doc source adds `source.doc.mention` (string, multi-valued, deduplicated, at most 64 per passage) at ingest. The
-lifecycle pass, after deciding markers, resolves every passage's mentions against the code entities of its own
-listing and reconciles the passage's `doc.link.mentions` edges (entity reference, passage → code) in a new contract
-group `links` that only the pass writes, writing only where the set differs. The prefix keeps it out of group
-`source`, so a passage republish never erases a link. Every pass relinks every passage of the authority, whatever
-triggered it. A linker failure is logged and counted after the markers are written and never fails the pass.
-Cost: one contract group, one in-memory name table per pass. Forecloses: links are as fresh as the last pass.
+Doc-source owns the mention strings (`source.doc.mention`). The lifecycle pass reconciles each passage's outgoing
+`doc.link.mentions` edges (entity reference) in one disjoint group `links`, which no source publish touches. It
+fences each changed passage at the revision it resolved from and reuses the pass's revision-conflict re-run and
+failure reporting: a linker failure is a pass failure, never a logged success. A link converges on the next
+successful pass that observes both the passage and the code; no faster bound is promised. B (doc-source resolves at
+ingest) was rejected: a frozen passage can precede the code, and a code-only change can make a unique mention
+ambiguous, which B leaves wrong until the doc is ingested again. C (resolve only at read) can find passages by
+mention value through `predicate`, but yields no governed passage-to-code edge. #587 differs: there the caller's
+parser owns the call edge and has the types to resolve it. Adopter seam: the link predicate stays outside the
+`source.`/`code.` prefixes, or a passage republish would erase it.
 
-- B: doc-source resolves at ingest through `graph.query.byName` and writes the edge in group `source`. Order
-  dependent (doc before code never links until the doc is re-resolved), so every sweep must re-query every mention
-  and fingerprint the results, as ast-source does for calls (`ast-source/resolution.go:44-79`); a frozen doc
-  source never relinks.
-- C: store only the strings and resolve at read. The forward direction works through `byName`; the reverse ("which
-  docs name this symbol") needs a value index the graph lacks (`graph-index/query.go:36-47` has name, alias and
-  predicate-membership verbs only); making mentions a label predicate would put passages into every `byName`
-  answer. A semengine gap.
+### D2 A mention is text written as code (ruled: yes)
 
-PR #587 rejected a post-ingest linker for calls because the caller can resolve itself; a passage cannot, and the
-pass already owns one group on entities it does not produce. Adopter seam: the link predicate must stay outside
-the `source.`/`code.` prefixes, or every passage republish would erase it; doing nothing leaves docs unlinked.
+The first 64 distinct eligible mentions in document order: Markdown and AsciiDoc inline code spans outside fenced
+and listing blocks whose text is an identifier form (`Name`, `Name()`, `a.b.Name`, `T.M`, `(*T).M`) or a path, and
+relative link targets. A relative link resolves from its document's directory against the indexed root, so
+`../../pkg/x.go` from `docs/adr/` is `pkg/x.go`; a target leaving the root is dropped. Prose, code blocks and
+plain-text documents give none. Rejected: prose words; code-block identifiers (unbounded false links).
 
-### D2 A mention is text written as code (recommended)
+### D3 Exactly one live match, same system first, every qualifier matched (ruled: yes, corrected)
 
-Markdown and AsciiDoc inline code spans outside fenced and listing blocks, whose text is an identifier form
-(`Name`, `Name()`, `a.b.Name`, `T.M`, `(*T).M`), or a repository-relative path of a file or directory; and relative
-link targets naming a file. Plain-text documents yield none. B: any prose word equal to a symbol name (links
-"Start", "Config"). C: also identifiers in code blocks (locals and keywords, large fan-out). Both raise false links
-without bound.
+A candidate has no stale marker and its name equals the mention's identifier. Qualifiers, right to left, must each
+match: the receiver type (`code.relationship.receiver`, for `T.M` and `(*T).M`) or enclosing type, then the package
+name, then the preceding directories of its path; any unmatched qualifier leaves the mention unlinked. A file path
+matches the file entity with that path; a directory path the folder entity. Exactly one match in the passage's own
+entity-ID system links; two there stay ambiguous; with none there, exactly one across the authority links. Before
+writing a link, the pass confirms uniqueness with a complete, ready lookup (`byName` for names, `predicate` with
+the path value for paths): a refused, partial or unreadable-row reply writes no change for that passage and fails
+the pass. Rejected:
+link every candidate; rank by path proximity (neither makes a link a fact).
 
-### D3 Exactly one live candidate, own repository first (recommended)
+### D4 Unlinked mentions are listed, with no stored reason (ruled: yes, corrected)
 
-Candidates are code entities without a stale marker whose name equals the mention's last identifier byte for byte.
-Each qualifier present must match: the segment before the name is the candidate's package or its `belongs`
-parent's name. A path mention matches the file or package entity with that exact path. If exactly one candidate
-shares the passage's system, link it; else if exactly one exists in the authority, link it; else no link. Versioned
-copies of a project are separate candidates, so a cross-repository name present in two versions does not link.
-B: link every candidate (fans out on common names, and readers cannot tell). C: rank by path proximity (a hidden
-heuristic nobody can predict). Both foreclose "a link is a fact".
+`doc_context` applies the D3 matcher to each complete mention and reports it linked only when its uniquely resolved
+target has a visible edge from the passage in the full edge set, read before relation display caps. Otherwise it is
+listed in `unlinked_mentions`. A mention whose lookup is incomplete is neither, and the reply says the list is
+incomplete. Rejected: a stored per-mention reason or mapping; hiding unlinked mentions.
 
-### D4 Unlinked mentions are listed, with no stored reason (recommended)
+### D5 Links follow the existing markers, both ways (ruled: yes)
 
-`doc_context` returns `unlinked_mentions`: the passage's mention strings whose last identifier names no linked
-target, computed at read. B: store a reason per mention (not found, ambiguous): new stored state and a write per
-mention change. C: hide them: the reader cannot tell "not read" from "not linked".
+On a successful pass the linker uses the marker changes that pass actually applied: it clears every link of a stale
+passage, removes links to any stale target, and reconsiders passages and targets whose markers cleared. At read
+time a relationship is hidden in both directions as soon as either endpoint carries a marker. No new state.
+Rejected: keep links to stale targets and flag them (a removed function would still read as documented).
 
-### D5 Links follow the existing staleness rules (recommended)
+### D6 Relations-only roles `mentions` and `mentioned_in` (ruled: yes)
 
-A passage marked stale gets an empty `links` group on the pass that marks it. A symbol marked by any reason stops
-being a candidate on the pass that marks it, so its edges go in the same run. Readers also hide a link whose
-passage or target carries a stale marker, which covers the time before that pass. A symbol that comes back is
-relinked when its marker clears. B: keep links to stale targets and flag them: a removed function would still read
-as governed by a doc.
-
-### D6 Read surface (recommended)
-
-One `EdgeSpec` for `doc.link.mentions` in the docs lens (outgoing role `mentions`, relations facet) and one in the
-code lens (incoming role `mentioned_in`, relations facet). `code_impact`, its dependents count and #598's grader
-are unchanged. B: also list mentioning docs in `code_impact` (useful to find docs to update, but changes a graded
-contract; a follow-up). Premise to verify first: the engine walks an edge whose far end is outside the lens's
-domains (`code.go:58`, `docs.go:84`); if it does not, the reader adds the walk itself or a semengine issue is filed.
+The docs lens declares `doc.link.mentions` with outgoing role `mentions`; the code lens the same predicate with
+incoming role `mentioned_in`; both relations facet only, so passages stay out of impact traversal and counts.
+Because the seed lens formats the far entity, each lens reuses the other's existing locator for a foreign-domain
+entity: a code seed shows a passage's path and section, a passage seed a symbol's code path and lines, a folder
+seed its passages. No second traversal. Rejected: docs in `code_impact` (changes a graded contract; follow-up).
 
 ## Risks / Trade-offs
 
-- A link is only as fresh as the last pass; an edit seen half way is corrected by the next pass.
-- Pass cost grows with passages times mentions; the 64-mention cap and in-memory matching bound it.
-- Ambiguous common names (`Start`, `Config`) never link; qualified mentions do. Recall is traded for precision.
+- Freshness is the pass's: a link is right after the next successful pass that sees its inputs, not before.
+- A common name (`Start`) links only when qualified; recall is traded for precision. A lookup per mention per pass
+  costs index reads; the 64 cap bounds it.
+- The cross-domain reply and the competing-candidate case need implementation evidence (tasks 3.2, 4.1).
 
 ## Migration Plan
 
-New predicates and one new contract group; no ID change, no reseed. Existing passages gain mention strings on
-their next publish. Rollback is a revert: written edges stay (retention-first) but no lens walks them.
+New predicates and one contract group; no ID change, no reseed. Passages gain mention strings on their next
+publish. Rollback is a revert: written edges stay (retention-first) but no lens walks them.
 
 ## Open Questions
 
-- D1-D6 above, each with its recommended option. Approving accepts all six.
-- Owner ruling needed on D1 only if the owner wants the #587 "no post-ingest linker" precedent to hold here too;
-  then B is the fallback.
+- None open: D1-D6 carry the judge's rulings. Approval of this revision is pending.

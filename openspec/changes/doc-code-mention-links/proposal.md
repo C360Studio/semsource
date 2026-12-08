@@ -14,29 +14,30 @@ there is nothing to test. It is the relationship question #610's inventory quest
 
 ## What Changes
 
-- A passage records the code it names in inline code spans and links (`Foo`, `pkg.Foo`, `(*T).M`,
-  `processor/supersession`), as plain strings it owns.
-- The staleness pass, which already lists every entity on each run, links each recorded mention to exactly one live
-  code entity, preferring the passage's own repository, and writes the passage's link edges as a group only it
-  rewrites. Order of ingestion does not matter, and a link goes when its passage or symbol goes stale.
+- A passage records, as plain strings it owns, the first 64 names and paths it writes as code: inline code spans
+  (`Foo`, `pkg.Foo`, `(*T).M`, `processor/supersession`) and relative links, resolved within the indexed root.
+- The staleness pass, already the writer of stale markers, becomes the only writer of doc-to-code links. It links a
+  mention to exactly one live code entity, preferring the passage's own system, confirms uniqueness with a complete
+  index lookup, and rewrites a passage's links as a group no source publish touches.
 - `doc_context` shows a passage's linked code and the mentions that did not link; `code_context` shows the passages
-  that mention a symbol, package or file.
+  that mention a symbol, file or folder. Either direction hides a link as soon as an end is stale.
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Links are worked out after ingest, by the pass that already marks stale entities.** Docs and code can be
-  indexed in any order, and a code change relinks every doc on the next pass, usually seconds later. A document
-  never resolves names itself.
-- **Only text written as code counts as a mention.** Backticked names and paths, and links to source files, are
-  read; ordinary prose and code blocks are not, so a word like "start" in a sentence never links.
-- **A name links only when exactly one live symbol fits.** The doc's own repository wins if it has exactly one;
-  otherwise exactly one across every indexed repository. Two fits give no link, never a guess.
-- **A mention that did not link is shown as unlinked, without a reason.** The reply lists it so the reader knows it
-  was read; it does not say whether nothing or too much matched.
-- **A link disappears when its passage or its symbol does.** Removed, deleted and replaced passages and symbols stop
-  showing links at once, and the next pass removes the edge. Nothing new is stored to decide it.
+- **Links are worked out after ingest, by the pass that already marks stale entities, and by nothing else.** Docs
+  and code can be indexed in any order, and a code change that makes a name ambiguous removes its link. A link is
+  right after the next successful pass that sees both sides; no faster time is promised.
+- **Only text written as code counts as a mention.** Backticked names and paths and relative links to files are
+  read, up to 64 per passage; prose, code blocks and plain-text files are not, so "start" in a sentence never links.
+- **A name links only when exactly one live symbol fits every qualifier written.** The doc's own repository wins if
+  it has exactly one; two there means no link; with none there, exactly one across every indexed repository. If the
+  index cannot confirm the count, no new link is written and the pass reports a failure.
+- **A mention that did not link is shown as unlinked, without a reason.** If the check could not finish, the answer
+  says the list is incomplete instead of guessing.
+- **A link disappears in both directions as soon as its passage or its code is stale, and returns when it is not.**
+  Nothing new is stored to decide it.
 - **Doc answers show the code a passage names, and code answers show the passages naming it.** The impact answer is
   unchanged: docs are not counted as dependents.
 

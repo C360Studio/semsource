@@ -10,36 +10,46 @@ request archives it. Each implementation task cites its premise and the test tha
 ## 1. Design PR (#608)
 
 - [ ] 1.1 Owner approves `proposal.md` and `design.md` at the digest `task spec:queue` prints.
-- [ ] 1.2 File three implementation issues from D1-D6 (2, 3, 4 below), each naming this change, and place them in
+- [ ] 1.2 File three implementation issues from D1-D6 (sections 2, 3, 4 below), each naming this change, and place them in
   milestone K after #608 in the order 2 -> 3 -> 4.
 
 ## 2. Passages record mentions (D2)
 
 - [ ] 2.1 Register `source.doc.mention` (string) and extract mentions where the passage body is built. Premise:
   `handler/doc/entities.go:186-232`, body only in the blob store. Test: table of Markdown and AsciiDoc passages
-  with literal expected mention lists (span, qualified name, `(*T).M`, path, relative link, fenced block and prose
-  excluded, 64 cap, dedup).
+  with literal expected lists in document order (span, qualified name, `(*T).M`, path, relative link from
+  `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
+  excluded, the first 64 distinct kept).
 
-## 3. The pass links mentions (D1, D3, D5)
+## 3. The lifecycle pass links mentions (D1, D3, D5)
 
 - [ ] 3.1 Guard first: a passage republish leaves a `doc.link.` edge alone. Premise: `graph/contract.go:35-64`.
-  Test: `OwnedPredicates` excludes the link predicate; the contract has group `links`.
-- [ ] 3.2 Linker phase after markers in the lifecycle pass, from the listing only, reconciling group `links` where it
-  differs; failure logged and counted, never failing the pass. Premise: `processor/supersession/lifecycle.go:159-168,
-  583-666`. Tests (literal expected edges): unique in own system; unique only in another system; ambiguous in own
-  system with a unique match elsewhere (own system wins only when unique, else authority-wide); two versions; qualifier
-  narrows `Component.Start`; path mention; stale candidate excluded; stale passage emptied; doc-before-code history
-  across two passes; a restored symbol relinked.
+  Test: `OwnedPredicates` excludes the link predicate; the contract has a disjoint group `links`.
+- [ ] 3.2 Linker in the lifecycle pass after markers are applied, reconciling group `links` fenced at the revision
+  each passage was resolved from, with the pass's revision-conflict re-run and failure reporting. Premise:
+  `processor/supersession/lifecycle.go:132-168`, semengine `pkg/projection/mutation_types.go:44-53`. Tests
+  (literal expected edges): unique in own system; none in own system and unique elsewhere; two in own system and
+  one elsewhere stays unlinked; two versions; every qualifier matched, `(*T).M` through the receiver edge, an
+  unmatched qualifier unlinked; file path and folder path; stale candidate excluded; stale passage emptied; a
+  restored symbol relinked; doc-before-code history across two passes; a code-only change making a name ambiguous
+  removes the link.
+- [ ] 3.3 Uniqueness confirmed by a complete, ready lookup (`byName`, `predicate` with a path value). Premise:
+  semengine#821; graph-index `query.go:309-330,641-700`. Tests: a listing missing a second candidate the lookup
+  returns writes no link; a refused or unreadable-row reply writes no change and fails the pass.
 
 ## 4. Read surface (D4, D5, D6)
 
-- [ ] 4.1 Premise check: fusion walks a `doc.link.mentions` edge from a code seed to a web-domain passage and back.
-  Premise: `source/fusion/lens/code/code.go:58`, `lens/docs/docs.go:84`. If it does not, the reader adds the walk or a
-  semengine issue is filed before 4.2.
-- [ ] 4.2 Docs lens `mentions` and code lens `mentioned_in` edges (relations facet); `doc_context` returns
-  `unlinked_mentions`; links to or from a stale entity are hidden. Tests: per role, literal expected entries;
-  `code_impact` dependents unchanged for a symbol a passage mentions.
-- [ ] 4.3 Integration test on the scenarios of `specs/doc-code-links/spec.md` against a live stack.
+- [ ] 4.1 Premise check on a live stack: fusion returns a passage from a code seed and a symbol from a passage
+  seed, each formatted by the seed lens. Premise: semengine `pkg/fusion/engine_lens.go:438-450`,
+  `source/fusion/lens/code/code.go:120-126`. Evidence: code path and lines on a passage seed, passage path and
+  section on a code seed, and a folder seed's passages.
+- [ ] 4.2 Docs lens `mentions` and code lens `mentioned_in` (relations facet only), each reusing the other lens's
+  locator for a foreign-domain entity; links hidden both ways while either end is stale. Tests: per role,
+  literal expected entries; `code_impact` dependents unchanged for a symbol a passage mentions.
+- [ ] 4.3 `unlinked_mentions` from the D3 matcher on each complete mention against the full edge set, before
+  display caps; an incomplete lookup marks the list incomplete. Test: `a.Start`, `b.Start`, `Start` with only
+  `a.Start` unique gives one link and two unlinked.
+- [ ] 4.4 Integration test of the scenarios in `specs/doc-code-links/spec.md` against a live stack.
 
 ## 5. Archive
 
