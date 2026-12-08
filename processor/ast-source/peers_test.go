@@ -488,3 +488,132 @@ func TestPeerReconciliation(t *testing.T) {
 		}
 	})
 }
+
+// TestPeerViewAdmission: a peer's view serves only declarations its pass
+// published from the file that declares them, and only declarations whose
+// bytes the pass parsed (review round 1 findings 1 and 2).
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerViewAdmission(t *testing.T) {
+	appCalls := func(t *testing.T, ca *Component, app *pathWatcher, fn, rel string) []string {
+		t.Helper()
+		return callerCalls(t, ca, app, semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, fn, rel).ID)
+	}
+	libFunc := func(name, rel string) string {
+		return semsourceast.NewCodeEntity(peerAuth, "golang", "lib", semsourceast.TypeFunction, name, rel).ID
+	}
+	libMethod := func(recv, name, rel string) string {
+		return semsourceast.NewScopedCodeEntity(peerAuth, "golang", "lib", semsourceast.TypeMethod, []string{recv}, name, rel).ID
+	}
+
+	t.Run("folded_declarations_keep_their_own_file", func(t *testing.T) {
+		// a/b/f.go and a-b/f.go sanitize to one file ID, so the fold keeps
+		// one and drops the other whole. Their declarations mint the same IDs;
+		// only the survivor's package may serve them.
+		reg := newPeerRegistry()
+		libRoot := t.TempDir()
+		decls := "\n\ntype Client struct{}\n\nfunc (c *Client) Close() {}\n\nfunc Run() {}\n"
+		writeFiles(t, libRoot, map[string]string{
+			"go.mod":   "module example.org/lib\n",
+			"a/b/f.go": "package b" + decls,
+			"a-b/f.go": "package ab" + decls,
+		})
+		appSrc := "package use\n\nimport (\n\t\"example.org/lib/a-b\"\n\t\"example.org/lib/a/b\"\n)\n\n" +
+			"func ViaAB(c *ab.Client) {\n\tab.Run()\n\tc.Close()\n}\n\n" +
+			"func ViaB(c *b.Client) {\n\tb.Run()\n\tc.Close()\n}\n"
+		appRootDir := t.TempDir()
+		writeFiles(t, appRootDir, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": appSrc})
+		lib := newPeerPath(t, peerAuth, "lib", libRoot)
+		app := newPeerPath(t, peerAuth, "app", appRootDir)
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		seed(t, newPeerComponent(t, reg, peerAuth, lib), lib)
+
+		survivorFn, foldedFn, survivorRel := "ViaB", "ViaAB", "a/b/f.go"
+		switch {
+		case lib.isFolded("a-b/f.go") && !lib.isFolded("a/b/f.go"):
+		case lib.isFolded("a/b/f.go") && !lib.isFolded("a-b/f.go"):
+			survivorFn, foldedFn, survivorRel = "ViaAB", "ViaB", "a-b/f.go"
+		default:
+			t.Fatal("the fixture did not fold exactly one of a/b/f.go and a-b/f.go")
+		}
+		run, closeID := libFunc("Run", survivorRel), libMethod("Client", "Close", survivorRel)
+		if got := appCalls(t, ca, app, survivorFn, "use/use.go"); !slices.Contains(got, run) || !slices.Contains(got, closeID) {
+			t.Fatalf("%s (survivor's package) calls %v, want %s and %s", survivorFn, got, run, closeID)
+		}
+		if got := appCalls(t, ca, app, foldedFn, "use/use.go"); slices.Contains(got, run) || slices.Contains(got, closeID) {
+			t.Fatalf("%s (folded package) borrowed the survivor's IDs: %v", foldedFn, got)
+		}
+	})
+
+	t.Run("capped_type_is_no_hop", func(t *testing.T) {
+		// a.go breaches a one-symbol cap and publishes its file only, so type
+		// A is not admitted and its field is no hop to T.Run.
+		reg := newPeerRegistry()
+		libRoot := t.TempDir()
+		writeFiles(t, libRoot, map[string]string{
+			"go.mod":     "module example.org/lib\n",
+			"lib/a.go":   "package lib\n\ntype A struct{ Field T }\n\nfunc Other() {}\n",
+			"lib/t.go":   "package lib\n\ntype T struct{}\n",
+			"lib/run.go": "package lib\n\nfunc (t *T) Run() {}\n",
+		})
+		appSrc := "package use\n\nimport \"example.org/lib/lib\"\n\nfunc Hop(a *lib.A) {\n\ta.Field.Run()\n}\n\nfunc Direct(t *lib.T) {\n\tt.Run()\n}\n"
+		appRootDir := t.TempDir()
+		writeFiles(t, appRootDir, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": appSrc})
+		lib := newPeerPath(t, peerAuth, "lib", libRoot)
+		app := newPeerPath(t, peerAuth, "app", appRootDir)
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		cl.config.MaxSymbolsPerFile = 1
+		seed(t, cl, lib)
+
+		run := libMethod("T", "Run", "lib/run.go")
+		if got := appCalls(t, ca, app, "Direct", "use/use.go"); !slices.Contains(got, run) {
+			t.Fatalf("Direct calls %v, want the admitted %s", got, run)
+		}
+		if got := appCalls(t, ca, app, "Hop", "use/use.go"); slices.Contains(got, run) {
+			t.Fatalf("a field of the capped type A was a hop: Hop calls %v", got)
+		}
+	})
+
+	t.Run("edit_inside_the_pass_withholds_the_view", func(t *testing.T) {
+		// New's file is parsed returning *A, then rewritten to return *Beta
+		// before the view is built. The candidate is withheld; the next clean
+		// pass serves what it parsed.
+		reg := newPeerRegistry()
+		libRoot := t.TempDir()
+		writeFiles(t, libRoot, map[string]string{
+			"go.mod":      "module example.org/lib\n",
+			"lib/new.go":  "package lib\n\nfunc New() *A { return nil }\n",
+			"lib/a.go":    "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n",
+			"lib/beta.go": "package lib\n\ntype Beta struct{}\n\nfunc (b *Beta) Close() {}\n",
+		})
+		appSrc := "package use\n\nimport \"example.org/lib/lib\"\n\nfunc Use() {\n\tx := lib.New()\n\tx.Close()\n}\n"
+		appRootDir := t.TempDir()
+		writeFiles(t, appRootDir, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": appSrc})
+		lib := newPeerPath(t, peerAuth, "lib", libRoot)
+		app := newPeerPath(t, peerAuth, "app", appRootDir)
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		newFile := filepath.Join(libRoot, "lib/new.go")
+		edited := false
+		lib.walkFileDone = func(path string) {
+			if path == newFile && !edited {
+				edited = true
+				writeFiles(t, libRoot, map[string]string{"lib/new.go": "package lib\n\nfunc New() *Beta { return nil }\n"})
+			}
+		}
+		seed(t, cl, lib)
+		if !edited {
+			t.Fatal("the walk never parsed lib/new.go")
+		}
+
+		aClose, betaClose := libMethod("A", "Close", "lib/a.go"), libMethod("Beta", "Close", "lib/beta.go")
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); slices.Contains(got, betaClose) || slices.Contains(got, aClose) {
+			t.Fatalf("a view built across an edit inside the pass served the caller: %v", got)
+		}
+		reindex(t, cl, lib) // a clean pass parses the edited file
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, betaClose) || slices.Contains(got, aClose) {
+			t.Fatalf("after a clean pass Use calls %v, want %s only", got, betaClose)
+		}
+	})
+}

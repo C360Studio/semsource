@@ -1145,10 +1145,14 @@ func (c *Component) parseFile(ctx context.Context, pw *pathWatcher, filePath str
 	}
 
 	pw.parseMu.Lock()
-	if pv, ok := parser.(peerViewer); ok {
+	pv, hasPeers := parser.(peerViewer)
+	if hasPeers {
 		pv.SetPeers(peers)
 	}
 	res, err := parser.ParseFile(ctx, filePath)
+	if hasPeers {
+		pv.SetPeers(nil) // a long-lived parser holds no other path's views between parses
+	}
 	pw.parseMu.Unlock()
 	if err == nil && res != nil {
 		// The loud backstop behind detection: strip symbols past the cap.

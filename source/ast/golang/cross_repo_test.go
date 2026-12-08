@@ -56,7 +56,11 @@ func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.Parse
 	if err != nil {
 		t.Fatal(err)
 	}
-	return results, p.BuildView(results)
+	view, ok := p.BuildView(results)
+	if !ok {
+		t.Fatal("BuildView withheld a view of an unchanged tree")
+	}
+	return results, view
 }
 
 // servedBy is the owning source's lookup over views: the one view whose
@@ -302,5 +306,52 @@ func TestCrossRepositoryCalls_PrefixInferredDirIsNotLocal(t *testing.T) {
 				t.Errorf("%s linked to the peer's %s although the caller has a local v2 package", fn, c)
 			}
 		}
+	}
+}
+
+// TestCrossRepositoryCalls_PeerBindingBeforeLastSegment: a qualifier that
+// binds, by declared package names, to exactly one import a peer serves
+// resolves there, even when a local import's last path segment spells the
+// same name. The legacy name map keyed `port` to the local import and linked
+// the peer's call to the local package (review round 1 finding 3). A peer
+// function the view does not admit gets a marker naming the bound import.
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestCrossRepositoryCalls_PeerBindingBeforeLastSegment(t *testing.T) {
+	engine := t.TempDir()
+	writePeerTree(t, engine, map[string]string{
+		"go.mod":   "module example.org/engine/v2\n",
+		"port.go":  "package port\n\nfunc Run() {}\n",
+		"other.go": "//go:build linux\n\npackage port\n\nfunc Other() {}\n",
+	})
+	results, view := indexPeer(t, "engine", engine)
+	peerRun := publishedID(t, results, ast.TypeFunction, "Run")
+	const otherMarker = "external:example.org/engine/v2.Other"
+
+	app := t.TempDir()
+	writePeerTree(t, app, map[string]string{
+		"go.mod":            "module example.org/app\n",
+		"port/port.go":      "package port\n\nfunc Run() {}\n\nfunc Other() {}\n",
+		"util/port/port.go": "package localport\n\nfunc Run() {}\n",
+		"blank/blank.go":    "package blank\n\nimport (\n\t_ \"example.org/app/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n",
+		"dot/dot.go":        "package dot\n\nimport (\n\t. \"example.org/app/port\"\n\t\"example.org/engine/v2\"\n)\n\nvar _ = Other\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n",
+		"named/named.go":    "package named\n\nimport (\n\t\"example.org/app/util/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n\nfunc G() {\n\tlocalport.Run()\n}\n",
+		"aliased/alias.go":  "package aliased\n\nimport (\n\tp \"example.org/app/port\"\n\t\"example.org/engine/v2\"\n)\n\nfunc F() {\n\tport.Run()\n\tport.Other()\n}\n\nfunc G() {\n\tp.Run()\n}\n",
+	})
+	served := servedBy(view)
+	for _, rel := range []string{"blank/blank.go", "dot/dot.go", "named/named.go", "aliased/alias.go"} {
+		got := peerCallsOf(t, "app", app, rel, peerFunction("app", "F", rel), served)
+		if want := []string{peerRun, otherMarker}; !slices.Equal(got, want) {
+			t.Errorf("%s: F calls %v, want %v", rel, got, want)
+		}
+	}
+	// The local imports keep their own results: an alias resolves locally as
+	// before, and a differently named local package never reaches the peer.
+	localRun := peerFunction("app", "Run", "port/port.go")
+	if got := peerCallsOf(t, "app", app, "aliased/alias.go", peerFunction("app", "G", "aliased/alias.go"), served); !slices.Equal(got, []string{localRun}) {
+		t.Errorf("aliased: G calls %v, want the local [%s]", got, localRun)
+	}
+	if got := peerCallsOf(t, "app", app, "named/named.go", peerFunction("app", "G", "named/named.go"), served); slices.Contains(got, peerRun) {
+		t.Errorf("named: localport.Run() linked to the peer: %v", got)
 	}
 }

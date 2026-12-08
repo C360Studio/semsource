@@ -15,7 +15,7 @@ import (
 // go-cross-repository-call-edges D1, D2).
 type peerViewer interface {
 	SetPeers(lookup golang.PeerLookup)
-	BuildView(results []*semsourceast.ParseResult) *golang.View
+	BuildView(results []*semsourceast.ParseResult) (*golang.View, bool)
 }
 
 // peerRegistry is the process-wide table of Go declaration views, by effective
@@ -154,8 +154,13 @@ func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []
 		return
 	}
 	pw.parseMu.Lock()
-	view := parser.BuildView(results)
+	view, ok := parser.BuildView(results)
 	pw.parseMu.Unlock()
+	if !ok {
+		c.logger.Info("Go declaration view not refreshed: a file changed during the pass; other repositories keep linking to the previous view",
+			"path", pw.root)
+		return
+	}
 	if view == nil {
 		c.peers.withdraw(c.authority, pw)
 		return

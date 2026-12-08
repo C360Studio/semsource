@@ -2,6 +2,7 @@ package golang
 
 import (
 	goast "go/ast"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -60,38 +61,30 @@ func (p *Parser) SetPeers(lookup PeerLookup) {
 }
 
 // BuildView snapshots the Go declarations of results, the folded results of
-// one full pass, keeping only what that pass published: a function or method
-// is kept when the ID this parser mints for its declaration is among the
-// pass's entities, so the View carries exactly the admitted IDs. Only packages
-// of the root module (no nested go.mod in between) are served. It reads this
-// parser's package scans, so the owner calls it under its parse lock. Nil when
-// the root declares no module.
-func (p *Parser) BuildView(results []*ast.ParseResult) *View {
+// one full pass, keeping only what that pass published: a function, method or
+// type is kept when the pass published the ID this parser mints for it from
+// the same file, so a declaration folded onto another file's ID, or stripped
+// by a cap, is left out, and a field hop exists only on a published type. Only
+// packages of the root module (no nested go.mod in between) are served. It
+// reads this parser's package scans, so the owner calls it under its parse
+// lock.
+//
+// ok is false when a file the pass parsed has changed since (an edit inside
+// the pass): the scans would describe declarations the pass never indexed, so
+// the candidate is withheld and the owner keeps its previous view. A nil View
+// with ok means the root declares no module.
+func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
 	saved := p.peers
 	p.peers = nil // the owner's own bindings never consult its peers
 	defer func() { p.peers = saved }()
 
 	root := p.moduleOrigin(".")
 	if root.modulePath == "" || root.moduleDir != "." {
-		return nil
+		return nil, true
 	}
-	admitted := make(map[string]bool)
-	dirs := make(map[string]bool)
-	for _, r := range results {
-		if r == nil {
-			continue
-		}
-		for _, e := range r.Entities {
-			if e != nil {
-				admitted[e.ID] = true
-			}
-		}
-		if strings.HasSuffix(r.Path, ".go") && !strings.HasSuffix(r.Path, "_test.go") {
-			dirs[filepath.Dir(r.Path)] = true
-		}
-	}
+	admitted, dirs, parsed := passFacts(results)
 
-	view := &View{ModulePath: root.modulePath, Packages: make(map[string]*PeerPackage)}
+	view = &View{ModulePath: root.modulePath, Packages: make(map[string]*PeerPackage)}
 	byDir := make(map[string]*PeerPackage)
 	scans := make(map[string]pkgTypesEntry)
 	for dir := range dirs {
@@ -132,25 +125,72 @@ func (p *Parser) BuildView(results []*ast.ParseResult) *View {
 	for dir, pkg := range byDir {
 		p.fillPeerPackage(pkg, scans[dir], admitted, bind)
 	}
-	return view
+	if !p.unchangedSincePass(parsed, byDir) {
+		return nil, false
+	}
+	return view, true
+}
+
+// passFacts reads a folded pass's results: each published ID with the file it
+// was published from, the directories of its production files, and each such
+// file's content hash as parsed.
+func passFacts(results []*ast.ParseResult) (admitted map[string]string, dirs map[string]bool, parsed map[string]string) {
+	admitted = make(map[string]string)
+	dirs = make(map[string]bool)
+	parsed = make(map[string]string)
+	for _, r := range results {
+		if r == nil {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e != nil {
+				admitted[e.ID] = e.Path
+			}
+		}
+		if strings.HasSuffix(r.Path, ".go") && !strings.HasSuffix(r.Path, "_test.go") {
+			dirs[filepath.Dir(r.Path)] = true
+			parsed[r.Path] = r.Hash
+		}
+	}
+	return admitted, dirs, parsed
+}
+
+// unchangedSincePass reports whether every production file of a served
+// package still has the bytes the pass parsed (parsed: file -> content hash).
+// It runs after the view's scans, so an edit landing between the parse and
+// the scan is seen; a file that changed, or vanished, withholds the view.
+func (p *Parser) unchangedSincePass(parsed map[string]string, byDir map[string]*PeerPackage) bool {
+	for rel, hash := range parsed {
+		if _, served := byDir[filepath.Dir(rel)]; !served {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(p.repoRoot, rel))
+		if err != nil || ast.ComputeHash(content) != hash {
+			return false
+		}
+	}
+	return true
 }
 
 // fillPeerPackage records a package's uniquely declared functions and its
 // unambiguous types, keeping only the IDs the pass admitted.
-func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted map[string]bool, bind func(goDeclType) PeerTypeRef) {
+func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted map[string]string, bind func(goDeclType) PeerTypeRef) {
 	for name, decls := range scan.funcDecls {
 		fn, ok := uniqueFunc(decls)
 		if !ok {
 			continue
 		}
 		id := ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, name, fn.rel).ID
-		if admitted[id] {
+		if admitted[id] == fn.rel {
 			pkg.Funcs[name] = PeerFunc{ID: id, Results: p.peerResults(fn, bind)}
 		}
 	}
-	for name := range scan.decls {
+	for name, decl := range scan.decls {
 		if scan.ambiguousTypes[name] {
 			continue
+		}
+		if id := ast.NewCodeEntity(p.authority, "golang", p.project, goTypeKind(decl.spec.Type), name, decl.rel).ID; admitted[id] != decl.rel {
+			continue // folded or capped: its fields and methods are no hop
 		}
 		pt := &PeerType{Methods: make(map[string]string)}
 		for method, def := range scan.methods[name] {
@@ -158,7 +198,7 @@ func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted 
 				continue // competing or constrained declarations
 			}
 			id := ast.NewScopedCodeEntity(p.authority, "golang", p.project, ast.TypeMethod, []string{name}, method, def).ID
-			if admitted[id] {
+			if admitted[id] == def {
 				pt.Methods[method] = id
 			}
 		}
@@ -215,23 +255,23 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 }
 
 // peerFuncID resolves a package-qualified call `qual.name` against a peer:
-// the qualifier must bind through exactly one of the file's imports, the
-// import must be served by a peer, and the peer must have admitted exactly one
-// eligible declaration of name (D1).
-func (p *Parser) peerFuncID(qual, name, filePath string) (string, bool) {
+// the qualifier must bind through exactly one of the file's imports and the
+// import must be served by a peer (served). The ID is set only when the peer
+// admitted exactly one eligible declaration of name (D1). path is the bound
+// import path, the one an unresolved marker names.
+func (p *Parser) peerFuncID(qual, name, filePath string) (id, path string, served bool) {
 	if p.peers == nil {
-		return "", false
+		return "", "", false
 	}
 	path, ok := p.uniqueBinding(qual, p.importSpecs, filePath)
 	if !ok {
-		return "", false
+		return "", "", false
 	}
 	pkg := p.peerPackageFor(path, filePath)
 	if pkg == nil {
-		return "", false
+		return "", "", false
 	}
-	fn, ok := pkg.Funcs[name]
-	return fn.ID, ok
+	return pkg.Funcs[name].ID, path, true
 }
 
 // peerInitializer finds the peer function a local's initializer `q.F(...)`

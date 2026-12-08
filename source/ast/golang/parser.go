@@ -617,9 +617,23 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		pkgAlias := callName[:idx]
 		funcPart := callName[idx+1:]
 
-		// Function-kind calls resolve exactly as before go-method-call-edges
-		// (base 8bb2e46; review round 9): look up the import path for this
-		// package alias.
+		// A qualifier that binds, by the packages' declared names, to exactly
+		// one import another indexed repository serves resolves there first:
+		// to the ID that repository admitted, or else to a marker naming the
+		// bound import. The legacy name heuristic below keys imports by their
+		// last path segment, so it could hand the call to a local package
+		// the qualifier does not denote (go-cross-repository-call-edges D1,
+		// review round 1 finding 3).
+		if id, boundPath, served := p.peerFuncID(pkgAlias, funcPart, filePath); served {
+			if id != "" {
+				return id
+			}
+			return fmt.Sprintf("external:%s.%s", boundPath, funcPart)
+		}
+
+		// Function-kind calls otherwise resolve exactly as before
+		// go-method-call-edges (base 8bb2e46; review round 9): look up the
+		// import path for this package alias.
 		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// An import path inside this file's own module resolves to the
 			// defining entity — byte-matching the definition's ID — when the
@@ -632,12 +646,6 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 				}
 			}
-		}
-		// An import the caller's module has no package for, served by another
-		// indexed repository, links to the ID that repository admitted
-		// (go-cross-repository-call-edges D1).
-		if id, ok := p.peerFuncID(pkgAlias, funcPart, filePath); ok {
-			return id
 		}
 		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// External function: create reference ID with import path

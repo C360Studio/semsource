@@ -92,6 +92,18 @@ The fixture is two temp repositories:
   `processor/code-context/component.go`, with `linked_by`. At `036823a` the check verifies its reported
   declaration start, 281, and the call at 283 within that declaration. The mini re-check stays with #544 DoD 3.
 
+## 3R1. Review round 1 (REQUEST CHANGES, record 7528234850)
+
+- [x] 3R1.1 A peer's view admits a function, method or type only when the pass published its ID from the declaring
+  file, so a declaration folded onto another file's ID, or a type stripped by the symbol cap, serves nothing and is no
+  field hop. Test: `TestPeerViewAdmission/folded_declarations_keep_their_own_file`, `.../capped_type_is_no_hop`.
+- [x] 3R1.2 A candidate view whose parsed files changed before it was built (an edit inside the pass) is withheld and
+  the previous view kept. Test: `TestPeerViewAdmission/edit_inside_the_pass_withholds_the_view`.
+- [x] 3R1.3 A qualifier that binds by declared package names to exactly one peer-served import resolves there before
+  the legacy last-segment lookup, and an unadmitted peer function's marker names the bound import. Test:
+  `TestCrossRepositoryCalls_PeerBindingBeforeLastSegment` (blank, dot, aliased and differently named local imports).
+- [x] 3R1.4 Non-blocking: the parser drops its peer lookup after each parse.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
