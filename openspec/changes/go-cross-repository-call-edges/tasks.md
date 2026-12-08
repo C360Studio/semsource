@@ -3,8 +3,8 @@
 ## 0. Approval
 
 - [x] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
-- [ ] 0.2 Owner (or judge) approves the revised `proposal.md`, `design.md` (§ Round-limit read: R1-A, R2-A, R3-A,
-  main's module cache kept with its own issue) and spec deltas. Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.2 Owner (or judge) approves the revised `proposal.md`, `design.md` (§ Round-limit read: R1-A, R2-A, R3-A,
+  main's module cache kept with its own issue) and spec deltas.
 
 ## 1. Repro (each fails on main unless marked a guard)
 
