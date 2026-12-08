@@ -1,6 +1,7 @@
 # graph_search shows every value of a multi-valued fact
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:03f6cb188262
 Track: quick (modifies one Requirement in `graphrag-access`; adds no Requirement, no exported surface, no boot or
 durability path).
 
