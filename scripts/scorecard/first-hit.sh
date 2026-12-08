@@ -20,7 +20,7 @@ jq -n --slurpfile q "$q" --slurpfile r "$r" '
 	        | [(.name // ""), (.body // ""),
 	          ((.relations // {}) | to_entries[] | .value[]? | (.name // "")),
 	          ($deps[] | (.name // "")),
-	          (if $qq.grade_relation_files then (((.relations // {}) | to_entries[] | .value[]?), $deps[]) | (.path // "") | split("/") | last | sub("\\.[^.]*$"; "") else empty end)]
+	          (if $qq.grade_relation_files then (((.relations // {}) | to_entries[] | .value[]?), $deps[]) | (.path // "") | select(type == "string" and . != "") | split("/") | last | sub("\\.[^.]*$"; "") else empty end)]
 	        | join("\n") | ascii_downcase ]
 	    + [ ($a.matches // [])[] | [(.label // ""), ((.properties // {}) | .[] | tostring)] | join("\n") | ascii_downcase ])
 	    as $nodes
