@@ -173,46 +173,63 @@ func ReadRootModule(repoRoot string) (string, error) {
 // without the module cache. present is false, with no error, only when the
 // file is confirmed absent: no file, a dangling link, or a link that resolves
 // outside the root. A lookup the operating system refused, a read failure, or
-// a file declaring no module is an error. The read itself goes through
-// os.Root, so it cannot leave the root even if the link changes in between.
+// a file that does not parse or declares no module is an error. The read opens
+// the resolved file through os.Root at the resolved root, so it cannot leave
+// the root even if a link changes in between.
 func readManifest(repoRoot, rel string) (mod string, present bool, err error) {
-	if present, err = manifestPresent(repoRoot, rel); err != nil || !present {
+	resolvedRoot, target, present, err := locateManifest(repoRoot, rel)
+	if err != nil || !present {
 		return "", false, err
 	}
-	root, err := os.OpenRoot(repoRoot)
+	root, err := os.OpenRoot(resolvedRoot)
 	if err != nil {
 		return "", false, err
 	}
 	defer root.Close()
-	data, err := root.ReadFile(rel)
+	data, err := root.ReadFile(target)
 	if err != nil {
 		return "", false, err
 	}
-	if mod = modulePathOf(data); mod == "" {
+	f, err := modfile.ParseLax(rel, data, nil)
+	if err != nil {
+		return "", false, err
+	}
+	if f.Module == nil || f.Module.Mod.Path == "" {
 		return "", false, fmt.Errorf("%s declares no module", rel)
 	}
-	return mod, true, nil
+	return f.Module.Mod.Path, true, nil
 }
 
 // manifestPresent classifies the go.mod at rel under repoRoot without the
 // module cache: present, confirmed absent (no file, a dangling link, or a link
 // that resolves outside the root), or an error when a lookup was refused.
 func manifestPresent(repoRoot, rel string) (bool, error) {
+	_, _, present, err := locateManifest(repoRoot, rel)
+	return present, err
+}
+
+// locateManifest is manifestPresent that also returns the resolved root and
+// the file's resolved path relative to it, for readManifest.
+func locateManifest(repoRoot, rel string) (resolvedRoot, target string, present bool, err error) {
 	gomod := filepath.Join(repoRoot, rel)
 	if _, err := os.Stat(gomod); err != nil {
 		if isAbsent(err) {
-			return false, nil // no file, or a dangling link
+			return "", "", false, nil // no file, or a dangling link
 		}
-		return false, err
+		return "", "", false, err
 	}
-	resolvedRoot, err := inroot.Resolve(repoRoot)
+	if resolvedRoot, err = inroot.Resolve(repoRoot); err != nil {
+		return "", "", false, err
+	}
+	resolved, err := inroot.Resolve(gomod)
 	if err != nil {
-		return false, err
+		return "", "", false, err
 	}
-	if _, err := inroot.Resolve(gomod); err != nil {
-		return false, err
+	target, err = filepath.Rel(resolvedRoot, resolved)
+	if err != nil || target == ".." || strings.HasPrefix(target, ".."+string(filepath.Separator)) {
+		return "", "", false, nil // resolves outside the root: absent
 	}
-	return inroot.Inside(resolvedRoot, gomod), nil // outside the root counts as absent
+	return resolvedRoot, target, true, nil
 }
 
 // isAbsent reports whether a lookup error means the path is not there.

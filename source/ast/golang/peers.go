@@ -340,16 +340,43 @@ func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 	return p.peers(importPath)
 }
 
-// importIsLocal reports whether the module the file fromRel belongs to now has
-// a package at importPath: the import lies under that module's path and names a
-// directory the same module holds (no go.mod of its own in between) with a
-// production Go file. known is false when the caller's module, or the module of
-// that directory, cannot be read.
+// importIsLocal reports whether the caller's repository has a package at
+// importPath now: first the module the file fromRel belongs to, then, for a
+// file of a nested module, the repository's root module, which a nested module
+// reaches through a replace directive (graph review of 54bab86). known is false
+// when the module evidence cannot be read.
+//
+// shortcut: a sibling nested module reached through go.work or replace is not
+// consulted; enumerate the repository's modules if a sibling ever links wrongly.
 func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
 	modDir, ok := p.currentModuleDir(filepath.Dir(fromRel))
 	if !ok || modDir == "" {
 		return false, false // no module, or one that cannot be read
 	}
+	mods := []string{modDir}
+	if modDir != "." {
+		root, ok := p.currentModuleDir(".")
+		if !ok {
+			return false, false
+		}
+		if root == "." {
+			mods = append(mods, ".")
+		}
+	}
+	for _, m := range mods {
+		if local, known := p.moduleHasImport(m, importPath); local || !known {
+			return local, known
+		}
+	}
+	return false, true
+}
+
+// moduleHasImport reports whether the module in modDir has a package at
+// importPath now: the import lies under the module's path and names a
+// directory the same module holds (no go.mod of its own in between) with a
+// production Go file. known is false when the module of that directory, or the
+// module's path, cannot be read.
+func (p *Parser) moduleHasImport(modDir, importPath string) (local, known bool) {
 	modPath, ok := p.currentModulePath(modDir)
 	if !ok {
 		return false, false
@@ -379,6 +406,9 @@ type curModule struct {
 // whose go.mod is present now, read without the module cache; "" when there is
 // none. known is false when a go.mod on the way could not be classified.
 func (p *Parser) currentModuleDir(dir string) (string, bool) {
+	if filepath.IsAbs(dir) {
+		return "", false // a path the parser could not make repo-relative
+	}
 	if p.memo != nil {
 		if c, ok := p.memo.current[dir]; ok {
 			return c.val, c.known
@@ -389,8 +419,8 @@ func (p *Parser) currentModuleDir(dir string) (string, bool) {
 		c.known = false
 	} else if present {
 		c.val = dir
-	} else if dir != "." && dir != "" {
-		c.val, c.known = p.currentModuleDir(filepath.Dir(dir))
+	} else if up := filepath.Dir(dir); dir != "." && dir != "" && up != dir {
+		c.val, c.known = p.currentModuleDir(up)
 	}
 	if p.memo != nil {
 		p.memo.current[dir] = c

@@ -1314,6 +1314,24 @@ func TestPeerOwnership(t *testing.T) {
 		wantAll(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
 	})
 
+	t.Run("nested_caller_importing_the_root_module_stays_local", func(t *testing.T) {
+		// tools/ is its own module and reaches the repository's root module
+		// through replace, so example.org/one/api is the repository's own api,
+		// although a separate checkout of example.org/one serves it too (graph
+		// review of 54bab86).
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc})
+		pw, c := app(t, reg, map[string]string{
+			"go.mod": "module example.org/one\n", "api/api.go": apiSrc,
+			"tools/go.mod":     "module example.org/one/tools\n\nrequire example.org/one v0.0.0\n\nreplace example.org/one => ../\n",
+			"tools/use/use.go": useAPISrc("example.org/one/api"),
+		})
+		seed(t, c, pw)
+		full, watch := useCallsBoth(t, c, pw, "tools/use/use.go")
+		wantNone(t, "full pass", full, apiCalls("peer", "api/api.go"))
+		wantNone(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+	})
+
 	t.Run("caller_own_package_stays_local", func(t *testing.T) {
 		// The positive local case: the caller's module has the package, so a
 		// checkout serving the same import path is not chosen.
@@ -1384,6 +1402,11 @@ func TestPeerOwnership(t *testing.T) {
 		reindex(t, ce, eng)
 		if linked() {
 			t.Fatal("a go.mod link resolving outside the root kept the view")
+		}
+		link(filepath.Join(root, ".meta", "go.mod")) // absolute, and inside the root
+		reindex(t, ce, eng)
+		if !linked() {
+			t.Fatal("an absolute go.mod link inside the root did not serve the caller")
 		}
 	})
 }

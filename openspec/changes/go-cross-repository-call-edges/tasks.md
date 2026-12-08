@@ -183,6 +183,10 @@ Verification:
 - [x] 3R4.3 Finding 3. A manifest lookup or read error keeps the last good view, and the read goes through `os.Root`.
   Only a missing file, a dangling link, or a link confirmed to resolve outside the root withdraws the view
   (`TestPeerOwnership/linked_manifest_lookup_error_keeps_the_view`).
+- [x] 3R4.4 Specialist follow-ups on 54bab86. A caller in a nested module that reaches the repository's root module
+  through replace keeps the repository's own package
+  (`TestPeerOwnership/nested_caller_importing_the_root_module_stays_local`). An absolute link to a go.mod inside the
+  root is read through `os.Root` at the resolved root. An absolute directory is not walked.
 
 ## 4. Archive
 
