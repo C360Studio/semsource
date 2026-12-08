@@ -2,13 +2,11 @@
 
 ### Requirement: A passage records the code it names
 
-A Markdown or AsciiDoc passage SHALL record, as plain strings it owns, the first 64 distinct mentions in document
-order: inline code spans outside fenced or listing blocks whose text is an identifier form or a path, and relative
-link targets resolved from the document's directory within the indexed root. A fresh identifier SHALL be
-stored with a spelling that neither a normalized link target nor a retained path span can produce (`id//` followed
-by the identifier); both callers SHALL recognize that spelling as an identifier. Explicit paths SHALL resolve only to
-the exact file or folder. A retained spelling with unknown origin SHALL stay unlinked until republish. Prose, code-block contents,
-targets leaving the root and plain-text documents SHALL give none.
+Markdown and AsciiDoc passages SHALL record the first 64 distinct identifier or path spans and document-relative,
+in-root link targets as strings in order. Prose, fenced or listing blocks, and plain-text documents yield none. Both
+callers SHALL read `id//` plus an identifier as a symbol mention. Neither cleaned targets nor retained path spans can
+produce it. Explicit paths SHALL match only the exact file or folder. Retained mentions of unknown origin SHALL stay
+unlinked until republish.
 
 #### Scenario: Backticked names are recorded and prose is not
 
