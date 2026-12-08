@@ -309,6 +309,42 @@ func TestPeerRegistry(t *testing.T) {
 		if got := callerCalls(t, ca, app, caller); len(got) != 0 {
 			t.Fatalf("example.org/eng served example.org/engine: %v", got)
 		}
+		// example.org/eng is not a slash-delimited prefix of
+		// example.org/engine/natsclient, so it is no second claimant: the real
+		// engine is the unique owner.
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		seed(t, newPeerComponent(t, reg, peerAuth, eng), eng)
+		if got := callerCalls(t, ca, app, caller); !slices.Contains(got, target) {
+			t.Fatalf("example.org/eng made example.org/engine ambiguous: caller calls %v, want %s", got, target)
+		}
+	})
+
+	t.Run("own_registration_is_no_claimant", func(t *testing.T) {
+		// example.org/sdk (no v2/ directory) imports the separately indexed
+		// example.org/sdk/v2. sdk's own view is a slash-delimited prefix of
+		// that import path; were it eligible, it would be a second claimant
+		// and the call would stay external.
+		reg := newPeerRegistry()
+		v2Root := t.TempDir()
+		writeFiles(t, v2Root, map[string]string{
+			"go.mod":    "module example.org/sdk/v2\n",
+			"client.go": "package sdkv2\n\ntype Client struct{}\n\nfunc NewClient() *Client { return &Client{} }\n",
+		})
+		sdkRoot := t.TempDir()
+		writeFiles(t, sdkRoot, map[string]string{
+			"go.mod": "module example.org/sdk\n",
+			"sdk.go": "package sdk\n\nimport \"example.org/sdk/v2\"\n\nfunc Build() { sdkv2.NewClient() }\n",
+		})
+		v2 := newPeerPath(t, peerAuth, "sdk-v2", v2Root)
+		sdk := newPeerPath(t, peerAuth, "sdk", sdkRoot)
+		cs := newPeerComponent(t, reg, peerAuth, sdk)
+		seed(t, newPeerComponent(t, reg, peerAuth, v2), v2)
+		seed(t, cs, sdk) // sdk's own view is now registered too
+		build := semsourceast.NewCodeEntity(peerAuth, "golang", "sdk", semsourceast.TypeFunction, "Build", "sdk.go").ID
+		newClient := semsourceast.NewCodeEntity(peerAuth, "golang", "sdk-v2", semsourceast.TypeFunction, "NewClient", "client.go").ID
+		if got := callerCalls(t, cs, sdk, build); !slices.Equal(got, []string{newClient}) {
+			t.Fatalf("Build calls %v, want [%s]", got, newClient)
+		}
 	})
 
 	t.Run("authority_isolation", func(t *testing.T) {

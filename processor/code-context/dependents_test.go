@@ -742,7 +742,11 @@ func TestImpactCallersLinkedByAcrossRepositories(t *testing.T) {
 			labelled := e.LinkedBy != nil
 			want := e.Handle == cross
 			if labelled != want || (labelled && *e.LinkedBy != "import_path_and_symbol") {
-				t.Errorf("%s: %s (%s) linked_by=%v, want labelled=%v", handler, e.Handle, e.Role, e.LinkedBy, want)
+				gotLabel := "<absent>"
+				if labelled {
+					gotLabel = *e.LinkedBy
+				}
+				t.Errorf("%s: %s (%s) linked_by=%s, want labelled=%v", handler, e.Handle, e.Role, gotLabel, want)
 			}
 			if e.Handle == cross && (e.Path != "processor/code-context/component.go" || e.Line != 281) {
 				t.Errorf("%s: the cross-repository caller is at %s:%d", handler, e.Path, e.Line)

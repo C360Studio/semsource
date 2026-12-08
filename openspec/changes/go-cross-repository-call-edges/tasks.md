@@ -70,9 +70,9 @@ The fixture is two temp repositories:
 
 ## 3. Verification
 
-- [ ] 3.1 Run `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/ast-source/...
+- [x] 3.1 Run `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/ast-source/...
   ./processor/code-context/... ./source/ast/...`, `task spec:check` and `ateam test-spec --base origin/main`.
-- [ ] 3.2 Each of these overlay mutants is caught:
+- [x] 3.2 Each of these overlay mutants is caught:
   - the peer hook is ignored;
   - the consumer's own registration is eligible;
   - a sibling path in the same component is excluded;
