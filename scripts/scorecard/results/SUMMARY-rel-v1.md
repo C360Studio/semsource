@@ -17,44 +17,62 @@ under it.
 
 | Q | Kinds | Verdict | Context bytes | Latency ms (first call) | Why it is not correct | Issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| R01 | semengine function ← semsource caller | miss | 9,121 | 772 | 34 same-repository dependents, `complete: true`; semsource's `buildBodyResolver` absent | #576, #581 |
-| R02 | same, with a same-repository control | miss | 1,722 | 331 | control `fuseSeeds` found; semsource's `resolveCodeFile` absent, `complete: true` | #576, #581 |
-| R03 | inventory, code half: semsource + semteams | miss | 1,585 | 226 | both `ManifestPayload` seeds found (one per repository), each with 0 dependents, `complete: true`, no note | #637 |
+| R01 | semengine function ← semsource caller | miss | 12,086 | 904 | all 34 dependents in one page (`limit: 100`), every one in semengine, `complete: true`; semsource's `buildBodyResolver` absent | #576, #581 |
+| R02 | same, with a same-repository control | miss | 1,722 | 346 | control `fuseSeeds` found; semsource's `resolveCodeFile` absent, `complete: true` | #576, #581 |
+| R03 | the inventory question, whole: a dependent in each repository **and** a governing doc | miss | 1,591 | 246 | both `ManifestPayload` structs found (one per repository), with only `container` and `references` relations: no dependent, no doc | #637, #621/#622, #640 |
 | R04 | semsource ADR + semteams tools doc | **correct** | 35,447 | 240 | | |
-| R05 | config in two repositories | miss | 6,955 | 66 | the dependency entities exist with versions, but the prose question ranks go.mod-parsing code above them | #638 |
-| R06 | code symbol → commit | miss | 7,048 | 53 | no read walks symbol → file → commit; the commit's words do not name the symbol | #639 |
-| R07 | code symbol → governing doc | miss | 4,098 | 176 | no doc-to-code link in this image | #621, #622 |
+| R05 | config in two repositories | miss | 6,955 | 81 | the dependency entities exist with versions, but the prose question ranks go.mod-parsing code above them | #638 |
+| R06 | code symbol → commit | miss | 7,048 | 60 | no read walks symbol → file → commit; the commit's words do not name the symbol | #639 |
+| R07 | code symbol → governing doc | miss | 4,098 | 150 | no doc-to-code link in this image | #621, #622 |
 
 Schema overhead: 10,005 bytes for 9 tools, per session. Three repeats per question; no question was UNSTABLE.
 Latency is this machine's only.
 
 Same-repository answers were right where the band checked them: R02's control and R01's 34 semengine dependents.
-Every missing cross-repository or cross-kind fact came back with `complete: true` and no note (R01, R02, R03).
+Every missing cross-repository fact came back with `complete: true` and no note (R01, R02); the inventory run shows the
+same for both structs' empty dependents (below). R03 needs both halves (`test-matcher.sh` section 11): an answer naming
+both repositories' dependents but no governing doc misses, and so does the reverse.
 R07 also showed a name collision: `buildPayloadRegistry` exists in both semsource and semteams, and both came back.
 
 ## The inventory question, both ways
 
 "What in semsource and semteams depends on semsource's manifest payload, and which ADRs and specs govern it?"
-[`inventory.sh`](../inventory.sh), graded against the hand-written key ([`rel-v1/inventory-key.md`](rel-v1/inventory-key.md),
-9 entries: 5 code, 4 docs). Result file: [`rel-v1-inventory.json`](rel-v1-inventory.json).
+[`inventory.sh`](../inventory.sh), graded by [`inventory-grade.jq`](../inventory-grade.jq) against the hand-written key
+([`rel-v1/inventory-key.md`](rel-v1/inventory-key.md), 11 entries: 5 code, 6 docs). An entry counts only from evidence
+in its own repository and file, inside its span or section. Result file: [`rel-v1-inventory.json`](rel-v1-inventory.json)
+(`status: scored`; local and served heads both at the pins).
 
-| Way | Calls | Found | Missed | Bytes | Tokens (est., bytes/4) | Wall ms |
-| --- | --- | --- | --- | --- | --- | --- |
-| `grep` + `gopls` v0.20.0 | 4 | **9/9** | none | 33,363 | ~8,340 | 10,669 |
-| SemSource MCP | 3 | 2/9 (K4, D4) | K1 K2 K3 K5 D1 D2 D3 | 10,527 | ~2,631 | 833 |
+| Way | Calls | Found | Missed | Wrong assertions | Files outside the key | Bytes | Tokens (est., bytes/4) | Wall ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `grep` + `gopls` v0.20.0 | 4 | **11/11** | none | 0 | 30 | 33,363 | ~8,340 | 7,337 |
+| SemSource MCP | 3 | 2/11 (K4, D4) | K1 K2 K3 K5 D1 D2 D3 D5 D6 | **2** | 14 | 10,527 | ~2,631 | 294 |
 
-- **SemSource is cheaper and mostly wrong.** It found semteams' copy of the type (K4) and the AGENTS.md payload pattern
-  (D4). It asserted that neither `ManifestPayload` has any dependent (`total: 0`, `complete: true`) when semsource's has
-  three production ones (#637). It cannot name the governing spec (D1), because default doc ingest skips `openspec/`
-  entirely, `openspec/specs` included (#640). Its doc search returned ADR-0003 and unrelated passages, not ADR-0001 or
-  ADR-0013 (D2, D3), which name the payload only in passing.
-- **The grep way is right but over-inclusive, and its figure is a floor.** `gopls` found every semsource reference and,
-  by design, none in semteams: the copy is linked by its wire type, not by an import, so only `grep` found K4 and K5.
-  The docs step returned 158 lines from 32 files for the 4 that govern the payload; an agent would still read them to
-  tell which, and those bytes are not charged.
+What was counted:
+
+- **Wrong assertions** are claims the key contradicts. SemSource made two: semsource's `ManifestPayload` has
+  `dependents.total: 0, complete: true` while K1 and K3 depend on it, and semteams' copy has the same while K5 depends
+  on it (#637). The grep way asserts nothing about completeness, so it can make none.
+- **Files outside the key** are files a way returned evidence from that hold no key entry: search hits, not claims.
+  Most of the grep way's 30 are the docs step's 158 lines from 32 Markdown files, which an agent would still read to
+  find the 6 that govern; those reads are not charged, so the grep way's bytes are a floor. The rest are test files
+  gopls and grep list. SemSource's 14 are 12 files of ranked passages (both roadmaps, semteams
+  ADR-036/041/056, semengine ADR-066, port ledgers and READMEs), the seed's own file and `ManifestSource`'s file. Its two
+  ADR-0003 passages sit in a key file (D6) but not in the governing section, so they count neither as found nor outside.
+
+What the two ways show:
+
+- **SemSource is cheaper and mostly wrong.** It found semteams' copy of the type (K4) and the AGENTS.md Architecture
+  passages (D4). It cannot name either governing spec (D1, D5), because default doc ingest skips `openspec/` entirely,
+  `openspec/specs` included (#640). Its doc search returned two ADR-0003 sections, but not the amendment that governs the
+  manifest (D6), and neither ADR-0001 nor ADR-0013 (D2, D3).
+- **The grep way is right but over-inclusive.** `gopls` found every semsource reference and, by design, none in
+  semteams: the copy is linked by its wire type, not by an import, so only `grep` found K4 and K5.
 - **What a correct SemSource answer needs:** struct dependents (#637), specs in the index (#640), and doc-to-code links
   (#621, #622) for docs that name the code. Finding the contract copy needs no new edge: name search already returns
   both types (K4), and the copy's own dependent (K5) waits on #637 like semsource's.
+- **A failed measurement is not a miss.** Run with `SCORECARD_CALL_TIMEOUT=0.001`, or with a `gopls` that fails, the
+  script writes `status: unscorable` with the failures and no grade, and exits 3. Against three empty repositories, or
+  a port with no stack, it refuses to measure (exit 2).
 
 ## Comparability, checked
 
@@ -81,14 +99,14 @@ SEMSOURCE_HTTP_PORT=38080 SCORECARD_QUESTIONS=scripts/scorecard/questions-rel.js
 GOPLS=$W/tools/gopls SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh $W/corpus rel-v1-inventory
 ```
 
-Boot to `phase: ready` with `index.ready` took about 9 minutes on the mini (23:06 to 23:15 UTC). `run.sh` ends with a jq error in its doc-band precision
-summary, because this set has no doc bands. It is printed after the results file is written, and `run.sh` is
-unchanged for the existing series.
+Boot to `phase: ready` with `index.ready` took about 9 minutes on the mini (23:06 to 23:15 UTC). The band and the
+inventory were rerun after review round 1 with these exact commands under `bash -e`, which exited 0: `run.sh` now
+prints "no doc-band questions in this set" where it used to divide by zero, and its doc-band statistics on the
+existing sets are unchanged.
 
 ## Not covered
 
 - A laptop leg, Tier 1, R1 rank stability, and arms A and C on this corpus.
-- Wrong entries are counted by hand above, not by the script.
 - One run. Latency figures compare with nothing.
 - The proposal's decision 1 says the `url` gives the dogfood slugs. For code, docs and config the clone **directory
   name** does, so `corpus-rel.sh` names each directory by its URL slug. The first boot used plain names, minted

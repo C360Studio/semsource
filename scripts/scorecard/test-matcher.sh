@@ -266,6 +266,58 @@ for f in "$cmp_d"/*.json; do "$here/regrade.sh" "$f" "$here/questions-osh.json" 
 [ $? -eq 0 ] && ok "two OSH results regraded with the current set still compare" || fail "compare.sh refused two OSH results on one set"
 rm -rf "$cmp_d"
 
+echo "11. the relationship set keeps its own range, and R03 needs both halves (#610)"
+rv=$(jq '.version' "$here/questions-rel.json")
+[ "$rv" -ge 2000 ] && [ "$rv" -lt 3000 ] && ok "relationship set version $rv is in the 2000s" || fail "relationship set version $rv is outside 2000-2999"
+r03=$(jq -c '.questions[] | select(.id == "R03")' "$here/questions-rel.json")
+code='{"name":"marshalManifest"},{"name":"TestProductionPayloadRegistryDecodesProductPayloads"}'
+doc='{"name":"advertised-surface-coverage § Requirement: Published envelopes decode through the bootstrap registry"}'
+v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"referenced_by\":[$code]}}]}")
+[ "$v" = "miss" ] && ok "R03 with both repositories' dependents and no governing doc misses" || fail "R03 code-only graded $v"
+v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"mentioned_in\":[$doc]}}]}")
+[ "$v" = "miss" ] && ok "R03 with a governing doc and no dependents misses" || fail "R03 docs-only graded $v"
+v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"referenced_by\":[{\"name\":\"marshalManifest\"}],\"mentioned_in\":[$doc]}}]}")
+[ "$v" = "miss" ] && ok "R03 with one repository's dependent and a doc misses" || fail "R03 one-repository graded $v"
+v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"referenced_by\":[$code],\"mentioned_in\":[$doc]}}]}")
+[ "$v" = "correct" ] && ok "R03 with both halves is correct" || fail "R03 with both halves graded $v"
+
+echo "12. the inventory grader credits an entry only from its own repository and file (#610)"
+key="$here/results/rel-v1/inventory-key.json"
+igrade() { # $1 = steps JSON; prints "<way>:<found ids> wrong=<n>" per way, or GRADER-FAILED
+	jq -n --argjson steps "$1" --slurpfile key "$key" -f "$here/inventory-grade.jq" 2>/dev/null \
+		| jq -r '.ways[] | "\(.way):\([.entries[] | select(.found) | .id] | join(",")) wrong=\(.wrong_assertions | length)"' 2>/dev/null \
+		| grep . || echo "GRADER-FAILED"
+}
+gstep() { jq -cn --arg o "$1" '{way: "grep-gopls", output: $o, bytes: 0, latency_ms: 0}'; }
+mstep() { jq -cn --arg o "$1" '{way: "semsource", output: $o, bytes: 0, latency_ms: 0}'; }
+ss=github-com-c360studio-semsource
+got=$(igrade "[$(gstep "$ss/AGENTS.md:112:References: \`graph/event_payload.go\`, \`processor/source-manifest/payload_registry.go\`")]" | grep '^grep-gopls')
+case "$got" in *K3*|GRADER-FAILED|"") fail "a Markdown line naming the registry file earned K3 ($got)" ;; *) ok "a Markdown line naming the registry file does not earn K3" ;; esac
+got=$(igrade "[$(gstep "$ss/README.md:18:the source manifest")]" | grep '^grep-gopls')
+case "$got" in *K3*|GRADER-FAILED|"") fail "another file's line inside K3's span earned K3 ($got)" ;; *) ok "a line in another file of the same repository does not earn an entry" ;; esac
+got=$(igrade "[$(gstep "$ss/processor/source-manifest/payload_registry.go:18:38-53")]" | grep '^grep-gopls')
+case "$got" in *K3*) ok "a gopls location inside RegisterPayloads earns K3" ;; *) fail "a gopls location inside RegisterPayloads did not earn K3 ($got)" ;; esac
+got=$(igrade "[$(gstep "github-com-c360studio-semteams/cmd/semteams/semsource/payload.go:30:	_ message.Payload = (*ManifestPayload)(nil)")]" | grep '^grep-gopls')
+case "$got" in *K5*|GRADER-FAILED|"") fail "a line outside the copy's RegisterPayloads earned K5 ($got)" ;; *) ok "a line outside an entry's span does not earn it" ;; esac
+got=$(igrade "[$(gstep "github-com-c360studio-semengine/AGENTS.md:94:manifest/status/predicate broadcasts")]" | grep '^grep-gopls')
+case "$got" in *D4*|GRADER-FAILED|"") fail "another repository's AGENTS.md earned D4 ($got)" ;; *) ok "another repository's AGENTS.md does not earn D4 (grep)" ;; esac
+got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semteams","path":"AGENTS.md","name":"SemSource § Architecture"}]}')]" | grep '^semsource')
+case "$got" in *D4*|GRADER-FAILED|"") fail "another repository's AGENTS.md passage earned D4 ($got)" ;; *) ok "another repository's AGENTS.md does not earn D4 (SemSource)" ;; esac
+got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semsource","path":"docs/adr/0003-programmatic-source-add-api.md","name":"ADR-0003: Programmatic Source-Add API § References"}]}')]" | grep '^semsource')
+case "$got" in *D6*|GRADER-FAILED|"") fail "an unrelated section of ADR-0003 earned D6 ($got)" ;; *) ok "an unrelated section of the right ADR does not earn D6" ;; esac
+got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semsource","path":"docs/adr/0003-programmatic-source-add-api.md","name":"ADR-0003: Programmatic Source-Add API § Consequences § What is out of scope for v1"}]}')]" | grep '^semsource')
+case "$got" in *D6*) ok "the governing section of ADR-0003 earns D6" ;; *) fail "the governing section of ADR-0003 did not earn D6 ($got)" ;; esac
+seed="c360.p.$ss.golang.struct.processor-source-manifest-payloads-go-ManifestPayload"
+node=$(jq -cn --arg h "$seed" --arg r "$ss" '{handle: $h, name: "ManifestPayload", repository: $r, path: "processor/source-manifest/payloads.go", lines: [15, 19]}')
+answer=$(jq -cn --argjson n "$node" --arg s "$seed" '{nodes: [$n], dependents: {($s): {entries: [], total: 0, complete: true}}}')
+got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
+case "$got" in *wrong=1) ok "an empty dependents list claiming complete is one wrong assertion" ;; *) fail "empty complete dependents not counted as wrong ($got)" ;; esac
+answer=$(jq -cn --argjson n "$node" --arg s "$seed" '{nodes: [$n], dependents: {($s): {entries: [], total: 0, complete: false}}}')
+got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
+case "$got" in *wrong=0) ok "an empty dependents list that admits it is incomplete asserts nothing" ;; *) fail "incomplete dependents counted as wrong ($got)" ;; esac
+got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semengine","path":"docs/adr/066-honest-graph-index-readiness.md","name":"ADR-066 § Open questions"}]}')]" | grep '^semsource')
+case "$got" in *wrong=0) ok "an unrelated search hit is not a wrong assertion" ;; *) fail "an unrelated hit counted as wrong ($got)" ;; esac
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"

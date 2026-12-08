@@ -608,11 +608,31 @@ SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh "$W/corpus" <label>-inv
 semteams depends on semsource's manifest payload, and which ADRs and specs govern
 it") **both ways**: a fixed list of `grep` and pinned-`gopls` commands over a
 `go.work` of the three modules, and a fixed list of SemSource MCP calls. It keeps
-every output, grades each way against the hand-written key
-(`results/rel-v1/inventory-key.json`, read only after both ways ran), and records
-bytes per way, with tokens as bytes/4, an estimate. The grep way is a floor like
-arm A: it charges the lines grep prints, not the files an agent would then open.
-The band's R03 is the same question's code half in one call, graded as usual.
+every output and records bytes per way, with tokens as bytes/4, an estimate. The
+grep way is a floor like arm A: it charges the lines grep prints, not the files an
+agent would then open.
+
+Grading (`inventory-grade.jq`, against `results/rel-v1/inventory-key.json`, read
+only after both ways ran) never matches flattened text. Each output becomes
+evidence records naming a repository and a file, and an entry is found only by a
+record in its own repository and file: a code entry by a location inside its span
+or a node or dependent with its name, a doc entry by a grep line inside its section
+or a returned passage under its heading. A Markdown line that names a Go file, or
+another repository's `AGENTS.md`, earns nothing (`test-matcher.sh` section 12). Each
+way also reports its **wrong assertions** (a SemSource dependents list that says
+`complete: true` while a key entry is missing from it) apart from search hits in
+files outside the key, which assert nothing.
+
+Before measuring, `inventory.sh` refuses (exit 2) a corpus whose checkouts are not
+at the key's pins, or a stack that is not ready or does not serve those heads. A
+measurement that fails (a `gopls` or `grep` error, a refused tool call, a transport
+failure, no MCP frame) makes the result `unscorable`: it is written with its
+failures and no grade, and the script exits 3. A genuine empty answer (grep finds
+no line, a tool returns no nodes) still scores.
+
+The band's R03 is the same question in one `code_context` call. It needs both
+halves: one dependent named in each repository and one governing doc, so an
+answer missing either misses.
 
 ## Arm-D readiness — dormant LLM-cost fields
 

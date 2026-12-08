@@ -54,6 +54,24 @@
   dogfood single digits, OSH 1000s, relationship 2000s, how to run both scripts with every compose command scoped
   to the isolated project).
 
+## 6. Review round 1 (REQUEST CHANGES at f4d02ca, PR #634 comment 7534721593)
+
+- [x] 6.1 Key: add D5 (`advertised-surface-coverage` Requirement, spec.md:287-296) and D6 (ADR-0003 amendment,
+  :240-247) to both copies; give every entry its repository, file and span or section; regrade the retained evidence;
+  report wrong assertions and files outside the key per way.
+- [x] 6.2 `inventory-grade.jq`: credit an entry only from evidence in its own repository and file. Tests in
+  `test-matcher.sh` section 12, including the Markdown-only K3 line, another repository's AGENTS.md, another file's line
+  inside a span, and a wrong section of the right ADR; copy-based mutants of the repository, path and line checks are
+  each caught.
+- [x] 6.3 `inventory.sh`: refuse (exit 2) a corpus or stack not at the key's pins or not ready; record the measured
+  local and served heads; a failed gopls/grep step, refused call, transport failure or empty frame makes the result
+  `unscorable` (exit 3) while a genuine empty answer scores. Checked: MCP timeout, failing gopls, empty repositories,
+  no stack.
+- [x] 6.4 R03 asks the whole inventory question (`code_context`; one dependent per repository and one governing doc);
+  `test-matcher.sh` section 11 shows dropping either half misses. R01 asks for a full page (`limit: 100`).
+- [x] 6.5 `run.sh` skips the doc-band statistic when the set has no doc band; the README recipe runs to exit 0 under
+  `bash -e`; dogfood output unchanged.
+
 ## 5. Verify
 
 - [x] 5.1 `task spec:check`; `task ui:image:release:test` (scripts touched); `shellcheck` on the new scripts.
