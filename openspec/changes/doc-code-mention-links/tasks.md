@@ -22,7 +22,7 @@ request archives it. Each implementation task cites its premise and the test tha
   `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
   excluded, the first 64 distinct kept).
 
-- [ ] 2.2 A mention of identifier form records its origin (D2 as amended on PR #631, comments 7532434887,
+- [x] 2.2 A mention of identifier form records its origin (D2 as amended on PR #631, comments 7532434887,
   7533204263 and 7533425804): a code span as `id//` and the identifier, a root-level link target with a leading
   `./`. Test: from a root document `` `Start` `` gives `id//Start`, `[f](./%60Start%60)` gives `` `Start` ``, and both
   together give both; `./main.go` and `./Start/` give `./main.go` and `./Start`; `docker-compose.yml`, `pkg/x.go`
@@ -48,7 +48,7 @@ request archives it. Each implementation task cites its premise and the test tha
   ambiguity; a file with the same basename at a different path drops out; a path mention issues `byName`, never
   `predicate`; a refused or unreadable-row reply writes no change and fails the pass.
 
-- [ ] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
+- [x] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
   before the listing and the passage revision; every observed candidate that matches or could match shown by the
   replies, else the pass fails; a `./` mention resolves only to the exact file or folder and an identifier never as
   a path, an `id//` mention is an identifier, and a retained bare mention of identifier form stays unlinked
