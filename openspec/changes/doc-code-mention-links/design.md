@@ -5,7 +5,8 @@ on PR #617 (comment 7526602548: A for D1, corrections to D1-D6); D3's path looku
 PR #631 (comment 7531246617: A, `byName` on the basename); D2, D3 and D5 amended to the R3-3 ruling on PR #631
 (comment 7532434887: freshness floor, completeness, explicit-path spelling, holder listing) and review round 2
 (comment 7532506761: well-formed replies, Go receivers, exact scopes, budget, a cleanup that survives a failed
-attempt).
+attempt); D2, D3 and D5 corrected to the approval judge's ruling (comment 7533204263: retained mentions, holder
+lookup on observed stale code).
 
 ## Context
 
@@ -59,18 +60,20 @@ parser owns the call edge and has the types to resolve it. Adopter seam: the lin
 The first 64 distinct eligible mentions in document order: Markdown and AsciiDoc inline code spans outside fenced
 and listing blocks whose text is an identifier form (`Name`, `Name()`, `a.b.Name`, `T.M`, `(*T).M`) or a path, and
 relative link targets. A relative link resolves from its document's directory against the indexed root, so
-`../../pkg/x.go` from `docs/adr/` is `pkg/x.go`; a target leaving the root is dropped. A link target that resolves
-to a root-level name of identifier form is spelled with a leading `./` (`[f](./Start/)` records `./Start`), so it
-cannot read as an identifier; any other target already holds a slash or is no identifier. Prose, code blocks and
+`../../pkg/x.go` from `docs/adr/` is `pkg/x.go`; a target leaving the root is dropped. A mention of identifier form
+records its origin in its spelling: a code span keeps its backticks (`` `Start` ``), and a link target, which
+resolves to a root-level name, takes a leading `./` (`[f](./Start/)` records `./Start`). Any other mention holds a
+slash or is no identifier form, and names a path whichever way it was written, so it is recorded bare. Prose, code blocks and
 plain-text documents give none. Rejected: prose words; code-block identifiers (unbounded false links).
 
 ### D3 Exactly one live match, same system first, every qualifier matched (ruled: yes, corrected)
 
-A mention is a path when it starts with `./`, holds a slash or is no identifier form, and an identifier otherwise;
-it is never read both ways. A path resolves only to the file or folder with that exact path; an identifier only to
-a symbol by the rules below. Mentions recorded before D2's `./` spelling exist only in unreleased builds of main
-(#620 merged after v1.0.0-beta.15, and this amendment ships in the same release), so a supported deployment holds no
-mention whose kind was lost. A candidate has no stale marker and its name equals the mention's identifier. Qualifiers, right to left, must each
+A backticked mention is an identifier; a mention holding a slash (`./Start` included) or of no identifier form is a
+path; it is never read both ways. A path resolves only to the file or folder with that exact path; an identifier only
+to a symbol by the rules below. Resolve a colliding spelling only when its path or identifier origin is established.
+A retained mention whose kind cannot be established stays unlinked until the passage is republished with an
+unambiguous spelling: a bare mention of identifier form, recorded before D2's spelling (`Start` from either
+`` `Start` `` or `[f](./Start/)`), is such a mention, for the linker and for `unlinked_mentions` alike. A candidate has no stale marker and its name equals the mention's identifier. Qualifiers, right to left, must each
 match: the receiver type (`code.relationship.receiver`, for `T.M` and `(*T).M`) or enclosing type, then the package
 name (the symbol's, else its file's), then the preceding directories of its path; any unmatched qualifier leaves the
 mention unlinked. `(*T).M` is Go syntax: only a Go method whose receiver is `T` matches it, while `T.M` matches in
@@ -104,12 +107,13 @@ incomplete. Rejected: a stored per-mention reason or mapping; hiding unlinked me
 
 On a successful pass the linker uses the marker changes that pass actually applied: it clears every link of a stale
 passage, removes links to any stale target, and reconsiders passages and targets whose markers cleared. At read
-time a relationship is hidden in both directions as soon as either endpoint carries a marker. When a pass marks a
-code entity stale, and on every pass that holds a stale code entity and a passage with a mention or a link (so a
-cleanup an earlier attempt or request left unfinished is redone, and a code-only authority never asks the index), one `predicate` request for `doc.link.mentions` with no value, ready at the head, lists
-every link holder from the index's keys (its `data.entities` an array of IDs, never null), so a holder the listing
-omitted is read exactly (within the pass budget) and loses its link. A holder listing behind the head or refused as not
-ready re-runs the pass as a lookup does. No new state.
+time a relationship is hidden in both directions as soon as either endpoint carries a marker. When the attempt
+observes stale code, including a marker it just applied, issue one complete, head-fenced holder lookup: one
+`predicate` request for `doc.link.mentions` with no value, ready at the head, lists every link holder from the
+index's keys (its `data.entities` an array of IDs, never null), so a holder the listing omitted is read exactly
+(within the pass budget) and loses its link. An empty holder array finishes cleanup. Because the trigger is the
+stale code the attempt observes, a cleanup a failed attempt or request left unfinished is redone. A holder listing
+behind the head or refused as not ready re-runs the pass as a lookup does. No new state.
 Rejected: keep links to stale targets and flag them (a removed function would still read as documented).
 
 ### D6 Relations-only roles `mentions` and `mentioned_in` (ruled: yes)
