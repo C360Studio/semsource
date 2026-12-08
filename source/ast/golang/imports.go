@@ -145,20 +145,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		return cached
 	}
 
-	entry := pkgTypesEntry{
-		sig:            sig.String(),
-		types:          make(map[string]goLocalType),
-		funcs:          make(map[string]string),
-		funcDecls:      make(map[string][]goFuncDecl),
-		methods:        make(map[string]map[string]string),
-		fields:         make(map[string]map[string]goDeclType),
-		ambiguousTypes: make(map[string]bool),
-		symbols:        make(map[string]int),
-		decls:          make(map[string]goTypeDecl),
-		methodDecls:    make(map[string]map[string]goMethodDecl),
-		importPaths:    make(map[string]bool),
-		methodSeen:     make(map[string]map[string]bool),
-	}
+	entry := newPkgTypesEntry(sig.String())
 	fset := token.NewFileSet()
 	var files []*goast.File
 	var rels []string
@@ -175,6 +162,33 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		files = append(files, f)
 		rels = append(rels, rel)
 	}
+	entry.harvestFiles(files, rels)
+	p.pkgTypesCache[dir] = entry
+	return entry
+}
+
+// newPkgTypesEntry is an empty package scan behind signature sig.
+func newPkgTypesEntry(sig string) pkgTypesEntry {
+	return pkgTypesEntry{
+		sig:            sig,
+		types:          make(map[string]goLocalType),
+		funcs:          make(map[string]string),
+		funcDecls:      make(map[string][]goFuncDecl),
+		methods:        make(map[string]map[string]string),
+		fields:         make(map[string]map[string]goDeclType),
+		ambiguousTypes: make(map[string]bool),
+		symbols:        make(map[string]int),
+		decls:          make(map[string]goTypeDecl),
+		methodDecls:    make(map[string]map[string]goMethodDecl),
+		importPaths:    make(map[string]bool),
+		methodSeen:     make(map[string]map[string]bool),
+	}
+}
+
+// harvestFiles fills entry from one package directory's parsed production
+// files (rels: their repo-relative paths): the package name the candidates
+// agree on, then each file's declarations.
+func (entry *pkgTypesEntry) harvestFiles(files []*goast.File, rels []string) {
 	constrained := make([]bool, len(files))
 	for i, f := range files {
 		constrained[i] = buildConstrained(f, filepath.Base(rels[i]))
@@ -183,8 +197,6 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	for i, f := range files {
 		entry.harvest(f, rels[i], constrained[i])
 	}
-	p.pkgTypesCache[dir] = entry
-	return entry
 }
 
 // packageName is the name the package's files declare, set only when every

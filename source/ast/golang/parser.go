@@ -65,6 +65,11 @@ type Parser struct {
 	// (go-cross-repository-call-edges D1).
 	peers PeerLookup
 
+	// passFiles holds, per production file, the declarations its last parse
+	// read; BuildView assembles a pass's View from them alone
+	// (go-cross-repository-call-edges D2, review round 2).
+	passFiles map[string]passFile
+
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
 	// validated by a name+size+mtime signature (see imports.go), so a bulk index
@@ -189,6 +194,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	if p.memo.err != nil {
 		return nil, p.memo.err
 	}
+	p.capturePassFile(relPath, hash, file)
 	return result, nil
 }
 

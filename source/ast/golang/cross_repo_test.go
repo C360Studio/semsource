@@ -30,8 +30,8 @@ func writePeerTree(t *testing.T, root string, files map[string]string) {
 
 // indexPeer parses every Go file of root with its own parser and returns the
 // results and the View that pass publishes. drop lists root-relative files
-// whose symbols the pass does not publish (a cap, the asset guard or the
-// fold), and dirs the walk skips altogether.
+// and dirs the pass does not parse at all; a parsed file whose symbols are
+// not published (a cap, the fold) is exercised in processor/ast-source.
 func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.ParseResult, *View) {
 	t.Helper()
 	p := NewParser(crossAuth, project, root)

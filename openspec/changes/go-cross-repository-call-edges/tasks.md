@@ -104,6 +104,19 @@ The fixture is two temp repositories:
   `TestCrossRepositoryCalls_PeerBindingBeforeLastSegment` (blank, dot, aliased and differently named local imports).
 - [x] 3R1.4 Non-blocking: the parser drops its peer lookup after each parse.
 
+## 3R2. Review round 2 (REQUEST CHANGES, record 7528949630)
+
+- [x] 3R2.1 The view is built only from what the pass's parses read: each production file's declarations (bodies
+  dropped), content hash and module origin are captured at parse time, and the view assembles packages from them
+  with no disk read (closing the late `os.ReadFile` outside source-root confinement). A size+mtime-preserving edit
+  before a clean sweep, a file removed after its parse, a module line changed after a parse, and an unreadable root
+  after the walk are each served consistently with the pass. Test: `TestPeerViewAdmission` (`same_size_and_mtime_edit_before_a_clean_sweep`,
+  `package_file_vanishes_after_its_parse`, `module_line_changed_after_parse`, `view_reads_nothing_after_the_walk`,
+  `edit_inside_the_pass_serves_what_the_pass_parsed`).
+- [x] 3R2.2 A candidate whose captures do not describe one pass (a watch parse came between, or the files disagree on
+  the root module) is withheld and the previous view kept. Test: `.../watch_parse_inside_the_pass_withholds_the_view`,
+  `.../module_line_changed_after_parse`.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only

@@ -2,8 +2,9 @@ package golang
 
 import (
 	goast "go/ast"
-	"os"
+	"go/token"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -60,83 +61,216 @@ func (p *Parser) SetPeers(lookup PeerLookup) {
 	p.peers = lookup
 }
 
-// BuildView snapshots the Go declarations of results, the folded results of
-// one full pass, keeping only what that pass published: a function, method or
-// type is kept when the pass published the ID this parser mints for it from
-// the same file, so a declaration folded onto another file's ID, or stripped
-// by a cap, is left out, and a field hop exists only on a published type. Only
-// packages of the root module (no nested go.mod in between) are served. It
-// reads this parser's package scans, so the owner calls it under its parse
-// lock.
-//
-// ok is false when a file the pass parsed has changed since (an edit inside
-// the pass): the scans would describe declarations the pass never indexed, so
-// the candidate is withheld and the owner keeps its previous view. A nil View
-// with ok means the root declares no module.
-func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
-	saved := p.peers
-	p.peers = nil // the owner's own bindings never consult its peers
-	defer func() { p.peers = saved }()
+// passFile is one production Go file as its last parse read it: the content
+// hash, its declarations with function bodies dropped, and the module that
+// held it then. Its directory is one the walk admitted: the walk parses
+// nothing else, under the rule admitsDir applies (admitLookups).
+type passFile struct {
+	hash   string
+	decls  *goast.File
+	origin modOrigin
+}
 
-	root := p.moduleOrigin(".")
-	if root.modulePath == "" || root.moduleDir != "." {
+// capturePassFile records what this parse of rel read, for BuildView. It runs
+// once the parse is done with f: the skeleton drops function bodies and the
+// identifiers' object links, which would otherwise keep every body reachable.
+func (p *Parser) capturePassFile(rel, hash string, f *goast.File) {
+	if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || filepath.IsAbs(rel) {
+		return
+	}
+	if p.passFiles == nil {
+		p.passFiles = make(map[string]passFile)
+	}
+	p.passFiles[rel] = passFile{hash: hash, decls: declSkeleton(f), origin: p.moduleOrigin(filepath.Dir(rel))}
+}
+
+// declSkeleton is f's package clause, build-constraint comments, imports,
+// type declarations and function signatures: what a package scan harvests.
+func declSkeleton(f *goast.File) *goast.File {
+	s := &goast.File{Package: f.Package, Name: f.Name, Imports: f.Imports}
+	for _, g := range f.Comments {
+		if g.Pos() >= f.Package {
+			break
+		}
+		s.Comments = append(s.Comments, g)
+	}
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *goast.FuncDecl:
+			fn := *d
+			fn.Body, fn.Doc = nil, nil
+			s.Decls = append(s.Decls, &fn)
+		case *goast.GenDecl:
+			if d.Tok == token.TYPE {
+				s.Decls = append(s.Decls, d)
+			}
+		}
+	}
+	goast.Inspect(s, func(n goast.Node) bool {
+		if id, ok := n.(*goast.Ident); ok {
+			id.Obj = nil
+		}
+		return true
+	})
+	return s
+}
+
+// BuildView snapshots the Go declarations of results, the folded results of
+// one full pass, from what that pass's parses read (passFiles): the directory
+// membership, module boundaries, package names, signatures and fields of the
+// parsed bytes. It reads nothing from disk. A function, method or type is kept
+// when the pass published the ID this parser mints for it from the same file,
+// so a declaration folded onto another file's ID, or stripped by a cap, is
+// left out, and a field hop exists only on a published type. Only packages of
+// the root module are served. The owner calls it under its parse lock.
+//
+// ok is false when the captures do not describe one consistent pass: a file's
+// last parse is not the one the pass published (a parse outside the pass came
+// between), or its files disagree on the root module. The candidate is then
+// withheld and the owner keeps its previous view. A nil View with ok means
+// the root declares no module.
+func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
+	admitted, parsed := passFacts(results)
+	files := make(map[string]passFile, len(parsed))
+	for rel, hash := range parsed {
+		pf, captured := p.passFiles[rel]
+		if !captured || pf.hash != hash {
+			return nil, false
+		}
+		files[rel] = pf
+	}
+	p.passFiles = files // a file the pass no longer has is forgotten
+
+	rootPath, dirs, ok := passPackages(files)
+	if !ok {
+		return nil, false
+	}
+	if rootPath == "" {
 		return nil, true
 	}
-	admitted, dirs, parsed := passFacts(results)
 
-	view = &View{ModulePath: root.modulePath, Packages: make(map[string]*PeerPackage)}
+	view = &View{ModulePath: rootPath, Packages: make(map[string]*PeerPackage)}
 	byDir := make(map[string]*PeerPackage)
 	scans := make(map[string]pkgTypesEntry)
-	for dir := range dirs {
-		origin := p.moduleOrigin(dir)
-		if origin.moduleDir != "." || origin.modulePath != root.modulePath || !p.admitsDir(dir) {
-			continue // a nested module, or a directory the walk skips
+	names := make(map[string]string)
+	for dir, rels := range dirs {
+		sort.Strings(rels) // the directory order a package scan reads
+		asts := make([]*goast.File, len(rels))
+		for i, rel := range rels {
+			asts[i] = files[rel].decls
 		}
-		scan := p.packageScan(dir)
+		scan := newPkgTypesEntry("")
+		scan.harvestFiles(asts, rels)
 		if scan.pkgName == "" {
 			continue
 		}
-		pkg := &PeerPackage{Name: scan.pkgName, Funcs: make(map[string]PeerFunc), Types: make(map[string]*PeerType)}
-		importPath := root.modulePath
+		importPath := rootPath
 		if dir != "." {
 			importPath += "/" + filepath.ToSlash(dir)
 		}
+		pkg := &PeerPackage{Name: scan.pkgName, Funcs: make(map[string]PeerFunc), Types: make(map[string]*PeerType)}
 		view.Packages[importPath] = pkg
 		byDir[dir] = pkg
 		scans[dir] = scan
+		names[dir] = scan.pkgName
 	}
 
 	bind := func(t goDeclType) PeerTypeRef {
 		dir := filepath.Dir(t.fromRel)
 		if t.qual != "" {
-			path, ok := p.uniqueBinding(t.qual, t.imports, t.fromRel)
-			if !ok {
-				return PeerTypeRef{}
-			}
-			if dir, ok = p.methodImportDir(path, t.fromRel); !ok {
+			var bound bool
+			if dir, bound = viewBinding(t.qual, t.imports, rootPath, names); !bound {
 				return PeerTypeRef{}
 			}
 		}
 		if pkg := byDir[dir]; pkg != nil {
 			return PeerTypeRef{Pkg: pkg, Name: t.name}
 		}
-		return PeerTypeRef{} // outside this module, or not admitted
+		return PeerTypeRef{} // outside this module, or not served
 	}
 	for dir, pkg := range byDir {
 		p.fillPeerPackage(pkg, scans[dir], admitted, bind)
 	}
-	if !p.unchangedSincePass(parsed, byDir) {
-		return nil, false
-	}
 	return view, true
 }
 
+// passPackages groups the pass's files into the root module's package
+// directories, by the module each file's parse found. It returns the
+// root module path ("" when no file's module is rooted at the source root),
+// and ok false when the files disagree about the root module or a directory
+// is split between modules: the pass did not see one module layout.
+func passPackages(files map[string]passFile) (rootPath string, dirs map[string][]string, ok bool) {
+	for _, pf := range files {
+		if pf.origin.moduleDir != "." {
+			continue
+		}
+		if rootPath != "" && pf.origin.modulePath != rootPath {
+			return "", nil, false
+		}
+		rootPath = pf.origin.modulePath
+	}
+	dirs = make(map[string][]string)
+	split := make(map[string]bool)
+	for rel, pf := range files {
+		dir := filepath.Dir(rel)
+		if pf.origin.moduleDir != "." || pf.origin.modulePath != rootPath {
+			split[dir] = true
+			continue
+		}
+		dirs[dir] = append(dirs[dir], rel)
+	}
+	for dir := range dirs {
+		if split[dir] {
+			return "", nil, false
+		}
+	}
+	return rootPath, dirs, true
+}
+
+// viewBinding binds a type's qualifier the way the go tool does, from the
+// pass's own facts: through exactly one of its file's imports, by explicit
+// name or, unaliased, by the declared name of a served package of the root
+// module. It returns that package's directory.
+func viewBinding(qual string, imports []goImport, rootPath string, names map[string]string) (string, bool) {
+	found, matches := "", 0
+	for _, imp := range imports {
+		dir, inModule := moduleDirOf(imp.path, rootPath)
+		switch imp.name {
+		case "_", ".":
+			continue
+		case "":
+			if inModule && names[dir] == qual {
+				found = dir
+				matches++
+			}
+		default:
+			if imp.name == qual {
+				found = ""
+				if inModule {
+					found = dir
+				}
+				matches++
+			}
+		}
+	}
+	return found, matches == 1 && found != ""
+}
+
+// moduleDirOf maps an import path onto a directory of the module at rootPath.
+func moduleDirOf(importPath, rootPath string) (string, bool) {
+	if importPath == rootPath {
+		return ".", true
+	}
+	if rest, ok := strings.CutPrefix(importPath, rootPath+"/"); ok {
+		return filepath.FromSlash(rest), true
+	}
+	return "", false
+}
+
 // passFacts reads a folded pass's results: each published ID with the file it
-// was published from, the directories of its production files, and each such
-// file's content hash as parsed.
-func passFacts(results []*ast.ParseResult) (admitted map[string]string, dirs map[string]bool, parsed map[string]string) {
+// was published from, and each production Go file's content hash as parsed.
+func passFacts(results []*ast.ParseResult) (admitted, parsed map[string]string) {
 	admitted = make(map[string]string)
-	dirs = make(map[string]bool)
 	parsed = make(map[string]string)
 	for _, r := range results {
 		if r == nil {
@@ -148,28 +282,10 @@ func passFacts(results []*ast.ParseResult) (admitted map[string]string, dirs map
 			}
 		}
 		if strings.HasSuffix(r.Path, ".go") && !strings.HasSuffix(r.Path, "_test.go") {
-			dirs[filepath.Dir(r.Path)] = true
 			parsed[r.Path] = r.Hash
 		}
 	}
-	return admitted, dirs, parsed
-}
-
-// unchangedSincePass reports whether every production file of a served
-// package still has the bytes the pass parsed (parsed: file -> content hash).
-// It runs after the view's scans, so an edit landing between the parse and
-// the scan is seen; a file that changed, or vanished, withholds the view.
-func (p *Parser) unchangedSincePass(parsed map[string]string, byDir map[string]*PeerPackage) bool {
-	for rel, hash := range parsed {
-		if _, served := byDir[filepath.Dir(rel)]; !served {
-			continue
-		}
-		content, err := os.ReadFile(filepath.Join(p.repoRoot, rel))
-		if err != nil || ast.ComputeHash(content) != hash {
-			return false
-		}
-	}
-	return true
+	return admitted, parsed
 }
 
 // fillPeerPackage records a package's uniquely declared functions and its

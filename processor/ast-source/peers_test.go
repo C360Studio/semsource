@@ -556,7 +556,7 @@ func TestPeerViewAdmission(t *testing.T) {
 			"lib/t.go":   "package lib\n\ntype T struct{}\n",
 			"lib/run.go": "package lib\n\nfunc (t *T) Run() {}\n",
 		})
-		appSrc := "package use\n\nimport \"example.org/lib/lib\"\n\nfunc Hop(a *lib.A) {\n\ta.Field.Run()\n}\n\nfunc Direct(t *lib.T) {\n\tt.Run()\n}\n"
+		appSrc := "package use\n\nimport \"example.org/lib/lib\"\n\nfunc Hop(a *lib.A) {\n\ta.Field.Run()\n}\n\nfunc Direct(t *lib.T) {\n\tt.Run()\n}\n\nfunc CallOther() {\n\tlib.Other()\n}\n"
 		appRootDir := t.TempDir()
 		writeFiles(t, appRootDir, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": appSrc})
 		lib := newPeerPath(t, peerAuth, "lib", libRoot)
@@ -573,47 +573,219 @@ func TestPeerViewAdmission(t *testing.T) {
 		if got := appCalls(t, ca, app, "Hop", "use/use.go"); slices.Contains(got, run) {
 			t.Fatalf("a field of the capped type A was a hop: Hop calls %v", got)
 		}
+		// The cap parsed a.go but published none of its symbols: Other is
+		// declared once, and still never served.
+		if got := appCalls(t, ca, app, "CallOther", "use/use.go"); !slices.Equal(got, []string{"external:example.org/lib/lib.Other"}) {
+			t.Fatalf("CallOther calls %v, want the capped function kept external", got)
+		}
 	})
 
-	t.Run("edit_inside_the_pass_withholds_the_view", func(t *testing.T) {
-		// New's file is parsed returning *A, then rewritten to return *Beta
-		// before the view is built. The candidate is withheld; the next clean
-		// pass serves what it parsed.
+	// lib is a one-package peer module and app a consumer importing it.
+	lib2 := func(t *testing.T, files map[string]string) (string, *pathWatcher) {
+		t.Helper()
+		root := t.TempDir()
+		all := map[string]string{"go.mod": "module example.org/lib\n"}
+		for k, v := range files {
+			all[k] = v
+		}
+		writeFiles(t, root, all)
+		return root, newPeerPath(t, peerAuth, "lib", root)
+	}
+	consumer := func(t *testing.T, reg *peerRegistry, src string) (*pathWatcher, *Component) {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": src})
+		app := newPeerPath(t, peerAuth, "app", root)
+		return app, newPeerComponent(t, reg, peerAuth, app)
+	}
+	const useSrc = "package use\n\nimport \"example.org/lib/lib\"\n\nfunc Use() {\n\tx := lib.New()\n\tx.Close()\n}\n"
+	aClose, bClose := libMethod("A", "Close", "lib/types.go"), libMethod("B", "Close", "lib/types.go")
+	types := "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n\ntype B struct{}\n\nfunc (b *B) Close() {}\n"
+
+	t.Run("edit_inside_the_pass_serves_what_the_pass_parsed", func(t *testing.T) {
+		// New's file is parsed returning *A, then rewritten to return *B
+		// before the view is built. The view describes the parsed bytes; the
+		// next pass parses *B and serves B.Close only.
 		reg := newPeerRegistry()
-		libRoot := t.TempDir()
-		writeFiles(t, libRoot, map[string]string{
-			"go.mod":      "module example.org/lib\n",
-			"lib/new.go":  "package lib\n\nfunc New() *A { return nil }\n",
-			"lib/a.go":    "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n",
-			"lib/beta.go": "package lib\n\ntype Beta struct{}\n\nfunc (b *Beta) Close() {}\n",
-		})
-		appSrc := "package use\n\nimport \"example.org/lib/lib\"\n\nfunc Use() {\n\tx := lib.New()\n\tx.Close()\n}\n"
-		appRootDir := t.TempDir()
-		writeFiles(t, appRootDir, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": appSrc})
-		lib := newPeerPath(t, peerAuth, "lib", libRoot)
-		app := newPeerPath(t, peerAuth, "app", appRootDir)
-		ca := newPeerComponent(t, reg, peerAuth, app)
+		root, lib := lib2(t, map[string]string{"lib/new.go": "package lib\n\nfunc New() *A { return nil }\n", "lib/types.go": types})
+		app, ca := consumer(t, reg, useSrc)
 		cl := newPeerComponent(t, reg, peerAuth, lib)
-		newFile := filepath.Join(libRoot, "lib/new.go")
+		newFile := filepath.Join(root, "lib/new.go")
 		edited := false
 		lib.walkFileDone = func(path string) {
 			if path == newFile && !edited {
 				edited = true
-				writeFiles(t, libRoot, map[string]string{"lib/new.go": "package lib\n\nfunc New() *Beta { return nil }\n"})
+				writeFiles(t, root, map[string]string{"lib/new.go": "package lib\n\nfunc New() *B { return nil }\n"})
 			}
 		}
 		seed(t, cl, lib)
 		if !edited {
 			t.Fatal("the walk never parsed lib/new.go")
 		}
-
-		aClose, betaClose := libMethod("A", "Close", "lib/a.go"), libMethod("Beta", "Close", "lib/beta.go")
-		if got := appCalls(t, ca, app, "Use", "use/use.go"); slices.Contains(got, betaClose) || slices.Contains(got, aClose) {
-			t.Fatalf("a view built across an edit inside the pass served the caller: %v", got)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, aClose) || slices.Contains(got, bClose) {
+			t.Fatalf("after a pass that parsed New() *A, Use calls %v, want %s only", got, aClose)
 		}
-		reindex(t, cl, lib) // a clean pass parses the edited file
-		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, betaClose) || slices.Contains(got, aClose) {
-			t.Fatalf("after a clean pass Use calls %v, want %s only", got, betaClose)
+		reindex(t, cl, lib)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, bClose) || slices.Contains(got, aClose) {
+			t.Fatalf("after a clean pass Use calls %v, want %s only", got, bClose)
+		}
+	})
+
+	t.Run("same_size_and_mtime_edit_before_a_clean_sweep", func(t *testing.T) {
+		// *A becomes *B with the file's length and modification time kept,
+		// so a size+mtime package-scan cache would keep the old signature.
+		// The sweep parses the new bytes, and the view serves them.
+		reg := newPeerRegistry()
+		root, lib := lib2(t, map[string]string{"lib/new.go": "package lib\n\nfunc New() *A { return nil }\n", "lib/types.go": types})
+		app, ca := consumer(t, reg, useSrc)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		seed(t, cl, lib)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, aClose) {
+			t.Fatalf("after the seed Use calls %v, want %s", got, aClose)
+		}
+		newFile := filepath.Join(root, "lib/new.go")
+		info, err := os.Stat(newFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFiles(t, root, map[string]string{"lib/new.go": "package lib\n\nfunc New() *B { return nil }\n"})
+		if err := os.Chtimes(newFile, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		if after, err := os.Stat(newFile); err != nil || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
+			t.Fatalf("the fixture changed the file's size or mtime: %v", err)
+		}
+		reindex(t, cl, lib)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, bClose) || slices.Contains(got, aClose) {
+			t.Fatalf("after a clean sweep of New() *B, Use calls %v, want %s only", got, bClose)
+		}
+	})
+
+	t.Run("package_file_vanishes_after_its_parse", func(t *testing.T) {
+		// The package's only production file is removed just after the
+		// sweep parses it. The pass parsed and published it, so the view
+		// still serves it; the next pass, which no longer finds it, does not.
+		reg := newPeerRegistry()
+		api := "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n\nfunc New() *A { return nil }\n"
+		root, lib := lib2(t, map[string]string{"lib/api.go": api, "other/other.go": "package other\n\nfunc Other() {}\n"})
+		app, ca := consumer(t, reg, useSrc)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		seed(t, cl, lib)
+		closeID := libMethod("A", "Close", "lib/api.go")
+		apiFile := filepath.Join(root, "lib/api.go")
+		lib.walkFileDone = func(path string) {
+			if path == apiFile {
+				if err := os.Remove(apiFile); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		reindex(t, cl, lib)
+		lib.walkFileDone = nil
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, closeID) {
+			t.Fatalf("the sweep parsed lib/api.go and the caller lost its target: %v", got)
+		}
+		reindex(t, cl, lib)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); slices.Contains(got, closeID) {
+			t.Fatalf("a pass without lib/api.go still served it: %v", got)
+		}
+	})
+
+	t.Run("module_line_changed_after_parse", func(t *testing.T) {
+		// After lib/a.go is parsed, go.mod's module line changes. The pass's
+		// files disagree about the root module, so the candidate is withheld
+		// and the previous view (example.org/lib) stays; nothing is served
+		// under example.org/other until a pass sees one module.
+		reg := newPeerRegistry()
+		root, lib := lib2(t, map[string]string{
+			"lib/a.go": "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n",
+			"lib/b.go": "package lib\n\nfunc New() *A { return nil }\n",
+		})
+		src := "package use\n\nimport (\n\told \"example.org/lib/lib\"\n\tnw \"example.org/other/lib\"\n)\n\n" +
+			"func UseOld() {\n\tx := old.New()\n\tx.Close()\n}\n\nfunc UseNew() {\n\tx := nw.New()\n\tx.Close()\n}\n"
+		app, ca := consumer(t, reg, src)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		seed(t, cl, lib)
+		closeID := libMethod("A", "Close", "lib/a.go")
+		aFile := filepath.Join(root, "lib/a.go")
+		lib.walkFileDone = func(path string) {
+			if path == aFile {
+				writeFiles(t, root, map[string]string{"go.mod": "module example.org/other\n"})
+			}
+		}
+		reindex(t, cl, lib)
+		lib.walkFileDone = nil
+		if got := appCalls(t, ca, app, "UseNew", "use/use.go"); slices.Contains(got, closeID) {
+			t.Fatalf("a module line changed inside the pass served example.org/other: %v", got)
+		}
+		if got := appCalls(t, ca, app, "UseOld", "use/use.go"); !slices.Contains(got, closeID) {
+			t.Fatalf("the previous view was not kept: UseOld calls %v", got)
+		}
+		reindex(t, cl, lib)
+		if got := appCalls(t, ca, app, "UseNew", "use/use.go"); !slices.Contains(got, closeID) {
+			t.Fatalf("after a consistent pass UseNew calls %v, want %s", got, closeID)
+		}
+	})
+
+	t.Run("view_reads_nothing_after_the_walk", func(t *testing.T) {
+		// Once the walk has parsed its last file, the source root's packages
+		// become unreadable. A view that reopened a file, a directory or a
+		// go.mod after the walk would fail and be withheld; it is built from
+		// what the pass captured.
+		reg := newPeerRegistry()
+		root, lib := lib2(t, map[string]string{"lib/new.go": "package lib\n\nfunc New() *A { return nil }\n", "lib/types.go": types})
+		app, ca := consumer(t, reg, useSrc)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		last := filepath.Join(root, "lib/types.go")
+		libDir := filepath.Join(root, "lib")
+		lib.walkFileDone = func(path string) {
+			if path != last {
+				return
+			}
+			if err := os.Chmod(libDir, 0); err != nil {
+				t.Error(err)
+			}
+			if err := os.Chmod(filepath.Join(root, "go.mod"), 0); err != nil {
+				t.Error(err)
+			}
+		}
+		t.Cleanup(func() { _ = os.Chmod(libDir, 0o755) })
+		seed(t, cl, lib)
+		if _, err := os.ReadFile(filepath.Join(libDir, "new.go")); err == nil {
+			t.Skip("the fixture could not make the package unreadable (running as root?)")
+		}
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, aClose) {
+			t.Fatalf("Use calls %v, want %s from the pass's own captures", got, aClose)
+		}
+	})
+
+	t.Run("watch_parse_inside_the_pass_withholds_the_view", func(t *testing.T) {
+		// After the walk parses lib/new.go, the file changes and a watch
+		// event parses it again, so the parser's last read of the file is not
+		// the one the pass published. The candidate is withheld; the next
+		// pass serves what it parsed.
+		reg := newPeerRegistry()
+		root, lib := lib2(t, map[string]string{"lib/new.go": "package lib\n\nfunc New() *A { return nil }\n", "lib/types.go": types})
+		app, ca := consumer(t, reg, useSrc)
+		cl := newPeerComponent(t, reg, peerAuth, lib)
+		newFile := filepath.Join(root, "lib/new.go")
+		lib.walkFileDone = func(path string) {
+			if path != newFile {
+				return
+			}
+			writeFiles(t, root, map[string]string{"lib/new.go": "package lib\n\nfunc New() *B { return nil }\n"})
+			if _, err := cl.parseFileWithWatcher(context.Background(), lib, newFile); err != nil {
+				t.Error(err)
+			}
+		}
+		seed(t, cl, lib)
+		lib.walkFileDone = nil
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); slices.Contains(got, aClose) || slices.Contains(got, bClose) {
+			t.Fatalf("a view mixing the pass and a later watch parse served the caller: %v", got)
+		}
+		reindex(t, cl, lib)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, bClose) || slices.Contains(got, aClose) {
+			t.Fatalf("after a clean pass Use calls %v, want %s only", got, bClose)
 		}
 	})
 }
