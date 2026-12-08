@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
 	semsourceast "github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/ast/golang"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -31,24 +34,33 @@ type linkWorld struct {
 	entities map[string]gtypes.EntityState
 	revs     map[string]uint64
 	rev      uint64
-	// omit leaves IDs out of the prefix listing only (semengine#821).
-	omit map[string]bool
+	// omit leaves IDs out of the prefix listing only (semengine#821); listView
+	// gives the listing an older state of an entity than its exact read.
+	omit     map[string]bool
+	listView map[string]gtypes.EntityState
 	// lookupErr refuses every lookup; unreadable reports rows left out.
 	lookupErr  error
 	unreadable int
-	// notReached refuses that many lookups as not yet indexed.
+	// notReached refuses that many lookups as not yet indexed; indexed, when
+	// set, is the revision the index reflects, and unindexed are IDs it lacks.
 	notReached int
+	indexed    uint64
+	unindexed  map[string]bool
+	// rawReplies overrides the raw byName reply for a name.
+	rawReplies map[string][]byte
 	// beforeWrite runs before a reconcile is applied.
 	beforeWrite func(projection.ReconcileMutation)
 	lookups     []string
 	names       []string
+	holderLists int
+	maxEntities int
 	linkTries   int
 	linkWrites  []string
 	minRevs     []uint64
 }
 
 func newLinkWorld(states ...gtypes.EntityState) *linkWorld {
-	w := &linkWorld{entities: map[string]gtypes.EntityState{}, revs: map[string]uint64{}, omit: map[string]bool{}}
+	w := &linkWorld{entities: map[string]gtypes.EntityState{}, revs: map[string]uint64{}, omit: map[string]bool{}, unindexed: map[string]bool{}, listView: map[string]gtypes.EntityState{}}
 	for _, s := range states {
 		w.put(s)
 	}
@@ -66,7 +78,9 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 	case prefixQuerySubject:
 		var out []gtypes.EntityState
 		for _, id := range w.ids() {
-			if !w.omit[id] {
+			if v, ok := w.listView[id]; ok {
+				out = append(out, v)
+			} else if !w.omit[id] {
 				out = append(out, w.entities[id])
 			}
 		}
@@ -93,17 +107,49 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 		}
 		w.minRevs = append(w.minRevs, req.MinRevision)
 		w.names = append(w.names, req.Name)
-		var matches []gtypes.NameMatch
+		indexed := w.indexedAt()
+		if req.MinRevision > indexed {
+			return nil, errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached, errors.New("min_revision above the indexed revision"))
+		}
+		if raw, ok := w.rawReplies[req.Name]; ok {
+			return raw, nil
+		}
+		matches := []gtypes.NameMatch{}
 		for _, id := range w.ids() {
-			if title := tripleString(w.entities[id].Triples, semsourceast.DcTitle); strings.EqualFold(title, req.Name) {
+			if title := tripleString(w.entities[id].Triples, semsourceast.DcTitle); strings.EqualFold(title, req.Name) && !w.unindexed[id] {
 				matches = append(matches, gtypes.NameMatch{EntityID: id, MatchedName: title, ExactCase: title == req.Name})
 			}
 		}
 		return json.Marshal(gtypes.QueryResponse[gtypes.NameData]{
-			Data: gtypes.NameData{Matches: matches, UnreadableRecords: w.unreadable}, IndexedRevision: w.rev, Producer: "graph-index",
+			Data: gtypes.NameData{Matches: matches, UnreadableRecords: w.unreadable}, IndexedRevision: indexed, Producer: "graph-index",
+		})
+	case predicateSubject:
+		var req gtypes.PredicateRequest
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return nil, err
+		}
+		if req.Predicate != source.DocLinkMentions || req.Value != nil {
+			return nil, fmt.Errorf("unexpected predicate request %s", raw)
+		}
+		w.holderLists++
+		holders := []string{}
+		for _, id := range w.ids() {
+			if hasPredicate(w.entities[id].Triples, source.DocLinkMentions) {
+				holders = append(holders, id)
+			}
+		}
+		return json.Marshal(gtypes.QueryResponse[gtypes.PredicateData]{
+			Data: gtypes.PredicateData{Entities: holders}, IndexedRevision: w.indexedAt(), Producer: "graph-index",
 		})
 	}
 	return nil, fmt.Errorf("unexpected subject %s", subject)
+}
+
+func (w *linkWorld) indexedAt() uint64 {
+	if w.indexed != 0 {
+		return w.indexed
+	}
+	return w.rev
 }
 
 func (w *linkWorld) ids() []string {
@@ -160,10 +206,15 @@ func (w *linkWorld) Reconcile(_ context.Context, r projection.ReconcileMutation)
 // pass runs one lifecycle pass whose absent set is absent (owner "o").
 func (w *linkWorld) pass(t *testing.T, absent ...string) error {
 	t.Helper()
+	cfg := DefaultConfig()
+	if w.maxEntities > 0 {
+		cfg.MaxEntities = w.maxEntities
+	}
 	c := &Component{
-		authority: entityid.Authority{Org: "acme", Platform: "semsource"}, running: true, config: DefaultConfig(),
+		authority: entityid.Authority{Org: "acme", Platform: "semsource"}, running: true, config: cfg,
 		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 		queryClient: &prefixQuerier{client: w}, mutClient: w,
+		entityHead: func(context.Context) (uint64, error) { return w.rev, nil },
 	}
 	_, err := c.runLifecyclePass(context.Background(), graph.LifecycleRunRequest{
 		Org: "acme", Systems: []string{"svc", "docs", "other", "svc-v1", "svc-v2"}, Reason: graph.LifecycleReasonFileDeleted,
@@ -221,21 +272,22 @@ func TestParseMention(t *testing.T) {
 		in   string
 		want mentionRef
 	}{
-		{"NewController", mentionRef{name: "NewController", quals: []string{}}},
+		{"NewController", mentionRef{name: "NewController", quals: []string{}, path: "NewController"}},
 		{"Start()", mentionRef{name: "Start", quals: []string{}}},
-		{"natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}}},
-		{"a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}}},
-		{"(*T).M", mentionRef{name: "M", quals: []string{"T"}}},
-		{"(*T).M()", mentionRef{name: "M", quals: []string{"T"}}},
+		{"natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}, path: "natsclient.Client"}},
+		{"a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}, path: "a.b.Name"}},
+		{"(*T).M", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
+		{"(*T).M()", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
 		{"processor/supersession", mentionRef{path: "processor/supersession"}},
 		{"processor/supersession/", mentionRef{path: "processor/supersession"}},
 		{"pkg/x.go", mentionRef{path: "pkg/x.go"}},
 		{"docker-compose.yml", mentionRef{path: "docker-compose.yml"}},
-		{"main.go", mentionRef{name: "go", quals: []string{"main"}}},
+		{"main.go", mentionRef{name: "go", quals: []string{"main"}, path: "main.go"}},
+		{"./x", mentionRef{path: "x"}},
 	}
 	for _, tt := range tests {
 		got := parseMention(tt.in)
-		if got.name != tt.want.name || got.path != tt.want.path || !slices.Equal(got.quals, tt.want.quals) {
+		if got.name != tt.want.name || got.path != tt.want.path || got.recv != tt.want.recv || !slices.Equal(got.quals, tt.want.quals) {
 			t.Errorf("parseMention(%q) = %+v, want %+v", tt.in, got, tt.want)
 		}
 	}
@@ -633,5 +685,312 @@ func TestLinkWriteIsFencedAtThePassagesReadRevision(t *testing.T) {
 	}
 	if w.linkTries != 2 || len(w.linkWrites) != 1 {
 		t.Fatalf("link tries = %d, writes = %v, want the first refused and one write", w.linkTries, w.linkWrites)
+	}
+}
+
+// Review round 1 (PR #631, comment 7531732209), finding 1: a link rests on
+// the index reply and exact reads, never on the listing alone.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerResolvesAgainstTheConfirmedReply(t *testing.T) {
+	const (
+		a     = sysSvc + "golang.function.a-go-Start"
+		b     = sysSvc + "golang.function.b-go-Start"
+		fileA = sysSvc + "golang.file.pkg-x-go"
+		fileB = "acme.semsource.svc-v2.golang.file.pkg-x-go"
+		p     = sysSvc + "web.chunk.p"
+	)
+	fails := func(t *testing.T, w *linkWorld) {
+		t.Helper()
+		if err := w.pass(t); err == nil {
+			t.Fatal("pass succeeded, want it to fail without writing")
+		}
+		if got := w.links(p); got != nil || len(w.linkWrites) != 0 {
+			t.Fatalf("links = %v, writes = %v, want none", got, w.linkWrites)
+		}
+	}
+	t.Run("a lookup that does not show the listed target", func(t *testing.T) {
+		w := newLinkWorld(fn(a, "Start", "a.go", "svc"), passageWith(p, "Start"))
+		w.unindexed[a] = true
+		fails(t, w)
+	})
+	t.Run("a success envelope with no data", func(t *testing.T) {
+		// The listing omits Start's only target, so only its reply can name it;
+		// Other's listed target makes the passage change. Read as an empty
+		// answer, the null reply would leave Start unlinked and the pass
+		// succeeding.
+		const other = sysSvc + "golang.function.o-go-Other"
+		w := newLinkWorld(fn(a, "Start", "a.go", "svc"), fn(other, "Other", "o.go", "svc"), passageWith(p, "Start", "Other"))
+		w.omit[a] = true
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := w.links(p), []string{a, other}; !slices.Equal(got, want) {
+			t.Fatalf("fixture: links = %v, want %v, Start's from its reply alone", got, want)
+		}
+		w = newLinkWorld(fn(a, "Start", "a.go", "svc"), fn(other, "Other", "o.go", "svc"), passageWith(p, "Start", "Other"))
+		w.omit[a] = true
+		w.rawReplies = map[string][]byte{"Start": []byte(`{"data":null,"indexed_revision":100,"producer":"graph-index"}`)}
+		fails(t, w)
+	})
+	t.Run("a target renamed since the listing", func(t *testing.T) {
+		w := newLinkWorld(fn(a, "Begin", "a.go", "svc"), passageWith(p, "Start"))
+		w.listView[a] = fn(a, "Start", "a.go", "svc")
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); got != nil {
+			t.Fatalf("links = %v, want none", got)
+		}
+	})
+	t.Run("a target deleted since the listing", func(t *testing.T) {
+		w := newLinkWorld(passageWith(p, "Start"))
+		w.listView[a] = fn(a, "Start", "a.go", "svc")
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); got != nil {
+			t.Fatalf("links = %v, want none", got)
+		}
+	})
+	t.Run("a second name target the lagging index and the listing both miss", func(t *testing.T) {
+		w := newLinkWorld(passageWith(p, "Start"), fn(a, "Start", "a.go", "svc"))
+		w.indexed = w.rev
+		w.put(fn(b, "Start", "b.go", "svc"))
+		w.omit[b], w.unindexed[b] = true, true
+		fails(t, w)
+	})
+	t.Run("a second path target the lagging index and the listing both miss", func(t *testing.T) {
+		w := newLinkWorld(passageWith(p, "pkg/x.go"), linkCode(fileA, "file", "x.go", "pkg/x.go", "pkg"))
+		w.indexed = w.rev
+		w.put(linkCode(fileB, "file", "x.go", "pkg/x.go", "pkg"))
+		w.omit[fileB], w.unindexed[fileB] = true, true
+		// The passage is in svc and fileB in svc-v2: alone, fileA would link.
+		fails(t, w)
+	})
+}
+
+// Finding 2: a competitor one passage's lookup finds decides every passage
+// naming it, whatever order the passages come in.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerDecisionsDoNotDependOnPassageOrder(t *testing.T) {
+	const (
+		a1 = sysSvc + "golang.function.a-go-NewController"
+		a2 = sysSvc + "golang.function.b-go-NewController"
+	)
+	for _, order := range [][2]string{{"p1", "p2"}, {"p2", "p1"}} {
+		linked, added := sysSvc+"web.chunk."+order[0], sysSvc+"web.chunk."+order[1]
+		t.Run("linked passage "+order[0], func(t *testing.T) {
+			w := newLinkWorld(fn(a1, "NewController", "a.go", "svc"), passageWith(linked, "NewController"))
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(linked); !slices.Equal(got, []string{a1}) {
+				t.Fatalf("first pass links = %v, want [%s]", got, a1)
+			}
+			w.put(fn(a2, "NewController", "b.go", "svc"))
+			w.omit[a2] = true
+			w.put(passageWith(added, "NewController"))
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if l1, l2 := w.links(linked), w.links(added); l1 != nil || l2 != nil {
+				t.Fatalf("links = %v and %v, want none for either", l1, l2)
+			}
+		})
+	}
+}
+
+// goCode parses files with the production Go parser and returns their
+// entities, with the folder and repository entities a full index builds.
+func goCode(t *testing.T, files map[string]string) []gtypes.EntityState {
+	t.Helper()
+	root := t.TempDir()
+	for name, body := range files {
+		full := root + "/" + name
+		if err := os.MkdirAll(path.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	authority := entityid.Authority{Org: "acme", Platform: "semsource"}
+	results, err := golang.NewParser(authority, "svc", root).ParseDirectory(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []gtypes.EntityState
+	add := func(e *semsourceast.CodeEntity) {
+		out = append(out, gtypes.EntityState{ID: e.ID, Triples: e.Triples()})
+	}
+	for _, e := range semsourceast.BuildHierarchy(results, authority, "svc") {
+		add(e)
+	}
+	for _, r := range results {
+		add(r.FileEntity)
+		for _, e := range r.Entities {
+			if e.ID != r.FileEntity.ID {
+				add(e)
+			}
+		}
+	}
+	return out
+}
+
+// Finding 3: the package a file declares is a symbol's package scope, and
+// `(*T).M` needs a receiver.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerMatchesParsedGoScopes(t *testing.T) {
+	code := goCode(t, map[string]string{
+		"go.mod":         "module example.com/svc\n\ngo 1.23\n",
+		"tools/entry.go": "package ctl\n\nfunc Start() {}\n",
+		"tools/t.go":     "package ctl\n\ntype T struct{}\n\nfunc (t *T) Run() {}\n",
+		"run/run.go":     "package run\n\nfunc Run() {}\n",
+	})
+	var start, method, free string
+	for _, e := range code {
+		switch {
+		case strings.HasSuffix(e.ID, ".function.tools-entry-go-Start"):
+			start = e.ID
+		case strings.HasSuffix(e.ID, ".method.tools-t-go-T-Run"):
+			method = e.ID
+		case strings.HasSuffix(e.ID, ".function.run-run-go-Run"):
+			free = e.ID
+		}
+	}
+	if start == "" || method == "" || free == "" {
+		ids := make([]string, 0, len(code))
+		for _, e := range code {
+			ids = append(ids, e.ID)
+		}
+		t.Fatalf("parsed entities lack a fixture symbol: %v", ids)
+	}
+	tests := []struct {
+		mention string
+		want    []string
+	}{
+		{"ctl.Start", []string{start}},
+		{"tools.ctl.Start", []string{start}},
+		{"tools.Start", nil},
+		{"(*tools).Start", nil},
+		{"(*T).Run", []string{method}},
+		{"T.Run", []string{method}},
+		{"ctl.T.Run", []string{method}},
+		{"(*run).Run", nil},
+		{"run.Run", []string{free}},
+		{"Run", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.mention, func(t *testing.T) {
+			p := sysSvc + "web.chunk.p"
+			w := newLinkWorld(append(slices.Clone(code), passageWith(p, tt.mention))...)
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(p); !slices.Equal(got, tt.want) {
+				t.Fatalf("links = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// Finding 4: the doc source records `[source](./main.go)` and `[folder](./Start/)`
+// as main.go and Start, so a bare identifier is a root path too.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerReadsABareIdentifierAsARootPathToo(t *testing.T) {
+	const (
+		mainFile = sysSvc + "golang.file.main-go"
+		folder   = sysSvc + "code.folder.Start"
+		startFn  = sysSvc + "golang.function.a-go-Start"
+		p        = sysDocs + "web.chunk.p"
+	)
+	tests := []struct {
+		mention string
+		want    []string
+	}{
+		{"main.go", []string{mainFile}},
+		{"Start", nil},
+		{"Start()", []string{startFn}},
+		{"svc.Start", []string{startFn}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.mention, func(t *testing.T) {
+			w := newLinkWorld(
+				linkCode(mainFile, "file", "main.go", "main.go", "main"),
+				linkCode(folder, "folder", "Start", "Start", ""),
+				fn(startFn, "Start", "a.go", "svc"),
+				passageWith(p, tt.mention),
+			)
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(p); !slices.Equal(got, tt.want) {
+				t.Fatalf("links = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// Finding 5: the pass that marks a target stale removes its incoming links,
+// even from a passage its listing omitted.
+//
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestLinksToANewlyStaleTargetGoEvenFromAnOmittedPassage(t *testing.T) {
+	const (
+		f = sysSvc + "golang.function.a-go-Start"
+		p = sysSvc + "web.chunk.p"
+	)
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	w.omit[p] = true
+	if err := w.pass(t, "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	if !isMarkedStale(w.entities[f].Triples) {
+		t.Fatal("target not marked")
+	}
+	if got := w.links(p); got != nil || w.holderLists == 0 {
+		t.Fatalf("links = %v after %d holder listings, want none after one", got, w.holderLists)
+	}
+}
+
+// Finding 6: an entity an index lookup recovers counts against max_entities.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerCountsRecoveredCandidatesAgainstMaxEntities(t *testing.T) {
+	const (
+		local   = sysSvc + "golang.function.a-go-Start"
+		foreign = sysOther + "golang.function.o-go-Start"
+		p       = sysSvc + "web.chunk.p"
+	)
+	w := newLinkWorld(fn(local, "Start", "a.go", "svc"), fn(foreign, "Start", "o.go", "o"), passageWith(p, "Start"))
+	w.omit[foreign] = true
+	w.maxEntities = 2
+	err := w.pass(t)
+	if err == nil || !strings.Contains(err.Error(), "max_entities") {
+		t.Fatalf("pass = %v, want the max_entities refusal", err)
+	}
+	if len(w.linkWrites) != 0 {
+		t.Fatalf("link writes = %v, want none", w.linkWrites)
+	}
+}
+
+// Finding 7: a cancelled linker returns at once, even when no passage changes.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stop ends a running staleness pass
+func TestLinkerStopsWhenCancelledOnAnUnchangedPass(t *testing.T) {
+	p := passageWith(sysSvc+"web.chunk.p", "Nothing")
+	w := newLinkWorld(p)
+	c := &Component{authority: entityid.Authority{Org: "acme", Platform: "semsource"}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.reconcileDocLinks(ctx, prefixQuerier{client: w}, w, linkInput{entities: []gtypes.EntityState{p}, head: w.rev, budget: 10}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }

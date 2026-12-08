@@ -27,42 +27,64 @@ import (
 // group to that set, fenced at the revision it read the passage at.
 
 const (
-	byNameSubject = "graph.query.byName"
-	lookupTimeout = 30 * time.Second
+	byNameSubject    = "graph.query.byName"
+	predicateSubject = "graph.query.predicate"
+	lookupTimeout    = 30 * time.Second
 )
 
 var identPart = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)
 
 // mentionRef is what a mention can name: a symbol by its name and the
-// qualifiers written before it, right to left, or a file or folder by path.
+// qualifiers written before it, right to left, and or a file or folder by path.
+// recv is set for `(*T).M`, whose qualifier must be a Go receiver.
 type mentionRef struct {
 	name  string
 	quals []string
+	recv  bool
 	path  string
+}
+
+func (r mentionRef) empty() bool { return r.name == "" && r.path == "" }
+
+// lookupKeys are the names byName is asked for to confirm r: the identifier,
+// and the basename of the path (D3 as amended on PR #631).
+func (r mentionRef) lookupKeys() []string {
+	var keys []string
+	if r.name != "" {
+		keys = append(keys, r.name)
+	}
+	if r.path != "" && path.Base(r.path) != r.name {
+		keys = append(keys, path.Base(r.path))
+	}
+	return keys
 }
 
 // parseMention reads one recorded mention. `Name`, `Name()`, `a.b.Name`,
 // `T.M` and `(*T).M` name a symbol; a mention holding a slash, or one that is
-// no identifier form, names a path.
-//
-// shortcut: a lone file name that is also an identifier form, such as
-// `main.go`, is read as a qualified name only, so it never links to its file;
-// read it as a path too when a doc asks for a root-level file by bare name.
+// no identifier form, names a path. An identifier form written without
+// parentheses may also be a root-level file or folder: the doc source records
+// an explicit relative link such as `./main.go` or `./Start/` as `main.go` and
+// `Start`. Both readings are candidates, so such a mention links only when one
+// entity fits either.
 func parseMention(m string) mentionRef {
-	ident := strings.TrimSuffix(m, "()")
+	ident, parens := strings.CutSuffix(m, "()")
 	if rest, ok := strings.CutPrefix(ident, "(*"); ok {
 		if typ, name, ok := strings.Cut(rest, ")."); ok && identPart.MatchString(typ) && identPart.MatchString(name) {
-			return mentionRef{name: name, quals: []string{typ}}
+			return mentionRef{name: name, quals: []string{typ}, recv: true}
 		}
 	}
 	parts := strings.Split(ident, ".")
 	if !strings.Contains(m, "/") && !slices.ContainsFunc(parts, func(p string) bool { return !identPart.MatchString(p) }) {
 		quals := slices.Clone(parts[:len(parts)-1])
 		slices.Reverse(quals)
-		return mentionRef{name: parts[len(parts)-1], quals: quals}
+		ref := mentionRef{name: parts[len(parts)-1], quals: quals}
+		if !parens {
+			ref.path = m
+		}
+		return ref
 	}
 	p := path.Clean(strings.TrimSuffix(m, "/"))
-	if p == "." || strings.HasPrefix(p, "../") || strings.HasPrefix(p, "/") {
+	if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.HasPrefix(p, "/") {
 		return mentionRef{}
 	}
 	return mentionRef{path: p}
@@ -85,30 +107,46 @@ type linkGraph struct {
 	byName map[string][]string
 	byPath map[string][]string
 	stale  map[string]bool
+	// exact holds the revision of every entity read exactly this attempt; gone
+	// the IDs such a read found deleted.
+	exact map[string]uint64
+	gone  map[string]bool
+	// listed is the attempt's own enumeration, against which recovered
+	// entities are counted; budget is how many more it may hold.
+	listed map[string]bool
+	budget int
+	// replies holds each confirmed lookup key's reply; changes counts the
+	// additions and exact reads that can change a resolution.
+	replies map[string]*lookupReply
+	changes int
 }
 
-func newLinkGraph(entities []gtypes.EntityState, applied map[string]bool) *linkGraph {
-	g := &linkGraph{byID: map[string]*gtypes.EntityState{}, byName: map[string][]string{}, byPath: map[string][]string{}, stale: applied}
+func newLinkGraph(entities []gtypes.EntityState, applied map[string]bool, budget int) *linkGraph {
+	g := &linkGraph{
+		byID: map[string]*gtypes.EntityState{}, byName: map[string][]string{}, byPath: map[string][]string{},
+		stale: applied, exact: map[string]uint64{}, gone: map[string]bool{}, listed: map[string]bool{},
+		budget: budget, replies: map[string]*lookupReply{},
+	}
 	for i := range entities {
-		g.add(&entities[i])
+		g.listed[entities[i].ID] = true
+		g.put(&entities[i])
 	}
 	return g
 }
 
-func (g *linkGraph) add(e *gtypes.EntityState) {
-	if _, ok := g.byID[e.ID]; ok {
-		return
-	}
+// put adds or replaces an entity's state and indexes it by its title or path.
+// An old index entry left by a replaced state is harmless: match re-reads the
+// title and path from the current state.
+func (g *linkGraph) put(e *gtypes.EntityState) {
 	g.byID[e.ID] = e
 	switch semsourceast.CodeEntityType(tripleString(e.Triples, semsourceast.CodeType)) {
-	case "":
+	case "", semsourceast.TypeRepo:
 	case semsourceast.TypeFile, semsourceast.TypeFolder:
-		if p := tripleString(e.Triples, semsourceast.CodePath); p != "" {
+		if p := tripleString(e.Triples, semsourceast.CodePath); p != "" && !slices.Contains(g.byPath[p], e.ID) {
 			g.byPath[p] = append(g.byPath[p], e.ID)
 		}
-	case semsourceast.TypeRepo:
 	default:
-		if n := tripleString(e.Triples, semsourceast.DcTitle); n != "" {
+		if n := tripleString(e.Triples, semsourceast.DcTitle); n != "" && !slices.Contains(g.byName[n], e.ID) {
 			g.byName[n] = append(g.byName[n], e.ID)
 		}
 	}
@@ -121,41 +159,77 @@ func (g *linkGraph) isStale(e *gtypes.EntityState) bool {
 	return isMarkedStale(e.Triples)
 }
 
-// match judges one candidate (D3). A path matches the file or folder with that
-// path. A name matches an equal title when every written qualifier, right to
-// left, equals the candidate's next scope: its enclosing types (a Go method's
-// receiver, otherwise a type it belongs to), then its package, then the
-// directories of its path from the innermost out, where a directory named as
-// the package was already matched by it.
+// readExact reads id once per attempt and replaces its state in g. An entity
+// the attempt did not list counts against the enumeration budget.
+func (g *linkGraph) readExact(ctx context.Context, mut lifecycleMutator, id string) error {
+	if _, ok := g.exact[id]; ok || g.gone[id] {
+		return nil
+	}
+	if !g.listed[id] {
+		if g.budget <= 0 {
+			return errLinkBudget
+		}
+		g.budget--
+		g.listed[id] = true
+	}
+	exact, err := mut.ReadAuthoritative(ctx, id)
+	if isEntityNotFound(err) {
+		g.gone[id] = true
+		g.changes++
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", id, err)
+	}
+	g.exact[id] = exact.KVRevision
+	g.put(exact.Entity)
+	g.changes++
+	return nil
+}
+
+// match judges one candidate (D3). A file or folder matches a path equal to
+// its own. Any other code entity matches a name equal to its title when every
+// written qualifier, right to left, equals the candidate's next scope (see
+// scopes); `(*T).M` also needs its scope to come from a Go receiver.
 func (g *linkGraph) match(id string, ref mentionRef) verdict {
 	e, ok := g.byID[id]
-	if !ok || g.isStale(e) {
+	if !ok || g.gone[id] || g.isStale(e) {
 		return noMatch
 	}
-	if ref.path != "" {
-		return boolVerdict(tripleString(e.Triples, semsourceast.CodePath) == ref.path)
+	switch semsourceast.CodeEntityType(tripleString(e.Triples, semsourceast.CodeType)) {
+	case "", semsourceast.TypeRepo:
+		return noMatch
+	case semsourceast.TypeFile, semsourceast.TypeFolder:
+		return boolVerdict(ref.path != "" && tripleString(e.Triples, semsourceast.CodePath) == ref.path)
 	}
-	if tripleString(e.Triples, semsourceast.DcTitle) != ref.name {
+	if ref.name == "" || tripleString(e.Triples, semsourceast.DcTitle) != ref.name {
 		return noMatch
 	}
-	scopes, unknownAt := g.scopes(e)
+	scopes, unknownAt, viaReceiver := g.scopes(e)
 	for i, q := range ref.quals {
 		if i == unknownAt {
 			return mayMatch
 		}
-		if i >= len(scopes) || scopes[i] != q {
+		if i >= len(scopes) || scopes[i] != q || (i == 0 && ref.recv && !viaReceiver) {
 			return noMatch
 		}
 	}
 	return isMatch
 }
 
-// scopes returns a symbol's scope names, innermost first. unknownAt is the
-// index at which an enclosing entity was not in the pass, or -1.
-func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt int) {
+// scopes returns a symbol's scope names, innermost first: its enclosing types
+// (a Go method's receiver, otherwise a type it belongs to), then its package,
+// one scope per dotted segment, read from the symbol or else from the file it
+// belongs to, then the directories of its path from the innermost out, less
+// those the package already named. unknownAt is the index at which an
+// enclosing entity was not in the pass, or -1; viaReceiver reports that the
+// first scope is a receiver.
+func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt int, viaReceiver bool) {
 	seen := map[string]bool{e.ID: true}
+	var file *gtypes.EntityState
 	for cur := e; ; {
 		parent := tripleString(cur.Triples, semsourceast.CodeReceiver)
+		fromReceiver := parent != "" && cur == e
 		if parent == "" {
 			parent = tripleString(cur.Triples, semsourceast.CodeBelongsTo)
 		}
@@ -164,31 +238,44 @@ func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt in
 		}
 		seen[parent] = true
 		p, ok := g.byID[parent]
-		if !ok {
-			return scopes, len(scopes)
+		if !ok || g.gone[parent] {
+			return scopes, len(scopes), viaReceiver
 		}
-		switch semsourceast.CodeEntityType(tripleString(p.Triples, semsourceast.CodeType)) {
-		case "", semsourceast.TypeFile, semsourceast.TypeFolder, semsourceast.TypeRepo, semsourceast.TypePackage:
-			parent = ""
+		kind := semsourceast.CodeEntityType(tripleString(p.Triples, semsourceast.CodeType))
+		if kind == semsourceast.TypeFile {
+			file = p
 		}
-		if parent == "" {
+		if kind == "" || kind == semsourceast.TypeFile || kind == semsourceast.TypeFolder ||
+			kind == semsourceast.TypeRepo || kind == semsourceast.TypePackage {
 			break
+		}
+		if len(scopes) == 0 {
+			viaReceiver = fromReceiver
 		}
 		scopes = append(scopes, tripleString(p.Triples, semsourceast.DcTitle))
 		cur = p
 	}
-	// A dotted package (Java's com.acme.foo) is one scope per segment, as a
-	// mention writes it.
+	pkgName := tripleString(e.Triples, semsourceast.CodePackage)
+	if pkgName == "" && file != nil {
+		pkgName = tripleString(file.Triples, semsourceast.CodePackage)
+	}
 	var pkg []string
-	if p := tripleString(e.Triples, semsourceast.CodePackage); p != "" {
-		pkg = strings.Split(p, ".")
+	if pkgName != "" {
+		pkg = strings.Split(pkgName, ".")
 		slices.Reverse(pkg)
 		scopes = append(scopes, pkg...)
 	}
-	dirs := strings.Split(path.Dir(tripleString(e.Triples, semsourceast.CodePath)), "/")
+	filePath := tripleString(e.Triples, semsourceast.CodePath)
+	dirs := strings.Split(path.Dir(filePath), "/")
 	slices.Reverse(dirs)
+	// A Python module path names the file itself first (pkg.sub.mod for
+	// pkg/sub/mod.py); the directories line up with the segments after it.
+	off := 0
+	if stem := strings.TrimSuffix(path.Base(filePath), path.Ext(filePath)); len(pkg) > 1 && pkg[0] == stem && len(dirs) > 0 && dirs[0] == pkg[1] {
+		off = 1
+	}
 	skip := 0 // the package's own directories were matched as the package
-	for skip < len(dirs) && skip < len(pkg) && dirs[skip] == pkg[skip] {
+	for skip < len(dirs) && skip+off < len(pkg) && dirs[skip] == pkg[skip+off] {
 		skip++
 	}
 	for _, d := range dirs[skip:] {
@@ -196,8 +283,12 @@ func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt in
 			scopes = append(scopes, d)
 		}
 	}
-	return scopes, -1
+	return scopes, -1, viaReceiver
 }
+
+// errLinkBudget refuses an attempt whose exact reads would hold more entities
+// than max_entities, as a longer listing is refused (review round 1, finding 6).
+var errLinkBudget = errors.New("lifecycle enumeration truncated at max_entities")
 
 func boolVerdict(b bool) verdict {
 	if b {
@@ -206,11 +297,29 @@ func boolVerdict(b bool) verdict {
 	return noMatch
 }
 
+// candidates are the entities g holds under ref's name, its path, and every
+// confirmed lookup of ref's keys.
 func (g *linkGraph) candidates(ref mentionRef) []string {
-	if ref.path != "" {
-		return g.byPath[ref.path]
+	var out []string
+	add := func(ids []string) {
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
 	}
-	return g.byName[ref.name]
+	if ref.name != "" {
+		add(g.byName[ref.name])
+	}
+	if ref.path != "" {
+		add(g.byPath[ref.path])
+	}
+	for _, k := range ref.lookupKeys() {
+		if r := g.replies[k]; r != nil {
+			add(r.ids)
+		}
+	}
+	return out
 }
 
 // resolve returns the one entity ref links to (D3): the only match in the
@@ -249,9 +358,27 @@ func (g *linkGraph) resolve(ref mentionRef, system string) (target string, local
 	return "", local
 }
 
+// confirmed reports whether ref's resolution rests on exact reads and complete
+// lookups: every key looked up, every candidate read exactly, and the index
+// showing every candidate that matches (D3; review round 1, finding 1).
+func (g *linkGraph) confirmed(ref mentionRef) bool {
+	for _, k := range ref.lookupKeys() {
+		if g.replies[k] == nil {
+			return false
+		}
+	}
+	for _, id := range g.candidates(ref) {
+		if _, ok := g.exact[id]; !ok && !g.gone[id] {
+			return false
+		}
+	}
+	return true
+}
+
 // desiredLinks is the set of targets a passage's mentions resolve to; a stale
-// passage has none (D5).
-func (g *linkGraph) desiredLinks(e *gtypes.EntityState) []string {
+// passage has none (D5). With confirmedOnly, a mention links only when its
+// resolution is confirmed.
+func (g *linkGraph) desiredLinks(e *gtypes.EntityState, confirmedOnly bool) []string {
 	if g.isStale(e) {
 		return nil
 	}
@@ -259,7 +386,7 @@ func (g *linkGraph) desiredLinks(e *gtypes.EntityState) []string {
 	var out []string
 	for _, m := range tripleStrings(e.Triples, source.DocMention) {
 		ref := parseMention(m)
-		if ref.name == "" && ref.path == "" {
+		if ref.empty() || (confirmedOnly && !g.confirmed(ref)) {
 			continue
 		}
 		if t, _ := g.resolve(ref, system); t != "" && !slices.Contains(out, t) {
@@ -289,95 +416,310 @@ func tripleStrings(triples []message.Triple, predicate string) []string {
 	return out
 }
 
-// linkLookup confirms a candidate set against the graph index.
-type linkLookup interface {
-	lookup(ctx context.Context, ref mentionRef, minRevision uint64) ([]string, error)
+// lookupReply is one complete, ready byName reply: the IDs it names, exactly
+// as cased, and the revision it reflects.
+type lookupReply struct {
+	ids     []string
+	indexed uint64
 }
 
-// reconcileDocLinks links the mentions of every passage in the listing (D1).
-// The lifecycle pass calls it only once every marker write of the attempt
-// succeeded, since links follow the markers the attempt applied (D5): stale
-// says which entities it marked (true) or cleared (false). A failed attempt is
-// re-run or reported, and the next successful one links.
+// linkLookup reads the graph index for the linker.
+type linkLookup interface {
+	lookup(ctx context.Context, name string, minRevision uint64) (*lookupReply, error)
+	linked(ctx context.Context, minRevision uint64) ([]string, error)
+}
+
+// linkInput is what one attempt hands the linker: every entity it judged, the
+// markers it applied (true marked, false cleared), the ENTITY_STATES head read
+// before its listing (or the error reading it), and how many more entities the
+// enumeration budget allows.
+type linkInput struct {
+	entities []gtypes.EntityState
+	applied  map[string]bool
+	head     uint64
+	headErr  error
+	budget   int
+}
+
+// linkAfterMarkers runs the linker only when every marker write of the
+// attempt succeeded (failures is nil): links follow the markers the attempt
+// applied (D5), and a failed attempt is re-run or reported, so the next
+// successful one links. Otherwise it returns the attempt's outcome unchanged.
+func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut lifecycleMutator, in linkInput, conflictOnly bool, failures error) (bool, error) {
+	if failures != nil {
+		return conflictOnly, failures
+	}
+	return c.reconcileDocLinks(ctx, look, mut, in)
+}
+
+// reconcileDocLinks links the mentions of every passage the attempt holds
+// (D1). The lifecycle pass calls it only once every marker write of the attempt
+// succeeded, since links follow the markers the attempt applied (D5).
 //
-// A passage whose links already equal what the listing resolves is not
-// written. Any other passage is read exactly and resolved again from that
-// read, and each mention its own system does not already hold two candidates
-// for is confirmed by a complete, ready index lookup (D3); an entity the
-// lookup names that the listing omitted is read exactly and judged too
-// (semengine#821). The links group is then reconciled fenced at the passage's
-// read revision. A failed read, lookup or write writes nothing for that
-// passage and is returned, joined, as the pass's failure; conflictOnly
-// reports that every failure is a revision_mismatch refusal, or an index not
-// yet at the passage's revision, which re-runs it: a passage whose marker this
-// attempt cleared was written a moment before its lookup asks for it.
-func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut lifecycleMutator, entities []gtypes.EntityState, stale map[string]bool) (conflictOnly bool, err error) {
-	g := newLinkGraph(entities, stale)
+// It decides before it writes. A passage whose links differ from what the
+// pass's entities resolve to is read exactly, and each of its mentions that
+// its own system does not already hold two candidates for is confirmed: byName
+// is asked, at no lower revision than the head read before the listing, for
+// each key, and every candidate the listing or the reply names is read
+// exactly. Confirmation can find a competitor that changes another passage's
+// resolution, so the passages are judged again until no confirmation changes
+// anything; then each changed passage's links group is reconciled to its
+// confirmed links, fenced at its read revision. When the attempt marked a code
+// entity stale, every passage holding a link is found through the index, so a
+// link to a newly stale target is removed even when the listing omitted its
+// passage.
+//
+// A failed read or lookup writes nothing for the passages that needed it and
+// is returned, joined, as the pass's failure; conflictOnly reports that every
+// failure is a revision_mismatch refusal, or an index not yet at the asked
+// revision, which re-runs the pass.
+func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut lifecycleMutator, in linkInput) (conflictOnly bool, err error) {
+	g := newLinkGraph(in.entities, in.applied, in.budget)
 	written := 0
 	defer func() {
 		if written > 0 || err != nil {
 			c.logger.Info("doc links reconciled", "passages_relinked", written, "error", err)
 		}
 	}()
-	prefix := c.authority.Org + "." + c.authority.Platform + "."
-	conflictOnly = true
-	for i := range entities {
-		e := &entities[i]
-		if !hasPredicate(e.Triples, source.DocMention) && !hasPredicate(e.Triples, source.DocLinkMentions) {
-			continue
-		}
-		if slices.Equal(g.desiredLinks(e), currentLinks(e.Triples)) {
-			// Nothing to write, so nothing to confirm. A competing candidate
-			// the listing omitted (semengine#821) is seen by a later pass.
-			continue
-		}
-		if ctx.Err() != nil {
-			return false, errors.Join(err, ctx.Err())
-		}
-		wrote, perr := c.relinkPassage(ctx, look, mut, g, e.ID, prefix)
-		if perr != nil {
-			err = errors.Join(err, perr)
-			conflictOnly = conflictOnly && (isRevisionMismatch(perr) || isRevisionNotReached(perr))
-			continue
-		}
-		if wrote {
-			written++
-		}
+	l := &linker{c: c, look: look, mut: mut, g: g, in: in,
+		prefix: c.authority.Org + "." + c.authority.Platform + ".", failed: map[string]error{}}
+	passages, err := l.passages(ctx)
+	if err != nil {
+		return false, err
 	}
-	return conflictOnly, err
+	changed, err := l.decide(ctx, passages)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range changed {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if l.failed[id] != nil {
+			continue
+		}
+		if err := l.write(ctx, id); err != nil {
+			l.failed[id] = err
+			continue
+		}
+		written++
+	}
+	return l.result()
 }
 
-func (c *Component) relinkPassage(ctx context.Context, look linkLookup, mut lifecycleMutator, g *linkGraph, id, prefix string) (bool, error) {
-	exact, err := mut.ReadAuthoritative(ctx, id)
-	if isEntityNotFound(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("read passage %s for links: %w", id, err)
-	}
-	passage := exact.Entity
-	current := currentLinks(passage.Triples)
-	if slices.Equal(g.desiredLinks(passage), current) {
-		return false, nil
-	}
-	if !g.isStale(passage) {
-		system := entityIDSystem(id)
-		for _, m := range tripleStrings(passage.Triples, source.DocMention) {
-			ref := parseMention(m)
-			if ref.name == "" && ref.path == "" {
-				continue
-			}
-			if _, local := g.resolve(ref, system); local >= 2 {
-				continue // more candidates cannot make it unique
-			}
-			if err := c.confirmCandidates(ctx, look, mut, g, ref, exact.KVRevision, prefix); err != nil {
-				return false, fmt.Errorf("confirm mention %q of %s: %w", m, id, err)
-			}
+// linker holds one attempt's linking state.
+type linker struct {
+	c      *Component
+	look   linkLookup
+	mut    lifecycleMutator
+	g      *linkGraph
+	in     linkInput
+	prefix string
+	// failed records, per passage, why it is not written; passage the exact
+	// state and revision each changed passage was read at.
+	failed  map[string]error
+	passage map[string]*gtypes.ExactEntity
+}
+
+// passages returns the IDs of every entity that may hold mentions or links:
+// those the attempt holds, plus, when it marked a code entity stale, every holder
+// of a link the index names, read exactly (D5; review round 1, finding 5).
+func (l *linker) passages(ctx context.Context) ([]string, error) {
+	var ids []string
+	for i := range l.in.entities {
+		e := &l.in.entities[i]
+		if hasPredicate(e.Triples, source.DocMention) || hasPredicate(e.Triples, source.DocLinkMentions) {
+			ids = append(ids, e.ID)
 		}
 	}
-	desired := g.desiredLinks(passage)
-	if slices.Equal(desired, current) {
-		return false, nil
+	// Only a code entity can be a link's target; a passage the attempt marked
+	// is among the entities it holds.
+	markedCode := false
+	for id, v := range l.in.applied {
+		if e := l.g.byID[id]; v && e != nil && tripleString(e.Triples, semsourceast.CodeType) != "" {
+			markedCode = true
+		}
+	}
+	if !markedCode {
+		return ids, nil
+	}
+	if l.in.headErr != nil {
+		return nil, fmt.Errorf("read the entity-state head: %w", l.in.headErr)
+	}
+	holders, err := l.look.linked(ctx, l.in.head)
+	if err != nil {
+		return nil, fmt.Errorf("list linked passages: %w", err)
+	}
+	for _, id := range holders {
+		if l.g.byID[id] != nil || !strings.HasPrefix(id, l.prefix) {
+			continue
+		}
+		if err := l.g.readExact(ctx, l.mut, id); err != nil {
+			return nil, err
+		}
+		if !l.g.gone[id] {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// decide confirms every passage whose links would change until a round of
+// confirmation changes nothing, and returns those passages, sorted. A budget
+// overrun or cancellation is returned; any other failure is recorded against
+// its passage.
+func (l *linker) decide(ctx context.Context, passages []string) ([]string, error) {
+	l.passage = map[string]*gtypes.ExactEntity{}
+	for {
+		before := l.g.changes
+		var changed []string
+		for _, id := range passages {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			e := l.state(id)
+			if e == nil || slices.Equal(l.g.desiredLinks(e, false), currentLinks(e.Triples)) {
+				continue
+			}
+			changed = append(changed, id)
+			if l.failed[id] != nil {
+				continue
+			}
+			// Lookups and reads are memoized, so confirming a passage again
+			// costs only what a competitor found since has added.
+			if err := l.confirmPassage(ctx, id); err != nil {
+				if errors.Is(err, errLinkBudget) || ctx.Err() != nil {
+					return nil, err
+				}
+				l.failed[id] = err
+			}
+		}
+		if l.g.changes == before {
+			slices.Sort(changed)
+			return changed, nil
+		}
+	}
+}
+
+// state is a passage's latest known state: its exact read, else its listing.
+func (l *linker) state(id string) *gtypes.EntityState {
+	if x := l.passage[id]; x != nil {
+		return x.Entity
+	}
+	return l.g.byID[id]
+}
+
+// confirmPassage reads a passage exactly, once, and confirms each of its
+// mentions.
+func (l *linker) confirmPassage(ctx context.Context, id string) error {
+	exact := l.passage[id]
+	if exact == nil {
+		var err error
+		exact, err = l.mut.ReadAuthoritative(ctx, id)
+		if isEntityNotFound(err) {
+			l.failed[id] = errPassageGone
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read passage %s for links: %w", id, err)
+		}
+		l.passage[id] = exact
+		l.g.changes++
+	}
+	if l.g.isStale(exact.Entity) {
+		return nil
+	}
+	system := entityIDSystem(id)
+	for _, m := range tripleStrings(exact.Entity.Triples, source.DocMention) {
+		ref := parseMention(m)
+		if ref.empty() {
+			continue
+		}
+		if _, local := l.g.resolve(ref, system); local >= 2 {
+			continue // more candidates cannot make it unique
+		}
+		if err := l.confirm(ctx, ref, max(l.in.head, exact.KVRevision)); err != nil {
+			return fmt.Errorf("confirm mention %q of %s: %w", m, id, err)
+		}
+	}
+	return nil
+}
+
+var errPassageGone = errors.New("passage deleted")
+
+// confirm looks up each of ref's keys and reads every candidate exactly. The
+// index must show each candidate that matches: one it leaves out was written
+// after the revision it reflects, or the index disagrees with the entity, and
+// either way uniqueness is not established.
+func (l *linker) confirm(ctx context.Context, ref mentionRef, minRevision uint64) error {
+	if l.in.headErr != nil {
+		return fmt.Errorf("read the entity-state head: %w", l.in.headErr)
+	}
+	for _, k := range ref.lookupKeys() {
+		if l.g.replies[k] != nil {
+			continue
+		}
+		reply, err := l.look.lookup(ctx, k, minRevision)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for _, id := range reply.ids {
+			if strings.HasPrefix(id, l.prefix) {
+				ids = append(ids, id)
+			}
+		}
+		reply.ids = ids
+		l.g.replies[k] = reply
+		l.g.changes++
+	}
+	for _, id := range l.g.candidates(ref) {
+		if err := l.g.readExact(ctx, l.mut, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range l.g.candidates(ref) {
+		if l.g.match(id, ref) == noMatch || l.inReplies(id, ref) {
+			continue
+		}
+		if l.g.exact[id] > l.minIndexed(ref) {
+			return errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached,
+				fmt.Errorf("candidate %s at revision %d is newer than the index", id, l.g.exact[id]))
+		}
+		return fmt.Errorf("index lookup does not show candidate %s", id)
+	}
+	return nil
+}
+
+func (l *linker) inReplies(id string, ref mentionRef) bool {
+	for _, k := range ref.lookupKeys() {
+		if slices.Contains(l.g.replies[k].ids, id) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *linker) minIndexed(ref mentionRef) uint64 {
+	var low uint64
+	for i, k := range ref.lookupKeys() {
+		if r := l.g.replies[k].indexed; i == 0 || r < low {
+			low = r
+		}
+	}
+	return low
+}
+
+// write reconciles one changed passage's links group to its confirmed links,
+// fenced at the revision decide read it at.
+func (l *linker) write(ctx context.Context, id string) error {
+	exact := l.passage[id]
+	if exact == nil {
+		return fmt.Errorf("passage %s was not read", id)
+	}
+	desired := l.g.desiredLinks(exact.Entity, true)
+	if slices.Equal(desired, currentLinks(exact.Entity.Triples)) {
+		return nil
 	}
 	now := time.Now()
 	triples := make([]message.Triple, 0, len(desired))
@@ -388,7 +730,7 @@ func (c *Component) relinkPassage(ctx context.Context, look linkLookup, mut life
 			Source:   lifecycleEdgeSource, Timestamp: now, Confidence: 1.0,
 		})
 	}
-	_, err = mut.Reconcile(ctx, projection.ReconcileMutation{
+	_, err := l.mut.Reconcile(ctx, projection.ReconcileMutation{
 		Contract:         graph.SourceEntityContract().Name,
 		Group:            graph.GroupLinks,
 		EntityID:         id,
@@ -397,35 +739,29 @@ func (c *Component) relinkPassage(ctx context.Context, look linkLookup, mut life
 		Metadata:         projection.MutationMetadata{Source: lifecycleEdgeSource, Timestamp: now},
 	})
 	if isEntityNotFound(err) {
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("reconcile links of %s: %w", id, err)
-	}
-	return true, nil
-}
-
-// confirmCandidates adds to g every entity in the authority the index names
-// for ref that g does not hold yet, read exactly.
-func (c *Component) confirmCandidates(ctx context.Context, look linkLookup, mut lifecycleMutator, g *linkGraph, ref mentionRef, minRevision uint64, prefix string) error {
-	ids, err := look.lookup(ctx, ref, minRevision)
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if _, ok := g.byID[id]; ok || !strings.HasPrefix(id, prefix) {
-			continue
-		}
-		exact, err := mut.ReadAuthoritative(ctx, id)
-		if isEntityNotFound(err) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("read candidate %s: %w", id, err)
-		}
-		g.add(exact.Entity)
+		return fmt.Errorf("reconcile links of %s: %w", id, err)
 	}
 	return nil
+}
+
+// result joins the recorded failures, sorted by passage.
+func (l *linker) result() (conflictOnly bool, err error) {
+	conflictOnly = true
+	ids := make([]string, 0, len(l.failed))
+	for id, e := range l.failed {
+		if !errors.Is(e, errPassageGone) {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		err = errors.Join(err, l.failed[id])
+		conflictOnly = conflictOnly && (isRevisionMismatch(l.failed[id]) || isRevisionNotReached(l.failed[id]))
+	}
+	return conflictOnly, err
 }
 
 func hasPredicate(triples []message.Triple, predicate string) bool {
@@ -433,38 +769,50 @@ func hasPredicate(triples []message.Triple, predicate string) bool {
 }
 
 // lookup asks the graph index, with byName and no result limit, for every
-// entity that could be ref's candidate: by the identifier for a name, by the
-// basename for a path, since every file and folder is titled with its basename
-// (D3 as amended on PR #631). The caller keeps only those whose title, or
-// whose full path, matches. The reply must be ready at minRevision and
-// complete: a refusal, an unreadable index row or a damaged entity left out is
-// an error, never a shorter list.
-func (p prefixQuerier) lookup(ctx context.Context, ref mentionRef, minRevision uint64) ([]string, error) {
-	name := ref.name
-	if ref.path != "" {
-		name = path.Base(ref.path)
-	}
+// entity titled name, exactly as cased: a symbol by its identifier, a file or
+// folder by its basename (D3 as amended on PR #631). The reply must be ready
+// at minRevision and complete: a refusal, a malformed reply, an unreadable
+// index row or a damaged entity left out is an error, never a shorter list.
+func (p prefixQuerier) lookup(ctx context.Context, name string, minRevision uint64) (*lookupReply, error) {
 	req := struct {
 		Name string `json:"name"`
 		gtypes.MinRevisionField
 	}{Name: name, MinRevisionField: gtypes.MinRevisionField{MinRevision: minRevision}}
 	var resp gtypes.QueryResponse[gtypes.NameData]
-	if err := p.request(ctx, byNameSubject, req, &resp); err != nil {
+	if err := p.request(ctx, byNameSubject, req, &resp, "matches"); err != nil {
 		return nil, err
 	}
 	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
 		return nil, err
 	}
-	var ids []string
+	reply := &lookupReply{indexed: resp.IndexedRevision}
 	for _, m := range resp.Data.Matches {
 		if m.ExactCase {
-			ids = append(ids, m.EntityID)
+			reply.ids = append(reply.ids, m.EntityID)
 		}
 	}
-	return ids, nil
+	return reply, nil
 }
 
-func (p prefixQuerier) request(ctx context.Context, subject string, req, resp any) error {
+// linked lists, complete and ready at minRevision, every entity holding a
+// doc.link.mentions edge. The index lists a predicate's holders from its keys,
+// without reading entities.
+func (p prefixQuerier) linked(ctx context.Context, minRevision uint64) ([]string, error) {
+	req := gtypes.PredicateRequest{Predicate: source.DocLinkMentions}
+	req.MinRevision = minRevision
+	var resp gtypes.QueryResponse[gtypes.PredicateData]
+	if err := p.request(ctx, predicateSubject, req, &resp, "entities"); err != nil {
+		return nil, err
+	}
+	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
+		return nil, err
+	}
+	return resp.Data.Entities, nil
+}
+
+// request sends one enveloped query and decodes its reply, refusing a reply
+// that names no producer or whose data lacks the field the verb always sends.
+func (p prefixQuerier) request(ctx context.Context, subject string, req, resp any, field string) error {
 	data, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -473,14 +821,32 @@ func (p prefixQuerier) request(ctx context.Context, subject string, req, resp an
 	if err != nil {
 		return fmt.Errorf("%s: %w", subject, err)
 	}
+	var envelope struct {
+		Data     map[string]json.RawMessage `json:"data"`
+		Producer string                     `json:"producer"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return fmt.Errorf("decode %s reply: %w", subject, err)
+	}
+	if _, ok := envelope.Data[field]; !ok || envelope.Producer == "" {
+		return fmt.Errorf("%s reply is not a complete answer: %s", subject, truncate(raw, 200))
+	}
 	if err := json.Unmarshal(raw, resp); err != nil {
 		return fmt.Errorf("decode %s reply: %w", subject, err)
 	}
 	return nil
 }
 
+func truncate(b []byte, n int) string {
+	if len(b) > n {
+		return string(b[:n]) + "..."
+	}
+	return string(b)
+}
+
 // isRevisionNotReached reports graph-index's refusal of a lookup whose
-// min_revision it has not indexed yet. It never waits, so a re-run asks again.
+// min_revision it has not indexed yet, or a candidate newer than a reply. The
+// index never waits, so a re-run asks again.
 func isRevisionNotReached(err error) bool {
 	var ce *errs.ClassifiedError
 	return errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeRevisionNotReached
@@ -496,4 +862,29 @@ func completeReply(indexed, minRevision uint64, unreadable, damaged int) error {
 		return fmt.Errorf("index lookup left out %d damaged entities", damaged)
 	}
 	return nil
+}
+
+// entityStatesHead returns the latest revision committed to ENTITY_STATES, so
+// an index lookup can be asked to reflect everything that existed when the
+// pass began listing. graph.query.prefix reports no revision of its own.
+func (c *Component) entityStatesHead(ctx context.Context) (uint64, error) {
+	if c.entityHead != nil {
+		return c.entityHead(ctx)
+	}
+	if c.client == nil {
+		return 0, errors.New("no NATS client")
+	}
+	js, err := c.client.JetStream()
+	if err != nil {
+		return 0, err
+	}
+	stream, err := js.Stream(ctx, "KV_"+gtypes.BucketEntityStates)
+	if err != nil {
+		return 0, err
+	}
+	info, err := stream.Info(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return info.State.LastSeq, nil
 }

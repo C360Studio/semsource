@@ -90,6 +90,8 @@ type Component struct {
 	// Test seams, nil in production: onLifecyclePass observes every finished
 	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
 	// between a request's validation and its admission to the queue.
+	// entityHead replaces entityStatesHead's JetStream read in tests.
+	entityHead           func(context.Context) (uint64, error)
 	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
 	onLifecycleStat      func(path string)
 	beforeLifecycleAdmit func()

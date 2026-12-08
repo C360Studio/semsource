@@ -160,6 +160,8 @@ const lifecycleAttempts = 3
 // every failure it returns is a revision_mismatch refusal, which wrote nothing.
 func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (resp graph.LifecycleRunResponse, conflictOnly bool, err error) {
 	prefix := c.authority.Org + "." + c.authority.Platform
+	// The head bounds the linker's index lookups below the listing (D3).
+	head, headErr := c.entityStatesHead(ctx)
 	entities, truncated, err := q.queryPrefixAll(ctx, prefix, c.config.maxEntities())
 	if err != nil {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("enumerate entities: %w", err)
@@ -226,9 +228,10 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		delete(c.staleSeen, id)
 	}
 
-	if failures == nil {
-		conflictOnly, failures = c.reconcileDocLinks(ctx, q, mut, append(slices.Clone(entities), omitted...), applied)
-	}
+	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, linkInput{
+		entities: append(slices.Clone(entities), omitted...), applied: applied,
+		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities) - found,
+	}, conflictOnly, failures)
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
