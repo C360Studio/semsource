@@ -58,6 +58,11 @@ type pkgTypesEntry struct {
 	decls          map[string]goTypeDecl
 	methodDecls    map[string]map[string]goMethodDecl
 	importPaths    map[string]bool
+	// methodSeen records every own-package method declaration, constrained or
+	// not, by receiver type name with parentheses removed. Only the
+	// test-implementer path reads it, as competitor evidence
+	// (go-test-implementers D1, review round 1 finding 1).
+	methodSeen map[string]map[string]bool
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -152,6 +157,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		decls:          make(map[string]goTypeDecl),
 		methodDecls:    make(map[string]map[string]goMethodDecl),
 		importPaths:    make(map[string]bool),
+		methodSeen:     make(map[string]map[string]bool),
 	}
 	fset := token.NewFileSet()
 	var files []*goast.File
@@ -272,6 +278,12 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 				if ownPackage {
 					harvestMethod(entry.methods, d, rel, constrained)
 					entry.recordMethodDecl(d, rel, imports)
+					if t, ok := recvTypeName(d); ok {
+						if entry.methodSeen[t] == nil {
+							entry.methodSeen[t] = make(map[string]bool)
+						}
+						entry.methodSeen[t][d.Name.Name] = true
+					}
 				}
 				continue
 			}
@@ -332,6 +344,32 @@ func harvestStructFields(fields map[string]map[string]goDeclType, ambiguous map[
 // harvestMethod records a method under its receiver's type name. A blank
 // method is not recorded, nor a method on a generic type, whose receiver
 // (`*Box[T]`) is no bare ident.
+// recvTypeName returns the receiver's base type name when the receiver is a
+// legal method receiver: one field with at most one name, whose type is T or
+// *T with any parentheses around the whole or the pointee (`(T)`, `*(T)`,
+// `(*T)`). Anything else (`**T`, `*(*T)`, two names or fields, a generic,
+// qualified or composite type) reports false: the test-implementer path's
+// reading of methods and production competitors (review rounds 1 and 2,
+// finding 1). The production tables keep harvestMethod's reading.
+func recvTypeName(d *goast.FuncDecl) (string, bool) {
+	if d.Recv == nil || len(d.Recv.List) != 1 || d.Name.Name == "_" {
+		return "", false
+	}
+	field := d.Recv.List[0]
+	if len(field.Names) > 1 {
+		return "", false
+	}
+	recv := goast.Unparen(field.Type)
+	if star, ok := recv.(*goast.StarExpr); ok {
+		recv = goast.Unparen(star.X)
+	}
+	id, ok := recv.(*goast.Ident)
+	if !ok {
+		return "", false
+	}
+	return id.Name, true
+}
+
 func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string, constrained bool) {
 	if len(d.Recv.List) == 0 || d.Name.Name == "_" {
 		return

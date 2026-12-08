@@ -447,15 +447,17 @@ NOT be a seed. Partial-prefix and path queries SHALL keep their existing resolut
 ### Requirement: Go interface dependents disclose what the index omits
 
 Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
-implementers declared in test files, implementers outside the interface's own package and its importing packages,
-other interfaces with the same or a larger method set, and references inside function bodies." `note` SHALL NOT
-change `complete`, and no other seed SHALL carry it.
+implementers declared in external test packages or build-constrained files, implementers outside the interface's
+own package and its importing packages, other interfaces with the same or a larger method set, and references inside
+function bodies." `note` SHALL NOT change `complete`, and no other seed SHALL carry it.
 
 #### Scenario: A healthy read of a Go interface carries the note
 
-- **GIVEN** `graph.Graphable` (a Go interface) with three indexed implementers and a healthy graph
-- **WHEN** `code_impact` is called with `{"query": "Graphable"}`
-- **THEN** its dependents carry `"complete": true`, `total` 3 and that `note`
+- **GIVEN** `graph.Graphable` (a Go interface) with three indexed production and eight internal test implementers
+  and a healthy graph
+- **WHEN** `code_impact` is called with `{"query": "Graphable"}` and every page is followed
+- **THEN** its dependents carry `"complete": true` and that `note`, which no longer names test files in general,
+  and the eight test handles appear under the `implemented_by` role with `test: true`
 
 #### Scenario: A failed read of a Go interface keeps the note
 
@@ -466,4 +468,40 @@ change `complete`, and no other seed SHALL carry it.
 
 - **WHEN** `code_impact` resolves a Go function, a Go struct or a Python class
 - **THEN** its dependents carry no `note`
+
+### Requirement: Code answers leave out symbols removed from a live file
+
+The code lens SHALL exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents
+and when selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If
+every exact match is excluded, the reply SHALL be a miss. Other stale reasons SHALL keep their visibility, and a
+full handle SHALL resolve any entity. Engine-computed relations and impact counts MAY still include one.
+
+#### Scenario: A removed caller is not a dependent
+
+- **GIVEN** a seed with two callers, one marked `symbol_removed`
+- **WHEN** an impact request pages the seed's dependents
+- **THEN** only the unmarked caller is listed and `total` is 1
+
+#### Scenario: A name that matches only removed code is a miss
+
+- **GIVEN** the only function titled `subscribeQueries` in scope is marked `symbol_removed`
+- **WHEN** `code_context` is asked for `subscribeQueries`
+- **THEN** the reply is a miss, not that function
+
+#### Scenario: A live match is kept beside a removed one
+
+- **GIVEN** two functions titled `subscribeQueries`, one marked `symbol_removed`
+- **WHEN** `code_context` is asked for `subscribeQueries`
+- **THEN** only the unmarked function is a seed
+
+#### Scenario: A deleted file's symbol is still an exact match
+
+- **GIVEN** the only function titled `Run` is marked `path_missing` because its file was deleted
+- **WHEN** `code_context` is asked for `Run`
+- **THEN** that function is returned
+
+#### Scenario: A marked entity is reachable by handle
+
+- **WHEN** the code lens is queried with the full handle of a marked function
+- **THEN** that function is returned
 

@@ -1,0 +1,26 @@
+19:32:45 seed {} 0 graph={"messages":0,"bytes":0}
+19:33:15 seed {"phase":"ready","total_entities":7828,"index":2554,"emb":356,"emb_target":7828,"emb_state":"building"} 472 graph={"messages":5,"bytes":15764}
+19:33:46 seed {"phase":"ready","total_entities":7828,"index":3413,"emb":658,"emb_target":7828,"emb_state":"building"} 735 graph={"messages":6,"bytes":17653}
+19:34:16 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":972,"emb_target":7828,"emb_state":"building"} 1075 graph={"messages":7,"bytes":19542}
+19:34:46 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":1347,"emb_target":7828,"emb_state":"building"} 1450 graph={"messages":8,"bytes":21431}
+19:35:16 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":1672,"emb_target":7828,"emb_state":"building"} 1813 graph={"messages":9,"bytes":23320}
+19:35:46 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":2070,"emb_target":7828,"emb_state":"building"} 2166 graph={"messages":10,"bytes":25209}
+19:36:16 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":2401,"emb_target":7828,"emb_state":"building"} 2475 graph={"messages":11,"bytes":27098}
+19:36:46 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":2773,"emb_target":7828,"emb_state":"building"} 2812 graph={"messages":12,"bytes":28987}
+19:37:16 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":3250,"emb_target":7828,"emb_state":"building"} 3218 graph={"messages":13,"bytes":30876}
+19:37:46 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":3640,"emb_target":7828,"emb_state":"building"} 3589 graph={"messages":14,"bytes":32765}
+19:38:17 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":3958,"emb_target":7828,"emb_state":"building"} 3906 graph={"messages":15,"bytes":34653}
+19:38:47 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":4393,"emb_target":7828,"emb_state":"building"} 4237 graph={"messages":16,"bytes":36542}
+19:39:17 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":4844,"emb_target":7828,"emb_state":"building"} 4573 graph={"messages":17,"bytes":38431}
+19:39:47 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":5222,"emb_target":7828,"emb_state":"building"} 4965 graph={"messages":18,"bytes":40320}
+19:40:17 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":5545,"emb_target":7828,"emb_state":"building"} 5277 graph={"messages":19,"bytes":42209}
+19:40:47 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":5910,"emb_target":7828,"emb_state":"building"} 5549 graph={"messages":20,"bytes":44098}
+19:41:17 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":6277,"emb_target":7828,"emb_state":"building"} 5853 graph={"messages":21,"bytes":45987}
+19:41:47 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":6590,"emb_target":7828,"emb_state":"building"} 6153 graph={"messages":22,"bytes":47876}
+19:42:17 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":7047,"emb_target":7828,"emb_state":"building"} 6596 graph={"messages":23,"bytes":49765}
+19:42:47 seed {"phase":"ready","total_entities":7828,"index":7828,"emb":7397,"emb_target":7828,"emb_state":"building"} 6931 graph={"messages":24,"bytes":51654}
+seed settled in 638 s
+seed provider requests=7270 tokens=1426023
+19:43:20 restart {"phase":"seeding","total_entities":126,"index":null,"emb":null,"emb_target":7954,"emb_state":"building"} 7270 graph={"messages":28,"bytes":65530}
+restart settled in 32 s
+restart provider requests=0 tokens=0

@@ -18,9 +18,26 @@ import (
 type recordingClient struct {
 	mu   sync.Mutex
 	msgs [][]byte
+	// gate, when set, holds every publish until it is closed; entered is
+	// closed when the first held publish arrives.
+	gate, entered chan struct{}
 }
 
-func (r *recordingClient) PublishToStream(_ context.Context, _ string, data []byte) error {
+func (r *recordingClient) PublishToStream(ctx context.Context, _ string, data []byte) error {
+	r.mu.Lock()
+	gate, entered := r.gate, r.entered
+	r.entered = nil
+	r.mu.Unlock()
+	if gate != nil {
+		if entered != nil {
+			close(entered)
+		}
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.msgs = append(r.msgs, append([]byte(nil), data...))

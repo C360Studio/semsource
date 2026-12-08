@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,8 +83,26 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 	if req.Org != c.authority.Org {
 		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
 	}
-	_, err := livenessOracle(req)
-	return err
+	stat, err := livenessOracle(req)
+	if err != nil {
+		return err
+	}
+	// symbol_removed is derived from observed containment loss, and readers
+	// hide what carries it (#458). A request with no liveness oracle stamps
+	// its reason on every unmarked entity in scope, so it would hide live
+	// code; such a request may not carry it (review round 1, finding 3).
+	if stat == nil && req.Reason == graph.LifecycleReasonSymbolRemoved {
+		return fmt.Errorf("lifecycle run: reason %s is derived from containment and needs a liveness oracle", req.Reason)
+	}
+	if len(req.Deleted) > 0 && (req.Reason != graph.LifecycleReasonFileDeleted || req.RootPath == "") {
+		return fmt.Errorf("lifecycle run: deleted needs reason %s and root_path", graph.LifecycleReasonFileDeleted)
+	}
+	for _, p := range req.Deleted {
+		if !filepath.IsLocal(filepath.FromSlash(p)) || cleanDeleted(p) == "." {
+			return fmt.Errorf("lifecycle run: deleted path %q is not a path below the root", p)
+		}
+	}
+	return nil
 }
 
 // runLifecyclePass enumerates every entity in req.Org+req.Systems' scope and
@@ -164,7 +183,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
 	}
 	judged := append(inScope, omitted...)
-	toMark, toClear, pathCount := decideLifecycleActions(judged, req.Reason, statFn)
+	toMark, toClear, pathCount := decideRequest(judged, req, statFn)
 	if err := ctx.Err(); err != nil {
 		// Stop came during the scan or the reads: what it decided is not acted on.
 		return graph.LifecycleRunResponse{}, false, err
@@ -453,6 +472,63 @@ func mediaPresent(root, rel string) bool {
 	return true
 }
 
+// decideRequest is one request's decisions. A request that names the paths a
+// watch delete observed (Deleted) chooses each missing path's reason from
+// them: file_deleted at or under a named path, path_missing for an absence
+// the pass found by itself (#458 D1, review round 3 finding 2). Without
+// Deleted, every missing path takes the request's reason, as before.
+func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
+	var observed func(path string) bool
+	if len(req.Deleted) > 0 {
+		named := make(map[string]bool, len(req.Deleted))
+		for _, d := range req.Deleted {
+			named[cleanDeleted(d)] = true
+		}
+		observed = func(p string) bool { return underNamed(rootRelative(req.RootPath, p), named) }
+	}
+	return decideLifecycleActionsNamed(judged, req.Reason, observed, stat)
+}
+
+// rootRelative is a presence key as a slash-separated path below root: a media
+// key loses its mark, an absolute config path is made relative to root, made
+// absolute first as the liveness oracle's stat resolves it (a root of "." is
+// the working directory; round 4, finding 2). A path outside root returns "",
+// which no name matches.
+func rootRelative(root, p string) string {
+	p = strings.TrimPrefix(p, mediaPathMark)
+	if filepath.IsAbs(p) {
+		if abs, err := filepath.Abs(root); err == nil {
+			root = abs
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil || !filepath.IsLocal(rel) {
+			return ""
+		}
+		p = rel
+	}
+	return filepath.ToSlash(p)
+}
+
+// cleanDeleted is a named path's canonical spelling: slash-separated and
+// cleaned, so ./q.go and q.go name one file.
+func cleanDeleted(p string) string {
+	return path.Clean(filepath.ToSlash(p))
+}
+
+// underNamed reports whether p, or a directory above it, is a named path.
+func underNamed(p string, named map[string]bool) bool {
+	for {
+		if named[p] {
+			return true
+		}
+		i := strings.LastIndex(p, "/")
+		if i < 0 {
+			return false
+		}
+		p = p[:i]
+	}
+}
+
 // missingPathReason is the reason a pass stamps on an entity whose path is
 // gone: the request's own when it is a filesystem reason, path_missing
 // otherwise. A passage or keyframe reason is evidence about a file that is
@@ -473,6 +549,38 @@ func missingPathReason(reason string) string {
 // entity whose artifact is present produces no action — only the boundary
 // crossings do.
 func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
+	return decideLifecycleActionsNamed(inScope, reason, nil, stat)
+}
+
+// markMissing appends the markers for one missing path's group. With named
+// (a request naming observed deletes) the reason is chosen for the path:
+// file_deleted at or under a named path, which also replaces an earlier pass's
+// path_missing, and path_missing otherwise; without it, the request's own. A
+// symbol_removed symbol whose file then goes missing takes the filesystem
+// reason (#458 D1): visibility follows the reason. Other markers stay.
+func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reason string, named func(path string) bool) []message.Triple {
+	want, observed := missingPathReason(reason), false
+	if named != nil {
+		observed = named(path)
+		want = graph.LifecycleReasonPathMissing
+		if observed {
+			want = graph.LifecycleReasonFileDeleted
+		}
+	}
+	for i := range group {
+		cur := staleReason(group[i].Triples)
+		if !isMarkedStale(group[i].Triples) || cur == graph.LifecycleReasonSymbolRemoved ||
+			(observed && cur == graph.LifecycleReasonPathMissing) {
+			toMark = append(toMark, staleTriple(group[i].ID, want))
+		}
+	}
+	return toMark
+}
+
+// decideLifecycleActionsNamed is decideLifecycleActions for a request naming
+// observed deletes (decideRequest); named is nil for any other request. Each
+// path is stat-ed once and each entity gets at most one action.
+func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, named func(path string) bool, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
 	if stat == nil {
 		// Nothing to check liveness against — the source itself is gone, so
 		// every in-scope entity is unconditionally stale.
@@ -492,6 +600,7 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		}
 	}
 	videos := keyframeListings(inScope)
+	symbols := newContainmentJudge(inScope)
 	byPath := make(map[string][]gtypes.EntityState)
 	for i := range inScope {
 		p, ok := presenceKey(inScope[i].Triples)
@@ -505,11 +614,7 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 	for path, group := range byPath {
 		present := stat(path)
 		if !present {
-			for i := range group {
-				if !isMarkedStale(group[i].Triples) {
-					toMark = append(toMark, staleTriple(group[i].ID, missingPathReason(reason)))
-				}
-			}
+			toMark = markMissing(toMark, group, path, reason, named)
 			continue
 		}
 		// The file is present, but a document that SHRANK leaves passages
@@ -520,6 +625,12 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 		// index < count rather than stat().
 		for i := range group {
 			if isSourceRemoved(group[i].Triples) {
+				continue
+			}
+			if isCodeSymbol(group[i].Triples) {
+				// A symbol deleted from a file that is still here keeps that
+				// file's path; only its declared parents show it is gone (#458).
+				toMark, toClear = symbols.judge(group[i], toMark, toClear)
 				continue
 			}
 			if parent, ok := keyframeParent(group[i].Triples); ok {

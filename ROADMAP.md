@@ -1,19 +1,16 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.13`,
-the fourth SemEngine release, on the same SemEngine pin as beta.12
-(`v0.1.0-alpha.8` plus untagged `b4def72`). It is **breaking**, like beta.12:
-upgrading from beta.12 needs fresh storage and a re-ingest, because some git
-branch entity IDs changed and a kept store can keep old false Go call edges.
-The fresh store mints a new platform identity, so consumers re-resolve every
-saved entity handle afterwards. Before upgrading, add any source you added at
-runtime and want to keep to the config file the stack mounts. MCP discovery through `code_search` and
-`doc_context` now returns headings unless the caller passes `bodies: true`, and
-`code_impact` returns paged `dependents` in place of per-node `relations`. See
-[v1.0.0-beta.13](#v100-beta13-critical-dogfood-fixes) and the
-[beta.13 adoption note](docs/integration/beta13-adoption-note.md).
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.15`,
+the sixth SemEngine release, on the same SemEngine pin as beta.12 to beta.14
+(`v0.1.0-alpha.8` plus untagged `b4def72`). It **upgrades in place from
+beta.14**: no entity ID changes and no fresh storage or re-ingest. A function or
+method deleted from a file that still exists is now marked stale
+(`symbol_removed`), and `code_impact` dependents and the exact symbol matches of
+the code tools leave it out. Coming from beta.12 or earlier, do the
+[beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
+beta.15 in place. See [v1.0.0-beta.15](#v100-beta15-removed-symbols-go-stale).
 
-The previous tags, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 `v1.0.0-beta.9` is the onboarding release — and the **first non-breaking
 release in the beta line**: no substrate cutover, no fresh storage, no
@@ -45,12 +42,172 @@ The promise is simple: SemSource deliberately scrapes the pile of source files
 and turns it into a live, governed semantic knowledge graph (SKG). Humans,
 agents, and operator UIs can ask what exists, what changed, where something is
 used, and whether the graph is ready without each workflow rebuilding its own
-parser, cache, and graph-write rules.
+parser, cache, and graph-write rules. It is for docs and topic search, and for
+questions that cross repositories, languages, and kinds of thing (code, docs,
+config, commits). It does not replace `find` for a filename, `grep` for a known
+string, or `gopls` for Go structure inside one checkout: language-server parity
+inside one repository is a non-goal.
 
 This page is an honest snapshot, not a dated commitment. Items are grouped by
 confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
+
+## v1.0.0-beta.15: Removed Symbols Go Stale
+
+The sixth SemEngine release. It carries one fix, #458 (PR #594), found on the
+mini as #593, and is cut so the scorecard regrade (#387) runs on it. The tag is
+recorded on #387. The SemEngine pin is unchanged from beta.12 to beta.14:
+`v0.1.0-alpha.8` plus untagged commit `b4def72`.
+
+**It upgrades in place from beta.14.** No entity ID changes, the composition
+generation stays at 7, and the config schema is unchanged, so start the beta.15
+binary or image on the existing storage. There is no beta.15 adoption note.
+Coming from beta.12 or earlier, do the
+[beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
+beta.15 in place. From beta.13, beta.14's in-place notes apply too.
+
+- **Symbols already removed on a kept store are marked once their stored
+  parent stops listing them.** The first boot republishes every file without
+  reconciliation. A file or class that still declares at least one member
+  carries `contains`, which replaces its stored list, so a later staleness pass
+  marks every symbol it no longer lists. A file or class that lost its last
+  member while SemSource was down carries no `contains` at all, so its old
+  list is kept and its removed symbols still read as live until a reconciled
+  publish of that file, such as its next watched edit (the known gap in
+  `entity-publish-integrity`). To check one, make a
+  watched edit to the affected file, then look for `symbol_removed` after the
+  next pass. Boot itself runs no pass: the first comes with the first periodic
+  sweep (`index_interval`), the first watched edit, or the 30-minute recovery
+  pass while watching. A source with neither watching nor `index_interval` is
+  not re-judged. A pass that read the graph before the republish applied is
+  corrected by the next one.
+- **Clients see one new stale reason and fewer stale answers.**
+  `entity.lifecycle.stale` can carry `symbol_removed`; no field is added,
+  removed or renamed. The results that leave such a symbol out are described
+  below; a name that only matches removed code now reads as not found.
+
+- **A symbol removed from a file that still exists is marked stale** (#458,
+  OpenSpec `symbol-removed-staleness`, owner ruling 2026-12-07). The staleness
+  pass follows a code symbol's declared parents (`belongs`) up to its file. A
+  parent that no longer lists it in `contains` gives it, and everything under
+  it, the new reason `symbol_removed`, replacing a filesystem reason it already
+  carried. A complete chain of parents that list their child makes it live
+  again and clears any marker except `source_removed`. A parent missing from
+  the pass, or a cycle, changes nothing. If the file later goes missing, the
+  symbol takes the filesystem reason. Files, folders and repositories keep the
+  path rule. Nothing is retracted and no new state is stored; the symbol comes
+  back live if the code returns.
+- **Edits are re-checked right away, with a 30-minute backstop.** A watched
+  create or edit runs the pass once the publisher settles. While watching, a
+  recovery pass runs every 30 minutes whatever `index_interval` is.
+- **`code_impact` and the exact symbol matches leave a removed symbol out.**
+  `code_impact`'s dependents (entries and `total`) and the exact symbol seeds
+  of `code_context`, `code_callers`, `code_callees` and `code_impact` exclude
+  entities marked `symbol_removed`. Other stale reasons keep today's
+  visibility: a symbol whose whole file was deleted stays findable and ranked
+  lower. A full handle still resolves either, and search keeps ranking stale
+  entities lower, as before.
+- **Known open items.** Callers/callees relations and impact counts computed
+  inside SemEngine can still include a removed caller
+  (C360Studio/semengine#899). C++ namespace and class members declare no
+  parent, so they stay on the path rule (#595). Cross-repository linking
+  (#576, #581) is still deferred to milestone F, and beta.14's other known
+  items (#585, #562, #567) stand.
+- **Evidence.** The acceptance proofs are PR #594's tests: the staleness pass
+  repros, a parser guard over all seven languages, the reader tests, and two
+  integration tests on the ast-source and graph stack, one of which reads the
+  answer through code-context's exact lookup over NATS, plus non-destructive mutation checks and the Tier 0 known-answer corpus
+  (`deleted_query_visibility` included). The post-release mini check is task
+  4.2 on #458.
+
+## v1.0.0-beta.14: Dogfood Fixes
+
+The fifth SemEngine release. It carries the fixes from dogfooding beta.13
+(milestone J) and is tracked on
+[#579](https://github.com/C360Studio/semsource/issues/579). The SemEngine pin is
+unchanged from beta.12 and beta.13: `v0.1.0-alpha.8` plus untagged commit
+`b4def72`.
+
+**It upgrades in place from beta.13.** No entity ID changes, the composition
+generation stays at 7, and the config schema is unchanged, so start the beta.14
+binary or image on the existing storage. There is no beta.14 adoption note.
+Coming from beta.12 or earlier, do the
+[beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
+beta.14 in place.
+
+- **New Go edges appear on the first boot.** The initial index republishes
+  every file without reconciliation, and SemEngine applies each entity's
+  payload per predicate: a predicate the payload carries replaces that
+  entity's previous values, and a predicate it omits keeps them until a
+  reconciled publish of that entity, such as its file's next edit. New `calls`
+  and `implements` facts therefore arrive on the first boot.
+- **A few facts can drop out, and a kept store may hold them.** Some files
+  beta.13 read as unconditional are now build-constrained (below): for
+  example, one that imports cgo through a raw-string or escaped path, or a
+  production file named like `override_linux_test.gen.go`. Their declarations
+  no longer count as evidence, so an `implements` edge, a method call or a
+  type reference that only they supported is no longer produced. The type's
+  `implements` list can come out empty, a call can be kept as its literal text
+  or dropped, and the type reference can become an external marker. Under the
+  rule above, the old value goes on the first boot when that entity's payload
+  still carries the predicate, and otherwise stays until a reconciled publish
+  of the entity. This can happen wherever beta.14 newly classifies a
+  supporting file as build-constrained; a fresh store has none of them.
+- **Clients see one additive field.** A Go interface's `dependents` object can
+  carry `note` (#575, below). Nothing is removed or renamed.
+
+- **Go method calls on typed locals produce caller edges** (#577, OpenSpec
+  `go-local-receiver-call-edges`). A short-declared local initialised by one
+  call to a package function now types its method calls, in production code and
+  tests. The function can be in the same package or in an in-repo import that
+  exactly one import of the caller's file binds. It must be declared once,
+  unconstrained and non-generic, and return a named type at the local's
+  position. In a same-package internal test, `c := tc.c`, with `tc` an
+  explicitly typed parameter, types `c` too. The method resolves against
+  production declarations. On semengine the acceptance resolved all 13
+  sites #577 named and added 68 production edges (38 same-package, 30 imported),
+  with 0 dangling and no real edge removed. External test packages type no
+  local, and other local initialisers stay dropped.
+- **Build-constrained files are classified as go/build does** (part of #563,
+  in #577's PR). A trailing `_test` is dropped before the GOOS/GOARCH suffix
+  check, so `helper_linux_test.go` is Linux-only, and a raw-string or escaped
+  `import "C"` counts as cgo. #563 stays open for its method-edge test.
+- **`code_impact` lists test-file implementers of a Go interface** (#588,
+  OpenSpec `go-test-implementers`). A type declared in a same-package internal
+  test file gets `implements` edges by the Go rule, shown under
+  `implemented_by` with `test: true`. Its candidates also include the direct
+  importers of its package, which reaches, for example, a `message` test type
+  implementing `graph.Graphable`. A test type or method declared twice or in a
+  constrained file gives no edge. On #589's acceptance corpus no production
+  `implements` edge changed. Importers are discovered once per module per seed or sweep walk;
+  Go's `ParseDirectory` took a median 21–27% longer across #589's three
+  acceptance comparisons (2,798 to 3,376 ms, 2,471 to 3,126 ms, and 2,681 to
+  3,344 ms).
+- **A Go interface's `dependents` names what the index can omit** (#575,
+  OpenSpec `go-interface-dependents-disclosed`). `code_impact` adds `note` to
+  the `dependents` of a Go interface handle, including when the neighbours
+  read fails. Since #588 it names external test packages and build-constrained
+  files. The note is fixed per kind: it says what can be missing, not whether
+  anything is for that interface. `complete` keeps its meaning, and no other
+  seed carries a note.
+- **Fixes that need no action.**
+  - #490: the image build retries a transient `go mod download` failure, with
+    up to three attempts 5 s apart; a persistent failure still fails the build.
+  - #573: the `ast-source` partial-enqueue test no longer refuses on a 1 ms
+    timer under load.
+- **Known open items.** Callers in another indexed repository are not linked
+  (#576, #581; deferred to milestone F). On the mini, `source_status` showed the new
+  `head_commit` and `last_fetch_at` only 20–30 s after the fetch, while the
+  graph already answered within 8.4 s of it (#585, one measured fetch), so an
+  agent reading them can under-report freshness. Go method edges can still be
+  misattributed when two files fold onto one ID (#562), and concurrent local
+  checkout changes can be observed out of step (#567).
+- **Evidence.** The acceptance proofs are the per-PR tests and gates, with the
+  semengine acceptance runs on PRs #586 and #589. The mini, on released beta.13
+  (#544), follows `main`: semsource commit `51f250b` (PR #584) answered in
+  `code_context` 4 m 38 s after it landed, 4 m 29.6 s of it waiting for the
+  5 m git poll and at most 8.4 s for the index (#544, DoD 3).
 
 ## v1.0.0-beta.13: Critical Dogfood Fixes
 
@@ -491,6 +648,21 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
+- `v1.0.0-beta.15` (in place from beta.14; no reseed): the sixth SemEngine
+  release, on the beta.12 pin, with no entity ID change. A function or method
+  deleted from a file that still exists is marked stale with the new reason
+  `symbol_removed` once a staleness pass reads its file's new `contains`, and
+  `code_impact` dependents and the code tools' exact symbol matches leave it out
+  (#458, found on the mini as #593).
+- `v1.0.0-beta.14` (in place from beta.13; no reseed): the fifth SemEngine
+  release, on the beta.12 pin, with no entity ID change. Go method calls on
+  locals typed by an in-repo function's result, or in same-package tests by a
+  typed parameter's field, produce caller edges (#577); build-constrained files
+  are classified as go/build does (part of #563); `code_impact` lists
+  same-package test-file implementers of a Go interface (#588) and adds a
+  `dependents.note` naming what the index can omit (#575); the image build
+  retries a transient `go mod download` failure (#490); and the mini, on
+  beta.13, followed `main` within one poll (#544).
 - `v1.0.0-beta.13` (breaking; fresh storage and re-ingest): the fourth
   SemEngine release, on the beta.12 pin. The fresh store re-mints the platform
   identity, so every saved handle is re-resolved; git branch instances change
@@ -737,9 +909,49 @@ is how we prioritize.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.13:
+The list below is the shape up to the latest public tag, beta.15:
 
-1. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+1. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
+   beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
+   generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
+   first). The staleness pass follows a code symbol's `belongs` chain to its
+   file: a parent in the pass that omits it from `contains` marks it and its
+   descendants `symbol_removed` (replacing a filesystem reason); a complete
+   reciprocal chain clears any marker but `source_removed`; a missing parent or
+   a cycle changes nothing; a later missing file gives the filesystem reason.
+   Files, folders and repos keep the path rule; C++ members stay on it (#595).
+   A watched edit triggers the pass once the publisher settles, and a recovery
+   pass runs every 30 minutes while watching. Boot runs no pass. After boot,
+   the first sweep, watched edit or recovery pass can mark a phantom once its
+   stored parent no longer lists it. If a file or class lost its last member
+   while SemSource was down, its old edge can survive startup until a
+   reconciled edit to that file. `code_impact` dependents (entries and `total`) and exact
+   symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
+   SemEngine-computed relations and impact counts can still count a removed
+   caller (semengine#899). Acceptance is PR #594's tests (#458).
+2. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
+   beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
+   generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
+   first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
+   store on the first boot's republish (SemEngine replaces a carried
+   predicate per entity and keeps an omitted one until reconciliation). Locals short-declared from one call
+   to a uniquely declared, unconstrained, non-generic in-repo function
+   (same package or one bound import) type method calls in production and
+   tests; in same-package internal tests `c := tc.c` from a typed parameter
+   does too (#577). `buildConstrained` drops `_test` before the GOOS/GOARCH
+   check and decodes the cgo import path (part of #563), so an `implements` edge,
+   call or type reference supported only by a newly constrained file (for
+   example a raw-string cgo import, or `x_linux_test.gen.go`) is no longer
+   produced; a kept store keeps the old value where the entity's
+   payload omits that predicate, until a reconciled publish. Same-package internal test
+   types get `implements` edges, with importers of their package as
+   candidates, discovered once per module per walk (#588; `ParseDirectory`
+   median +21–27% across three acceptance comparisons). A Go interface's `dependents` carries `note`, additive (#575).
+   #490 retries `go mod download` in the image build; #573 fixes a test timer.
+   Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
+   the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
+   linking (#576, #581) is deferred to F.
+3. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
    storage and a reseed of the owned NATS volume only. The fresh store
    re-mints the platform identity (second ID segment), so every saved handle
@@ -762,7 +974,7 @@ The list below is the shape up to the latest public tag, beta.13:
    returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
    `docs/integration/beta13-adoption-note.md`.
-2. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+4. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -771,13 +983,13 @@ The list below is the shape up to the latest public tag, beta.13:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-3. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+5. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-4. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+6. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -785,7 +997,7 @@ The list below is the shape up to the latest public tag, beta.13:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-5. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+7. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -799,7 +1011,7 @@ The list below is the shape up to the latest public tag, beta.13:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-6. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+8. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -815,7 +1027,7 @@ The list below is the shape up to the latest public tag, beta.13:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-7. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+9. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
@@ -837,21 +1049,21 @@ The list below is the shape up to the latest public tag, beta.13:
    `OpenCatalogReader`. The `graph.query.searchGraph` and `graph.query.summary` operations
    SURVIVE the query-contract closure (the removals were aggregate Go wrappers and shared
    agentic tool registrations).
-8. Core ingestion, governed entity publishing, source manifest/status, fusion
+10. Core ingestion, governed entity publishing, source manifest/status, fusion
    tools, version diffs, and consumer query integration are present.
-9. The default Compose profile is UI-free: `docker compose up` resolves only
+11. The default Compose profile is UI-free: `docker compose up` resolves only
    NATS and SemSource (semembed sits behind the `semantic` profile). In deployment documentation, "headless" means
    this omitted workbench profile; it is not the removed `mode: "headless"`
    configuration value, which must continue to fail validation.
-10. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
+12. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
    workbench. This is a breaking replacement for the former sibling SemTeams UI
    mapping; SemTeams owns its packaging and consumes unchanged SemSource HTTP,
    MCP, NATS, GraphQL, and governed graph contracts.
-11. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
+13. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
    checkout or host Node.js. Local development is explicit through
    `docker-compose.ui-dev.yml` or `task ui:smoke:dev`; `task ui:e2e` uses the
    lockfile-matched container runner.
-12. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
+14. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
    revision `25b2816d14a147c1d6eb7b54e40668b51ba3574a` at manifest digest
    `sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`
    for `linux/amd64` and `linux/arm64`, including registry, local, Compose-rendered,
@@ -862,7 +1074,7 @@ The list below is the shape up to the latest public tag, beta.13:
    uses the adopted SemStreams #533 facet in `v1.0.0-beta.153` through the existing
    code-context route, with local and real-profile acceptance; GraphQL is not part
    of that slice.
-13. Active follow-ups are query-index readiness/scale, GraphQL capabilities
+15. Active follow-ups are query-index readiness/scale, GraphQL capabilities
    alignment, code/version intelligence, and federation validation (#184
    easy-button onboarding closed in beta.9; both v1 blockers were done at
    beta.9, and the v1 gate then remaining was SemStreams reaching v1; the

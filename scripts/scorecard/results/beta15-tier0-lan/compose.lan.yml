@@ -1,0 +1,9 @@
+# #600 LAN window: layered on docker-compose.yml and ../beta15-tier0/compose.semb15.yml
+# (project -p semb15lan). Adds the mini's LAN address to the semsource port so a
+# laptop can run the scorecard as a read-only consumer. NATS stays on loopback.
+# SEMB15_LAN_ADDR is the mini's LAN address (192.168.1.54 when this was run).
+services:
+  semsource:
+    ports: !override
+      - "127.0.0.1:28080:8080"
+      - "${SEMB15_LAN_ADDR:?set SEMB15_LAN_ADDR}:28080:8080"

@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"context"
 	goast "go/ast"
 	"os"
 	"path/filepath"
@@ -214,6 +215,17 @@ type parseMemo struct {
 	origins   map[string]modOrigin
 	admits    map[string]bool
 	files     map[string]bool // file admission answers, by repo-relative path
+
+	// walk is the bulk walk's scope when this parse belongs to one; nil for a
+	// watch or standalone parse (go-test-implementers D5).
+	walk *ast.WalkScope
+	// ctx is the parse's context, which importer discovery polls; err is the
+	// first cancellation it met, which ParseFile returns.
+	ctx context.Context
+	err error
+	// importers is the per-file importer map (module directory -> imported
+	// directory -> importing directories) when walk is nil.
+	importers map[string]map[string][]string
 }
 
 func newParseMemo() *parseMemo {
@@ -223,6 +235,7 @@ func newParseMemo() *parseMemo {
 		origins:   make(map[string]modOrigin),
 		admits:    make(map[string]bool),
 		files:     make(map[string]bool),
+		importers: make(map[string]map[string][]string),
 	}
 }
 

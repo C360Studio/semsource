@@ -11,8 +11,10 @@ import (
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/fusion"
 
+	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/exactint"
 	"github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // Dependents page bounds (mcp-read-tool-contract D3).
@@ -163,13 +165,14 @@ type dependents struct {
 }
 
 // goInterfaceNote is what a Go interface's dependents can leave out by
-// construction (go-interface-dependents-disclosed D2, #575): the package scan
-// skips test files, implementers are matched only in the interface's own and
-// importing packages and never among interfaces, and references come from
-// declarations, not function bodies.
-const goInterfaceNote = "This index can omit implementers declared in test files, implementers outside the " +
-	"interface's own package and its importing packages, other interfaces with the same or a larger method set, " +
-	"and references inside function bodies."
+// construction (go-interface-dependents-disclosed D2, #575; narrowed by
+// go-test-implementers D4, #588): only internal, unconstrained test files are
+// scanned for implementers, implementers are matched only in the interface's
+// own and importing packages (test types also in their importers) and never
+// among interfaces, and references come from declarations, not function bodies.
+const goInterfaceNote = "This index can omit implementers declared in external test packages or build-constrained " +
+	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
+	"same or a larger method set, and references inside function bodies."
 
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
 // interface entity, otherwise "".
@@ -291,13 +294,18 @@ type dependentEdge struct{ role, source string }
 
 // page builds d's entries from the seed's edges whose source hydrated, sorts
 // them, and keeps the requested page. A source that did not hydrate makes d
-// incomplete.
+// incomplete. A source marked symbol_removed is left out, from the total too:
+// a caller removed from a file that still exists cannot break when the seed
+// changes (#458). Other stale reasons keep their visibility.
 func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
 		ent := hydrated[e.source]
 		if ent == nil {
 			d.Complete = false
+			continue
+		}
+		if isSymbolRemoved(ent) {
 			continue
 		}
 		loc := lens.Location(ent)
@@ -345,4 +353,15 @@ func compareDependents(a, b dependent) int {
 		cmp.Compare(a.Role, b.Role),
 		cmp.Compare(a.Handle, b.Handle),
 	)
+}
+
+// isSymbolRemoved reports whether an entity is marked symbol_removed (#458).
+// A deleted file's symbols carry a filesystem reason and stay visible, as the
+// deletion contract and Tier 0's deleted_query_visibility require.
+//
+// shortcut: only the dependents page and exact symbol seeds read it; the
+// engine's callers/callees relations and impact counts still include such an
+// entity. Upgrade when semengine#899 gives the lens an exclusion hook.
+func isSymbolRemoved(e *fusion.Entity) bool {
+	return e.First(source.EntityLifecycleStale) == graph.LifecycleReasonSymbolRemoved
 }

@@ -36,7 +36,7 @@ func init() {
 
 func registerLifecyclePredicates() {
 	vocabulary.Register(EntityLifecycleStale,
-		vocabulary.WithDescription("Marks a retained entity whose source artifact no longer exists: file_deleted, source_removed, path_missing, passage_removed, or keyframe_removed"),
+		vocabulary.WithDescription("Marks a retained entity whose source artifact no longer exists: file_deleted, source_removed, path_missing, passage_removed, keyframe_removed, or symbol_removed"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(Namespace+"lifecycleStale"),
 		vocabulary.WithWeight(-3.0))

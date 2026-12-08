@@ -253,7 +253,7 @@ func seedClients(g fusion.RetrievalClient, lensKind string) (search, exact fusio
 	if lensKind == "docs" {
 		return handleSeedClient{g, docs.IsHandle}, nil
 	}
-	return handleSeedClient{g, code.IsHandle}, handleSeedClient{exactSeedClient{g}, code.IsHandle}
+	return handleSeedClient{g, code.IsHandle}, handleSeedClient{exactSeedClient{RetrievalClient: g}, code.IsHandle}
 }
 
 // bodyResolver builds the verbatim-body resolver for hydration. It prefers the

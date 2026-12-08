@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	semsourceast "github.com/c360studio/semsource/source/ast"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -165,6 +167,16 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	bothOracles.Absent = []string{"a.md"}
 	noOwner := lifecycleReq("docs")
 	noOwner.Owner = ""
+	symbolNoOracle := lifecycleReq("docs")
+	symbolNoOracle.Reason, symbolNoOracle.RootPath, symbolNoOracle.Owner = graph.LifecycleReasonSymbolRemoved, "", ""
+	deletedSweep := lifecycleReq("docs")
+	deletedSweep.Reason, deletedSweep.Deleted = graph.LifecycleReasonPathMissing, []string{"q.go"}
+	deletedAbsent := lifecycleReq("docs")
+	deletedAbsent.RootPath, deletedAbsent.Absent, deletedAbsent.Deleted = "", []string{"q.go"}, []string{"q.go"}
+	deletedEscapes := lifecycleReq("docs")
+	deletedEscapes.Deleted = []string{"a.go", "../q.go"}
+	deletedRoot := lifecycleReq("docs")
+	deletedRoot.Deleted = []string{"./"}
 
 	for name, tt := range map[string]struct {
 		req  graph.LifecycleRunRequest
@@ -176,6 +188,14 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 		"no systems":     {noSystems, "org and systems are required"},
 		"two oracles":    {bothOracles, "mutually exclusive"},
 		"no owner":       {noOwner, "owner is required"},
+		// #458 review round 1, finding 3: an unconditional pass would stamp
+		// symbol_removed on every entity in scope and readers would hide it.
+		"symbol removed without an oracle": {symbolNoOracle, "needs a liveness oracle"},
+		// Round 2, finding 3: only a watch delete names an observed path.
+		"deleted on a sweep request": {deletedSweep, "deleted needs reason"},
+		"deleted without a root":     {deletedAbsent, "deleted needs reason"},
+		"deleted outside the root":   {deletedEscapes, "not a path below the root"},
+		"deleted root":               {deletedRoot, "not a path below the root"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := send(t, c, tt.req); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -483,5 +503,155 @@ func TestStopDuringMutationsWritesNoFurther(t *testing.T) {
 	}
 	if res := <-results; !errors.Is(res.err, context.Canceled) {
 		t.Fatalf("pass ended with %v, want cancellation", res.err)
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestWatchDeleteBurstStaysOnePendingPass(t *testing.T) {
+	// #458 review round 2, finding 3 follow-up: each watch delete names its
+	// path, so requests differ only in Deleted. A pending one absorbs the
+	// next one's paths: a checkout that deletes 400 files queues one pass
+	// carrying all 400, not 256 passes and 144 refusals.
+	var q lifecycleQueue
+	var want []string
+	for i := range 400 {
+		p := fmt.Sprintf("pkg/f%03d.go", i)
+		want = append(want, p)
+		req := lifecycleReq("sys")
+		req.Deleted = []string{p}
+		merged, err := q.push(normalizeLifecycleRequest(req))
+		if err != nil {
+			t.Fatalf("delete %d refused: %v", i, err)
+		}
+		if merged != (i > 0) {
+			t.Fatalf("delete %d merged = %v", i, merged)
+		}
+	}
+	if q.size() != 1 || !slices.Equal(q.pending[0].Deleted, want) {
+		t.Fatalf("pending = %d, deleted %d paths; want 1 carrying all 400", q.size(), len(q.pending[0].Deleted))
+	}
+	// A request that differs in more than Deleted is still its own pass.
+	sweep := lifecycleReq("sys")
+	sweep.Reason = graph.LifecycleReasonPathMissing
+	if merged, err := q.push(normalizeLifecycleRequest(sweep)); err != nil || merged || q.size() != 2 {
+		t.Fatalf("a sweep request merged=%v err=%v size=%d, want its own slot", merged, err, q.size())
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestWatchDeleteDoesNotJumpAnOlderSnapshot(t *testing.T) {
+	// Review round 3, finding 4: delete a.go, a completed Absent snapshot of
+	// the same scope taken while b.go existed, then delete b.go. Merged into
+	// the first slot, b.go's delete would run before the snapshot, which
+	// would then clear it. It keeps its own slot after the snapshot; spellings
+	// of one path are one path.
+	var q lifecycleQueue
+	delA, delB := lifecycleReq("sys"), lifecycleReq("sys")
+	delA.Deleted, delB.Deleted = []string{"./a.go"}, []string{"b.go"}
+	snap := lifecycleReq("sys")
+	snap.RootPath, snap.Absent = "", []string{}
+	for _, req := range []graph.LifecycleRunRequest{delA, snap, delB} {
+		if merged, err := q.push(normalizeLifecycleRequest(req)); err != nil || merged {
+			t.Fatalf("push %+v: merged=%v err=%v, want its own slot", req, merged, err)
+		}
+	}
+	var got [][]string
+	for _, r := range q.pending {
+		got = append(got, r.Deleted)
+	}
+	want := [][]string{{"a.go"}, nil, {"b.go"}}
+	if len(got) != 3 || !slices.Equal(got[0], want[0]) || got[1] != nil || !slices.Equal(got[2], want[2]) {
+		t.Fatalf("pending deleted = %v, want %v in order", got, want)
+	}
+	// A later delete after b.go's joins b.go's slot: the burst still collapses.
+	delC := lifecycleReq("sys")
+	delC.Deleted = []string{"c.go"}
+	if merged, err := q.push(normalizeLifecycleRequest(delC)); err != nil || !merged || !slices.Equal(q.pending[2].Deleted, []string{"b.go", "c.go"}) {
+		t.Fatalf("c.go merged=%v err=%v pending=%v, want it joined to b.go's slot", merged, err, q.pending[2].Deleted)
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestWatchDeleteJoinsOnlyTheNewestNamingRequest(t *testing.T) {
+	// Graph-event specialist on 7122a24. A snapshot whose systems overlap the
+	// deletes' without being equal still judges their entities, so b.go's
+	// delete keeps its slot behind it. A pending request naming no deletes
+	// keeps its own reason for unnamed paths, so it absorbs none.
+	var q lifecycleQueue
+	delA, delB := lifecycleReq("s1"), lifecycleReq("s1")
+	delA.Deleted, delB.Deleted = []string{"a.go"}, []string{"b.go"}
+	snap := lifecycleReq("s1", "s2")
+	snap.RootPath, snap.Absent = "", []string{}
+	for _, req := range []graph.LifecycleRunRequest{delA, snap, delB} {
+		if merged, err := q.push(normalizeLifecycleRequest(req)); err != nil || merged {
+			t.Fatalf("push %+v: merged=%v err=%v, want its own slot", req, merged, err)
+		}
+	}
+
+	var legacyFirst lifecycleQueue
+	if _, err := legacyFirst.push(normalizeLifecycleRequest(lifecycleReq("s1"))); err != nil {
+		t.Fatal(err)
+	}
+	if merged, err := legacyFirst.push(normalizeLifecycleRequest(delB)); err != nil || merged || legacyFirst.size() != 2 {
+		t.Fatalf("a delete merged=%v err=%v size=%d into a request naming none, want its own slot",
+			merged, err, legacyFirst.size())
+	}
+	if legacyFirst.pending[0].Deleted != nil {
+		t.Errorf("the legacy request gained deleted paths %v", legacyFirst.pending[0].Deleted)
+	}
+}
+
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestRepeatedDeleteStaysBehindASnapshot(t *testing.T) {
+	// Review round 4, finding 3: a delete naming q.go, an Absent snapshot of
+	// the same scope taken while q.go existed, then the same delete again,
+	// sent through the handler while another pass runs. All three are queued
+	// and run in arrival order, so replaying their decisions in that order
+	// leaves q.go file_deleted; merged into the first slot, the snapshot
+	// would run last and clear it.
+	r := newBlockingRequester()
+	c, results := queueComponent(t, r)
+	if _, err := send(t, c, lifecycleReq("other")); err != nil {
+		t.Fatal(err)
+	}
+	waitEntered(t, r)
+	del := lifecycleReq("sys")
+	del.Deleted = []string{"q.go"}
+	snap := lifecycleReq("sys")
+	snap.RootPath, snap.Absent = "", []string{}
+	for _, req := range []graph.LifecycleRunRequest{del, snap, del} {
+		if resp, err := send(t, c, req); err != nil || !resp.Accepted {
+			t.Fatalf("send: resp=%+v err=%v", resp, err)
+		}
+	}
+	if n := c.lifecycle.size(); n != 3 {
+		t.Fatalf("pending = %d, want 3 (the repeat stays behind the snapshot)", n)
+	}
+	close(r.release)
+	var ran []graph.LifecycleRunRequest
+	for len(ran) < 4 {
+		select {
+		case res := <-results:
+			ran = append(ran, res.req)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("only %d passes finished", len(ran))
+		}
+	}
+
+	const qFile = "acme.semsource.sys.golang.file.q-go"
+	g := []gtypes.EntityState{codeNode(qFile, semsourceast.TypeFile, "q.go", "", "")}
+	for _, req := range ran[1:] {
+		stat := func(string) bool { return false } // q.go is gone when each delete's pass runs
+		if req.Absent != nil {
+			if req.Deleted != nil {
+				t.Fatalf("the snapshot gained deleted paths %v", req.Deleted)
+			}
+			stat, _ = livenessOracle(req) // the snapshot: q.go present
+		}
+		toMark, toClear, _ := decideRequest(g, req, stat)
+		g = applyPass(g, toMark, toClear)
+	}
+	if got := staleReason(g[0].Triples); got != graph.LifecycleReasonFileDeleted {
+		t.Fatalf("q.go = %q after the passes ran in order %+v, want file_deleted", got, ran[1:])
 	}
 }

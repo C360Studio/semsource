@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -122,6 +123,10 @@ func TestSweep_WatchEventMakesNextSweepRunLifecyclePass(t *testing.T) {
 	// case where only the watch event can make the pass run.
 	f.write("a/c/y.ts", "export function why() {}\nexport function again() {}\n")
 	f.watchModify("a/c/y.ts")
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a watch modify (#458 D2)")
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "a sweep after a watch modify")
 }
@@ -151,8 +156,10 @@ func TestWatchDelete_FailedLifecycleTriggerIsRetriedBySweep(t *testing.T) {
 	if err := f.c.workers.Wait(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := rec.take(); len(got) != 1 || got[0].Reason != graph.LifecycleReasonFileDeleted {
-		t.Fatalf("the watch delete sent %+v, want one file_deleted run", got)
+	// The request names the path the watcher saw deleted (#458 round 2,
+	// finding 3), so the pass can honour it over an earlier path_missing.
+	if got := rec.take(); len(got) != 1 || got[0].Reason != graph.LifecycleReasonFileDeleted || !slices.Equal(got[0].Deleted, []string{"a/c/y.ts"}) {
+		t.Fatalf("the watch delete sent %+v, want one file_deleted run naming a/c/y.ts", got)
 	}
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a failed watch-delete trigger")
@@ -224,6 +231,10 @@ func TestSweep_WatchRestoreWithSameContentRunsLifecyclePass(t *testing.T) {
 		t.Fatalf("parse %s: result=%v err=%v", rel, res, err)
 	}
 	f.c.handleWatchEvent(f.ctx, f.pw, semsourceast.WatchEvent{Operation: semsourceast.OpCreate, Path: rel, Result: res})
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a watch create (#458 D2)")
 	f.settle()
 	f.reindex()
 	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a watch restore with the same content")
@@ -301,5 +312,170 @@ func TestSweep_SameRelativeNameInTwoWatchPathsStaysIdle(t *testing.T) {
 	f.reindex()
 	if got := rec.take(); len(got) != 0 {
 		t.Errorf("an idle sweep over two paths sharing a relative name ran %d passes, want 0: %+v", len(got), got)
+	}
+}
+
+// holdPublishes makes every publish wait until the returned release is
+// called, and returns a channel closed once the first publish is held.
+func holdPublishes(t *testing.T, f *foldFixture) (entered <-chan struct{}, release func()) {
+	t.Helper()
+	gate, in := make(chan struct{}), make(chan struct{})
+	f.client.mu.Lock()
+	f.client.gate, f.client.entered = gate, in
+	f.client.mu.Unlock()
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release)
+	return in, release
+}
+
+// settledRecorder wraps rec so each request also records whether the
+// publisher had settled when it was sent.
+func settledRecorder(f *foldFixture, rec *lifecycleRecorder) *[]bool {
+	var settled []bool
+	f.c.lifecycleTrigger = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+		done, cancel := context.WithCancel(ctx)
+		cancel()
+		settled = append(settled, f.c.publisher.WaitSettled(done) == nil)
+		return rec.send(ctx, req)
+	}
+	return &settled
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_PassWaitsForPublicationToSettle(t *testing.T) {
+	// #458 D2 (review round 2, finding 2): a watched edit is judged without a
+	// sweep, and only once the publisher has published what it accepted,
+	// however long that takes.
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	settled := settledRecorder(f, rec)
+	entered, release := holdPublishes(t, f)
+
+	f.write("a/c/y.ts", "export function why() {}\nexport function more() {}\n")
+	f.watchModify("a/c/y.ts")
+	<-entered
+	if got := rec.take(); len(got) != 0 {
+		t.Fatalf("a pass was sent while publication was held: %+v", got)
+	}
+	release()
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a watch modify once publication settled")
+
+	// The waiter is free again: the next edit gets its own pass.
+	f.write("a/c/y.ts", "export function why() {}\n")
+	f.watchModify("a/c/y.ts")
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a second watch modify")
+	if !slices.Equal(*settled, []bool{true, true}) {
+		t.Errorf("settled when sent = %v, want [true true]", *settled)
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_EditDuringASendGetsItsOwnPass(t *testing.T) {
+	// The waiter's dirty-flag retake: an edit that settles while the previous
+	// pass is still being sent finds the waiter set, so the waiter must take
+	// it after the send rather than leave it to the recovery tick (component
+	// specialist on PR #594 round 2).
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	inSend, hold := make(chan struct{}), make(chan struct{})
+	first := true // read and written only by the single waiter
+	f.c.lifecycleTrigger = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+		if first {
+			first = false
+			close(inSend)
+			<-hold
+		}
+		return rec.send(ctx, req)
+	}
+	f.write("a/c/y.ts", "export function why() {}\nexport function more() {}\n")
+	f.watchModify("a/c/y.ts")
+	<-inSend
+	f.write("a/c/y.ts", "export function why() {}\n")
+	f.watchModify("a/c/y.ts")
+	close(hold)
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.take(); len(got) != 2 {
+		t.Fatalf("passes = %d, want 2 (the second edit settled while the first pass was being sent)", len(got))
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_CancelledWatchWithIdlePublisherSendsNothing(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	f.c.triggerLifecycleAfterSettle(ctx, f.pw)
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("an ended watch sent %+v, want nothing", got)
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestWatchEdit_PendingPassEndsWithTheWatch(t *testing.T) {
+	// Stop cancels the watch context: a pass still waiting for publication is
+	// dropped, not sent, and its worker joins.
+	f, rec := newSweepFixture(t)
+	f.c.config.WatchEnabled = true
+	entered, release := holdPublishes(t, f)
+	watchCtx, stop := context.WithCancel(f.ctx)
+
+	f.write("a/c/y.ts", "export function why() {}\nexport function more() {}\n")
+	res, err := f.c.parseFileWithWatcher(watchCtx, f.pw, filepath.Join(f.root, "a/c/y.ts"))
+	if err != nil || res == nil {
+		t.Fatalf("parse: result=%v err=%v", res, err)
+	}
+	f.c.handleWatchEvent(watchCtx, f.pw, semsourceast.WatchEvent{Operation: semsourceast.OpModify, Path: "a/c/y.ts", Result: res})
+	<-entered
+	stop()
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatalf("the waiting worker did not join after the watch ended: %v", err)
+	}
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("a cancelled watch sent %+v, want no pass", got)
+	}
+	release()
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestLifecycleRecovery_RunsAPassEveryTick(t *testing.T) {
+	// #458 D2: while watching, every recovery tick runs the pass for every
+	// watch path, with no due check that could skip one and stretch the
+	// bound past lifecycleResyncInterval.
+	f, rec := newSweepFixture(t)
+	ctx, cancel := context.WithCancel(f.ctx)
+	ticks := make(chan time.Time)
+	done := make(chan struct{})
+	go func() {
+		f.c.runLifecycleRecovery(ctx, ticks)
+		close(done)
+	}()
+	ticks <- time.Unix(0, 0)
+	ticks <- time.Unix(0, 0) // accepted only once the first tick was handled
+	cancel()
+	<-done
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := rec.take()
+	if len(got) != 2 {
+		t.Fatalf("two ticks ran %d passes, want 2: %+v", len(got), got)
+	}
+	for _, req := range got {
+		if req.Reason != graph.LifecycleReasonPathMissing || req.RootPath != f.pw.root {
+			t.Errorf("recovery run = %+v, want a path_missing run for %s", req, f.pw.root)
+		}
 	}
 }

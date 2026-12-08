@@ -546,11 +546,11 @@ unsupported step no edge SHALL be emitted.
 
 ### Requirement: Test declarations type only same-package internal test callers
 
-Only the local-typing lookup in a same-package internal test SHALL consult that directory's same-package test
-helpers and struct fields, including a local initialised by a directly declared field of an explicitly typed
-parameter. The final method SHALL resolve against the production method table. Changes to test declarations SHALL
-leave every production caller's targets identical. File-name build constraints SHALL be judged with a trailing
-`_test` removed.
+Only the local-typing lookup in a same-package internal test, and the implementer match of a type such a test
+declares, SHALL consult that directory's same-package test declarations, for locals including a directly declared
+field of an explicitly typed parameter. A call's final method SHALL resolve in the production method table.
+Changes to test declarations SHALL leave every production caller's targets identical. File-name build constraints
+SHALL be judged with a trailing `_test` removed.
 
 #### Scenario: A test helper's result types a test caller
 

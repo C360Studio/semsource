@@ -1,0 +1,37 @@
+# Diagnostic only (#598): grade.sh with code_impact's dependents block read as content. NOT the reported score.
+# Applied to copies via regrade.sh; the committed results files are graded by the unchanged grader.
+
+--- scripts/scorecard/grade.sh	2026-12-07 13:09:04
++++ grade.sh	2026-12-07 13:29:24
+@@ -27,6 +27,7 @@
+ 	printf '%s' "$answer" | jq -r '
+ 		[ ((.nodes // [])[] | (.name // ""), (.body // ""),
+ 		    ((.relations // {}) | to_entries[] | .value[]? | (.name // ""))),
++		  ((.dependents // {}) | .[] | .entries[]? | (.name // "")),
+ 		  ((.matches // [])[] | (.label // ""), ((.properties // {}) | .[] | tostring)) ]
+ 		| map(select(type == "string" and . != "")) | join("\n")' 2>/dev/null || true
+ }
+@@ -39,7 +40,8 @@
+ # never reads the answer's own node paths, which carried the vacuous I02 hit.
+ relation_files() {
+ 	printf '%s' "$answer" | jq -r '
+-		[ (.nodes // [])[] | (.relations // {}) | to_entries[] | .value[]? | (.path // "")
++		[ ( ((.nodes // [])[] | (.relations // {}) | to_entries[] | .value[]? | (.path // "")),
++		    ((.dependents // {}) | .[] | .entries[]? | (.path // "")) )
+ 		  | select(type == "string" and . != "") | split("/") | last | sub("\\.[^.]*$"; "") ]
+ 		| unique | join("\n")' 2>/dev/null || true
+ }
+
+# regrade.sh output (verdicts that change):
+I01	miss -> correct	
+P01	miss -> correct	
+P02	miss -> correct	
+P03	miss -> correct	
+P04	miss -> correct	
+beta15-tier0-dogfood-B: 33/36
+beta10-tier0-dogfood-B: 32/36
+I01	miss -> correct	
+P01	miss -> correct	
+P02	miss -> correct	
+beta15-tier0-osh-B: 13/13
+beta10-tier0-osh-B: 12/13

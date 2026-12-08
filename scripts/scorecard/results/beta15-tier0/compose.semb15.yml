@@ -1,0 +1,19 @@
+# #387 post-tag override: the RELEASED v1.0.0-beta.15 core image, pinned by its
+# index digest from publish run 47896071532 (tag on 60935eb), the #230 corpora,
+# isolated project (-p semb15) and loopback ports, beside the live dogfood stack
+# on the mini, which it never touches. SEMB15_CONFIGS holds tier0.json (and
+# tier0-reversed.json for R1); SEMB15_CORPUS is the corpus tree.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource:1.0.0-beta.15@sha256:16e1992d36d727067d4f3e51c400c677a05a7c60418f50e780e2e08daa80fa40
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:28080:8080"
+    volumes: !override
+      - ${SEMB15_CONFIGS:?set SEMB15_CONFIGS}:/etc/semsource:ro
+      - ${SEMB15_CORPUS:?set SEMB15_CORPUS}:/workspace:ro
+    restart: "no"
+  nats:
+    ports: !override
+      - "127.0.0.1:25222:4222"
+      - "127.0.0.1:29222:8222"

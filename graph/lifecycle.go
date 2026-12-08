@@ -40,6 +40,12 @@ const (
 	// video was edited. Like a removed passage, no filesystem check can see
 	// it, since the keyframe carries the path of a video that is present.
 	LifecycleReasonKeyframeRemoved = "keyframe_removed"
+	// LifecycleReasonSymbolRemoved marks a code symbol whose file still
+	// exists but whose declared parent (the file, or a class or other
+	// container in it) no longer lists it: the symbol was deleted from the
+	// file. The symbol carries the path of a file that is present, so only
+	// the containment edges show it (#458).
+	LifecycleReasonSymbolRemoved = "symbol_removed"
 )
 
 // lifecycleTriggerTimeout bounds one request/reply round trip to the
@@ -92,6 +98,15 @@ type LifecycleRunRequest struct {
 	// sweep would stat another root's artifacts in the wrong directory and mark
 	// live entities stale (#286). Required whenever RootPath or Absent is set.
 	Owner string `json:"owner,omitempty"`
+
+	// Deleted lists the root-relative, slash-separated paths (file or
+	// directory) watch-delete events observed. Valid only with Reason
+	// file_deleted and RootPath. With it, the pass chooses each missing path's
+	// reason: file_deleted at or under a named path (also replacing an earlier
+	// pass's path_missing), path_missing for any other missing path (#458 D1).
+	// The newest pending request that differs only here absorbs a new one's
+	// paths, so a burst of deletes stays one pass.
+	Deleted []string `json:"deleted,omitempty"`
 }
 
 // LifecycleOwner returns the owner key a source writes on the entities one of

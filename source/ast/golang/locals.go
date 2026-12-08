@@ -50,6 +50,59 @@ type testDeclEntry struct {
 	funcs     map[string][]goFuncDecl
 	fields    map[string]map[string]goDeclType
 	ambiguous map[string]bool
+	// decls and methods serve the test-implementer match
+	// (go-test-implementers D1): a type's first declaration and its directly
+	// declared methods; ambiguous (types) and badMethods mark a second or
+	// build-constrained declaration, counted before any filtering.
+	decls      map[string]goTypeDecl
+	methods    map[string]map[string]goMethodDecl
+	badMethods map[string]map[string]bool
+}
+
+// declares reports whether any internal test file declares type name.
+func (e testDeclEntry) declares(name string) bool {
+	_, ok := e.fields[name]
+	return ok || e.ambiguous[name]
+}
+
+// uniqueType returns name's declaration when the internal test files declare
+// it exactly once, unconstrained.
+func (e testDeclEntry) uniqueType(name string) (goTypeDecl, bool) {
+	d, ok := e.decls[name]
+	if !ok || e.ambiguous[name] {
+		return goTypeDecl{}, false
+	}
+	return d, true
+}
+
+// uniqueMethod returns method m declared directly on test type t, when the
+// internal test files declare it exactly once, unconstrained.
+func (e testDeclEntry) uniqueMethod(t, m string) (goMethodDecl, bool) {
+	d, ok := e.methods[t][m]
+	if !ok || e.badMethods[t][m] {
+		return goMethodDecl{}, false
+	}
+	return d, true
+}
+
+// harvestMethod records a test file's method declaration (D1): a second or
+// constrained declaration marks the method bad, whichever comes first.
+func (e testDeclEntry) harvestMethod(d *goast.FuncDecl, rel string, imports []goImport, constrained bool) {
+	t, ok := recvTypeName(d)
+	if !ok {
+		return // a generic receiver: the type is generic and never qualifies
+	}
+	m := d.Name.Name
+	if e.methods[t] == nil {
+		e.methods[t] = make(map[string]goMethodDecl)
+		e.badMethods[t] = make(map[string]bool)
+	}
+	if _, seen := e.methods[t][m]; seen || constrained {
+		e.badMethods[t][m] = true
+	}
+	if _, seen := e.methods[t][m]; !seen {
+		e.methods[t][m] = goMethodDecl{rel: rel, ft: d.Type, imports: imports}
+	}
 }
 
 // localType types a short-declared local from its initializer
@@ -321,6 +374,10 @@ func (p *Parser) scanTests(dir, pkgName string) testDeclEntry {
 		funcs:     make(map[string][]goFuncDecl),
 		fields:    make(map[string]map[string]goDeclType),
 		ambiguous: make(map[string]bool),
+
+		decls:      make(map[string]goTypeDecl),
+		methods:    make(map[string]map[string]goMethodDecl),
+		badMethods: make(map[string]map[string]bool),
 	}
 	fset := token.NewFileSet()
 	for _, name := range names {
@@ -335,8 +392,13 @@ func (p *Parser) scanTests(dir, pkgName string) testDeclEntry {
 		for _, decl := range f.Decls {
 			switch d := decl.(type) {
 			case *goast.FuncDecl:
-				if d.Recv == nil && d.Name != nil {
+				if d.Name == nil {
+					continue
+				}
+				if d.Recv == nil {
 					entry.funcs[d.Name.Name] = append(entry.funcs[d.Name.Name], newFuncDecl(d, rel, imports, constrained))
+				} else {
+					entry.harvestMethod(d, rel, imports, constrained)
 				}
 			case *goast.GenDecl:
 				if d.Tok != token.TYPE {
@@ -344,6 +406,9 @@ func (p *Parser) scanTests(dir, pkgName string) testDeclEntry {
 				}
 				for _, spec := range d.Specs {
 					if ts, ok := spec.(*goast.TypeSpec); ok && ts.Name.Name != "_" {
+						if _, seen := entry.decls[ts.Name.Name]; !seen {
+							entry.decls[ts.Name.Name] = goTypeDecl{rel: rel, spec: ts, imports: imports}
+						}
 						harvestStructFields(entry.fields, entry.ambiguous, ts, imports, rel, constrained)
 					}
 				}
