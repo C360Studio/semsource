@@ -42,7 +42,11 @@ The promise is simple: SemSource deliberately scrapes the pile of source files
 and turns it into a live, governed semantic knowledge graph (SKG). Humans,
 agents, and operator UIs can ask what exists, what changed, where something is
 used, and whether the graph is ready without each workflow rebuilding its own
-parser, cache, and graph-write rules.
+parser, cache, and graph-write rules. It is for docs and topic search, and for
+questions that cross repositories, languages, and kinds of thing (code, docs,
+config, commits). It does not replace `find` for a filename, `grep` for a known
+string, or `gopls` for Go structure inside one checkout: language-server parity
+inside one repository is a non-goal.
 
 This page is an honest snapshot, not a dated commitment. Items are grouped by
 confidence and dependency shape. The "why" behind durable choices lives in
