@@ -118,7 +118,7 @@ func astScopeSystems(name string, config sourceScopeConfig, versions map[string]
 		if path.Project == "" {
 			return nil, fmt.Errorf("source scope for %s: watch path has no project", name)
 		}
-		systems = append(systems, entityid.ScopedSystemSlug(path.Project, path.Version))
+		systems = append(systems, entityid.CodeSystemSlug(path.Project, path.Version))
 		if path.Version != "" {
 			if versions[path.Project] == nil {
 				versions[path.Project] = map[string]bool{}

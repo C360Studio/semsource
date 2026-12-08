@@ -609,3 +609,31 @@ func TestVersionScopedSlug(t *testing.T) {
 		}
 	}
 }
+
+// At the length cap a cut landing on a hyphen leaves "--" in ScopedSystemSlug,
+// and ast-source's published segment (its parsers slug the scoped value again)
+// collapses it (#645). Expected values are hand-derived: the join
+// "tmp-…-001-sub-0cb8ab0c4f1e" is 85 bytes, its byte 72 is '-', and
+// `printf %s <join> | shasum -a 256` begins 96682a.
+//
+// spec: entity-identity-safety / Edge endpoints byte-match node identity
+func TestCodeSystemSlugAtTheLengthCap(t *testing.T) {
+	const project = "tmp-testintegration-submoduleexpansionseedsscopedentities5106086-001-sub"
+	const version = "0cb8ab0c4f1e"
+	const prefix = "tmp-testintegration-submoduleexpansionseedsscopedentities5106086-001-sub"
+
+	// Object-store sources publish this form raw; it must not change.
+	if got, want := entityid.ScopedSystemSlug(project, version), prefix+"--96682a"; got != want {
+		t.Errorf("ScopedSystemSlug = %q, want %q", got, want)
+	}
+	code := entityid.CodeSystemSlug(project, version)
+	if want := prefix + "-96682a"; code != want {
+		t.Errorf("CodeSystemSlug = %q, want %q", code, want)
+	}
+	if again := entityid.SystemSlug(code); again != code {
+		t.Errorf("SystemSlug(CodeSystemSlug) = %q, want it unchanged %q", again, code)
+	}
+	if !entityIDSegmentRegex.MatchString(code) {
+		t.Errorf("CodeSystemSlug %q is not a valid ID segment", code)
+	}
+}

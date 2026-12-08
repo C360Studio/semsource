@@ -106,8 +106,8 @@ type collisionConfig struct {
 }
 
 // systemRoots returns the roots of c with the system each mints IDs under,
-// computed as the component does: ast-source ScopedSystemSlug(project,
-// version) per watch path (processor/ast-source initializeWatchers), doc-source
+// computed as the component publishes it: ast-source CodeSystemSlug(project,
+// version) per watch path (its parsers slug ScopedSystemSlug again), doc-source
 // SystemSlug(project) when set, else SystemSlug(root) (handler/doc system),
 // objectstore-source ScopedSystemSlug(project or bucket, version) for its one
 // bucket (handler/objectstore System), and image-, audio- and video-source
@@ -135,7 +135,7 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	switch c.Config.Name {
 	case "ast-source":
 		for _, wp := range cfg.WatchPaths {
-			r := add(wp.Org, entityid.ScopedSystemSlug(wp.Project, wp.Version), wp.Path)
+			r := add(wp.Org, entityid.CodeSystemSlug(wp.Project, wp.Version), wp.Path)
 			r.scope = parseScope{
 				languages:  indexedLanguages(wp.Languages),
 				excludes:   slices.Compact(slices.Sorted(slices.Values(wp.Excludes))),

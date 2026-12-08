@@ -170,7 +170,9 @@ func SystemSlug(canonicalPath string) string {
 	slug = strings.TrimFunc(slug, func(r rune) bool { return !isASCIIAlnum(r) })
 
 	// Safety cap: truncate and append a short content hash when the slug
-	// still exceeds the limit (e.g. extremely long directory names).
+	// still exceeds the limit (e.g. extremely long directory names). A cut
+	// landing on a hyphen leaves "--" before the hash, so a truncated slug is
+	// not idempotent; published IDs carry that form, so it stays (#645).
 	if len(slug) > maxSystemSlugLen {
 		h := sha256.Sum256([]byte(slug))
 		suffix := hex.EncodeToString(h[:3]) // 6 hex chars
@@ -229,17 +231,17 @@ func VersionScopedSlug(systemSlug, versionSlug string) string {
 	return SystemSlug(systemSlug + "-" + versionSlug)
 }
 
-// ScopedSystemSlug is the single canonical helper for computing the system
-// segment when a version qualifier is involved. It applies SystemSlug to both
-// inputs and joins them via VersionScopedSlug, which re-slugs the join — that
-// pass enforces the ≤maxSystemSlugLen cap and makes the result idempotent
-// under SystemSlug.
+// ScopedSystemSlug computes the system segment when a version qualifier is
+// involved. It applies SystemSlug to both inputs and joins them via
+// VersionScopedSlug, which re-slugs the join to enforce the ≤maxSystemSlugLen
+// cap.
 //
-// Idempotency is the critical safety property: code paths that call
-// SystemSlug(ScopedSystemSlug(p, v)) and paths that use the result raw both
-// produce the same string, eliminating the risk of dangling edges between a
-// defined symbol (system = SystemSlug applied) and a referenced symbol (system
-// = raw project arg).
+// The result is NOT idempotent under SystemSlug when the join is truncated and
+// the cut lands on a hyphen: the truncated form then holds "--", which a
+// second SystemSlug collapses (#645). Object-store sources publish this result
+// raw, while ast-source slugs it again; both spellings are live entity IDs, so
+// neither SystemSlug nor this function may change. A path that must agree
+// with ast-source's published IDs uses CodeSystemSlug.
 //
 // When version is empty the result equals SystemSlug(project), preserving
 // existing IDs byte-for-byte for clean projects.
@@ -252,6 +254,17 @@ func VersionScopedSlug(systemSlug, versionSlug string) string {
 //	  → "semstreams"
 func ScopedSystemSlug(project, version string) string {
 	return VersionScopedSlug(SystemSlug(project), SystemSlug(version))
+}
+
+// CodeSystemSlug is the system segment ast-source's code entities carry for
+// a watch path's project and version. The component passes ScopedSystemSlug
+// to its parsers as their project, and every code-entity constructor slugs
+// that again, so the published segment is SystemSlug(ScopedSystemSlug(p, v)).
+// Anything that must match those IDs (lifecycle and query scopes, collision
+// keys) uses this, never ScopedSystemSlug alone, which differs at the length
+// cap (#645). The result is idempotent under SystemSlug.
+func CodeSystemSlug(project, version string) string {
+	return SystemSlug(ScopedSystemSlug(project, version))
 }
 
 // CanonicalizeURL normalizes a URL for use in deterministic entity ID construction.
