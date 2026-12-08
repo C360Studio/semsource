@@ -1,7 +1,7 @@
 # Go calls into another indexed repository link to that repository's symbol
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:b0a3376d5461
+Judged-by: codex (gpt-6.2-astra, high) sha256:64aeabb4be30
 
 Track: design. It adds Requirements to `code-call-graph` and `fusion-gateway` and modifies two, and it touches
 the AST source's parse path and lifecycle. It replaces the note-only `code-impact-cross-repository-disclosed`
