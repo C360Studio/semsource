@@ -139,6 +139,8 @@ v=$(grade '{"expect_any":["fswatch_setup"],"grade_relation_files":true}' "${v2/N
 [ "$v" = "correct" ] && ok "an opted-in question matches a dependent's file stem" || fail "opted-in dependent file graded $v"
 v=$(grade '{"expect_any":["fswatch_setup"]}' "${v2/NODE/$seed}")
 [ "$v" = "miss" ] && ok "dependent file stems are not content without the opt-in" || fail "dependent file without opt-in graded $v"
+v=$(grade '{"expect_any":["needle"],"grade_relation_files":true}' '{"nodes":[{"name":"x","relations":{"caller":[{"name":"hay"}]}}],"dependents":{"h":{"entries":[{"name":"hay","path":""},{"name":"hay","path":"x/needle.java"}]}}}')
+[ "$v" = "correct" ] && ok "pathless relation and dependent entries do not drop a sibling's file stem" || fail "a sibling file stem beside pathless entries graded $v"
 
 # Relation file stems count only for a question that opts in (OSH I01/P02:
 # in Java the class is the file), and never the answer's own node path.
@@ -226,6 +228,27 @@ pad() { jq -cn --argjson k "$1" '{nodes: ([range($k) | {name: "hay"}] + [{name: 
 res "$fh/r.json" "R20|$(pad 19)" "R21|$(pad 20)" 'NONE|{"nodes":[{"name":"hay"}]}'
 got="$("$here/first-hit.sh" "$fh/q.json" "$fh/r.json" | jq -c '{at20, ranks}')"
 [ "$got" = '{"at20":1,"ranks":"R20=20 R21=21 NONE=-"}' ] && ok "rank 20 counts, rank 21 and no match do not" || fail "first-hit hits@20: $got"
+# code_impact v2 names dependents in a block keyed by the seed's handle (#618):
+# a hit there ranks at the seed owning the block, here the second seed.
+echo '{"questions":[{"id":"DEP","expect_any":["needle"]},{"id":"FILE","expect_any":["needle"],"grade_relation_files":true},{"id":"NOFILE","expect_any":["needle"]},{"id":"KEY","expect_any":["needle"]},{"id":"ORPHAN","expect_any":["needle"]}]}' > "$fh/q.json"
+two='"nodes":[{"name":"hay","handle":"h.a"},{"name":"hay","handle":"h.b"}]'
+res "$fh/r.json" \
+	"DEP|{$two,\"dependents\":{\"h.b\":{\"entries\":[{\"name\":\"needle\",\"path\":\"x/hay.go\"}]}}}" \
+	"FILE|{$two,\"dependents\":{\"h.b\":{\"entries\":[{\"name\":\"hay\",\"path\":\"x/needle.java\"}]}}}" \
+	"NOFILE|{$two,\"dependents\":{\"h.b\":{\"entries\":[{\"name\":\"hay\",\"path\":\"x/needle.java\"}]}}}" \
+	'KEY|{"nodes":[{"name":"hay","handle":"h.needle"}],"dependents":{"h.needle":{"entries":[{"name":"hay"}]}}}' \
+	"ORPHAN|{$two,\"dependents\":{\"h.c\":{\"entries\":[{\"name\":\"needle\"}]}}}"
+got="$("$here/first-hit.sh" "$fh/q.json" "$fh/r.json" | jq -r '.ranks')"
+[ "$got" = 'DEP=2 FILE=2 NOFILE=- KEY=- ORPHAN=-' ] && ok "dependents rank at their owning seed; file stems only opted in; keys and unowned blocks never" || fail "first-hit dependents ranks: $got"
+# An opted-in question still ranks a matching name whose entry has an empty or
+# omitted path; a pathless entry once aborted the whole scorecard in jq.
+echo '{"questions":[{"id":"EMPTY","expect_any":["needle"],"grade_relation_files":true},{"id":"OMIT","expect_any":["needle"],"grade_relation_files":true}]}' > "$fh/q.json"
+res "$fh/r.json" \
+	"EMPTY|{$two,\"dependents\":{\"h.b\":{\"entries\":[{\"name\":\"needle\",\"path\":\"\"}]}}}" \
+	'OMIT|{"nodes":[{"name":"hay","handle":"h.a"},{"name":"hay","handle":"h.b","relations":{"caller":[{"name":"needle"}]}}]}'
+out="$("$here/first-hit.sh" "$fh/q.json" "$fh/r.json" 2>&1)"; st=$?
+got="$(jq -r '.ranks' <<<"$out" 2>/dev/null)"
+[ "$st" = 0 ] && [ "$got" = 'EMPTY=2 OMIT=2' ] && ok "a pathless dependent or relation still ranks under an opted-in question" || fail "first-hit pathless entries: exit $st, $got"
 rm -rf "$fh"
 
 echo "10. compare.sh keeps the OSH and dogfood corpora apart (#598)"
