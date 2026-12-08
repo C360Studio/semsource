@@ -173,7 +173,7 @@ edge cases stay review-only. A new rule names what enforces it and adds its row 
 | `verify+review` | Code PR bodies record `implemented-by: <agent> (<model>, <effort>)` and a not-weaker `reviewed-by: <agent> (<model>, <effort>)` with a review record at the head; a PR archives its completed OpenSpec change in a document-only commit after its approving review record and before auto-merge is armed (on Gitea, before it is marked ready) | `Merge check`; `ateam doctor` warns |
 | `verify+review` | Spawning a role agent whose scope matches the diff is the default and needs no user permission; a reviewer is never weaker than the implementer | `task agents:check`; `.agents/README.md` |
 | `verify` | `AGENTS.md` < 24,000 bytes, `CLAUDE.md` only imports it, `.agents/rules-index.md` mirrors these sections; contracts and skills have thin adapters, specialist contracts open with a pointer to their base | `task ateam:doctor`; `task agents:check` |
-| `review` | Every role runs an `ateam` command that `.agents/` names as `scripts/ateam` from the worktree root, never a bare `ateam` from PATH | "Local overrides of the ateam templates" below |
+| `review` | Every role runs an `ateam` command that `.agents/` names as `scripts/ateam` from the worktree root, never a bare `ateam` from PATH; reads or relays an approval digest only once `scripts/ateam version` matches `origin/main`'s pin; and runs cleanup's `approve:` lines through `scripts/ateam` as approved | "Local overrides of the ateam templates" below |
 | `review` | A judge places an unplaced non-bug issue in `Backlog` or `Backlog: ideas`, or answers "cannot decide"; never `Under consideration` | "Local overrides of the ateam templates" below |
 
 ## Spec-driven development (OpenSpec)
@@ -219,12 +219,21 @@ The shared protocol is `.agents/protocol.md`; read it before taking, landing, or
 
 ### Local overrides of the ateam templates
 
-The contracts, protocol and skills `ateam init` generates under `.agents/` stay byte for byte at the pin. These two
+The contracts, protocol and skills `ateam init` generates under `.agents/` stay byte for byte at the pin. These
 rules replace their text in this repository and win over it:
 
 - **Pinned CLI.** Every `ateam ...` command a contract, skill or the protocol names means `scripts/ateam ...` run from
   the worktree root, which runs the Taskfile pin. A bare `ateam` on PATH may be another release, and an older one reads
   approval digests and judgments differently (a stale `Judged-by:` reads as valid). `task` targets already run the pin.
+- **Pin installed before any approval.** `scripts/ateam` runs whatever the main checkout's `.tools/bin` holds, which
+  lags a pin change until someone installs it. Before reading, writing or relaying an approval digest, `Approved-by:`
+  or `Judged-by:`, confirm `scripts/ateam version` prints the `ATEAM_VERSION` of `git show origin/main:Taskfile.yml`.
+  When it does not, run `task tools:ateam` from a checkout carrying that pin (the main checkout once fast-forwarded,
+  or the pin's own worktree) and check again; until the versions match, read and relay no digest.
+- **Cleanup's `approve:` lines.** Prune prints them starting with a bare `ateam`. Before showing them to the owner
+  (cleanup step 4), replace that one leading word with `scripts/ateam` and change nothing else, the quoted arguments
+  included. The owner approves that command; step 5 runs it verbatim from the repository root, and its `! <command>`
+  fallback prints the same command.
 - **Judge placement.** The judge contract's rule to place an unplaced issue that is not a bug in `Under consideration`
   does not apply: SemSource has no such milestone. Read its bug definition with SemSource in place of ateam. Place an
   unplaced non-bug issue in `Backlog: ideas` when it is an adopter ask, a competitive investigation or a scorecard
