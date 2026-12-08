@@ -53,6 +53,7 @@ type linkWorld struct {
 	// holderNotReached refuses that many holder listings as not yet indexed.
 	ghosts           map[string][]string
 	holderNotReached int
+	holderCode       string
 	unindexed        map[string]bool
 	// rawReplies overrides the raw byName reply for a name.
 	rawReplies map[string][]byte
@@ -138,32 +139,41 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 			Data: gtypes.NameData{Matches: matches, UnreadableRecords: w.unreadable}, IndexedRevision: indexed, Producer: "graph-index",
 		})
 	case predicateSubject:
-		var req gtypes.PredicateRequest
-		if err := json.Unmarshal(raw, &req); err != nil {
-			return nil, err
-		}
-		if req.Predicate != source.DocLinkMentions || req.Value != nil {
-			return nil, fmt.Errorf("unexpected predicate request %s", raw)
-		}
-		w.holderLists++
-		if w.holderNotReached > 0 {
-			w.holderNotReached--
-			return nil, errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached, errors.New("min_revision above the indexed revision"))
-		}
-		if raw, ok := w.rawReplies[predicateSubject]; ok {
-			return raw, nil
-		}
-		holders := []string{}
-		for _, id := range w.ids() {
-			if hasPredicate(w.entities[id].Triples, source.DocLinkMentions) {
-				holders = append(holders, id)
-			}
-		}
-		return json.Marshal(gtypes.QueryResponse[gtypes.PredicateData]{
-			Data: gtypes.PredicateData{Entities: holders}, IndexedRevision: w.indexedAt(), Producer: "graph-index",
-		})
+		return w.holders(raw)
 	}
 	return nil, fmt.Errorf("unexpected subject %s", subject)
+}
+
+// holders answers a predicate listing of doc.link.mentions holders.
+func (w *linkWorld) holders(raw []byte) ([]byte, error) {
+	var req gtypes.PredicateRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return nil, err
+	}
+	if req.Predicate != source.DocLinkMentions || req.Value != nil {
+		return nil, fmt.Errorf("unexpected predicate request %s", raw)
+	}
+	w.holderLists++
+	if w.holderNotReached > 0 {
+		w.holderNotReached--
+		code := gtypes.ErrorCodeRevisionNotReached
+		if w.holderCode != "" {
+			code = w.holderCode
+		}
+		return nil, errs.ClassifiedCode(errs.ErrorTransient, code, errors.New("index behind"))
+	}
+	if raw, ok := w.rawReplies[predicateSubject]; ok {
+		return raw, nil
+	}
+	holders := []string{}
+	for _, id := range w.ids() {
+		if hasPredicate(w.entities[id].Triples, source.DocLinkMentions) {
+			holders = append(holders, id)
+		}
+	}
+	return json.Marshal(gtypes.QueryResponse[gtypes.PredicateData]{
+		Data: gtypes.PredicateData{Entities: holders}, IndexedRevision: w.indexedAt(), Producer: "graph-index",
+	})
 }
 
 func (w *linkWorld) indexedAt() uint64 {
@@ -982,7 +992,8 @@ func TestLinksToANewlyStaleTargetGoEvenFromAnOmittedPassage(t *testing.T) {
 		f = sysSvc + "golang.function.a-go-Start"
 		p = sysSvc + "web.chunk.p"
 	)
-	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+	// q stays listed: a doc source the listing holds nothing of asks no index.
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"), passageWith(sysSvc+"web.chunk.q", "Nothing"))
 	if err := w.pass(t); err != nil {
 		t.Fatal(err)
 	}
@@ -1218,7 +1229,7 @@ func TestStaleTargetCleanupSurvivesAFailedAttempt(t *testing.T) {
 	)
 	setup := func(t *testing.T) *linkWorld {
 		t.Helper()
-		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"), passageWith(sysSvc+"web.chunk.q", "Nothing"))
 		if err := w.pass(t); err != nil {
 			t.Fatal(err)
 		}
@@ -1242,16 +1253,33 @@ func TestStaleTargetCleanupSurvivesAFailedAttempt(t *testing.T) {
 			t.Fatalf("links = %v after %d holder listings, want none after two", got, w.holderLists)
 		}
 	})
-	t.Run("the holder listing lags once", func(t *testing.T) {
-		w := setup(t)
-		w.holderNotReached = 1
-		if err := w.pass(t, "a.go"); err != nil {
-			t.Fatal(err)
-		}
-		if got := w.links(p); got != nil || w.holderLists != 2 {
-			t.Fatalf("links = %v after %d holder listings, want none after two", got, w.holderLists)
-		}
-	})
+	for _, code := range []string{gtypes.ErrorCodeRevisionNotReached, gtypes.ErrorCodeIndexNotReady} {
+		t.Run("the holder listing is refused once as "+code, func(t *testing.T) {
+			w := setup(t)
+			w.holderNotReached, w.holderCode = 1, code
+			if err := w.pass(t, "a.go"); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(p); got != nil || w.holderLists != 2 {
+				t.Fatalf("links = %v after %d holder listings, want none after two", got, w.holderLists)
+			}
+		})
+	}
+}
+
+// The specialist's R4-1: a pass holding stale code but no passage asks the
+// index nothing, so it never waits on the index's readiness.
+//
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestCodeOnlyPassListsNoHolders(t *testing.T) {
+	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-Start", "Start", "a.go", "svc"))
+	w.lookupErr = errors.New("must not be asked")
+	if err := w.pass(t, "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	if !isMarkedStale(w.entities[sysSvc+"golang.function.a-go-Start"].Triples) || w.holderLists != 0 {
+		t.Fatalf("marked = %v, holder listings = %d, want marked and none", isMarkedStale(w.entities[sysSvc+"golang.function.a-go-Start"].Triples), w.holderLists)
+	}
 }
 
 // Finding 6: an index row for an entity deleted since costs no budget.

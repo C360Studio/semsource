@@ -517,7 +517,7 @@ func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut 
 	}
 	if err != nil {
 		// A holder listing behind the head re-runs the pass, as a lookup does.
-		return isRevisionNotReached(err), err
+		return isIndexBehind(err), err
 	}
 	changed, err := l.decide(ctx, passages)
 	if err != nil {
@@ -567,7 +567,8 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 	// A link to stale code goes even from a holder the listing omitted. The
 	// holders are listed on every pass holding stale code, not only the one
 	// that marked it, so a cleanup a failed attempt or request left is redone
-	// (D5). Only a code entity can be a link's target.
+	// (D5). Only a code entity can be a link's target, and a pass holding no
+	// passage asks no index.
 	staleCode := false
 	for _, e := range l.g.byID {
 		if l.g.isStale(e) && tripleString(e.Triples, semsourceast.CodeType) != "" {
@@ -575,7 +576,7 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 			break
 		}
 	}
-	if !staleCode {
+	if !staleCode || len(ids) == 0 {
 		return ids, nil
 	}
 	if l.in.headErr != nil {
@@ -806,7 +807,7 @@ func (l *linker) result() (conflictOnly bool, err error) {
 	slices.Sort(ids)
 	for _, id := range ids {
 		err = errors.Join(err, l.failed[id])
-		conflictOnly = conflictOnly && (isRevisionMismatch(l.failed[id]) || isRevisionNotReached(l.failed[id]))
+		conflictOnly = conflictOnly && (isRevisionMismatch(l.failed[id]) || isIndexBehind(l.failed[id]))
 	}
 	return conflictOnly, err
 }
@@ -898,12 +899,13 @@ func truncate(b []byte, n int) string {
 	return string(b)
 }
 
-// isRevisionNotReached reports graph-index's refusal of a lookup whose
-// min_revision it has not indexed yet, or a candidate newer than a reply. The
-// index never waits, so a re-run asks again.
-func isRevisionNotReached(err error) bool {
+// isIndexBehind reports graph-index's refusal of a lookup whose min_revision
+// it has not indexed yet, or before its initial build completes
+// (index_not_ready), or a candidate newer than a reply. The index never
+// waits, so a re-run asks again.
+func isIndexBehind(err error) bool {
 	var ce *errs.ClassifiedError
-	return errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeRevisionNotReached
+	return errors.As(err, &ce) && (ce.Code == gtypes.ErrorCodeRevisionNotReached || ce.Code == gtypes.ErrorCodeIndexNotReady)
 }
 
 func completeReply(indexed, minRevision uint64, unreadable, damaged int) error {

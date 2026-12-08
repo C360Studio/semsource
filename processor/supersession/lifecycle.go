@@ -134,7 +134,7 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	// read and graph-ingest's compare, refusing the write with
 	// revision_mismatch (#424). Only that refusal, or the doc linker's index
 	// lookup refused as revision_not_reached (it asks for a revision written a
-	// moment before), re-runs the pass, which re-reads current state, and only
+	// moment before) or index_not_ready (the index's initial build), re-runs the pass, which re-reads current state, and only
 	// lifecycleAttempts times; the gate stays
 	// held across attempts (no attempt acquires it, so holding cannot deadlock,
 	// and no other pass interleaves). Every other failure returns at once.
@@ -149,9 +149,10 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 		}
 		c.logger.Info("lifecycle pass hit revision_mismatch or an index behind its revision; re-running",
 			"systems", req.Systems, "root_path", req.RootPath, "attempt", attempt, "error", err)
-		// An index behind the asked revision catches up by itself; re-asking at
+		// An index behind the asked revision, or still building, catches up by
+		// itself; re-asking at
 		// once, as at the end of a seed, would spend every attempt in its lag.
-		if isRevisionNotReached(err) && c.indexRetryWait > 0 {
+		if isIndexBehind(err) && c.indexRetryWait > 0 {
 			select {
 			case <-time.After(c.indexRetryWait):
 			case <-ctx.Done():
