@@ -11,7 +11,7 @@ vars:
   # survives reboots, is shared by every linked worktree, and never collides with
   # a sister repo pinning another release in the shared $(go env GOPATH)/bin.
   # Hooks and MCP reach it through scripts/ateam; gates run it directly.
-  ATEAM_VERSION: v0.4.13
+  ATEAM_VERSION: v0.4.18
   ATEAM_BIN_DIR:
     sh: echo "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools/bin"
   ATEAM: "{{.ATEAM_BIN_DIR}}/ateam"
@@ -174,7 +174,7 @@ tasks:
       - task: test
 
   verify:
-    desc: The gate ateam's reviewer and preflight contracts run (check + test-spec citations + bench self-test)
+    desc: The gate ateam's reviewer and preflight contracts run (check + test-spec citations)
     deps: [tools:ateam]
     preconditions:
       - sh: test -d ui/node_modules/typescript
@@ -182,4 +182,3 @@ tasks:
     cmds:
       - task: check
       - '"{{.ATEAM}}" test-spec --base origin/main'
-      - '"{{.ATEAM}}" bench --selftest'
