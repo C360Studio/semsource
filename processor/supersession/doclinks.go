@@ -356,30 +356,36 @@ func boolVerdict(b bool) verdict {
 }
 
 // candidates are the entities g holds under ref's name, its path, and every
-// confirmed lookup of ref's keys.
-func (g *linkGraph) candidates(ref mentionRef) []string {
+// confirmed lookup of ref's keys. A long collection stops on cancellation.
+func (g *linkGraph) candidates(ctx context.Context, ref mentionRef) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
-	add := func(ids []string) {
+	step := 0
+	add := func(ids []string) error {
 		for _, id := range ids {
+			if err := checkEvery(ctx, step); err != nil {
+				return err
+			}
+			step++
 			if !seen[id] {
 				seen[id] = true
 				out = append(out, id)
 			}
 		}
+		return nil
 	}
-	if ref.name != "" {
-		add(g.byName[ref.name])
-	}
-	if ref.path != "" {
-		add(g.byPath[ref.path])
-	}
+	lists := [][]string{g.byName[ref.name], g.byPath[ref.path]}
 	for _, k := range ref.lookupKeys() {
 		if r := g.replies[k]; r != nil {
-			add(r.ids)
+			lists = append(lists, r.ids)
 		}
 	}
-	return out
+	for _, ids := range lists {
+		if err := add(ids); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // resolve returns the one entity ref links to (D3): the only match in the
@@ -387,10 +393,17 @@ func (g *linkGraph) candidates(ref mentionRef) []string {
 // in the authority. A mayMatch counts as a candidate but never links. local
 // is how many candidates the passage's system holds: two or more decide the
 // mention as ambiguous whatever else a lookup finds.
-func (g *linkGraph) resolve(ref mentionRef, system string) (target string, local int) {
+func (g *linkGraph) resolve(ctx context.Context, ref mentionRef, system string) (target string, local int, err error) {
 	var localMatch, allMatch []string
 	localMay, allMay := 0, 0
-	for _, id := range g.candidates(ref) {
+	ids, err := g.candidates(ctx, ref)
+	if err != nil {
+		return "", 0, err
+	}
+	for i, id := range ids {
+		if err := checkEvery(ctx, i); err != nil {
+			return "", 0, err
+		}
 		v := g.match(id, ref)
 		if v == noMatch {
 			continue
@@ -411,52 +424,72 @@ func (g *linkGraph) resolve(ref mentionRef, system string) (target string, local
 	local = len(localMatch) + localMay
 	switch {
 	case local > 0 && len(localMatch) == 1 && localMay == 0:
-		return localMatch[0], local
+		return localMatch[0], local, nil
 	case local == 0 && len(allMatch) == 1 && allMay == 0:
-		return allMatch[0], local
+		return allMatch[0], local, nil
 	}
-	return "", local
+	return "", local, nil
 }
 
 // confirmed reports whether ref's resolution rests on exact reads and complete
 // lookups: every key looked up, every candidate read exactly, and the index
 // showing every candidate that matches (D3; review round 1, finding 1).
-func (g *linkGraph) confirmed(ref mentionRef) bool {
+func (g *linkGraph) confirmed(ctx context.Context, ref mentionRef) (bool, error) {
 	for _, k := range ref.lookupKeys() {
 		if g.replies[k] == nil {
-			return false
+			return false, nil
 		}
 	}
-	for _, id := range g.candidates(ref) {
+	ids, err := g.candidates(ctx, ref)
+	if err != nil {
+		return false, err
+	}
+	for i, id := range ids {
+		if err := checkEvery(ctx, i); err != nil {
+			return false, err
+		}
 		for _, x := range append([]string{id}, g.scopeEntities(id)...) {
 			if _, ok := g.exact[x]; !ok && !g.gone[x] {
-				return false
+				return false, nil
 			}
 		}
 	}
-	return true
+	return true, nil
 }
 
 // desiredLinks is the set of targets a passage's mentions resolve to; a stale
 // passage has none (D5). With confirmedOnly, a mention links only when its
 // resolution is confirmed.
-func (g *linkGraph) desiredLinks(e *gtypes.EntityState, confirmedOnly bool) []string {
+func (g *linkGraph) desiredLinks(ctx context.Context, e *gtypes.EntityState, confirmedOnly bool) ([]string, error) {
 	if g.isStale(e) {
-		return nil
+		return nil, nil
 	}
 	system := entityIDSystem(e.ID)
 	var out []string
 	for _, m := range tripleStrings(e.Triples, source.DocMention) {
 		ref := parseMention(m)
-		if ref.empty() || (confirmedOnly && !g.confirmed(ref)) {
+		if ref.empty() {
 			continue
 		}
-		if t, _ := g.resolve(ref, system); t != "" && !slices.Contains(out, t) {
+		if confirmedOnly {
+			ok, err := g.confirmed(ctx, ref)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+		}
+		t, _, err := g.resolve(ctx, ref, system)
+		if err != nil {
+			return nil, err
+		}
+		if t != "" && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
 	slices.Sort(out)
-	return out
+	return out, nil
 }
 
 func currentLinks(triples []message.Triple) []string {
@@ -623,7 +656,7 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 // omitted, and because the trigger is the stale code the attempt observes, a
 // cleanup a failed attempt or request left is redone. An empty holder array
 // finishes the cleanup.
-func (l *linker) holders(ctx context.Context) ([]string, error) {
+func (l *linker) holders(ctx context.Context, scheduled []string) ([]string, error) {
 	if !l.g.staleCode || l.holdersListed {
 		return nil, nil
 	}
@@ -635,12 +668,18 @@ func (l *linker) holders(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list linked passages: %w", err)
 	}
+	// A holder already scheduled is decided anyway; any other is scheduled,
+	// reusing an exact read the attempt made of it, as a candidate perhaps.
+	isScheduled := make(map[string]bool, len(scheduled))
+	for _, id := range scheduled {
+		isScheduled[id] = true
+	}
 	var ids []string
 	for _, id := range holders {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if l.g.byID[id] != nil || !strings.HasPrefix(id, l.prefix) {
+		if isScheduled[id] || !strings.HasPrefix(id, l.prefix) {
 			continue
 		}
 		if err := l.g.readExact(ctx, l.mut, id); err != nil {
@@ -666,7 +705,7 @@ func (l *linker) decide(ctx context.Context, passages []string) ([]string, error
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		recovered, err := l.holders(ctx)
+		recovered, err := l.holders(ctx, passages)
 		if err != nil {
 			return nil, err
 		}
@@ -678,7 +717,14 @@ func (l *linker) decide(ctx context.Context, passages []string) ([]string, error
 				return nil, err
 			}
 			e := l.state(id)
-			if e == nil || slices.Equal(l.g.desiredLinks(e, false), currentLinks(e.Triples)) {
+			if e == nil {
+				continue
+			}
+			desired, err := l.g.desiredLinks(ctx, e, false)
+			if err != nil {
+				return nil, err // cancellation, through the unchanged exit too
+			}
+			if slices.Equal(desired, currentLinks(e.Triples)) {
 				continue
 			}
 			changed = append(changed, id)
@@ -726,6 +772,9 @@ func (l *linker) confirmPassage(ctx context.Context, id string) error {
 		// A passage written after the attempt's head needs lookups and reads
 		// that cover it; the attempt's are older, so the pass starts again
 		// from a head that does (D3).
+		if l.in.headErr != nil {
+			return fmt.Errorf("read the entity-state head: %w", l.in.headErr)
+		}
 		if exact.KVRevision > l.in.head {
 			return fmt.Errorf("passage %s at revision %d, attempt head %d: %w", id, exact.KVRevision, l.in.head, errFloorRaised)
 		}
@@ -787,7 +836,11 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
 	// enclosing entity, so read until no read adds one (D3).
 	for before := -1; before != l.g.changes; {
 		before = l.g.changes
-		for i, id := range l.g.candidates(ref) {
+		ids, err := l.g.candidates(ctx, ref)
+		if err != nil {
+			return err
+		}
+		for i, id := range ids {
 			if err := checkEvery(ctx, i); err != nil {
 				return err
 			}
@@ -798,7 +851,14 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
 			}
 		}
 	}
-	for _, id := range l.g.candidates(ref) {
+	ids, err := l.g.candidates(ctx, ref)
+	if err != nil {
+		return err
+	}
+	for i, id := range ids {
+		if err := checkEvery(ctx, i); err != nil {
+			return err
+		}
 		if l.g.match(id, ref) == noMatch || l.inReplies(id, ref) {
 			continue
 		}
@@ -841,12 +901,23 @@ func (l *linker) write(ctx context.Context, id string) error {
 	// unconfirmed would read as no link and erase one (D3).
 	if !l.g.isStale(exact.Entity) {
 		for _, m := range tripleStrings(exact.Entity.Triples, source.DocMention) {
-			if ref := parseMention(m); !ref.empty() && !l.g.confirmed(ref) {
+			ref := parseMention(m)
+			if ref.empty() {
+				continue
+			}
+			ok, err := l.g.confirmed(ctx, ref)
+			if err != nil {
+				return err
+			}
+			if !ok {
 				return fmt.Errorf("links of %s: mention %q is not confirmed", id, m)
 			}
 		}
 	}
-	desired := l.g.desiredLinks(exact.Entity, true)
+	desired, err := l.g.desiredLinks(ctx, exact.Entity, true)
+	if err != nil {
+		return err
+	}
 	if slices.Equal(desired, currentLinks(exact.Entity.Triples)) {
 		return nil
 	}
@@ -859,7 +930,7 @@ func (l *linker) write(ctx context.Context, id string) error {
 			Source:   lifecycleEdgeSource, Timestamp: now, Confidence: 1.0,
 		})
 	}
-	_, err := l.mut.Reconcile(ctx, projection.ReconcileMutation{
+	_, err = l.mut.Reconcile(ctx, projection.ReconcileMutation{
 		Contract:         graph.SourceEntityContract().Name,
 		Group:            graph.GroupLinks,
 		EntityID:         id,

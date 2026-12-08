@@ -52,6 +52,9 @@ type linkWorld struct {
 	// after; beforeRead runs before each exact read.
 	head       uint64
 	staleHeads int
+	// headFailOn fails that head read (1 is the first) with errHeadRead.
+	headFailOn int
+	headReads  int
 	beforeRead func(id string)
 	// ghosts are extra byName rows, per name, for IDs no longer stored;
 	// holderNotReached refuses that many holder listings as not yet indexed.
@@ -255,6 +258,10 @@ func (w *linkWorld) pass(t *testing.T, absent ...string) error {
 		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 		queryClient: &prefixQuerier{client: w}, mutClient: w,
 		entityHead: func(context.Context) (uint64, error) {
+			w.headReads++
+			if w.headReads == w.headFailOn {
+				return 0, errHeadRead
+			}
 			if w.staleHeads > 0 {
 				w.staleHeads--
 				return w.head, nil
@@ -1613,4 +1620,106 @@ func TestLinkerScansStopWhenCancelledMidway(t *testing.T) {
 	if _, err := l.passages(&cancelAfter{Context: context.Background(), n: 1}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("passage discovery: err = %v, want context.Canceled at its second check", err)
 	}
+}
+
+var errHeadRead = errors.New("stream info unavailable")
+
+// Round 4, finding 1a (comment 7534600814): a holder the attempt already read,
+// as a candidate titled like the code it names, is still decided, and drops
+// its edge to stale code; the named one links the unique replacement.
+//
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestAHolderReadAsACandidateIsStillDecided(t *testing.T) {
+	const (
+		stale = sysSvc + "golang.function.t-go-Start"
+		live  = sysSvc + "golang.function.r-go-Start"
+		other = sysSvc + "golang.function.o-go-Other"
+		p     = sysSvc + "web.chunk.p" // a passage of a document headed # Start
+		q     = sysSvc + "web.chunk.q"
+	)
+	named := passageWith(p, "Start")
+	named.Triples = append(named.Triples, message.Triple{Subject: p, Predicate: source.DcTitle, Object: "Start"})
+	w := newLinkWorld(fn(stale, "Start", "t.go", "svc"), fn(other, "Other", "o.go", "svc"), named)
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); !slices.Equal(got, []string{stale}) {
+		t.Fatalf("fixture: links = %v, want [%s]", got, stale)
+	}
+	marked := gtypes.EntityState{ID: stale, Triples: []message.Triple{staleMarkerTriple(stale)}}
+	for _, tr := range w.entities[stale].Triples {
+		if tr.Predicate == source.EntityLifecycleOwner {
+			tr.Object = "another-root"
+		}
+		marked.Triples = append(marked.Triples, tr)
+	}
+	w.put(marked)
+	w.put(fn(live, "Start", "r.go", "svc"))
+	// The listing omits the stale target and p; q's lookup for Start returns
+	// both, p by its title, and Other makes q change.
+	w.omit[stale], w.omit[p] = true, true
+	w.put(passageWith(q, "Start", "Other"))
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); !slices.Equal(got, []string{live}) {
+		t.Fatalf("p links = %v, want [%s]: the stale edge gone, the replacement linked", got, live)
+	}
+}
+
+// Round 4, finding 2: cancellation during candidate resolution of the last,
+// unchanged passage is returned, not swallowed by its unchanged exit.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stop ends a running staleness pass
+func TestLinkerStopsWhileResolvingAnUnchangedPassage(t *testing.T) {
+	var states []gtypes.EntityState
+	for i := 0; i < 2048; i++ {
+		states = append(states, fn(fmt.Sprintf("%sgolang.function.f%04d-go-Start", sysSvc, i), "Start", fmt.Sprintf("f%04d.go", i), "svc"))
+	}
+	p := passageWith(sysSvc+"web.chunk.p", "Start") // ambiguous, so unchanged
+	states = append(states, p)
+	g, err := newLinkGraph(context.Background(), states, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newLinkWorld(states...)
+	l := &linker{look: prefixQuerier{client: w}, mut: w, g: g, in: linkInput{entities: states, head: w.rev},
+		prefix: "acme.semsource.", failed: map[string]error{}}
+	// The round's check and the passage's check pass; the scan's first check
+	// then reports the cancellation.
+	if _, err := l.decide(&cancelAfter{Context: context.Background(), n: 2}, []string{p.ID}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("decide = %v, want context.Canceled", err)
+	}
+	if _, err := l.decide(context.Background(), []string{p.ID}); err != nil {
+		t.Fatalf("fixture: an uncancelled decide = %v, want nil", err)
+	}
+}
+
+// Round 4, finding 3: a failed head read surfaces its own error on the first
+// attempt, before any comparison needs the floor, for the read before the
+// listing and the one after the markers.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestAFailedHeadReadSurfacesOnTheFirstAttempt(t *testing.T) {
+	const (
+		f = sysSvc + "golang.function.a-go-Start"
+		p = sysSvc + "web.chunk.p"
+	)
+	t.Run("the read before the listing", func(t *testing.T) {
+		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+		w.headFailOn = 1
+		if err := w.pass(t); !errors.Is(err, errHeadRead) || w.listings != 1 {
+			t.Fatalf("pass = %v after %d attempts, want the stream error after one", err, w.listings)
+		}
+	})
+	t.Run("the refresh after the markers", func(t *testing.T) {
+		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		w.listings, w.headReads, w.headFailOn = 0, 0, 2
+		if err := w.pass(t, "a.go"); !errors.Is(err, errHeadRead) || w.listings != 1 {
+			t.Fatalf("pass = %v after %d attempts, want the stream error after one", err, w.listings)
+		}
+	})
 }
