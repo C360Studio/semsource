@@ -181,11 +181,31 @@ func TestIntegration_GraphStreamPostureAcrossNATSRestart(t *testing.T) {
 }
 
 // restartableNATS is a JetStream broker whose store directory lives on the
-// container's own filesystem (not a tmpfs), so a stop and start keeps file
-// storage and drops memory storage, as a NATS process restart does.
+// container's own filesystem (not a tmpfs). A shell supervisor runs
+// nats-server in a loop, so restart replaces the NATS process inside the
+// running container: file storage survives it and memory storage does not.
+//
+// The container itself is never stopped and started again. Under Docker
+// contention that ContainerStart was the slowest step in the test (20-38 s
+// against 4-20 s for the first start) and it re-published the client port
+// on a new host port; with Ryuk and the first start sharing the same 120 s
+// context, it ran the subtest out of time inside the Docker daemon (#632).
 type restartableNATS struct {
 	container testcontainers.Container
 }
+
+// restartableNATSSupervisor runs nats-server until it exits, then starts it
+// again. SIGTERM to the shell (container stop) stops nats-server and the loop.
+const restartableNATSSupervisor = `trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit 0' TERM
+while :; do
+  nats-server --port 4222 --js --store_dir /var/lib/nats &
+  pid=$!
+  wait "$pid"
+done`
+
+// natsReady is the line nats-server logs once per start, after it accepts
+// clients.
+const natsReady = "Server is ready"
 
 func startRestartableNATS(ctx context.Context, t *testing.T) *restartableNATS {
 	t.Helper()
@@ -193,8 +213,8 @@ func startRestartableNATS(ctx context.Context, t *testing.T) *restartableNATS {
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image:        natstest.Image,
 			ExposedPorts: []string{"4222/tcp"},
-			Cmd:          []string{"--port", "4222", "--js", "--store_dir", "/var/lib/nats"},
-			WaitingFor:   wait.ForLog("Server is ready").WithStartupTimeout(30 * time.Second),
+			Entrypoint:   []string{"/bin/sh", "-c", restartableNATSSupervisor},
+			WaitingFor:   wait.ForLog(natsReady).WithStartupTimeout(30 * time.Second),
 		},
 		Started: true,
 	})
@@ -213,22 +233,28 @@ func startRestartableNATS(ctx context.Context, t *testing.T) *restartableNATS {
 	return &restartableNATS{container: container}
 }
 
-// restart stops the container (SIGTERM, then the NATS process exits) and
-// starts the same container again.
+// restart sends the NATS process SIGTERM, as a container stop does, and
+// returns once the supervisor's next nats-server has logged that it is ready:
+// the second natsReady line, since the first belongs to the process that was
+// stopped. The supervisor starts the next process only after the stopped one
+// has exited, so the two never share the store directory or the port.
 func (b *restartableNATS) restart(ctx context.Context, t *testing.T) {
 	t.Helper()
-	stopTimeout := 10 * time.Second
-	if err := b.container.Stop(ctx, &stopTimeout); err != nil {
-		t.Fatalf("stop NATS: %v", err)
+	code, out, err := b.container.Exec(ctx, []string{"pkill", "-TERM", "-x", "nats-server"})
+	if err != nil {
+		t.Fatalf("signal NATS: %v", err)
 	}
-	if err := b.container.Start(ctx); err != nil {
-		t.Fatalf("start NATS again: %v", err)
+	if code != 0 {
+		output, _ := io.ReadAll(out)
+		t.Fatalf("signal NATS: pkill exited %d: %s", code, output)
+	}
+	if err := wait.ForLog(natsReady).WithOccurrence(2).WaitUntilReady(ctx, b.container); err != nil {
+		t.Fatalf("NATS never restarted: %v", err)
 	}
 }
 
-// connect retries until the broker accepts a client: after a restart the
-// container's earlier "Server is ready" log line says nothing, and the host
-// port binding can appear after the container reports running (gh#736).
+// connect retries until the broker accepts a client: the host port binding
+// can appear after the container reports running (gh#736).
 func (b *restartableNATS) connect(ctx context.Context, t *testing.T) *natsclient.Client {
 	t.Helper()
 	tick := time.NewTicker(100 * time.Millisecond)
