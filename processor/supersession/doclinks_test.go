@@ -41,6 +41,7 @@ type linkWorld struct {
 	// beforeWrite runs before a reconcile is applied.
 	beforeWrite func(projection.ReconcileMutation)
 	lookups     []string
+	names       []string
 	linkTries   int
 	linkWrites  []string
 	minRevs     []uint64
@@ -70,7 +71,7 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 			}
 		}
 		return json.Marshal(gtypes.PrefixQueryResponse{Entities: out})
-	case byNameSubject, predicateSubject:
+	case byNameSubject:
 		w.lookups = append(w.lookups, subject)
 		if w.lookupErr != nil {
 			return nil, w.lookupErr
@@ -80,34 +81,26 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 			return nil, errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached, errors.New("min_revision above the indexed revision"))
 		}
 		var req struct {
-			Name        string  `json:"name"`
-			Predicate   string  `json:"predicate"`
-			Value       *string `json:"value"`
-			MinRevision uint64  `json:"min_revision"`
+			Name        string `json:"name"`
+			Limit       int    `json:"limit"`
+			MinRevision uint64 `json:"min_revision"`
 		}
 		if err := json.Unmarshal(raw, &req); err != nil {
 			return nil, err
 		}
+		if req.Limit != 0 {
+			return nil, fmt.Errorf("byName limit %d, want none", req.Limit)
+		}
 		w.minRevs = append(w.minRevs, req.MinRevision)
-		if subject == byNameSubject {
-			var matches []gtypes.NameMatch
-			for _, id := range w.ids() {
-				if title := tripleString(w.entities[id].Triples, semsourceast.DcTitle); strings.EqualFold(title, req.Name) {
-					matches = append(matches, gtypes.NameMatch{EntityID: id, MatchedName: title, ExactCase: title == req.Name})
-				}
-			}
-			return json.Marshal(gtypes.QueryResponse[gtypes.NameData]{
-				Data: gtypes.NameData{Matches: matches, UnreadableRecords: w.unreadable}, IndexedRevision: w.rev, Producer: "graph-index",
-			})
-		}
-		var ids []string
+		w.names = append(w.names, req.Name)
+		var matches []gtypes.NameMatch
 		for _, id := range w.ids() {
-			if tripleString(w.entities[id].Triples, req.Predicate) == *req.Value {
-				ids = append(ids, id)
+			if title := tripleString(w.entities[id].Triples, semsourceast.DcTitle); strings.EqualFold(title, req.Name) {
+				matches = append(matches, gtypes.NameMatch{EntityID: id, MatchedName: title, ExactCase: title == req.Name})
 			}
 		}
-		return json.Marshal(gtypes.QueryResponse[gtypes.PredicateData]{
-			Data: gtypes.PredicateData{Entities: ids, UnreadableRecords: w.unreadable}, IndexedRevision: w.rev, Producer: "graph-index",
+		return json.Marshal(gtypes.QueryResponse[gtypes.NameData]{
+			Data: gtypes.NameData{Matches: matches, UnreadableRecords: w.unreadable}, IndexedRevision: w.rev, Producer: "graph-index",
 		})
 	}
 	return nil, fmt.Errorf("unexpected subject %s", subject)
@@ -392,9 +385,41 @@ func TestLinkerLinksFileAndFolderPaths(t *testing.T) {
 	if got, want := w.links(p), []string{folder, file}; !slices.Equal(got, want) {
 		t.Fatalf("links = %v, want %v", got, want)
 	}
-	if !slices.Contains(w.lookups, predicateSubject) {
-		t.Fatalf("lookups = %v, want a predicate lookup confirming the path", w.lookups)
+	// The fake answers only byName: a predicate request would fail the pass.
+	slices.Sort(w.names)
+	if want := []string{"missing.go", "supersession", "x.go"}; !slices.Equal(w.names, want) {
+		t.Fatalf("byName lookups = %v, want the basenames %v", w.names, want)
 	}
+}
+
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerConfirmsAPathByItsBasename(t *testing.T) {
+	const (
+		file     = sysSvc + "golang.file.pkg-x-go"
+		v2File   = "acme.semsource.svc-v2.golang.file.pkg-x-go"
+		elseFile = sysOther + "golang.file.other-x-go"
+		p        = sysDocs + "web.chunk.p"
+	)
+	t.Run("a competing file at the same path the listing missed blocks the link", func(t *testing.T) {
+		w := newLinkWorld(linkCode(file, "file", "x.go", "pkg/x.go", "pkg"), linkCode(v2File, "file", "x.go", "pkg/x.go", "pkg"), passageWith(p, "pkg/x.go"))
+		w.omit[v2File] = true
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); got != nil {
+			t.Fatalf("links = %v, want none", got)
+		}
+	})
+	t.Run("a file with the same basename at another path drops out", func(t *testing.T) {
+		w := newLinkWorld(linkCode(file, "file", "x.go", "pkg/x.go", "pkg"), linkCode(elseFile, "file", "x.go", "other/x.go", "other"), passageWith(p, "pkg/x.go"))
+		w.omit[elseFile] = true
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); !slices.Equal(got, []string{file}) {
+			t.Fatalf("links = %v, want [%s]", got, file)
+		}
+	})
 }
 
 // spec: doc-code-links / A link goes away with its passage or its target

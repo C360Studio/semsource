@@ -27,9 +27,8 @@ import (
 // group to that set, fenced at the revision it read the passage at.
 
 const (
-	byNameSubject    = "graph.query.byName"
-	predicateSubject = "graph.query.predicate"
-	lookupTimeout    = 30 * time.Second
+	byNameSubject = "graph.query.byName"
+	lookupTimeout = 30 * time.Second
 )
 
 var identPart = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)
@@ -433,28 +432,22 @@ func hasPredicate(triples []message.Triple, predicate string) bool {
 	return slices.ContainsFunc(triples, func(t message.Triple) bool { return t.Predicate == predicate })
 }
 
-// lookup asks the graph index for every entity that could be ref's candidate:
-// byName for a name, predicate with the path value for a path. The reply must
-// be ready at minRevision and complete: a refusal, an unreadable index row or
-// a damaged entity left out is an error, never a shorter list.
+// lookup asks the graph index, with byName and no result limit, for every
+// entity that could be ref's candidate: by the identifier for a name, by the
+// basename for a path, since every file and folder is titled with its basename
+// (D3 as amended on PR #631). The caller keeps only those whose title, or
+// whose full path, matches. The reply must be ready at minRevision and
+// complete: a refusal, an unreadable index row or a damaged entity left out is
+// an error, never a shorter list.
 func (p prefixQuerier) lookup(ctx context.Context, ref mentionRef, minRevision uint64) ([]string, error) {
+	name := ref.name
 	if ref.path != "" {
-		v := ref.path
-		req := gtypes.PredicateRequest{Predicate: semsourceast.CodePath, Value: &v}
-		req.MinRevision = minRevision
-		var resp gtypes.QueryResponse[gtypes.PredicateData]
-		if err := p.request(ctx, predicateSubject, req, &resp); err != nil {
-			return nil, err
-		}
-		if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
-			return nil, err
-		}
-		return resp.Data.Entities, nil
+		name = path.Base(ref.path)
 	}
 	req := struct {
 		Name string `json:"name"`
 		gtypes.MinRevisionField
-	}{Name: ref.name, MinRevisionField: gtypes.MinRevisionField{MinRevision: minRevision}}
+	}{Name: name, MinRevisionField: gtypes.MinRevisionField{MinRevision: minRevision}}
 	var resp gtypes.QueryResponse[gtypes.NameData]
 	if err := p.request(ctx, byNameSubject, req, &resp); err != nil {
 		return nil, err

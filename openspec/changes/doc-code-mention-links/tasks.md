@@ -34,7 +34,7 @@ request archives it. Each implementation task cites its premise and the test tha
   unmatched qualifier unlinked; file path and folder path; stale candidate excluded; stale passage emptied; a
   restored symbol relinked; doc-before-code history across two passes; a code-only change making a name ambiguous
   removes the link.
-- [ ] 3.3 Uniqueness confirmed by a complete, ready `byName` lookup with no result limit: the identifier for a name,
+- [x] 3.3 Uniqueness confirmed by a complete, ready `byName` lookup with no result limit: the identifier for a name,
   the cleaned path's basename for a path, keeping live file and folder entities whose `code.artifact.path` equals the
   full path (D3 as amended on PR #631, comment 7531246617). Premise: semengine#821; graph-index `query.go:641-700`.
   Tests: two live matching functions named `NewController` in the passage's own system, only one of which appears in
