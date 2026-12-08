@@ -4,7 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -36,6 +38,7 @@ func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.Parse
 	t.Helper()
 	p := NewParser(crossAuth, project, root)
 	var results []*ast.ParseResult
+	walk := ast.WithWalkScope(context.Background()) // a pass's parses carry their declarations
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
@@ -46,7 +49,7 @@ func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.Parse
 				return nil
 			}
 		}
-		r, err := p.ParseFile(context.Background(), path)
+		r, err := p.ParseFile(walk, path)
 		if err != nil {
 			t.Fatalf("parse %s: %v", rel, err)
 		}
@@ -56,11 +59,17 @@ func indexPeer(t *testing.T, project, root string, drop ...string) ([]*ast.Parse
 	if err != nil {
 		t.Fatal(err)
 	}
-	view, ok := p.BuildView(results)
-	if !ok {
-		t.Fatal("BuildView withheld a view of an unchanged tree")
+	return results, p.BuildView(results, rootModule(t, root))
+}
+
+// rootModule is the pass's claim: the module path root's go.mod declares.
+func rootModule(t *testing.T, root string) string {
+	t.Helper()
+	mod, err := ReadRootModule(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return results, view
+	return mod
 }
 
 // servedBy is the owning source's lookup over views: the one view whose
@@ -89,7 +98,7 @@ func servedBy(views ...*View) PeerLookup {
 func peerCallsOf(t *testing.T, project, root, rel, id string, peers PeerLookup) []string {
 	t.Helper()
 	p := NewParser(crossAuth, project, root)
-	p.SetPeers(peers)
+	p.SetPeers(peers, rootModule(t, root))
 	r, err := p.ParseFile(context.Background(), filepath.Join(root, rel))
 	if err != nil {
 		t.Fatal(err)
@@ -358,5 +367,61 @@ func TestCrossRepositoryCalls_PeerBindingBeforeLastSegment(t *testing.T) {
 	peerClose := publishedID(t, results, ast.TypeMethod, "Close")
 	if got := peerCallsOf(t, "app", app, "named/named.go", peerFunction("app", "H", "named/named.go"), served); !slices.Equal(got, []string{peerClose}) {
 		t.Errorf("named: H calls %v, want the peer's [%s]", got, peerClose)
+	}
+}
+
+// parserMapEntries sums the entries of every map field of p: the parser's
+// per-path state.
+func parserMapEntries(p *Parser) int {
+	n := 0
+	v := reflect.ValueOf(p).Elem()
+	for i := range v.NumField() {
+		if f := v.Field(i); f.Kind() == reflect.Map {
+			n += f.Len()
+		}
+	}
+	return n
+}
+
+// TestWatchParsesRetainNoDeclarations is review round 3's finding 4 probe:
+// files created, parsed outside a walk (as a watch event parses them) and
+// deleted leave no declarations behind. A watch parse carries none, and the
+// parser's per-path state after 64 such files is no larger than after one.
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestWatchParsesRetainNoDeclarations(t *testing.T) {
+	churn := func(files int) int {
+		root := t.TempDir()
+		writePeerTree(t, root, map[string]string{"go.mod": "module example.org/churn\n"})
+		p := NewParser(crossAuth, "churn", root)
+		for i := range files {
+			rel := filepath.Join("pkg", "f"+strconv.Itoa(i)+".go")
+			writePeerTree(t, root, map[string]string{rel: "package pkg\n\ntype T" + strconv.Itoa(i) + " struct{}\n\nfunc F" + strconv.Itoa(i) + "() {}\n"})
+			r, err := p.ParseFile(context.Background(), filepath.Join(root, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.GoDecls != nil {
+				t.Fatalf("a parse outside a walk carried declarations for %s", rel)
+			}
+			if err := os.Remove(filepath.Join(root, rel)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return parserMapEntries(p)
+	}
+	if one, many := churn(1), churn(64); many > one {
+		t.Fatalf("the parser holds %d map entries after 64 churned files and %d after one: it retains per-file state", many, one)
+	}
+
+	// A walk parse does carry them, on its own result.
+	root := t.TempDir()
+	writePeerTree(t, root, map[string]string{"go.mod": "module example.org/churn\n", "pkg/f.go": "package pkg\n\nfunc F() {}\n"})
+	r, err := NewParser(crossAuth, "churn", root).ParseFile(ast.WithWalkScope(context.Background()), filepath.Join(root, "pkg/f.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.GoDecls == nil {
+		t.Fatal("a walk parse carried no declarations")
 	}
 }

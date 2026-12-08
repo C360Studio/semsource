@@ -14,8 +14,19 @@ import (
 // a pass admitted and resolve calls against other paths' views (Go;
 // go-cross-repository-call-edges D1, D2).
 type peerViewer interface {
-	SetPeers(lookup golang.PeerLookup)
-	BuildView(results []*semsourceast.ParseResult) (*golang.View, bool)
+	SetPeers(lookup golang.PeerLookup, rootModule string)
+	BuildView(results []*semsourceast.ParseResult, rootModule string) *golang.View
+}
+
+// passPeers is what one pass, or one watch parse, of pw resolves
+// cross-repository calls with: one registry read (D2) and the module path its
+// root go.mod declares, read once and uncached (R2-A). A root go.mod that
+// exists and cannot be read sets err: no peer edge, and the pass installs no
+// view.
+type passPeers struct {
+	lookup golang.PeerLookup
+	root   string
+	err    error
 }
 
 // peerRegistry is the process-wide table of Go declaration views, by effective
@@ -125,12 +136,20 @@ func (r *peerRegistry) lookup(authority entityid.Authority, self *pathWatcher) g
 	}
 }
 
-// peerLookup is the lookup one pass (or one watch event) of pw resolves with.
-func (c *Component) peerLookup(pw *pathWatcher) golang.PeerLookup {
+// passPeers reads, once, what one pass (or one watch parse) of pw resolves
+// with: the registry and the root go.mod's module path.
+func (c *Component) passPeers(pw *pathWatcher) passPeers {
 	if c.peers == nil {
-		return nil
+		return passPeers{}
 	}
-	return c.peers.lookup(c.authority, pw)
+	if _, ok := pw.parsers["go"].(peerViewer); !ok {
+		return passPeers{}
+	}
+	root, err := golang.ReadRootModule(pw.root)
+	if err != nil {
+		return passPeers{err: err}
+	}
+	return passPeers{lookup: c.peers.lookup(c.authority, pw), root: root}
 }
 
 // installView publishes pw's view after a full pass. The candidate is built
@@ -140,8 +159,13 @@ func (c *Component) peerLookup(pw *pathWatcher) golang.PeerLookup {
 // first success (D2).
 //
 // shortcut: watch-only edits reach peers at the next sweep; upgrade if sweeps are disabled in practice
-func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool) {
+func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool, peers passPeers) {
 	if c.peers == nil || ctx.Err() != nil {
+		return
+	}
+	if peers.err != nil {
+		c.logger.Warn("Go declaration view not refreshed: the root go.mod could not be read; other repositories keep linking to the previous view",
+			"path", pw.root, "error", peers.err)
 		return
 	}
 	if !accepted {
@@ -154,13 +178,8 @@ func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []
 		return
 	}
 	pw.parseMu.Lock()
-	view, ok := parser.BuildView(results)
+	view := parser.BuildView(results, peers.root)
 	pw.parseMu.Unlock()
-	if !ok {
-		c.logger.Info("Go declaration view not refreshed: a file changed during the pass; other repositories keep linking to the previous view",
-			"path", pw.root)
-		return
-	}
 	if view == nil {
 		c.peers.withdraw(c.authority, pw)
 		return

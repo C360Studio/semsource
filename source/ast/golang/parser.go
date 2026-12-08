@@ -64,11 +64,10 @@ type Parser struct {
 	// it for an import the caller's module has no package for
 	// (go-cross-repository-call-edges D1).
 	peers PeerLookup
-
-	// passFiles holds, per production file, the declarations its last parse
-	// read; BuildView assembles a pass's View from them alone
-	// (go-cross-repository-call-edges D2, review round 2).
-	passFiles map[string]passFile
+	// peerRoot is the module path the caller's root go.mod declared when read
+	// for this pass or parse; a root-module file's own-module check uses it
+	// (go-cross-repository-call-edges R2-A, approval ruling 7529962718).
+	peerRoot string
 
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
@@ -194,7 +193,9 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	if p.memo.err != nil {
 		return nil, p.memo.err
 	}
-	p.capturePassFile(relPath, hash, file)
+	if p.memo.walk != nil {
+		result.GoDecls = p.passDeclsOf(relPath, file)
+	}
 	return result, nil
 }
 

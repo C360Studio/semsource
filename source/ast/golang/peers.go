@@ -56,32 +56,30 @@ type PeerTypeRef struct {
 type PeerLookup func(importPath string) *PeerPackage
 
 // SetPeers installs the lookup call resolution consults for an import the
-// caller's own module has no package for (D1); nil disables it.
-func (p *Parser) SetPeers(lookup PeerLookup) {
+// caller's own module has no package for (D1), with rootModule, the module
+// path the caller's root go.mod declared when read for this pass or parse
+// (ReadRootModule). A nil lookup disables it.
+func (p *Parser) SetPeers(lookup PeerLookup, rootModule string) {
 	p.peers = lookup
+	p.peerRoot = rootModule
 }
 
-// passFile is one production Go file as its last parse read it: the content
-// hash, its declarations with function bodies dropped, and the module that
-// held it then. Its directory is one the walk admitted: the walk parses
-// nothing else, under the rule admitsDir applies (admitLookups).
-type passFile struct {
-	hash   string
-	decls  *goast.File
-	origin modOrigin
+// passDecls is what one walk parse of a production Go file read, carried on
+// its ParseResult to the pass's BuildView: the declarations (bodies and object
+// links dropped) and the directory of the module that held the file
+// (go-cross-repository-call-edges R1-A).
+type passDecls struct {
+	decls     *goast.File
+	moduleDir string
 }
 
-// capturePassFile records what this parse of rel read, for BuildView. It runs
-// once the parse is done with f: the skeleton drops function bodies and the
-// identifiers' object links, which would otherwise keep every body reachable.
-func (p *Parser) capturePassFile(rel, hash string, f *goast.File) {
+// passDeclsOf is rel's passDecls, or nil for a test or non-Go file. The parse
+// is done with f, so its identifiers' object links can be dropped.
+func (p *Parser) passDeclsOf(rel string, f *goast.File) *passDecls {
 	if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || filepath.IsAbs(rel) {
-		return
+		return nil
 	}
-	if p.passFiles == nil {
-		p.passFiles = make(map[string]passFile)
-	}
-	p.passFiles[rel] = passFile{hash: hash, decls: declSkeleton(f), origin: p.moduleOrigin(filepath.Dir(rel))}
+	return &passDecls{decls: declSkeleton(f), moduleDir: p.moduleOrigin(filepath.Dir(rel)).moduleDir}
 }
 
 // declSkeleton is f's package clause, build-constraint comments, imports,
@@ -115,41 +113,27 @@ func declSkeleton(f *goast.File) *goast.File {
 	return s
 }
 
-// BuildView snapshots the Go declarations of results, the folded results of
-// one full pass, from what that pass's parses read (passFiles): the directory
-// membership, module boundaries, package names, signatures and fields of the
-// parsed bytes. It reads nothing from disk. A function, method or type is kept
-// when the pass published the ID this parser mints for it from the same file,
-// so a declaration folded onto another file's ID, or stripped by a cap, is
-// left out, and a field hop exists only on a published type. Only packages of
-// the root module are served. The owner calls it under its parse lock.
+// BuildView snapshots the Go declarations one full pass indexed, from that
+// pass's folded results alone: the declarations each walk parse carried
+// (passDecls) and rootModule, the module path the pass read from the root
+// go.mod before its walk (R2-A). It reads nothing from disk and no parser
+// cache. A function, method or type is kept when the pass published the ID
+// this parser mints for it from the same file, so a declaration folded onto
+// another file's ID, or stripped by a cap, is left out, and a field hop exists
+// only on a published type. A result without passDecls (the asset guard's
+// file-only result) supplies nothing, and the rest of its package is served
+// (R3-A). Only packages of the root module are served; a directory whose files
+// disagree on their module serves none.
 //
-// ok is false when the captures do not describe one consistent pass: a file's
-// last parse is not the one the pass published (a parse outside the pass came
-// between), or its files disagree on the root module. The candidate is then
-// withheld and the owner keeps its previous view. A nil View with ok means
-// the root declares no module.
-func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
-	admitted, parsed := passFacts(results)
-	files := make(map[string]passFile, len(parsed))
-	for rel, hash := range parsed {
-		pf, captured := p.passFiles[rel]
-		if !captured || pf.hash != hash {
-			return nil, false
-		}
-		files[rel] = pf
+// The View claims rootModule even when it serves no package, so a root holding
+// only tests or a go.mod still counts as an owner. Nil when rootModule is "".
+func (p *Parser) BuildView(results []*ast.ParseResult, rootModule string) *View {
+	if rootModule == "" {
+		return nil
 	}
-	p.passFiles = files // a file the pass no longer has is forgotten
+	admitted, files, dirs := passInputs(results)
 
-	rootPath, dirs, ok := passPackages(files)
-	if !ok {
-		return nil, false
-	}
-	if rootPath == "" {
-		return nil, true
-	}
-
-	view = &View{ModulePath: rootPath, Packages: make(map[string]*PeerPackage)}
+	view := &View{ModulePath: rootModule, Packages: make(map[string]*PeerPackage)}
 	byDir := make(map[string]*PeerPackage)
 	scans := make(map[string]pkgTypesEntry)
 	names := make(map[string]string)
@@ -164,7 +148,7 @@ func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
 		if scan.pkgName == "" {
 			continue
 		}
-		importPath := rootPath
+		importPath := rootModule
 		if dir != "." {
 			importPath += "/" + filepath.ToSlash(dir)
 		}
@@ -179,7 +163,7 @@ func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
 		dir := filepath.Dir(t.fromRel)
 		if t.qual != "" {
 			var bound bool
-			if dir, bound = viewBinding(t.qual, t.imports, rootPath, names); !bound {
+			if dir, bound = viewBinding(t.qual, t.imports, rootModule, names); !bound {
 				return PeerTypeRef{}
 			}
 		}
@@ -191,40 +175,43 @@ func (p *Parser) BuildView(results []*ast.ParseResult) (view *View, ok bool) {
 	for dir, pkg := range byDir {
 		p.fillPeerPackage(pkg, scans[dir], admitted, bind)
 	}
-	return view, true
+	return view
 }
 
-// passPackages groups the pass's files into the root module's package
-// directories, by the module each file's parse found. It returns the
-// root module path ("" when no file's module is rooted at the source root),
-// and ok false when the files disagree about the root module or a directory
-// is split between modules: the pass did not see one module layout.
-func passPackages(files map[string]passFile) (rootPath string, dirs map[string][]string, ok bool) {
-	for _, pf := range files {
-		if pf.origin.moduleDir != "." {
-			continue
-		}
-		if rootPath != "" && pf.origin.modulePath != rootPath {
-			return "", nil, false
-		}
-		rootPath = pf.origin.modulePath
-	}
+// passInputs reads a folded pass's results: each published ID with the file
+// it was published from, each root-module production file's passDecls, and
+// those files by directory. A directory the pass saw in two modules is left
+// out; a result without passDecls (file-only) supplies nothing.
+func passInputs(results []*ast.ParseResult) (admitted map[string]string, files map[string]*passDecls, dirs map[string][]string) {
+	admitted = make(map[string]string)
+	files = make(map[string]*passDecls)
 	dirs = make(map[string][]string)
 	split := make(map[string]bool)
-	for rel, pf := range files {
-		dir := filepath.Dir(rel)
-		if pf.origin.moduleDir != "." || pf.origin.modulePath != rootPath {
+	for _, r := range results {
+		if r == nil {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e != nil {
+				admitted[e.ID] = e.Path
+			}
+		}
+		pd, ok := r.GoDecls.(*passDecls)
+		if !ok || pd == nil {
+			continue
+		}
+		dir := filepath.Dir(r.Path)
+		if pd.moduleDir != "." {
 			split[dir] = true
 			continue
 		}
-		dirs[dir] = append(dirs[dir], rel)
+		files[r.Path] = pd
+		dirs[dir] = append(dirs[dir], r.Path)
 	}
-	for dir := range dirs {
-		if split[dir] {
-			return "", nil, false
-		}
+	for dir := range split {
+		delete(dirs, dir)
 	}
-	return rootPath, dirs, true
+	return admitted, files, dirs
 }
 
 // viewBinding binds a type's qualifier the way the go tool does, from the
@@ -265,27 +252,6 @@ func moduleDirOf(importPath, rootPath string) (string, bool) {
 		return filepath.FromSlash(rest), true
 	}
 	return "", false
-}
-
-// passFacts reads a folded pass's results: each published ID with the file it
-// was published from, and each production Go file's content hash as parsed.
-func passFacts(results []*ast.ParseResult) (admitted, parsed map[string]string) {
-	admitted = make(map[string]string)
-	parsed = make(map[string]string)
-	for _, r := range results {
-		if r == nil {
-			continue
-		}
-		for _, e := range r.Entities {
-			if e != nil {
-				admitted[e.ID] = e.Path
-			}
-		}
-		if strings.HasSuffix(r.Path, ".go") && !strings.HasSuffix(r.Path, "_test.go") {
-			parsed[r.Path] = r.Hash
-		}
-	}
-	return admitted, parsed
 }
 
 // fillPeerPackage records a package's uniquely declared functions and its
@@ -360,12 +326,25 @@ func (p *Parser) hasLocalPackage(dir string) bool {
 // importPath, as seen from the file fromRel, or nil. A package the caller's own
 // module has is local and never a peer's, even when the symbol it is asked for
 // is missing or ineligible there (D1).
+//
+// The cache behind inRepoImportDir may hold a stale module path, so a miss
+// there alone never authorizes a peer: for a file of the root module, the
+// module path read for this pass or parse (peerRoot) must find no local
+// package either (approval ruling 7529962718).
 func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 	if p.peers == nil {
 		return nil
 	}
 	if dir, ok := p.inRepoImportDir(importPath, fromRel); ok && p.hasLocalPackage(dir) {
 		return nil
+	}
+	if p.moduleOrigin(filepath.Dir(fromRel)).moduleDir == "." {
+		if p.peerRoot == "" {
+			return nil // the root's module is not known for this pass
+		}
+		if dir, ok := moduleDirOf(importPath, p.peerRoot); ok && p.hasLocalPackage(dir) {
+			return nil
+		}
 	}
 	return p.peers(importPath)
 }

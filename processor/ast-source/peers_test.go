@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -692,10 +693,9 @@ func TestPeerViewAdmission(t *testing.T) {
 	})
 
 	t.Run("module_line_changed_after_parse", func(t *testing.T) {
-		// After lib/a.go is parsed, go.mod's module line changes. The pass's
-		// files disagree about the root module, so the candidate is withheld
-		// and the previous view (example.org/lib) stays; nothing is served
-		// under example.org/other until a pass sees one module.
+		// After lib/a.go is parsed, go.mod's module line changes. The pass
+		// serves the module it read before its walk (example.org/lib);
+		// nothing is served under example.org/other until a pass reads it.
 		reg := newPeerRegistry()
 		root, lib := lib2(t, map[string]string{
 			"lib/a.go": "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n",
@@ -759,11 +759,11 @@ func TestPeerViewAdmission(t *testing.T) {
 		}
 	})
 
-	t.Run("watch_parse_inside_the_pass_withholds_the_view", func(t *testing.T) {
+	t.Run("watch_parse_inside_the_pass_leaves_the_view_alone", func(t *testing.T) {
 		// After the walk parses lib/new.go, the file changes and a watch
-		// event parses it again, so the parser's last read of the file is not
-		// the one the pass published. The candidate is withheld; the next
-		// pass serves what it parsed.
+		// event parses it again. The pass's own results carry the declarations
+		// it parsed, so the view serves New() *A; the next pass serves *B
+		// (R1-A; this reverses task 3R2.2's withhold).
 		reg := newPeerRegistry()
 		root, lib := lib2(t, map[string]string{"lib/new.go": "package lib\n\nfunc New() *A { return nil }\n", "lib/types.go": types})
 		app, ca := consumer(t, reg, useSrc)
@@ -780,12 +780,300 @@ func TestPeerViewAdmission(t *testing.T) {
 		}
 		seed(t, cl, lib)
 		lib.walkFileDone = nil
-		if got := appCalls(t, ca, app, "Use", "use/use.go"); slices.Contains(got, aClose) || slices.Contains(got, bClose) {
-			t.Fatalf("a view mixing the pass and a later watch parse served the caller: %v", got)
+		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, aClose) || slices.Contains(got, bClose) {
+			t.Fatalf("after a pass that parsed New() *A, Use calls %v, want %s only", got, aClose)
 		}
 		reindex(t, cl, lib)
 		if got := appCalls(t, ca, app, "Use", "use/use.go"); !slices.Contains(got, bClose) || slices.Contains(got, aClose) {
 			t.Fatalf("after a clean pass Use calls %v, want %s only", got, bClose)
 		}
 	})
+}
+
+// TestPeerRoundLimit: the cases review round 3 (record 7529594916) and the
+// approval ruling 7529962718 found, under design.md § Round-limit read: a
+// view is built from its own pass's results and the root go.mod that pass
+// read (R1-A, R2-A), a file-only result supplies nothing (R3-A), and a caller
+// attributes a call to another checkout only when its own module, as read for
+// the pass or parse, has no package there.
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerRoundLimit(t *testing.T) {
+	engineAPI := "package engine\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n\nfunc New() *A { return nil }\n"
+	engineClose := semsourceast.NewScopedCodeEntity(peerAuth, "golang", "engine", semsourceast.TypeMethod, []string{"A"}, "Close", "api.go").ID
+	consumerOf := func(t *testing.T, reg *peerRegistry, oldPath, newPath string) (*pathWatcher, *Component) {
+		t.Helper()
+		src := "package use\n\nimport (\n\told \"" + oldPath + "\"\n\tnw \"" + newPath + "\"\n)\n\n" +
+			"func UseOld() {\n\tx := old.New()\n\tx.Close()\n}\n\nfunc UseNew() {\n\tx := nw.New()\n\tx.Close()\n}\n"
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": src})
+		app := newPeerPath(t, peerAuth, "app", root)
+		return app, newPeerComponent(t, reg, peerAuth, app)
+	}
+	useCalls := func(t *testing.T, c *Component, app *pathWatcher, fn string) []string {
+		t.Helper()
+		return callerCalls(t, c, app, semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, fn, "use/use.go").ID)
+	}
+
+	t.Run("watch_parse_after_a_module_change_inside_the_pass", func(t *testing.T) {
+		// Finding 1, watch case (task 3R3.1): the pass parses api.go under
+		// example.org/engine, the module line then becomes
+		// example.org/engine-v2, and a watch parse of the unchanged api.go
+		// runs before the view installs.
+		reg := newPeerRegistry()
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{"go.mod": "module example.org/engine\n", "api.go": engineAPI})
+		eng := newPeerPath(t, peerAuth, "engine", root)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		app, ca := consumerOf(t, reg, "example.org/engine", "example.org/engine-v2")
+		api := filepath.Join(root, "api.go")
+		eng.walkFileDone = func(path string) {
+			if path != api {
+				return
+			}
+			writeFiles(t, root, map[string]string{"go.mod": "module example.org/engine-v2\n"})
+			if _, err := ce.parseFileWithWatcher(context.Background(), eng, api); err != nil {
+				t.Error(err)
+			}
+		}
+		seed(t, ce, eng)
+		if got := useCalls(t, ca, app, "UseNew"); slices.Contains(got, engineClose) {
+			t.Fatalf("a module name the pass never read served the caller: %v", got)
+		}
+		if got := useCalls(t, ca, app, "UseOld"); !slices.Contains(got, engineClose) {
+			t.Fatalf("the module the pass read was not served: UseOld calls %v", got)
+		}
+	})
+
+	t.Run("clean_sweep_after_a_same_size_and_mtime_module_change", func(t *testing.T) {
+		// Finding 1, clean-sweep case (task 3R3.2): the module line changes
+		// with go.mod's size and mtime kept; the sweep reads it uncached.
+		reg := newPeerRegistry()
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{"go.mod": "module example.org/engine\n", "api.go": engineAPI})
+		eng := newPeerPath(t, peerAuth, "engine", root)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		app, ca := consumerOf(t, reg, "example.org/engine", "example.org/enginx")
+		seed(t, ce, eng)
+		if got := useCalls(t, ca, app, "UseOld"); !slices.Contains(got, engineClose) {
+			t.Fatalf("after the seed UseOld calls %v, want %s", got, engineClose)
+		}
+		renameModuleKeepingStat(t, root, "module example.org/enginx\n")
+		reindex(t, ce, eng)
+		if got := useCalls(t, ca, app, "UseNew"); !slices.Contains(got, engineClose) {
+			t.Fatalf("after a clean sweep of the renamed module UseNew calls %v, want %s", got, engineClose)
+		}
+		if got := useCalls(t, ca, app, "UseOld"); slices.Contains(got, engineClose) {
+			t.Fatalf("the old module name still served the caller: %v", got)
+		}
+	})
+
+	t.Run("file_only_result_supplies_nothing", func(t *testing.T) {
+		// Finding 2 (task 3R3.3): generated files the asset guard publishes
+		// as file entities only, in another directory and in the served
+		// package, supply no target; the rest links on the seed and refreshes
+		// on later sweeps, also when the guarded files arrive after a seed.
+		blob := func(pkg, fn string) string {
+			return "package " + pkg + "\n\nconst Blob = \"" + strings.Repeat("x", 6000) + "\"\n\nfunc " + fn + "() {}\n"
+		}
+		guarded := map[string]string{"gen/gen.go": blob("gen", "Gen"), "natsclient/blob.go": blob("natsclient", "Blob")}
+		callerSrc := "package component\n\nimport (\n\t\"example.org/engine/gen\"\n\t\"example.org/engine/natsclient\"\n)\n\n" +
+			"type Component struct{ client *natsclient.Client }\n\nfunc (c *Component) subscribeVerb() { c.client.SubscribeForRequests() }\n\n" +
+			"func guarded() {\n\tgen.Gen()\n\tnatsclient.Blob()\n}\n"
+		target := engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+		for _, late := range []bool{false, true} {
+			reg := newPeerRegistry()
+			root := engineRoot(t)
+			if !late {
+				writeFiles(t, root, guarded)
+			}
+			eng := newPeerPath(t, peerAuth, "engine", root)
+			ce := newPeerComponent(t, reg, peerAuth, eng)
+			appDir := t.TempDir()
+			writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n", appCallerRel: callerSrc})
+			app := newPeerPath(t, peerAuth, "app", appDir)
+			ca := newPeerComponent(t, reg, peerAuth, app)
+			seed(t, ce, eng)
+			if late {
+				writeFiles(t, root, guarded)
+				reindex(t, ce, eng)
+			}
+			if got := callerCalls(t, ca, app, subscribeVerbID(peerAuth)); !slices.Contains(got, target) {
+				t.Fatalf("late=%v: subscribeVerb calls %v, want %s", late, got, target)
+			}
+			guardedID := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "guarded", appCallerRel).ID
+			if got := callerCalls(t, ca, app, guardedID); !slices.Equal(got, []string{"external:example.org/engine/gen.Gen", "external:example.org/engine/natsclient.Blob"}) {
+				t.Fatalf("late=%v: a file-only file supplied a target: guarded calls %v", late, got)
+			}
+			// A later sweep still refreshes the view: a renamed method drops
+			// the caller.
+			writeFiles(t, root, map[string]string{"natsclient/client.go": "package natsclient\n\ntype Client struct{}\n\nfunc (c *Client) Subscribe() {}\n"})
+			reindex(t, ce, eng)
+			if got := callerCalls(t, ca, app, subscribeVerbID(peerAuth)); slices.Contains(got, target) {
+				t.Fatalf("late=%v: a sweep with a file-only file did not refresh the view: %v", late, got)
+			}
+		}
+	})
+
+	t.Run("claim_only_root_is_an_owner", func(t *testing.T) {
+		// Finding 3 (task 3R3.4): a second root declaring example.org/engine
+		// with only tests, or only go.mod, still claims the module; once its
+		// source stops, the caller links.
+		caller := subscribeVerbID(peerAuth)
+		target := engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+		for name, files := range map[string]map[string]string{
+			"tests_only":  {"go.mod": "module example.org/engine\n", "natsclient/client_test.go": "package natsclient\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n"},
+			"go_mod_only": {"go.mod": "module example.org/engine\n"},
+		} {
+			reg := newPeerRegistry()
+			app := newPeerPath(t, peerAuth, "app", appRoot(t))
+			ca := newPeerComponent(t, reg, peerAuth, app)
+			eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+			seed(t, newPeerComponent(t, reg, peerAuth, eng), eng)
+			secondRoot := t.TempDir()
+			writeFiles(t, secondRoot, files)
+			second := newPeerPath(t, peerAuth, "engine-copy", secondRoot)
+			cs := newPeerComponent(t, reg, peerAuth, second)
+			seed(t, cs, second)
+			if got := callerCalls(t, ca, app, caller); slices.Contains(got, target) {
+				t.Fatalf("%s: a second claimant of example.org/engine was ignored: %v", name, got)
+			}
+			cs.running = true
+			if err := cs.Stop(testCtx(t)); err != nil {
+				t.Fatal(err)
+			}
+			if got := callerCalls(t, ca, app, caller); !slices.Contains(got, target) {
+				t.Fatalf("%s: after the second root stopped the caller calls %v, want %s", name, got, target)
+			}
+		}
+	})
+
+	t.Run("directory_split_between_modules_serves_no_package", func(t *testing.T) {
+		// After lib/a.go is parsed, lib/ gains its own go.mod, so the pass
+		// saw lib/ in two modules: it serves no package there (task 3R3.6),
+		// and another package of the root module still links.
+		reg := newPeerRegistry()
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{
+			"go.mod":   "module example.org/engine\n",
+			"lib/a.go": "package lib\n\ntype A struct{}\n\nfunc (a *A) Close() {}\n\nfunc New() *A { return nil }\n",
+			"lib/b.go": "package lib\n\nfunc Extra() {}\n",
+			"ok/ok.go": "package ok\n\nfunc Fine() {}\n",
+		})
+		eng := newPeerPath(t, peerAuth, "engine", root)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		src := "package use\n\nimport (\n\t\"example.org/engine/lib\"\n\t\"example.org/engine/ok\"\n)\n\n" +
+			"func UseOld() {\n\tx := lib.New()\n\tx.Close()\n}\n\nfunc UseNew() {\n\tok.Fine()\n}\n"
+		appDir := t.TempDir()
+		writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": src})
+		app := newPeerPath(t, peerAuth, "app", appDir)
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		aFile := filepath.Join(root, "lib/a.go")
+		eng.walkFileDone = func(path string) {
+			if path == aFile {
+				writeFiles(t, root, map[string]string{"lib/go.mod": "module example.org/nested\n"})
+			}
+		}
+		seed(t, ce, eng)
+		if got := useCalls(t, ca, app, "UseOld"); len(got) != 2 || !strings.HasPrefix(got[0], "external:") {
+			t.Fatalf("a directory the pass saw in two modules served the caller: %v", got)
+		}
+		fine := semsourceast.NewCodeEntity(peerAuth, "golang", "engine", semsourceast.TypeFunction, "Fine", "ok/ok.go").ID
+		if got := useCalls(t, ca, app, "UseNew"); !slices.Equal(got, []string{fine}) {
+			t.Fatalf("the rest of the view was not installed: UseNew calls %v, want [%s]", got, fine)
+		}
+	})
+
+	t.Run("unreadable_root_go_mod_keeps_the_previous_view", func(t *testing.T) {
+		// Task 3R3.8: a root go.mod that exists and cannot be read fails the
+		// pass for peers. The defining path keeps its previous view, and a
+		// caller whose own root module cannot be read links to no peer.
+		reg := newPeerRegistry()
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca := newPeerComponent(t, reg, peerAuth, app)
+		engRoot := engineRoot(t)
+		eng := newPeerPath(t, peerAuth, "engine", engRoot)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		seed(t, ce, eng)
+		caller, target := subscribeVerbID(peerAuth), engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+		engMod := filepath.Join(engRoot, "go.mod")
+		if err := os.Chmod(engMod, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(engMod, 0o644) })
+		if _, err := os.ReadFile(engMod); err == nil {
+			t.Skip("the fixture could not make go.mod unreadable (running as root?)")
+		}
+		writeFiles(t, engRoot, map[string]string{"natsclient/client.go": "package natsclient\n\ntype Client struct{}\n\nfunc (c *Client) Subscribe() {}\n"})
+		reindex(t, ce, eng)
+		if got := callerCalls(t, ca, app, caller); !slices.Contains(got, target) {
+			t.Fatalf("a pass that could not read its go.mod replaced the previous view: caller calls %v", got)
+		}
+		appMod := filepath.Join(app.root, "go.mod")
+		if err := os.Chmod(appMod, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(appMod, 0o644) })
+		if got := callerCalls(t, ca, app, caller); slices.Contains(got, target) {
+			t.Fatalf("a caller whose root go.mod could not be read linked to a peer: %v", got)
+		}
+	})
+
+	t.Run("caller_renaming_its_own_module_keeps_its_own_package", func(t *testing.T) {
+		// Approval ruling 7529962718 (task 3R3.5a): with the caller's parser
+		// warm on example.org/one, its go.mod becomes example.org/two (size
+		// and mtime kept) and its file imports example.org/two/api, which its
+		// own api/ still serves. Neither a full pass nor a watch parse links
+		// the call to the separately indexed example.org/two.
+		reg := newPeerRegistry()
+		twoRoot := t.TempDir()
+		writeFiles(t, twoRoot, map[string]string{"go.mod": "module example.org/two\n", "api/api.go": "package api\n\nfunc Run() {}\n"})
+		two := newPeerPath(t, peerAuth, "two", twoRoot)
+		seed(t, newPeerComponent(t, reg, peerAuth, two), two)
+		peerRun := semsourceast.NewCodeEntity(peerAuth, "golang", "two", semsourceast.TypeFunction, "Run", "api/api.go").ID
+
+		oneRoot := t.TempDir()
+		useSrc := func(mod string) string {
+			return "package use\n\nimport \"" + mod + "/api\"\n\nfunc F() {\n\tapi.Run()\n}\n"
+		}
+		writeFiles(t, oneRoot, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": "package api\n\nfunc Run() {}\n", "use/use.go": useSrc("example.org/one")})
+		one := newPeerPath(t, peerAuth, "app", oneRoot)
+		co := newPeerComponent(t, reg, peerAuth, one)
+		seed(t, co, one) // warms the caller parser's module cache on example.org/one
+		renameModuleKeepingStat(t, oneRoot, "module example.org/two\n")
+		writeFiles(t, oneRoot, map[string]string{"use/use.go": useSrc("example.org/two")})
+
+		fID := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "F", "use/use.go").ID
+		watched, err := co.parseFileWithWatcher(context.Background(), one, filepath.Join(oneRoot, "use/use.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range watched.Entities {
+			if e.ID == fID && slices.Contains(e.Calls, peerRun) {
+				t.Fatalf("a watch parse linked the caller's own api.Run to the other checkout: %v", e.Calls)
+			}
+		}
+		if got := callerCalls(t, co, one, fID); slices.Contains(got, peerRun) {
+			t.Fatalf("a full pass linked the caller's own api.Run to the other checkout: %v", got)
+		}
+	})
+}
+
+// renameModuleKeepingStat rewrites root's go.mod to content, which must be
+// the same length, and restores its modification time, so a size+mtime cache
+// cannot see the change.
+func renameModuleKeepingStat(t *testing.T, root, content string) {
+	t.Helper()
+	gomod := filepath.Join(root, "go.mod")
+	info, err := os.Stat(gomod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int64(len(content)) != info.Size() {
+		t.Fatalf("the replacement go.mod is %d bytes, want %d", len(content), info.Size())
+	}
+	writeFiles(t, root, map[string]string{"go.mod": content})
+	if err := os.Chtimes(gomod, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
 }

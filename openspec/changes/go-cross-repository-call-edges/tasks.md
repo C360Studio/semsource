@@ -125,42 +125,42 @@ The fixture is two temp repositories:
 
 Repro first: each test below fails at `edd9345` unless marked a guard.
 
-- [ ] 3R3.1 Finding 1, watch case. The pass parses `api.go` under `example.org/engine`; the module line then changes
+- [x] 3R3.1 Finding 1, watch case. The pass parses `api.go` under `example.org/engine`; the module line then changes
   to `example.org/engine-v2` and a watch parse of the unchanged `api.go` runs before the view installs. A caller
   under `example.org/engine` links, and one under `example.org/engine-v2` stays external (R1-A, R2-A).
-- [ ] 3R3.2 Finding 1, clean-sweep case. `go.mod`'s module line is replaced keeping its size and mtime, then a clean
+- [x] 3R3.2 Finding 1, clean-sweep case. `go.mod`'s module line is replaced keeping its size and mtime, then a clean
   sweep runs. A caller under the new name links, and one under the old name stays external (R2-A).
-- [ ] 3R3.3 Finding 2. A generated Go file the asset guard publishes file-only, in another directory and in the
+- [x] 3R3.3 Finding 2. A generated Go file the asset guard publishes file-only, in another directory and in the
   served package, supplies no target. `SubscribeForRequests` links on the seed and refreshes on later sweeps, also
   when the guarded file is added after a good seed (R3-A).
-- [ ] 3R3.4 Finding 3. A second root declaring the same module with only tests, and one with only `go.mod`: the
+- [x] 3R3.4 Finding 3. A second root declaring the same module with only tests, and one with only `go.mod`: the
   caller stays unresolved; after that root's source stops, the caller's next pass links (R2-A).
-- [ ] 3R3.5a Caller rename (approval judge ruling 7529962718). The calling checkout declares `example.org/one` with
+- [x] 3R3.5a Caller rename (approval judge ruling 7529962718). The calling checkout declares `example.org/one` with
   `api.Run`; a separately indexed checkout declares `example.org/two` with its own `api.Run`. With the caller's
   parser warm, its `go.mod` becomes `module example.org/two` (size and mtime kept) and its import
   `example.org/two/api`. On a full pass and on a watch parse, `api.Run()` emits no edge to the other checkout's
   `Run`; the existing absent-local-package case (`.../prefix_inferred_dir_is_not_local`) still links.
-- [ ] 3R3.5 Finding 4 as a regression test: 64 files created, watch-parsed and deleted in one directory leave the
+- [x] 3R3.5 Finding 4 as a regression test: 64 files created, watch-parsed and deleted in one directory leave the
   parser holding no declarations for them (R1-A). No follow-up issue.
 
 Implementation:
 
-- [ ] 3R3.6 R1-A. For a parse a walk started (walk scope), the Go parser attaches the declaration skeleton and the
+- [x] 3R3.6 R1-A. For a parse a walk started (walk scope), the Go parser attaches the declaration skeleton and the
   file's module directory to the `ParseResult` it returns. `BuildView` reads the pass's results and nothing else.
   Remove `passFiles`, the hash join and the inconsistent-pass withhold. A directory whose files disagree on their
   module directory serves no package; the rest of the view installs.
-- [ ] 3R3.7 Reverse 3R2.2: a watch parse inside a pass no longer withholds the view. Update
+- [x] 3R3.7 Reverse 3R2.2: a watch parse inside a pass no longer withholds the view. Update
   `TestPeerViewAdmission/watch_parse_inside_the_pass_withholds_the_view` to assert the view serves what the pass
   parsed.
-- [ ] 3R3.8 R2-A. Each pass reads the root `go.mod` once before its walk, confined as `gomod.go` confines it and
+- [x] 3R3.8 R2-A. Each pass reads the root `go.mod` once before its walk, confined as `gomod.go` confines it and
   uncached. Its module path is the view's claim even with no eligible declaration. An absent `go.mod` withdraws the
   registration; one that exists and cannot be read fails the pass, keeping the previous view.
-- [ ] 3R3.9 R3-A. A file-only Go result supplies nothing, and the rest of its package is served.
-- [ ] 3R3.9a Before attributing a call to another checkout, establish that the calling file's own module has no
+- [x] 3R3.9 R3-A. A file-only Go result supplies nothing, and the rest of its package is served.
+- [x] 3R3.9a Before attributing a call to another checkout, establish that the calling file's own module has no
   package at that import, using the root module claim the pass read (3R3.8) when the file belongs to the root
   module. A stale local-cache miss alone never authorizes a peer edge, including on a watch parse (3R3.5a).
-- [ ] 3R3.10 File an issue for main's size-and-mtime module cache on in-repository (local) resolution, which this
-  change keeps, naming the clean-sweep probe as its reproduction.
+- [x] 3R3.10 File an issue for main's size-and-mtime module cache on in-repository (local) resolution, which this
+  change keeps, naming the clean-sweep probe as its reproduction. Filed as #630.
 
 Verification:
 
