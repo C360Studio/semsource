@@ -1,6 +1,7 @@
 # Scorecard: a multi-repository relationship band
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:16662e0672e0
 Track: quick (instrument-only, `skip_specs: true`: adds no Requirement, touches no capability, exported surface,
 boot or durability path, or gate file).
 

@@ -3,7 +3,6 @@
 ## 0. Approval
 
 - [ ] 0.1 Owner (or judge) approves `proposal.md` at the digest `ateam state spec-queue` prints.
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Corpus
 
