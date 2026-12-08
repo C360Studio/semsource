@@ -924,6 +924,10 @@ func TestPeerRoundLimit(t *testing.T) {
 		for name, files := range map[string]map[string]string{
 			"tests_only":  {"go.mod": "module example.org/engine\n", "natsclient/client_test.go": "package natsclient\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n"},
 			"go_mod_only": {"go.mod": "module example.org/engine\n"},
+			// Spellings the go command reads as example.org/engine (round 4
+			// finding 2).
+			"parenthesised": {"go.mod": "module (\n\texample.org/engine\n)\n"},
+			"quoted_escape": {"go.mod": "module \"example.org/\\x65ngine\"\n"},
 		} {
 			reg := newPeerRegistry()
 			app := newPeerPath(t, peerAuth, "app", appRoot(t))
@@ -1141,4 +1145,245 @@ func renameModuleKeepingStat(t *testing.T, root, content string) {
 	if err := os.Chtimes(gomod, info.ModTime(), info.ModTime()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// apiSrc is a package api with a function, a constructor and a method: the
+// three ways a caller reaches another package's code.
+const apiSrc = "package api\n\ntype C struct{}\n\nfunc (c *C) Do() {}\n\nfunc New() *C { return nil }\n\nfunc Run() {}\n"
+
+func useAPISrc(imp string) string {
+	return "package use\n\nimport \"" + imp + "\"\n\nfunc F() {\n\tapi.Run()\n}\n\nfunc G() {\n\tx := api.New()\n\tx.Do()\n}\n\nfunc H(c *api.C) {\n\tc.Do()\n}\n"
+}
+
+// apiCalls is what F, G and H of useAPISrc call when the api package is the
+// one system declares at rel: F calls Run, G calls New and C.Do, H calls C.Do.
+func apiCalls(system, rel string) map[string][]string {
+	run := semsourceast.NewCodeEntity(peerAuth, "golang", system, semsourceast.TypeFunction, "Run", rel).ID
+	newC := semsourceast.NewCodeEntity(peerAuth, "golang", system, semsourceast.TypeFunction, "New", rel).ID
+	do := semsourceast.NewScopedCodeEntity(peerAuth, "golang", system, semsourceast.TypeMethod, []string{"C"}, "Do", rel).ID
+	return map[string][]string{"F": {run}, "G": {newC, do}, "H": {do}}
+}
+
+// useCallsBoth returns what F, G and H of the file at rel call, by function,
+// from a full pass and from a watch parse of the file.
+func useCallsBoth(t *testing.T, c *Component, pw *pathWatcher, rel string) (full, watch map[string][]string) {
+	t.Helper()
+	full, watch = map[string][]string{}, map[string][]string{}
+	for _, fn := range []string{"F", "G", "H"} {
+		full[fn] = callerCalls(t, c, pw, semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, fn, rel).ID)
+	}
+	r, err := c.parseFileWithWatcher(context.Background(), pw, filepath.Join(pw.root, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range r.Entities {
+		if _, ok := full[e.Name]; ok {
+			watch[e.Name] = e.Calls
+		}
+	}
+	return full, watch
+}
+
+// TestPeerOwnership is review round 4 (record 7530979752, ruling 7531034217):
+// which checkout owns an import is decided from the module evidence on disk
+// now, for the caller and for the directory the import names, on a full pass
+// and on a watch parse, for a function call, a constructor and a method.
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerOwnership(t *testing.T) {
+	seedPeer := func(t *testing.T, reg *peerRegistry, files map[string]string) {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		pw := newPeerPath(t, peerAuth, "peer", root)
+		seed(t, newPeerComponent(t, reg, peerAuth, pw), pw)
+	}
+	app := func(t *testing.T, reg *peerRegistry, files map[string]string) (*pathWatcher, *Component) {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		pw := newPeerPath(t, peerAuth, "app", root)
+		return pw, newPeerComponent(t, reg, peerAuth, pw)
+	}
+	wantAll := func(t *testing.T, how string, got, want map[string][]string) {
+		t.Helper()
+		for fn, ids := range want {
+			for _, id := range ids {
+				if !slices.Contains(got[fn], id) {
+					t.Errorf("%s: %s calls %v, want %s", how, fn, got[fn], id)
+				}
+			}
+		}
+	}
+	wantNone := func(t *testing.T, how string, got, unwanted map[string][]string) {
+		t.Helper()
+		for fn, ids := range unwanted {
+			for _, id := range ids {
+				if slices.Contains(got[fn], id) {
+					t.Errorf("%s: %s calls %v include the other checkout's %s", how, fn, got[fn], id)
+				}
+			}
+		}
+	}
+	unreadable := func(t *testing.T, path string) {
+		t.Helper()
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, 0o755) })
+		if _, err := os.ReadFile(path); err == nil {
+			t.Skip("the fixture could not make a file unreadable (running as root?)")
+		}
+	}
+
+	t.Run("nested_module_directory_is_not_the_callers", func(t *testing.T) {
+		// The caller's api/ has its own go.mod (example.org/tools), so the go
+		// command resolves example.org/one/api to the separate checkout that
+		// declares it.
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one/api\n", "api.go": apiSrc})
+		pw, c := app(t, reg, map[string]string{
+			"go.mod": "module example.org/one\n", "api/go.mod": "module example.org/tools\n",
+			"api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/one/api"),
+		})
+		seed(t, c, pw)
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		wantAll(t, "full pass", full, apiCalls("peer", "api.go"))
+		wantAll(t, "watch parse", watch, apiCalls("peer", "api.go"))
+	})
+
+	t.Run("renamed_caller_module_no_longer_owns_its_old_import", func(t *testing.T) {
+		// With the caller's parser warm on example.org/one, its go.mod becomes
+		// example.org/two (size and mtime kept) while the file still imports
+		// example.org/one/api, which only the separate checkout now declares.
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc})
+		pw, c := app(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/one/api")})
+		seed(t, c, pw)
+		renameModuleKeepingStat(t, pw.root, "module example.org/two\n")
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		wantAll(t, "full pass", full, apiCalls("peer", "api/api.go"))
+		wantAll(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+	})
+
+	t.Run("permission_recovery_keeps_the_callers_own_package", func(t *testing.T) {
+		// The caller's first pass cannot read its go.mod; permission is then
+		// restored (size and mtime unchanged). The caller's own api stays its
+		// own although a separate checkout serves the same import path.
+		for name, layout := range map[string]struct {
+			files      map[string]string
+			gomod, use string
+		}{
+			"root":   {map[string]string{"go.mod": "module example.org/two\n", "api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/two/api")}, "go.mod", "use/use.go"},
+			"nested": {map[string]string{"go.mod": "module example.org/outer\n", "svc/go.mod": "module example.org/two\n", "svc/api/api.go": apiSrc, "svc/use/use.go": useAPISrc("example.org/two/api")}, "svc/go.mod", "svc/use/use.go"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				reg := newPeerRegistry()
+				seedPeer(t, reg, map[string]string{"go.mod": "module example.org/two\n", "api/api.go": apiSrc})
+				pw, c := app(t, reg, layout.files)
+				gomod := filepath.Join(pw.root, layout.gomod)
+				unreadable(t, gomod)
+				seed(t, c, pw)
+				full, watch := useCallsBoth(t, c, pw, layout.use)
+				wantNone(t, "full pass while unreadable", full, apiCalls("peer", "api/api.go"))
+				wantNone(t, "watch parse while unreadable", watch, apiCalls("peer", "api/api.go"))
+				if err := os.Chmod(gomod, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				full, watch = useCallsBoth(t, c, pw, layout.use)
+				wantNone(t, "full pass", full, apiCalls("peer", "api/api.go"))
+				wantNone(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+			})
+		}
+	})
+
+	t.Run("permission_recovery_restores_the_peer_link", func(t *testing.T) {
+		// The reverse direction: once the caller's go.mod is readable again,
+		// an import its module does not have links to the checkout serving it.
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/two\n", "api/api.go": apiSrc})
+		pw, c := app(t, reg, map[string]string{"go.mod": "module example.org/app\n", "use/use.go": useAPISrc("example.org/two/api")})
+		gomod := filepath.Join(pw.root, "go.mod")
+		unreadable(t, gomod)
+		seed(t, c, pw)
+		if err := os.Chmod(gomod, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		wantAll(t, "full pass", full, apiCalls("peer", "api/api.go"))
+		wantAll(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+	})
+
+	t.Run("caller_own_package_stays_local", func(t *testing.T) {
+		// The positive local case: the caller's module has the package, so a
+		// checkout serving the same import path is not chosen.
+		reg := newPeerRegistry()
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc})
+		pw, c := app(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/one/api")})
+		seed(t, c, pw)
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		wantNone(t, "full pass", full, apiCalls("peer", "api/api.go"))
+		wantNone(t, "watch parse", watch, apiCalls("peer", "api/api.go"))
+		wantAll(t, "full pass", full, apiCalls("app", "api/api.go"))
+	})
+
+	t.Run("linked_manifest_lookup_error_keeps_the_view", func(t *testing.T) {
+		// Round 4 finding 3: the root go.mod links to .meta/go.mod inside the
+		// root (a directory the walk skips). While .meta/ cannot be searched
+		// the view stays; a dangling link or one resolving outside the root
+		// withdraws it.
+		reg := newPeerRegistry()
+		appPW := newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca := newPeerComponent(t, reg, peerAuth, appPW)
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{".meta/go.mod": "module example.org/engine\n", "natsclient/client.go": engineClientSrc})
+		gomod := filepath.Join(root, "go.mod")
+		link := func(target string) {
+			_ = os.Remove(gomod)
+			if err := os.Symlink(target, gomod); err != nil {
+				t.Fatal(err)
+			}
+		}
+		link(filepath.Join(".meta", "go.mod"))
+		eng := newPeerPath(t, peerAuth, "engine", root)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		seed(t, ce, eng)
+		caller, target := subscribeVerbID(peerAuth), engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+		linked := func() bool { return slices.Contains(callerCalls(t, ca, appPW, caller), target) }
+		if !linked() {
+			t.Fatal("the linked go.mod did not serve the caller")
+		}
+		meta := filepath.Join(root, ".meta")
+		if err := os.Chmod(meta, 0o444); err != nil { // listable, not searchable
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(meta, 0o755) })
+		if _, err := os.Stat(gomod); err == nil {
+			t.Skip("the fixture could not refuse the go.mod lookup (running as root?)")
+		}
+		reindex(t, ce, eng)
+		if err := os.Chmod(meta, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if !linked() {
+			t.Fatal("a go.mod lookup the OS refused withdrew the previous view")
+		}
+		link("missing.mod")
+		reindex(t, ce, eng)
+		if linked() {
+			t.Fatal("a dangling go.mod link kept the view")
+		}
+		link(filepath.Join(".meta", "go.mod"))
+		reindex(t, ce, eng)
+		if !linked() {
+			t.Fatal("restoring the link did not serve the caller again")
+		}
+		outside := t.TempDir()
+		writeFiles(t, outside, map[string]string{"go.mod": "module example.org/engine\n"})
+		link(filepath.Join(outside, "go.mod"))
+		reindex(t, ce, eng)
+		if linked() {
+			t.Fatal("a go.mod link resolving outside the root kept the view")
+		}
+	})
 }

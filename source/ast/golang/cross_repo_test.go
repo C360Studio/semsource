@@ -430,3 +430,21 @@ func TestWatchParsesRetainNoDeclarations(t *testing.T) {
 		t.Fatal("a walk parse carried no declarations")
 	}
 }
+
+// TestModulePathSpellings: a go.mod's module path reads as the go command
+// reads it, so equivalent spellings name one owner (review round 4 finding 2).
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestModulePathSpellings(t *testing.T) {
+	for _, tc := range []struct{ gomod, want string }{
+		{"module example.org/engine\n", "example.org/engine"},
+		{"module (\n\texample.org/engine\n)\n", "example.org/engine"},
+		{"module \"example.org/\\x65ngine\"\n", "example.org/engine"},
+		{"// header\nmodule example.org/engine // trailing\n\ngo 1.26\n", "example.org/engine"},
+		{"go 1.26\n", ""},
+	} {
+		if got := modulePathOf([]byte(tc.gomod)); got != tc.want {
+			t.Errorf("modulePathOf(%q) = %q, want %q", tc.gomod, got, tc.want)
+		}
+	}
+}

@@ -168,6 +168,22 @@ Verification:
   watch parse outside a pass, uncached root read, caller's own-module check), the two-repository acceptance, and
   request a fresh review.
 
+## 3R4. Review round 4 (REQUEST CHANGES, record 7530979752; judge ruling 7531034217)
+
+- [x] 3R4.1 Finding 1. Peer eligibility is decided from current module evidence for the caller and for the directory
+  an import names (`importIsLocal`), not the module cache, before any target is chosen, including `locateType`'s
+  early return. Verified for a function, a constructor and a method, on a full pass and a watch parse
+  (`TestPeerOwnership`). The peer links for the nested `api/go.mod` workspace and for a caller whose renamed module
+  no longer owns its old import. The caller's own package stays local after permission recovery, at the root and in
+  a nested module, and while the go.mod is unreadable. The peer link returns after recovery. #630 keeps the
+  local-only cache limit.
+- [x] 3R4.2 Finding 2. The module path is read with Go's module-file grammar (`golang.org/x/mod/modfile`). A
+  parenthesised or quoted and escaped claim-only root suppresses the ambiguous link, and stopping it restores the
+  link (`TestModulePathSpellings`, `TestPeerRoundLimit/claim_only_root_is_an_owner`).
+- [x] 3R4.3 Finding 3. A manifest lookup or read error keeps the last good view, and the read goes through `os.Root`.
+  Only a missing file, a dangling link, or a link confirmed to resolve outside the root withdraws the view
+  (`TestPeerOwnership/linked_manifest_lookup_error_keeps_the_view`).
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only

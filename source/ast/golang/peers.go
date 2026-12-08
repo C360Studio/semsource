@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -328,49 +327,95 @@ func (p *Parser) hasLocalPackage(dir string) bool {
 // module has is local and never a peer's, even when the symbol it is asked for
 // is missing or ineligible there (D1).
 //
-// The cache behind inRepoImportDir may hold a stale module path, so a miss
-// there alone never authorizes a peer: the caller's own module path, read
-// without the cache (ownModulePath), must find no local package either
-// (approval ruling 7529962718).
+// The module cache may be stale, so the decision reads the current module
+// evidence instead (importIsLocal); when that evidence cannot be read no peer
+// is chosen (approval ruling 7529962718, round-4 ruling 7531034217).
 func (p *Parser) peerPackageFor(importPath, fromRel string) *PeerPackage {
 	if p.peers == nil {
 		return nil
 	}
-	if dir, ok := p.inRepoImportDir(importPath, fromRel); ok && p.hasLocalPackage(dir) {
+	if local, known := p.importIsLocal(importPath, fromRel); local || !known {
 		return nil
-	}
-	if moduleDir := p.moduleOrigin(filepath.Dir(fromRel)).moduleDir; moduleDir != "" {
-		own := p.ownModulePath(moduleDir)
-		if own == "" {
-			return nil // the caller's own module is not known
-		}
-		if dir, ok := moduleDirOf(importPath, own); ok && p.hasLocalPackage(filepath.Join(moduleDir, dir)) {
-			return nil
-		}
 	}
 	return p.peers(importPath)
 }
 
-// ownModulePath is the module path the go.mod in moduleDir declares, read
-// without the module cache: the root module's from the claim read for this
-// pass or parse (peerRoot), a nested module's from one confined read per parse.
-func (p *Parser) ownModulePath(moduleDir string) string {
-	if moduleDir == "." {
-		return p.peerRoot
+// importIsLocal reports whether the module the file fromRel belongs to now has
+// a package at importPath: the import lies under that module's path and names a
+// directory the same module holds (no go.mod of its own in between) with a
+// production Go file. known is false when the caller's module, or the module of
+// that directory, cannot be read.
+func (p *Parser) importIsLocal(importPath, fromRel string) (local, known bool) {
+	modDir, ok := p.currentModuleDir(filepath.Dir(fromRel))
+	if !ok || modDir == "" {
+		return false, false // no module, or one that cannot be read
 	}
+	modPath, ok := p.currentModulePath(modDir)
+	if !ok {
+		return false, false
+	}
+	dir, under := moduleDirOf(importPath, modPath)
+	if !under {
+		return false, true
+	}
+	dir = filepath.Join(modDir, dir)
+	owner, ok := p.currentModuleDir(dir)
+	if !ok {
+		return false, false
+	}
+	if owner != modDir {
+		return false, true // a nested module holds that directory
+	}
+	return p.hasLocalPackage(dir), true
+}
+
+// curModule is one answer of currentModuleDir or currentModulePath.
+type curModule struct {
+	val   string
+	known bool
+}
+
+// currentModuleDir is the nearest directory at or above dir (repo-relative)
+// whose go.mod is present now, read without the module cache; "" when there is
+// none. known is false when a go.mod on the way could not be classified.
+func (p *Parser) currentModuleDir(dir string) (string, bool) {
 	if p.memo != nil {
-		if mp, ok := p.memo.modPaths[moduleDir]; ok {
-			return mp
+		if c, ok := p.memo.current[dir]; ok {
+			return c.val, c.known
 		}
 	}
-	mp := ""
-	if gomod := filepath.Join(p.repoRoot, moduleDir, "go.mod"); !inroot.Escapes(p.repoRoot, gomod) {
-		mp = readModulePath(gomod)
+	c := curModule{known: true}
+	if present, err := manifestPresent(p.repoRoot, filepath.Join(dir, "go.mod")); err != nil {
+		c.known = false
+	} else if present {
+		c.val = dir
+	} else if dir != "." && dir != "" {
+		c.val, c.known = p.currentModuleDir(filepath.Dir(dir))
 	}
 	if p.memo != nil {
-		p.memo.modPaths[moduleDir] = mp
+		p.memo.current[dir] = c
 	}
-	return mp
+	return c.val, c.known
+}
+
+// currentModulePath is the module path the go.mod in modDir declares: the
+// root module's from the claim read for this pass or parse (peerRoot), a nested
+// module's from one confined read per parse (readManifest).
+func (p *Parser) currentModulePath(modDir string) (string, bool) {
+	if modDir == "." {
+		return p.peerRoot, p.peerRoot != ""
+	}
+	if p.memo != nil {
+		if c, ok := p.memo.modPaths[modDir]; ok {
+			return c.val, c.known
+		}
+	}
+	mod, present, err := readManifest(p.repoRoot, filepath.Join(modDir, "go.mod"))
+	c := curModule{val: mod, known: err == nil && present}
+	if p.memo != nil {
+		p.memo.modPaths[modDir] = c
+	}
+	return c.val, c.known
 }
 
 // peerFuncID resolves a package-qualified call `qual.name` against a peer:
@@ -427,22 +472,22 @@ type typeLoc struct {
 }
 
 // locateType places t. A type already carrying its peer package stays there.
-// Otherwise the caller's local rule (typeDir or uniqueTypeDir) decides, unless
-// t's qualifier binds to an import the caller's module has no package for and
-// a peer serves (D1).
+// A qualifier that binds to an import a peer serves, which the caller's current
+// module has no package for (peerPackageFor), places it there; otherwise the
+// caller's local rule (typeDir or uniqueTypeDir) decides (D1). The local rule
+// reads the module cache, so it is not asked first (round-4 ruling 7531034217).
 func (p *Parser) locateType(t goDeclType, local func(goDeclType) (string, bool)) (typeLoc, bool) {
 	if t.peer != nil {
 		return typeLoc{peer: t.peer}, true
 	}
-	dir, ok := local(t)
-	if t.qual == "" || p.peers == nil || (ok && p.hasLocalPackage(dir)) {
-		return typeLoc{dir: dir}, ok
-	}
-	if path, bound := p.uniqueBinding(t.qual, t.imports, t.fromRel); bound {
-		if pkg := p.peerPackageFor(path, t.fromRel); pkg != nil {
-			return typeLoc{peer: pkg}, true
+	if t.qual != "" && p.peers != nil {
+		if path, bound := p.uniqueBinding(t.qual, t.imports, t.fromRel); bound {
+			if pkg := p.peerPackageFor(path, t.fromRel); pkg != nil {
+				return typeLoc{peer: pkg}, true
+			}
 		}
 	}
+	dir, ok := local(t)
 	return typeLoc{dir: dir}, ok
 }
 

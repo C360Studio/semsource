@@ -226,9 +226,13 @@ type parseMemo struct {
 	// importers is the per-file importer map (module directory -> imported
 	// directory -> importing directories) when walk is nil.
 	importers map[string]map[string][]string
-	// modPaths holds, by module directory, the module path an uncached read
-	// of that directory's go.mod found during this parse (ownModulePath).
-	modPaths map[string]string
+	// current holds, by repo-relative directory, the module directory that
+	// holds it now, read without the module cache (currentModuleDir); modPaths
+	// holds, by module directory, the module path read the same way
+	// (currentModulePath). Both answer peer eligibility (approval ruling
+	// 7529962718, round-4 ruling 7531034217).
+	current  map[string]curModule
+	modPaths map[string]curModule
 }
 
 func newParseMemo() *parseMemo {
@@ -239,7 +243,8 @@ func newParseMemo() *parseMemo {
 		admits:    make(map[string]bool),
 		files:     make(map[string]bool),
 		importers: make(map[string]map[string][]string),
-		modPaths:  make(map[string]string),
+		current:   make(map[string]curModule),
+		modPaths:  make(map[string]curModule),
 	}
 }
 

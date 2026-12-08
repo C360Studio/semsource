@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+
+	"golang.org/x/mod/modfile"
 
 	"github.com/c360studio/semsource/internal/inroot"
 )
@@ -125,9 +128,10 @@ func (p *Parser) methodImportDir(importPath, fromRelPath string) (string, bool) 
 	return dir, true
 }
 
-// readModulePath extracts the module path from a go.mod, tolerating comments
-// and the rare quoted form. Empty on any malformation — an unreadable module
-// declaration disables in-repo mapping rather than guessing.
+// readModulePath extracts the module path from a go.mod with Go's module-file
+// grammar (a parenthesised or quoted directive reads as the go command reads
+// it). Empty on any malformation — an unreadable module declaration disables
+// in-repo mapping rather than guessing.
 func readModulePath(gomodAbs string) string {
 	data, err := os.ReadFile(gomodAbs)
 	if err != nil {
@@ -136,44 +140,82 @@ func readModulePath(gomodAbs string) string {
 	return modulePathOf(data)
 }
 
+// modulePathOf is the module path a go.mod's contents declare, read with Go's
+// module-file grammar (a parenthesised block or a quoted, escaped path reads as
+// the go command reads it), or "".
+func modulePathOf(data []byte) string {
+	f, err := modfile.ParseLax("go.mod", data, nil)
+	if err != nil || f.Module == nil {
+		return ""
+	}
+	return f.Module.Mod.Path
+}
+
 // ReadRootModule reads the module path the root go.mod of repoRoot declares,
 // once and uncached: a pass's claim of the module it serves
-// (go-cross-repository-call-edges R2-A). A go.mod that is absent, or resolves
-// outside the root, yields "" and no error: the root declares no module. One
-// that exists and cannot be read, or declares no module (no Go tool accepts
-// it; an editor may be mid-save), is an error, and the pass keeps its
-// previous view.
+// (go-cross-repository-call-edges R2-A). A go.mod that is absent, a dangling
+// link, or a link confirmed to resolve outside the root yields "" and no
+// error: the root declares no module. Any other lookup or read failure, or a
+// go.mod that declares no module (no Go tool accepts it; an editor may be
+// mid-save), is an error, and the pass keeps its previous view.
 func ReadRootModule(repoRoot string) (string, error) {
-	gomod := filepath.Join(repoRoot, "go.mod")
-	if _, err := os.Stat(gomod); errors.Is(err, fs.ErrNotExist) { // as findModuleOrigin: a dangling link is absent
-		return "", nil
-	}
-	if inroot.Escapes(repoRoot, gomod) {
-		return "", nil
-	}
-	data, err := os.ReadFile(gomod)
+	mod, present, err := readManifest(repoRoot, "go.mod")
 	if err != nil {
-		return "", fmt.Errorf("read root go.mod: %w", err)
+		return "", fmt.Errorf("root go.mod: %w", err)
 	}
-	mod := modulePathOf(data)
-	if mod == "" {
-		return "", errors.New("root go.mod declares no module")
+	if !present {
+		return "", nil
 	}
 	return mod, nil
 }
 
-// modulePathOf is the module path a go.mod's contents declare, or "".
-func modulePathOf(data []byte) string {
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		rest, ok := strings.CutPrefix(line, "module")
-		if !ok || rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
-			continue
-		}
-		if i := strings.Index(rest, "//"); i >= 0 {
-			rest = rest[:i]
-		}
-		return strings.Trim(strings.TrimSpace(rest), "\"`")
+// readManifest reads the module path of the go.mod at rel under repoRoot,
+// without the module cache. present is false, with no error, only when the
+// file is confirmed absent: no file, a dangling link, or a link that resolves
+// outside the root. A lookup the operating system refused, a read failure, or
+// a file declaring no module is an error. The read itself goes through
+// os.Root, so it cannot leave the root even if the link changes in between.
+func readManifest(repoRoot, rel string) (mod string, present bool, err error) {
+	if present, err = manifestPresent(repoRoot, rel); err != nil || !present {
+		return "", false, err
 	}
-	return ""
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return "", false, err
+	}
+	defer root.Close()
+	data, err := root.ReadFile(rel)
+	if err != nil {
+		return "", false, err
+	}
+	if mod = modulePathOf(data); mod == "" {
+		return "", false, fmt.Errorf("%s declares no module", rel)
+	}
+	return mod, true, nil
+}
+
+// manifestPresent classifies the go.mod at rel under repoRoot without the
+// module cache: present, confirmed absent (no file, a dangling link, or a link
+// that resolves outside the root), or an error when a lookup was refused.
+func manifestPresent(repoRoot, rel string) (bool, error) {
+	gomod := filepath.Join(repoRoot, rel)
+	if _, err := os.Stat(gomod); err != nil {
+		if isAbsent(err) {
+			return false, nil // no file, or a dangling link
+		}
+		return false, err
+	}
+	resolvedRoot, err := inroot.Resolve(repoRoot)
+	if err != nil {
+		return false, err
+	}
+	if _, err := inroot.Resolve(gomod); err != nil {
+		return false, err
+	}
+	return inroot.Inside(resolvedRoot, gomod), nil // outside the root counts as absent
+}
+
+// isAbsent reports whether a lookup error means the path is not there.
+func isAbsent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
