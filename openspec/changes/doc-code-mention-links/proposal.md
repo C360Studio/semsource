@@ -1,7 +1,7 @@
 # Doc passages link to the code symbols they mention
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:345d3cef2469
+Judged-by: codex (gpt-6.2-astra, high) sha256:bbd3de3f7d95
 
 Track: design (adds Requirements in a new `doc-code-links` capability and touches `doc-passage-chunking`,
 `entity-staleness` and `fusion-gateway` behaviour). Scope: #608, design only; implementation is filed from it.
