@@ -284,6 +284,50 @@ func TestPassageMentions(t *testing.T) {
 			content: "Intro.\n\n  Example:\n  ----\n\nThen `Visible`.\n",
 			want:    [][]string{{"Visible"}},
 		},
+		// An indented delimiter is never a boundary (Asciidoctor 2.0.23 agrees
+		// on the first fixture: the listing holds the indented dashes).
+		{
+			name:    "asciidoc indented delimiter inside a listing does not close it",
+			path:    "guide.adoc",
+			content: "----\n    ----\n`Hidden`\n----\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc literal paragraph whose first line is an indented delimiter",
+			path:    "guide.adoc",
+			content: "Intro.\n\n  ----\n  `Hidden`\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc listing-styled paragraph whose first line is an indented delimiter",
+			path:    "guide.adoc",
+			content: "[listing]\n  ----\n`Hidden`\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc source-styled paragraph whose first line is an indented delimiter",
+			path:    "guide.adoc",
+			content: "[source,go]\n  ----\n`Hidden`\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc source-styled open block holding an indented --",
+			path:    "guide.adoc",
+			content: "[source]\n--\n  --\n`Hidden`\n--\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc source-styled paragraph whose first line is an indented --",
+			path:    "guide.adoc",
+			content: "[source]\n  --\n`Hidden`\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc standalone indented delimiter then a blank line",
+			path:    "guide.adoc",
+			content: "Intro.\n\n    ----\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
 		{
 			name:    "a link definition inside front matter does not define the body's",
 			path:    "README.md",

@@ -282,12 +282,16 @@ func asciidocMentions(content []byte, r resolver) []mention {
 	for _, ln := range scanLines(content) {
 		trimmed := strings.TrimSpace(ln.text)
 		blank := trimmed == ""
-		opener := asciidocOpener(trimmed)
+		// A delimiter starts in the first column: an indented "----" is the
+		// content of a block or of a literal paragraph, never its boundary.
+		// Only trailing blanks are ignored.
+		unindented := strings.TrimRight(ln.text, " \t")
+		opener := asciidocOpener(unindented)
 		startsParagraph := paragraphStart
 		paragraphStart = blank
 		switch {
 		case closer != "":
-			if blockCloses(trimmed, closer) {
+			if blockCloses(unindented, closer) {
 				closer = ""
 				paragraphStart = true
 			}
@@ -298,7 +302,7 @@ func asciidocMentions(content []byte, r resolver) []mention {
 			switch {
 			case opener != "":
 				closer = opener
-			case trimmed == "--":
+			case unindented == "--":
 				closer = "--"
 			default:
 				literalPara = !blank
@@ -324,8 +328,8 @@ func asciidocMentions(content []byte, r resolver) []mention {
 
 func isIndent(c byte) bool { return c == ' ' || c == '\t' }
 
-// asciidocOpener returns the delimiter that closes the literal block a trimmed
-// line opens, or "": a fence of three or more backticks or tildes, or four or
+// asciidocOpener returns the delimiter that closes the literal block a line
+// (trailing blanks trimmed) opens, or "": a fence of three or more backticks or tildes, or four or
 // more of '-', '.', '+' or '/'.
 func asciidocOpener(trimmed string) string {
 	for _, c := range []byte{'`', '~'} {
@@ -341,7 +345,8 @@ func asciidocOpener(trimmed string) string {
 	return ""
 }
 
-// blockCloses reports whether a trimmed line closes the block opened by closer.
+// blockCloses reports whether a line (trailing blanks trimmed) closes the block
+// opened by closer.
 // A fence closes on a run at least as long of its own character with nothing
 // after it; a delimiter closes on the same line exactly.
 func blockCloses(trimmed, closer string) bool {
