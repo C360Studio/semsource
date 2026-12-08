@@ -18,4 +18,4 @@
 
 - [x] 2.1 `task lint`; `go test -race -count=1 ./processor/mcp-gateway/...`; `go test -race -count=1
   -tags=integration ./processor/mcp-gateway/...`; `ateam test-spec`; `task spec:check`.
-- [ ] 2.2 Archive this change after the approving review record.
+- [x] 2.2 Archive this change after the approving review record.
