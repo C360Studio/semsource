@@ -216,7 +216,7 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 			return abort(err)
 		}
 
-		states, err := h.ingestObject(ctx, info.Key, system, now)
+		states, err := h.ingestObject(ctx, info.Key, prefix, system, now)
 		if errors.Is(err, entityid.ErrInstanceTooLong) {
 			// No ID can be built for this key, so nothing is published or
 			// stored for it; the skip count reaches the status surface.
@@ -270,13 +270,14 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 // The object key is handed to the seam as the logical path unchanged: it is
 // already slash-delimited, it is intrinsic to the store rather than to this
 // process, and it is what both the path triple and the instance segment are
-// built from.
-func (h *Handler) ingestObject(ctx context.Context, key, system string, now time.Time) ([]*handler.EntityState, error) {
+// built from. The source's key prefix is the indexed root its relative links
+// must stay inside.
+func (h *Handler) ingestObject(ctx context.Context, key, prefix, system string, now time.Time) ([]*handler.EntityState, error) {
 	content, err := h.store.Get(ctx, key)
 	if err != nil {
 		return nil, fmt.Errorf("objectstore handler: read %q: %w", key, err)
 	}
-	return h.docs.IngestContentEntityStates(ctx, content, key, system, h.authority, now)
+	return h.docs.IngestContentEntityStatesUnder(ctx, content, key, prefix, system, h.authority, now)
 }
 
 // Watch re-lists the prefix on an interval and emits one event per object that

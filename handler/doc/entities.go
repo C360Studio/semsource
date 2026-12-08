@@ -380,6 +380,15 @@ func (h *Handler) ingestFileEntityStates(ctx context.Context, filePath, root, sy
 // object key about where the basename starts. The filesystem caller normalizes
 // with filepath.ToSlash before calling in.
 func (h *Handler) IngestContentEntityStates(ctx context.Context, content []byte, logicalPath, system string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, error) {
+	return h.IngestContentEntityStatesUnder(ctx, content, logicalPath, "", system, authority, now)
+}
+
+// IngestContentEntityStatesUnder is IngestContentEntityStates for a document
+// whose logical path carries its indexed root as a prefix, as an object key
+// carries its source's key prefix. rootPrefix bounds the relative links a
+// passage records (doc-code-links D2): a link resolving outside it is dropped.
+// It never touches identity, which is built from the full logicalPath.
+func (h *Handler) IngestContentEntityStatesUnder(ctx context.Context, content []byte, logicalPath, rootPrefix, system string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, error) {
 	if err := authority.Validate(); err != nil {
 		return nil, err
 	}
@@ -399,7 +408,7 @@ func (h *Handler) IngestContentEntityStates(ctx context.Context, content []byte,
 	parent.ChunkCount = len(passages)
 	var mentions []mention
 	if mentionsEnabled(mime) {
-		mentions = documentMentions(content, logicalPath, format)
+		mentions = documentMentions(content, logicalPath, rootPrefix, format)
 	}
 	entities := make([]*PassageEntity, 0, len(passages))
 	for _, p := range passages {

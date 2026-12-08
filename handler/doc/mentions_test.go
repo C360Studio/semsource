@@ -15,8 +15,9 @@ import (
 )
 
 // The mention strings are the doc source's own facts (D1): a registered string
-// predicate, reconciled in the source group by every passage publish, so an
-// edit that removes a mention removes its triple.
+// predicate in contract group source, so a passage republished after a known
+// content change converges to the mentions it carries now, and an edit that
+// removes a mention removes its triple (entity-publish-integrity).
 //
 // spec: doc-code-links / A passage records the code it names
 func TestDocMentionPredicateIsOwnedBySource(t *testing.T) {
@@ -36,8 +37,15 @@ func TestDocMentionPredicateIsOwnedBySource(t *testing.T) {
 // and returns each passage's source.doc.mention values in triple order.
 func passageMentionLists(t *testing.T, logicalPath, content string) [][]string {
 	t.Helper()
-	states, err := seamHandler(t).IngestContentEntityStates(context.Background(),
-		[]byte(content), logicalPath, seamProject, testAuthority("acme"), time.Unix(0, 0).UTC())
+	return passageMentionListsUnder(t, logicalPath, "", content)
+}
+
+// passageMentionListsUnder is passageMentionLists for a document whose indexed
+// root is the key prefix rootPrefix, as an object-store source's is.
+func passageMentionListsUnder(t *testing.T, logicalPath, rootPrefix, content string) [][]string {
+	t.Helper()
+	states, err := seamHandler(t).IngestContentEntityStatesUnder(context.Background(),
+		[]byte(content), logicalPath, rootPrefix, seamProject, testAuthority("acme"), time.Unix(0, 0).UTC())
 	if err != nil {
 		t.Fatalf("IngestContentEntityStates(%q) error: %v", logicalPath, err)
 	}
@@ -121,6 +129,99 @@ func TestPassageMentions(t *testing.T) {
 			content: "Call `org.apache.commons.lang3.StringUtils.isBlank`.\n",
 			want:    [][]string{{"org.apache.commons.lang3.StringUtils.isBlank"}},
 		},
+		// Literal content gives none, and a visible mention after it is kept.
+		{
+			name:    "markdown indented code block",
+			path:    "README.md",
+			content: "Intro `Before`.\n\n    `Indented` code\n\nAfter `Visible`.\n",
+			want:    [][]string{{"Before", "Visible"}},
+		},
+		{
+			name:    "markdown list continuation is prose, not indented code",
+			path:    "README.md",
+			content: "1. Item\n\n    Continued `InList`.\n",
+			want:    [][]string{{"InList"}},
+		},
+		{
+			name:    "markdown fenced block inside a blockquote",
+			path:    "README.md",
+			content: "> ```\n> `Quoted`\n> ```\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "markdown leading thematic break is not front matter",
+			path:    "README.md",
+			content: "---\n\nCall `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc listing-styled paragraph",
+			path:    "guide.adoc",
+			content: "[listing]\n`Example` here\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc source-styled delimited block",
+			path:    "guide.adoc",
+			content: "[source,go]\n----\n`Example`\n----\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc single-line comment",
+			path:    "guide.adoc",
+			content: "// `Commented` link:x.go[x]\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		// Each token is read as the format writes it.
+		{
+			name:    "parenthesised destination",
+			path:    "docs/guide.md",
+			content: "[file](pkg/x(v2).go)\n",
+			want:    [][]string{{"docs/pkg/x(v2).go"}},
+		},
+		{
+			name:    "angle destination with a space",
+			path:    "docs/guide.md",
+			content: "[file](<pkg/my file.go>)\n",
+			want:    [][]string{{"docs/pkg/my file.go"}},
+		},
+		{
+			name:    "escaped bracket is not a link",
+			path:    "docs/guide.md",
+			content: "\\[not](a.go) but `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "reference-style link resolves at its use site",
+			path:    "docs/guide.md",
+			content: "See [the guide][g] and [x].\n\n[g]: ../pkg/r.go\n[x]: <sub/s.md>\n",
+			want:    [][]string{{"pkg/r.go", "docs/sub/s.md"}},
+		},
+		{
+			name:    "destination on the next line",
+			path:    "docs/guide.md",
+			content: "[file](\n  pkg/m.go)\n",
+			want:    [][]string{{"docs/pkg/m.go"}},
+		},
+		{
+			name:    "a destination longer than any path is dropped",
+			path:    "README.md",
+			content: "[x][r] and `Visible`.\n\n[r]: pkg/" + strings.Repeat("a", 600) + ".go\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "non-ASCII path span",
+			path:    "README.md",
+			content: "Open `pkg/café.go` and `Größe`.\n",
+			want:    [][]string{{"pkg/café.go", "Größe"}},
+		},
+		{
+			name: "asciidoc local anchors give none, other documents do",
+			path: "docs/guide.adoc",
+			content: "[[setup]]\n== Setup\n\nSee xref:setup[Setup], <<setup>>, xref:other.adoc#sec[O], " +
+				"<<more.adoc#s,M>> and xref:plain.adoc[P].\n",
+			want: [][]string{{"docs/other.adoc", "docs/more.adoc", "docs/plain.adoc"}},
+		},
 		{
 			name:    "plain text gives none",
 			path:    "notes.txt",
@@ -152,6 +253,54 @@ func TestPassageMentions(t *testing.T) {
 			got := passageMentionLists(t, tc.path, tc.content)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("mentions = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// An object-store source's indexed root is its key prefix: a relative link
+// resolving to a sibling prefix leaves the root and is dropped, in both formats.
+// The object key, prefix included, stays the identity path.
+//
+// spec: doc-code-links / A passage records the code it names
+func TestPassageMentionsUnderKeyPrefix(t *testing.T) {
+	cases := []struct {
+		name, key, content string
+		want               [][]string
+	}{
+		{"markdown", "team/guide.md", "[out](../other/x.go) [in](pkg/y.go)\n", [][]string{{"team/pkg/y.go"}}},
+		{"asciidoc", "team/guide.adoc", "link:../other/x.go[out] link:pkg/y.go[in]\n", [][]string{{"team/pkg/y.go"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := passageMentionListsUnder(t, tc.key, "team/", tc.content); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("mentions = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A token cut by a hard passage cut belongs to neither passage, so no passage
+// records text it does not hold. The fixture is one paragraph with no sentence
+// end, so the splitter cuts it at byte 6000 (the hard max): "`Before` " is 9
+// bytes and 5985 filler bytes reach 5994, so the token after " " starts at 5995
+// and crosses the cut. The ordinary tokens on either side are kept.
+//
+// spec: doc-code-links / A passage records the code it names
+func TestPassageMentionsAtHardCut(t *testing.T) {
+	filler := "`Before` " + strings.Repeat("w", 5985) + " "
+	cases := []struct {
+		name, content string
+	}{
+		{"code span", filler + "`" + strings.Repeat("a", 200) + "` `After`\n"},
+		{"link", filler + "[" + strings.Repeat("t", 200) + "](pkg/cut.go) `After`\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := passageMentionLists(t, "README.md", tc.content)
+			want := [][]string{{"Before"}, {"After"}}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("mentions = %q, want %q", got, want)
 			}
 		})
 	}

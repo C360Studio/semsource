@@ -6,31 +6,52 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 // maxMentions caps the mentions one passage records (doc-code-links D2): the
 // lifecycle pass looks each one up on every run, so the cap bounds its cost.
 const maxMentions = 64
 
-// mention is one name or path the document writes as code, at the byte offset
-// it was found. The offset decides which passage owns it and its order there.
+// maxMentionBytes drops a mention longer than any identifier or repository
+// path, so no mention triple grows with the document. A reference-style link's
+// destination lives outside its passage, so the passage's own size does not
+// bound it.
+const maxMentionBytes = 512
+
+// mention is one name or path the document writes as code. [start, end) is the
+// source token a reader sees: a code span's text, or a link's text. A passage
+// owns a mention only when it holds the whole token, so a token cut across two
+// passages belongs to neither.
 type mention struct {
-	offset int
-	text   string
+	start, end int
+	text       string
 }
+
+const (
+	identPart = `[\p{L}_][\p{L}\p{N}_]*`
+	pathPart  = `[\p{L}\p{N}_.\-]+`
+)
 
 var (
 	// identifierForm matches `Name`, `a.b.Name`, `T.M` and `(*T).M`, each
 	// optionally followed by `()`.
-	identifierForm = regexp.MustCompile(`^(?:\(\*[A-Za-z_][A-Za-z0-9_]*\)\.[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)(?:\(\))?$`)
+	identifierForm = regexp.MustCompile(`^(?:\(\*` + identPart + `\)\.` + identPart + `|` + identPart + `(?:\.` + identPart + `)*)(?:\(\))?$`)
 	// pathForm matches a relative path of at least two segments, such as
-	// `processor/supersession` or `handler/doc/entities.go/`.
-	pathForm = regexp.MustCompile(`^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+/?$`)
-	// markdownLink matches an inline link `[text](target)` or `[text](target "title")`.
-	// Group 1 is a leading "!", which makes it an image, not a link.
-	markdownLink = regexp.MustCompile(`(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
-	// asciidocLink matches `link:target[` and `xref:target[`.
-	asciidocLink = regexp.MustCompile(`\b(?:link|xref):([^\[\s]+)\[`)
+	// `processor/supersession` or `pkg/café.go`. It admits no space: in this
+	// repository's docs a backticked string with a space and a slash is a
+	// command (`go test ./...`) about 120 times for each spaced path.
+	pathForm = regexp.MustCompile(`^` + pathPart + `(?:/` + pathPart + `)+/?$`)
+	// asciidocLink matches `link:target[`, `xref:target[` and `<<target>>` or
+	// `<<target,text>>`. Exactly one of groups 1-3 is set.
+	asciidocLink = regexp.MustCompile(`\blink:([^\[\s]+)\[|\bxref:([^\[\s]+)\[|<<([^>,\s]+)(?:,[^>]*)?>>`)
+	// asciidocLiteralStyle matches a block style line that makes the next
+	// paragraph literal: `[listing]`, `[source,go]`, `[literal]` and the like.
+	asciidocLiteralStyle = regexp.MustCompile(`^\[(?:listing|literal|source|pass|comment|stem|latexmath|asciimath)(?:,[^\]]*)?\]$`)
 )
 
 // mentionsEnabled reports whether a document's format carries mentions: only
@@ -39,26 +60,34 @@ func mentionsEnabled(mimeType string) bool {
 	return mimeType == "text/markdown" || mimeType == "text/asciidoc"
 }
 
-// documentMentions returns every mention in content, in document order: each
-// inline code span outside fenced and listing blocks whose text is an
+// documentMentions returns every mention in content, ordered by where its
+// token ends: each inline code span outside literal blocks whose text is an
 // identifier form or a path, and each relative link target, resolved from the
-// directory of logicalPath. A target that leaves the indexed root is dropped.
-func documentMentions(content []byte, logicalPath string, f docFormat) []mention {
-	docDir := path.Dir(logicalPath)
+// directory of logicalPath. A target outside the indexed root is dropped; the
+// root is rootPrefix, the key prefix of an object-store source, or the whole
+// logical namespace when it is empty.
+func documentMentions(content []byte, logicalPath, rootPrefix string, f docFormat) []mention {
+	r := resolver{docDir: path.Dir(logicalPath), rootPrefix: rootPrefix}
+	skip := frontMatterEnd(content)
 	var out []mention
-	for _, ln := range proseLines(content, f) {
-		out = append(out, lineMentions(ln, docDir, f)...)
+	if f == formatASCIIDoc {
+		out = asciidocMentions(content, skip, r)
+	} else {
+		out = markdownMentions(content, skip, r)
 	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].end < out[b].end })
 	return out
 }
 
-// passageMentions returns the first maxMentions distinct mentions whose offset
-// falls in the passage's byte range, in document order.
+// passageMentions returns the first maxMentions distinct mentions whose whole
+// token lies in the passage's byte range, in document order. all is ordered by
+// token end, as documentMentions returns it.
 func passageMentions(all []mention, p passage) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, m := range all {
-		if m.offset < p.Start || m.offset >= p.End || seen[m.text] {
+	for i := sort.Search(len(all), func(i int) bool { return all[i].end > p.Start }); i < len(all) && all[i].end <= p.End; i++ {
+		m := all[i]
+		if m.start < p.Start || seen[m.text] {
 			continue
 		}
 		seen[m.text] = true
@@ -70,58 +99,141 @@ func passageMentions(all []mention, p passage) []string {
 	return out
 }
 
-// proseLines returns the lines outside leading front matter and fenced,
-// listing, literal, passthrough and comment blocks. Blocks are tracked over the
-// whole document rather than per passage, because an oversized block can be cut
-// across passages and its later half would otherwise read as prose.
-func proseLines(content []byte, f docFormat) []line {
-	var out []line
-	closer := "" // the delimiter that ends the open block, or "" outside one
-	for i, ln := range scanLines(content) {
-		trimmed := strings.TrimSpace(ln.text)
-		if i == 0 && trimmed == "---" {
-			closer = "---" // front matter
-			continue
+// frontMatterEnd returns the offset just past a leading front-matter block: a
+// first line "---" closed by a later "---" or "..." line. A leading "---" with
+// no closing line is a thematic break, and the result is 0.
+func frontMatterEnd(content []byte) int {
+	lines := scanLines(content)
+	if len(lines) == 0 || strings.TrimSpace(lines[0].text) != "---" {
+		return 0
+	}
+	for _, ln := range lines[1:] {
+		if t := strings.TrimSpace(ln.text); t == "---" || t == "..." {
+			return ln.end
 		}
-		if closer != "" {
+	}
+	return 0
+}
+
+// markdownMentions reads Markdown with a CommonMark parser, so indented and
+// fenced code blocks (in any container), escapes, angle and parenthesised
+// destinations and reference-style links are read as CommonMark reads them.
+func markdownMentions(content []byte, skip int, r resolver) []mention {
+	var out []mention
+	root := goldmark.DefaultParser().Parse(text.NewReader(content))
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		switch n := n.(type) {
+		case *ast.CodeSpan:
+			if !entering {
+				return ast.WalkContinue, nil
+			}
+			start, end, value := inlineText(n, content)
+			if end > start && start >= skip {
+				if s, ok := spanMention(value); ok {
+					out = append(out, mention{start: start, end: end, text: s})
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		case *ast.Link:
+			// Recorded on leaving, after any code span in its text, which ends
+			// where the link text ends: the span reads first.
+			if entering {
+				return ast.WalkContinue, nil
+			}
+			start, end, _ := inlineText(n, content)
+			if end > start && start >= skip {
+				dest := string(util.UnescapePunctuations(n.Destination))
+				if t, ok := r.relative(dest); ok {
+					out = append(out, mention{start: start, end: end, text: t})
+				}
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	return out
+}
+
+// inlineText returns the source range covered by an inline node's text and the
+// text itself, with each soft line break read as a space. A node with no text
+// returns an empty range.
+func inlineText(n ast.Node, source []byte) (int, int, string) {
+	start, end := -1, -1
+	var b strings.Builder
+	_ = ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
+		t, ok := c.(*ast.Text)
+		if !entering || !ok {
+			return ast.WalkContinue, nil
+		}
+		if start < 0 {
+			start = t.Segment.Start
+		}
+		end = t.Segment.Stop
+		b.Write(t.Segment.Value(source))
+		if t.SoftLineBreak() {
+			b.WriteByte(' ')
+		}
+		return ast.WalkContinue, nil
+	})
+	if start < 0 {
+		return 0, 0, ""
+	}
+	return start, end, b.String()
+}
+
+// asciidocMentions reads AsciiDoc line by line, outside delimited listing,
+// literal, passthrough and comment blocks, paragraphs a literal block style
+// marks, and single-line comments.
+//
+// shortcut: AsciiDoc code spans and links are read within one line; a span or
+// link broken across lines is missed. Upgrade if a measured corpus shows them.
+func asciidocMentions(content []byte, skip int, r resolver) []mention {
+	var out []mention
+	closer := ""         // the delimiter that ends the open block, or ""
+	literalPara := false // inside a paragraph a block style made literal
+	for _, ln := range scanLines(content) {
+		trimmed := strings.TrimSpace(ln.text)
+		opener := asciidocOpener(trimmed)
+		switch {
+		case ln.start < skip:
+		case closer != "":
 			if blockCloses(trimmed, closer) {
 				closer = ""
 			}
-			continue
+		case opener != "":
+			closer = opener
+			literalPara = false
+		case literalPara:
+			literalPara = trimmed != ""
+		case asciidocLiteralStyle.MatchString(trimmed):
+			literalPara = true
+		case strings.HasPrefix(trimmed, "//"):
+		default:
+			out = append(out, asciidocLineMentions(ln, r)...)
 		}
-		if c, ok := blockOpener(trimmed, f); ok {
-			closer = c
-			continue
-		}
-		out = append(out, ln)
 	}
 	return out
 }
 
-// blockOpener reports whether a trimmed line opens a code block and returns the
-// delimiter that closes it. Markdown fences are three or more backticks or
-// tildes; AsciiDoc also accepts them, plus four or more of '-', '.', '+' or '/'.
-func blockOpener(trimmed string, f docFormat) (string, bool) {
+// asciidocOpener returns the delimiter that closes the literal block a trimmed
+// line opens, or "": a fence of three or more backticks or tildes, or four or
+// more of '-', '.', '+' or '/'.
+func asciidocOpener(trimmed string) string {
 	for _, c := range []byte{'`', '~'} {
 		if n := leadingRun(trimmed, c); n >= 3 {
-			return trimmed[:n], true
+			return trimmed[:n]
 		}
-	}
-	if f != formatASCIIDoc {
-		return "", false
 	}
 	for _, c := range []byte{'-', '.', '+', '/'} {
 		if n := leadingRun(trimmed, c); n >= 4 && n == len(trimmed) {
-			return trimmed, true
+			return trimmed
 		}
 	}
-	return "", false
+	return ""
 }
 
 // blockCloses reports whether a trimmed line closes the block opened by closer.
 // A fence closes on a run at least as long of its own character with nothing
-// after it; an AsciiDoc delimiter and front matter close on the same line
-// exactly.
+// after it; a delimiter closes on the same line exactly.
 func blockCloses(trimmed, closer string) bool {
 	c := closer[0]
 	if c == '`' || c == '~' {
@@ -139,61 +251,63 @@ func leadingRun(s string, c byte) int {
 	return n
 }
 
-// lineMentions returns one prose line's mentions in order of their offset.
-//
-// shortcut: code spans and links are read within one line; a span or link
-// broken across lines is missed. Upgrade if a measured corpus shows such spans.
-func lineMentions(ln line, docDir string, f docFormat) []mention {
+// asciidocLineMentions returns one prose line's code spans and links.
+func asciidocLineMentions(ln line, r resolver) []mention {
 	var out []mention
-	text := ln.text
+	t := ln.text
 	// masked is the line with every code span blanked, so a link written inside
 	// a span is not read as a link.
-	masked := []byte(text)
-	for i := 0; i < len(text); {
-		if text[i] != '`' {
+	masked := []byte(t)
+	for i := 0; i < len(t); {
+		if t[i] != '`' {
 			i++
 			continue
 		}
-		n := leadingRun(text[i:], '`')
-		end := closingRun(text, i+n, n)
+		n := leadingRun(t[i:], '`')
+		end := closingRun(t, i+n, n)
 		if end < 0 {
 			i += n // an unmatched run is literal text
 			continue
 		}
-		if s, ok := spanMention(text[i+n:end], f); ok {
-			out = append(out, mention{offset: ln.start + i, text: s})
+		value := strings.TrimSpace(t[i+n : end])
+		if len(value) > 2 && value[0] == '+' && value[len(value)-1] == '+' {
+			value = value[1 : len(value)-1] // a `+x+` passthrough
+		}
+		if s, ok := spanMention(value); ok {
+			out = append(out, mention{start: ln.start + i, end: ln.start + end + n, text: s})
 		}
 		for j := i; j < end+n; j++ {
 			masked[j] = '_'
 		}
 		i = end + n
 	}
-
-	re, group := markdownLink, 2
-	if f == formatASCIIDoc {
-		re, group = asciidocLink, 1
-	}
-	for _, m := range re.FindAllSubmatchIndex(masked, -1) {
-		if f != formatASCIIDoc && m[3] > m[2] {
-			continue // an image
+	for _, m := range asciidocLink.FindAllSubmatchIndex(masked, -1) {
+		var target string
+		var ok bool
+		switch {
+		case m[2] >= 0:
+			target, ok = r.relative(t[m[2]:m[3]])
+		case m[4] >= 0:
+			target, ok = r.xref(t[m[4]:m[5]])
+		default:
+			target, ok = r.xref(t[m[6]:m[7]])
 		}
-		if target, ok := relativeTarget(text[m[2*group]:m[2*group+1]], docDir); ok {
-			out = append(out, mention{offset: ln.start + m[2*group], text: target})
+		if ok {
+			out = append(out, mention{start: ln.start + m[0], end: ln.start + m[1], text: target})
 		}
 	}
-	sort.SliceStable(out, func(a, b int) bool { return out[a].offset < out[b].offset })
 	return out
 }
 
 // closingRun returns the index of the next run of exactly n backticks at or
 // after from, or -1.
-func closingRun(text string, from, n int) int {
-	for i := from; i < len(text); {
-		if text[i] != '`' {
+func closingRun(t string, from, n int) int {
+	for i := from; i < len(t); {
+		if t[i] != '`' {
 			i++
 			continue
 		}
-		run := leadingRun(text[i:], '`')
+		run := leadingRun(t[i:], '`')
 		if run == n {
 			return i
 		}
@@ -202,13 +316,12 @@ func closingRun(text string, from, n int) int {
 	return -1
 }
 
-// spanMention returns a code span's text when it is an identifier form or a
-// path. Markdown strips one space each side of a span; an AsciiDoc `+x+`
-// passthrough is unwrapped.
-func spanMention(s string, f docFormat) (string, bool) {
+// spanMention returns a code span's trimmed text when it is an identifier form
+// or a path, with a path's trailing slash dropped.
+func spanMention(s string) (string, bool) {
 	s = strings.TrimSpace(s)
-	if f == formatASCIIDoc && len(s) > 2 && s[0] == '+' && s[len(s)-1] == '+' {
-		s = s[1 : len(s)-1]
+	if len(s) > maxMentionBytes {
+		return "", false
 	}
 	if identifierForm.MatchString(s) {
 		return s, true
@@ -219,11 +332,27 @@ func spanMention(s string, f docFormat) (string, bool) {
 	return "", false
 }
 
-// relativeTarget resolves a link target against the linking document's
-// directory and reports it when it is a relative path that stays inside the
-// indexed root. URLs, absolute paths and in-page anchors are not relative.
-func relativeTarget(target, docDir string) (string, bool) {
-	target = strings.Trim(target, "<>")
+// resolver resolves link targets for one document.
+type resolver struct {
+	docDir     string
+	rootPrefix string
+}
+
+// xref resolves an AsciiDoc cross reference. Only a reference to another
+// document names a file: `other.adoc` or `other.adoc#section`. A bare `id` or
+// `#id` is an anchor, and gives no mention.
+func (r resolver) xref(target string) (string, bool) {
+	file, _, hasFragment := strings.Cut(target, "#")
+	if file == "" || (!hasFragment && path.Ext(file) != ".adoc") {
+		return "", false
+	}
+	return r.relative(file)
+}
+
+// relative resolves a link target against the document's directory and
+// reports it when it is a relative path that stays inside the indexed root.
+// URLs, absolute paths and in-page anchors are not relative.
+func (r resolver) relative(target string) (string, bool) {
 	if i := strings.IndexAny(target, "#?"); i >= 0 {
 		target = target[:i]
 	}
@@ -233,8 +362,9 @@ func relativeTarget(target, docDir string) (string, bool) {
 	if unescaped, err := url.PathUnescape(target); err == nil {
 		target = unescaped
 	}
-	resolved := path.Join(docDir, target)
-	if resolved == "." || resolved == ".." || strings.HasPrefix(resolved, "../") {
+	resolved := path.Join(r.docDir, target)
+	if resolved == "." || resolved == ".." || strings.HasPrefix(resolved, "../") ||
+		!strings.HasPrefix(resolved, r.rootPrefix) || len(resolved) > maxMentionBytes {
 		return "", false
 	}
 	return resolved, true
