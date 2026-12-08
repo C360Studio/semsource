@@ -54,8 +54,7 @@ its local package could not be inspected." `note` SHALL NOT change `complete` or
 Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
 implementers declared in external test packages or build-constrained files, implementers outside the interface's
 own package and its importing packages, other interfaces with the same or a larger method set, and references inside
-function bodies." `note` SHALL NOT change `complete`. No other seed SHALL carry it; a Go function or method seed
-carries the cross-repository note instead, and any other seed carries no `note`.
+function bodies." `note` SHALL NOT change `complete`. Only Go interfaces, functions and methods carry a note.
 
 #### Scenario: A healthy read of a Go interface carries the note
 
