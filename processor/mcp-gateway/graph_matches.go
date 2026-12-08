@@ -2,6 +2,7 @@ package mcpgateway
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -246,8 +247,8 @@ func entityTypeSegment(id string) string {
 }
 
 // entityTitle reads the entity's human-readable name from its own triples.
-// First RENDERABLE wins, same as entityProperties: a null residue triple must
-// not mask a later real title.
+// A title is single-valued, so the first RENDERABLE one wins: a null residue
+// triple must not mask a later real title.
 func entityTitle(e substrateEntity) string {
 	for _, t := range e.Triples {
 		if t.Predicate != titlePredicate {
@@ -263,33 +264,36 @@ func entityTitle(e substrateEntity) string {
 // entityProperties renders the entity's allowlisted value facts, bounded by
 // maxMatchProperties and maxPropertyValueSize. Values are the substrate's own
 // triple objects — nothing derived, nothing invented. Iteration follows the
-// allowlist's declaration order so output is deterministic; per predicate the
-// first triple wins, matching entityTitle's semantics. Returns nil (omitted
-// from JSON) when the entity carries no allowlisted facts, so code and doc
-// matches keep today's exact shape.
+// allowlist's declaration order so output is deterministic. A predicate with
+// several values (a dependency under two scopes, or pinned at two versions)
+// renders every distinct renderable value, sorted and joined by " | ", as one
+// value under the byte cap (#385). Unrenderable objects (null/composite/empty)
+// are skipped, so a null residue triple never masks a real value. Returns nil
+// (omitted from JSON) when the entity carries no allowlisted facts, so code
+// and doc matches keep today's exact shape.
 func entityProperties(e substrateEntity) map[string]string {
 	var props map[string]string
 	for _, pred := range valuePredicates {
 		if len(props) >= maxMatchProperties {
 			break
 		}
+		var vals []string
 		for _, t := range e.Triples {
 			if t.Predicate != pred {
 				continue
 			}
-			v := objectScalar(t.Object)
-			if v == "" {
-				// Unrenderable (null/composite/empty): keep scanning — the FIRST
-				// RENDERABLE value wins, so a null residue triple cannot mask a
-				// later real value for the same predicate.
-				continue
+			if v := objectScalar(t.Object); v != "" {
+				vals = append(vals, v)
 			}
-			if props == nil {
-				props = make(map[string]string, maxMatchProperties)
-			}
-			props[pred] = truncateValue(v)
-			break
 		}
+		if len(vals) == 0 {
+			continue
+		}
+		slices.Sort(vals)
+		if props == nil {
+			props = make(map[string]string, maxMatchProperties)
+		}
+		props[pred] = truncateValue(strings.Join(slices.Compact(vals), " | "))
 	}
 	return props
 }

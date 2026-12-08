@@ -2,6 +2,7 @@ package mcpgateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -170,6 +171,47 @@ func TestNullResidueNeverMasksARealValue(t *testing.T) {
 	props := entityProperties(e)
 	if props[source.ConfigDepVersion] != "32.1.3-jre" {
 		t.Errorf("properties = %v, want the later renderable value, not absence", props)
+	}
+}
+
+// TestMatchPropertiesRenderEveryValue pins #385: a predicate cfgfile emitted
+// once per distinct value (Maven scopes, pinned versions) renders every value,
+// sorted, de-duplicated, joined by " | ", with unrenderable objects skipped —
+// not just the first. The joined string is one value under the byte cap.
+//
+// spec: graphrag-access / Matches carry bounded value properties when the substrate supplies triples
+func TestMatchPropertiesRenderEveryValue(t *testing.T) {
+	e := substrateEntity{ID: "a.b.config.s.dependency.x", Triples: []message.Triple{
+		{Predicate: source.ConfigDepScope, Object: "test"},
+		{Predicate: source.ConfigDepScope, Object: nil},
+		{Predicate: source.ConfigDepScope, Object: "compile"},
+		{Predicate: source.ConfigDepScope, Object: "compile"},
+		{Predicate: source.ConfigDepVersion, Object: "33.0.0-jre"},
+	}}
+	props := entityProperties(e)
+	if got := props[source.ConfigDepScope]; got != "compile | test" {
+		t.Errorf("scope = %q, want %q", got, "compile | test")
+	}
+	if got := props[source.ConfigDepVersion]; got != "33.0.0-jre" {
+		t.Errorf("single version = %q, want it unchanged", got)
+	}
+
+	// 40 versions v00..v39, supplied in reverse so the visible prefix proves
+	// the sort. Sorted, joined: each "vNN" is 3 bytes, each " | " 3 bytes.
+	// The cap leaves 160-3 = 157 content bytes before the 3-byte "…":
+	// v00..v25 joined is 26*3 + 25*3 = 153 bytes, then " | v" is 4 more.
+	var triples []message.Triple
+	for i := 39; i >= 0; i-- {
+		triples = append(triples, message.Triple{Predicate: source.ConfigDepVersion, Object: fmt.Sprintf("v%02d", i)})
+	}
+	var head []string
+	for i := 0; i <= 25; i++ {
+		head = append(head, fmt.Sprintf("v%02d", i))
+	}
+	want := strings.Join(head, " | ") + " | v…"
+	got := entityProperties(substrateEntity{ID: "a.b.config.s.dependency.y", Triples: triples})[source.ConfigDepVersion]
+	if got != want || len(got) != maxPropertyValueSize {
+		t.Errorf("joined versions = %q (%d bytes), want %q (%d bytes)", got, len(got), want, maxPropertyValueSize)
 	}
 }
 
