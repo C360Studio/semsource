@@ -118,3 +118,114 @@ New edges only; no identity change and no reseed. Rollback is a revert (the next
 ## Open Questions
 
 - D1-D4 above, each with its recommended option. Approving accepts all four.
+
+## Round-limit read
+
+Written after round 3's `REQUEST CHANGES` (record 7529594916) on the judge's ruling (comment 7529660388): findings
+1-3 block, 4 is a follow-up. Read at `edd9345` against base `d7a33ef`. It rules nothing, and D1-D4 stand.
+Architect: claude (claude-fable-5-2, high). Implementer: claude (claude-opus-5-5, high). Reviewer: codex
+(gpt-6.2-astra, high). The settings are the herdr launch attestation.
+
+### 1. Do the open findings share a mechanism?
+
+Yes. There are two mechanisms with one cause: the view's inputs are rebuilt after the pass from parser state that
+outlives the pass and that other callers write.
+
+- **A parser-lifetime capture map, joined to the pass by path and hash.** Every successful production parse writes
+  `passFiles[rel]`, whoever started it (`parser.go:197`, `golang/peers.go:77-85`). A watch parse reaches that line
+  with no walk scope (`source/ast/watcher.go:517`, `component.go:687-688,1110-1112,1152`). `BuildView` wants one
+  capture with an equal hash per `.go` result (`golang/peers.go:133-141`) and is the map's only pruner (`:142`).
+  - Finding 1, watch case: the overwrite keeps the hash and replaces the module origin (`:84`), so `:137` accepts it.
+  - Finding 2: the asset guard returns a file-only result before the parser runs (`component.go:1141-1145`,
+    `assetguard.go:183-188`). It has no capture, so `:137` rejects the whole pass.
+  - Finding 4: a delete event never calls the parser (`watcher.go:496-506`), so its capture is never pruned.
+- **A module claim inferred per file from a cache, never observed by the pass.** Each capture's module comes from
+  `moduleOrigin`, whose cache trusts go.mod's size and mtime (`gomod.go:57,72`). The root path is whatever the
+  captures in the root module say (`golang/peers.go:202-211`).
+  - Finding 1, clean-sweep case: a go.mod of equal size and mtime returns the old path.
+  - Finding 3: no production capture means no root path, a nil view (`golang/peers.go:148-150`) and a withdrawn
+    registration (`ast-source/peers.go:164-166`). That removes a claimant from the owner count (`:111-120`).
+
+### 2. Is that mechanism needed?
+
+The immutable view is needed (D2). The map and the inferred claim are not. `passFiles` entered at `edd9345` alone
+(`git log -S passFiles`) to answer round 2 without a disk re-read, and only `BuildView` reads it. The pass already
+owns a carrier with the right lifetime. Its `[]*ParseResult` runs from the walk through the fold and publication
+to `installView` (`component.go:563-612,829-896`). The cap and the fold edit entities in place and keep each
+result's pointer, `Path` and `Hash` (`assetguard.go:195-223`, `idguard.go:40-85`). After the pass only path-to-ID
+strings survive (`fileset.go:32-52`). A watch parse returns its own result, which no pass holds
+(`component.go:702-717`), and the walk scope already tells a pass's parse from any other (`walkscope.go:8-11`,
+`parser.go:130`).
+
+### 3. What is the simplest design that is never worse than the base branch?
+
+"Never worse" is read as four conditions. A cross-repository edge exists only when one pass observed both its
+target ID and its module claim. In every other case the caller gets base's answer (`external:` or no edge).
+Nothing but the installed view outlives a pass. In-repository resolution does not change.
+
+Every option below keeps the previous view on a genuine failed pass, and only then: a walk error
+(`component.go:564-566,830-832`), a cancellation or a refused publication (`ast-source/peers.go:144-151`).
+
+#### R1 Where one pass's declaration inputs live
+
+- **A. On the pass's own results (recommended).** For a parse a walk started, the Go parser attaches the
+  declaration skeleton and the file's module directory to the result it returns. `BuildView` reads the results and
+  nothing else. The join, the hash check and the "inconsistent pass" outcome go away (`golang/peers.go:137,145`,
+  `ast-source/peers.go:159-163`), and with them finding 1's watch case and findings 2 and 4. A directory whose
+  files disagree on their module directory serves no package, and the rest of the view installs. Cost: one opaque
+  field on `ParseResult` that only the Go parser sets (`entities.go:371-389`), and skeletons held for the length of
+  a pass where head holds them for the parser's life. Forecloses refreshing a view from a watch parse, which D2
+  already defers.
+- **B. In the walk scope, keyed by result pointer.** The same effect without touching `ParseResult`. Cost: the scope
+  must outlive `parseDirectory` (`component.go:1052`) to reach `installView`, against its stated expiry
+  (`walkscope.go:10`), and a join by pointer remains.
+- **C. Keep the map and guard each case.** A pass generation against watch overwrites, a marker on guarded results,
+  a prune on delete. It is the smallest diff per finding and a fourth patch round: the join stays, and the next
+  caller of `ParseFile` reopens it.
+
+Adopter seam: nothing in configuration or output. Under A or B a new parse path outside a walk cannot touch a view.
+Under C its author must know to guard it.
+
+#### R2 Where the root module claim comes from
+
+- **A. The pass reads the root go.mod once, before its walk (recommended).** The read is confined as `gomod.go:56`
+  confines it and consults no cache, which closes finding 1's clean-sweep case. Its value is the view's module path
+  whether or not any declaration is eligible. A root holding only tests, or only a go.mod, installs a claim with no
+  packages and counts as an owner, which closes finding 3. An absent go.mod withdraws the registration, as now. One
+  that exists and cannot be read is a failed pass. Each result keeps only its module directory, which follows
+  go.mod presence (`gomod.go:51-67`). Cost: one small read per path per pass. A go.mod edited during a pass is
+  served as read until the next pass, and a one-shot source keeps it, as the approved decision says.
+- **B. Sign the module cache by content.** This also fixes the stale path for in-repository calls, which main shares
+  (`gomod.go:72`, since `f28d1b6`). Cost: a go.mod read at every level for every parse on every Go source. It is
+  not enough alone: a root with no production file still has no claim, so it needs A's claim-only view as well.
+
+Adopter seam: an operator who indexes two checkouts of one module gets no cross-repository links into either, now
+also when one of them holds only tests. Doing nothing keeps that. Removing one source restores the links.
+
+#### R3 What a file-only Go result does to its package
+
+- **A. It supplies nothing and the rest of its package is served (recommended).** This matches the delta's "its
+  file's symbols are not published" (`specs/code-call-graph/spec.md:178-184`). In compiling Go a competing
+  declaration in the guarded file needs a build constraint on one side. On the served file it already makes the
+  name ineligible (`locals.go:36-41` for a function). On the guarded file it means the served one is what builds.
+  Cost: the view can serve a name the local scan, which reads the guarded file from disk (`imports.go:106-150`),
+  calls ambiguous.
+- **B. Its directory serves no package.** Strictly fail-closed. Cost: one generated constant file inside a package
+  unlinks every call into that package with no sign in the reply, which is #576 again.
+
+### Owner questions
+
+Each needs a ruling. Approving the revised digest accepts the recommended option.
+
+- R1, R2 and R3: option A of each.
+- Main's size-and-mtime module cache stays as it is for in-repository calls. Recommended: yes, tracked as its own
+  issue. R2-B is the alternative.
+
+### For the developer run
+
+- Task 3R2.2 reverses under R1-A: a watch parse inside a pass no longer withholds the view.
+- New scenarios: a claim-only root is an owner (beside `spec.md:49-55`), and a file-only file's neighbours still
+  link.
+- Finding 4's churn probe becomes a regression test. Under R1-A or B it needs no follow-up issue.
+- Not designed here: a production Go file that fails to parse has no result, so its package is served without it,
+  as at head.
