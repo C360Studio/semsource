@@ -3,10 +3,9 @@
 Approved-by:
 Judged-by: codex (gpt-6.2-astra, high) sha256:64aeabb4be30
 
-Track: design. It adds Requirements to `code-call-graph` and `fusion-gateway` and modifies two, and it touches
-the AST source's parse path and lifecycle. It replaces the note-only `code-impact-cross-repository-disclosed`
-draft: the owner ruled on 2026-12-06 to link these callers, not only disclose them (PR #587), which pulled #581
-into milestone J. This revision answers the judge's No at `sha256:86fc4f03c651` (PR #587, comment 7461335822).
+Track: design. It adds Requirements to `code-call-graph` and `fusion-gateway`, modifies two, and touches the AST
+source's parse path and lifecycle. The owner ruled on 2026-12-06 to link these callers, not only disclose them
+(PR #587). This revision adds the round-limit read (design.md) after review round 3 (comment 7529594916).
 
 ## Why
 
@@ -26,8 +25,8 @@ module's type gets no edge at all, even when that module is indexed on the same 
   chains and #577's typed locals.
 - In `code_impact`, a caller from another repository carries `"linked_by": "import_path_and_symbol"`: it was linked
   by import path and symbol name, not by the version the caller pins.
-- A call to a symbol the snapshot does not hold gets no edge, exactly as an unresolved in-repo call does. This
-  covers an absent symbol, an unpublished, folded, competing or non-unique declaration, and an unserved module.
+- A call to a symbol the snapshot does not hold (absent, unpublished, folded, competing or non-unique, or in an
+  unserved module) gets no edge, exactly as an unresolved in-repo call does.
 
 ## Decisions you are making by approving
 
@@ -42,16 +41,20 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **Version mismatch is accepted and labelled, not checked.** A caller pinned to an older semengine links to
   today's indexed symbol of the same name, and `linked_by` says so. A caller reconciles on its first full pass
   after the other repository's index changes. A one-shot caller keeps its seed result.
+- **A snapshot is built only from its own pass's results (R1-A).** A watch event never changes or blocks it, and
+  nothing is kept per file once the pass ends.
+- **The module a repository serves is read from its root `go.mod` once per pass (R2-A).** No cache decides it. A
+  root with a module but no linkable code still counts as an owner, so two checkouts of one module link neither.
+- **A generated file published as a file only supplies nothing (R3-A); its package's other files still link.** The
+  module cache for in-repository calls stays as it is; its size-and-mtime staleness gets its own issue.
 
 ## Non-goals
 
 - Type references, implements, embeds and extends edges across repositories; TypeScript, Python, Java, C/C++.
 - Honouring `go.mod` `require`/`replace` versions, or indexing a second version of a module.
-- Nested modules inside the other repository: only its root `go.mod` module path is served.
-- Call-site line numbers on `code_impact` entries. A dependent's `line` stays its declaration start.
+- Nested modules inside the other repository (only its root module is served); call-site lines on `code_impact`.
 
 ## Consumers
 
-SemTeams and SemDragon agents use this through `code_impact`. #544 DoD 3 re-checks the `SubscribeForRequests` call
-on the mini: semsource's `(*Component).subscribeVerb`, declared at `processor/code-context/component.go:281`,
-which contains the call at line 283.
+SemTeams and SemDragon agents use this through `code_impact`. #544 DoD 3 re-checks on the mini that semsource's
+`(*Component).subscribeVerb` (`processor/code-context/component.go:281`, call at 283) is listed.

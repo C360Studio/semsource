@@ -85,6 +85,22 @@ index admitted. Neither the caller's pinned version nor the peer's disk SHALL be
 - **WHEN** one AST source indexes both the consumer and semengine roots as separate watch paths
 - **THEN** the consumer's call links to semengine's admitted ID as it would across two sources
 
+#### Scenario: A root that declares the module claims it without serving a package
+
+- **GIVEN** semengine is indexed, and a second indexed root's `go.mod` declares the same module path while the
+  root holds only test files, or only the `go.mod`
+- **WHEN** the consumer runs a full pass
+- **THEN** its `SubscribeForRequests` call emits no edge, as for any module path two registrations claim
+- **AND** after the second root's source stops, the consumer's next full pass links to semengine's admitted ID
+
+#### Scenario: A file published as a file entity only supplies nothing, and its neighbours still link
+
+- **GIVEN** semengine holds a generated Go file that the asset guard publishes as a file entity only, in
+  `natsclient` or in another directory
+- **WHEN** the consumer calls a symbol declared only in that file, and `SubscribeForRequests`
+- **THEN** the first call emits no edge to an admitted entity, and the `SubscribeForRequests` call links to
+  semengine's admitted ID on the seed and after later sweeps
+
 ## MODIFIED Requirements
 
 ### Requirement: Go locals are typed by a unique package function result

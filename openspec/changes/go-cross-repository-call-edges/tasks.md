@@ -3,6 +3,8 @@
 ## 0. Approval
 
 - [x] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
+- [ ] 0.2 Owner (or judge) approves the revised `proposal.md`, `design.md` (§ Round-limit read: R1-A, R2-A, R3-A,
+  main's module cache kept with its own issue) and spec deltas. Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
@@ -114,8 +116,47 @@ The fixture is two temp repositories:
   `package_file_vanishes_after_its_parse`, `module_line_changed_after_parse`, `view_reads_nothing_after_the_walk`,
   `edit_inside_the_pass_serves_what_the_pass_parsed`).
 - [x] 3R2.2 A candidate whose captures do not describe one pass (a watch parse came between, or the files disagree on
-  the root module) is withheld and the previous view kept. Test: `.../watch_parse_inside_the_pass_withholds_the_view`,
+  the root module) is withheld and the previous view kept. Reversed by 3R3.7: under R1-A a watch parse inside a pass
+  no longer withholds the view. Test: `.../watch_parse_inside_the_pass_withholds_the_view`,
   `.../module_line_changed_after_parse`.
+
+## 3R3. Round-limit read (round 3 record 7529594916; judge ruling 7529660388; design.md § Round-limit read)
+
+Repro first: each test below fails at `edd9345` unless marked a guard.
+
+- [ ] 3R3.1 Finding 1, watch case. The pass parses `api.go` under `example.org/engine`; the module line then changes
+  to `example.org/engine-v2` and a watch parse of the unchanged `api.go` runs before the view installs. A caller
+  under `example.org/engine` links, and one under `example.org/engine-v2` stays external (R1-A, R2-A).
+- [ ] 3R3.2 Finding 1, clean-sweep case. `go.mod`'s module line is replaced keeping its size and mtime, then a clean
+  sweep runs. A caller under the new name links, and one under the old name stays external (R2-A).
+- [ ] 3R3.3 Finding 2. A generated Go file the asset guard publishes file-only, in another directory and in the
+  served package, supplies no target. `SubscribeForRequests` links on the seed and refreshes on later sweeps, also
+  when the guarded file is added after a good seed (R3-A).
+- [ ] 3R3.4 Finding 3. A second root declaring the same module with only tests, and one with only `go.mod`: the
+  caller stays unresolved; after that root's source stops, the caller's next pass links (R2-A).
+- [ ] 3R3.5 Finding 4 as a regression test: 64 files created, watch-parsed and deleted in one directory leave the
+  parser holding no declarations for them (R1-A). No follow-up issue.
+
+Implementation:
+
+- [ ] 3R3.6 R1-A. For a parse a walk started (walk scope), the Go parser attaches the declaration skeleton and the
+  file's module directory to the `ParseResult` it returns. `BuildView` reads the pass's results and nothing else.
+  Remove `passFiles`, the hash join and the inconsistent-pass withhold. A directory whose files disagree on their
+  module directory serves no package; the rest of the view installs.
+- [ ] 3R3.7 Reverse 3R2.2: a watch parse inside a pass no longer withholds the view. Update
+  `TestPeerViewAdmission/watch_parse_inside_the_pass_withholds_the_view` to assert the view serves what the pass
+  parsed.
+- [ ] 3R3.8 R2-A. Each pass reads the root `go.mod` once before its walk, confined as `gomod.go` confines it and
+  uncached. Its module path is the view's claim even with no eligible declaration. An absent `go.mod` withdraws the
+  registration; one that exists and cannot be read fails the pass, keeping the previous view.
+- [ ] 3R3.9 R3-A. A file-only Go result supplies nothing, and the rest of its package is served.
+- [ ] 3R3.10 File an issue for main's size-and-mtime module cache on in-repository calls (owner decision: keep it
+  here), naming the clean-sweep probe as its reproduction.
+
+Verification:
+
+- [ ] 3R3.11 Re-run task 3.1's checks, overlay mutants for each new branch (claim-only owner, file-only result,
+  watch parse outside a pass, uncached root read), the two-repository acceptance, and request a fresh review.
 
 ## 4. Archive
 
