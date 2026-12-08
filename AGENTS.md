@@ -245,7 +245,7 @@ outside its scope returns noise. The owner session keeps the decision — these 
 Decision skills in `.agents/skills/`: `kv-or-stream` and `entity-or-bucket` are **vendored**
 from semengine (must match the pinned upstream byte for byte; `orchestration-check` is retained until SemEngine Change 6); `new-payload` and `query-pattern` are **deliberate
 forks** whose manifest records the upstream digest last reconciled. ateam ships `pickup`, `handoff`, `preflight`,
-`review-pr`, `design`, `ponytail`, `coordinate`, and `prepare`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
+`review-pr`, `design`, `ponytail`, `coordinate`, `prepare`, and `cleanup`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
 
 ## Where the depth lives
 
