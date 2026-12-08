@@ -1,7 +1,7 @@
 # Dogfood host runbook (#391)
 
 Two SemSource instances on the 2018 Intel Mac mini (i7-8700B, 32 GB, Docker
-Desktop amd64), booting the released `1.0.0-beta.14` image. No secrets live
+Desktop amd64), booting the released `1.0.0-beta.15` image. No secrets live
 here; every source is a public `C360Studio/*` repository.
 
 | Instance | Compose project | Env file | Config | HTTP/MCP | NATS (loopback) | NATS monitor (loopback) |
@@ -139,7 +139,7 @@ code source (finding F7 on #391); `watch` is.
 ## Upgrade and reset
 
 - Image upgrade: change the digest in `compose.yml`, then `docker compose ... up -d semsource`
-  (recreates only semsource; safe since #394). beta.13 → beta.14 is one: keep `nats-data`.
+  (recreates only semsource; safe since #394). beta.13 → beta.14 and beta.14 → beta.15 are: keep `nats-data`.
 - Identity-breaking upgrade (beta.12 → beta.13 is one): put every runtime-added source into the
   instance config first, then run the bundled-NATS `dogfood` recipe in
   [`beta13-adoption-note.md`](../../docs/integration/beta13-adoption-note.md). It removes only
