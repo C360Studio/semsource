@@ -22,6 +22,10 @@ request archives it. Each implementation task cites its premise and the test tha
   `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
   excluded, the first 64 distinct kept).
 
+- [ ] 2.2 A link target resolving to a root-level name of identifier form is recorded with a leading `./` (D2 as
+  amended on PR #631, comment 7532434887). Test: from a root document `./main.go` and `./Start/` give `./main.go`
+  and `./Start`; `docker-compose.yml` and `pkg/x.go` are unchanged; `../main.go` from `docs/` gives `./main.go`.
+
 ## 3. The lifecycle pass links mentions (D1, D3, D5)
 
 - [x] 3.1 Guard first: a passage republish leaves a `doc.link.` edge alone. Premise: `graph/contract.go:35-64`.
@@ -41,6 +45,13 @@ request archives it. Each implementation task cites its premise and the test tha
   the listing, writes no link; a competing file at the same full path omitted from the listing counts toward
   ambiguity; a file with the same basename at a different path drops out; a path mention issues `byName`, never
   `predicate`; a refused or unreadable-row reply writes no change and fails the pass.
+
+- [ ] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
+  before the listing and the passage revision; every observed candidate that matches or could match shown by the
+  replies, else the pass fails; a `./` mention resolves only to the exact file or folder and an identifier never as
+  a path; holders listed once when code is marked stale. Tests: `./Start` with no folder and one function `Start`
+  links nothing; `./Start` and `Start` beside both link the folder and the function; a cached reply below a later
+  passage's floor is asked again.
 
 ## 4. Read surface (D4, D5, D6)
 
