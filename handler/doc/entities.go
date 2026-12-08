@@ -138,6 +138,11 @@ type PassageEntity struct {
 	Body      string
 	IndexedAt time.Time
 
+	// Mentions are the names and paths the passage writes as code, in document
+	// order (doc-code-links D2). The body lives only in the blob store, so they
+	// are extracted here, where the body is in hand.
+	Mentions []string
+
 	storageRef   *message.StorageReference
 	bodyInstance string
 	bodyKey      string
@@ -219,6 +224,12 @@ func (p *PassageEntity) Triples() []message.Triple {
 	if p.Section != "" {
 		triples = append(triples, message.Triple{
 			Subject: p.ID, Predicate: source.DocSection, Object: p.Section,
+			Source: entityid.PlatformSemsource, Confidence: 1.0,
+		})
+	}
+	for _, m := range p.Mentions {
+		triples = append(triples, message.Triple{
+			Subject: p.ID, Predicate: source.DocMention, Object: m,
 			Source: entityid.PlatformSemsource, Confidence: 1.0,
 		})
 	}
@@ -381,12 +392,17 @@ func (h *Handler) IngestContentEntityStates(ctx context.Context, content []byte,
 		return nil, fmt.Errorf("doc handler: document: %w", err)
 	}
 	parent.ChunkCount = len(passages)
+	var mentions []mention
+	if mentionsEnabled(mime) {
+		mentions = documentMentions(content, logicalPath, format)
+	}
 	entities := make([]*PassageEntity, 0, len(passages))
 	for _, p := range passages {
 		pe, err := newPassageEntity(authority, system, parent.ID, title, logicalPath, mime, p, now)
 		if err != nil {
 			return nil, fmt.Errorf("doc handler: passage: %w", err)
 		}
+		pe.Mentions = passageMentions(mentions, p)
 		entities = append(entities, pe)
 	}
 

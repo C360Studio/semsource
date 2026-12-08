@@ -35,6 +35,8 @@
 //	  - DocChunkIndex (0-indexed), DocSection when the passage has a heading
 //	  - CodeBelongs → the parent, marked as an entity reference
 //	  - DocBodyStore / DocBodyKey — the verbatim body handle
+//	  - DocMention — each name or path the passage writes as code (Markdown and
+//	    AsciiDoc only; multi-valued, at most 64)
 //
 // Passage identity is (path, ordinal) and nothing else. Deriving it from content
 // or from the heading would orphan a passage on every edit or rename, which is
