@@ -173,6 +173,8 @@ edge cases stay review-only. A new rule names what enforces it and adds its row 
 | `verify+review` | Code PR bodies record `implemented-by: <agent> (<model>, <effort>)` and a not-weaker `reviewed-by: <agent> (<model>, <effort>)` with a review record at the head; a PR archives its completed OpenSpec change in a document-only commit after its approving review record and before auto-merge is armed (on Gitea, before it is marked ready) | `Merge check`; `ateam doctor` warns |
 | `verify+review` | Spawning a role agent whose scope matches the diff is the default and needs no user permission; a reviewer is never weaker than the implementer | `task agents:check`; `.agents/README.md` |
 | `verify` | `AGENTS.md` < 24,000 bytes, `CLAUDE.md` only imports it, `.agents/rules-index.md` mirrors these sections; contracts and skills have thin adapters, specialist contracts open with a pointer to their base | `task ateam:doctor`; `task agents:check` |
+| `review` | Every role runs an `ateam` command that `.agents/` names as `scripts/ateam` from the worktree root, never a bare `ateam` from PATH | "Local overrides of the ateam templates" below |
+| `review` | A judge places an unplaced non-bug issue in `Backlog` or `Backlog: ideas`, or answers "cannot decide"; never `Under consideration` | "Local overrides of the ateam templates" below |
 
 ## Spec-driven development (OpenSpec)
 
@@ -214,6 +216,21 @@ The shared protocol is `.agents/protocol.md`; read it before taking, landing, or
   protocol's "no gate files" case does not apply here: stop for that approval even when both checks pass.
 - **Close:** the squash merge of a PR that declared `Closes #n` is the authorization; otherwise the owner's word on
   the issue.
+
+### Local overrides of the ateam templates
+
+The contracts, protocol and skills `ateam init` generates under `.agents/` stay byte for byte at the pin. These two
+rules replace their text in this repository and win over it:
+
+- **Pinned CLI.** Every `ateam ...` command a contract, skill or the protocol names means `scripts/ateam ...` run from
+  the worktree root, which runs the Taskfile pin. A bare `ateam` on PATH may be another release, and an older one reads
+  approval digests and judgments differently (a stale `Judged-by:` reads as valid). `task` targets already run the pin.
+- **Judge placement.** The judge contract's rule to place an unplaced issue that is not a bug in `Under consideration`
+  does not apply: SemSource has no such milestone. Read its bug definition with SemSource in place of ateam. Place an
+  unplaced non-bug issue in `Backlog: ideas` when it is an adopter ask, a competitive investigation or a scorecard
+  probe; in `Backlog` when it is another follow-up that names the trigger (consumer ask, adopter answer, measured
+  headroom) that would schedule it; otherwise answer "cannot decide", which returns the placement to the owner. Never
+  move an issue out of either backlog: that is the owner's.
 
 Agents mutate only this repository. SemStreams, SemEngine, and other sister repositories are read-only inventory.
 
