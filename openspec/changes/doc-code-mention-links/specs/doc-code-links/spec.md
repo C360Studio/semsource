@@ -40,7 +40,7 @@ only after a complete, ready index lookup confirms that match; an incomplete loo
 
 #### Scenario: A second candidate the listing missed blocks the link
 
-- **GIVEN** a listing that shows one `NewController` while the index holds two
+- **GIVEN** two live matching functions named `NewController` in the passage's own system, only one of which appears in the listing
 - **WHEN** the lifecycle pass confirms the match
 - **THEN** no link is written
 

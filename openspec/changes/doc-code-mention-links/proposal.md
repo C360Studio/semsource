@@ -31,13 +31,14 @@ Approving accepts the recommended option of each decision unless you name anothe
   right after the next successful pass that sees both sides; no faster time is promised.
 - **Only text written as code counts as a mention.** Backticked names and paths and relative links to files are
   read, up to 64 per passage; prose, code blocks and plain-text files are not, so "start" in a sentence never links.
-- **A name links only when exactly one live symbol fits every qualifier written.** The doc's own repository wins if
-  it has exactly one; two there means no link; with none there, exactly one across every indexed repository. If the
-  index cannot confirm the count, no new link is written and the pass reports a failure.
+- **A name links only when exactly one live symbol fits every qualifier written.** Exactly one live match in the
+  passage's entity-ID system wins. Two or more there leave the mention unlinked. With zero there, exactly one live
+  match across the authority wins. If the index cannot confirm the count, no new link is written and the pass
+  reports a failure.
 - **A mention that did not link is shown as unlinked, without a reason.** If the check could not finish, the answer
   says the list is incomplete instead of guessing.
-- **A link disappears in both directions as soon as its passage or its code is stale, and returns when it is not.**
-  Nothing new is stored to decide it.
+- **Both tools hide the link while either endpoint is stale.** A successful pass reconsiders restored endpoints and
+  links them when the match is still unique. Nothing new is stored to decide it.
 - **Doc answers show the code a passage names, and code answers show the passages naming it.** The impact answer is
   unchanged: docs are not counted as dependents.
 

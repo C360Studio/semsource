@@ -93,9 +93,9 @@ seed its passages. No second traversal. Rejected: docs in `code_impact` (changes
 ## Risks / Trade-offs
 
 - Freshness is the pass's: a link is right after the next successful pass that sees its inputs, not before.
-- A common name (`Start`) links only when qualified; recall is traded for precision. A lookup per mention per pass
+- A bare name such as `Start` stays unlinked when it is ambiguous; recall is traded for precision. A lookup per mention per pass
   costs index reads; the 64 cap bounds it.
-- The cross-domain reply and the competing-candidate case need implementation evidence (tasks 3.2, 4.1).
+- The cross-domain reply and the competing-candidate case need implementation evidence (tasks 3.3, 4.1).
 
 ## Migration Plan
 

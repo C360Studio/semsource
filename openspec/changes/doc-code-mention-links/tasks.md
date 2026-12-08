@@ -34,8 +34,8 @@ request archives it. Each implementation task cites its premise and the test tha
   restored symbol relinked; doc-before-code history across two passes; a code-only change making a name ambiguous
   removes the link.
 - [ ] 3.3 Uniqueness confirmed by a complete, ready lookup (`byName`, `predicate` with a path value). Premise:
-  semengine#821; graph-index `query.go:309-330,641-700`. Tests: a listing missing a second candidate the lookup
-  returns writes no link; a refused or unreadable-row reply writes no change and fails the pass.
+  semengine#821; graph-index `query.go:309-330,641-700`. Tests: two live matching functions named `NewController` in
+  the passage's own system, only one of which appears in the listing, writes no link; a refused or unreadable-row reply writes no change and fails the pass.
 
 ## 4. Read surface (D4, D5, D6)
 
