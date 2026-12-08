@@ -196,7 +196,7 @@ As in `SUMMARY-beta10-tier0.md` "Replay", with these substitutions:
 ## Not covered
 
 - **Latency against beta.10**: a different machine (see "Machine").
-- **The over-the-LAN consumer view from the laptop**: a follow-up.
+- **The over-the-LAN consumer view from the laptop**: see [`SUMMARY-beta15-tier0-lan.md`](SUMMARY-beta15-tier0-lan.md) (#600).
 - **R1 on OSH**: not run, as in the baseline.
 - **Arms A and C**: not rerun. They don't depend on the SemSource image.
 - **The UI image** (`semsource-ui`): verified by `ui-release-smoke` in the publish run, not by this scorecard.
