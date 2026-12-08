@@ -16,13 +16,10 @@ import (
 const versionHint = `versions are the source's "version" setting; git tags and commit IDs have no automatic meaning here`
 
 // storedSystem is the system segment ast-source stores for project at
-// version: the component passes entityid.ScopedSystemSlug to its parsers as
-// their project (processor/ast-source/component.go:350,381), and
-// NewScopedCodeEntity slugs that again (source/ast/entities.go:125). The
-// second pass is not idempotent at the length cap (a cut landing on a
-// hyphen), so the diff must use this spelling, never ScopedSystemSlug alone.
+// version (see entityid.CodeSystemSlug); the diff must use this spelling,
+// never ScopedSystemSlug alone, which differs at the length cap.
 func storedSystem(project, version string) string {
-	return entityid.SystemSlug(entityid.ScopedSystemSlug(project, version))
+	return entityid.CodeSystemSlug(project, version)
 }
 
 // versionPattern is the six-position pattern of the entities of project at
