@@ -1,0 +1,57 @@
+# Doc passages link to the code symbols they mention — tasks
+
+This change is designed in #608 (PR #617) and implemented by the issues filed in 1.2; the last implementing pull
+request archives it. Each implementation task cites its premise and the test that proves it.
+
+## 0. Approval
+
+- [x] 0.1 Proposal approved by the judge at the digest recorded in `proposal.md`.
+
+## 1. Design PR (#608)
+
+- [x] 1.1 `proposal.md`, `design.md` and the spec delta approved at the digest `task spec:queue` prints (judged at
+  `sha256:345d3cef2469`, PR #617 comment 7527459792).
+- [x] 1.2 File three implementation issues from D1-D6 (sections 2, 3, 4 below), each naming this change, and place them in
+  milestone K after #608 in the order 2 -> 3 -> 4: #620 (section 2), #621 (section 3), #622 (sections 4 and 5).
+
+## 2. Passages record mentions (D2)
+
+- [ ] 2.1 Register `source.doc.mention` (string) and extract mentions where the passage body is built. Premise:
+  `handler/doc/entities.go:186-232`, body only in the blob store. Test: table of Markdown and AsciiDoc passages
+  with literal expected lists in document order (span, qualified name, `(*T).M`, path, relative link from
+  `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
+  excluded, the first 64 distinct kept).
+
+## 3. The lifecycle pass links mentions (D1, D3, D5)
+
+- [ ] 3.1 Guard first: a passage republish leaves a `doc.link.` edge alone. Premise: `graph/contract.go:35-64`.
+  Test: `OwnedPredicates` excludes the link predicate; the contract has a disjoint group `links`.
+- [ ] 3.2 Linker in the lifecycle pass after markers are applied, reconciling group `links` fenced at the revision
+  each passage was resolved from, with the pass's revision-conflict re-run and failure reporting. Premise:
+  `processor/supersession/lifecycle.go:132-168`, semengine `pkg/projection/mutation_types.go:44-53`. Tests
+  (literal expected edges): unique in own system; none in own system and unique elsewhere; two in own system and
+  one elsewhere stays unlinked; two versions; every qualifier matched, `(*T).M` through the receiver edge, an
+  unmatched qualifier unlinked; file path and folder path; stale candidate excluded; stale passage emptied; a
+  restored symbol relinked; doc-before-code history across two passes; a code-only change making a name ambiguous
+  removes the link.
+- [ ] 3.3 Uniqueness confirmed by a complete, ready lookup (`byName`, `predicate` with a path value). Premise:
+  semengine#821; graph-index `query.go:309-330,641-700`. Tests: two live matching functions named `NewController` in
+  the passage's own system, only one of which appears in the listing, writes no link; a refused or unreadable-row reply writes no change and fails the pass.
+
+## 4. Read surface (D4, D5, D6)
+
+- [ ] 4.1 Premise check on a live stack: fusion returns a passage from a code seed and a symbol from a passage
+  seed, each formatted by the seed lens. Premise: semengine `pkg/fusion/engine_lens.go:438-450`,
+  `source/fusion/lens/code/code.go:120-126`. Evidence: code path and lines on a passage seed, passage path and
+  section on a code seed, and a folder seed's passages.
+- [ ] 4.2 Docs lens `mentions` and code lens `mentioned_in` (relations facet only), each reusing the other lens's
+  locator for a foreign-domain entity; links hidden both ways while either end is stale. Tests: per role,
+  literal expected entries; `code_impact` dependents unchanged for a symbol a passage mentions.
+- [ ] 4.3 `unlinked_mentions` from the D3 matcher on each complete mention against the full edge set, before
+  display caps; an incomplete lookup marks the list incomplete. Test: `a.Start`, `b.Start`, `Start` with only
+  `a.Start` unique gives one link and two unlinked.
+- [ ] 4.4 Integration test of the scenarios in `specs/doc-code-links/spec.md` against a live stack.
+
+## 5. Archive
+
+- [ ] 5.1 The last implementing pull request archives this change after its approving review record.
