@@ -1410,3 +1410,216 @@ func TestPeerOwnership(t *testing.T) {
 		}
 	})
 }
+
+// TestPeerConfirmedOwnership is review round 5 (record 7532004921, ruling
+// 7532080306): a call is attributed to another checkout only on confirmed
+// ownership evidence. Where a module or package cannot be read the call stays
+// unresolved, and it resolves again once the evidence can be read.
+//
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerConfirmedOwnership(t *testing.T) {
+	seedPeer := func(t *testing.T, reg *peerRegistry, files map[string]string) {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		pw := newPeerPath(t, peerAuth, "peer", root)
+		seed(t, newPeerComponent(t, reg, peerAuth, pw), pw)
+	}
+	app := func(t *testing.T, reg *peerRegistry, files map[string]string) (*pathWatcher, *Component) {
+		t.Helper()
+		root := t.TempDir()
+		writeFiles(t, root, files)
+		pw := newPeerPath(t, peerAuth, "app", root)
+		return pw, newPeerComponent(t, reg, peerAuth, pw)
+	}
+	check := func(t *testing.T, how string, got, ids map[string][]string, want bool) {
+		t.Helper()
+		for fn, list := range ids {
+			for _, id := range list {
+				if slices.Contains(got[fn], id) != want {
+					t.Errorf("%s: %s calls %v; want %s present=%v", how, fn, got[fn], id, want)
+				}
+			}
+		}
+	}
+
+	t.Run("nested_module_supplying_the_import_stays_local", func(t *testing.T) {
+		// api/ is the module example.org/one/api, which the caller reaches
+		// through replace (from the root, and from tools/). A separate
+		// checkout of example.org/one/api is indexed too; go list selects
+		// the repository's own api/.
+		for name, layout := range map[string]struct {
+			files map[string]string
+			use   string
+		}{
+			"root_caller": {map[string]string{
+				"go.mod":     "module example.org/one\n\nrequire example.org/one/api v0.0.0\n\nreplace example.org/one/api => ./api\n",
+				"api/go.mod": "module example.org/one/api\n", "api/api.go": apiSrc,
+				"use/use.go": useAPISrc("example.org/one/api"),
+			}, "use/use.go"},
+			"tools_caller": {map[string]string{
+				"go.mod": "module example.org/one\n", "api/go.mod": "module example.org/one/api\n", "api/api.go": apiSrc,
+				"tools/go.mod":     "module example.org/one/tools\n\nrequire example.org/one/api v0.0.0\n\nreplace example.org/one/api => ../api\n",
+				"tools/use/use.go": useAPISrc("example.org/one/api"),
+			}, "tools/use/use.go"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				reg := newPeerRegistry()
+				seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one/api\n", "api.go": apiSrc})
+				pw, c := app(t, reg, layout.files)
+				seed(t, c, pw)
+				full, watch := useCallsBoth(t, c, pw, layout.use)
+				check(t, "full pass", full, apiCalls("peer", "api.go"), false)
+				check(t, "watch parse", watch, apiCalls("peer", "api.go"), false)
+			})
+		}
+	})
+
+	t.Run("failed_local_scan_withholds_the_peer_until_it_recovers", func(t *testing.T) {
+		// Two checkouts of example.org/one each have api/. The caller's
+		// api/api.go cannot be read, or does not parse, during its seed; it
+		// is then restored with size and mtime unchanged.
+		for name, broken := range map[string]func(t *testing.T, file string) (restore func()){
+			"unreadable": func(t *testing.T, file string) func() {
+				if err := os.Chmod(file, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(file, 0o644) })
+				if _, err := os.ReadFile(file); err == nil {
+					t.Skip("the fixture could not make a file unreadable (running as root?)")
+				}
+				return func() {
+					if err := os.Chmod(file, 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+			"invalid_then_repaired": func(t *testing.T, file string) func() {
+				info, err := os.Stat(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				bad := strings.Replace(apiSrc, "func Run() {}", "func Run() {{", 1) // same length, does not parse
+				if err := os.WriteFile(file, []byte(bad), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(file, info.ModTime(), info.ModTime()); err != nil {
+					t.Fatal(err)
+				}
+				return func() {
+					if err := os.WriteFile(file, []byte(apiSrc), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chtimes(file, info.ModTime(), info.ModTime()); err != nil {
+						t.Fatal(err)
+					}
+				}
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				reg := newPeerRegistry()
+				seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": apiSrc})
+				pw, c := app(t, reg, map[string]string{
+					"go.mod": "module example.org/one\n", "api/api.go": apiSrc, "use/use.go": useAPISrc("example.org/one/api"),
+					"use/alias.go": "package use\n\nimport x \"example.org/one/api\"\n\nfunc A() {\n\tx.Run()\n}\n",
+				})
+				restore := broken(t, filepath.Join(pw.root, "api/api.go"))
+				seed(t, c, pw)
+				_, watch := useCallsBoth(t, c, pw, "use/use.go")
+				check(t, "watch parse while broken", watch, apiCalls("peer", "api/api.go"), false)
+				aliased := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "A", "use/alias.go").ID
+				if got := callerCalls(t, c, pw, aliased); slices.Contains(got, apiCalls("peer", "api/api.go")["F"][0]) {
+					t.Errorf("an aliased import of unknown ownership linked to the other checkout: %v", got)
+				}
+				restore()
+				full, watch := useCallsBoth(t, c, pw, "use/use.go")
+				check(t, "full pass", full, apiCalls("peer", "api/api.go"), false)
+				check(t, "watch parse", watch, apiCalls("peer", "api/api.go"), false)
+				check(t, "full pass", full, apiCalls("app", "api/api.go"), true)
+			})
+		}
+	})
+
+	t.Run("binding_settles_the_owner_before_the_name", func(t *testing.T) {
+		// Warm on example.org/one, whose api/ declares package strings, the
+		// caller's module becomes example.org/two (size and mtime kept). It
+		// imports the standard library's strings and example.org/one/api,
+		// which only the separate checkout declares, as package sdk.
+		reg := newPeerRegistry()
+		sdk := "package sdk\n\nfunc Run() {}\n\ntype Reader struct{}\n\nfunc (r *Reader) Len() int { return 0 }\n\nfunc NewReader(s string) *Reader { return nil }\n"
+		seedPeer(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": sdk})
+		local := "package strings\n\ntype Reader struct{}\n\nfunc (r *Reader) Len() int { return 0 }\n\nfunc NewReader(s string) *Reader { return nil }\n"
+		use := "package use\n\nimport (\n\t\"strings\"\n\n\t\"example.org/one/api\"\n)\n\n" +
+			"func F() {\n\tsdk.Run()\n}\n\nfunc G() {\n\tr := strings.NewReader(\"\")\n\tr.Len()\n}\n\nfunc H(r *strings.Reader) {\n\tr.Len()\n}\n"
+		pw, c := app(t, reg, map[string]string{"go.mod": "module example.org/one\n", "api/api.go": local, "use/use.go": use})
+		seed(t, c, pw)
+		renameModuleKeepingStat(t, pw.root, "module example.org/two\n")
+		full, watch := useCallsBoth(t, c, pw, "use/use.go")
+		rel := "api/api.go"
+		run := semsourceast.NewCodeEntity(peerAuth, "golang", "peer", semsourceast.TypeFunction, "Run", rel).ID
+		newReader := semsourceast.NewCodeEntity(peerAuth, "golang", "peer", semsourceast.TypeFunction, "NewReader", rel).ID
+		length := semsourceast.NewScopedCodeEntity(peerAuth, "golang", "peer", semsourceast.TypeMethod, []string{"Reader"}, "Len", rel).ID
+		for how, got := range map[string]map[string][]string{"full pass": full, "watch parse": watch} {
+			check(t, how, got, map[string][]string{"F": {run}}, true)
+			check(t, how, got, map[string][]string{"G": {newReader, length}, "H": {length}}, false)
+		}
+	})
+
+	t.Run("producer_publishes_by_current_module_ownership", func(t *testing.T) {
+		caller, target := subscribeVerbID(peerAuth), engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+		logSrc := "package natsclient\n\nimport \"fmt\"\n\nfunc logf() { fmt.Println() }\n"
+
+		// The producer's first seed cannot read its root go.mod; after
+		// permission returns, a reindex serves SubscribeForRequests.
+		reg := newPeerRegistry()
+		appPW := newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca := newPeerComponent(t, reg, peerAuth, appPW)
+		root := engineRoot(t)
+		writeFiles(t, root, map[string]string{"natsclient/log.go": logSrc})
+		eng := newPeerPath(t, peerAuth, "engine", root)
+		ce := newPeerComponent(t, reg, peerAuth, eng)
+		gomod := filepath.Join(root, "go.mod")
+		if err := os.Chmod(gomod, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(gomod, 0o644) })
+		if _, err := os.ReadFile(gomod); err == nil {
+			t.Skip("the fixture could not make go.mod unreadable (running as root?)")
+		}
+		seed(t, ce, eng)
+		if err := os.Chmod(gomod, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		reindex(t, ce, eng)
+		if got := callerCalls(t, ca, appPW, caller); !slices.Contains(got, target) {
+			t.Fatalf("after recovery and a reindex the caller calls %v, want %s", got, target)
+		}
+
+		// natsclient/go.mod links to .meta/go.mod, an unrelated module.
+		// While .meta/ cannot be searched, natsclient's ownership is unknown
+		// and it is not published as part of example.org/engine.
+		reg = newPeerRegistry()
+		appPW = newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca = newPeerComponent(t, reg, peerAuth, appPW)
+		root = engineRoot(t)
+		writeFiles(t, root, map[string]string{"natsclient/log.go": logSrc, ".meta/go.mod": "module example.org/other\n"})
+		if err := os.Symlink(filepath.Join("..", ".meta", "go.mod"), filepath.Join(root, "natsclient", "go.mod")); err != nil {
+			t.Fatal(err)
+		}
+		eng = newPeerPath(t, peerAuth, "engine", root)
+		ce = newPeerComponent(t, reg, peerAuth, eng)
+		seed(t, ce, eng)
+		if got := callerCalls(t, ca, appPW, caller); slices.Contains(got, target) {
+			t.Fatalf("a nested module's method was served under example.org/engine: %v", got)
+		}
+		meta := filepath.Join(root, ".meta")
+		if err := os.Chmod(meta, 0o444); err != nil { // listable, not searchable
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(meta, 0o755) })
+		reindex(t, ce, eng)
+		if got := callerCalls(t, ca, appPW, caller); slices.Contains(got, target) {
+			t.Fatalf("a nested module of unknown ownership was served under example.org/engine: %v", got)
+		}
+	})
+}

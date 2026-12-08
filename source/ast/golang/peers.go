@@ -3,6 +3,7 @@ package golang
 import (
 	goast "go/ast"
 	"go/token"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -79,7 +80,14 @@ func (p *Parser) passDeclsOf(rel string, f *goast.File) *passDecls {
 	if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || filepath.IsAbs(rel) {
 		return nil
 	}
-	return &passDecls{decls: declSkeleton(f), moduleDir: p.moduleOrigin(filepath.Dir(rel)).moduleDir}
+	// The module that holds the file now, read without the module cache; a
+	// file whose module cannot be read is withheld with its directory
+	// (moduleDir "?" is never the root's; round-5 ruling 7532080306).
+	moduleDir, known := p.currentModuleDir(filepath.Dir(rel))
+	if !known {
+		moduleDir = "?"
+	}
+	return &passDecls{decls: declSkeleton(f), moduleDir: moduleDir}
 }
 
 // declSkeleton is f's package clause, build-constraint comments, imports,
@@ -315,11 +323,17 @@ func (p *Parser) peerResults(fn goFuncDecl, bind func(goDeclType) PeerTypeRef) [
 	return out
 }
 
-// hasLocalPackage reports whether the caller's repository has a package in
+// localPackage reports whether the caller's repository has a package in
 // dir: the existing package scan finds a production Go file there. A directory
-// inferred from the caller's module prefix alone has none (D1).
-func (p *Parser) hasLocalPackage(dir string) bool {
-	return len(p.packageScan(dir).symbols) > 0
+// inferred from the caller's module prefix alone has none (D1). known is false
+// when the scan could not read the directory or one of its files: ownership is
+// then unknown, and no peer is chosen (round-5 ruling 7532080306).
+func (p *Parser) localPackage(dir string) (present, known bool) {
+	scan := p.packageScan(dir)
+	if scan.failed {
+		return false, false
+	}
+	return len(scan.symbols) > 0, true
 }
 
 // peerPackageFor returns the package another indexed repository serves at
@@ -391,9 +405,23 @@ func (p *Parser) moduleHasImport(modDir, importPath string) (local, known bool) 
 		return false, false
 	}
 	if owner != modDir {
-		return false, true // a nested module holds that directory
+		// A nested module holds that directory. It supplies importPath when
+		// its own module path and the directory's path within it spell the
+		// import (a replace => ./api); otherwise it supplies another path
+		// (round-5 ruling 7532080306).
+		nested, ok := p.currentModulePath(owner)
+		if !ok {
+			return false, false
+		}
+		within, err := filepath.Rel(owner, dir)
+		if err != nil {
+			return false, false
+		}
+		if supplied := path.Join(nested, filepath.ToSlash(within)); supplied != importPath {
+			return false, true
+		}
 	}
-	return p.hasLocalPackage(dir), true
+	return p.localPackage(dir)
 }
 
 // curModule is one answer of currentModuleDir or currentModulePath.

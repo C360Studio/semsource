@@ -188,6 +188,24 @@ Verification:
   (`TestPeerOwnership/nested_caller_importing_the_root_module_stays_local`). An absolute link to a go.mod inside the
   root is read through `os.Root` at the resolved root. An absolute directory is not walked.
 
+## 3R5. Review round 5 (REQUEST CHANGES, record 7532004921; judge ruling 7532080306: confirmed ownership only)
+
+- [x] 3R5.1 Nested module. A directory a nested go.mod holds supplies the import when that module's current path and
+  the directory's path within it spell the import (`replace => ./api` from the root, `=> ../api` from `tools/`); the
+  call stays local. A nested module declaring an unrelated path keeps the peer link
+  (`TestPeerConfirmedOwnership/nested_module_supplying_the_import_stays_local`,
+  `TestPeerOwnership/nested_module_directory_is_not_the_callers`).
+- [x] 3R5.2 Failed scan. A local package scan that could not read the directory or one of its production files is
+  never cached and leaves ownership unknown, so no peer is chosen. Once the file can be read again, or is repaired
+  with size and mtime kept, the caller resolves locally
+  (`TestPeerConfirmedOwnership/failed_local_scan_withholds_the_peer_until_it_recovers`). A confirmed-absent local
+  package still permits a unique peer (`TestCrossRepositoryCalls`, `TestPeerRegistry`).
+- [x] 3R5.3 Binding. `uniqueBinding` settles an unaliased import's owner from current evidence before comparing its
+  declared name, and an import of unknown ownership binds nothing
+  (`TestPeerConfirmedOwnership/binding_settles_the_owner_before_the_name`, with `sdk.Run` as the positive control).
+- [x] 3R5.4 Producer. A pass captures each file's module with `currentModuleDir`; a file of unknown ownership withholds
+  its directory (`TestPeerConfirmedOwnership/producer_publishes_by_current_module_ownership`).
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only

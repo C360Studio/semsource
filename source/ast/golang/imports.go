@@ -55,9 +55,13 @@ type pkgTypesEntry struct {
 	fields         map[string]map[string]goDeclType
 	ambiguousTypes map[string]bool
 	symbols        map[string]int // relPath -> symbol entities ParseFile mints for it
-	decls          map[string]goTypeDecl
-	methodDecls    map[string]map[string]goMethodDecl
-	importPaths    map[string]bool
+	// failed is set when the scan could not read the directory or one of its
+	// production files; such a scan is never cached, and it leaves the
+	// package's ownership unknown (localPackage; round-5 ruling 7532080306).
+	failed      bool
+	decls       map[string]goTypeDecl
+	methodDecls map[string]map[string]goMethodDecl
+	importPaths map[string]bool
 	// methodSeen records every own-package method declaration, constrained or
 	// not, by receiver type name with parentheses removed. Only the
 	// test-implementer path reads it, as competitor evidence
@@ -112,11 +116,12 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	}
 	entries, err := os.ReadDir(absDir)
 	if err != nil {
-		return pkgTypesEntry{}
+		return pkgTypesEntry{failed: !isAbsent(err)}
 	}
 
 	var goFiles []os.DirEntry
 	var sig strings.Builder
+	failed := false
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
 			continue
@@ -135,6 +140,8 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		}
 		if ierr == nil {
 			fmt.Fprintf(&sig, "%s:%d:%d;", e.Name(), info.Size(), info.ModTime().UnixNano())
+		} else {
+			failed = true
 		}
 	}
 
@@ -153,6 +160,7 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		abs := filepath.Join(absDir, e.Name())
 		f, perr := parser.ParseFile(fset, abs, nil, parser.SkipObjectResolution|parser.ParseComments)
 		if perr != nil {
+			failed = true
 			continue
 		}
 		rel, rerr := filepath.Rel(p.repoRoot, abs)
@@ -163,6 +171,10 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		rels = append(rels, rel)
 	}
 	entry.harvestFiles(files, rels)
+	if failed {
+		entry.failed = true
+		return entry // retried by the next parse, whatever the signature
+	}
 	p.pkgTypesCache[dir] = entry
 	return entry
 }

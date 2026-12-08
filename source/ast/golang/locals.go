@@ -197,13 +197,27 @@ func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) 
 		case "_", ".":
 			continue
 		case "":
+			// With peers, the import's owner is settled first, from current
+			// module evidence, and only that owner's declared name is compared;
+			// an import of unknown ownership leaves the qualifier unbound
+			// (round-5 ruling 7532080306).
+			if p.peers != nil {
+				local, known := p.importIsLocal(imp.path, fromRel)
+				if !known {
+					return "", false
+				}
+				if !local {
+					if pkg := p.peers(imp.path); pkg != nil && pkg.Name == qual {
+						// The agreed name of a package another indexed
+						// repository serves (go-cross-repository-call-edges D1).
+						found = imp.path
+						matches++
+					}
+					continue
+				}
+			}
 			dir, ok := p.methodImportDir(imp.path, fromRel)
 			if ok && p.admitsDir(dir) && p.packageScan(dir).pkgName == qual {
-				found = imp.path
-				matches++
-			} else if pkg := p.peerPackageFor(imp.path, fromRel); pkg != nil && pkg.Name == qual {
-				// The agreed name of a package another indexed repository
-				// serves (go-cross-repository-call-edges D1).
 				found = imp.path
 				matches++
 			}
