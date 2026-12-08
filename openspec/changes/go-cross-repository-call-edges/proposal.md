@@ -3,18 +3,15 @@
 Approved-by:
 Judged-by: codex (gpt-6.2-astra, high) sha256:64aeabb4be30
 
-Track: design. It adds Requirements to `code-call-graph` and `fusion-gateway`, modifies two, and touches the AST
-source's parse path and lifecycle. The owner ruled on 2026-12-06 to link these callers, not only disclose them
-(PR #587). This revision adds the round-limit read (design.md) after review round 3 (comment 7529594916).
+Track: design (adds and modifies `code-call-graph` and `fusion-gateway` Requirements; AST parse path and lifecycle).
+Owner ruling 2026-12-06: link these callers (PR #587). Revised to design.md's round-limit read after review round 3.
 
 ## Why
 
-#576 was found in the beta.13 dogfood trial on the mini (2026-12-05). `code_impact` on semengine's
-`(*natsclient.Client).SubscribeForRequests` lists nine callers, all in semengine, with `complete: true`. semsource
-is indexed on the same instance and calls it (`c.client.SubscribeForRequests(…)` at
-`processor/code-context/component.go:283`), but that caller is not listed. The Go resolver only follows imports
-inside the caller's own module. A call into another module stays an `external:` marker, and a method on another
-module's type gets no edge at all, even when that module is indexed on the same instance.
+#576 (beta.13 dogfood, 2026-12-05): `code_impact` on semengine's `(*natsclient.Client).SubscribeForRequests` lists
+nine semengine callers with `complete: true`, but not semsource's call at `processor/code-context/component.go:283`,
+indexed on the same instance. The Go resolver follows imports only inside the caller's own module: a call into
+another module stays `external:`, and a method on another module's type gets no edge.
 
 ## What Changes
 
@@ -23,8 +20,7 @@ module's type gets no edge at all, even when that module is indexed on the same 
 - When a caller's import path is served by exactly one other Go path of the same deployment, function and method
   calls the resolver confirms emit the caller's own `calls` edge to the ID in that snapshot. This includes field
   chains and #577's typed locals.
-- In `code_impact`, a caller from another repository carries `"linked_by": "import_path_and_symbol"`: it was linked
-  by import path and symbol name, not by the version the caller pins.
+- In `code_impact`, a caller from another repository carries `"linked_by": "import_path_and_symbol"`.
 - A call to a symbol the snapshot does not hold (absent, unpublished, folded, competing or non-unique, or in an
   unserved module) gets no edge, exactly as an unresolved in-repo call does.
 
@@ -45,8 +41,12 @@ Approving accepts the recommended option of each decision unless you name anothe
   nothing is kept per file once the pass ends.
 - **The module a repository serves is read from its root `go.mod` once per pass (R2-A).** No cache decides it. A
   root with a module but no linkable code still counts as an owner, so two checkouts of one module link neither.
-- **A generated file published as a file only supplies nothing (R3-A); its package's other files still link.** The
-  module cache for in-repository calls stays as it is; its size-and-mtime staleness gets its own issue.
+- **A generated file published as a file only supplies nothing (R3-A); its package's other files still link.**
+- **A call goes to another checkout only when the caller's own module has no package there.** Before attributing a
+  call to another checkout, establish that the calling file's own module has no package at that import. Use the root
+  module claim already read for this pass when the file belongs to the root module. A stale local-cache miss alone
+  cannot authorize a peer edge, including on a watch parse. Keep the existing cache for local resolution and track
+  its residual staleness in its own issue.
 
 ## Non-goals
 

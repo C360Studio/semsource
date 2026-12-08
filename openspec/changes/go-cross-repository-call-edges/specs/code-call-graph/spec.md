@@ -85,6 +85,15 @@ index admitted. Neither the caller's pinned version nor the peer's disk SHALL be
 - **WHEN** one AST source indexes both the consumer and semengine roots as separate watch paths
 - **THEN** the consumer's call links to semengine's admitted ID as it would across two sources
 
+#### Scenario: A caller that renames its own module keeps its own package
+
+- **GIVEN** the calling checkout declares module `example.org/one` with a package `api` declaring `Run`, a separately
+  indexed checkout declares `example.org/two` with its own `api.Run`, and the caller's pass has parsed it
+- **WHEN** the caller's `go.mod` is changed to `module example.org/two`, keeping its size and modification time, and
+  its file imports `example.org/two/api` and calls `api.Run()`, on a full pass and on a watch parse
+- **THEN** the call emits no edge to the other checkout's `Run`
+- **AND** a caller whose own module has no package at the import still links to the other checkout's admitted ID
+
 #### Scenario: A root that declares the module claims it without serving a package
 
 - **GIVEN** semengine is indexed, and a second indexed root's `go.mod` declares the same module path while the
