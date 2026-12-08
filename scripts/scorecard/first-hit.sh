@@ -5,6 +5,10 @@
 # (name, body, related names; plus relation file stems for opted-in questions),
 # or the first graph_search match whose label or property values do,
 # holds an expected literal (expect_all and expect_any). Prints MRR and hits@1/@5/@20.
+# Since #534, code_impact (contract v2) names a seed's direct dependents in a
+# dependents block keyed by the seed's handle, not in relations (#618). Those
+# names, and for opted-in questions their file stems, count at the rank of the
+# node whose handle owns the block; the handle key itself is never content.
 q="$1"; r="$2"
 jq -n --slurpfile q "$q" --slurpfile r "$r" '
 	($q[0].questions | map({key: .id, value: .}) | from_entries) as $Q
@@ -12,9 +16,11 @@ jq -n --slurpfile q "$q" --slurpfile r "$r" '
 	    | (([$qq.expect_all // [], $qq.expect_any // []] | add) | map(ascii_downcase)) as $want
 	    | select($want | length > 0)
 	    | ($res.answer | fromjson) as $a
-	    | ([ ($a.nodes // [])[] | [(.name // ""), (.body // ""),
+	    | ([ ($a.nodes // [])[] | (($a.dependents // {})[.handle // ""].entries // []) as $deps
+	        | [(.name // ""), (.body // ""),
 	          ((.relations // {}) | to_entries[] | .value[]? | (.name // "")),
-	          (if $qq.grade_relation_files then ((.relations // {}) | to_entries[] | .value[]? | (.path // "") | split("/") | last | sub("\\.[^.]*$"; "")) else empty end)]
+	          ($deps[] | (.name // "")),
+	          (if $qq.grade_relation_files then (((.relations // {}) | to_entries[] | .value[]?), $deps[]) | (.path // "") | split("/") | last | sub("\\.[^.]*$"; "") else empty end)]
 	        | join("\n") | ascii_downcase ]
 	    + [ ($a.matches // [])[] | [(.label // ""), ((.properties // {}) | .[] | tostring)] | join("\n") | ascii_downcase ])
 	    as $nodes
