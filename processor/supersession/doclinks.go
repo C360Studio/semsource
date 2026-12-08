@@ -1,6 +1,7 @@
 package supersession
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,7 +36,7 @@ const (
 var identPart = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)
 
 // mentionRef is what a mention can name: a symbol by its name and the
-// qualifiers written before it, right to left, and or a file or folder by path.
+// qualifiers written before it, right to left, or a file or folder by path.
 // recv is set for `(*T).M`, whose qualifier must be a Go receiver.
 type mentionRef struct {
 	name  string
@@ -47,27 +48,24 @@ type mentionRef struct {
 func (r mentionRef) empty() bool { return r.name == "" && r.path == "" }
 
 // lookupKeys are the names byName is asked for to confirm r: the identifier,
-// and the basename of the path (D3 as amended on PR #631).
+// or the basename of the path (D3 as amended on PR #631).
 func (r mentionRef) lookupKeys() []string {
-	var keys []string
-	if r.name != "" {
-		keys = append(keys, r.name)
+	switch {
+	case r.name != "":
+		return []string{r.name}
+	case r.path != "":
+		return []string{path.Base(r.path)}
 	}
-	if r.path != "" && path.Base(r.path) != r.name {
-		keys = append(keys, path.Base(r.path))
-	}
-	return keys
+	return nil
 }
 
 // parseMention reads one recorded mention. `Name`, `Name()`, `a.b.Name`,
 // `T.M` and `(*T).M` name a symbol; a mention holding a slash, or one that is
-// no identifier form, names a path. An identifier form written without
-// parentheses may also be a root-level file or folder: the doc source records
-// an explicit relative link such as `./main.go` or `./Start/` as `main.go` and
-// `Start`. Both readings are candidates, so such a mention links only when one
-// entity fits either.
+// no identifier form, names a path, and so does one starting with `./`: the
+// doc source records a root-level link target of identifier form that way
+// (D2 as amended on PR #631). A mention is never read both ways.
 func parseMention(m string) mentionRef {
-	ident, parens := strings.CutSuffix(m, "()")
+	ident, _ := strings.CutSuffix(m, "()")
 	if rest, ok := strings.CutPrefix(ident, "(*"); ok {
 		if typ, name, ok := strings.Cut(rest, ")."); ok && identPart.MatchString(typ) && identPart.MatchString(name) {
 			return mentionRef{name: name, quals: []string{typ}, recv: true}
@@ -77,12 +75,13 @@ func parseMention(m string) mentionRef {
 	if !strings.Contains(m, "/") && !slices.ContainsFunc(parts, func(p string) bool { return !identPart.MatchString(p) }) {
 		quals := slices.Clone(parts[:len(parts)-1])
 		slices.Reverse(quals)
-		ref := mentionRef{name: parts[len(parts)-1], quals: quals}
-		if !parens {
-			ref.path = m
-		}
-		return ref
+		return mentionRef{name: parts[len(parts)-1], quals: quals}
 	}
+	return parsePath(m)
+}
+
+// parsePath reads a mention naming a file or folder under the root.
+func parsePath(m string) mentionRef {
 	p := path.Clean(strings.TrimSuffix(m, "/"))
 	if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.HasPrefix(p, "/") {
 		return mentionRef{}
@@ -164,17 +163,11 @@ func (g *linkGraph) isStale(e *gtypes.EntityState) bool {
 }
 
 // readExact reads id once per attempt and replaces its state in g. An entity
-// the attempt did not list counts against the enumeration budget.
+// the attempt did not list counts against the enumeration budget once the
+// read finds it; an ID it does not find is remembered and costs nothing (D3).
 func (g *linkGraph) readExact(ctx context.Context, mut lifecycleMutator, id string) error {
 	if _, ok := g.exact[id]; ok || g.gone[id] {
 		return nil
-	}
-	if !g.listed[id] {
-		if g.budget <= 0 {
-			return errLinkBudget
-		}
-		g.budget--
-		g.listed[id] = true
 	}
 	exact, err := mut.ReadAuthoritative(ctx, id)
 	if isEntityNotFound(err) {
@@ -185,6 +178,13 @@ func (g *linkGraph) readExact(ctx context.Context, mut lifecycleMutator, id stri
 	if err != nil {
 		return fmt.Errorf("read %s: %w", id, err)
 	}
+	if !g.listed[id] {
+		if g.budget <= 0 {
+			return errLinkBudget
+		}
+		g.budget--
+		g.listed[id] = true
+	}
 	g.exact[id] = exact.KVRevision
 	g.put(exact.Entity)
 	g.changes++
@@ -194,7 +194,8 @@ func (g *linkGraph) readExact(ctx context.Context, mut lifecycleMutator, id stri
 // match judges one candidate (D3). A file or folder matches a path equal to
 // its own. Any other code entity matches a name equal to its title when every
 // written qualifier, right to left, equals the candidate's next scope (see
-// scopes); `(*T).M` also needs its scope to come from a Go receiver.
+// scopes); `(*T).M`, Go syntax, needs a Go method whose first scope is its
+// receiver.
 func (g *linkGraph) match(id string, ref mentionRef) verdict {
 	e, ok := g.byID[id]
 	if !ok || g.gone[id] || g.isStale(e) {
@@ -206,10 +207,11 @@ func (g *linkGraph) match(id string, ref mentionRef) verdict {
 	case semsourceast.TypeFile, semsourceast.TypeFolder:
 		return boolVerdict(ref.path != "" && tripleString(e.Triples, semsourceast.CodePath) == ref.path)
 	}
-	if ref.name == "" || tripleString(e.Triples, semsourceast.DcTitle) != ref.name {
+	if ref.name == "" || tripleString(e.Triples, semsourceast.DcTitle) != ref.name ||
+		(ref.recv && tripleString(e.Triples, semsourceast.CodeLanguage) != goLanguage) {
 		return noMatch
 	}
-	scopes, unknownAt, viaReceiver := g.scopes(e)
+	scopes, unknownAt, viaReceiver, _ := g.scopes(e)
 	for i, q := range ref.quals {
 		if i == unknownAt {
 			return mayMatch
@@ -227,8 +229,8 @@ func (g *linkGraph) match(id string, ref mentionRef) verdict {
 // belongs to, then the directories of its path from the innermost out, less
 // those the package already named. unknownAt is the index at which an
 // enclosing entity was not in the pass, or -1; viaReceiver reports that the
-// first scope is a receiver.
-func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt int, viaReceiver bool) {
+// first scope is a receiver; walked are the entities the scopes were read from.
+func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt int, viaReceiver bool, walked []string) {
 	seen := map[string]bool{e.ID: true}
 	var file *gtypes.EntityState
 	for cur := e; ; {
@@ -241,9 +243,10 @@ func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt in
 			break
 		}
 		seen[parent] = true
+		walked = append(walked, parent)
 		p, ok := g.byID[parent]
 		if !ok || g.gone[parent] {
-			return scopes, len(scopes), viaReceiver
+			return scopes, len(scopes), viaReceiver, walked
 		}
 		kind := semsourceast.CodeEntityType(tripleString(p.Triples, semsourceast.CodeType))
 		if kind == semsourceast.TypeFile {
@@ -287,7 +290,21 @@ func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt in
 			scopes = append(scopes, d)
 		}
 	}
-	return scopes, -1, viaReceiver
+	return scopes, -1, viaReceiver, walked
+}
+
+// goLanguage is code.artifact.language for Go code.
+const goLanguage = "golang"
+
+// scopeEntities are the entities a candidate's qualifiers are judged on: the
+// candidate's file, receiver and enclosing types.
+func (g *linkGraph) scopeEntities(id string) []string {
+	e := g.byID[id]
+	if e == nil || g.gone[id] {
+		return nil
+	}
+	_, _, _, walked := g.scopes(e)
+	return walked
 }
 
 // errLinkBudget refuses an attempt whose exact reads would hold more entities
@@ -374,8 +391,10 @@ func (g *linkGraph) confirmed(ref mentionRef) bool {
 		}
 	}
 	for _, id := range g.candidates(ref) {
-		if _, ok := g.exact[id]; !ok && !g.gone[id] {
-			return false
+		for _, x := range append([]string{id}, g.scopeEntities(id)...) {
+			if _, ok := g.exact[x]; !ok && !g.gone[x] {
+				return false
+			}
 		}
 	}
 	return true
@@ -480,6 +499,9 @@ func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut l
 // failure is a revision_mismatch refusal, or an index not yet at the asked
 // revision, which re-runs the pass.
 func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut lifecycleMutator, in linkInput) (conflictOnly bool, err error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	g := newLinkGraph(in.entities, in.applied, in.budget)
 	written := 0
 	defer func() {
@@ -490,8 +512,12 @@ func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut 
 	l := &linker{c: c, look: look, mut: mut, g: g, in: in,
 		prefix: c.authority.Org + "." + c.authority.Platform + ".", failed: map[string]error{}}
 	passages, err := l.passages(ctx)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil {
-		return false, err
+		// A holder listing behind the head re-runs the pass, as a lookup does.
+		return isRevisionNotReached(err), err
 	}
 	changed, err := l.decide(ctx, passages)
 	if err != nil {
@@ -538,15 +564,18 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 			ids = append(ids, e.ID)
 		}
 	}
-	// Only a code entity can be a link's target; a passage the attempt marked
-	// is among the entities it holds.
-	markedCode := false
-	for id, v := range l.in.applied {
-		if e := l.g.byID[id]; v && e != nil && tripleString(e.Triples, semsourceast.CodeType) != "" {
-			markedCode = true
+	// A link to stale code goes even from a holder the listing omitted. The
+	// holders are listed on every pass holding stale code, not only the one
+	// that marked it, so a cleanup a failed attempt or request left is redone
+	// (D5). Only a code entity can be a link's target.
+	staleCode := false
+	for _, e := range l.g.byID {
+		if l.g.isStale(e) && tripleString(e.Triples, semsourceast.CodeType) != "" {
+			staleCode = true
+			break
 		}
 	}
-	if !markedCode {
+	if !staleCode {
 		return ids, nil
 	}
 	if l.in.headErr != nil {
@@ -557,6 +586,9 @@ func (l *linker) passages(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("list linked passages: %w", err)
 	}
 	for _, id := range holders {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if l.g.byID[id] != nil || !strings.HasPrefix(id, l.prefix) {
 			continue
 		}
@@ -662,7 +694,9 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef, minRevision uint64
 		return fmt.Errorf("read the entity-state head: %w", l.in.headErr)
 	}
 	for _, k := range ref.lookupKeys() {
-		if l.g.replies[k] != nil {
+		// A reply asked for an earlier passage is reused only when it reflects
+		// this passage's floor too (D3).
+		if r := l.g.replies[k]; r != nil && r.indexed >= minRevision {
 			continue
 		}
 		reply, err := l.look.lookup(ctx, k, minRevision)
@@ -679,9 +713,16 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef, minRevision uint64
 		l.g.replies[k] = reply
 		l.g.changes++
 	}
-	for _, id := range l.g.candidates(ref) {
-		if err := l.g.readExact(ctx, l.mut, id); err != nil {
-			return err
+	// Qualifiers are judged on exact state: a read can reveal another
+	// enclosing entity, so read until no read adds one (D3).
+	for before := -1; before != l.g.changes; {
+		before = l.g.changes
+		for _, id := range l.g.candidates(ref) {
+			for _, x := range append([]string{id}, l.g.scopeEntities(id)...) {
+				if err := l.g.readExact(ctx, l.mut, x); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	for _, id := range l.g.candidates(ref) {
@@ -793,6 +834,9 @@ func (p prefixQuerier) lookup(ctx context.Context, name string, minRevision uint
 	}
 	reply := &lookupReply{indexed: resp.IndexedRevision}
 	for _, m := range resp.Data.Matches {
+		if m.EntityID == "" || m.MatchedName == "" {
+			return nil, fmt.Errorf("byName reply for %q holds a row naming no entity", name)
+		}
 		if m.ExactCase {
 			reply.ids = append(reply.ids, m.EntityID)
 		}
@@ -813,11 +857,15 @@ func (p prefixQuerier) linked(ctx context.Context, minRevision uint64) ([]string
 	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
 		return nil, err
 	}
+	if slices.Contains(resp.Data.Entities, "") {
+		return nil, errors.New("predicate reply holds an empty entity ID")
+	}
 	return resp.Data.Entities, nil
 }
 
 // request sends one enveloped query and decodes its reply, refusing a reply
-// that names no producer or whose data lacks the field the verb always sends.
+// that names no producer or whose data lacks the result array the verb always
+// sends (a null is no answer).
 func (p prefixQuerier) request(ctx context.Context, subject string, req, resp any, field string) error {
 	data, err := json.Marshal(req)
 	if err != nil {
@@ -834,7 +882,7 @@ func (p prefixQuerier) request(ctx context.Context, subject string, req, resp an
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return fmt.Errorf("decode %s reply: %w", subject, err)
 	}
-	if _, ok := envelope.Data[field]; !ok || envelope.Producer == "" {
+	if v := bytes.TrimSpace(envelope.Data[field]); !bytes.HasPrefix(v, []byte("[")) || envelope.Producer == "" {
 		return fmt.Errorf("%s reply is not a complete answer: %s", subject, truncate(raw, 200))
 	}
 	if err := json.Unmarshal(raw, resp); err != nil {

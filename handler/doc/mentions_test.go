@@ -110,7 +110,27 @@ func TestPassageMentions(t *testing.T) {
 			name:    "a code span in link text comes before its target; a link in a span is not a link",
 			path:    "README.md",
 			content: "[`Foo`](x.go) then `[a](b.go)`.\n",
-			want:    [][]string{{"Foo", "x.go"}},
+			want:    [][]string{{"Foo", "./x.go"}},
+		},
+		{
+			// D2 as amended on PR #631: a root-level target of identifier form
+			// keeps ./, so it cannot read as a symbol; a code span stays as written.
+			name:    "a root-level link of identifier form is spelled as a path",
+			path:    "README.md",
+			content: "[f](./Start/), [m](./main.go), [d](docker-compose.yml), [p](pkg/x.go) and `main.go`.\n",
+			want:    [][]string{{"./Start", "./main.go", "docker-compose.yml", "pkg/x.go", "main.go"}},
+		},
+		{
+			name:    "an AsciiDoc link to a root-level name is spelled as a path",
+			path:    "guide.adoc",
+			content: "See link:./Start/[f], link:main.go[m] and `Start`.\n",
+			want:    [][]string{{"./Start", "./main.go", "Start"}},
+		},
+		{
+			name:    "a link up to a root-level name is spelled as a path",
+			path:    "docs/guide.md",
+			content: "See [main](../main.go) and [cmd](../cmd/).\n",
+			want:    [][]string{{"./main.go", "./cmd"}},
 		},
 		{
 			name:    "the first 64 distinct mentions are kept",
@@ -246,7 +266,7 @@ func TestPassageMentions(t *testing.T) {
 			name:    "asciidoc escaped and unfinished macros give none",
 			path:    "guide.adoc",
 			content: "\\link:fake.go[fake] then link:real.go[real] and link:open.go[\n",
-			want:    [][]string{{"real.go"}},
+			want:    [][]string{{"./real.go"}},
 		},
 		{
 			name:    "asciidoc indented literal paragraph",
@@ -332,7 +352,7 @@ func TestPassageMentions(t *testing.T) {
 			name:    "a link definition inside front matter does not define the body's",
 			path:    "README.md",
 			content: "---\nref: |\n\n  [r]: wrong.go\n---\n\nSee [x][r].\n\n[r]: right.go\n",
-			want:    [][]string{{"right.go"}},
+			want:    [][]string{{"./right.go"}},
 		},
 		{
 			name:    "non-ASCII path span",

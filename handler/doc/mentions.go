@@ -487,5 +487,11 @@ func (r resolver) relative(target string) (string, bool) {
 		!strings.HasPrefix(resolved, r.rootPrefix) || len(resolved) > defaultBounds.hardMax {
 		return "", false
 	}
+	// A root-level name such as Start or main.go would read as an identifier,
+	// so a link to it keeps the ./ that says it is a path (D2 as amended on
+	// PR #631). Every other target holds a slash or is no identifier.
+	if identifierForm.MatchString(resolved) {
+		resolved = "./" + resolved
+	}
 	return resolved, true
 }

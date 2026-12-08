@@ -69,6 +69,8 @@ func TestE2E_LifecyclePassLinksDocMentions(t *testing.T) {
 	stop := upgradeStartWriter(t, binPath, configPath, workDir, natsURL, httpPort, wsPort)
 	defer stop()
 	waitForDrained(t, httpPort, nc, 120*time.Second)
+	// The linker asks graph-index; before its initial build it refuses.
+	waitForIndexReady(t, httpPort, 120*time.Second)
 
 	var fn, file, passage string
 	for _, e := range readEntityStates(t, nc) {

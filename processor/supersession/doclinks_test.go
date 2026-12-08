@@ -45,7 +45,15 @@ type linkWorld struct {
 	// set, is the revision the index reflects, and unindexed are IDs it lacks.
 	notReached int
 	indexed    uint64
-	unindexed  map[string]bool
+	// indexAtAsk makes a byName reply reflect exactly the revision asked for;
+	// head, when set, is the head the pass reads instead of rev.
+	indexAtAsk bool
+	head       uint64
+	// ghosts are extra byName rows, per name, for IDs no longer stored;
+	// holderNotReached refuses that many holder listings as not yet indexed.
+	ghosts           map[string][]string
+	holderNotReached int
+	unindexed        map[string]bool
 	// rawReplies overrides the raw byName reply for a name.
 	rawReplies map[string][]byte
 	// beforeWrite runs before a reconcile is applied.
@@ -111,10 +119,16 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 		if req.MinRevision > indexed {
 			return nil, errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached, errors.New("min_revision above the indexed revision"))
 		}
+		if w.indexAtAsk {
+			indexed = req.MinRevision
+		}
 		if raw, ok := w.rawReplies[req.Name]; ok {
 			return raw, nil
 		}
 		matches := []gtypes.NameMatch{}
+		for _, id := range w.ghosts[req.Name] {
+			matches = append(matches, gtypes.NameMatch{EntityID: id, MatchedName: req.Name, ExactCase: true})
+		}
 		for _, id := range w.ids() {
 			if title := tripleString(w.entities[id].Triples, semsourceast.DcTitle); strings.EqualFold(title, req.Name) && !w.unindexed[id] {
 				matches = append(matches, gtypes.NameMatch{EntityID: id, MatchedName: title, ExactCase: title == req.Name})
@@ -132,6 +146,13 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 			return nil, fmt.Errorf("unexpected predicate request %s", raw)
 		}
 		w.holderLists++
+		if w.holderNotReached > 0 {
+			w.holderNotReached--
+			return nil, errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached, errors.New("min_revision above the indexed revision"))
+		}
+		if raw, ok := w.rawReplies[predicateSubject]; ok {
+			return raw, nil
+		}
 		holders := []string{}
 		for _, id := range w.ids() {
 			if hasPredicate(w.entities[id].Triples, source.DocLinkMentions) {
@@ -214,7 +235,12 @@ func (w *linkWorld) pass(t *testing.T, absent ...string) error {
 		authority: entityid.Authority{Org: "acme", Platform: "semsource"}, running: true, config: cfg,
 		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 		queryClient: &prefixQuerier{client: w}, mutClient: w,
-		entityHead: func(context.Context) (uint64, error) { return w.rev, nil },
+		entityHead: func(context.Context) (uint64, error) {
+			if w.head != 0 {
+				return w.head, nil
+			}
+			return w.rev, nil
+		},
 		// Short, so the re-run on revision_not_reached takes its wait branch.
 		indexRetryWait: time.Millisecond,
 	}
@@ -241,6 +267,10 @@ func linkCode(id, typ, title, filePath, pkg string, extra ...message.Triple) gty
 		{Subject: id, Predicate: semsourceast.DcTitle, Object: title},
 		{Subject: id, Predicate: semsourceast.CodePath, Object: filePath},
 		{Subject: id, Predicate: source.EntityLifecycleOwner, Object: "o"},
+	}
+	// The parsers record the ID's domain (golang, java, ...) as the language.
+	if parts := strings.Split(id, "."); len(parts) == 6 && parts[3] != "code" {
+		triples = append(triples, message.Triple{Subject: id, Predicate: semsourceast.CodeLanguage, Object: parts[3]})
 	}
 	if pkg != "" {
 		triples = append(triples, message.Triple{Subject: id, Predicate: semsourceast.CodePackage, Object: pkg})
@@ -274,18 +304,21 @@ func TestParseMention(t *testing.T) {
 		in   string
 		want mentionRef
 	}{
-		{"NewController", mentionRef{name: "NewController", quals: []string{}, path: "NewController"}},
+		{"NewController", mentionRef{name: "NewController", quals: []string{}}},
 		{"Start()", mentionRef{name: "Start", quals: []string{}}},
-		{"natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}, path: "natsclient.Client"}},
-		{"a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}, path: "a.b.Name"}},
+		{"natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}}},
+		{"a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}}},
 		{"(*T).M", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
 		{"(*T).M()", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
 		{"processor/supersession", mentionRef{path: "processor/supersession"}},
 		{"processor/supersession/", mentionRef{path: "processor/supersession"}},
 		{"pkg/x.go", mentionRef{path: "pkg/x.go"}},
 		{"docker-compose.yml", mentionRef{path: "docker-compose.yml"}},
-		{"main.go", mentionRef{name: "go", quals: []string{"main"}, path: "main.go"}},
+		{"main.go", mentionRef{name: "go", quals: []string{"main"}}},
+		{"./main.go", mentionRef{path: "main.go"}},
+		{"./Start", mentionRef{path: "Start"}},
 		{"./x", mentionRef{path: "x"}},
+		{"./..", mentionRef{}},
 	}
 	for _, tt := range tests {
 		got := parseMention(tt.in)
@@ -899,11 +932,12 @@ func TestLinkerMatchesParsedGoScopes(t *testing.T) {
 	}
 }
 
-// Finding 4: the doc source records `[source](./main.go)` and `[folder](./Start/)`
-// as main.go and Start, so a bare identifier is a root path too.
+// Finding 4 as ruled on PR #631 (comment 7532434887): the doc source records
+// `[source](./main.go)` and `[folder](./Start/)` as ./main.go and ./Start, a
+// path that resolves only to that file or folder; an identifier is never a path.
 //
 // spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
-func TestLinkerReadsABareIdentifierAsARootPathToo(t *testing.T) {
+func TestLinkerKeepsExplicitPathsApartFromIdentifiers(t *testing.T) {
 	const (
 		mainFile = sysSvc + "golang.file.main-go"
 		folder   = sysSvc + "code.folder.Start"
@@ -914,8 +948,10 @@ func TestLinkerReadsABareIdentifierAsARootPathToo(t *testing.T) {
 		mention string
 		want    []string
 	}{
-		{"main.go", []string{mainFile}},
-		{"Start", nil},
+		{"./main.go", []string{mainFile}},
+		{"main.go", nil},
+		{"./Start", []string{folder}},
+		{"Start", []string{startFn}},
 		{"Start()", []string{startFn}},
 		{"svc.Start", []string{startFn}},
 	}
@@ -993,6 +1029,260 @@ func TestLinkerStopsWhenCancelledOnAnUnchangedPass(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := c.reconcileDocLinks(ctx, prefixQuerier{client: w}, w, linkInput{entities: []gtypes.EntityState{p}, head: w.rev, budget: 10}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+}
+
+// The ruling's counterexample: a link to a root folder that does not exist
+// never takes the one function of its name.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerLinksNoFunctionForAMissingFolder(t *testing.T) {
+	const (
+		startFn = sysSvc + "golang.function.a-go-Start"
+		p       = sysDocs + "web.chunk.p"
+	)
+	w := newLinkWorld(fn(startFn, "Start", "a.go", "svc"), passageWith(p, "./Start"))
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); got != nil {
+		t.Fatalf("links = %v, want none", got)
+	}
+	// A folder in another system, beside a function in the passage's own,
+	// is the only path candidate: the link goes to the folder.
+	const folder = sysOther + "code.folder.Start"
+	w = newLinkWorld(fn(sysDocs+"golang.function.a-go-Start", "Start", "a.go", "docs"), linkCode(folder, "folder", "Start", "Start", ""), passageWith(p, "./Start"))
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); !slices.Equal(got, []string{folder}) {
+		t.Fatalf("links = %v, want [%s]", got, folder)
+	}
+}
+
+// A reply asked for one passage is reused for another only when it reflects
+// that passage's floor too (D3 as amended on PR #631).
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerAsksAgainBelowALaterPassagesFloor(t *testing.T) {
+	const (
+		f  = sysSvc + "golang.function.a-go-Start"
+		p1 = sysSvc + "web.chunk.p1"
+		p2 = sysSvc + "web.chunk.p2"
+	)
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p1, "Start"))
+	w.head = w.rev
+	w.put(passageWith(p2, "Start"))
+	w.indexAtAsk = true
+	want := []uint64{w.head, w.revs[p2]}
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(w.minRevs, want) {
+		t.Fatalf("byName min revisions = %v, want %v", w.minRevs, want)
+	}
+	for _, p := range []string{p1, p2} {
+		if got := w.links(p); !slices.Equal(got, []string{f}) {
+			t.Fatalf("%s links = %v, want [%s]", p, got, f)
+		}
+	}
+}
+
+// Review round 2 (PR #631, comment 7532506761), finding 1: a reply is complete
+// only with its result array and rows that each name an entity.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerRefusesMalformedReplyRows(t *testing.T) {
+	const (
+		a     = sysSvc + "golang.function.a-go-Start"
+		other = sysSvc + "golang.function.o-go-Other"
+		p     = sysSvc + "web.chunk.p"
+	)
+	for name, raw := range map[string]string{
+		"an empty row after a valid match": `{"data":{"matches":[{"entity_id":"` + a + `","matched_name":"Start","exact_case":true},{}]},"indexed_revision":100,"producer":"graph-index"}`,
+		"a null result array":              `{"data":{"matches":null},"indexed_revision":100,"producer":"graph-index"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newLinkWorld(fn(a, "Start", "a.go", "svc"), fn(other, "Other", "o.go", "svc"), passageWith(p, "Start", "Other"))
+			w.rawReplies = map[string][]byte{"Start": []byte(raw)}
+			if err := w.pass(t); err == nil {
+				t.Fatal("pass succeeded, want the malformed reply refused")
+			}
+			if len(w.linkWrites) != 0 {
+				t.Fatalf("link writes = %v, want none", w.linkWrites)
+			}
+		})
+	}
+	t.Run("a null holder list", func(t *testing.T) {
+		w := newLinkWorld(fn(a, "Start", "a.go", "svc"), passageWith(p, "Start"))
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		w.rawReplies = map[string][]byte{predicateSubject: []byte(`{"data":{"entities":null},"indexed_revision":100,"producer":"graph-index"}`)}
+		if err := w.pass(t, "a.go"); err == nil {
+			t.Fatal("pass succeeded, want the malformed holder list refused")
+		}
+	})
+}
+
+// Finding 3: `(*T).M` is Go syntax; `T.M` names a method in any language.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerReadsAPointerReceiverAsGoOnly(t *testing.T) {
+	const (
+		typ    = sysSvc + "java.class.T"
+		method = sysSvc + "java.method.T-Run"
+		p      = sysSvc + "web.chunk.p"
+	)
+	for mention, want := range map[string][]string{"(*T).Run": nil, "T.Run": {method}} {
+		t.Run(mention, func(t *testing.T) {
+			w := newLinkWorld(
+				linkCode(typ, "class", "T", "T.java", "", ref(semsourceast.CodeContains, method)),
+				linkCode(method, "method", "Run", "T.java", "", ref(semsourceast.CodeReceiver, typ)),
+				passageWith(p, mention),
+			)
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(p); !slices.Equal(got, want) {
+				t.Fatalf("links = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Finding 3: qualifiers are judged on the exact state of the file a symbol
+// belongs to, for the target and for a competitor alike.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerJudgesQualifiersOnExactScopes(t *testing.T) {
+	const (
+		fileA = sysSvc + "golang.file.a-go"
+		fileB = sysSvc + "golang.file.b-go"
+		a     = sysSvc + "golang.function.a-go-Start"
+		b     = sysSvc + "golang.function.b-go-Start"
+		p     = sysSvc + "web.chunk.p"
+	)
+	file := func(id, path, pkg, child string) gtypes.EntityState {
+		return linkCode(id, "file", path, path, pkg, ref(semsourceast.CodeContains, child))
+	}
+	sym := func(id, path, parent string) gtypes.EntityState {
+		return linkCode(id, "function", "Start", path, "", ref(semsourceast.CodeBelongsTo, parent))
+	}
+	tests := []struct {
+		name    string
+		mention string
+		listedB string // file b's package in the listing; its exact state is ctl
+		want    []string
+	}{
+		{"the target's listed package is gone", "tools.Start", "tools", nil},
+		{"a competitor's file now shares the package", "ctl.Start", "util", nil},
+	}
+	t.Run("the target's exact package links it", func(t *testing.T) {
+		// The listing shows a.go in util, so only its exact read makes ctl.Start
+		// match a; Other makes the passage change.
+		const other = sysSvc + "golang.function.o-go-Other"
+		w := newLinkWorld(file(fileA, "a.go", "ctl", a), sym(a, "a.go", fileA), file(fileB, "b.go", "util", b), sym(b, "b.go", fileB),
+			fn(other, "Other", "o.go", "svc"), passageWith(p, "ctl.Start", "Other"))
+		w.listView[fileA] = file(fileA, "a.go", "util", a)
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := w.links(p), []string{a, other}; !slices.Equal(got, want) {
+			t.Fatalf("links = %v, want %v", got, want)
+		}
+	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newLinkWorld(file(fileA, "a.go", "ctl", a), sym(a, "a.go", fileA), file(fileB, "b.go", "ctl", b), sym(b, "b.go", fileB), passageWith(p, tt.mention))
+			w.listView[fileB] = file(fileB, "b.go", tt.listedB, b)
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(p); !slices.Equal(got, tt.want) {
+				t.Fatalf("links = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// Finding 5: a link to stale code goes even when the attempt that marked it
+// failed, or the holder listing lagged, while the passage stays omitted.
+//
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestStaleTargetCleanupSurvivesAFailedAttempt(t *testing.T) {
+	const (
+		f = sysSvc + "golang.function.a-go-Start"
+		p = sysSvc + "web.chunk.p"
+	)
+	setup := func(t *testing.T) *linkWorld {
+		t.Helper()
+		w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+		if err := w.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		w.omit[p] = true
+		w.holderLists = 0
+		return w
+	}
+	t.Run("the link removal conflicts once", func(t *testing.T) {
+		w := setup(t)
+		republished := false
+		w.beforeWrite = func(r projection.ReconcileMutation) {
+			if r.Group == graph.GroupLinks && !republished {
+				republished = true
+				w.put(w.entities[p])
+			}
+		}
+		if err := w.pass(t, "a.go"); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); got != nil || w.holderLists != 2 {
+			t.Fatalf("links = %v after %d holder listings, want none after two", got, w.holderLists)
+		}
+	})
+	t.Run("the holder listing lags once", func(t *testing.T) {
+		w := setup(t)
+		w.holderNotReached = 1
+		if err := w.pass(t, "a.go"); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.links(p); got != nil || w.holderLists != 2 {
+			t.Fatalf("links = %v after %d holder listings, want none after two", got, w.holderLists)
+		}
+	})
+}
+
+// Finding 6: an index row for an entity deleted since costs no budget.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinkerChargesOnlyFoundEntitiesAgainstMaxEntities(t *testing.T) {
+	const (
+		f = sysSvc + "golang.function.a-go-Start"
+		p = sysSvc + "web.chunk.p"
+	)
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+	w.ghosts = map[string][]string{"Start": {sysSvc + "golang.function.gone-go-Start"}}
+	w.maxEntities = 2
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.links(p); !slices.Equal(got, []string{f}) {
+		t.Fatalf("links = %v, want [%s]", got, f)
+	}
+}
+
+// Finding 7: a cancelled linker returns at once, even with no passage.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stop ends a running staleness pass
+func TestLinkerStopsWhenCancelledOnACodeOnlyPass(t *testing.T) {
+	code := fn(sysSvc+"golang.function.a-go-Start", "Start", "a.go", "svc")
+	w := newLinkWorld(code)
+	c := &Component{authority: entityid.Authority{Org: "acme", Platform: "semsource"}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.reconcileDocLinks(ctx, prefixQuerier{client: w}, w, linkInput{entities: []gtypes.EntityState{code}, head: w.rev, budget: 10}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 }
