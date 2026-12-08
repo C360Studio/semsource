@@ -215,6 +215,8 @@ func (w *linkWorld) pass(t *testing.T, absent ...string) error {
 		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 		queryClient: &prefixQuerier{client: w}, mutClient: w,
 		entityHead: func(context.Context) (uint64, error) { return w.rev, nil },
+		// Short, so the re-run on revision_not_reached takes its wait branch.
+		indexRetryWait: time.Millisecond,
 	}
 	_, err := c.runLifecyclePass(context.Background(), graph.LifecycleRunRequest{
 		Org: "acme", Systems: []string{"svc", "docs", "other", "svc-v1", "svc-v2"}, Reason: graph.LifecycleReasonFileDeleted,

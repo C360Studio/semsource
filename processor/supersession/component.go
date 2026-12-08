@@ -90,6 +90,9 @@ type Component struct {
 	// Test seams, nil in production: onLifecyclePass observes every finished
 	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
 	// between a request's validation and its admission to the queue.
+	// indexRetryWait is the pause before a re-run on revision_not_reached;
+	// NewComponent sets it, and a test component built directly waits none.
+	indexRetryWait time.Duration
 	// entityHead replaces entityStatesHead's JetStream read in tests.
 	entityHead           func(context.Context) (uint64, error)
 	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
@@ -118,13 +121,14 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		config.Prefix = prefix
 	}
 	return &Component{
-		authority:     authority,
-		name:          "supersession",
-		config:        config,
-		client:        deps.NATSClient,
-		graphStatus:   graphstatus.New(deps.NATSClient),
-		logger:        deps.GetLogger(),
-		storeRegistry: deps.StoreRegistry,
+		authority:      authority,
+		name:           "supersession",
+		config:         config,
+		client:         deps.NATSClient,
+		graphStatus:    graphstatus.New(deps.NATSClient),
+		logger:         deps.GetLogger(),
+		storeRegistry:  deps.StoreRegistry,
+		indexRetryWait: indexRetryWait,
 	}, nil
 }
 

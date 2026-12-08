@@ -147,10 +147,23 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 		if err == nil || !conflictOnly || attempt == lifecycleAttempts || ctx.Err() != nil {
 			return total, err
 		}
-		c.logger.Info("lifecycle pass hit revision_mismatch; re-running",
+		c.logger.Info("lifecycle pass hit revision_mismatch or an index behind its revision; re-running",
 			"systems", req.Systems, "root_path", req.RootPath, "attempt", attempt, "error", err)
+		// An index behind the asked revision catches up by itself; re-asking at
+		// once, as at the end of a seed, would spend every attempt in its lag.
+		if isRevisionNotReached(err) && c.indexRetryWait > 0 {
+			select {
+			case <-time.After(c.indexRetryWait):
+			case <-ctx.Done():
+				return total, err
+			}
+		}
 	}
 }
+
+// indexRetryWait is how long a pass waits before re-running when the graph
+// index had not reached the revision the doc linker asked for.
+const indexRetryWait = 2 * time.Second
 
 // lifecycleAttempts bounds the passes one request runs when every failure is
 // revision_mismatch (owner ruling on #424).

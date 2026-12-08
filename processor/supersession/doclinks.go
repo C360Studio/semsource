@@ -106,7 +106,9 @@ type linkGraph struct {
 	byID   map[string]*gtypes.EntityState
 	byName map[string][]string
 	byPath map[string][]string
-	stale  map[string]bool
+	// indexed keys each (path or name, ID) pair already indexed.
+	indexed map[string]bool
+	stale   map[string]bool
 	// exact holds the revision of every entity read exactly this attempt; gone
 	// the IDs such a read found deleted.
 	exact map[string]uint64
@@ -123,7 +125,7 @@ type linkGraph struct {
 
 func newLinkGraph(entities []gtypes.EntityState, applied map[string]bool, budget int) *linkGraph {
 	g := &linkGraph{
-		byID: map[string]*gtypes.EntityState{}, byName: map[string][]string{}, byPath: map[string][]string{},
+		byID: map[string]*gtypes.EntityState{}, byName: map[string][]string{}, byPath: map[string][]string{}, indexed: map[string]bool{},
 		stale: applied, exact: map[string]uint64{}, gone: map[string]bool{}, listed: map[string]bool{},
 		budget: budget, replies: map[string]*lookupReply{},
 	}
@@ -142,11 +144,13 @@ func (g *linkGraph) put(e *gtypes.EntityState) {
 	switch semsourceast.CodeEntityType(tripleString(e.Triples, semsourceast.CodeType)) {
 	case "", semsourceast.TypeRepo:
 	case semsourceast.TypeFile, semsourceast.TypeFolder:
-		if p := tripleString(e.Triples, semsourceast.CodePath); p != "" && !slices.Contains(g.byPath[p], e.ID) {
+		if p := tripleString(e.Triples, semsourceast.CodePath); p != "" && !g.indexed[p+"\x00"+e.ID] {
+			g.indexed[p+"\x00"+e.ID] = true
 			g.byPath[p] = append(g.byPath[p], e.ID)
 		}
 	default:
-		if n := tripleString(e.Triples, semsourceast.DcTitle); n != "" && !slices.Contains(g.byName[n], e.ID) {
+		if n := tripleString(e.Triples, semsourceast.DcTitle); n != "" && !g.indexed["\x00"+n+"\x00"+e.ID] {
+			g.indexed["\x00"+n+"\x00"+e.ID] = true
 			g.byName[n] = append(g.byName[n], e.ID)
 		}
 	}
@@ -301,9 +305,11 @@ func boolVerdict(b bool) verdict {
 // confirmed lookup of ref's keys.
 func (g *linkGraph) candidates(ref mentionRef) []string {
 	var out []string
+	seen := map[string]bool{}
 	add := func(ids []string) {
 		for _, id := range ids {
-			if !slices.Contains(out, id) {
+			if !seen[id] {
+				seen[id] = true
 				out = append(out, id)
 			}
 		}
