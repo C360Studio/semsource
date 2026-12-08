@@ -46,6 +46,9 @@ func passageMentionLists(t *testing.T, logicalPath, content string) [][]string {
 		mentions := []string{}
 		for _, triple := range state.Triples {
 			if triple.Predicate == source.DocMention {
+				if triple.IsRelationship() {
+					t.Errorf("mention %q reads as an entity reference; it must stay a literal", triple.Object)
+				}
 				mentions = append(mentions, triple.Object.(string))
 			}
 		}
@@ -111,6 +114,12 @@ func TestPassageMentions(t *testing.T) {
 			content: "= Guide\n\nUse `natsclient.Client`, `+Raw+`, link:../pkg/y.go[y] and xref:other.adoc[o].\n\n" +
 				"----\n`Listing`\n----\n\n....\n`Literal`\n....\n",
 			want: [][]string{{"natsclient.Client", "Raw", "pkg/y.go", "docs/other.adoc"}},
+		},
+		{
+			name:    "a six-segment dotted name stays a literal mention",
+			path:    "README.md",
+			content: "Call `org.apache.commons.lang3.StringUtils.isBlank`.\n",
+			want:    [][]string{{"org.apache.commons.lang3.StringUtils.isBlank"}},
 		},
 		{
 			name:    "plain text gives none",

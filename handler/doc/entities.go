@@ -228,9 +228,14 @@ func (p *PassageEntity) Triples() []message.Triple {
 		})
 	}
 	for _, m := range p.Mentions {
+		// An explicit literal datatype: a backticked dotted name with six
+		// segments (a Java package path) has entity-ID shape, and an empty
+		// datatype would read it as a reference. A mention is a string the
+		// passage owns, never a link (doc-code-links D1).
 		triples = append(triples, message.Triple{
 			Subject: p.ID, Predicate: source.DocMention, Object: m,
-			Source: entityid.PlatformSemsource, Confidence: 1.0,
+			Datatype: "xsd:string",
+			Source:   entityid.PlatformSemsource, Confidence: 1.0,
 		})
 	}
 	if p.bodyKey != "" && p.bodyInstance != "" {
