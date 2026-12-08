@@ -52,6 +52,13 @@ request archives it. Each implementation task cites its premise and the test tha
   a path; holders listed once when code is marked stale. Tests: `./Start` with no folder and one function `Start`
   links nothing; `./Start` and `Start` beside both link the folder and the function; a cached reply below a later
   passage's floor is asked again.
+- [ ] 3.5 Review round 2 (PR #631, comment 7532506761): a reply whose result array is null or holds a row naming no
+  entity is refused, for names and holders; `(*T).M` matches only a Go method; a candidate's file, receiver and
+  enclosing type are read exactly before its qualifiers are judged; a recovered ID counts against `max_entities`
+  only when found; holders are listed on every pass holding stale code, and a holder listing behind the head
+  re-runs the pass; cancellation is checked on entry and while building. Tests: a `{}` row after a valid match; a
+  Java method for `(*T).Run`; a file whose package changed since the listing; a deleted index member under a full
+  budget; a write conflict and a lagging holder listing while the passage stays omitted; a cancelled code-only pass.
 
 ## 4. Read surface (D4, D5, D6)
 
