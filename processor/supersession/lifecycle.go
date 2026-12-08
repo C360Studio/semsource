@@ -132,8 +132,10 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 
 	// A source's own republish can land between a mutation's authoritative
 	// read and graph-ingest's compare, refusing the write with
-	// revision_mismatch (#424). Only that refusal re-runs the pass, which
-	// re-reads current state, and only lifecycleAttempts times; the gate stays
+	// revision_mismatch (#424). Only that refusal, or the doc linker's index
+	// lookup refused as revision_not_reached (it asks for a revision written a
+	// moment before), re-runs the pass, which re-reads current state, and only
+	// lifecycleAttempts times; the gate stays
 	// held across attempts (no attempt acquires it, so holding cannot deadlock,
 	// and no other pass interleaves). Every other failure returns at once.
 	var total graph.LifecycleRunResponse
