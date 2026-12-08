@@ -1,6 +1,7 @@
 # Go function and method dependents disclose uses as a value
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:b0796d83c029
 
 Track: design (adds a `fusion-gateway` Requirement and modifies the Go interface note Requirement).
 
