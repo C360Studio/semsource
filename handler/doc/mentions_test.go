@@ -75,6 +75,8 @@ func TestPassageMentions(t *testing.T) {
 	for i := 0; i < 70; i++ {
 		spans70 = append(spans70, fmt.Sprintf("`f%02d`", i))
 	}
+	// Five 105-byte folders and a file name: a valid path well past 512 bytes.
+	longPath := strings.Repeat(strings.Repeat("c", 105)+"/", 5) + "f.go"
 	var first64 []string
 	for i := 0; i < 64; i++ {
 		first64 = append(first64, fmt.Sprintf("f%02d", i))
@@ -204,10 +206,77 @@ func TestPassageMentions(t *testing.T) {
 			want:    [][]string{{"docs/pkg/m.go"}},
 		},
 		{
-			name:    "a destination longer than any path is dropped",
+			name:    "a reference destination longer than a passage is dropped",
 			path:    "README.md",
-			content: "[x][r] and `Visible`.\n\n[r]: pkg/" + strings.Repeat("a", 600) + ".go\n",
+			content: "[x][r] and `Visible`.\n\n[r]: pkg/" + strings.Repeat("a", 6100) + ".go\n",
+			// The 6100-byte definition line is itself cut into two passages.
+			want: [][]string{{"Visible"}, {}, {}},
+		},
+		{
+			name:    "a long path inside one passage is kept",
+			path:    "README.md",
+			content: "[p](" + longPath + ") and `Visible`.\n",
+			want:    [][]string{{longPath, "Visible"}},
+		},
+		{
+			name:    "a label-less link",
+			path:    "README.md",
+			content: "[](pkg/x.go) and `Visible`.\n",
+			want:    [][]string{{"pkg/x.go", "Visible"}},
+		},
+		{
+			name:    "a badge-wrapped link keeps its target, not the image source",
+			path:    "README.md",
+			content: "[![](badge.png)](pkg/x.go) and `Visible`.\n",
+			want:    [][]string{{"pkg/x.go", "Visible"}},
+		},
+		{
+			name:    "entity references in a destination are decoded",
+			path:    "README.md",
+			content: "[source](pkg/a&amp;b.go) and [n](pkg/&#99;.go)\n",
+			want:    [][]string{{"pkg/a&b.go", "pkg/c.go"}},
+		},
+		{
+			name:    "single file names with an extension; versions are not files",
+			path:    "README.md",
+			content: "Edit `docker-compose.yml`, not `v1.0.0-beta.15` or `gate-change-approved`.\n",
+			want:    [][]string{{"docker-compose.yml"}},
+		},
+		{
+			name:    "asciidoc escaped and unfinished macros give none",
+			path:    "guide.adoc",
+			content: "\\link:fake.go[fake] then link:real.go[real] and link:open.go[\n",
+			want:    [][]string{{"real.go"}},
+		},
+		{
+			name:    "asciidoc indented literal paragraph",
+			path:    "guide.adoc",
+			content: "Intro.\n\n  `Example` link:fake.go[fake]\n  more\n\nThen `Visible`.\n",
 			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc indented list item is prose",
+			path:    "guide.adoc",
+			content: "Intro.\n\n  * `InList` item\n",
+			want:    [][]string{{"InList"}},
+		},
+		{
+			name:    "asciidoc source-styled open block across a blank line",
+			path:    "guide.adoc",
+			content: "[source]\n--\n`Example`\n\n`Example2`\n--\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "a fence opened inside front matter does not reach the body",
+			path:    "README.md",
+			content: "---\ndesc: |\n  ```\n---\n\nCall `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "a link definition inside front matter does not define the body's",
+			path:    "README.md",
+			content: "---\nref: |\n\n  [r]: wrong.go\n---\n\nSee [x][r].\n\n[r]: right.go\n",
+			want:    [][]string{{"right.go"}},
 		},
 		{
 			name:    "non-ASCII path span",
@@ -281,24 +350,48 @@ func TestPassageMentionsUnderKeyPrefix(t *testing.T) {
 }
 
 // A token cut by a hard passage cut belongs to neither passage, so no passage
-// records text it does not hold. The fixture is one paragraph with no sentence
-// end, so the splitter cuts it at byte 6000 (the hard max): "`Before` " is 9
-// bytes and 5985 filler bytes reach 5994, so the token after " " starts at 5995
-// and crosses the cut. The ordinary tokens on either side are kept.
+// records text it does not hold. Each fixture is one paragraph with no
+// sentence end, so the splitter cuts it at byte 6000 (the hard max). The token
+// is the whole construct: a span with its backticks, a link through its ')',
+// a macro through its ']'. The ordinary tokens on either side are kept.
 //
 // spec: doc-code-links / A passage records the code it names
 func TestPassageMentionsAtHardCut(t *testing.T) {
+	// "`Before` " is 9 bytes; 5985 filler bytes and a space reach 5995.
 	filler := "`Before` " + strings.Repeat("w", 5985) + " "
+	// 5976 filler bytes and a space reach 5986.
+	adocFiller := "`Before` " + strings.Repeat("w", 5976) + " "
+	// 5965 filler bytes and a space reach 5975.
+	early := "`Before` " + strings.Repeat("w", 5965) + " "
+	crossing := "[" + strings.Repeat("t", 200) + "](pkg/b.go)"
 	cases := []struct {
-		name, content string
+		name, path, content string
+		want                [][]string
 	}{
-		{"code span", filler + "`" + strings.Repeat("a", 200) + "` `After`\n"},
-		{"link", filler + "[" + strings.Repeat("t", 200) + "](pkg/cut.go) `After`\n"},
+		// [a](pkg/a.go) ends at 5988, wholly before the cut; the next link
+		// crosses it. The first link's range stops at its own ')'.
+		{"a whole link before a crossing one", "README.md", early + "[a](pkg/a.go) " + crossing + " `After`\n",
+			[][]string{{"Before", "pkg/a.go"}, {"After"}}},
+		// The crossing link comes first; [c](pkg/c.go) lies wholly after the
+		// cut. Its range starts at its own '['.
+		{"a whole link after a crossing one", "README.md", filler + crossing + " [c](pkg/c.go) `After`\n",
+			[][]string{{"Before"}, {"pkg/c.go", "After"}}},
+		{"code span text crossing", "README.md", filler + "`" + strings.Repeat("a", 200) + "` `After`\n", nil},
+		// The text ends at 6000; only the closing backtick is past the cut.
+		{"code span closing backtick", "README.md", filler + "`aaaa` `After`\n", nil},
+		{"link label crossing", "README.md", filler + "[" + strings.Repeat("t", 200) + "](pkg/cut.go) `After`\n", nil},
+		// The label [x] ends at 5998; the destination crosses the cut.
+		{"link destination crossing", "README.md", filler + "[x](pkg/cut.go) `After`\n", nil},
+		// link:a.go[ ends at 5996; its text and ']' cross the cut.
+		{"asciidoc macro text crossing", "guide.adoc", adocFiller + "link:a.go[descriptive] `After`\n", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := passageMentionLists(t, "README.md", tc.content)
-			want := [][]string{{"Before"}, {"After"}}
+			got := passageMentionLists(t, tc.path, tc.content)
+			want := tc.want
+			if want == nil {
+				want = [][]string{{"Before"}, {"After"}}
+			}
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("mentions = %q, want %q", got, want)
 			}
