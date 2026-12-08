@@ -244,6 +244,14 @@ Verification:
   (`.../own_module_package_still_resolves_under_a_workspace`). `GOWORK` and a silent above-root workspace are marked
   as a shortcut.
 
+## 3R7. Review round 7 (REQUEST CHANGES, record 7534454736; judge ruling 7534523549: only finding 3 blocks)
+
+- [x] 3R7.1 A source configured through a symbolic link: `findWorkspace` also checks the resolved caller directory's
+  ancestors when they differ from the configured path's, and withholds when the directory cannot be resolved; entity
+  IDs keep the configured path (`TestPeerFailClosed/linked_source_root_under_a_physical_workspace_withholds_the_peer`,
+  failing at 1713d45, with the same linked root and no go.work as the positive control). Findings 1 and 2, which
+  main shares, are follow-up issues #641 and #642 for the local Go resolver.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only

@@ -503,11 +503,25 @@ func (p *Parser) findWorkspace(dir string) bool {
 	if filepath.IsAbs(dir) {
 		return true // a path the parser could not make repo-relative
 	}
-	start, err := filepath.Abs(filepath.Join(p.repoRoot, dir))
+	logical, err := filepath.Abs(filepath.Join(p.repoRoot, dir))
+	if err != nil || workspaceAbove(logical) {
+		return true
+	}
+	// A source configured through a symbolic link builds where the link
+	// resolves, so a go.work above that directory applies too (round-7 ruling
+	// 7534523549); entity identity keeps the configured path. A directory that
+	// cannot be resolved withholds.
+	physical, err := filepath.EvalSymlinks(logical)
 	if err != nil {
 		return true
 	}
-	for d := start; ; d = filepath.Dir(d) {
+	return physical != logical && workspaceAbove(physical)
+}
+
+// workspaceAbove reports whether a go.work lies in abs or any directory above
+// it; a lookup the operating system refused counts as one.
+func workspaceAbove(abs string) bool {
+	for d := abs; ; d = filepath.Dir(d) {
 		if _, err := os.Stat(filepath.Join(d, "go.work")); err == nil || !isAbsent(err) {
 			return true
 		}

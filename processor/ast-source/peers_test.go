@@ -1850,6 +1850,44 @@ func TestPeerFailClosed(t *testing.T) {
 		check(t, "watch parse", watch, apiCalls("app", "api/api.go"), true)
 	})
 
+	t.Run("linked_source_root_under_a_physical_workspace_withholds_the_peer", func(t *testing.T) {
+		// The source is configured as aliases/app, a link to workspace/app,
+		// and workspace/go.work selects ./app and ./sdk: the go command builds
+		// the caller against workspace/sdk. A separate checkout of
+		// example.org/sdk is indexed too. Without the go.work, the linked root
+		// alone withholds nothing (round-7 ruling 7534523549).
+		for name, withWork := range map[string]bool{"workspace": true, "no_workspace": false} {
+			t.Run(name, func(t *testing.T) {
+				reg := newPeerRegistry()
+				seedPeer(t, reg, map[string]string{"go.mod": "module example.org/sdk\n", "api/api.go": apiSrc})
+				base := t.TempDir()
+				files := map[string]string{
+					"workspace/app/go.mod":     "module example.org/app\n",
+					"workspace/app/use/use.go": useAPISrc("example.org/sdk/api"),
+					"workspace/sdk/go.mod":     "module example.org/sdk\n",
+					"workspace/sdk/api/api.go": apiSrc,
+				}
+				if withWork {
+					files["workspace/go.work"] = "go 1.26\n\nuse (\n\t./app\n\t./sdk\n)\n"
+				}
+				writeFiles(t, base, files)
+				if err := os.MkdirAll(filepath.Join(base, "aliases"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				root := filepath.Join(base, "aliases", "app")
+				if err := os.Symlink(filepath.Join("..", "workspace", "app"), root); err != nil {
+					t.Fatal(err)
+				}
+				pw := newPeerPath(t, peerAuth, "app", root)
+				c := newPeerComponent(t, reg, peerAuth, pw)
+				seed(t, c, pw)
+				full, watch := useCallsBoth(t, c, pw, "use/use.go")
+				check(t, "full pass", full, apiCalls("peer", "api/api.go"), !withWork)
+				check(t, "watch parse", watch, apiCalls("peer", "api/api.go"), !withWork)
+			})
+		}
+	})
+
 	t.Run("unrelated_replace_leaves_the_import_linked", func(t *testing.T) {
 		// Positive control: a replace of another module path, and of a path
 		// that only shares a prefix without a slash, leaves example.org/sdk/api
