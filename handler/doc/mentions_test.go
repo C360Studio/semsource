@@ -273,6 +273,18 @@ func TestPassageMentions(t *testing.T) {
 			want:    [][]string{{"Visible"}},
 		},
 		{
+			name:    "an indented --- inside a YAML block scalar does not end the front matter",
+			path:    "README.md",
+			content: "---\ndescription: |\n  ---\ntitle: \"Use `Hidden`\"\n---\n\nCall `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
+			name:    "asciidoc indented literal paragraph showing a fence ends at its blank line",
+			path:    "guide.adoc",
+			content: "Intro.\n\n  Example:\n  ----\n\nThen `Visible`.\n",
+			want:    [][]string{{"Visible"}},
+		},
+		{
 			name:    "a link definition inside front matter does not define the body's",
 			path:    "README.md",
 			content: "---\nref: |\n\n  [r]: wrong.go\n---\n\nSee [x][r].\n\n[r]: right.go\n",

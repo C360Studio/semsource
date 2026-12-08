@@ -108,15 +108,17 @@ func passageMentions(all []mention, p passage) []string {
 }
 
 // frontMatterEnd returns the offset just past a leading front-matter block: a
-// first line "---" closed by a later "---" or "..." line. A leading "---" with
-// no closing line is a thematic break, and the result is 0.
+// first line "---" closed by a later "---" or "..." line. Delimiters start in
+// the first column: an indented "---" is content of a YAML block scalar, not
+// the end of the front matter. A leading "---" with no closing line is a
+// thematic break, and the result is 0.
 func frontMatterEnd(content []byte) int {
 	lines := scanLines(content)
-	if len(lines) == 0 || strings.TrimSpace(lines[0].text) != "---" {
+	if len(lines) == 0 || strings.TrimRight(lines[0].text, " \t") != "---" {
 		return 0
 	}
 	for _, ln := range lines[1:] {
-		if t := strings.TrimSpace(ln.text); t == "---" || t == "..." {
+		if t := strings.TrimRight(ln.text, " \t"); t == "---" || t == "..." {
 			return ln.end
 		}
 	}
@@ -301,10 +303,12 @@ func asciidocMentions(content []byte, r resolver) []mention {
 			default:
 				literalPara = !blank
 			}
+		case literalPara:
+			// A literal paragraph runs to its blank line; a fence written in
+			// it is shown, not opened.
+			literalPara = !blank
 		case opener != "":
 			closer = opener
-		case literalPara:
-			literalPara = !blank
 		case blank:
 		case asciidocLiteralStyle.MatchString(trimmed):
 			styled = true
