@@ -64,6 +64,7 @@ type linkWorld struct {
 	// beforeWrite runs before a reconcile is applied.
 	beforeWrite func(projection.ReconcileMutation)
 	lookups     []string
+	listings    int
 	names       []string
 	holderLists int
 	maxEntities int
@@ -89,6 +90,7 @@ func (w *linkWorld) put(s gtypes.EntityState) {
 func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []byte, _ time.Duration) ([]byte, error) {
 	switch subject {
 	case prefixQuerySubject:
+		w.listings++
 		var out []gtypes.EntityState
 		for _, id := range w.ids() {
 			if v, ok := w.listView[id]; ok {
@@ -1548,5 +1550,67 @@ func TestLinkerScansStopWhenCancelled(t *testing.T) {
 	}
 	if err := l.confirm(ctx, mentionRef{name: "Start"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("candidate scan: err = %v, want context.Canceled", err)
+	}
+}
+
+// The graph-event specialist's R5-1: the attempt's own marker write on a
+// linked passage does not restart the attempt; the linker reads a head after
+// the markers.
+//
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestMarkingALinkedPassageTakesOneAttempt(t *testing.T) {
+	const (
+		f = sysSvc + "golang.function.a-go-Start"
+		p = sysSvc + "web.chunk.p"
+	)
+	w := newLinkWorld(fn(f, "Start", "a.go", "svc"), passageWith(p, "Start"))
+	if err := w.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	w.listings = 0
+	if err := w.pass(t, "docs/guide.md"); err != nil {
+		t.Fatal(err)
+	}
+	if !isMarkedStale(w.entities[p].Triples) {
+		t.Fatal("fixture: passage not marked")
+	}
+	if got := w.links(p); got != nil || w.listings != 1 {
+		t.Fatalf("links = %v after %d attempts, want none after one", got, w.listings)
+	}
+}
+
+// cancelAfter is a context whose Err reports cancellation from its n+1th call
+// on, so a test cancels a scan midway with no timing.
+type cancelAfter struct {
+	context.Context
+	n int
+}
+
+func (c *cancelAfter) Err() error {
+	if c.n <= 0 {
+		return context.Canceled
+	}
+	c.n--
+	return nil
+}
+
+// The specialist's R5-3: a scan keeps checking past its first step.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stop ends a running staleness pass
+func TestLinkerScansStopWhenCancelledMidway(t *testing.T) {
+	var many []gtypes.EntityState
+	for i := 0; i < 2048; i++ {
+		many = append(many, passageWith(fmt.Sprintf("%sweb.chunk.p%04d", sysSvc, i), "Start"))
+	}
+	if _, err := newLinkGraph(&cancelAfter{Context: context.Background(), n: 1}, many, nil, 10); !errors.Is(err, context.Canceled) {
+		t.Fatalf("graph construction: err = %v, want context.Canceled at its second check", err)
+	}
+	g, err := newLinkGraph(context.Background(), many, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &linker{g: g, in: linkInput{entities: many}}
+	if _, err := l.passages(&cancelAfter{Context: context.Background(), n: 1}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("passage discovery: err = %v, want context.Canceled at its second check", err)
 	}
 }

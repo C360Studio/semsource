@@ -511,6 +511,13 @@ func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut l
 	if failures != nil {
 		return conflictOnly, failures
 	}
+	// The attempt's own marker writes are newer than the head it read before
+	// listing, and a passage they touched would restart the attempt. A head
+	// read now is no lower, so it still covers every entity the listing could
+	// omit (D3).
+	if len(in.applied) > 0 && in.headErr == nil {
+		in.head, in.headErr = c.entityStatesHead(ctx)
+	}
 	return c.reconcileDocLinks(ctx, look, mut, in)
 }
 
