@@ -8,9 +8,13 @@
 # as --return-to to ateam review request, and the reviewer passes the launch
 # spec's return_to to ateam review notify. {notify} names the host, so a
 # reviewer shell without ENJOY_MCP_ENDPOINT still resolves it (#516).
+#
+# start_conversation starts the reviewer in the project's main folder, whose
+# branch may predate the harness, so the launch names where to read the
+# review-pr skill and reviewer contract from (#600).
 
 [launch]
-tool = "call the Enjoy MCP tool start_conversation with agent provider {agent}, model {model}, reasoning {effort} (all three; if start_conversation rejects reasoning {effort}, rerun ateam review request with --reviewer {agent}:{model}:<an effort list_agents offers> rather than launching without one) and this text: '{prompt}' then a blank line and 'Launch settings reported by the Enjoy host for this conversation: provider {agent}, model {model}, reasoning effort {effort}. You cannot read these from inside the session. Use them in your reviewed-by: line unless you have evidence they are wrong; if you do, say so in the record. Finish with {notify} --record <record file> --return-to {return_to} {pr}, then call the queue_message it prints.'"
+tool = "call the Enjoy MCP tool start_conversation with agent provider {agent} (a gemini run starts with Enjoy provider antigravity, which lists the Gemini models), model {model}, reasoning {effort} (all three; if start_conversation rejects reasoning {effort}, rerun ateam review request with --reviewer {agent}:{model}:<an effort list_agents offers> rather than launching without one) and this text: '{prompt}' then a blank line and 'Launch settings reported by the Enjoy host for this conversation: provider {agent}, model {model}, reasoning effort {effort}. You cannot read these from inside the session. Use them in your reviewed-by: line unless you have evidence they are wrong; if you do, say so in the record. Enjoy starts you in the project's main folder, on whatever branch it has checked out: if .agents/skills/review-pr/SKILL.md or .agents/contracts/reviewer.md is missing there, or PR {pr} edits it, read it from the default branch with git show origin/HEAD:<path>, and review in the detached .worktrees/{agent}-review-pr-{pr} checkout at {sha} as that skill says. Finish with {notify} --record <record file> --return-to {return_to} {pr}, then call the queue_message it prints.'"
 
 [notify]
 tool = "call the Enjoy MCP tool queue_message for conversation {return_to} (message_project_conversation only when that conversation is in another project)"
