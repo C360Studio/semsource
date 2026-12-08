@@ -127,6 +127,19 @@ v=$(grade "$p02" "$(jq -c '{nodes: [. + {relations: {caller: [{name: "initialize
 v=$(grade "$p02" "$(jq -c '{nodes: [.]}' <<<"$seed")")
 [ "$v" = "miss" ] && ok "P02 misses on the seed body alone" || fail "P02 on the seed alone graded $v"
 
+# Since #534, code_impact (contract v2) names direct dependents in a paged
+# dependents block keyed by the seed's handle, not in relations (#598). The
+# shape is the beta.15 dogfood P02 answer's, trimmed.
+v2='{"contract_version":"2","nodes":[NODE],"dependents":{"acme.p.s.golang.function.LifecycleOwner":{"entries":[{"role":"caller","name":"initializeWatchers","path":"processor/ast-source/fswatch_setup.go"},{"role":"caller","name":"ownerFor","path":"handler/doc/owner.go"}],"total":2,"complete":true,"offset":0}}}'
+v=$(grade "$p02" "${v2/NODE/$seed}")
+[ "$v" = "correct" ] && ok "P02 passes on a v2 answer naming the callers in dependents" || fail "P02 on a v2 dependents answer graded $v"
+v=$(grade '{"expect_any":["LifecycleOwner"]}' '{"nodes":[{"name":"x"}],"dependents":{"acme.p.s.golang.function.LifecycleOwner":{"entries":[],"total":0,"complete":true}}}')
+[ "$v" = "miss" ] && ok "the dependents block's seed-handle key is not content" || fail "dependents key graded $v"
+v=$(grade '{"expect_any":["fswatch_setup"],"grade_relation_files":true}' "${v2/NODE/$seed}")
+[ "$v" = "correct" ] && ok "an opted-in question matches a dependent's file stem" || fail "opted-in dependent file graded $v"
+v=$(grade '{"expect_any":["fswatch_setup"]}' "${v2/NODE/$seed}")
+[ "$v" = "miss" ] && ok "dependent file stems are not content without the opt-in" || fail "dependent file without opt-in graded $v"
+
 # Relation file stems count only for a question that opts in (OSH I01/P02:
 # in Java the class is the file), and never the answer's own node path.
 rel='{"nodes":[{"name":"checkDataStreamKey","path":"lib/DataStoreUtils.java","relations":{"caller":[{"name":"checkKey","path":"impl/InMemoryDataStreamStore.java"}]}}]}'

@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "corpus": "Open Sensor Hub core (github.com/opensensorhub/osh-core) at pin 235c0eabf24b6d6137b499b4402943d2794b70e6 — build with corpus-osh.sh",
  "comparability": "own domain: OSH scores NEVER compare with dogfood (questions.json) scores; compare.sh's questions_version guard enforces this mechanically",
  "grading": "deterministic substring matching, case-insensitive; see README.md",

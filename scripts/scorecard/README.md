@@ -53,6 +53,17 @@ D10 tracks the SemEngine pin. P02 now asks for the direct callers of
 `graph.LifecycleOwner`, which `code_impact` names without returning their bodies;
 both rot with the code they cite.
 
+**Version 8 is a grader change and does not compare to version 7** (#598). Since
+#534, `code_impact` (contract v2) names a symbol's direct dependents in a paged
+`dependents` block keyed by the seed's handle, not in `relations`, and the v7
+grader never read it, so every impact question graded `miss` even when the answer
+named exactly what it expected. The grader now reads each dependents entry's name
+as content, and its path as a file stem for a question that sets
+`grade_relation_files`; the block's handle keys stay non-content. Regraded from
+their retained answers against the set the runs used (D10 as at `86626c0`),
+beta.15 dogfood moves from 28/36 to 33/36 (I01, P01–P04) and the beta.10 control
+stays 32/36. Questions are unchanged.
+
 **Two more comparability rules ship with v4:**
 
 - **Corpora never compare.** The OSH question set (`questions-osh.json`) is its
@@ -543,6 +554,11 @@ configurations the regex parser ingests exist in the graph — see
 **Version 3 adds `grade_relation_files` to I01 and P02** (#230). It does not compare
 with v2: both questions missed on every arm under the #269 grader even though
 retrieval was right.
+
+**Version 4 is the dogfood set's v8 grader change** (#598): `code_impact`'s
+`dependents` block is now read. It does not compare with v3: regraded from their
+retained answers, beta.15 moves from 10/13 to 13/13 (I01, P01, P02) and the beta.10
+control stays 12/13.
 
 ## Arm-D readiness — dormant LLM-cost fields
 
