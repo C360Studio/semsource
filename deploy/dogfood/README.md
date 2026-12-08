@@ -99,6 +99,9 @@ Rules for agents:
   a symbol changes), `code_search` (natural-language code search), `doc_context` (READMEs/ADRs),
   `graph_search` (word search across code, docs, config and commits), `code_changes` (what
   changed between two versions).
+- `code_changes` compares two values of a source's `version` setting within one `project`; git
+  tags and commit IDs are not versions. No source on this instance declares a `version`, so
+  `code_changes` returns no changes here, with a note saying so (#609, #625).
 - For Go structure in your own checkout (who calls this, what implements this), use `gopls`;
   for a filename or a known string, `find` and `grep`. Use SemSource for the rest: docs and
   topic search, and questions across repositories, languages, and kinds of thing (code, docs,
