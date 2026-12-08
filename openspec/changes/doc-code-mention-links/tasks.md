@@ -22,7 +22,7 @@ request archives it. Each implementation task cites its premise and the test tha
   `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
   excluded, the first 64 distinct kept).
 
-- [ ] 2.2 A link target resolving to a root-level name of identifier form is recorded with a leading `./` (D2 as
+- [x] 2.2 A link target resolving to a root-level name of identifier form is recorded with a leading `./` (D2 as
   amended on PR #631, comment 7532434887). Test: from a root document `./main.go` and `./Start/` give `./main.go`
   and `./Start`; `docker-compose.yml` and `pkg/x.go` are unchanged; `../main.go` from `docs/` gives `./main.go`.
 
@@ -46,19 +46,21 @@ request archives it. Each implementation task cites its premise and the test tha
   ambiguity; a file with the same basename at a different path drops out; a path mention issues `byName`, never
   `predicate`; a refused or unreadable-row reply writes no change and fails the pass.
 
-- [ ] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
+- [x] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
   before the listing and the passage revision; every observed candidate that matches or could match shown by the
   replies, else the pass fails; a `./` mention resolves only to the exact file or folder and an identifier never as
   a path; holders listed once when code is marked stale. Tests: `./Start` with no folder and one function `Start`
   links nothing; `./Start` and `Start` beside both link the folder and the function; a cached reply below a later
   passage's floor is asked again.
-- [ ] 3.5 Review round 2 (PR #631, comment 7532506761): a reply whose result array is null or holds a row naming no
+- [x] 3.5 Review round 2 (PR #631, comment 7532506761): a reply whose result array is null or holds a row naming no
   entity is refused, for names and holders; `(*T).M` matches only a Go method; a candidate's file, receiver and
   enclosing type are read exactly before its qualifiers are judged; a recovered ID counts against `max_entities`
   only when found; holders are listed on every pass holding stale code, and a holder listing behind the head
   re-runs the pass; cancellation is checked on entry and while building. Tests: a `{}` row after a valid match; a
   Java method for `(*T).Run`; a file whose package changed since the listing; a deleted index member under a full
   budget; a write conflict and a lagging holder listing while the passage stays omitted; a cancelled code-only pass.
+  The specialist's R4-1: an index refusing as not ready re-runs the pass, and a pass holding no passage lists no
+  holders. Tests: a code-only pass with stale code asks no index; a holder listing refused as not ready re-runs.
 
 ## 4. Read surface (D4, D5, D6)
 

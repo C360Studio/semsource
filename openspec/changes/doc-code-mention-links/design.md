@@ -86,7 +86,7 @@ no revision) and the passage's exact revision; a reply cached in the pass is reu
 Complete means the reply carries its result array (`data.matches`, never null) and every row names an entity and
 the name it matched, every candidate the listing or a reply names is read exactly, and every one that matches or
 could match appears in the replies; one missing leaves uniqueness unconfirmed and fails the decision and the pass, which
-re-runs when the index is behind. A refused, partial or unreadable-row reply writes no change for that passage and
+re-runs when the index is behind or not yet ready. A refused, partial or unreadable-row reply writes no change for that passage and
 fails the pass. An entity read exactly that the listing omitted counts against `max_entities` only once the read
 finds it; an ID the read does not find is remembered for the pass and costs nothing. The write stays fenced at
 the passage's revision. Rejected: link every candidate; rank by path
@@ -105,11 +105,11 @@ incomplete. Rejected: a stored per-mention reason or mapping; hiding unlinked me
 On a successful pass the linker uses the marker changes that pass actually applied: it clears every link of a stale
 passage, removes links to any stale target, and reconsiders passages and targets whose markers cleared. At read
 time a relationship is hidden in both directions as soon as either endpoint carries a marker. When a pass marks a
-code entity stale, and on every pass that holds a stale code entity (so a cleanup an earlier attempt or request
-left unfinished is redone), one `predicate` request for `doc.link.mentions` with no value, ready at the head, lists
+code entity stale, and on every pass that holds a stale code entity and a passage with a mention or a link (so a
+cleanup an earlier attempt or request left unfinished is redone, and a code-only authority never asks the index), one `predicate` request for `doc.link.mentions` with no value, ready at the head, lists
 every link holder from the index's keys (its `data.entities` an array of IDs, never null), so a holder the listing
-omitted is read exactly (within the pass budget) and loses its link. A holder listing behind the head re-runs the
-pass as a lookup does. No new state.
+omitted is read exactly (within the pass budget) and loses its link. A holder listing behind the head or refused as not
+ready re-runs the pass as a lookup does. No new state.
 Rejected: keep links to stale targets and flag them (a removed function would still read as documented).
 
 ### D6 Relations-only roles `mentions` and `mentioned_in` (ruled: yes)
