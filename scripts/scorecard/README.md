@@ -56,8 +56,8 @@ both rot with the code they cite.
 **Version 8 is a grader change and does not compare to version 7** (#598). Since
 #534, `code_impact` (contract v2) names a symbol's direct dependents in a paged
 `dependents` block keyed by the seed's handle, not in `relations`, and the v7
-grader never read it, so every impact question graded `miss` even when the answer
-named exactly what it expected. The grader now reads each dependents entry's name
+grader never read it, so a question whose expected evidence appeared only in that
+block graded `miss` even when the answer named exactly what it expected. The grader now reads each dependents entry's name
 as content, and its path as a file stem for a question that sets
 `grade_relation_files`; the block's handle keys stay non-content. Regraded from
 their retained answers against the set the runs used (D10 as at `86626c0`),
@@ -555,10 +555,19 @@ configurations the regex parser ingests exist in the graph — see
 with v2: both questions missed on every arm under the #269 grader even though
 retrieval was right.
 
-**Version 4 is the dogfood set's v8 grader change** (#598): `code_impact`'s
+**Version 1004 is the dogfood set's v8 grader change** (#598): `code_impact`'s
 `dependents` block is now read. It does not compare with v3: regraded from their
 retained answers, beta.15 moves from 10/13 to 13/13 (I01, P01, P02) and the beta.10
 control stays 12/13.
+
+**OSH versions are numbered from 1000 on; dogfood versions stay below 1000.**
+`compare.sh` tells the two sets apart only by `questions_version`, and OSH v1–v3
+reused numbers that dogfood results also carry (`results/v4-dogfood-B.json` is v4,
+and a plain OSH v4 would have compared with it). The OSH set's fourth revision is
+therefore 1004, and each later one is 1000 plus its revision. Retained OSH v1–v3
+results still share numbers with dogfood v1–v3, and the guard cannot separate those;
+check each file's `label` before quoting such a pair. `test-matcher.sh` checks the
+range and that a mixed pair is refused.
 
 ## Arm-D readiness — dormant LLM-cost fields
 

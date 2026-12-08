@@ -228,6 +228,21 @@ got="$("$here/first-hit.sh" "$fh/q.json" "$fh/r.json" | jq -c '{at20, ranks}')"
 [ "$got" = '{"at20":1,"ranks":"R20=20 R21=21 NONE=-"}' ] && ok "rank 20 counts, rank 21 and no match do not" || fail "first-hit hits@20: $got"
 rm -rf "$fh"
 
+echo "10. compare.sh keeps the OSH and dogfood corpora apart (#598)"
+# compare.sh's only identity check is questions_version, so the two sets must
+# never share a number: OSH versions are 1000 and up, dogfood below 1000.
+dv=$(jq '.version' "$here/questions.json"); ov=$(jq '.version' "$here/questions-osh.json")
+[ "$dv" -lt 1000 ] && ok "dogfood set version $dv is below 1000" || fail "dogfood set version $dv is not below 1000"
+[ "$ov" -ge 1000 ] && ok "OSH set version $ov is 1000 or above" || fail "OSH set version $ov is below 1000"
+cmp_d="$(mktemp -d)"
+cp "$here/results/beta15-tier0-osh-B.json" "$here/results/beta10-tier0-osh-B.json" "$cmp_d/"
+for f in "$cmp_d"/*.json; do "$here/regrade.sh" "$f" "$here/questions-osh.json" >/dev/null 2>&1 || fail "regrade of $(basename "$f") failed"; done
+"$here/compare.sh" "$cmp_d/beta15-tier0-osh-B.json" "$here/results/v4-dogfood-B.json" >/dev/null 2>&1
+[ $? -eq 1 ] && ok "a regraded OSH result is refused beside the retained dogfood v4 result" || fail "compare.sh accepted an OSH/dogfood pair"
+"$here/compare.sh" "$cmp_d/beta15-tier0-osh-B.json" "$cmp_d/beta10-tier0-osh-B.json" >/dev/null 2>&1
+[ $? -eq 0 ] && ok "two OSH results regraded with the current set still compare" || fail "compare.sh refused two OSH results on one set"
+rm -rf "$cmp_d"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"
