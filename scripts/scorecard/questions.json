@@ -1,5 +1,5 @@
 {
- "version": 7,
+ "version": 8,
  "corpus": "the semsource repository itself",
  "grading": "deterministic substring matching, case-insensitive; see README.md",
  "composition": "composition-band questions are gated by check-composition.py: their expect_all facts must not co-occur in any single ingested passage or code file, so single-shot retrieval cannot answer them from one chunk; see README.md",
