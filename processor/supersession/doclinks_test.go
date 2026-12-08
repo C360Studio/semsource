@@ -36,6 +36,8 @@ type linkWorld struct {
 	// lookupErr refuses every lookup; unreadable reports rows left out.
 	lookupErr  error
 	unreadable int
+	// notReached refuses that many lookups as not yet indexed.
+	notReached int
 	// beforeWrite runs before a reconcile is applied.
 	beforeWrite func(projection.ReconcileMutation)
 	lookups     []string
@@ -72,6 +74,10 @@ func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []b
 		w.lookups = append(w.lookups, subject)
 		if w.lookupErr != nil {
 			return nil, w.lookupErr
+		}
+		if w.notReached > 0 {
+			w.notReached--
+			return nil, errs.ClassifiedCode(errs.ErrorTransient, gtypes.ErrorCodeRevisionNotReached, errors.New("min_revision above the indexed revision"))
 		}
 		var req struct {
 			Name        string  `json:"name"`
@@ -313,6 +319,8 @@ func TestLinkerMatchesEveryWrittenQualifier(t *testing.T) {
 		javaBar    = sysSvc + "java.method.Foo-java-Foo-bar"
 		javaBar2   = sysSvc + "java.method.Baz-java-Baz-bar"
 		javaBaz    = sysSvc + "java.class.Baz-java-Baz"
+		javaQ      = sysSvc + "java.class.com-acme-Q-java-Q"
+		javaRun    = sysSvc + "java.method.com-acme-Q-java-Q-run"
 	)
 	code := []gtypes.EntityState{
 		linkCode(natsFile, "file", "client.go", "natsclient/client.go", "natsclient", ref(semsourceast.CodeContains, natsClient)),
@@ -328,6 +336,8 @@ func TestLinkerMatchesEveryWrittenQualifier(t *testing.T) {
 		linkCode(javaBar, "method", "bar", "Foo.java", "", ref(semsourceast.CodeBelongsTo, javaClass)),
 		linkCode(javaBaz, "class", "Baz", "Baz.java", "", ref(semsourceast.CodeContains, javaBar2)),
 		linkCode(javaBar2, "method", "bar", "Baz.java", "", ref(semsourceast.CodeBelongsTo, javaBaz)),
+		linkCode(javaQ, "class", "Q", "src/com/acme/Q.java", "com.acme", ref(semsourceast.CodeContains, javaRun)),
+		linkCode(javaRun, "method", "run", "src/com/acme/Q.java", "com.acme", ref(semsourceast.CodeBelongsTo, javaQ)),
 	}
 	tests := []struct {
 		mention string
@@ -344,6 +354,9 @@ func TestLinkerMatchesEveryWrittenQualifier(t *testing.T) {
 		{"b.c.Name", nil},
 		{"Foo.bar", []string{javaBar}},
 		{"bar", nil},
+		{"com.acme.Q.run", []string{javaRun}},
+		{"src.com.acme.Q.run", []string{javaRun}},
+		{"org.acme.Q.run", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.mention, func(t *testing.T) {
@@ -510,6 +523,16 @@ func TestLinkerConfirmsUniquenessWithACompleteLookup(t *testing.T) {
 		w.omit[c1] = true
 		if err := w.pass(t); err != nil {
 			t.Fatal(err)
+		}
+		if got := w.links(p); !slices.Equal(got, []string{c1}) {
+			t.Fatalf("links = %v, want [%s]", got, c1)
+		}
+	})
+	t.Run("an index not yet at the passage's revision re-runs the pass", func(t *testing.T) {
+		w := newLinkWorld(fn(c1, "NewController", "a.go", "svc"), passageWith(p, "NewController"))
+		w.notReached = 1
+		if err := w.pass(t); err != nil {
+			t.Fatalf("pass = %v, want the re-run to link", err)
 		}
 		if got := w.links(p); !slices.Equal(got, []string{c1}) {
 			t.Fatalf("links = %v, want [%s]", got, c1)

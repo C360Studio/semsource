@@ -13,6 +13,7 @@ import (
 
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/graph"
 	semsourceast "github.com/c360studio/semsource/source/ast"
@@ -177,17 +178,24 @@ func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt in
 		scopes = append(scopes, tripleString(p.Triples, semsourceast.DcTitle))
 		cur = p
 	}
-	pkg := tripleString(e.Triples, semsourceast.CodePackage)
-	if pkg != "" {
-		scopes = append(scopes, pkg)
+	// A dotted package (Java's com.acme.foo) is one scope per segment, as a
+	// mention writes it.
+	var pkg []string
+	if p := tripleString(e.Triples, semsourceast.CodePackage); p != "" {
+		pkg = strings.Split(p, ".")
+		slices.Reverse(pkg)
+		scopes = append(scopes, pkg...)
 	}
 	dirs := strings.Split(path.Dir(tripleString(e.Triples, semsourceast.CodePath)), "/")
 	slices.Reverse(dirs)
-	for i, d := range dirs {
-		if d == "." || d == "" || (i == 0 && d == pkg) {
-			continue
+	skip := 0 // the package's own directories were matched as the package
+	for skip < len(dirs) && skip < len(pkg) && dirs[skip] == pkg[skip] {
+		skip++
+	}
+	for _, d := range dirs[skip:] {
+		if d != "." && d != "" {
+			scopes = append(scopes, d)
 		}
-		scopes = append(scopes, d)
 	}
 	return scopes, -1
 }
@@ -301,7 +309,9 @@ type linkLookup interface {
 // (semengine#821). The links group is then reconciled fenced at the passage's
 // read revision. A failed read, lookup or write writes nothing for that
 // passage and is returned, joined, as the pass's failure; conflictOnly
-// reports that every failure is a revision_mismatch refusal, which re-runs it.
+// reports that every failure is a revision_mismatch refusal, or an index not
+// yet at the passage's revision, which re-runs it: a passage whose marker this
+// attempt cleared was written a moment before its lookup asks for it.
 func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut lifecycleMutator, entities []gtypes.EntityState, stale map[string]bool) (conflictOnly bool, err error) {
 	g := newLinkGraph(entities, stale)
 	written := 0
@@ -318,6 +328,8 @@ func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut 
 			continue
 		}
 		if slices.Equal(g.desiredLinks(e), currentLinks(e.Triples)) {
+			// Nothing to write, so nothing to confirm. A competing candidate
+			// the listing omitted (semengine#821) is seen by a later pass.
 			continue
 		}
 		if ctx.Err() != nil {
@@ -326,7 +338,7 @@ func (c *Component) reconcileDocLinks(ctx context.Context, look linkLookup, mut 
 		wrote, perr := c.relinkPassage(ctx, look, mut, g, e.ID, prefix)
 		if perr != nil {
 			err = errors.Join(err, perr)
-			conflictOnly = conflictOnly && isRevisionMismatch(perr)
+			conflictOnly = conflictOnly && (isRevisionMismatch(perr) || isRevisionNotReached(perr))
 			continue
 		}
 		if wrote {
@@ -472,6 +484,13 @@ func (p prefixQuerier) request(ctx context.Context, subject string, req, resp an
 		return fmt.Errorf("decode %s reply: %w", subject, err)
 	}
 	return nil
+}
+
+// isRevisionNotReached reports graph-index's refusal of a lookup whose
+// min_revision it has not indexed yet. It never waits, so a re-run asks again.
+func isRevisionNotReached(err error) bool {
+	var ce *errs.ClassifiedError
+	return errors.As(err, &ce) && ce.Code == gtypes.ErrorCodeRevisionNotReached
 }
 
 func completeReply(indexed, minRevision uint64, unreadable, damaged int) error {
