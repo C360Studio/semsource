@@ -1,0 +1,32 @@
+# Go function and method dependents disclose uses as a value — tasks
+
+## 0. Approval
+
+- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
+  Hold: OPEN-Q proposal awaits owner approval
+
+## 1. Repro (each fails on main unless marked a guard)
+
+- [ ] 1.1 A healthy read of a Go function seed returns `complete` true and a note beginning with the sentence.
+  Premise: `seedNote` returns `""` for type `function`. Test: `TestImpactDependentsGoCallablesCarryValueUseNote`.
+- [ ] 1.2 The same for a Go method seed, and a failed read keeps the note with `complete` false.
+- [ ] 1.3 Guard: a Go struct, a TypeScript function and a Python class seed carry no note (kills a mutant matching
+  the type only, and one matching the language only); the Go interface note is unchanged.
+  Test: `TestImpactDependentsOtherSeedsCarryNoNote` (Go function case moves to 1.1).
+- [ ] 1.4 Guard: the note survives the MCP projection for a Go function seed.
+
+## 2. Implementation
+
+- [ ] 2.1 `goValueUseNote` constant and the `seedNote` case for `function` and `method` (design D1-D3).
+
+## 3. Verification
+
+- [ ] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/code-context/...
+  ./processor/mcp-gateway/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
+- [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new type case are each caught.
+- [ ] 3.3 If PR #587 has landed: merge `main`, join the sentences (design D4), add the MODIFIED delta, re-approve.
+
+## 4. Archive
+
+- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+  commit.
