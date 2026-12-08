@@ -6,7 +6,8 @@ PR #631 (comment 7531246617: A, `byName` on the basename); D2, D3 and D5 amended
 (comment 7532434887: freshness floor, completeness, explicit-path spelling, holder listing) and review round 2
 (comment 7532506761: well-formed replies, Go receivers, exact scopes, budget, a cleanup that survives a failed
 attempt); D2, D3 and D5 corrected to the approval judge's ruling (comment 7533204263: retained mentions, holder
-lookup on observed stale code).
+lookup on observed stale code) and to its ruling at 198ad98295c0 (comment 7533425804: an identifier spelling no path
+can produce).
 
 ## Context
 
@@ -60,20 +61,21 @@ parser owns the call edge and has the types to resolve it. Adopter seam: the lin
 The first 64 distinct eligible mentions in document order: Markdown and AsciiDoc inline code spans outside fenced
 and listing blocks whose text is an identifier form (`Name`, `Name()`, `a.b.Name`, `T.M`, `(*T).M`) or a path, and
 relative link targets. A relative link resolves from its document's directory against the indexed root, so
-`../../pkg/x.go` from `docs/adr/` is `pkg/x.go`; a target leaving the root is dropped. A mention of identifier form
-records its origin in its spelling: a code span keeps its backticks (`` `Start` ``), and a link target, which
-resolves to a root-level name, takes a leading `./` (`[f](./Start/)` records `./Start`). Any other mention holds a
-slash or is no identifier form, and names a path whichever way it was written, so it is recorded bare. Prose, code blocks and
+`../../pkg/x.go` from `docs/adr/` is `pkg/x.go`; a target leaving the root is dropped. Store a fresh
+identifier with a spelling that neither a normalized link target nor a retained path span can produce: an
+identifier-form code span is recorded as `id//` followed by the identifier (`` `Start` `` records `id//Start`). A
+cleaned link target never holds `//`, and a path span needs a segment after each slash. A link target that resolves
+to a root-level name of identifier form takes a leading `./` (`[f](./Start/)` records `./Start`). Any other mention,
+a path span or link target, is recorded as it resolves, a file named `` `Start` `` included. Prose, code blocks and
 plain-text documents give none. Rejected: prose words; code-block identifiers (unbounded false links).
 
 ### D3 Exactly one live match, same system first, every qualifier matched (ruled: yes, corrected)
 
-A backticked mention is an identifier; a mention holding a slash (`./Start` included) or of no identifier form is a
-path; it is never read both ways. A path resolves only to the file or folder with that exact path; an identifier only
-to a symbol by the rules below. Resolve a colliding spelling only when its path or identifier origin is established.
-A retained mention whose kind cannot be established stays unlinked until the passage is republished with an
-unambiguous spelling: a bare mention of identifier form, recorded before D2's spelling (`Start` from either
-`` `Start` `` or `[f](./Start/)`), is such a mention, for the linker and for `unlinked_mentions` alike. A candidate has no stale marker and its name equals the mention's identifier. Qualifiers, right to left, must each
+Both callers, the linker and `unlinked_mentions`, recognize the `id//` spelling as an identifier; any other mention
+of no identifier form (`./Start`, `pkg/x.go` and `` `Start` `` included) is an explicit path. Explicit paths resolve
+only to the exact file or folder; an identifier only to a symbol by the rules below; a mention is never read both
+ways. A retained spelling with unknown origin stays unlinked until republish: a bare mention of identifier form,
+recorded before D2's spelling (`Start` from either `` `Start` `` or `[f](./Start/)`), is one. A candidate has no stale marker and its name equals the mention's identifier. Qualifiers, right to left, must each
 match: the receiver type (`code.relationship.receiver`, for `T.M` and `(*T).M`) or enclosing type, then the package
 name (the symbol's, else its file's), then the preceding directories of its path; any unmatched qualifier leaves the
 mention unlinked. `(*T).M` is Go syntax: only a Go method whose receiver is `T` matches it, while `T.M` matches in

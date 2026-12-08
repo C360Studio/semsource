@@ -4,15 +4,17 @@
 
 A Markdown or AsciiDoc passage SHALL record, as plain strings it owns, the first 64 distinct mentions in document
 order: inline code spans outside fenced or listing blocks whose text is an identifier form or a path, and relative
-link targets resolved from the document's directory within the indexed root. A mention of identifier form SHALL
-record its origin: a code span within its backticks, a link target with a leading `./`. Prose, code-block contents,
+link targets resolved from the document's directory within the indexed root. A fresh identifier SHALL be
+stored with a spelling that neither a normalized link target nor a retained path span can produce (`id//` followed
+by the identifier); both callers SHALL recognize that spelling as an identifier. Explicit paths SHALL resolve only to
+the exact file or folder. A retained spelling with unknown origin SHALL stay unlinked until republish. Prose, code-block contents,
 targets leaving the root and plain-text documents SHALL give none.
 
 #### Scenario: Backticked names are recorded and prose is not
 
 - **GIVEN** a passage reading "Call `natsclient.Client` to start" followed by a fenced block containing `ctx := x`
 - **WHEN** the doc source ingests it
-- **THEN** the passage records ``` `natsclient.Client` ``` (with its backticks) only
+- **THEN** the passage records `id//natsclient.Client` only
 
 #### Scenario: A relative link resolves within the root
 

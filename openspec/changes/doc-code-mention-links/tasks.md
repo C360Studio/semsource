@@ -22,10 +22,11 @@ request archives it. Each implementation task cites its premise and the test tha
   `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
   excluded, the first 64 distinct kept).
 
-- [x] 2.2 A mention of identifier form records its origin (D2 as amended on PR #631, comments 7532434887 and
-  7533204263): a code span keeps its backticks and a link target takes a leading `./`. Test: from a root document
-  `` `Start` `` gives `` `Start` ``, `./main.go` and `./Start/` give `./main.go` and `./Start`; `docker-compose.yml`,
-  `pkg/x.go` and a span `` `pkg/x.go` `` are recorded bare; `../main.go` from `docs/` gives `./main.go`.
+- [ ] 2.2 A mention of identifier form records its origin (D2 as amended on PR #631, comments 7532434887,
+  7533204263 and 7533425804): a code span as `id//` and the identifier, a root-level link target with a leading
+  `./`. Test: from a root document `` `Start` `` gives `id//Start`, `[f](./%60Start%60)` gives `` `Start` ``, and both
+  together give both; `./main.go` and `./Start/` give `./main.go` and `./Start`; `docker-compose.yml`, `pkg/x.go`
+  and a span `` `pkg/x.go` `` are recorded bare; `../main.go` from `docs/` gives `./main.go`.
 
 ## 3. The lifecycle pass links mentions (D1, D3, D5)
 
@@ -47,13 +48,15 @@ request archives it. Each implementation task cites its premise and the test tha
   ambiguity; a file with the same basename at a different path drops out; a path mention issues `byName`, never
   `predicate`; a refused or unreadable-row reply writes no change and fails the pass.
 
-- [x] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
+- [ ] 3.4 The D3 and D5 amendment (PR #631, comment 7532434887): replies reused only at the floor of the head read
   before the listing and the passage revision; every observed candidate that matches or could match shown by the
   replies, else the pass fails; a `./` mention resolves only to the exact file or folder and an identifier never as
-  a path, and a retained bare mention of identifier form stays unlinked (comment 7533204263). Tests: with no folder
-  and one function `Start`, `./Start` links nothing, `` `Start` `` links the function and a retained `Start` links
-  nothing; beside both, `./Start` links the folder, `` `Start` `` the function and a retained `Start` nothing; a
-  cached reply below a later passage's floor is asked again.
+  a path, an `id//` mention is an identifier, and a retained bare mention of identifier form stays unlinked
+  (comments 7533204263, 7533425804). Tests: with no folder and one function `Start`, `./Start` and `` `Start` ``
+  (a file named so) link nothing, `id//Start` links the function, both in one passage link only the function, and a
+  retained `Start` links nothing; beside both, `./Start` links the folder, `id//Start` the function and a retained
+  `Start` nothing; a retained #620 path (`pkg/x.go`) links its file; a cached reply below a later passage's floor is
+  asked again.
 - [x] 3.5 Review round 2 (PR #631, comment 7532506761): a reply whose result array is null or holds a row naming no
   entity is refused, for names and holders; `(*T).M` matches only a Go method; a candidate's file, receiver and
   enclosing type are read exactly before its qualifiers are judged; a recovered ID counts against `max_entities`
