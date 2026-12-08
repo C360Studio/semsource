@@ -1,0 +1,98 @@
+{
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "pins": {
+    "semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found by a way when any of its literals occurs, case-insensitively, in that way's retained output. Code entries match a name or a path:line, because gopls prints locations and SemSource prints names; doc entries match a path or a title",
+  "entries": [
+    {
+      "id": "K1",
+      "kind": "code",
+      "repo": "semsource",
+      "what": "marshalManifest builds the payload (processor/source-manifest/component.go:221)",
+      "match": [
+        "marshalManifest",
+        "processor/source-manifest/component.go:221"
+      ]
+    },
+    {
+      "id": "K2",
+      "kind": "code",
+      "repo": "semsource",
+      "what": "publishManifest publishes it as ManifestType (processor/source-manifest/component.go:248)",
+      "match": [
+        "publishManifest",
+        "processor/source-manifest/component.go:248"
+      ]
+    },
+    {
+      "id": "K3",
+      "kind": "code",
+      "repo": "semsource",
+      "what": "RegisterPayloads registers its factory (processor/source-manifest/payload_registry.go:18)",
+      "match": [
+        "processor/source-manifest/payload_registry.go"
+      ]
+    },
+    {
+      "id": "K4",
+      "kind": "code",
+      "repo": "semteams",
+      "what": "the copied contract type ManifestPayload, same wire type semsource/manifest/v1 (cmd/semteams/semsource/payload_manifest.go:11)",
+      "match": [
+        "cmd/semteams/semsource/payload_manifest.go"
+      ]
+    },
+    {
+      "id": "K5",
+      "kind": "code",
+      "repo": "semteams",
+      "what": "RegisterPayloads registers the copy's factory (cmd/semteams/semsource/payload.go:67)",
+      "match": [
+        "cmd/semteams/semsource/payload.go"
+      ]
+    },
+    {
+      "id": "D1",
+      "kind": "doc",
+      "repo": "semsource",
+      "what": "spec ingestion-readiness, Requirement: A full ingest transport stream SHALL NOT stop SemSource from starting (the manifest broadcast's retry)",
+      "match": [
+        "ingestion-readiness",
+        "SHALL NOT stop SemSource from starting"
+      ]
+    },
+    {
+      "id": "D2",
+      "kind": "doc",
+      "repo": "semsource",
+      "what": "ADR-0001: /ws no longer exports raw graph.ingest manifest payloads",
+      "match": [
+        "0001-websocket-exports-raw-entities",
+        "ADR-0001: WebSocket Output Exports"
+      ]
+    },
+    {
+      "id": "D3",
+      "kind": "doc",
+      "repo": "semsource",
+      "what": "ADR-0013: the substrate cutover table, /ws manifest export row",
+      "match": [
+        "0013-substrate-cutover-to-semengine",
+        "ADR-0013: SemSource's substrate is SemEngine"
+      ]
+    },
+    {
+      "id": "D4",
+      "kind": "doc",
+      "repo": "semsource",
+      "what": "AGENTS.md: the payload pattern names processor/source-manifest/payload_registry.go as its reference, and manifest broadcasts on graph.ingest.*",
+      "match": [
+        "AGENTS.md",
+        "Component pattern"
+      ]
+    }
+  ]
+}

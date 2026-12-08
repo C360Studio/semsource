@@ -569,6 +569,51 @@ results still share numbers with dogfood v1–v3, and the guard cannot separate 
 check each file's `label` before quoting such a pair. `test-matcher.sh` checks the
 range and that a mixed pair is refused.
 
+## The relationship corpus — questions across repositories and kinds
+
+Every set above runs on one repository, so no question in them can cross a
+repository boundary, which is where a language server has no answer (#610).
+`corpus-rel.sh <target-dir>` clones semsource, semengine and semteams and checks
+each out **detached at a pinned commit** (recorded in the script). Unlike the
+other corpora it keeps git history, because commits are one of the kinds of thing
+the band asks about, and the stack ingests each clone as a `repo` source by local
+path with the repository's URL, so slugs match the live dogfood instance.
+
+`questions-rel.json` (label `rel-v1`, `version` 2001) holds the `relationship`
+band: each answer needs two repositories, or two kinds of thing (code, docs,
+config, commits). It is its own comparability domain. **Relationship versions
+are numbered from 2000 on**, beside dogfood (below 1000, v8 today) and OSH (the
+1000s, 1004 today), so `compare.sh` refuses a relationship result paired with
+either. Every expected literal was read from the pinned trees by hand. There is no
+rot checker: the corpus is pinned, so a fact cannot move until a pin does, and
+bumping a pin means re-verifying every question by hand and bumping the version.
+
+Run it on the mini as its own compose project. **Every lifecycle and scoring
+command names the project** (`-p semrel`); nothing here, including the generic
+`docker compose down -v` in *The A/B procedure*, gives authority over the live
+dogfood stack:
+
+```bash
+scripts/scorecard/corpus-rel.sh "$W/corpus"
+mkdir -p "$W/configs" && cp scripts/scorecard/results/rel-v1/rel.json "$W/configs/"
+SEMREL_CONFIGS="$W/configs" SEMREL_CORPUS="$W/corpus" SEMSOURCE_CONFIG=rel.json \
+  docker compose -p semrel -f docker-compose.yml \
+  -f scripts/scorecard/results/rel-v1/compose.rel.yml up -d nats semsource
+SEMSOURCE_HTTP_PORT=38080 SCORECARD_QUESTIONS=scripts/scorecard/questions-rel.json \
+  scripts/scorecard/run.sh <label>
+SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh "$W/corpus" <label>-inventory
+```
+
+`inventory.sh` answers the trial's inventory question ("what in semsource and
+semteams depends on semsource's manifest payload, and which ADRs and specs govern
+it") **both ways**: a fixed list of `grep` and pinned-`gopls` commands over a
+`go.work` of the three modules, and a fixed list of SemSource MCP calls. It keeps
+every output, grades each way against the hand-written key
+(`results/rel-v1/inventory-key.json`, read only after both ways ran), and records
+bytes per way, with tokens as bytes/4, an estimate. The grep way is a floor like
+arm A: it charges the lines grep prints, not the files an agent would then open.
+The band's R03 is the same question's code half in one call, graded as usual.
+
 ## Arm-D readiness — dormant LLM-cost fields
 
 A future research-graph deep-search arm will spend LLM calls at query time. The
