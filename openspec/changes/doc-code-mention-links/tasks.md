@@ -24,9 +24,9 @@ request archives it. Each implementation task cites its premise and the test tha
 
 ## 3. The lifecycle pass links mentions (D1, D3, D5)
 
-- [ ] 3.1 Guard first: a passage republish leaves a `doc.link.` edge alone. Premise: `graph/contract.go:35-64`.
+- [x] 3.1 Guard first: a passage republish leaves a `doc.link.` edge alone. Premise: `graph/contract.go:35-64`.
   Test: `OwnedPredicates` excludes the link predicate; the contract has a disjoint group `links`.
-- [ ] 3.2 Linker in the lifecycle pass after markers are applied, reconciling group `links` fenced at the revision
+- [x] 3.2 Linker in the lifecycle pass after markers are applied, reconciling group `links` fenced at the revision
   each passage was resolved from, with the pass's revision-conflict re-run and failure reporting. Premise:
   `processor/supersession/lifecycle.go:132-168`, semengine `pkg/projection/mutation_types.go:44-53`. Tests
   (literal expected edges): unique in own system; none in own system and unique elsewhere; two in own system and
@@ -34,7 +34,7 @@ request archives it. Each implementation task cites its premise and the test tha
   unmatched qualifier unlinked; file path and folder path; stale candidate excluded; stale passage emptied; a
   restored symbol relinked; doc-before-code history across two passes; a code-only change making a name ambiguous
   removes the link.
-- [ ] 3.3 Uniqueness confirmed by a complete, ready lookup (`byName`, `predicate` with a path value). Premise:
+- [x] 3.3 Uniqueness confirmed by a complete, ready lookup (`byName`, `predicate` with a path value). Premise:
   semengine#821; graph-index `query.go:309-330,641-700`. Tests: two live matching functions named `NewController` in
   the passage's own system, only one of which appears in the listing, writes no link; a refused or unreadable-row reply writes no change and fails the pass.
 

@@ -194,6 +194,8 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	// A failed exact read is not a revision_mismatch, so it is never re-run.
 	failures := readErr
 	conflictOnly = readErr == nil
+	// applied records the markers this attempt wrote, for the linker (D5).
+	applied := make(map[string]bool, len(toMark)+len(toClear))
 
 	for _, tr := range toMark {
 		if err := ctx.Err(); err != nil {
@@ -205,6 +207,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 			continue
 		}
 		resp.Marked++
+		applied[tr.Subject] = true
 		c.rememberStale(tr.Subject, owners[tr.Subject])
 	}
 	for _, id := range toClear {
@@ -217,7 +220,12 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 			continue
 		}
 		resp.Cleared++
+		applied[id] = false
 		delete(c.staleSeen, id)
+	}
+
+	if failures == nil {
+		conflictOnly, failures = c.reconcileDocLinks(ctx, q, mut, append(slices.Clone(entities), omitted...), applied)
 	}
 
 	c.logger.Info("lifecycle pass complete",
