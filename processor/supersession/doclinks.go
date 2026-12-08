@@ -60,25 +60,26 @@ func (r mentionRef) lookupKeys() []string {
 }
 
 // parseMention reads one recorded mention (D2, D3 as amended on PR #631). A
-// backticked mention is an identifier: `Name`, `Name()`, `a.b.Name`, `T.M` or
-// `(*T).M` names a symbol. A mention holding a slash (./Start included), or of
-// no identifier form, names a path. A bare mention of identifier form was
-// recorded before D2's spelling, from a code span or a link alike: its kind
-// cannot be established, so it names nothing until the passage is republished.
+// mention spelled identifierPrefix and an identifier form names a symbol:
+// `Name`, `Name()`, `a.b.Name`, `T.M` or `(*T).M`. Any other mention of no
+// identifier form (./Start, pkg/x.go, a file named `Start`) is an explicit
+// path. A bare identifier form was recorded before that spelling, from a code
+// span or a link alike: its origin is unknown, so it names nothing until the
+// passage is republished.
 func parseMention(m string) mentionRef {
-	if inner, ok := strings.CutPrefix(m, "`"); ok {
-		if inner, ok = strings.CutSuffix(inner, "`"); ok {
-			if ref, ok := parseIdentifier(inner); ok {
-				return ref
-			}
-		}
-		return mentionRef{}
+	if inner, ok := strings.CutPrefix(m, identifierPrefix); ok {
+		ref, _ := parseIdentifier(inner)
+		return ref
 	}
 	if _, ok := parseIdentifier(m); ok {
 		return mentionRef{}
 	}
 	return parsePath(m)
 }
+
+// identifierPrefix starts a recorded identifier mention; the doc source
+// writes the same spelling.
+const identifierPrefix = "id//"
 
 // parseIdentifier reads an identifier form, or reports that m is none.
 func parseIdentifier(m string) (mentionRef, bool) {

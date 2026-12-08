@@ -435,19 +435,24 @@ func closingRun(t string, from, n int) int {
 }
 
 // spanMention returns a code span's trimmed text when it is an identifier form
-// or a path, with a path's trailing slash dropped. An identifier form keeps its
-// backticks, so it reads as an identifier, never as a root-level path (D2 as
-// amended on PR #631); a bare one is a mention recorded before that spelling.
+// or a path, with a path's trailing slash dropped. An identifier form is
+// spelled identifierPrefix and the identifier, which no cleaned link target
+// (it never holds //) and no path span (it needs a segment after each slash)
+// can produce (D2 as amended on PR #631); a bare one predates that spelling.
 func spanMention(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	if identifierForm.MatchString(s) {
-		return "`" + s + "`", true
+		return identifierPrefix + s, true
 	}
 	if pathForm.MatchString(s) {
 		return strings.TrimSuffix(s, "/"), true
 	}
 	return "", false
 }
+
+// identifierPrefix starts a recorded identifier mention; the lifecycle pass's
+// linker reads the same spelling.
+const identifierPrefix = "id//"
 
 // resolver resolves link targets for one document.
 type resolver struct {

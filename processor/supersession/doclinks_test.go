@@ -293,13 +293,13 @@ func fn(id, title, filePath, pkg string) gtypes.EntityState {
 }
 
 // passageWith records mentions as the doc source spells them: an identifier
-// form, written here bare, keeps its code span's backticks (D2).
+// form, written here bare, is spelled id// and the identifier (D2).
 func passageWith(id string, mentions ...string) gtypes.EntityState {
 	spelled := make([]string, len(mentions))
 	for i, m := range mentions {
 		spelled[i] = m
 		if _, ok := parseIdentifier(m); ok {
-			spelled[i] = "`" + m + "`"
+			spelled[i] = identifierPrefix + m
 		}
 	}
 	return retainedPassage(id, spelled...)
@@ -329,23 +329,25 @@ func TestParseMention(t *testing.T) {
 		in   string
 		want mentionRef
 	}{
-		{"`NewController`", mentionRef{name: "NewController", quals: []string{}}},
-		{"`Start()`", mentionRef{name: "Start", quals: []string{}}},
-		{"`natsclient.Client`", mentionRef{name: "Client", quals: []string{"natsclient"}}},
-		{"`a.b.Name`", mentionRef{name: "Name", quals: []string{"b", "a"}}},
-		{"`(*T).M`", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
-		{"`(*T).M()`", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
+		{"id//NewController", mentionRef{name: "NewController", quals: []string{}}},
+		{"id//Start()", mentionRef{name: "Start", quals: []string{}}},
+		{"id//natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}}},
+		{"id//a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}}},
+		{"id//(*T).M", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
+		{"id//(*T).M()", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
 		{"processor/supersession", mentionRef{path: "processor/supersession"}},
 		{"processor/supersession/", mentionRef{path: "processor/supersession"}},
 		{"pkg/x.go", mentionRef{path: "pkg/x.go"}},
 		{"docker-compose.yml", mentionRef{path: "docker-compose.yml"}},
-		{"`main.go`", mentionRef{name: "go", quals: []string{"main"}}},
+		{"id//main.go", mentionRef{name: "go", quals: []string{"main"}}},
 		// A bare identifier form predates D2's spelling: its kind is unknown.
 		{"main.go", mentionRef{}},
 		{"Start", mentionRef{}},
 		{"a.b.Name", mentionRef{}},
-		{"`pkg/x.go`", mentionRef{}},
-		{"`Start", mentionRef{}},
+		{"id//pkg/x.go", mentionRef{}},
+		// A file named with backticks is an explicit path, never a symbol.
+		{"`Start", mentionRef{path: "`Start"}},
+		{"`Start`", mentionRef{path: "`Start`"}},
 		{"./main.go", mentionRef{path: "main.go"}},
 		{"./Start", mentionRef{path: "Start"}},
 		{"./x", mentionRef{path: "x"}},
@@ -1353,5 +1355,42 @@ func TestLinkerStopsWhenCancelledOnACodeOnlyPass(t *testing.T) {
 	cancel()
 	if _, err := c.reconcileDocLinks(ctx, prefixQuerier{client: w}, w, linkInput{entities: []gtypes.EntityState{code}, head: w.rev, budget: 10}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+}
+
+// The approval judge's ruling at 198ad98295c0 (comment 7533425804): a link to
+// a file named `Start` is recorded as `Start`, apart from the span `Start`,
+// recorded as id//Start; with no such file and one function Start, only the
+// identifier links it.
+//
+// spec: doc-code-links / A passage records the code it names
+func TestLinkerKeepsABacktickedFileNameApartFromAnIdentifier(t *testing.T) {
+	const (
+		startFn = sysSvc + "golang.function.a-go-Start"
+		file    = sysSvc + "golang.file.pkg-x-go"
+		p       = sysDocs + "web.chunk.p"
+	)
+	tests := []struct {
+		name     string
+		mentions []string // as recorded
+		want     []string
+	}{
+		{"the backticked file name alone", []string{"`Start`"}, nil},
+		{"the identifier alone", []string{"id//Start"}, []string{startFn}},
+		{"both in one passage", []string{"`Start`", "id//Start"}, []string{startFn}},
+		{"a retained #620 identifier-shaped value", []string{"Start"}, nil},
+		{"a retained #620 path", []string{"pkg/x.go"}, []string{file}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newLinkWorld(fn(startFn, "Start", "a.go", "svc"), linkCode(file, "file", "x.go", "pkg/x.go", "pkg"),
+				retainedPassage(p, tt.mentions...))
+			if err := w.pass(t); err != nil {
+				t.Fatal(err)
+			}
+			if got := w.links(p); !slices.Equal(got, tt.want) {
+				t.Fatalf("links = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
