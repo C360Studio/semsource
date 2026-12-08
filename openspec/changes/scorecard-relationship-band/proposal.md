@@ -13,13 +13,16 @@ measured SemSource mostly where `gopls` is exact. Owner ruling 2026-12-08: measu
 
 - `scripts/scorecard/corpus-rel.sh <dir>`: semsource, semengine and semteams cloned at pinned SHAs, history kept,
   `scripts/scorecard/` removed, plus the stack config that ingests them.
-- `questions-rel.json` v1, band `relationship`: each answer needs two repositories, or two kinds of thing (code,
-  docs, config, commits). It includes the trial's inventory question, graded by the existing `run.sh`/`grade.sh`.
+- `questions-rel.json` (`rel-v1`, `version` 2001), band `relationship`: each answer needs two repositories, or two
+  kinds of thing (code, docs, config, commits). It includes the trial's inventory question, graded by the existing
+  `run.sh`/`grade.sh`.
 - `inventory.sh`: the inventory question answered both ways, by a fixed `grep` + `gopls` procedure and by a fixed
   list of SemSource MCP calls. Every output is kept; it records correctness against a hand-written answer key and
   bytes per way (tokens = bytes/4, the harness's existing estimate).
 - The first result, a new series: `results/rel-v1-*.json` and `results/SUMMARY-rel-v1.md`, run on the mini as an
-  isolated compose project beside the live dogfood stack. Each red question cites an issue, filed if none exists.
+  isolated compose project beside the live dogfood stack. Every stack lifecycle and scoring command names that
+  project; nothing here, including the README's generic `docker compose down -v`, acts on the live dogfood stack.
+  Each red question cites an issue, filed if none exists.
 
 ## Decisions you are making by approving
 
@@ -28,8 +31,10 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **The corpus is full clones with history, ingested as `repo` sources (`url` plus local `path`, watch off).**
   Recommended: commits are one of the kinds the band asks about, and the `url` gives the same repository slugs as
   the live dogfood instance. The alternative, `git archive` trees (the OSH shape), drops every commit question.
-- **The band gets its own question file and comparability domain.** Recommended: the dogfood set, v7, and its
-  history stay untouched, as #610 requires. The alternative, adding the band to `questions.json`, bumps it to v8.
+- **The band gets its own question file and comparability domain: human label `rel-v1`, numeric `version` 2001.**
+  `compare.sh` tells sets apart only by that number, and retained `results/osh-v1-B.json` already carries 1, so a
+  `version: 1` set would compare with it. 2001 starts a range beside dogfood (v8) and OSH (1004), and `compare.sh`
+  must refuse a relationship result paired with either. The dogfood set and its history stay untouched (#610).
 - **The inventory question targets semsource's manifest payload (`processor/source-manifest/payloads.go`).**
   semteams `main` imports semstreams, not semengine, so no semengine package has a dependent in both repositories.
   The manifest payload is the one found with both: semsource packages import it, and semteams mirrors it in
