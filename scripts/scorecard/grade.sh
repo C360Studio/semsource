@@ -17,8 +17,9 @@
 # Always returns 0: the body ends in conditionals whose natural exit status is
 # "no match", which under `set -e` would abort the run rather than record a miss.
 # answer_content prints the evidence an answer carries and nothing else: each
-# node's name and body and the names of its related symbols (fusion tools), and
-# each graph match's label and property values (graph_search). Keys, paths,
+# node's name and body and the names of its related symbols (fusion tools), the
+# names in code_impact's paged dependents block (contract v2, since #534; #598),
+# and each graph match's label and property values (graph_search). Keys, paths,
 # handles, fragments and envelope blocks are never content. Matching the whole
 # answer JSON passed questions on vacuous hits (#269): L05's "ast" only inside
 # the key "last_synced", D09's "index" in the envelope's index block, I02's
@@ -27,19 +28,21 @@ answer_content() {
 	printf '%s' "$answer" | jq -r '
 		[ ((.nodes // [])[] | (.name // ""), (.body // ""),
 		    ((.relations // {}) | to_entries[] | .value[]? | (.name // ""))),
+		  ((.dependents // {}) | .[] | .entries[]? | (.name // "")),
 		  ((.matches // [])[] | (.label // ""), ((.properties // {}) | .[] | tostring)) ]
 		| map(select(type == "string" and . != "")) | join("\n")' 2>/dev/null || true
 }
 
 # relation_files prints the file stem (basename without extension) of every
-# related symbol an answer returns. A question reads them only when it sets
+# related symbol an answer returns, including code_impact's dependents entries. A question reads them only when it sets
 # "grade_relation_files": true. In Java the class is the file, so "the closure
 # reaches SystemDataProvider" lives only in a caller's path (OSH I01/P02). It is
 # opt-in because paths are not content for any other question (#269), and it
 # never reads the answer's own node paths, which carried the vacuous I02 hit.
 relation_files() {
 	printf '%s' "$answer" | jq -r '
-		[ (.nodes // [])[] | (.relations // {}) | to_entries[] | .value[]? | (.path // "")
+		[ ( ((.nodes // [])[] | (.relations // {}) | to_entries[] | .value[]? | (.path // "")),
+		    ((.dependents // {}) | .[] | .entries[]? | (.path // "")) )
 		  | select(type == "string" and . != "") | split("/") | last | sub("\\.[^.]*$"; "") ]
 		| unique | join("\n")' 2>/dev/null || true
 }
