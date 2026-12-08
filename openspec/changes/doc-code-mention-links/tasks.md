@@ -16,7 +16,7 @@ request archives it. Each implementation task cites its premise and the test tha
 
 ## 2. Passages record mentions (D2)
 
-- [ ] 2.1 Register `source.doc.mention` (string) and extract mentions where the passage body is built. Premise:
+- [x] 2.1 Register `source.doc.mention` (string) and extract mentions where the passage body is built. Premise:
   `handler/doc/entities.go:186-232`, body only in the blob store. Test: table of Markdown and AsciiDoc passages
   with literal expected lists in document order (span, qualified name, `(*T).M`, path, relative link from
   `docs/adr/` to `../../pkg/x.go` giving `pkg/x.go`, a target leaving the root dropped, fenced block and prose
