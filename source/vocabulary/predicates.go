@@ -50,6 +50,13 @@ const (
 	// doc body producer lands (tracked follow-up); the lens then yields no body.
 	DocBodyStore = "source.doc.body-store" // storage component instance name
 	DocBodyKey   = "source.doc.body-key"   // storage key: the passage blob
+
+	// DocMention is a name or path a Markdown or AsciiDoc passage writes as code:
+	// an inline code span in identifier or path form, or a relative link target
+	// resolved against the indexed root. Multi-valued, one triple per mention in
+	// document order, at most 64 per passage. It is the passage's own string, not
+	// a link: the lifecycle pass resolves it to a code entity (doc-code-links).
+	DocMention = "source.doc.mention"
 )
 
 // Web source predicates for external web pages.
@@ -176,6 +183,11 @@ func registerDocPredicates() {
 		vocabulary.WithDescription("Storage key for the verbatim document body"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(Namespace+"bodyKey"))
+
+	vocabulary.Register(DocMention,
+		vocabulary.WithDescription("A name or path the passage writes as code (multi-valued)"),
+		vocabulary.WithDataType("string"),
+		vocabulary.WithIRI(Namespace+"mention"))
 
 }
 

@@ -138,6 +138,11 @@ type PassageEntity struct {
 	Body      string
 	IndexedAt time.Time
 
+	// Mentions are the names and paths the passage writes as code, in document
+	// order (doc-code-links D2). The body lives only in the blob store, so they
+	// are extracted here, where the body is in hand.
+	Mentions []string
+
 	storageRef   *message.StorageReference
 	bodyInstance string
 	bodyKey      string
@@ -220,6 +225,17 @@ func (p *PassageEntity) Triples() []message.Triple {
 		triples = append(triples, message.Triple{
 			Subject: p.ID, Predicate: source.DocSection, Object: p.Section,
 			Source: entityid.PlatformSemsource, Confidence: 1.0,
+		})
+	}
+	for _, m := range p.Mentions {
+		// An explicit literal datatype: a backticked dotted name with six
+		// segments (a Java package path) has entity-ID shape, and an empty
+		// datatype would read it as a reference. A mention is a string the
+		// passage owns, never a link (doc-code-links D1).
+		triples = append(triples, message.Triple{
+			Subject: p.ID, Predicate: source.DocMention, Object: m,
+			Datatype: "xsd:string",
+			Source:   entityid.PlatformSemsource, Confidence: 1.0,
 		})
 	}
 	if p.bodyKey != "" && p.bodyInstance != "" {
@@ -364,6 +380,15 @@ func (h *Handler) ingestFileEntityStates(ctx context.Context, filePath, root, sy
 // object key about where the basename starts. The filesystem caller normalizes
 // with filepath.ToSlash before calling in.
 func (h *Handler) IngestContentEntityStates(ctx context.Context, content []byte, logicalPath, system string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, error) {
+	return h.IngestContentEntityStatesUnder(ctx, content, logicalPath, "", system, authority, now)
+}
+
+// IngestContentEntityStatesUnder is IngestContentEntityStates for a document
+// whose logical path carries its indexed root as a prefix, as an object key
+// carries its source's key prefix. rootPrefix bounds the relative links a
+// passage records (doc-code-links D2): a link resolving outside it is dropped.
+// It never touches identity, which is built from the full logicalPath.
+func (h *Handler) IngestContentEntityStatesUnder(ctx context.Context, content []byte, logicalPath, rootPrefix, system string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, error) {
 	if err := authority.Validate(); err != nil {
 		return nil, err
 	}
@@ -381,12 +406,17 @@ func (h *Handler) IngestContentEntityStates(ctx context.Context, content []byte,
 		return nil, fmt.Errorf("doc handler: document: %w", err)
 	}
 	parent.ChunkCount = len(passages)
+	var mentions []mention
+	if mentionsEnabled(mime) {
+		mentions = documentMentions(content, logicalPath, rootPrefix, format)
+	}
 	entities := make([]*PassageEntity, 0, len(passages))
 	for _, p := range passages {
 		pe, err := newPassageEntity(authority, system, parent.ID, title, logicalPath, mime, p, now)
 		if err != nil {
 			return nil, fmt.Errorf("doc handler: passage: %w", err)
 		}
+		pe.Mentions = passageMentions(mentions, p)
 		entities = append(entities, pe)
 	}
 
