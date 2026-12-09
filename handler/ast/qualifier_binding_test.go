@@ -40,24 +40,12 @@ func TestASTHandler_FunctionQualifierBindsTheDeclaredName(t *testing.T) {
 		"workspace":  {"go.mod": "module example.org/app\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t../driver\n)\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root := t.TempDir()
-			write := func(rel, src string) {
-				t.Helper()
-				abs := filepath.Join(root, rel)
-				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(abs, []byte(src), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
+			files := map[string]string{"sdk/decoy.go": decoy, "use.go": use}
 			for rel, src := range gomod {
-				write(rel, src)
+				files[rel] = src
 			}
-			write("sdk/decoy.go", decoy)
-			write("use.go", use)
-			check := func(how string, calls []string) {
-				t.Helper()
+			full, watch := ingestAndWatchUse(t, t.TempDir(), files)
+			for how, calls := range map[string][]string{"full ingest": full, "watch event": watch} {
 				if !slices.Contains(calls, helperID) {
 					t.Errorf("%s: Use calls %v, want %s", how, calls, helperID)
 				}
@@ -67,43 +55,99 @@ func TestASTHandler_FunctionQualifierBindsTheDeclaredName(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
 
-			h := asthandler.New(newTestLogger(), testAuthority("acme"))
-			cfg := &stubConfig{sourceType: "ast", path: root, language: "go", org: "acme", project: "app", watch: true}
-			ents, err := h.Ingest(context.Background(), cfg)
-			if err != nil {
-				t.Fatalf("Ingest: %v", err)
+// TestASTHandler_NestedDecoyKeepsTheMarker is #642 review round 1 (record
+// 7539210941, finding 2) through a parser with no peer snapshot: the caller
+// imports example.org/app/sub, which a replace or go.work selects outside the
+// tree as package sub, while a nested module at sub/ declares package decoy.
+// The decoy's clause is not evidence, so the call keeps base's marker and
+// takes no decoy ID, on a full ingest and a watch event.
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestASTHandler_NestedDecoyKeepsTheMarker(t *testing.T) {
+	const (
+		marker  = "external:example.org/app/sub.F"
+		decoyID = "acme.test-platform.app.golang.function.sub-decoy-go-F"
+	)
+	use := "package app\n\nimport \"example.org/app/sub\"\n\nfunc Use() { sub.F() }\n"
+	for name, mod := range map[string]map[string]string{
+		"replace":   {"go.mod": "module example.org/app\n\nrequire example.org/app/sub v0.0.0\n\nreplace example.org/app/sub => ../selected\n"},
+		"workspace": {"go.mod": "module example.org/app\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t../selected\n)\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			writeTree(t, filepath.Join(parent, "selected"), map[string]string{
+				"go.mod": "module example.org/app/sub\n", "s.go": "package sub\n\nfunc F() {}\n",
+			})
+			files := map[string]string{
+				"sub/go.mod": "module example.org/decoy\n", "sub/decoy.go": "package decoy\n\nfunc F() {}\n", "use.go": use,
 			}
-			var full []string
-			for _, e := range ents {
-				for _, edge := range e.Edges {
-					if e.Instance == "Use" && edge.EdgeType == "calls" {
-						full = append(full, edge.ToHint)
-					}
-				}
+			for rel, src := range mod {
+				files[rel] = src
 			}
-			check("full ingest", full)
-
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer cancel()
-			events, err := h.Watch(ctx, cfg)
-			if err != nil {
-				t.Fatalf("Watch: %v", err)
-			}
-			write("use.go", use+"\nfunc Edited() {}\n")
-			for {
-				var ev handler.ChangeEvent
-				select {
-				case ev = <-events:
-				case <-ctx.Done():
-					t.Fatal("no watch event carried the edited caller")
+			full, watch := ingestAndWatchUse(t, filepath.Join(parent, "app"), files)
+			for how, calls := range map[string][]string{"full ingest": full, "watch event": watch} {
+				if !slices.Contains(calls, marker) || slices.Contains(calls, decoyID) {
+					t.Errorf("%s: Use calls %v, want %s and never %s", how, calls, marker, decoyID)
 				}
-				if filepath.Base(ev.Path) != "use.go" || !hasInstance(ev, "Edited") {
-					continue // an event raced the write; a later one carries the edit
-				}
-				check("watch event", useCalls(ev))
-				return
 			}
 		})
+	}
+}
+
+// writeTree writes files under root.
+func writeTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for rel, src := range files {
+		abs := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// ingestAndWatchUse writes files under root, ingests it with a standalone
+// handler, then edits use.go under a watch, and returns Use's calls from the
+// full ingest and from the watch event that carries the edit.
+func ingestAndWatchUse(t *testing.T, root string, files map[string]string) (full, watch []string) {
+	t.Helper()
+	writeTree(t, root, files)
+	h := asthandler.New(newTestLogger(), testAuthority("acme"))
+	cfg := &stubConfig{sourceType: "ast", path: root, language: "go", org: "acme", project: "app", watch: true}
+	ents, err := h.Ingest(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("Ingest: %v", err)
+	}
+	for _, e := range ents {
+		for _, edge := range e.Edges {
+			if e.Instance == "Use" && edge.EdgeType == "calls" {
+				full = append(full, edge.ToHint)
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	events, err := h.Watch(ctx, cfg)
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	writeTree(t, root, map[string]string{"use.go": files["use.go"] + "\nfunc Edited() {}\n"})
+	for {
+		var ev handler.ChangeEvent
+		select {
+		case ev = <-events:
+		case <-ctx.Done():
+			t.Fatal("no watch event carried the edited caller")
+		}
+		if filepath.Base(ev.Path) != "use.go" || !hasInstance(ev, "Edited") {
+			continue // an event raced the write; a later one carries the edit
+		}
+		return full, useCalls(ev)
 	}
 }

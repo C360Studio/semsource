@@ -84,3 +84,89 @@ func TestFunctionQualifierBindsTheDeclaredNameAcrossPeers(t *testing.T) {
 		})
 	}
 }
+
+// TestFunctionQualifierEvidenceFollowsOwnership is #642 review round 1
+// (record 7539210941, finding 2): only a directory of the caller's own module
+// or a peer eligible for the import is evidence of a declared name, so a
+// checkout Go does not select never changes base's answer. Before a separate
+// checkout registers, while it is registered and after it stops, on a full
+// pass and a watch parse:
+//   - a caller importing its own example.org/app/q (plainly or aliased q) and
+//     example.org/driver, which a replace or go.work selects as package
+//     actualdriver, keeps q.G() at q/q.go's G while a checkout of the driver
+//     declaring package q is registered;
+//   - a caller importing example.org/app/sub, which a replace or go.work
+//     selects outside the tree as package sub, keeps base's marker while a
+//     nested module at sub/ declares package decoy.
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestFunctionQualifierEvidenceFollowsOwnership(t *testing.T) {
+	const (
+		localG    = "acme.test.app.golang.function.q-q-go-G"
+		subMarker = "external:example.org/app/sub.F"
+	)
+	stubs := "\n\nfunc G() {}\n\nfunc H() {}\n"
+	type layout struct {
+		app, selected, peer map[string]string
+		want                string
+	}
+	cases := map[string]layout{}
+	for _, imp := range []string{"plain", "aliased"} {
+		alias := ""
+		if imp == "aliased" {
+			alias = "q "
+		}
+		use := "package use\n\nimport (\n\t" + alias + "\"example.org/app/q\"\n\t\"example.org/driver\"\n)\n\n" +
+			"var _ = actualdriver.X\n\nfunc F() {\n\tq.G()\n}" + stubs
+		selected := map[string]string{"go.mod": "module example.org/driver\n", "d.go": "package actualdriver\n\nvar X int\n"}
+		peer := map[string]string{"go.mod": "module example.org/driver\n", "d.go": "package q\n\nfunc G() {}\n"}
+		cases["local_"+imp+"_replace"] = layout{app: map[string]string{
+			"go.mod": "module example.org/app\n\nrequire example.org/driver v1.0.0\n\nreplace example.org/driver => ../selected\n",
+			"q/q.go": "package q\n\nfunc G() {}\n", "use/use.go": use,
+		}, selected: selected, peer: peer, want: localG}
+		cases["local_"+imp+"_workspace"] = layout{app: map[string]string{
+			"go.mod": "module example.org/app\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t../selected\n)\n",
+			"q/q.go": "package q\n\nfunc G() {}\n", "use/use.go": use,
+		}, selected: selected, peer: peer, want: localG}
+	}
+	subUse := "package use\n\nimport \"example.org/app/sub\"\n\nfunc F() {\n\tsub.F()\n}" + stubs
+	sub := map[string]string{"go.mod": "module example.org/app/sub\n", "s.go": "package sub\n\nfunc F() {}\n"}
+	cases["nested_decoy_replace"] = layout{app: map[string]string{
+		"go.mod":     "module example.org/app\n\nrequire example.org/app/sub v0.0.0\n\nreplace example.org/app/sub => ../selected\n",
+		"sub/go.mod": "module example.org/decoy\n", "sub/decoy.go": "package decoy\n\nfunc F() {}\n", "use/use.go": subUse,
+	}, selected: sub, peer: sub, want: subMarker}
+	cases["nested_decoy_workspace"] = layout{app: map[string]string{
+		"go.mod": "module example.org/app\n", "go.work": "go 1.26\n\nuse (\n\t.\n\t../selected\n)\n",
+		"sub/go.mod": "module example.org/decoy\n", "sub/decoy.go": "package decoy\n\nfunc F() {}\n", "use/use.go": subUse,
+	}, selected: sub, peer: sub, want: subMarker}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			reg := newPeerRegistry()
+			parent := t.TempDir()
+			root := filepath.Join(parent, "app")
+			writeFiles(t, root, tc.app)
+			writeFiles(t, filepath.Join(parent, "selected"), tc.selected)
+			writeFiles(t, filepath.Join(parent, "peer"), tc.peer)
+			pw := newPeerPath(t, peerAuth, "app", root)
+			c := newPeerComponent(t, reg, peerAuth, pw)
+			seed(t, c, pw)
+			check := func(phase string) {
+				t.Helper()
+				full, watch := useCallsBoth(t, c, pw, "use/use.go")
+				for how, got := range map[string][]string{"full pass": full["F"], "watch parse": watch["F"]} {
+					if !slices.Contains(got, tc.want) {
+						t.Errorf("%s, %s: F calls %v, want %s", phase, how, got, tc.want)
+					}
+				}
+			}
+			check("no peer registered")
+			ppw := newPeerPath(t, peerAuth, "peer", filepath.Join(parent, "peer"))
+			pc := newPeerComponent(t, reg, peerAuth, ppw)
+			seed(t, pc, ppw)
+			check("unselected checkout registered")
+			reg.close(pc)
+			check("unselected checkout stopped")
+		})
+	}
+}

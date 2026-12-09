@@ -75,7 +75,28 @@
   admitted-declaration check: `TestGoParser_SamePathImportKeepsItsFunctionEdge`. `parser.go` and `locals.go`
   sha256 unchanged before and after.
 
-## 4. Archive
+## 4. Review round 1 (REQUEST CHANGES at b9904f1, record 7539210941)
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 4.1 Finding 1: base's candidate is chosen and pathed by base's key and trimmed literal again
+  (`legacyImports`, `funcCallImport`); the decoded path is only evidence to withhold. Premise: `parser.go:716` keyed
+  by `importSpecs`, so backquoted and escaped imports, plain or aliased, reached `q/gen.go`'s build-ignored `F`.
+  Test: parity tree `ImportLiteralSpellings` (the four combinations), its lines recorded from base `8bb2e46` with the
+  header's procedure: every prior line reproduced, two alias markers added. Fails at `b9904f1` (4 new targets).
+- [x] 4.2 Finding 2: a declared name is evidence only from an admitted directory of the caller's own module
+  (`methodImportDir`) or a peer eligible for the import (`peerPackageFor`); an alias is binding evidence
+  (`bindingEvidence`, `evidenceName`; `bindings` is gone, `locals.go` is main's). Premise: `parser.go:728` counted
+  withheld peers' names and `parser.go:736` read any in-repo directory, nested modules included. Tests:
+  `TestFunctionQualifierEvidenceFollowsOwnership` (local q plain and aliased beside a driver a replace or go.work
+  selects while an unselected checkout declaring `package q` registers; a nested decoy module under a replace or
+  go.work; three lifecycle phases, full and watch) and `TestASTHandler_NestedDecoyKeepsTheMarker` (standalone
+  path). Six component subtests and both handler subtests fail at `b9904f1`.
+- [x] 4.3 Finding 3: `admittedFunc` requires one declaration, no build constraint, the same file and source
+  admission, and admits a generic function. Test: `TestGoParser_SamePathImportKeepsItsFunctionEdge` calls
+  `q.Generic(1)` through the dot and blank controls; fails at `b9904f1`.
+- [x] 4.4 Overlay mutants: detection 9/9 (the five of 3.2, regenerated, plus reverting each of 4.1, 4.2's peer and
+  directory evidence, and 4.3); `parser.go` and `locals.go` sha256 unchanged before and after.
+
+## 5. Archive
+
+- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.

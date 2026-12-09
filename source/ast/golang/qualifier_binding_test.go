@@ -112,25 +112,29 @@ func TestGoParser_FunctionQualifierRefusals(t *testing.T) {
 
 // TestGoParser_SamePathImportKeepsItsFunctionEdge is the judge's control
 // (ruling 7538632125): an ordinary import of example.org/probe/q followed by a
-// dot or blank import of the same path keeps q.F() at q/q.go's F. When a
-// build-ignored file of the same package also declares F, base's pick is that
-// file, and the call gets no target.
+// dot or blank import of the same path keeps q.F() at q/q.go's F, and
+// q.Generic(1), a generic function called with an inferred type argument, at
+// its definition (review round 1, finding 3). When a build-ignored file of the
+// same package also declares F, base's pick is that file, and the call gets no
+// target.
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
 func TestGoParser_SamePathImportKeepsItsFunctionEdge(t *testing.T) {
 	ents := parseAllGo(t, "proj", map[string]string{
 		"go.mod":       "module example.org/probe\n",
-		"q/q.go":       "package q\n\nfunc F() {}\n\nfunc G() {}\n",
+		"q/q.go":       "package q\n\nfunc F() {}\n\nfunc G() {}\n\nfunc Generic[T any](v T) {}\n",
 		"gq/q/gen.go":  "//go:build ignore\n\npackage q\n\nfunc F() {}\n",
 		"gq/q/q.go":    "package q\n\nfunc F() {}\n",
-		"dot/c.go":     "package dot\n\nimport \"example.org/probe/q\"\nimport . \"example.org/probe/q\"\n\nfunc Dot() { q.F(); G() }\n",
-		"blank/c.go":   "package blank\n\nimport \"example.org/probe/q\"\nimport _ \"example.org/probe/q\"\n\nfunc Blank() { q.F() }\n",
+		"dot/c.go":     "package dot\n\nimport \"example.org/probe/q\"\nimport . \"example.org/probe/q\"\n\nfunc Dot() { q.F(); q.Generic(1); G() }\n",
+		"blank/c.go":   "package blank\n\nimport \"example.org/probe/q\"\nimport _ \"example.org/probe/q\"\n\nfunc Blank() { q.F(); q.Generic(1) }\n",
 		"ignored/c.go": "package ignored\n\nimport \"example.org/probe/gq/q\"\nimport . \"example.org/probe/gq/q\"\n\nfunc Ignored() { q.F() }\n",
 	})
-	f := "acme.test-platform.proj.golang.function.q-q-go-F"
 	for _, caller := range []string{"Dot", "Blank"} {
-		if calls := callsOf(t, ents, caller); !slices.Contains(calls, f) {
-			t.Errorf("%s calls %v, want %s", caller, calls, f)
+		calls := callsOf(t, ents, caller)
+		for _, id := range []string{"acme.test-platform.proj.golang.function.q-q-go-F", "acme.test-platform.proj.golang.function.q-q-go-Generic"} {
+			if !slices.Contains(calls, id) {
+				t.Errorf("%s calls %v, want %s", caller, calls, id)
+			}
 		}
 	}
 	calls := callsOf(t, ents, "Ignored")
