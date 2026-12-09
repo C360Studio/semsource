@@ -397,6 +397,17 @@ func TestCheckSourceCollisions(t *testing.T) {
 			},
 		},
 		{
+			// #645: V and "V." build one instance under one system, but the
+			// snapshot keeps one listing's version triple.
+			name: "one ast source listed twice with another version is refused",
+			sources: []config.SourceEntry{
+				{Type: "ast", Path: "./a", Project: "svc", Version: "1.0"},
+				{Type: "ast", Path: "./a", Project: "svc", Version: "1.0."},
+			},
+			refused: true,
+			want:    []string{`declares project "svc" version "1.0.", earlier project "svc" version "1.0"`},
+		},
+		{
 			name: "two config sources under one project",
 			sources: []config.SourceEntry{
 				{Type: "config", Paths: []string{"./a"}, Project: "svc"},

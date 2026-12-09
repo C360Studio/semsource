@@ -493,7 +493,7 @@ func Planned(components semconfig.ComponentConfigs, pins map[string]bool) []Plan
 func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, opts Options) error {
 	opts.skipRemoteResolution = true
 	var planned []PlannedComponent
-	seen := map[string][]string{}
+	seen := map[string]PlannedComponent{}
 	for _, src := range sources {
 		entries := []config.SourceEntry{src}
 		if src.Type == "repo" {
@@ -519,14 +519,16 @@ func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, op
 				if err != nil {
 					return err
 				}
-				roots, err := rootList(pc)
-				if err != nil {
-					return err
+				if prev, dup := seen[pc.Instance]; dup {
+					same, err := sameSource(prev, pc)
+					if err != nil {
+						return err
+					}
+					if same {
+						continue
+					}
 				}
-				if prev, dup := seen[pc.Instance]; dup && slices.Equal(prev, roots) {
-					continue
-				}
-				seen[pc.Instance] = roots
+				seen[pc.Instance] = pc
 				planned = append(planned, pc)
 			}
 		}
@@ -535,6 +537,18 @@ func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, op
 		return err
 	}
 	return sameInstanceError(planned)
+}
+
+// sameSource says whether again, a repeat of prev's instance, is the same
+// source listed twice: the same roots, which sameInstanceError refuses
+// otherwise, and the same declared project, version and parse scope, which
+// it refuses here, as the snapshot keeps only one listing (#645).
+func sameSource(prev, again PlannedComponent) (bool, error) {
+	kept, err := distinctSources([]PlannedComponent{prev, again})
+	if err != nil {
+		return false, err
+	}
+	return len(kept) == 1, nil
 }
 
 // sameInstanceError refuses two components of one instance whose roots
