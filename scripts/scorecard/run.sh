@@ -239,10 +239,13 @@ elif [ "$repeats" = "1" ]; then
 fi
 echo
 echo "--- evidence precision (doc bands) ---"
+# A set with no doc band (questions-rel.json) has nothing to average: say so
+# rather than divide by zero, which ended the run before its later summaries.
 jq -r '[.results[] | select(.band|startswith("doc"))] |
+       if length == 0 then "no doc-band questions in this set" else
        "median top-node body: \(( [.[].top_body_bytes] | sort | .[length/2|floor] )) bytes",
        "mean  total body:     \(( [.[].body_bytes] | add / length | floor )) bytes",
-       "mean  nodes/answer:   \(( [.[].nodes] | add / length ))"' "$out"
+       "mean  nodes/answer:   \(( [.[].nodes] | add / length ))" end' "$out"
 echo
 # Bytes are the measured figure; tokens are bytes/4, an estimate, and labeled
 # as one. The schema overhead line is session-fixed cost, reported next to the

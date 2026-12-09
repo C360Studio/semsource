@@ -1,0 +1,258 @@
+{
+  "label": "rel-v1-inventory",
+  "kind": "inventory-both-ways",
+  "questions_version": 2001,
+  "status": "scored",
+  "key": "results/rel-v1/inventory-key.json",
+  "local_heads": {
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "served_heads": {
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19",
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153"
+  },
+  "total_entities": 42918,
+  "gopls": "golang.org/x/tools/gopls v0.20.0",
+  "host": {
+    "arch": "x86_64",
+    "os": "Darwin"
+  },
+  "tokens_note": "tokens_estimate is bytes/4, an estimate",
+  "failures": [],
+  "ways": [
+    {
+      "way": "grep-gopls",
+      "calls": 4,
+      "bytes": 33363,
+      "tokens_estimate": 8340,
+      "latency_ms": 6924,
+      "found": 11,
+      "of": 11,
+      "missed": [],
+      "wrong_assertions": [],
+      "files_outside_key": 30,
+      "entries": [
+        {
+          "id": "K1",
+          "kind": "code",
+          "found": true
+        },
+        {
+          "id": "K2",
+          "kind": "code",
+          "found": true
+        },
+        {
+          "id": "K3",
+          "kind": "code",
+          "found": true
+        },
+        {
+          "id": "K4",
+          "kind": "code",
+          "found": true
+        },
+        {
+          "id": "K5",
+          "kind": "code",
+          "found": true
+        },
+        {
+          "id": "D1",
+          "kind": "doc",
+          "found": true
+        },
+        {
+          "id": "D2",
+          "kind": "doc",
+          "found": true
+        },
+        {
+          "id": "D3",
+          "kind": "doc",
+          "found": true
+        },
+        {
+          "id": "D4",
+          "kind": "doc",
+          "found": true
+        },
+        {
+          "id": "D5",
+          "kind": "doc",
+          "found": true
+        },
+        {
+          "id": "D6",
+          "kind": "doc",
+          "found": true
+        }
+      ]
+    },
+    {
+      "way": "semsource",
+      "calls": 3,
+      "bytes": 10527,
+      "tokens_estimate": 2631,
+      "latency_ms": 308,
+      "found": 2,
+      "of": 11,
+      "missed": [
+        "K1",
+        "K2",
+        "K3",
+        "K5",
+        "D1",
+        "D2",
+        "D3",
+        "D5",
+        "D6"
+      ],
+      "wrong_assertions": [
+        {
+          "seed": "ManifestPayload",
+          "repository": "github-com-c360studio-semsource",
+          "total": 0,
+          "missing": [
+            "K1",
+            "K3"
+          ]
+        },
+        {
+          "seed": "ManifestPayload",
+          "repository": "github-com-c360studio-semteams",
+          "total": 0,
+          "missing": [
+            "K5"
+          ]
+        }
+      ],
+      "files_outside_key": 14,
+      "entries": [
+        {
+          "id": "K1",
+          "kind": "code",
+          "found": false
+        },
+        {
+          "id": "K2",
+          "kind": "code",
+          "found": false
+        },
+        {
+          "id": "K3",
+          "kind": "code",
+          "found": false
+        },
+        {
+          "id": "K4",
+          "kind": "code",
+          "found": true
+        },
+        {
+          "id": "K5",
+          "kind": "code",
+          "found": false
+        },
+        {
+          "id": "D1",
+          "kind": "doc",
+          "found": false
+        },
+        {
+          "id": "D2",
+          "kind": "doc",
+          "found": false
+        },
+        {
+          "id": "D3",
+          "kind": "doc",
+          "found": false
+        },
+        {
+          "id": "D4",
+          "kind": "doc",
+          "found": true
+        },
+        {
+          "id": "D5",
+          "kind": "doc",
+          "found": false
+        },
+        {
+          "id": "D6",
+          "kind": "doc",
+          "found": false
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "way": "grep-gopls",
+      "command": "(cd github-com-c360studio-semsource && \"gopls\" references processor/source-manifest/payloads.go:15:6) | sed \"s|^<corpus>/||\"",
+      "bytes": 1317,
+      "latency_ms": 3277,
+      "ok": true,
+      "error": null,
+      "output": "github-com-c360studio-semsource/cmd/semsource/payload_envelope_test.go:31:49-64\ngithub-com-c360studio-semsource/processor/source-manifest/component.go:221:41-56\ngithub-com-c360studio-semsource/processor/source-manifest/component.go:223:14-29\ngithub-com-c360studio-semsource/processor/source-manifest/component_test.go:105:14-29\ngithub-com-c360studio-semsource/processor/source-manifest/component_test.go:128:18-33\ngithub-com-c360studio-semsource/processor/source-manifest/component_test.go:135:8-23\ngithub-com-c360studio-semsource/processor/source-manifest/component_test.go:204:33-48\ngithub-com-c360studio-semsource/processor/source-manifest/component_test.go:224:14-29\ngithub-com-c360studio-semsource/processor/source-manifest/component_test.go:91:14-29\ngithub-com-c360studio-semsource/processor/source-manifest/payload_registry.go:18:38-53\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:22:10-25\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:25:10-25\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:28:10-25\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:29:13-28\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:34:10-25\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:35:13-28\n"
+    },
+    {
+      "way": "grep-gopls",
+      "command": "(cd github-com-c360studio-semsource && \"gopls\" references processor/source-manifest/payloads.go:11:5) | sed \"s|^<corpus>/||\"",
+      "bytes": 240,
+      "latency_ms": 3260,
+      "ok": true,
+      "error": null,
+      "output": "github-com-c360studio-semsource/cmd/semsource/payload_envelope_test.go:31:19-31\ngithub-com-c360studio-semsource/processor/source-manifest/component.go:248:34-46\ngithub-com-c360studio-semsource/processor/source-manifest/payloads.go:22:58-70\n"
+    },
+    {
+      "way": "grep-gopls",
+      "command": "grep -rnw --include='*.go' ManifestPayload github-com-c360studio-semengine github-com-c360studio-semteams",
+      "bytes": 1474,
+      "latency_ms": 256,
+      "ok": true,
+      "error": null,
+      "output": "github-com-c360studio-semteams/cmd/semteams/payload_registry_test.go:97:\t\t&semsource.ManifestPayload{Namespace: \"semteams\", Sources: []semsource.ManifestSource{{Type: \"git\", Path: \"/workspace\", Branch: \"main\"}}, Timestamp: at},\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:10:// ManifestPayload describes the configured sources for a semsource instance.\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:12:type ManifestPayload struct {\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:32:func (p *ManifestPayload) Schema() message.Type {\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:37:func (p *ManifestPayload) Validate() error { return nil }\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:40:func (p *ManifestPayload) MarshalJSON() ([]byte, error) {\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:41:\ttype Alias ManifestPayload\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:46:func (p *ManifestPayload) UnmarshalJSON(data []byte) error {\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload_manifest.go:47:\ttype Alias ManifestPayload\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload.go:30:\t_ message.Payload = (*ManifestPayload)(nil)\ngithub-com-c360studio-semteams/cmd/semteams/semsource/payload.go:67:\t\t\tFactory:     func() any { return &ManifestPayload{} },\n"
+    },
+    {
+      "way": "grep-gopls",
+      "command": "grep -rniE --include='*.md' 'manifest' github-com-c360studio-semsource/docs/adr github-com-c360studio-semsource/openspec/specs github-com-c360studio-semsource/AGENTS.md github-com-c360studio-semsource/README.md github-com-c360studio-semengine/docs/adr github-com-c360studio-semengine/openspec/specs github-com-c360studio-semteams/docs/adr github-com-c360studio-semteams/openspec/specs",
+      "bytes": 30332,
+      "latency_ms": 131,
+      "ok": true,
+      "error": null,
+      "output": "github-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:47:- **Read-side already exists on `source-manifest`.** That component owns\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:50:  `/source-manifest/*` HTTP handlers.\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:55:  > source-manifest subscribing there made the reply a race between two shapes.\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:57:  > `graph-query`; this ADR was the outlier. source-manifest now serves its\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:64:`source-manifest` component, backed by a reusable `sourcespawn` package\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:151:(`processor/source-manifest/payload_status.go`). When `SourceStatus.Phase`\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:193:3. **Extend** `source-manifest` with subscriptions on\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:198:5. **Offer** an in-process Go API on `source-manifest` for co-located\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:233:- ~~**Manifest refresh on Add/Remove.**~~ Implemented: a successful Add\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:234:  appends the source to the in-memory manifest, re-marshals\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:235:  `responseData`, and republishes on `graph.ingest.manifest`. A\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:237:  the HTTP `/source-manifest/sources` handler always reflect the\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:243:  > touch the manifest. The manifest is built from the configured\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:244:  > sources and published once, at Start (`startManifest` in\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:245:  > `processor/source-manifest/component.go`). An added source appears\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:246:  > in the manifest, in `graph.query.sources` and in\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:247:  > `/source-manifest/sources` only after that restart.\ngithub-com-c360studio-semsource/docs/adr/0003-programmatic-source-add-api.md:298:- `processor/source-manifest/payload_status.go` — existing status\ngithub-com-c360studio-semsource/docs/adr/0013-substrate-cutover-to-semengine.md:56:readiness gate `/source-manifest/status` → `phase: \"ready\"`; the GraphQL route\ngithub-com-c360studio-semsource/docs/adr/0013-substrate-cutover-to-semengine.md:62:| `/ws` export | raw `graph.ingest.>` payloads (`entity`, `manifest`, `status`, `predicates`), at-most-once | `ENTITY_STATES` KV-watch frames `put`/`delete`/`poisoned`/`synced`, convergent | #222; notice #262 |\ngithub-com-c360studio-semsource/docs/adr/0009-semsource-owned-optional-workbench.md:79:The workbench bootstraps from SemSource's versioned `GET /source-manifest/capabilities` document. It\ngithub-com-c360studio-semsource/docs/adr/0001-websocket-exports-raw-entities.md:53:- **Wire-format break from SemStreams ([#262](https://github.com/C360Studio/semsource/issues/262)):** `/ws` no longer emits raw `graph.ingest.>` payloads (`entity`, `manifest`, `status`, `predicates`, delivered at-most-once). It emits SemEngine `output/websocket` KV-watch frames (`put`/`delete`/`poisoned`/`synced`, convergent and folded per key) for `ENTITY_STATES`.\ngithub-com-c360studio-semsource/openspec/specs/runtime-configuration/spec.md:348:- **THEN** the manifest lists both sources\ngithub-com-c360studio-semsource/openspec/specs/runtime-configuration/spec.md:575:- **WHEN** a client requests `GET /source-manifest/sources`, `GET /source-manifest/status`, `POST /code-context/search`, or `POST /graph-gateway/graphql` without the header\ngithub-com-c360studio-semsource/openspec/specs/runtime-configuration/spec.md:581:- **WHEN** a client requests `GET /source-manifest/status` with `Authorization: Bearer <token>`\ngithub-com-c360studio-semsource/openspec/specs/runtime-configuration/spec.md:595:- **AND** a request to `/healthz/x` or `/source-manifest/health` without the header is answered `401`\ngithub-com-c360studio-semsource/openspec/specs/runtime-configuration/spec.md:613:- **AND** an authenticated `GET /source-manifest/status` is answered `200`\ngithub-com-c360studio-semsource/openspec/specs/runtime-configuration/spec.md:620:- **AND** an authenticated `GET /source-manifest/status` is answered `200` and an unauthenticated one `401`\ngithub-com-c360studio-semsource/openspec/specs/semstreams-governance/spec.md:46:**GIVEN** a SemSource manifest, config, commit identity, decode trace, or parser\ngithub-com-c360studio-semsource/openspec/specs/semstreams-governance/spec.md:200:- **THEN** the response is the source-manifest summary — namespace, phase, entity-ID format, domain\ngithub-com-c360studio-semsource/openspec/specs/semstreams-governance/spec.md:251:This applies to code-context, source-manifest, and supersession.\ngithub-com-c360studio-semsource/openspec/specs/entity-publish-integrity/spec.md:306:- **WHEN** it publishes an entity whose ID another manifest can also write, or whose store write failed\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:119:### Requirement: Config-file entities go stale with their manifest\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:120:The config-file source SHALL give every entity it publishes a lifecycle owner fact and its declaring manifest's file path, and SHALL trigger the staleness pass for its root after the initial seed when watching, and on a watch delete or create. When a manifest is deleted, every entity it declared SHALL carry `entity.lifecycle.stale` once the pass completes, and re-creating the manifest SHALL clear the marker. A dependency removed from a manifest that still exists is retained live, without the marker.\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:122:#### Scenario: A deleted manifest's entities are marked stale\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:127:#### Scenario: Re-creating the manifest clears the marker\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:132:#### Scenario: A dependency removed from a live manifest is retained\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:134:- **WHEN** that requirement is removed and the manifest re-ingested\ngithub-com-c360studio-semsource/openspec/specs/entity-staleness/spec.md:135:- **THEN** the dependency entity remains without `entity.lifecycle.stale`, and the manifest no longer has a `requires` edge to it\ngithub-com-c360studio-semsource/openspec/specs/source-workbench/spec.md:10:release digest are the only two ways to run it. `processor/source-manifest` serves the workbench's\ngithub-com-c360studio-semsource/openspec/specs/source-workbench/spec.md:11:versioned bootstrap contract at `GET /source-manifest/capabilities` (`workbench_capabilities.go`):\ngithub-com-c360studio-semsource/openspec/specs/source-workbench/spec.md:65:The version-1 document SHALL be served by `GET /source-manifest/capabilities`. It SHALL use maps keyed\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:78:  source manifest/status response\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:91:- **THEN** `/source-manifest/status`, `/source-manifest/sources`, and the MCP\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:110:the README or consumer integration guide, including `/source-manifest/predicates`,\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:113:#### Scenario: Source-manifest predicates are queryable\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:115:- **GIVEN** the source-manifest component is running\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:116:- **WHEN** a client requests `/source-manifest/predicates` or\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:191:product surface depends on: gateways, context servers, manifest, supersession, …), so a dropped\ngithub-com-c360studio-semsource/openspec/specs/advertised-surface-coverage/spec.md:294:- **WHEN** the registration for the manifest, predicate-schema or status payload is removed\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:157:SemSource SHALL refuse a source set in which two ast-source roots, two document roots (doc-source paths and objectstore-source buckets, which mint one `web` document ID space), or two media roots of one kind (image-, audio- or video-source paths; each kind mints its own entity types, so roots of different media kinds never collide), or two git-source repositories (each rooted at its `repo_path`, else its `repo_url`, under the branch-scoped repo slug its handler mints), or two config-file roots (cfgfile-source paths, whose IDs are keyed by the manifest path relative to the root), would mint entity IDs under the same org and system, unless the collision includes a submodule pin and every root in it has the same parse scope (languages, excludes and vendored-JS indexing), and every non-pin root in it declares the pin's project and version and is the top level of a checkout whose HEAD is the pinned SHA. Two sources that build one component instance from different roots SHALL be refused whatever their systems, and a runtime add SHALL NOT re-enable a name that boot discovery owns from a different root. The refusal MUST happen before any colliding component publishes or any colliding configuration is written: at `semsource validate` and `semsource run` over the file's sources, at boot over the retained and discovered sets before discovery writes them, at a runtime `add_source` request, and at ast-source and doc-source component validation. The error SHALL name each colliding source and the shared system. Entity identity SHALL NOT change: the root is not added to the ID.\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:179:- **AND** the desired manifest is unchanged\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:231:- **AND** the desired manifest is unchanged\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:273:The config-file source SHALL include the declaring manifest's path, relative to the source root, in the instance of every entity it mints, and MUST NOT let two manifests under one source root write one entity ID. No instance SHALL depend on the checkout's location or folder name. Two roots that share a system are refused by the shared-system rule; declarations of one artifact within one manifest fold into one entity.\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:275:#### Scenario: One coordinate declared by two manifests gets two IDs\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:308:### Requirement: Declarations of one artifact within a manifest fold into one entity\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:309:The config-file source SHALL mint one entity per artifact within a manifest, keeping each usage (scope, configuration, dev or indirect) as a fact on it, and MUST NOT emit two states under one ID or name one ID twice in a manifest's edges. A Maven type other than `jar`, a Maven classifier, and the exact image reference SHALL be part of the instance of every declaration that carries them.\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:334:A config-file dependency's entity ID SHALL be derived from its coordinate and declaring file only, and an image's from its name without tag or digest and its declaring file. A version or tag MUST be a fact on the entity, never part of its ID. One manifest declaring one coordinate at several versions, or one image at several tags, SHALL produce one entity carrying every declared value.\ngithub-com-c360studio-semsource/openspec/specs/entity-identity-safety/spec.md:339:- **THEN** exactly one `config.dependency` entity exists for `github.com/a/b` in that manifest\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:60:tool AND the HTTP `/source-manifest/status` endpoint, composed by one shared assembly. When a\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:66:- **WHEN** a consumer fetches HTTP `/source-manifest/status`\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:324:a start-time manifest or predicate-schema broadcast, so graph-ingest can drain the stream. Each refused broadcast\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:333:- **AND** graph-ingest drains the stream and the manifest broadcast is delivered once there is room\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:337:- **GIVEN** the manifest and predicate-schema broadcasts have been refused and not yet delivered\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:339:- **THEN** it receives the current manifest and schema\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:344:- **WHEN** the manifest broadcast is still undelivered\ngithub-com-c360studio-semsource/openspec/specs/ingestion-readiness/spec.md:349:- **GIVEN** the stream refuses the manifest broadcast for several retry attempts\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:12:`/graphql`, `/source-manifest/*`, `/code-context/*`, `/doc-context/*`, `/mcp-gateway/*`, `/metrics`, and\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:26:  source-manifest status fields, and a human-readable message\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:30:- **WHEN** a browser requests `GET /source-manifest/status` through the Caddy entry point\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:55:- **THEN** it verifies `/health`, `/source-manifest/status`, `/graphql`, and `/` through the same origin\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:161:The publish job SHALL expose repository, manifest digest, verification tag, version, and revision to\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:198:#### Scenario: Published manifest becomes release evidence\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:200:- **GIVEN** the publish job reports an image repository, verification tag, manifest digest, version,\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:203:- **THEN** the tag resolves to that exact multi-platform manifest digest\ngithub-com-c360studio-semsource/openspec/specs/ui-profile/spec.md:210:- **WHEN** registry provenance, manifest platforms, OCI labels, local repository digest, Compose pin,\ngithub-com-c360studio-semsource/openspec/specs/source-discovery/spec.md:10:At boot, before the service manager is built, SemSource SHALL reconcile the configuration in effect so that it holds a component set for each branch that matches a multi-branch source's patterns and each materialized submodule of a repo or git source, and holds no discovery-owned component whose branch, submodule, or parent source is gone. This SHALL hold whether the file or the retained configuration won arbitration. Each boot SHALL record the component names discovery admitted per parent in the next-boot manifest, and reconciliation SHALL delete only recorded names, including those of a parent that left the configuration. It SHALL NOT re-enable a discovery-owned component that a runtime removal disabled.\ngithub-com-c360studio-semsource/openspec/specs/source-discovery/spec.md:39:While running, SemSource SHALL periodically compare each discovering source's current branches and submodules with the set admitted at boot, and report the difference on `/source-manifest/status` and `source_status` as a `discovery` block with `restart_required` and per-source `pending` entries (`kind`, `name`, `change`). The check SHALL NOT write configuration, create worktrees, or start or stop components. `restart_required` SHALL be true exactly when a restart would change the admitted set.\ngithub-com-c360studio-semsource/openspec/specs/tier1-consumer-qualification/spec.md:108:- **WHEN** a client reads the semantic index on `/source-manifest/status`, the capabilities document or MCP `source_status`\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:5:machine-checkable readiness condition, removal actually deregisters (manifest,\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:8:and the manifest always mirrors the running component set (audit 2026-07-19).\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:13:next-boot manifest/count change through ConfigManager. It SHALL leave the running composition unchanged\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:29:- **THEN** the desired disable and manifest write can succeed without graph-tail or graph-readiness calls\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:34:- **WHEN** removal names an unknown or already-disabled handle with no owed manifest repair\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:40:- **THEN** its siblings remain enabled and the next-boot manifest/count describes the remaining children\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:44:- **GIVEN** a config write commits before a memory error or a subsequent manifest write fails\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:47:- **AND** request retry repairs the incomplete manifest without claiming live activation\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:55:### Requirement: The manifest mirrors the running set\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:57:Runtime manifest/status SHALL describe the admitted running source set. Desired configuration changes\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:58:SHALL update the next-boot manifest without claiming that additions/removals already changed runtime.\ngithub-com-c360studio-semsource/openspec/specs/source-lifecycle/spec.md:141:`POST /source-manifest/sources` SHALL be refused with status 415, before the body is decoded, unless the request's `Content-Type` media type is `application/json`; media-type parameters SHALL be ignored.\ngithub-com-c360studio-semsource/openspec/specs/compose-deployment/spec.md:75:The shipped compose stack SHALL pass `SEMSOURCE_API_TOKEN` from the operator's environment into the semsource container, and its semsource healthcheck MUST keep probing `/source-manifest/status` and send that token as a bearer header, expanded by the container's shell at probe time, so a token-guarded container still reports healthy.\ngithub-com-c360studio-semsource/openspec/specs/compose-deployment/spec.md:81:- **THEN** a request to `/source-manifest/sources` on the published port without the header is answered `401`\ngithub-com-c360studio-semsource/openspec/specs/private-recovery-retirement/spec.md:21:- **AND** no private lifecycle receipt, manifest or recovery record is written\ngithub-com-c360studio-semsource/openspec/specs/integration-fixture-reproducibility/spec.md:13:pinned by immutable manifest digest. Upstream mirror provenance, manifest/child integrity proof,\ngithub-com-c360studio-semsource/AGENTS.md:94:**Event types and WebSocket export:** Source handlers publish governed entity payloads to `graph.ingest.entity` (plus manifest/status/predicate broadcasts on `graph.ingest.*`), which `graph-ingest` applies to `ENTITY_STATES`. The `/ws` WebSocket output watches `ENTITY_STATES` (`KVWatchPort`) and emits `put`/`delete`/`poisoned`/`synced` frames (convergent delivery, folded per key; ADR-0001, `#262`). Consumers query governed state through `graph.query.*`, HTTP/MCP, or GraphQL and never register a federation processor or bridge the raw event stream into consumer-owned storage. Consumers wait for `/source-manifest/status` → `phase: \"ready\"` and rely on query-reply readiness (ADR-109).\ngithub-com-c360studio-semsource/AGENTS.md:112:References: `graph/event_payload.go`, `processor/source-manifest/payload_registry.go`; checklist in `/new-payload`.\ngithub-com-c360studio-semsource/AGENTS.md:273:forks** whose manifest records the upstream digest last reconciled. ateam ships `pickup`, `handoff`, `preflight`,\ngithub-com-c360studio-semsource/README.md:187:| `http://localhost:8080/source-manifest/status`  | Readiness/status (poll until `phase: ready`)       |\ngithub-com-c360studio-semsource/README.md:188:| `http://localhost:8080/source-manifest/sources` | Configured source manifest                         |\ngithub-com-c360studio-semsource/README.md:191:> `index.ready` is `true`; `code_search` tracks `embedding.ready`. Poll `source-manifest/status` for both.\ngithub-com-c360studio-semsource/README.md:223:The publish job passes its repository, manifest digest, verification tag, version, and revision to a\ngithub-com-c360studio-semsource/README.md:225:manifest, checks platform labels, pulls the exact `<tag>@sha256:<manifest-digest>`, confirms the local\ngithub-com-c360studio-semsource/README.md:260:| `http://localhost:3000/source-manifest/status` | SemSource readiness/status                                                    |\ngithub-com-c360studio-semsource/README.md:339:| 3000 | Caddy entry point                     | ui profile: UI, GraphQL (`/graphql`), source-manifest APIs, `/ws` `ENTITY_STATES` KV-watch stream        |\ngithub-com-c360studio-semsource/README.md:420:  `/source-manifest/status` with a state — `materialized`, `unmaterialized`\ngithub-com-c360studio-semsource/README.md:481:While running, `discovery` on `/source-manifest/status` (`status.discovery` on\ngithub-com-c360studio-semsource/README.md:508:  `components.source-manifest` or `model_registry`) and runs the retained\ngithub-com-c360studio-semsource/README.md:540:| `GET /source-manifest/sources`      | Configured sources                                                      |\ngithub-com-c360studio-semsource/README.md:541:| `GET /source-manifest/status`       | Ingestion status with per-instance phases                               |\ngithub-com-c360studio-semsource/README.md:542:| `GET /source-manifest/health`       | UI-compatible health envelope derived from source-manifest status       |\ngithub-com-c360studio-semsource/README.md:543:| `GET /source-manifest/capabilities` | Versioned SemSource workbench discovery and readiness                   |\ngithub-com-c360studio-semengine/docs/adr/077-bounded-owner-discovery-and-incoming-ownership.md:45:- **Not a central reverse manifest.** The Context approves owner listing as a way to find an entity's rows \"without\ngithub-com-c360studio-semengine/docs/adr/077-bounded-owner-discovery-and-incoming-ownership.md:46:  a central reverse manifest\", and §5 retires one shared reverse manifest. The record is not one: it is one entry per\ngithub-com-c360studio-semengine/docs/adr/077-bounded-owner-discovery-and-incoming-ownership.md:69:single-token wildcards can enumerate rows owned by one entity without a central reverse manifest, provided that the\ngithub-com-c360studio-semengine/docs/adr/077-bounded-owner-discovery-and-incoming-ownership.md:147:This decision supersedes ADR-068 D3 only where D3 inferred one shared graph-index reverse manifest and target-prefix\ngithub-com-c360studio-semengine/docs/adr/066-honest-graph-index-readiness.md:375:2. **`source-manifest` `graph.query.status phase=ready`** is a *separate*\ngithub-com-c360studio-semengine/docs/adr/066-honest-graph-index-readiness.md:452:   gated) + retire the workaround note; decide source-manifest gating (their ADR).\ngithub-com-c360studio-semengine/docs/adr/066-honest-graph-index-readiness.md:459:- **source-manifest gating** — semstreams exposes the honest signal; whether\ngithub-com-c360studio-semengine/docs/adr/066-honest-graph-index-readiness.md:509:- `semsource/processor/source-manifest/status.go`; `semsource/processor/mcp-gateway/tools.go`.\ngithub-com-c360studio-semengine/docs/adr/081-graph-view-subscription.md:59:O(N × writeRate); under load it manifests as operator-visible staleness. This\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:28:manifest. **No rule, tool, or sandbox primitive starts the test_harness\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:40:SemTeams.** The chain emits a manifest; standard test-framework\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:46:### D1. The architect emits a manifest reference per check\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:55:### D2. `bootstrap_workspace` seeds the manifest into the worktree\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:58:the per-check manifest references from the architect's emitted\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:60:`<slug>.commitments.json`) and writes a workspace-local manifest\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:64:<workspace>/.test-harness/manifest.json\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:88:`.test-harness/manifest.json`. Testcontainers manages start, port\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:114:catalog manifest must specify a network endpoint (image port) the\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:116:A Meshtastic packet capture in the manifest's `fixtures/`\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:121:Catalog hardening (manifest fixtures, healthcheck assertions,\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:151:  compose with it via the same manifest seam.\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:160:### Phase 1 — Manifest seam (small)\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:165:  the resolved manifest data.\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:167:  sidecar, project the harness manifests into\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:168:  `.test-harness/manifest.json` in the worktree.\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:173:  the `.test-harness/manifest.json` contract and shows a\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:181:- Re-run smoke #7 with manifest plumbing live + Testcontainers idiom\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:183:  publishes via real Mosquitto (port from manifest), asserts driver\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:194:- Manifest format is language-agnostic; the persona-side idiom\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:203:- **Catalog hardening is the substance lever.** Once the manifest\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:207:  code needs to know Java vs Go vs Python — manifests are JSON.\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:222:- **Catalog manifests must include non-stub-able fixtures.** Without\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:230:- **No new framework primitives.** Manifest seam is product-shell;\ngithub-com-c360studio-semteams/docs/adr/036-test-harness-lifecycle.md:233:  to carry resolved harness manifest data; no new payload.\ngithub-com-c360studio-semteams/docs/adr/042-coordinator-instantiated-flows-via-templates.md:1182:- Dependency manifest hash (Go version + go.mod hash, or Node\ngithub-com-c360studio-semteams/docs/adr/032-r36-sandbox-design.md:969:             implements all 5 SRs — plugin manifest (SR1),\ngithub-com-c360studio-semteams/docs/adr/032-r36-sandbox-design.md:990:11 production-source files + manifest + 4 test classes (18 tests\ngithub-com-c360studio-semteams/docs/adr/056-openspec-spec-driven-development-umbrella.md:352:remain unclassified. An LLM does not author the claims, and no new manifest\ngithub-com-c360studio-semteams/docs/adr/060-program-manager-direction-and-research-design.md:109:SemTeams invents no manifest of its own. Docs drift is a later recommendation class, not a product, and is not\ngithub-com-c360studio-semteams/docs/adr/062-agent-contract-extraction-boundary.md:91:with copied substantial portions, together with a source-to-destination manifest. A package rename or local test pass\ngithub-com-c360studio-semteams/docs/adr/063-development-pack-absorption-boundary.md:71:authorization and protection of verification authority: environment manifests, checker commands, indirect scripts and\ngithub-com-c360studio-semteams/openspec/specs/runtime-composition/spec.md:176:SemTeams SHALL maintain a machine-verified source-to-destination provenance manifest and adaptation blueprint at frozen\ngithub-com-c360studio-semteams/openspec/specs/runtime-composition/spec.md:184:#### Scenario: Machine-verified frozen provenance and MIT notice manifest\ngithub-com-c360studio-semteams/openspec/specs/runtime-composition/spec.md:187:- **WHEN** `scripts/generate-semengine-port-manifest.go` inspects the 21 absorbed package/slice units and upstream `LICENSE` and `TestSemEnginePortManifest` verifies the committed manifest artifacts\ngithub-com-c360studio-semteams/openspec/specs/runtime-composition/spec.md:190:- **AND** `TestSemEnginePortManifest` fails on any byte-for-byte drift between live generator output and committed `docs/migrations/semengine-port-manifest/{manifest.json,README.md}` or any mismatch against independent Go module-cache byte-size and SHA-256 checks\n"
+    },
+    {
+      "way": "semsource",
+      "command": "code_impact {\"query\":\"ManifestPayload\"}",
+      "bytes": 1586,
+      "latency_ms": 113,
+      "ok": true,
+      "error": null,
+      "output": "{\"contract_version\":\"2\",\"dependents\":{\"c360.semsource-1fe00c.github-com-c360studio-semsource.golang.struct.processor-source-manifest-payloads-go-ManifestPayload\":{\"entries\":[],\"total\":0,\"offset\":0,\"complete\":true},\"c360.semsource-1fe00c.github-com-c360studio-semteams.golang.struct.cmd-semteams-semsource-payload_manifest-go-ManifestPayload\":{\"entries\":[],\"total\":0,\"offset\":0,\"complete\":true}},\"impact\":{\"nodes\":0,\"files\":0,\"truncated\":false},\"nodes\":[{\"body\":\"type ManifestPayload struct {\\n\\tNamespace string           `json:\\\"namespace\\\"`\\n\\tSources   []ManifestSource `json:\\\"sources\\\"`\\n\\tTimestamp time.Time        `json:\\\"timestamp\\\"`\\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.golang.struct.processor-source-manifest-payloads-go-ManifestPayload\",\"kind\":\"struct\",\"lines\":[15,19],\"name\":\"ManifestPayload\",\"path\":\"processor/source-manifest/payloads.go\",\"repository\":\"github-com-c360studio-semsource\"},{\"body\":\"type ManifestPayload struct {\\n\\tNamespace string           `json:\\\"namespace\\\"`\\n\\tSources   []ManifestSource `json:\\\"sources\\\"`\\n\\tTimestamp time.Time        `json:\\\"timestamp\\\"`\\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.golang.struct.cmd-semteams-semsource-payload_manifest-go-ManifestPayload\",\"kind\":\"struct\",\"lines\":[12,16],\"name\":\"ManifestPayload\",\"path\":\"cmd/semteams/semsource/payload_manifest.go\",\"repository\":\"github-com-c360studio-semteams\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+    },
+    {
+      "way": "semsource",
+      "command": "code_context {\"query\":\"ManifestPayload\"}",
+      "bytes": 1592,
+      "latency_ms": 85,
+      "ok": true,
+      "error": null,
+      "output": "{\"contract_version\":\"2\",\"nodes\":[{\"body\":\"type ManifestPayload struct {\\n\\tNamespace string           `json:\\\"namespace\\\"`\\n\\tSources   []ManifestSource `json:\\\"sources\\\"`\\n\\tTimestamp time.Time        `json:\\\"timestamp\\\"`\\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.golang.struct.processor-source-manifest-payloads-go-ManifestPayload\",\"kind\":\"struct\",\"lines\":[15,19],\"name\":\"ManifestPayload\",\"path\":\"processor/source-manifest/payloads.go\",\"relations\":{\"container\":[{\"name\":\"payloads.go\",\"path\":\"processor/source-manifest/payloads.go\",\"line\":1}],\"references\":[{\"name\":\"ManifestSource\",\"path\":\"processor/source-manifest/config.go\",\"line\":69}]},\"repository\":\"github-com-c360studio-semsource\"},{\"body\":\"type ManifestPayload struct {\\n\\tNamespace string           `json:\\\"namespace\\\"`\\n\\tSources   []ManifestSource `json:\\\"sources\\\"`\\n\\tTimestamp time.Time        `json:\\\"timestamp\\\"`\\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.golang.struct.cmd-semteams-semsource-payload_manifest-go-ManifestPayload\",\"kind\":\"struct\",\"lines\":[12,16],\"name\":\"ManifestPayload\",\"path\":\"cmd/semteams/semsource/payload_manifest.go\",\"relations\":{\"container\":[{\"name\":\"payload_manifest.go\",\"path\":\"cmd/semteams/semsource/payload_manifest.go\",\"line\":1}],\"references\":[{\"name\":\"ManifestSource\",\"path\":\"cmd/semteams/semsource/payload_manifest.go\",\"line\":19}]},\"repository\":\"github-com-c360studio-semteams\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+    },
+    {
+      "way": "semsource",
+      "command": "doc_context {\"query\":\"which ADRs and specs govern the semsource manifest payload and its broadcast\"}",
+      "bytes": 7349,
+      "latency_ms": 110,
+      "ok": true,
+      "error": null,
+      "output": "{\"contract_version\":\"2\",\"nodes\":[{\"fragment\":\"extraction-slices\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semengine.web.chunk.0_2eagents_2fcontracts_2fsemengine-architect_2emd_230007\",\"kind\":\"passage\",\"name\":\"SemEngine Architect Agent Contract § Extraction slices\",\"path\":\".agents/contracts/semengine-architect.md\",\"repository\":\"github-com-c360studio-semengine\"},{\"fragment\":\"references\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.docs_2fadr_2f0003-programmatic-source-add-api_2emd_230019\",\"kind\":\"passage\",\"name\":\"ADR-0003: Programmatic Source-Add API § References\",\"path\":\"docs/adr/0003-programmatic-source-add-api.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"neutral\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.web.chunk.docs_2fadr_2f036-test-harness-lifecycle_2emd_230011\",\"kind\":\"passage\",\"name\":\"ADR-036: Test-Harness Lifecycle and Verification Machinery § Consequences § Neutral\",\"path\":\"docs/adr/036-test-harness-lifecycle.md\",\"repository\":\"github-com-c360studio-semteams\"},{\"fragment\":\"v100-beta12-dogfood-hardening\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.ROADMAP_2emd_230021\",\"kind\":\"passage\",\"name\":\"SemSource Roadmap § v1.0.0-beta.12: Dogfood Hardening\",\"path\":\"ROADMAP.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"fixes-that-need-no-action\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.docs_2fintegration_2fbeta12-adoption-note_2emd_230024\",\"kind\":\"passage\",\"name\":\"SemSource beta.12 — consumer adoption note § Fixes that need no action\",\"path\":\"docs/integration/beta12-adoption-note.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"constraints-from-the-existing-system\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.docs_2fadr_2f0003-programmatic-source-add-api_2emd_230002\",\"kind\":\"passage\",\"name\":\"ADR-0003: Programmatic Source-Add API § Context § Constraints from the existing system\",\"path\":\"docs/adr/0003-programmatic-source-add-api.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"open-questions\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semengine.web.chunk.docs_2fadr_2f066-honest-graph-index-readiness_2emd_230027\",\"kind\":\"passage\",\"name\":\"ADR-066: Honest graph-index readiness — revision-lag \\\"caught-up\\\" signal § Open questions\",\"path\":\"docs/adr/066-honest-graph-index-readiness.md\",\"repository\":\"github-com-c360studio-semengine\"},{\"fragment\":\"semsource-coordination-cross-repo\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semengine.web.chunk.docs_2fadr_2f066-honest-graph-index-readiness_2emd_230022\",\"kind\":\"passage\",\"name\":\"ADR-066: Honest graph-index readiness — revision-lag \\\"caught-up\\\" signal § semsource coordination (cross-repo)\",\"path\":\"docs/adr/066-honest-graph-index-readiness.md\",\"repository\":\"github-com-c360studio-semengine\"},{\"fragment\":\"d4-—-graphql-and-trajectorypage-gateway-406-semengine567-closed-and-landed\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.web.chunk.docs_2fmigrations_2fsemengine-port-manifest_2fREADME_2emd_230023\",\"kind\":\"passage\",\"name\":\"SemEngine Port Source-to-Destination Manifest and Adaptation Blueprint § Milestone 2 engineering blueprint (`D1`–`D4`) § D4 — `/graphql` and `TrajectoryPage` gateway (`#406`; `semengine#567` closed and landed)\",\"path\":\"docs/migrations/semengine-port-manifest/README.md\",\"repository\":\"github-com-c360studio-semteams\"},{\"fragment\":\"d2-bootstrap-workspace-seeds-the-manifest-into-the-worktree\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.web.chunk.docs_2fadr_2f036-test-harness-lifecycle_2emd_230002\",\"kind\":\"passage\",\"name\":\"ADR-036: Test-Harness Lifecycle and Verification Machinery § Decision § D2. `bootstrap_workspace` seeds the manifest into the worktree\",\"path\":\"docs/adr/036-test-harness-lifecycle.md\",\"repository\":\"github-com-c360studio-semteams\"},{\"fragment\":\"first-query-from-another-lan-machine\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.deploy_2fdogfood_2fREADME_2emd_230008\",\"kind\":\"passage\",\"name\":\"Dogfood host runbook (#391) § First query (from another LAN machine)\",\"path\":\"deploy/dogfood/README.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"v100-beta12-dogfood-hardening\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.ROADMAP_2emd_230022\",\"kind\":\"passage\",\"name\":\"SemSource Roadmap § v1.0.0-beta.12: Dogfood Hardening\",\"path\":\"ROADMAP.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"crosswalk\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.docs_2fupstream_2fsemengine-port-ledger_2emd_230008\",\"kind\":\"passage\",\"name\":\"SemEngine port: import crosswalk ledger § Crosswalk\",\"path\":\"docs/upstream/semengine-port-ledger.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"migration-from-semstreams\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semengine.web.chunk.output_2fwebsocket_2fREADME_2emd_230014\",\"kind\":\"passage\",\"name\":\"websocket § Migration from SemStreams\",\"path\":\"output/websocket/README.md\",\"repository\":\"github-com-c360studio-semengine\"},{\"fragment\":\"architecture\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.AGENTS_2emd_230008\",\"kind\":\"passage\",\"name\":\"SemSource § Architecture\",\"path\":\"AGENTS.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"framework-boundary\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.web.chunk.docs_2fROADMAP_2emd_230009\",\"kind\":\"passage\",\"name\":\"SemTeams Roadmap § Framework boundary\",\"path\":\"docs/ROADMAP.md\",\"repository\":\"github-com-c360studio-semteams\"},{\"fragment\":\"adr-040-supersession\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.web.chunk.docs_2fadr_2f041-mvp-role-compression-and-graph-as-substrate_2emd_230022\",\"kind\":\"passage\",\"name\":\"ADR-041: MVP role compression and graph-as-substrate (not reasoning) § Decision § ADR-040 supersession\",\"path\":\"docs/adr/041-mvp-role-compression-and-graph-as-substrate.md\",\"repository\":\"github-com-c360studio-semteams\"},{\"fragment\":\"the-surface-inventory-mandatory-first-deliverable\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semengine.web.chunk.0_2eagents_2fcontracts_2fsemengine-architect_2emd_230019\",\"kind\":\"passage\",\"name\":\"SemEngine Architect Agent Contract § The surface inventory (mandatory first deliverable)\",\"path\":\".agents/contracts/semengine-architect.md\",\"repository\":\"github-com-c360studio-semengine\"},{\"fragment\":\"component-pattern\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semsource.web.chunk.AGENTS_2emd_230009\",\"kind\":\"passage\",\"name\":\"SemSource § Architecture § Component pattern\",\"path\":\"AGENTS.md\",\"repository\":\"github-com-c360studio-semsource\"},{\"fragment\":\"adr-056-openspec-compatible-environment-gated-spec-driven-development-umbrella\",\"handle\":\"c360.semsource-1fe00c.github-com-c360studio-semteams.web.chunk.docs_2fadr_2f056-openspec-spec-driven-development-umbrella_2emd_230000\",\"kind\":\"passage\",\"name\":\"ADR-056: OpenSpec-Compatible, Environment-Gated Spec-Driven Development (Umbrella)\",\"path\":\"docs/adr/056-openspec-spec-driven-development-umbrella.md\",\"repository\":\"github-com-c360studio-semteams\"}],\"provenance\":\"lexical\",\"truncated\":true}\n"
+    }
+  ]
+}
