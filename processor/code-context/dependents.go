@@ -153,8 +153,8 @@ type reply struct {
 // dependents is one seed's page of direct dependents. Complete is false when the
 // read may have left a dependent out: the neighbors read failed or reported
 // damaged entities, or a dependent did not hydrate. Note names the dependent
-// classes the index never records for the seed's kind (seedNote); it never
-// changes Complete.
+// classes the index never records, or may withhold, for the seed's kind
+// (seedNote); it never changes Complete.
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
@@ -183,8 +183,16 @@ const goValueUseNote = "This index links only calls made inside function and met
 	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
 	"initializers."
 
+// goCrossRepoNote is which cross-repository Go callers the index withholds
+// rather than guess (go-cross-repository-call-edges, round-6 ruling 7533520338):
+// a caller under a go.work, one whose module replaces the import's module or a
+// parent, and one whose own package could not be inspected get no edge.
+const goCrossRepoNote = "Cross-repository Go callers may be missing when the caller is in a Go workspace, its " +
+	"module has a replacement covering the import, or its local package could not be inspected."
+
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity, goValueUseNote for a Go function or method, otherwise "".
+// interface entity; for a Go function or method, goValueUseNote, one space,
+// then goCrossRepoNote (go-function-value-uses-disclosed D4); otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
 	if err != nil || eid.Domain != "golang" {
@@ -194,7 +202,7 @@ func seedNote(handle string) string {
 	case string(ast.TypeInterface):
 		return goInterfaceNote
 	case string(ast.TypeFunction), string(ast.TypeMethod):
-		return goValueUseNote
+		return goValueUseNote + " " + goCrossRepoNote
 	}
 	return ""
 }
@@ -209,7 +217,19 @@ type dependent struct {
 	Handle     string `json:"handle"`
 	Repository string `json:"repository"`
 	Test       bool   `json:"test"`
+	// LinkedBy says how a caller in another repository was linked: by import
+	// path and symbol name against that repository's index, not by the
+	// version the caller pins (go-cross-repository-call-edges D4).
+	LinkedBy string `json:"linked_by,omitempty"`
 }
+
+// linkedByImportPathAndSymbol is the only cross-repository link mechanism:
+// a Go call resolved against another indexed repository's admitted package.
+const linkedByImportPathAndSymbol = "import_path_and_symbol"
+
+// callerRole is the incoming role of a calls edge (the code lens's
+// ast.CodeCalls edge spec).
+const callerRole = "caller"
 
 // impactRoles maps each predicate the lens's impact facet walks to its incoming
 // role, the same edge specs the engine's impact closure walks.
@@ -287,7 +307,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 	}
 	for handle, d := range out {
-		d.page(lens, edges[handle], hydrated, page)
+		d.page(lens, systemOf(handle), edges[handle], hydrated, page)
 	}
 	return out
 }
@@ -300,7 +320,7 @@ type dependentEdge struct{ role, source string }
 // incomplete. A source marked symbol_removed is left out, from the total too:
 // a caller removed from a file that still exists cannot break when the seed
 // changes (#458). Other stale reasons keep their visibility.
-func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
+func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
 		ent := hydrated[e.source]
@@ -312,7 +332,7 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			continue
 		}
 		loc := lens.Location(ent)
-		all = append(all, dependent{
+		dep := dependent{
 			Role:       e.role,
 			Name:       lens.Label(ent),
 			Kind:       lens.Kind(ent),
@@ -321,7 +341,11 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			Handle:     ent.ID,
 			Repository: systemOf(ent.ID),
 			Test:       ent.First(ast.CodeTest) != "",
-		})
+		}
+		if e.role == callerRole && dep.Repository != "" && seedSystem != "" && dep.Repository != seedSystem {
+			dep.LinkedBy = linkedByImportPathAndSymbol
+		}
+		all = append(all, dep)
 	}
 	slices.SortFunc(all, compareDependents)
 	d.Total = len(all)
