@@ -208,10 +208,19 @@ const goCrossRepoNote = "Go callers in another module, including a module in the
 	"when the caller is in a Go workspace or its module has a replacement covering the import. Cross-repository " +
 	"callers may also be missing when the caller's local package could not be inspected."
 
+// goOneShotNote is which cross-repository Go callers a source indexed once can
+// still lack (one-shot-relationship-links D3, #660): a frozen caller whose walk
+// began before the target's view existed is re-linked only when the inputs its
+// re-link consumes match its seed's, so a changed checkout keeps the gap. The
+// sentence is the judge's ruling text, verbatim.
+const goOneShotNote = "A caller indexed once may be missing if its walk began before the target repository’s " +
+	"declarations were available and its original checkout could not be verified for re-linking."
+
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
 // interface entity; goTypeUseNote for a Go struct or named type; for a Go
-// function or method, goValueUseNote, one space, then goCrossRepoNote
-// (go-function-value-uses-disclosed D4); otherwise "".
+// function or method, goValueUseNote, goCrossRepoNote and goOneShotNote, one
+// space apart (go-function-value-uses-disclosed D4, one-shot-relationship-links
+// D3); otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
 	if err != nil || eid.Domain != "golang" {
@@ -223,7 +232,7 @@ func seedNote(handle string) string {
 	case string(ast.TypeStruct), string(ast.TypeType):
 		return goTypeUseNote
 	case string(ast.TypeFunction), string(ast.TypeMethod):
-		return goValueUseNote + " " + goCrossRepoNote
+		return goValueUseNote + " " + goCrossRepoNote + " " + goOneShotNote
 	}
 	return ""
 }
