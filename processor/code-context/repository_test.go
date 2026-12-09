@@ -58,6 +58,8 @@ type limitedGraph struct {
 	release       chan struct{}
 	serving       chan struct{} // the one serving slot, made on first use
 	slotOnce      sync.Once
+	// suggest, when set, is the name index's did_you_mean reply per query.
+	suggest map[string][]string
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
@@ -120,6 +122,9 @@ func (g *limitedGraph) Neighbors(ctx context.Context, id string, preds []string,
 
 func (g *limitedGraph) Names(ctx context.Context, query string, limit int) (fusion.Names, error) {
 	g.reads.Add(1)
+	if g.suggest != nil {
+		return fusion.Names{Names: g.suggest[query]}, nil
+	}
 	return g.MemGraph.Names(ctx, query, limit)
 }
 

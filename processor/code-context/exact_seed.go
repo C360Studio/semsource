@@ -7,6 +7,7 @@ import (
 	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/fusion/lens/code"
 )
 
 // exactSeedClient tightens symbol-mode seed resolution to byte-exact display
@@ -94,3 +95,44 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 	res.Seeds = exact
 	return res, nil
 }
+
+// Names offers symbol-name corrections on a code miss (#606). The engine asks
+// for the name index's near names, which are case-folded and still hold symbols
+// marked symbol_removed, so a miss on a removed symbol suggested its own name:
+// "it exists, try again", and the retry missed again. A suggestion is kept only
+// when the same request would answer it: it is not the spelling that just
+// missed, the code lens routes it to an ordinary symbol lookup (a path, handle
+// or natural-language candidate would take another route on retry, so it is
+// omitted rather than checked in that mode), and this client's exact resolve —
+// byte-exact title, not symbol_removed, under the request's repository — finds
+// one seed for it. A failed check fails the whole read, which the engine turns
+// into no suggestions: that claims nothing.
+//
+// shortcut: the index's five names are filtered, never refilled, so a miss can
+// carry fewer; upgrade if misses with removed names crowding out live ones
+// show up in dogfood.
+func (c exactSeedClient) Names(ctx context.Context, query string, limit int) (fusion.Names, error) {
+	names, err := c.RetrievalClient.Names(ctx, query, limit)
+	if err != nil {
+		return names, err
+	}
+	missed := strings.TrimSpace(query)
+	kept := make([]string, 0, len(names.Names))
+	for _, name := range names.Names {
+		if name == missed || codeLens.ResolveMode(name) != fusion.ResolveModeSymbol || code.IsHandle(name) {
+			continue
+		}
+		res, err := c.Resolve(ctx, fusion.ResolveQuery{Query: name, Mode: fusion.ResolveModeSymbol, Limit: 1})
+		if err != nil {
+			return fusion.Names{}, err
+		}
+		if len(res.Seeds) > 0 {
+			kept = append(kept, name)
+		}
+	}
+	names.Names = kept
+	return names, nil
+}
+
+// codeLens routes a suggested name the way the code lens routes a query.
+var codeLens = code.New()
