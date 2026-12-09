@@ -168,6 +168,7 @@ func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
 		seed(t, ca, app)
 		seed(t, ce, eng)
 		f.finishSeed(ce)
+		f.wait(ca)
 		if published(t, appClient, caller, target) {
 			t.Fatal("fixture: the caller linked on its seed")
 		}
@@ -200,6 +201,7 @@ func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
 		seed(t, ca, app)
 		seed(t, ce, eng)
 		f.finishSeed(ce)
+		f.wait(ca) // the seed's publications have reached the client
 		if got := lastCalls(t, appClient, use); !slices.Equal(got, []any{ext}) {
 			t.Fatalf("fixture: the seeded caller calls %v, want [%s]", got, ext)
 		}
@@ -216,7 +218,7 @@ func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
 		f := newRelinkFixture(t)
 		appDir, engDir := t.TempDir(), t.TempDir()
 		writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n",
-			"tools/go.mod": "module example.org/tools\n",
+			"tools/go.mod":     "module example.org/tools\n",
 			"tools/use/use.go": "package use\n\nimport \"example.org/engine/natsclient\"\n\nfunc Use() { natsclient.New() }\n"})
 		writeFiles(t, engDir, map[string]string{"go.mod": "module example.org/engine\n",
 			"natsclient/new.go": "package natsclient\n\ntype Client struct{}\n\nfunc New() *Client { return nil }\n"})
