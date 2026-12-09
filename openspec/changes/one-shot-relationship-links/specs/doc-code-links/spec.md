@@ -22,6 +22,14 @@ lifecycle request. If 30 minutes pass first, it SHALL send none, log a WARN and 
 - **WHEN** the write is applied within 30 minutes
 - **THEN** the doc source sends its links-only request only after the passage is listed, and the passage links
 
+#### Scenario: An accepted request survives a later failed pass
+
+- **GIVEN** a frozen source's links-only request was accepted, and a later links-only pass fails on a lookup error
+- **WHEN** the lookup works again within 30 minutes of the request
+- **THEN** without the source sending again, the next pass (entity-staleness's shared retry) links the passage to its
+  exact target: `doc_context` on the passage shows the `mentions` relation, and `code_context` on the target shows
+  `mentioned_in` that passage
+
 #### Scenario: A write held across the bound is reported
 
 - **GIVEN** graph-ingest holds the passage's write for more than 30 minutes after settlement

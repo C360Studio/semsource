@@ -1,7 +1,6 @@
 # One-shot sources get K's relationship links
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:a4927d7a6567
 
 Track: design (adds Requirements to `code-call-graph`, `doc-code-links`, `entity-staleness` and `fusion-gateway`,
 modifies two `fusion-gateway` note Requirements, and touches the seed path and the lifecycle request contract).
@@ -32,8 +31,10 @@ scorecard's relationship and Tier 0 configs. Watched sources are unaffected: the
 - A frozen AST or document source, once its seed has settled, lists its own system until the graph shows every
   link-relevant statement it offered, then sends one links-only request carrying only the org. Its pass bypasses
   every marker decision (a frozen source still never goes stale) and runs the authority-wide doc linker.
-- Visibility and index lag are each retried every 30 seconds for up to 30 minutes; a success ends the work, and
-  running out is a WARN and degraded health.
+- Visibility is retried every 30 seconds for up to 30 minutes; running out is a WARN and degraded health, and no
+  request is sent.
+- Accepted links-only requests share one retry in the staleness service; a success covers every request accepted
+  before its pass left the queue. Failure signals, alarm and stop are under the decisions below.
 
 ## Decisions you are making by approving
 
@@ -47,8 +48,15 @@ Approving accepts the recommended option of each decision unless you name anothe
   for re-linking."
 - **Links wait for evidence, not time (ruled).** A frozen source sends its links-only request only once its own
   offered facts are listed in the graph; a pass that runs early is never counted as covering them.
-- **30 seconds between tries, 30 minutes in all (recommended),** for both waits. Alternative: today's three attempts
-  two seconds apart, which the #657 run's index lag outlasted.
+- **A failed links-only pass leaves the work owed (ruled, 1(a)).** A lookup error or other failure besides index lag
+  warns and degrades health immediately; index lag alone gets the grace period. Either way it is retried 30 seconds
+  later: about 60 listings per 30 minutes on a permanent failure, so a transient one cannot lose a link.
+- **Alarm 30 minutes after the oldest uncovered request; retries stop 30 minutes after the newest (ruled, 2(a)).**
+  A later request cannot postpone the alarm, and one accepted just before it keeps its full 30 minutes.
+- **One shared retry in the staleness service (ruled, option B).** One record of what is owed, one clock, no
+  retry owned by a request. Sources, request and queue unchanged; ordinary requests keep their three attempts.
+- **30 seconds between tries, 30 minutes for each bound (recommended),** for the visibility wait and the service's
+  alarm and stop. Alternative: today's three attempts two seconds apart, which the #657 run's index lag outlasted.
 
 ## Non-goals
 

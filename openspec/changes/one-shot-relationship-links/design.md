@@ -75,7 +75,7 @@ marker decision and runs the authority-wide linker over the listing (`reconcileD
 
 Establish graph visibility of the settled seeds' link-relevant facts before treating a links-only pass as final.
 If visibility cannot be established within the bound, report terminal failure. Once visibility is established,
-reuse the linker and retry index lag under D5. A successful covering pass ends the work.
+reuse the linker; the staleness service retries a failed pass under D5. A successful covering pass ends the work.
 
 Evidence, tied to the writes as `entitypub`'s applied check is (`internal/entitypub/reconcile.go:246-284`): while
 seeding, a frozen ast-source records, per entity its seed offered, a digest of its link-relevant statements (name
@@ -91,19 +91,41 @@ sides of every link among frozen sources. No exact read per entity, no new SemEn
 no-oracle request (`graph/lifecycle.go:60-70` marks everything in scope); repeating passes on graph-head advance
 (unrelated writes buy scans without evidence, and a held write can still expire healthy).
 
-### D5 A links-only pass retries index lag for 30 minutes (recommended)
+### D5 Links-only requests share one owed record and one retry clock (ruled: 1(a), 2(a), option B)
 
-A links-only pass that fails only because the index is behind (`isIndexBehind`, after its three attempts) is queued
-again 30 seconds later, releasing the run gate meanwhile, until a pass succeeds or 30 minutes have passed since the
-request arrived. A success ends it. At the bound the service logs a WARN and enters its `lifecycleFailing`
-condition (`processor/supersession/component.go:80`), cleared by a later successful pass. Stop cancels the timer and
-discards the request (the queue is sealed). Other requests keep today's three attempts.
+Every links-only request asks for the same authority-wide pass, so supersession keeps one record of what is owed
+and one clock; no request or pass owns a retry. Under one lock, four values: `owedSince`, the arrival of the oldest
+request no successful pass covers (zero when nothing is owed); `sincePass`, the arrival of the first request
+accepted since the running pass was dequeued; `lastAdmit`, the newest uncovered arrival; and `retryAt`.
+
+- Accepting a request, under the lock with its queue push, sets `owedSince` and `sincePass` when zero, and
+  `lastAdmit`. The queue still merges identical waiting requests.
+- Dequeue drops a links-only request unscanned when nothing is owed. Otherwise it zeroes `sincePass`, and the pass
+  runs under the time left to `lastAdmit` + 30 minutes.
+- A success sets `owedSince = sincePass` (a request accepted during the pass stays owed from its own arrival) and
+  clears `lifecycleFailing` under the lock, so a stale alarm cannot follow it.
+- Any failure, after the pass's own attempts, sets `retryAt` 30 seconds on, with the run gate free; a queued
+  covering pass can run sooner. A failure other than index lag also enters `lifecycleFailing` at once.
+- The clock, one goroutine beside the worker on the run context, queues the request at `retryAt` (it merges if one
+  waits; a full queue sets `retryAt` again and reports nothing). At `owedSince` + 30 minutes it enters
+  `lifecycleFailing` (a WARN, silent while already degraded), whether the work is queued, waiting for the run gate
+  or running. At `lastAdmit` + 30 minutes it enters the condition again and zeroes the record: no further pass.
+  Only a newly accepted request moves `lastAdmit`.
+- Stop seals the queue, cancels the run context and joins the worker and the clock (`workers.Wait`); nothing is
+  deferred past the join.
+- Ordinary requests keep today's three attempts, WARN and recovery; the clock never retries them.
+
+This replaces the round 3–5 tracker: per-admission numbers, deadline buckets, retry ownership and per-pass retry
+goroutines are removed. Rejected: repairing per-request ownership (option A, the mechanism of six review rounds);
+moving the retry to the sources (option C, a wire and D4 change).
 
 ## Risks / Trade-offs
 
 - A peer added at runtime re-parses each frozen Go path that missed it once; seed records stay in memory.
 - Visibility costs one listing of the source's own system per 30-second try, usually one; a write held past 30
   minutes leaves its links unwritten, reported as degraded.
+- A links-only failure that never heals costs about 60 authority listings per 30-minute burst (D5, 1(a)).
+- An ordinary pass's success still clears the shared failing condition while links are owed, as at base.
 
 ## Migration Plan
 
@@ -111,7 +133,9 @@ Additive: an optional request field, a note sentence, new frozen-source triggers
 
 ## Open Questions
 
-- D5 bounds: recommended 30 seconds between tries, 30 minutes in all, for visibility and index lag.
+- None open: D5's failure, alarm and ownership rules were ruled 1(a), 2(a) and option B after review round 6. The
+  bounds, 30 seconds between tries and 30 minutes for the visibility wait, the alarm and the stop, are recommended
+  and accepted by approving.
 
 ## Verification
 
