@@ -267,7 +267,11 @@ func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRe
 			return
 		case <-c.afterFn()(linksOnlyRetryWait):
 		}
-		if _, err := c.lifecycle.pushAt(req, arrived); err != nil {
+		if _, err := c.lifecycle.pushAt(req, arrived); errors.Is(err, errLifecycleQueueFull) {
+			c.lifecycleFailing.Enter(c.logger,
+				"links-only lifecycle retry dropped on a full queue — doc links stay unwritten",
+				"org", req.Org, "error", err)
+		} else if err != nil {
 			c.logger.Debug("links-only retry not queued", "error", err)
 		}
 	})

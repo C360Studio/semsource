@@ -7,6 +7,10 @@
 // applied rule (entitypub.Applied). Only then does it send one links-only
 // lifecycle request, whose pass therefore covers the seed's graph-applied
 // facts. If that takes longer than the bound, it reports and sends nothing.
+//
+// Handlers publish these statements without a timestamp, so the evidence is
+// equal content: on a store kept across a restart, an earlier write of the same
+// statement counts. It decides the same link, so the pass is still covered.
 package linkvis
 
 import (
@@ -67,6 +71,16 @@ func (f *Facts) Record(id string, triples []message.Triple) {
 		f.want = make(map[string][]message.Triple)
 	}
 	f.want[id] = keep
+}
+
+// release drops the recorded facts, keeping the seal, once a wait is over.
+func (f *Facts) release() {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sealed, f.want = true, nil
 }
 
 // Seal ends recording: the seed is over.
@@ -160,6 +174,8 @@ func (w Waiter) Run(ctx context.Context) {
 		after = time.After
 	}
 	start := now()
+	// The facts are needed only until the request is sent or the wait ends.
+	defer w.Facts.release()
 	for {
 		unseen, err := w.Facts.Unseen(ctx, w.Client)
 		if err == nil && unseen == 0 {
@@ -176,9 +192,11 @@ func (w Waiter) Run(ctx context.Context) {
 			return
 		}
 		if now().Sub(start) >= Bound {
-			w.Failing.Enter(w.Logger,
-				"seed not visible in the graph within its bound — its doc-to-code links stay unwritten",
-				"unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
+			msg := "seed not visible in the graph within its bound — its doc-to-code links stay unwritten"
+			if err == nil && unseen == 0 {
+				msg = "links-only lifecycle request not sent within its bound — doc-to-code links stay unwritten"
+			}
+			w.Failing.Enter(w.Logger, msg, "unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
 			return
 		}
 		select {

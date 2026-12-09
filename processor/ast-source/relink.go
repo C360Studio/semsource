@@ -70,6 +70,8 @@ func (c *Component) anyRelinkOwed() bool {
 func (c *Component) relinkPath(ctx context.Context, pw *pathWatcher) {
 	_, published, err := c.reindexPathGuarded(ctx, pw, c.relinkGuard(pw))
 	switch {
+	case ctx.Err() != nil:
+		c.logger.Info("re-link of a frozen path stopped", "path", pw.root)
 	case errors.Is(err, errRelinkRefused):
 		c.logger.Warn("frozen checkout no longer matches its seed; its calls into another repository are not re-linked",
 			"path", pw.root, "reason", err)

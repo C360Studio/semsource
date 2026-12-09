@@ -147,21 +147,29 @@ func (r *peerRegistry) lookup(authority entityid.Authority, self *pathWatcher) g
 }
 
 // read is lookup that, for a reader owner, records which registrations it
-// saw, under the same lock install marks with.
+// saw, under the same lock install marks with; without one it only reads.
 func (r *peerRegistry) read(authority entityid.Authority, self *pathWatcher, owner *Component) golang.PeerLookup {
-	r.mu.Lock()
 	var views []*golang.View
-	saw := make(map[*pathWatcher]bool)
-	for pw, reg := range r.paths[authority] {
-		if pw != self {
-			views = append(views, reg.view)
-			saw[pw] = true
+	if owner == nil {
+		r.mu.RLock()
+		for pw, reg := range r.paths[authority] {
+			if pw != self {
+				views = append(views, reg.view)
+			}
 		}
-	}
-	if owner != nil {
+		r.mu.RUnlock()
+	} else {
+		r.mu.Lock()
+		saw := make(map[*pathWatcher]bool)
+		for pw, reg := range r.paths[authority] {
+			if pw != self {
+				views = append(views, reg.view)
+				saw[pw] = true
+			}
+		}
 		r.reads[self] = peerRead{authority: authority, owner: owner, saw: saw}
+		r.mu.Unlock()
 	}
-	r.mu.Unlock()
 	if len(views) == 0 {
 		return nil
 	}

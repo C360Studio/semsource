@@ -3,6 +3,7 @@ package supersession
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -223,5 +224,28 @@ func TestStopDropsAWaitingLinksOnlyRetry(t *testing.T) {
 	}
 	if n := c.lifecycle.size(); n != 0 || len(results) != 0 {
 		t.Fatalf("after cancel: %d queued, %d more passes; want none", n, len(results))
+	}
+}
+
+// TestALinksOnlyRetryDroppedOnAFullQueueIsVisible: a links-only retry whose
+// re-queue finds the queue full enters the failing condition rather than
+// vanishing.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlyRetryDroppedOnAFullQueueIsVisible(t *testing.T) {
+	timer := make(chan time.Time, 1)
+	c := &Component{logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		after: func(time.Duration) <-chan time.Time { return timer }}
+	for i := range lifecycleQueueLimit {
+		c.lifecycle.pending = append(c.lifecycle.pending, graph.LifecycleRunRequest{Org: "acme", Reason: fmt.Sprint(i)})
+	}
+	timer <- time.Time{}
+	c.retryLinksOnly(context.Background(), graph.LinksOnlyRequest("acme"), time.Time{})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := c.workers.Wait(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !c.lifecycleFailing.Active() {
+		t.Fatal("a links-only retry dropped on a full queue left no failing condition")
 	}
 }

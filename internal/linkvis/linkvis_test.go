@@ -251,3 +251,22 @@ func TestACodeEntityAsOfferedIsSeenOnceStored(t *testing.T) {
 		t.Fatalf("stored as graph-ingest stores it: unseen %d, %v; want 0", n, err)
 	}
 }
+
+// TestAFinishedWaitReleasesItsFacts: once the request is sent, the recorded
+// facts are dropped and nothing more is recorded.
+// spec: doc-code-links / One-shot code and docs are linked
+func TestAFinishedWaitReleasesItsFacts(t *testing.T) {
+	var f Facts
+	f.Record(method, methodTriples(seedAt, seedAt))
+	f.Seal()
+	g := newGraphStub()
+	g.set(method, methodTriples(seedAt, seedAt)...)
+	sent := 0
+	Waiter{Facts: &f, Client: g, Org: "acme", Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Failing: &degraded.Condition{}, Send: func(context.Context, graph.LifecycleRunRequest) error { sent++; return nil },
+	}.Run(context.Background())
+	f.Record(method, methodTriples(seedAt, seedAt))
+	if sent != 1 || f.Len() != 0 {
+		t.Fatalf("sent %d, %d facts kept; want 1, 0", sent, f.Len())
+	}
+}
