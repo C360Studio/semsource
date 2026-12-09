@@ -569,6 +569,77 @@ results still share numbers with dogfood v1–v3, and the guard cannot separate 
 check each file's `label` before quoting such a pair. `test-matcher.sh` checks the
 range and that a mixed pair is refused.
 
+## The relationship corpus — questions across repositories and kinds
+
+Every set above runs on one repository, so no question in them can cross a
+repository boundary, which is where a language server has no answer (#610).
+`corpus-rel.sh <target-dir>` clones semsource, semengine and semteams and checks
+each out **detached at a pinned commit** (recorded in the script). Unlike the
+other corpora it keeps git history, because commits are one of the kinds of thing
+the band asks about, and the stack ingests each clone as a `repo` source by local
+path with the repository's URL, so slugs match the live dogfood instance.
+
+`questions-rel.json` (label `rel-v1`, `version` 2001) holds the `relationship`
+band: each answer needs two repositories, or two kinds of thing (code, docs,
+config, commits). It is its own comparability domain. **Relationship versions
+are numbered from 2000 on**, beside dogfood (below 1000, v8 today) and OSH (the
+1000s, 1004 today), so `compare.sh` refuses a relationship result paired with
+either. Every expected literal was read from the pinned trees by hand. There is no
+rot checker: the corpus is pinned, so a fact cannot move until a pin does, and
+bumping a pin means re-verifying every question by hand and bumping the version.
+
+Run it on the mini as its own compose project. **Every lifecycle and scoring
+command names the project** (`-p semrel`); nothing here, including the generic
+`docker compose down -v` in *The A/B procedure*, gives authority over the live
+dogfood stack:
+
+```bash
+scripts/scorecard/corpus-rel.sh "$W/corpus"
+mkdir -p "$W/configs" && cp scripts/scorecard/results/rel-v1/rel.json "$W/configs/"
+SEMREL_CONFIGS="$W/configs" SEMREL_CORPUS="$W/corpus" SEMSOURCE_CONFIG=rel.json \
+  docker compose -p semrel -f docker-compose.yml \
+  -f scripts/scorecard/results/rel-v1/compose.rel.yml up -d nats semsource
+SEMSOURCE_HTTP_PORT=38080 SCORECARD_QUESTIONS=scripts/scorecard/questions-rel.json \
+  scripts/scorecard/run.sh <label>
+SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh "$W/corpus" <label>-inventory
+```
+
+`inventory.sh` answers the trial's inventory question ("what in semsource and
+semteams depends on semsource's manifest payload, and which ADRs and specs govern
+it") **both ways**: a fixed list of `grep` and pinned-`gopls` commands over a
+`go.work` of the three modules, and a fixed list of SemSource MCP calls. It keeps
+every output and records bytes per way, with tokens as bytes/4, an estimate. The
+grep way is a floor like arm A: it charges the lines grep prints, not the files an
+agent would then open.
+
+Grading (`inventory-grade.jq`, against `results/rel-v1/inventory-key.json`, read
+only after both ways ran) never matches flattened text. Each output becomes
+evidence records naming a repository and a file, and an entry is found only by a
+record in its own repository and file: a code entry by a grep/gopls location
+inside its span or a SemSource node, relation or dependent named as its symbol (a
+containing file node names no symbol and earns nothing), a doc entry by a grep line
+inside its section or a returned passage under its heading. A Markdown line that names a Go file, or
+another repository's `AGENTS.md`, earns nothing (`test-matcher.sh` section 12). Each
+way also reports its **wrong assertions** (a SemSource dependents list that holds
+the whole list, `complete: true` and as many entries as its total, while a key
+entry is missing from it; a page of a longer list asserts nothing about the rest)
+apart from search hits in files outside the key, which assert nothing.
+
+Before measuring, `inventory.sh` refuses (exit 2) a corpus whose checkouts are not
+at the key's pins, or a stack that does not serve those heads or is not ready by
+`run.sh`'s own condition (the semantic index caught up or disabled). A measurement
+that fails (a `gopls` or `grep` error, a transport failure, anything but one
+parseable data frame, a refused tool call, or a Fusion reply with `deferred: true`)
+makes the result `unscorable`: it is written with its failures and no grade, and
+the script exits 3. A genuine empty answer (grep finds no line, a tool returns no
+nodes and does not defer) still scores. `inventory-lib.sh` holds the readiness gate
+and the reply classifier; `test-matcher.sh` section 13 exercises both.
+
+The band's R03 is the same question in one `code_context` call. It needs every
+kind of evidence: a dependent named in each repository, the governing ADR and the
+governing capability spec, so an answer missing any of them misses (`AGENTS.md`
+counts toward the inventory, not toward R03).
+
 ## Arm-D readiness — dormant LLM-cost fields
 
 A future research-graph deep-search arm will spend LLM calls at query time. The

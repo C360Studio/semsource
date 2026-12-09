@@ -1,0 +1,102 @@
+{
+  "version": 2001,
+  "label": "rel-v1",
+  "corpus": "semsource 6698e9a071a9, semengine 08a477cdd891 and semteams 508a215872c5, full clones checked out detached at those pins — build with corpus-rel.sh, ingest with results/rel-v1/rel.json",
+  "comparability": "own domain: relationship scores NEVER compare with dogfood (questions.json, versions below 1000) or OSH (questions-osh.json, the 1000s) scores; this set uses the 2000s, and compare.sh's questions_version guard refuses a mixed join",
+  "grading": "deterministic substring matching, case-insensitive; see README.md. Every expected literal was read from the pinned trees by hand, never taken from a SemSource answer",
+  "questions": [
+    {
+      "id": "R01",
+      "band": "relationship",
+      "tool": "code_impact",
+      "args": {
+        "query": "NewBodyResolver",
+        "limit": 100
+      },
+      "expect_all": [
+        "buildBodyResolver"
+      ],
+      "why": "Two repositories: a semengine function and its semsource caller. limit 100 asks for every dependent in one page (34 at the pin), so a miss is not a paging artifact. NewBodyResolver is defined only in semengine pkg/fusion/hydrate.go:66; semsource's supersession buildBodyResolver calls it (processor/supersession/versiondiff_serve.go:38 and :47). semsource's other caller, code-context's bodyResolver (processor/code-context/component.go:268), is not expected: 'bodyResolver' is a case-insensitive substring of the seed's own body ('*BodyResolver'), so it would pass vacuously. Covered by #576/#581 (cross-repository Go call edges, PR #587)."
+    },
+    {
+      "id": "R02",
+      "band": "relationship",
+      "tool": "code_impact",
+      "args": {
+        "query": "SeedIDs"
+      },
+      "expect_all": [
+        "fuseSeeds",
+        "resolveCodeFile"
+      ],
+      "why": "Two repositories, with an in-repository control. SeedIDs is defined only in semengine pkg/fusion/retrieval.go:111. Its semengine caller fuseSeeds (pkg/fusion/engine_lens.go:156) is the control: an intra-repository edge. Its semsource caller resolveCodeFile (processor/code-context/path_seed.go:81) needs the cross-repository edge. semsource's other caller is a method named Resolve (exact_seed.go:72), too generic to grade. Covered by #576/#581 (PR #587)."
+    },
+    {
+      "id": "R03",
+      "band": "relationship",
+      "tool": "code_context",
+      "args": {
+        "query": "ManifestPayload"
+      },
+      "expect_all": [
+        "marshalManifest",
+        "TestProductionPayloadRegistryDecodesProductPayloads",
+        "Programmatic Source-Add API § Consequences § What is out of scope for v1",
+        "Published envelopes decode through the bootstrap registry"
+      ],
+      "why": "The trial's inventory question, whole, in one call: what in semsource and semteams depends on semsource's manifest payload, and which ADRs and specs govern it. expect_all needs all four kinds of evidence, so an answer missing any misses (test-matcher.sh section 11): a semsource dependent, marshalManifest (processor/source-manifest/component.go:221-239); a semteams dependent of its byte-for-byte copy (cmd/semteams/semsource/payload_manifest.go:12), TestProductionPayloadRegistryDecodesProductPayloads (cmd/semteams/payload_registry_test.go:97) — both repositories' RegisterPayloads also reference it, but the shared name cannot tell them apart; the governing ADR, ADR-0003's amendment on when the manifest is built and published (docs/adr/0003-programmatic-source-add-api.md:240-247, heading path 'Programmatic Source-Add API § Consequences § What is out of scope for v1'); and the governing capability spec, advertised-surface-coverage's Requirement 'Published envelopes decode through the bootstrap registry' (openspec/specs/advertised-surface-coverage/spec.md:287-296), which names the manifest registration. Doc literals are heading paths as a passage relation would name them (inventory key D6, D5). AGENTS.md (D4) is supplemental inventory evidence, not a governing ADR or spec, so it earns nothing here. code_context is the tool whose answer carries relations and, with #621/#622, the passages that mention a symbol. None of the literals occurs in the struct's body. Covered by #637 (struct dependents), #621/#622 (doc links) and #640 (specs are not ingested by default)."
+    },
+    {
+      "id": "R04",
+      "band": "relationship",
+      "tool": "doc_context",
+      "args": {
+        "query": "which tools publish on SemSource's graph.ingest.add subject and what does SemSource do with the request"
+      },
+      "expect_all": [
+        "add_source_repo",
+        "Register a new source on the SemSource instance"
+      ],
+      "why": "Two repositories' docs. semteams cmd/semteams/tools/README.md:13 names add_source_repo as the bridge to SemSource's graph.ingest.add.{namespace} contract; semsource docs/adr/0003-programmatic-source-add-api.md:74 says what the subject does ('Register a new source on the SemSource instance(s) serving {namespace}'). Neither literal occurs in the other repository's ingested docs (grep at the pins; semsource's one mention of add_source_repo is under openspec/, which doc ingest skips)."
+    },
+    {
+      "id": "R05",
+      "band": "relationship",
+      "tool": "graph_search",
+      "args": {
+        "query": "which version of the sem framework module does each repository's go.mod require"
+      },
+      "expect_all": [
+        "v0.1.0-alpha.8.0.20261127190819-b4def727267a",
+        "v1.0.0-beta.162.0.20260930150212-8b99efe9c66a"
+      ],
+      "why": "Two repositories' config. semsource go.mod:39 requires github.com/c360studio/semengine at v0.1.0-alpha.8.0.20261127190819-b4def727267a; semteams go.mod:6 still requires github.com/c360studio/semstreams at v1.0.0-beta.162.0.20260930150212-8b99efe9c66a. The answer needs dependency entities from both repositories with their version values."
+    },
+    {
+      "id": "R06",
+      "band": "relationship",
+      "tool": "graph_search",
+      "args": {
+        "query": "which semengine commit introduced NewBodyResolver"
+      },
+      "expect_any": [
+        "pkg/fusion lens path with fusionvocab",
+        "7901bfd"
+      ],
+      "why": "Two kinds: a code symbol and the commit that created its file. NewBodyResolver lives in semengine pkg/fusion/hydrate.go, which was added by commit 7901bfd ('feat(fusion): pkg/fusion lens path with fusionvocab (change 5, PR C) (#565)', 2026-11-09; git log --diff-filter=A at the pin). The query names the symbol, not the commit's words."
+    },
+    {
+      "id": "R07",
+      "band": "relationship",
+      "tool": "code_context",
+      "args": {
+        "query": "buildPayloadRegistry"
+      },
+      "expect_any": [
+        "Component pattern",
+        "Components, payloads, and the substrate boundary"
+      ],
+      "why": "Two kinds: a code symbol and the docs that govern it. buildPayloadRegistry is in semsource cmd/semsource/run.go; semsource AGENTS.md mentions buildPayloadRegistry() under '### Component pattern' (line 111) and in the rules table under '### 2. Components, payloads, and the substrate boundary' (line 149). Neither heading occurs in the function's body. Covered by #621/#622 (doc-to-code links), which show a code symbol's mentioning passages."
+    }
+  ]
+}
