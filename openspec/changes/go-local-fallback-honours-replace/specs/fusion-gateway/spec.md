@@ -2,11 +2,11 @@
 
 ### Requirement: Go function and method dependents disclose cross-repository callers that may be missing
 
-Each paged Go function or method seed SHALL carry a `dependents.note` on healthy and incomplete reads, whatever
-callers its page lists, that ends with one space followed by: "Go callers in another module, including a module in
-the same repository, may be missing when the caller is in a Go workspace or its module has a replacement covering
-the import. Cross-repository callers may also be missing when the caller's local package could not be inspected."
-`note` SHALL NOT change `complete` or any dependent's `linked_by`.
+On healthy and incomplete reads, every paged Go function or method seed SHALL carry a `dependents.note` ending with
+one space followed by: "Go callers in another module, including a module in the same repository, may be missing when
+the caller is in a Go workspace or its module has a replacement covering the import. Cross-repository callers may
+also be missing when the caller's local package could not be inspected." `note` SHALL NOT change `complete` or any
+dependent's `linked_by`.
 
 #### Scenario: A method with a cross-repository caller carries the note
 
