@@ -1,7 +1,7 @@
 # Go local fallback honours a covering replace or workspace, and the impact note admits the loss
 
 Approved-by:
-Judged-by: codex (gpt-6.2-astra, high) sha256:2fb267035755
+Judged-by: codex (gpt-6.2-astra, high) sha256:5dc3025f3dda
 Track: design (modifies one Requirement in each of `code-call-graph` and `fusion-gateway`). Revised to the
 judge's ruling of 2026-12-08 on PR #649 (No at `sha256:0c905667b114`: decision 2 accepted; decision 1 kept,
 with its same-repository loss disclosed).

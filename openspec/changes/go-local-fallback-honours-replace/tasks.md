@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) re-approves `proposal.md`, `design.md` and the deltas after task 2.4 (approval at sha256:2fb267035755 went stale). Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Owner (or judge) re-approves `proposal.md`, `design.md` and the deltas after task 2.4 (approval at sha256:2fb267035755 went stale).
 
 ## 1. Repro (each fails on main unless marked a guard)
 
