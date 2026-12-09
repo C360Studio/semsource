@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	semsourceast "github.com/c360studio/semsource/source/ast"
 )
 
 // TestFunctionQualifierBindsTheDeclaredNameAcrossPeers is #642 through the
@@ -168,5 +170,51 @@ func TestFunctionQualifierEvidenceFollowsOwnership(t *testing.T) {
 			reg.close(pc)
 			check("unselected checkout stopped")
 		})
+	}
+}
+
+// TestSamePathExceptionNeedsTheBoundPackage is #642 review round 2 (record
+// 7539571911) through the component, on a full pass and a watch parse: an alias
+// binds q, and a later blank or dot import of the same decoded path is base's
+// pick, whose literal names an unrelated directory (an unrelated nested module
+// at q/ while example.org/app/q is required, or a directory literally named
+// \x61 beside testdata/a/q). Neither decoy's F is a target; each caller keeps
+// the spelled q.F.
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestSamePathExceptionNeedsTheBoundPackage(t *testing.T) {
+	stubs := "\n\nfunc G() {}\n\nfunc H() {}\n"
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"go.mod":                    "module example.org/app\n\nrequire example.org/app/q v1.0.0\n",
+		"q/go.mod":                  "module example.org/different\n",
+		"q/decoy.go":                "package q\n\nfunc F() int { return 2 }\n",
+		"testdata/a/q/selected.go":  "package q\n\nfunc F() int { return 1 }\n\nfunc Sel() {}\n",
+		"testdata/\\x61/q/decoy.go": "package q\n\nfunc F() int { return 2 }\n",
+		"nb/use.go":                 "package nb\n\nimport (\n\tq \"example.org/app/q\"\n\t_ \"example.org/app/q\"\n)\n\nfunc F() {\n\tq.F()\n}" + stubs,
+		"nd/use.go":                 "package nd\n\nimport (\n\tq \"example.org/app/q\"\n\t. \"example.org/app/q\"\n)\n\nfunc F() {\n\tq.F()\n\tSel()\n}" + stubs,
+		"eb/use.go":                 "package eb\n\nimport (\n\tq \"example.org/app/testdata/a/q\"\n\t_ \"example.org/app/testdata/\\x61/q\"\n)\n\nfunc F() {\n\tq.F()\n}" + stubs,
+		"ed/use.go":                 "package ed\n\nimport (\n\tq \"example.org/app/testdata/a/q\"\n\t. \"example.org/app/testdata/\\x61/q\"\n)\n\nfunc F() {\n\tq.F()\n\tSel()\n}" + stubs,
+	})
+	reg := newPeerRegistry()
+	pw := newPeerPath(t, peerAuth, "app", root)
+	c := newPeerComponent(t, reg, peerAuth, pw)
+	seed(t, c, pw)
+	var decoys []string
+	for _, rel := range []string{"q/decoy.go", "testdata/\\x61/q/decoy.go"} {
+		decoys = append(decoys, semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "F", rel).ID)
+	}
+	for _, rel := range []string{"nb/use.go", "nd/use.go", "eb/use.go", "ed/use.go"} {
+		full, watch := useCallsBoth(t, c, pw, rel)
+		for how, got := range map[string][]string{"full pass": full["F"], "watch parse": watch["F"]} {
+			for _, id := range decoys {
+				if slices.Contains(got, id) {
+					t.Errorf("%s, %s: F calls the decoy %s", rel, how, id)
+				}
+			}
+			if !slices.Contains(got, "q.F") {
+				t.Errorf("%s, %s: F calls %v, want the unresolved q.F", rel, how, got)
+			}
+		}
 	}
 }

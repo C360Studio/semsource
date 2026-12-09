@@ -653,12 +653,14 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		// Function-kind calls otherwise resolve as before go-method-call-edges
 		// (base 8bb2e46; review round 9), through base's import for the
 		// qualifier unless that import provably does not bind it (#642).
-		if importPath, sameDef, ok := p.funcCallImport(pkgAlias, filePath); ok {
+		if pick, sameDef, ok := p.funcCallImport(pkgAlias, filePath); ok {
+			importPath := pick.lit
 			if sameDef {
-				// Through a blank or dot import's key: only base's ID of the
-				// bound package's admitted definition stands.
+				// Through a blank or dot import's key: base's ID, built from the
+				// literal, stands only when it is the admitted definition of the
+				// package the decoded path binds (review round 2).
 				if dirRel, ok := p.inRepoImportDir(importPath, filePath); ok && !p.importUnresolved(importPath, filePath) {
-					if def, ok := p.packageFuncs(dirRel)[funcPart]; ok && p.admittedFunc(dirRel, funcPart, def) {
+					if def, ok := p.packageFuncs(dirRel)[funcPart]; ok && def == p.boundDefinition(pick.path, funcPart, filePath) {
 						return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 					}
 				}
@@ -732,43 +734,43 @@ func legacyImports(f *goast.File) []legacyImport {
 
 // funcCallImport is base's import for a function-kind call's qualifier: the
 // file's last import keyed by qual (alias, else the last segment of the
-// trimmed literal; base's fileImports), returned as base's literal path. It
+// trimmed literal; base's fileImports), whose literal is base's path. It
 // is refused when evidence shows it does not bind qual (#642): an unaliased
 // import whose known declared name is another, or an import other than the one
 // the evidence binds qual to (bindingEvidence). A blank or dot import binds
 // nothing; it stands only when a separate import binds qual to its path, and
 // then sameDef asks the caller to keep base's target only when it is that
 // package's admitted definition.
-func (p *Parser) funcCallImport(qual, filePath string) (lit string, sameDef, ok bool) {
-	var pick *legacyImport
-	for i, imp := range p.legacyImports {
+func (p *Parser) funcCallImport(qual, filePath string) (pick legacyImport, sameDef, ok bool) {
+	found := false
+	for _, imp := range p.legacyImports {
 		key := imp.name
 		if key == "" || key == "_" || key == "." {
 			key = imp.lit[strings.LastIndex(imp.lit, "/")+1:]
 		}
 		if key == qual {
-			pick = &p.legacyImports[i]
+			pick, found = imp, true
 		}
 	}
-	if pick == nil {
-		return "", false, false
+	if !found {
+		return legacyImport{}, false, false
 	}
 	if pick.path == "" {
-		return pick.lit, false, true // no decoded path to weigh: base's answer
+		return pick, false, true // no decoded path to weigh: base's answer
 	}
 	bound, n := p.bindingEvidence(qual, filePath)
 	if n > 1 || (n == 1 && bound != pick.path) {
-		return "", false, false
+		return legacyImport{}, false, false
 	}
 	switch pick.name {
 	case "_", ".":
-		return pick.lit, true, n == 1
+		return pick, true, n == 1
 	case "":
 		if name := p.evidenceName(pick.path, filePath); name != "" && name != qual {
-			return "", false, false
+			return legacyImport{}, false, false
 		}
 	}
-	return pick.lit, false, true
+	return pick, false, true
 }
 
 // bindingEvidence counts the imports of the file being parsed that bind qual
@@ -815,14 +817,24 @@ func (p *Parser) evidenceName(importPath, fromRel string) string {
 	return ""
 }
 
-// admittedFunc reports whether rel holds the package's one declaration of
-// function name in dir, with no build constraint, in an admitted directory and
-// file. A generic function counts: a call needs no instantiation to name it.
-func (p *Parser) admittedFunc(dir, name, rel string) bool {
+// boundDefinition is the file declaring function name in the package the
+// decoded import path binds, resolved on its own: an admitted directory of the
+// caller's own module (methodImportDir, which declines a withheld import and a
+// nested module) holding exactly one declaration of name, with no build
+// constraint, in an admitted file. A generic function counts: a call needs no
+// instantiation to name it. "" when ownership or the declaration cannot be
+// established (review round 2).
+func (p *Parser) boundDefinition(boundPath, name, fromRel string) string {
+	dir, ok := p.methodImportDir(boundPath, fromRel)
+	if !ok || !p.admitsDir(dir) {
+		return ""
+	}
 	scan := p.packageScan(dir)
 	decls := scan.funcDecls[name]
-	return len(decls) == 1 && !decls[0].constrained && decls[0].rel == rel &&
-		p.admitsDir(dir) && p.admitsFile(rel, scan.symbols[rel])
+	if len(decls) != 1 || decls[0].constrained || !p.admitsFile(decls[0].rel, scan.symbols[decls[0].rel]) {
+		return ""
+	}
+	return decls[0].rel
 }
 
 // isBuiltinFunc returns true if the function is a Go built-in function

@@ -96,7 +96,22 @@
 - [x] 4.4 Overlay mutants: detection 9/9 (the five of 3.2, regenerated, plus reverting each of 4.1, 4.2's peer and
   directory evidence, and 4.3); `parser.go` and `locals.go` sha256 unchanged before and after.
 
-## 5. Archive
+## 5. Review round 2 (REQUEST CHANGES at c134dfa, record 7539571911)
 
-- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 5.1 The blank/dot exception keeps base's candidate from the literal and resolves the decoded bound path on its
+  own (`boundDefinition`): an admitted directory of the caller's own module (`methodImportDir`) holding exactly one
+  unconstrained declaration in an admitted file, generic allowed; base's ID stands only when it names that file,
+  else the call is withheld. `admittedFunc` is gone; `funcCallImport` returns the whole candidate. Premise:
+  `parser.go:765` returned only the literal and lines 656-665 checked the definition against the literal's own
+  directory, so an unrelated nested module at `q/` or a literally named `\x61` directory certified its decoy.
+- [x] 5.2 Tests: `TestGoParser_SamePathExceptionNeedsTheBoundPackage`, `TestSamePathExceptionNeedsTheBoundPackage`
+  (component, full and watch) and `TestASTHandler_SamePathExceptionNeedsTheBoundPackage` (standalone): both layouts
+  with blank and dot imports; the reviewer's literal wrong IDs at `c134dfa` (8 component hits, 8 handler hits),
+  none now. `TestGoParser_SamePathImportKeepsItsFunctionEdge` keeps the same-package and generic positive controls.
+- [x] 5.3 Overlay mutants: detection 11/11 (4.4's nine regenerated, plus resolving the bound definition by the
+  literal path or by an unowned directory); `parser.go` and `locals.go` sha256 unchanged before and after.
+
+## 6. Archive
+
+- [ ] 6.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.

@@ -1,6 +1,8 @@
 package golang
 
 import (
+	"context"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -145,5 +147,71 @@ func TestGoParser_SamePathImportKeepsItsFunctionEdge(t *testing.T) {
 	}
 	if !slices.Contains(calls, "q.F") {
 		t.Errorf("Ignored calls %v, want the unresolved q.F", calls)
+	}
+}
+
+// samePathDecoyFiles are review round 2's layouts (record 7539571911): an
+// alias binds q to a package, and a later blank or dot import of the same
+// decoded path is base's pick, whose literal names an unrelated directory
+// declaring its own F. In nested, example.org/probe/q is required from a
+// module proxy while q/ is an unrelated nested module; in escaped, the blank
+// or dot literal spells testdata/\x61/q, which decodes to testdata/a/q, while
+// a directory literally named \x61 holds a decoy. Go selects the required
+// module and testdata/a/q.
+func samePathDecoyFiles() map[string]string {
+	return map[string]string{
+		"go.mod":                    "module example.org/probe\n\nrequire example.org/probe/q v1.0.0\n",
+		"q/go.mod":                  "module example.org/different\n",
+		"q/decoy.go":                "package q\n\nfunc F() int { return 2 }\n",
+		"testdata/a/q/selected.go":  "package q\n\nfunc F() int { return 1 }\n\nfunc Sel() {}\n",
+		"testdata/\\x61/q/decoy.go": "package q\n\nfunc F() int { return 2 }\n",
+		"nb/use.go": "package nb\n\nimport (\n\tq \"example.org/probe/q\"\n\t_ \"example.org/probe/q\"\n)\n\n" +
+			"func F() { q.F() }\n\nfunc G() {}\n\nfunc H() {}\n",
+		"nd/use.go": "package nd\n\nimport (\n\tq \"example.org/probe/q\"\n\t. \"example.org/probe/q\"\n)\n\n" +
+			"func F() { q.F(); Sel() }\n\nfunc G() {}\n\nfunc H() {}\n",
+		"eb/use.go": "package eb\n\nimport (\n\tq \"example.org/probe/testdata/a/q\"\n\t_ \"example.org/probe/testdata/\\x61/q\"\n)\n\n" +
+			"func F() { q.F() }\n\nfunc G() {}\n\nfunc H() {}\n",
+		"ed/use.go": "package ed\n\nimport (\n\tq \"example.org/probe/testdata/a/q\"\n\t. \"example.org/probe/testdata/\\x61/q\"\n)\n\n" +
+			"func F() { q.F(); Sel() }\n\nfunc G() {}\n\nfunc H() {}\n",
+	}
+}
+
+// samePathDecoyRels are the decoy files samePathDecoyFiles plants.
+var samePathDecoyRels = []string{"q/decoy.go", "testdata/\\x61/q/decoy.go"}
+
+// TestGoParser_SamePathExceptionNeedsTheBoundPackage is review round 2: the
+// blank/dot exception resolves the decoded bound path on its own, to an
+// admitted directory of the caller's module, and keeps base's ID only when it
+// names that package's definition. Neither decoy certifies itself; each of the
+// four callers keeps the spelled q.F. TestGoParser_SamePathImportKeepsItsFunctionEdge
+// holds the same-package and generic positive controls.
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestGoParser_SamePathExceptionNeedsTheBoundPackage(t *testing.T) {
+	root := writeParityTree(t, samePathDecoyFiles())
+	p := NewParser(testAuthority("acme"), "proj", root)
+	for _, rel := range []string{"nb/use.go", "nd/use.go", "eb/use.go", "ed/use.go"} {
+		res, err := p.ParseFile(context.Background(), filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var calls []string
+		found := false
+		for _, e := range res.Entities {
+			if e.Name == "F" {
+				calls, found = e.Calls, true
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no F", rel)
+		}
+		for _, decoy := range samePathDecoyRels {
+			if id := funcID("F", decoy); slices.Contains(calls, id) {
+				t.Errorf("%s: F calls the decoy %s: %v", rel, id, calls)
+			}
+		}
+		if !slices.Contains(calls, "q.F") {
+			t.Errorf("%s: F calls %v, want the unresolved q.F", rel, calls)
+		}
 	}
 }

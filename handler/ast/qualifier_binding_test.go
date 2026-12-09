@@ -151,3 +151,47 @@ func ingestAndWatchUse(t *testing.T, root string, files map[string]string) (full
 		return full, useCalls(ev)
 	}
 }
+
+// TestASTHandler_SamePathExceptionNeedsTheBoundPackage is #642 review round 2
+// (record 7539571911) through a parser with no peer snapshot: an alias binds
+// q, and a later blank or dot import of the same decoded path names an
+// unrelated directory in its literal (a nested module at q/ while
+// example.org/app/q is required, or a directory literally named \x61 beside
+// testdata/a/q). The decoy's F is never Use's target, on a full ingest and a
+// watch event; the call keeps the spelled q.F.
+//
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestASTHandler_SamePathExceptionNeedsTheBoundPackage(t *testing.T) {
+	layout := map[string]string{
+		"go.mod":                    "module example.org/app\n\nrequire example.org/app/q v1.0.0\n",
+		"q/go.mod":                  "module example.org/different\n",
+		"q/decoy.go":                "package q\n\nfunc F() int { return 2 }\n",
+		"testdata/a/q/selected.go":  "package q\n\nfunc F() int { return 1 }\n\nfunc Sel() {}\n",
+		"testdata/\\x61/q/decoy.go": "package q\n\nfunc F() int { return 2 }\n",
+	}
+	decoys := []string{
+		"acme.test-platform.app.golang.function.q-decoy-go-F",
+		"acme.test-platform.app.golang.function.testdata--x61-q-decoy-go-8559f72f-F",
+	}
+	for name, tc := range map[string]struct{ imports, body string }{
+		"nested_blank":  {"q \"example.org/app/q\"\n\t_ \"example.org/app/q\"", "q.F()"},
+		"nested_dot":    {"q \"example.org/app/q\"\n\t. \"example.org/app/q\"", "q.F(); Sel()"},
+		"escaped_blank": {"q \"example.org/app/testdata/a/q\"\n\t_ \"example.org/app/testdata/\\x61/q\"", "q.F()"},
+		"escaped_dot":   {"q \"example.org/app/testdata/a/q\"\n\t. \"example.org/app/testdata/\\x61/q\"", "q.F(); Sel()"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"use.go": "package app\n\nimport (\n\t" + tc.imports + "\n)\n\nfunc Use() { " + tc.body + " }\n"}
+			for rel, src := range layout {
+				files[rel] = src
+			}
+			full, watch := ingestAndWatchUse(t, t.TempDir(), files)
+			for how, calls := range map[string][]string{"full ingest": full, "watch event": watch} {
+				for _, id := range decoys {
+					if slices.Contains(calls, id) {
+						t.Errorf("%s: Use calls the decoy %s", how, id)
+					}
+				}
+			}
+		})
+	}
+}
