@@ -1,6 +1,7 @@
 # Go type dependents disclose that functions using the type are not indexed
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:17b18884fed8
 
 Track: design (adds a `fusion-gateway` Requirement and modifies the Go interface note Requirement).
 
