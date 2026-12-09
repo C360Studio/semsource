@@ -6,8 +6,8 @@
 
 A Go path with neither watching nor `index_interval` SHALL coalesce first view installs by other paths that its
 last peer read missed, including installs during its seed, into one more walk that republishes, reconciled, each
-file whose resolved calls changed. A lone path SHALL complete in one walk. If the seed's resolution inputs cannot be
-shown unchanged, it SHALL publish nothing and keep its view.
+file whose resolved calls changed. A lone path SHALL complete in one walk. Unless its file set, file contents and
+every module, workspace and package input the re-link consumed equal its seed's, it SHALL publish nothing.
 
 #### Scenario: Parallel one-shot seeds link both ways
 
@@ -34,6 +34,12 @@ shown unchanged, it SHALL publish nothing and keep its view.
   changes (a covering `replace` removed)
 - **WHEN** a peer installs its first view
 - **THEN** the consumer publishes nothing, keeps its seed's call targets and its view, and logs a WARN
+
+#### Scenario: An unrelated excluded checkout has no effect
+
+- **GIVEN** a one-shot consumer whose root holds an excluded nested checkout under `.worktrees/`
+- **WHEN** a file in that checkout changes after the seed, and a peer then installs its first view
+- **THEN** the consumer re-links and its call targets the peer's admitted ID
 
 #### Scenario: A watched source waits for its sweep
 

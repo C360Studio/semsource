@@ -5,9 +5,9 @@
 ### Requirement: A links-only lifecycle request links without judging
 
 A `links_only` request SHALL carry only an org; a reason or any scope refuses it. Its pass SHALL make no marker
-decision and SHALL run the doc linker. For 30 minutes after it last arrived, it SHALL run again every 30 seconds
-when its last pass failed only on an index behind, or the graph head passed the last success's fence. A pass still
-failing then SHALL be logged and degrade health.
+decision and SHALL run the doc linker. A pass failing only on an index behind SHALL run again every 30 seconds,
+without holding the queue, until one succeeds, which ends it, or 30 minutes after arrival, when it SHALL be logged
+and degrade health.
 
 #### Scenario: A links-only pass leaves markers alone
 
@@ -27,18 +27,17 @@ failing then SHALL be logged and degrade health.
 - **WHEN** a links-only pass fails for that reason alone
 - **THEN** it runs again 30 seconds later without holding the queue, and links once the index has caught up
 
-#### Scenario: A links-only pass follows late graph writes
+#### Scenario: A success ends the request
 
-- **GIVEN** a links-only pass succeeded, and a passage is applied to the graph afterwards
-- **WHEN** 30 seconds pass within the armed window
-- **THEN** the request runs again and links that passage
+- **WHEN** a links-only pass succeeds and unrelated entities are written afterwards
+- **THEN** the request runs no further pass
 
 #### Scenario: A pass still failing at the end is visible
 
-- **WHEN** the armed window ends and the last links-only pass failed
+- **WHEN** a links-only pass still fails on an index behind 30 minutes after the request arrived
 - **THEN** the service logs a WARN and its health is degraded until a pass succeeds
 
-#### Scenario: Stop drops an armed request
+#### Scenario: Stop drops a waiting retry
 
-- **WHEN** the service is stopped while a links-only request is armed
+- **WHEN** the service is stopped while a links-only request waits to run again
 - **THEN** no further pass runs

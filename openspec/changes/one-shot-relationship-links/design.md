@@ -13,15 +13,11 @@
 - **Re-publishing on new targets.** A file's fingerprint is its content hash plus a hash of its resolved targets
   (`parseFingerprint`, `resolution.go:58`); `reindexPath` republishes, reconciled, each file whose fingerprint differs
   from the one this process recorded (`component.go:823-890`), so an `external:` target gives way to the linked one.
-- **Resolution inputs beyond `.go` bytes.** The walk routes files by extension (`component.go:1126`), but peer
-  resolution also reads module and workspace state: `go.mod` presence and `replace` lines per module directory, a
-  `go.work` in or above any directory, the root's resolved location, and whole package directories through package
-  scans (`source/ast/golang/peers.go:401-423`, `:482-528`, `:585`; `imports.go:97`). A `go.mod`-only edit can change
-  an edge while every `.go` file is byte-identical.
-- **Graph application.** Publisher settlement means the stream accepted every write
-  (`internal/entitypub/publisher.go:431`, `:576`); graph-ingest applies them later, in 8 lanes keyed by entity, so no
-  one write's application implies the others'. A lifecycle attempt fences at the `ENTITY_STATES` head it reads
-  (`processor/supersession/lifecycle.go:177-184`), so a pass that runs before a passage is applied succeeds without it.
+- **Resolution inputs beyond `.go` bytes.** Peer resolution also reads `go.mod`, `go.work` and package directories
+  (`source/ast/golang/peers.go:401-423`, `:482-528`; `imports.go:97`), so a `go.mod`-only edit can change an edge.
+- **Graph application.** Settlement means the stream accepted every write (`internal/entitypub/publisher.go:431`);
+  graph-ingest applies them later, in 8 lanes keyed by entity. A pass fences at the head it reads
+  (`lifecycle.go:177-184`), so a pass before a passage is applied succeeds without it.
 - **Doc links.** Every successful lifecycle attempt links every passage in the authority-wide listing, whatever
   the request's scope (`lifecycle.go:177-250`, `doclinks.go:343`). An index behind the head re-runs an attempt at
   most three times, two seconds apart (`lifecycle.go:136-160`); the reply means queued, not linked.
@@ -45,76 +41,80 @@ path. After the seed, one coalesced worker (the `triggerLifecycleAfterSettle` di
 Stop waits) re-links each marked path and loops while new marks arrive. Each re-link reads the registry again, and
 registrations only grow by first installs, so it terminates. Existing reconciliation is reused: a re-link is
 `reindexPath` behind D2's guard. Watched and swept sources ignore the notification; their next sweep re-walks.
-Covered: a lone path (one walk), sibling paths of one component whose walks overlap or run in sequence, and
-separate components, in either completion order. Rejected: a generation counter (it counts the caller's own first
-install, so a lone path walks twice); re-linking on every install (watched peers reinstall each sweep).
+Rejected: a generation counter (counts the caller's own first install, so a lone path walks twice); re-linking on
+every install (watched peers reinstall each sweep).
 
-### D2 Re-link using the seed's resolution inputs, or refuse before publication (recommended)
+### D2 Verify the inputs actually used for re-linking against the seed (ruled)
 
-Re-link using the seed's resolution inputs, or refuse before publication or view replacement if their equivalence
-cannot be established. A frozen path's seed records a resolution-input digest: the path and content hash of every
-`*.go`, `go.mod` and `go.work` file under the root (the walk's excludes not applied, since package scans read whole
-directories), whether a `go.work` lies above the root (as configured and as resolved), and the root's resolved path.
-The re-link recomputes it before its walk and again after it; any difference, or any read error, abandons the
-re-link with one WARN naming the path, before anything is published and before the view is replaced. The existing
-file-set and content-hash comparison stays as well. A `go.mod`-only change, such as removing a covering `replace`,
-refuses. No copy of the checkout is kept. Rejected: comparing only parse results (misses manifests).
+Keep the seed file-set and content guard. Resolve against the seed's caller-side module, workspace and package
+inputs, or verify the inputs actually used for re-linking against the seed before publishing or replacing its view.
+Refuse when equivalence is unknown. The Go parser already caches, per parse, every such input it consumes
+(`parseMemo`, `source/ast/golang/methods.go:213`): module directory and module path by directory, replace set by
+module, `go.work` presence by directory, package and test scans, module origins and file admission. A walk collects
+each parse's tables into a record keyed by table and key, with a digest of each value. The frozen seed keeps its
+record. Before a re-link publishes or replaces its view, every key its own record holds must be in the seed's record
+with an equal digest, and no key may carry two values within either walk; otherwise it refuses with one WARN. The
+compared values are the ones the resolver used, so a `replace` removed during the walk and restored after refuses,
+and an unrelated excluded checkout the parser never read has no effect. A key the seed never read is unknown
+equivalence and refuses. Rejected: hashing every Go and manifest file under the root (reads inputs the resolver
+does not use, and samples them apart from the reads it verifies).
 
 ### D3 The Go function note admits the refused case (ruled)
 
-`goCrossRepoNote` (`processor/code-context/dependents.go:207`) ends with one space and: "A caller indexed once may be missing if its walk began before the target repository’s declarations were available and its original checkout could not be verified for re-linking." The design,
-the `fusion-gateway` delta and the exact-JSON oracle in code-context and the MCP projection carry that sentence
-verbatim. It stays static, as the other notes are.
+`goCrossRepoNote` (`processor/code-context/dependents.go:207`) ends with one space and: "A caller indexed once may
+be missing if its walk began before the target repository’s declarations were available and its original checkout
+could not be verified for re-linking." The design, the `fusion-gateway` delta and the exact-JSON oracle in
+code-context and the MCP projection carry that sentence verbatim. It stays static, as the other notes are.
 
-### D4 Frozen AST and document sources send a links-only request after their seed settles (ruled)
+### D4 Frozen sources establish graph visibility, then send a links-only request (ruled)
 
 `graph.LifecycleRunRequest` gains `LinksOnly bool` (`links_only`, omitempty). The staleness service accepts a
 links-only request carrying only `org`; a `reason`, `systems`, `root_path`, `absent`, `owner` or `deleted` refuses
-it. Identical waiting links-only requests merge under the existing rule (`lifecycle_queue.go:67`). A links-only
-attempt bypasses every marker decision (no scope, no oracle, no omitted-stale reads, no mark, no clear) and runs the
-authority-wide linker over the listing (`reconcileDocLinks`). Each frozen ast-source and doc-source sends one from a
-worker after `publisher.WaitSettled` following its seed. A successful final pass covers the settled seeds'
-graph-applied facts; D5 supplies the pass that follows facts graph-ingest applies after the request was sent.
-Rejected: today's no-oracle request (`graph/lifecycle.go:60-70` marks everything in scope); a stat-oracle request
-(marks a kept store's vanished files, against D5 of staleness-and-retraction); an `ENTITY_STATES` fence per entity
-(thousands of reads per seed); a graph-ingest consumer read (SemEngine's internals).
+it. Identical waiting links-only requests merge (`lifecycle_queue.go:67`). A links-only attempt bypasses every
+marker decision and runs the authority-wide linker over the listing (`reconcileDocLinks`).
 
-### D5 A links-only request stays armed for 30 minutes (recommended)
+Establish graph visibility of the settled seeds' link-relevant facts before treating a links-only pass as final.
+If visibility cannot be established within the bound, report terminal failure. Once visibility is established,
+reuse the linker and retry index lag under D5. A successful covering pass ends the work.
 
-After each links-only pass the service keeps the request armed until 30 minutes after the latest one arrived.
-Every 30 seconds while armed, it queues the request again, releasing the run gate meanwhile, when the last pass
-failed only because the index was behind (`isIndexBehind`, after its three attempts), or when the `ENTITY_STATES`
-head now exceeds the head the last successful pass fenced at. So a pass held back past settlement, or one that ran
-before graph-ingest applied a seed's facts, is followed by one that sees them once they apply. A pass's own link
-writes move the head, which costs one more pass that writes nothing. Stop cancels the timer and discards the
-request (the queue is sealed). If the last pass at expiry failed, the service logs a WARN and enters its
-`lifecycleFailing` condition (`processor/supersession/component.go:80`), cleared by the next successful pass.
-Other requests keep today's three attempts. Rejected: holding the gate while waiting (blocks watched sources'
-passes); no re-run after a success (misses facts applied late).
+Evidence, tied to the writes as `entitypub`'s applied check is (`internal/entitypub/reconcile.go:246-284`): while
+seeding, a frozen ast-source records, per entity its seed offered, a digest of its link-relevant statements (name
+`dc.title`, `code.path`, `code.type`); a frozen doc-source records each offered passage's `source.doc.mention` set
+(a write lost in delivery is never listed, so that seed, already degraded, ends at the bound). After
+`publisher.WaitSettled`, a worker lists the source's own system prefix (`graph.query.prefix`, paged as
+`processor/supersession/prefixquery.go:50` does) and checks that every recorded entity is listed with those
+statements. A listing can omit a key overwritten while it runs, so a miss is retried, never read as absence. It
+retries every 30 seconds; on success it sends one links-only request, whose pass then lists every recorded fact. If
+30 minutes pass first, it logs a WARN naming the count still unseen, enters the source's `lifecycleFailing`
+condition and sends nothing. The last frozen source to establish visibility sends the request whose pass sees both
+sides of every link among frozen sources. No exact read per entity, no new SemEngine API. Rejected: today's
+no-oracle request (`graph/lifecycle.go:60-70` marks everything in scope); repeating passes on graph-head advance
+(unrelated writes buy scans without evidence, and a held write can still expire healthy).
+
+### D5 A links-only pass retries index lag for 30 minutes (recommended)
+
+A links-only pass that fails only because the index is behind (`isIndexBehind`, after its three attempts) is queued
+again 30 seconds later, releasing the run gate meanwhile, until a pass succeeds or 30 minutes have passed since the
+request arrived. A success ends it. At the bound the service logs a WARN and enters its `lifecycleFailing`
+condition (`processor/supersession/component.go:80`), cleared by a later successful pass. Stop cancels the timer and
+discards the request (the queue is sealed). Other requests keep today's three attempts.
 
 ## Risks / Trade-offs
 
-- A peer added at runtime makes every frozen Go path that missed it re-parse once; a re-link with nothing new
-  publishes nothing. The resolution-input digest hashes the frozen path's Go files and manifests once per seed and
-  twice per re-link.
-- A frozen caller links to the first view it sees; a watched peer's later renames leave it as a snapshot would be.
-- While armed, a links-only request re-runs every 30 seconds on an instance whose watched sources keep writing (at
-  most 60 authority-wide passes per burst; shortcut, upgrade to an applied-through signal if SemEngine offers one),
-  and links depend on graph application finishing within the 30 minutes.
+- A peer added at runtime re-parses each frozen Go path that missed it once; seed records stay in memory.
+- Visibility costs one listing of the source's own system per 30-second try, usually one; a write held past 30
+  minutes leaves its links unwritten, reported as degraded.
 
 ## Migration Plan
 
-Additive: a new optional request field, a note sentence, and new triggers on frozen sources. No identity change, no
-reseed. A kept frozen store gets its links on the first boot of the release. Rollback is a revert.
+Additive: an optional request field, a note sentence, new frozen-source triggers. No reseed; rollback is a revert.
 
 ## Open Questions
 
-- D2 guard: recommended refuse when the resolution inputs differ; alternative re-link whatever is on disk.
-- D5 bounds: recommended 30 seconds between runs, armed 30 minutes; alternative today's three attempts.
+- D5 bounds: recommended 30 seconds between tries, 30 minutes in all, for visibility and index lag.
 
 ## Verification
 
-Component path (ast-source and doc-source with a static config) and the spawned `add_source` path
-(`watch: false`), both exercised. Convergence: graph application held past settlement, then released, links.
-Live: an isolated compose project on the mini with the #657 `rel.json` one-shot config, never touching the
-`dogfood-*` stack; R01 lists `buildBodyResolver` with `linked_by`, R07 shows `mentioned_in`.
+Component and spawned `add_source` (`watch: false`) paths both exercised. A write held past settlement links when
+released before the bound and reports degraded when held across it. Live: an isolated compose project on the mini
+with the #657 one-shot `rel.json` (never `dogfood-*`); R01 lists `buildBodyResolver`, R07 shows `mentioned_in`.

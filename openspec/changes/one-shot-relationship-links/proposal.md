@@ -24,30 +24,30 @@ scorecard's relationship and Tier 0 configs. Watched sources are unaffected: the
 ## What Changes
 
 - A frozen Go path re-links when another path's first view installs that its last peer read missed, including
-  installs during its seed; such installs coalesce into one walk, and a lone path completes in one walk. The re-link
-  re-parses the checkout and republishes only files whose resolved calls changed, and only when the seed's
-  resolution inputs (file set, file contents, `go.mod`/`go.work` state) are unchanged; otherwise it publishes
-  nothing, and the Go function note admits that case.
-- A frozen AST or document source, once its seed has settled, sends one links-only lifecycle request carrying only
-  the org and that intent. Its pass bypasses every marker decision (a frozen source still never goes stale) and runs
-  the authority-wide doc linker.
-- A links-only request stays armed for 30 minutes: every 30 seconds it runs again if its last pass failed because
-  the index was behind, or the graph head has moved past the one its last successful pass read, so a pass also
-  follows facts graph-ingest applied after the seeds settled. A pass still failing at the end is a visible failure.
+  installs during its seed; they coalesce into one walk, and a lone path completes in one walk. The re-link
+  republishes only files whose resolved calls changed, and only when its file set and contents, and every module,
+  workspace and package input it consumed, match the seed's; otherwise it publishes nothing, and the Go function
+  note admits that case.
+- A frozen AST or document source, once its seed has settled, lists its own system until the graph shows every
+  link-relevant statement it offered, then sends one links-only request carrying only the org. Its pass bypasses
+  every marker decision (a frozen source still never goes stale) and runs the authority-wide doc linker.
+- Visibility and index lag are each retried every 30 seconds for up to 30 minutes; a success ends the work, and
+  running out is a WARN and degraded health.
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
 - **Fix both links (ruled; judge on PR #661).** Snapshots answer K's two questions like watched sources.
-- **A re-link uses the seed's resolution inputs or publishes nothing (recommended).** A changed, added or removed
-  file, or a changed `go.mod`, `go.work` or root location, refuses the re-link before any publication or view
-  replacement and logs a WARN. Alternative: re-link whatever is on disk, which can publish an edge the frozen
-  checkout withheld and breaks D5's point-in-time snapshot for the ephemeral-worktree sidecar.
-- **The Go function note gains the judge's sentence (ruled).** "A caller indexed once may be missing if its walk began before the target repository’s declarations were available and its original checkout could not be verified for re-linking."
-- **A links-only request re-runs while the index is behind or the graph head moves, every 30 seconds for up to 30
-  minutes (recommended),** releasing the queue between runs. Alternative: today's three attempts two seconds apart,
-  which a seed's index lag outlasted in the #657 run, and no re-run after a success, which misses facts applied late.
+- **A re-link compares the inputs it used with the seed's (ruled).** An unread key or a different value refuses it
+  before any publication or view replacement; an unrelated excluded checkout has no effect.
+- **The Go function note gains the judge's sentence (ruled).** "A caller indexed once may be missing if its walk
+  began before the target repository’s declarations were available and its original checkout could not be verified
+  for re-linking."
+- **Links wait for evidence, not time (ruled).** A frozen source sends its links-only request only once its own
+  offered facts are listed in the graph; a pass that runs early is never counted as covering them.
+- **30 seconds between tries, 30 minutes in all (recommended),** for both waits. Alternative: today's three attempts
+  two seconds apart, which the #657 run's index lag outlasted.
 
 ## Non-goals
 
