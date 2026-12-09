@@ -14,9 +14,9 @@
 
 services:
   semsource:
-    # Released beta.15 (#387), pinned by index digest. SEMSOURCE_IMAGE overrides it
+    # Released beta.16 (#657), pinned by index digest. SEMSOURCE_IMAGE overrides it
     # with a local pre-release build (`docker build -t semsource-dogfood:<sha> .`).
-    image: ${SEMSOURCE_IMAGE:-ghcr.io/c360studio/semsource:1.0.0-beta.15@sha256:16e1992d36d727067d4f3e51c400c677a05a7c60418f50e780e2e08daa80fa40}
+    image: ${SEMSOURCE_IMAGE:-ghcr.io/c360studio/semsource:1.0.0-beta.16@sha256:9559bdb729d136edc68ea49ef8b9399cca6800373f2766d6833d4b02357dff23}
     # Longer than run.go's 30 s StopAll deadline (#406).
     stop_grace_period: 40s
     ports:

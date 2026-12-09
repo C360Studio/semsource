@@ -1,0 +1,7 @@
+2026-12-09T17:58:13Z
+# live dogfood-sem (beta.16, watched sources, main of each repo), not the rel corpus
+## code_impact {"query":"NewBodyResolver","limit":100}
+{"total":61,"complete":true,"by_repository":["github-com-c360studio-semengine=34","github-com-c360studio-semsource=27"],"semsource_linked_by":["import_path_and_symbol"],"has_buildBodyResolver":true}
+## code_context {"query":"buildPayloadRegistry"} mentioned_in
+{"repository":"github-com-c360studio-semsource","mentioned_in":["Rules Enforcement Index § 2. Components, payloads, and the substrate boundary","New Payload Type Checklist § Step 5: Wire into bootstrap","New Payload Type Checklist § Verification Checklist","New Payload Type Checklist § Common Mistakes","SemSource § Architecture § Component pattern","SemSource § Rules and what enforces them § 2. Components, payloads, and the substrate boundary","rel-v1: the relationship band and the inventory question, first result (#610) § The band: 1/7","Inventory question — answer key (rel-v1) § Dependents (production code)"]}
+{"repository":"github-com-c360studio-semteams","mentioned_in":["Loop first-request qualification § Sources and composition","Configured model-boundary qualification § Result and boundary"]}
