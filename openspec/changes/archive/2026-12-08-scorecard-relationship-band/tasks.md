@@ -87,4 +87,4 @@
 ## 5. Verify
 
 - [x] 5.1 `task spec:check`; `task ui:image:release:test` (scripts touched); `shellcheck` on the new scripts.
-- [ ] 5.2 Archive this change after the approving review record.
+- [x] 5.2 Archive this change after the approving review record.
