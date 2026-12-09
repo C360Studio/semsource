@@ -30,6 +30,19 @@ import (
 //   - base minus head lies within callNameToEntityID(Sel) over the entity's
 //     calls whose receiver is not a bare identifier: the bare-name fallback
 //     the approved D6 removes (a.b.M() is a method call, never package M).
+//
+// One recorded answer was wrong and is excepted by literal (parityFixes).
+
+// parityFixes are the base answers a ruled change corrects, by tree and
+// entity: base's target may be missing and the replacement present, nothing
+// else. go-local-fallback-honours-replace D3 (#641): the caller replaces
+// example.org/probe/sub with ./actual-dep, so sub/sub.go's F is not the callee.
+var parityFixes = map[string]struct{ base, head string }{
+	"NestedModuleIsNotThisModule\tacme.test-platform.proj.golang.function.app-app-go-Use": {
+		base: "acme.test-platform.proj.golang.function.sub-sub-go-F",
+		head: "external:example.org/probe/sub.F",
+	},
+}
 
 var updateParity = flag.Bool("update-parity", false, "record testdata/function_parity.golden (run on base 8bb2e46)")
 
@@ -97,14 +110,14 @@ func TestFunctionParity(t *testing.T) {
 	base := readParityGolden(t)
 	for key, targets := range got {
 		for c := range targets {
-			if !base[key][c] {
+			if !base[key][c] && !(parityFixes[key].head == c && base[key][parityFixes[key].base]) {
 				t.Errorf("%s: function target %s, which base never emitted", key, c)
 			}
 		}
 	}
 	for key, targets := range base {
 		for c := range targets {
-			if !got[key][c] && !allowed[key][c] {
+			if !got[key][c] && !allowed[key][c] && !(parityFixes[key].base == c && got[key][parityFixes[key].head]) {
 				t.Errorf("%s: base's function target %s is missing and is not a D6 bare-name fallback", key, c)
 			}
 		}

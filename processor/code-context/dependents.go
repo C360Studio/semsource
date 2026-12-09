@@ -174,12 +174,16 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
 	"same or a larger method set, and references inside function bodies."
 
-// goCrossRepoNote is which cross-repository Go callers the index withholds
-// rather than guess (go-cross-repository-call-edges, round-6 ruling 7533520338):
-// a caller under a go.work, one whose module replaces the import's module or a
-// parent, and one whose own package could not be inspected get no edge.
-const goCrossRepoNote = "Cross-repository Go callers may be missing when the caller is in a Go workspace, its " +
-	"module has a replacement covering the import, or its local package could not be inspected."
+// goCrossRepoNote is which Go callers the index withholds rather than guess
+// (go-cross-repository-call-edges, round-6 ruling 7533520338; widened by
+// go-local-fallback-honours-replace D2, #641): a caller under a go.work, or
+// whose module replaces the import's module or a parent, gets no edge into
+// another module, the same repository's nested modules included, whether or
+// not another repository is indexed; a cross-repository caller whose own
+// package could not be inspected gets none either.
+const goCrossRepoNote = "Go callers in another module, including a module in the same repository, may be missing " +
+	"when the caller is in a Go workspace or its module has a replacement covering the import. Cross-repository " +
+	"callers may also be missing when the caller's local package could not be inspected."
 
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
 // interface entity, goCrossRepoNote for a Go function or method, otherwise "".

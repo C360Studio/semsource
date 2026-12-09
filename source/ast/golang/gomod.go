@@ -117,8 +117,9 @@ func (p *Parser) inRepoImportDir(importPath, fromRelPath string) (string, bool) 
 // is declined (go-method-call-edges review round 2). Function calls keep
 // inRepoImportDir as it was (review round 9).
 func (p *Parser) methodImportDir(importPath, fromRelPath string) (string, bool) {
-	// An import withheld by the round-6 narrowing gets no directory its path
-	// alone suggests: constructors and methods through it stay unresolved.
+	// An import withheld by the round-6 narrowing, peers or none (#641), gets
+	// no directory its path alone suggests: constructors and methods through
+	// it stay unresolved.
 	if p.importUnresolved(importPath, fromRelPath) {
 		return "", false
 	}
