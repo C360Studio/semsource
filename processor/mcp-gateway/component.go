@@ -93,7 +93,7 @@ func (c *Component) buildServer() *mcp.Server {
 	// status.phase is ready AND the relevant source_status signal is ready.
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_context",
-		Description: "Fused code answer for a symbol: the resolved definition, its verbatim source body, and its callers/callees. Each node names its `repository`; pass `repository` to start only from one. A miss while index.ready is false (source_status) means the structural index is catching up — retry once ready. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused code answer for a symbol: the resolved definition, its verbatim source body, and its callers/callees; `mentioned_in` names doc passages citing it. Each node names its `repository`; pass `repository` to start only from one. A miss while index.ready is false (source_status) means the structural index is catching up — retry once ready. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.codeContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_impact",
@@ -106,7 +106,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeSearch)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "doc_context",
-		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Returns headings (name, path, fragment, handle); `bodies` adds bodies, or pass a handle as query. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Returns headings (name, path, fragment, handle); `bodies` adds bodies, or pass a handle as query. With bodies, a passage's relations name the code it `mentions`; `unlinked_mentions` lists its mentions that link to no code. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",

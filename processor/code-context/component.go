@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -226,7 +227,9 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 		fusion.WithSignals(fusionvocab.New(cco.Parents)),
 		fusion.WithMetrics(c.metrics),
 	}
-	scoped := repositoryClient{RetrievalClient: c.graph, lens: c.lensKind}
+	// Both engines read relations through the link visibility filter, so a doc
+	// link with a stale end is hidden from every verb (doc-code-links D5).
+	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{c.graph}, lens: c.lensKind}
 	search, exact := seedClients(scoped, c.lensKind)
 	engine, err := fusion.NewEngine(search, resolver, logger, opts...)
 	if err != nil {
@@ -364,6 +367,9 @@ func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, er
 	if r.page != nil {
 		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.page)
 	}
+	if c.lensKind == "docs" && (len(req.Want) == 0 || slices.Contains(req.Want, fusion.WantRelations)) {
+		out.UnlinkedMentions = listUnlinkedMentions(ctx, linkVisibilityClient{c.graph}, c.authorityPrefix(), resp)
+	}
 	return out, nil
 }
 
@@ -432,12 +438,22 @@ func (c *Component) engineFor(verb string) *fusion.Engine {
 
 // lensFor builds a fresh lens for the configured domain. Both lenses are
 // stateless: bodies are hydrated from ObjectStore handles (ADR-062), not a
-// worktree, so the query no longer carries a repo.
+// worktree, so the query no longer carries a repo. Each formats an entity of
+// the other domain, reached through a doc link, with the other lens's locator
+// (doc-code-links D6).
 func (c *Component) lensFor() fusion.Lens {
 	if c.lensKind == "docs" {
-		return docs.New()
+		return crossDomainLens{Lens: docs.New(), other: code.New(), foreign: isCodeEntity}
 	}
-	return code.New()
+	return crossDomainLens{Lens: code.New(), other: docs.New(), foreign: isDocEntity}
+}
+
+// authorityPrefix is "<org>.<platform>." when both are known, else "".
+func (c *Component) authorityPrefix() string {
+	if c.org == "" || c.platform == "" {
+		return ""
+	}
+	return c.org + "." + c.platform + "."
 }
 
 // defaultScope enumerates source×taxonomy prefixes before semantic ranking.

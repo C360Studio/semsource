@@ -151,11 +151,14 @@ func TestLabelReadsOnlyTheTitle(t *testing.T) {
 }
 
 // TestEdgesDeclarePassageContainment pins the edge the engine walks to get from
-// a passage to the document it came from, and back the other way.
+// a passage to the document it came from, and back the other way, and the
+// mention link after it (the gateway tests pin its role).
+//
+// spec: doc-code-links / Doc and code answers show links both ways
 func TestEdgesDeclarePassageContainment(t *testing.T) {
 	edges := New().Edges()
-	if len(edges) != 1 {
-		t.Fatalf("Edges() returned %d specs, want exactly the containment edge", len(edges))
+	if len(edges) != 2 || edges[1].Predicate != source.DocLinkMentions {
+		t.Fatalf("Edges() = %+v, want the containment edge and the mention link", edges)
 	}
 	e := edges[0]
 	if e.Predicate != source.CodeBelongs {
