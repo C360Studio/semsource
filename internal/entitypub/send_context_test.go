@@ -78,10 +78,14 @@ func TestSendReturnsWhenItsContextEnds(t *testing.T) {
 
 // spec: entity-publish-integrity / A cancelled producer stops publishing
 func TestSendTimeoutWithLiveContextStillDrops(t *testing.T) {
-	p, _ := newTestPublisher(t, &settlementPublisher{}, WithCapacity(1), WithSendTimeout(time.Millisecond))
+	// The fill runs under a bound that cannot expire on a loaded runner: a
+	// bound that has already ended refuses even an empty buffer (#651). Only
+	// the over-capacity send gets the short bound.
+	p, _ := newTestPublisher(t, &settlementPublisher{}, WithCapacity(1), WithSendTimeout(time.Hour))
 	if err := p.Send(context.Background(), payloadN("fill")); err != nil {
 		t.Fatal(err)
 	}
+	p.sendTimeout = time.Millisecond
 	if err := p.Send(context.Background(), payloadN("over")); err == nil {
 		t.Fatal("Send into a full buffer past its timeout returned no error")
 	}
@@ -94,11 +98,14 @@ func TestSendTimeoutWithLiveContextStillDrops(t *testing.T) {
 func TestStopIgnoresLossesBeforeIt(t *testing.T) {
 	transport := &settlementPublisher{entered: make(chan context.Context, 1), release: make(chan struct{})}
 	close(transport.release)
-	p, _ := newTestPublisher(t, transport, WithCapacity(1), WithSendTimeout(time.Millisecond))
+	// Filled under a bound that cannot expire, then shortened for the drop,
+	// as in TestSendTimeoutWithLiveContextStillDrops (#651).
+	p, _ := newTestPublisher(t, transport, WithCapacity(1), WithSendTimeout(time.Hour))
 	// Not started yet, so the second send finds the buffer full and drops.
 	if err := p.Send(context.Background(), payloadN("kept")); err != nil {
 		t.Fatal(err)
 	}
+	p.sendTimeout = time.Millisecond
 	if err := p.Send(context.Background(), payloadN("dropped")); err == nil {
 		t.Fatal("fixture requires an earlier drop")
 	}
