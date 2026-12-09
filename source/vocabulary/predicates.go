@@ -57,6 +57,13 @@ const (
 	// document order, at most 64 per passage. It is the passage's own string, not
 	// a link: the lifecycle pass resolves it to a code entity (doc-code-links).
 	DocMention = "source.doc.mention"
+
+	// DocLinkMentions links a passage to the one live code entity a mention of
+	// it names (entity reference, passage to code). Only the lifecycle pass
+	// writes it, in its own contract group (doc-code-links D1). It sits outside
+	// the source. and code. prefixes on purpose: a source publish reconciles
+	// every predicate under them, and would erase the links.
+	DocLinkMentions = "doc.link.mentions"
 )
 
 // Web source predicates for external web pages.
@@ -188,6 +195,11 @@ func registerDocPredicates() {
 		vocabulary.WithDescription("A name or path the passage writes as code (multi-valued)"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(Namespace+"mention"))
+
+	vocabulary.Register(DocLinkMentions,
+		vocabulary.WithDescription("Links a passage to the code entity one of its mentions names (multi-valued)"),
+		vocabulary.WithDataType("entity_id"),
+		vocabulary.WithIRI(Namespace+"linkMentions"))
 
 }
 

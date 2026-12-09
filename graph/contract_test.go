@@ -79,3 +79,34 @@ func predicateSet(predicates []string) map[string]bool {
 	}
 	return set
 }
+
+// A source publish reconciles group source, so a doc.link. edge in it would be
+// erased by every republish of its passage. The guard is that no link predicate
+// is owned by a source publish, and that the links group holds exactly the
+// passage-to-code edge and shares no predicate with any other group.
+//
+// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
+func TestLinksGroupIsDisjointFromEverySourcePublish(t *testing.T) {
+	for _, predicate := range OwnedPredicates() {
+		if strings.HasPrefix(predicate, "doc.link.") {
+			t.Errorf("OwnedPredicates includes %q: a passage republish would erase its links", predicate)
+		}
+	}
+
+	owner := map[string]string{}
+	var links []string
+	for _, group := range SourceEntityContract().Groups {
+		if group.Name == GroupLinks {
+			links = group.Predicates
+		}
+		for _, predicate := range group.Predicates {
+			if prev, ok := owner[predicate]; ok {
+				t.Errorf("predicate %q is in groups %q and %q", predicate, prev, group.Name)
+			}
+			owner[predicate] = group.Name
+		}
+	}
+	if len(links) != 1 || links[0] != "doc.link.mentions" {
+		t.Fatalf("links group = %q, want [doc.link.mentions]", links)
+	}
+}

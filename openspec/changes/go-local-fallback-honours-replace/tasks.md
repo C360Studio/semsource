@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner (or judge) approves `proposal.md` and `design.md`.
+- [ ] 0.1 Owner (or judge) re-approves `proposal.md`, `design.md` and the deltas after task 2.4 (approval at sha256:2fb267035755 went stale). Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
@@ -34,8 +34,11 @@
 - [x] 2.2 `goCrossRepoNote` takes the D2 text; its comment names the same-repository case.
 - [x] 2.3 `TestFunctionParity` takes the literal D3 exception for `NestedModuleIsNotThisModule`'s `Use`; nothing
   else.
-- [ ] 2.4 After #644 lands, merge main (no rebase) and carry the D2 sentence into every requirement and test that
-  quotes #587's sentence.
+- [x] 2.4 After #644 lands, merge main (no rebase) and carry the D2 sentence into every requirement and test that
+  quotes #587's sentence. Done in the merge of `6080b08`: the `fusion-gateway` delta keeps main's "ends with one
+  space followed by" form and the value-use requirement names the joined second part; `dependents.go` keeps both
+  constants and the join; the withheld page asserts the whole joined note (`wantGoCallableNote`);
+  `TestCodeImpactDependentsNoteSurvivesProjection`'s literal takes the new text.
 
 ## 3. Verification
 

@@ -132,8 +132,12 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 
 	// A source's own republish can land between a mutation's authoritative
 	// read and graph-ingest's compare, refusing the write with
-	// revision_mismatch (#424). Only that refusal re-runs the pass, which
-	// re-reads current state, and only lifecycleAttempts times; the gate stays
+	// revision_mismatch (#424). Only that refusal, or the doc linker's index
+	// lookup refused as revision_not_reached (it asks for a revision written a
+	// moment before) or index_not_ready (the index's initial build), or the linker
+	// reading a passage written after the attempt's head (it starts again from
+	// a head covering that passage), re-runs the pass, which re-reads current state, and only
+	// lifecycleAttempts times; the gate stays
 	// held across attempts (no attempt acquires it, so holding cannot deadlock,
 	// and no other pass interleaves). Every other failure returns at once.
 	var total graph.LifecycleRunResponse
@@ -145,10 +149,24 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 		if err == nil || !conflictOnly || attempt == lifecycleAttempts || ctx.Err() != nil {
 			return total, err
 		}
-		c.logger.Info("lifecycle pass hit revision_mismatch; re-running",
+		c.logger.Info("lifecycle pass hit revision_mismatch or an index behind its revision; re-running",
 			"systems", req.Systems, "root_path", req.RootPath, "attempt", attempt, "error", err)
+		// An index behind the asked revision, or still building, catches up by
+		// itself; re-asking at
+		// once, as at the end of a seed, would spend every attempt in its lag.
+		if isIndexBehind(err) && c.indexRetryWait > 0 {
+			select {
+			case <-time.After(c.indexRetryWait):
+			case <-ctx.Done():
+				return total, err
+			}
+		}
 	}
 }
+
+// indexRetryWait is how long a pass waits before re-running when the graph
+// index had not reached the revision the doc linker asked for.
+const indexRetryWait = 2 * time.Second
 
 // lifecycleAttempts bounds the passes one request runs when every failure is
 // revision_mismatch (owner ruling on #424).
@@ -158,6 +176,8 @@ const lifecycleAttempts = 3
 // every failure it returns is a revision_mismatch refusal, which wrote nothing.
 func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (resp graph.LifecycleRunResponse, conflictOnly bool, err error) {
 	prefix := c.authority.Org + "." + c.authority.Platform
+	// The head bounds the linker's index lookups below the listing (D3).
+	head, headErr := c.entityStatesHead(ctx)
 	entities, truncated, err := q.queryPrefixAll(ctx, prefix, c.config.maxEntities())
 	if err != nil {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("enumerate entities: %w", err)
@@ -194,6 +214,8 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	// A failed exact read is not a revision_mismatch, so it is never re-run.
 	failures := readErr
 	conflictOnly = readErr == nil
+	// applied records the markers this attempt wrote, for the linker (D5).
+	applied := make(map[string]bool, len(toMark)+len(toClear))
 
 	for _, tr := range toMark {
 		if err := ctx.Err(); err != nil {
@@ -205,6 +227,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 			continue
 		}
 		resp.Marked++
+		applied[tr.Subject] = true
 		c.rememberStale(tr.Subject, owners[tr.Subject])
 	}
 	for _, id := range toClear {
@@ -217,8 +240,14 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 			continue
 		}
 		resp.Cleared++
+		applied[id] = false
 		delete(c.staleSeen, id)
 	}
+
+	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, linkInput{
+		entities: append(slices.Clone(entities), omitted...), applied: applied,
+		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities) - found,
+	}, conflictOnly, failures)
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,

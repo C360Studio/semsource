@@ -203,7 +203,7 @@ func (c *Component) runLifecycleQueue(ctx context.Context) {
 			// The requester was told "accepted" and learns of a failure only
 			// here. Edge-triggered (ADR-0011): a run of failures is one WARN.
 			c.lifecycleFailing.Enter(c.logger,
-				"staleness lifecycle pass is failing — retractions may linger",
+				"staleness lifecycle pass is failing — retractions may linger, or doc links lag",
 				"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath, "error", err)
 			continue
 		}

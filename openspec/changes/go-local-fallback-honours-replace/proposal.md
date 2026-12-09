@@ -33,7 +33,8 @@ repository's own `api`, and the call becomes `external:`. Asking who calls `api.
 
 - `code-call-graph`: MODIFIED `Go in-repo cross-package calls resolve to the defining entity`.
 - `fusion-gateway`: MODIFIED `Go function and method dependents disclose cross-repository callers that may be
-  missing` (note text; one scenario).
+  missing` (note text; one scenario) and `Go function and method dependents disclose uses as a value` (names the
+  joined note's second part, after #644).
 
 ## Decisions you are making by approving
 

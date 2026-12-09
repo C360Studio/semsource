@@ -174,6 +174,15 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
 	"same or a larger method set, and references inside function bodies."
 
+// goValueUseNote is what a Go function's or method's dependents can leave out
+// by construction (go-function-value-uses-disclosed, #605): calls are
+// extracted only from function and method bodies and only where the symbol is
+// the callee, so a use as a value (Factory: CreateX, a handler argument, a
+// table entry) and a call in a package-level var initializer have no edge.
+const goValueUseNote = "This index links only calls made inside function and method bodies, so it can omit " +
+	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
+	"initializers."
+
 // goCrossRepoNote is which Go callers the index withholds rather than guess
 // (go-cross-repository-call-edges, round-6 ruling 7533520338; widened by
 // go-local-fallback-honours-replace D2, #641): a caller under a go.work, or
@@ -186,7 +195,8 @@ const goCrossRepoNote = "Go callers in another module, including a module in the
 	"callers may also be missing when the caller's local package could not be inspected."
 
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity, goCrossRepoNote for a Go function or method, otherwise "".
+// interface entity; for a Go function or method, goValueUseNote, one space,
+// then goCrossRepoNote (go-function-value-uses-disclosed D4); otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
 	if err != nil || eid.Domain != "golang" {
@@ -196,7 +206,7 @@ func seedNote(handle string) string {
 	case string(ast.TypeInterface):
 		return goInterfaceNote
 	case string(ast.TypeFunction), string(ast.TypeMethod):
-		return goCrossRepoNote
+		return goValueUseNote + " " + goCrossRepoNote
 	}
 	return ""
 }

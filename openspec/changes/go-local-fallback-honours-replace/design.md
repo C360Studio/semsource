@@ -54,8 +54,9 @@ golden is base's answer by construction.
 
 - Unmeasured edge loss: no checkout on this machine has a nested module under its own path with a replace or a
   `go.work`; the note is static and does not say whether a given seed lost a caller.
-- Merge order: when #644 lands first, its added requirement quotes #587's sentence; merging main then extends this
-  change's `fusion-gateway` delta to that requirement as well, which moves the approval digest.
+- Merge order: #644 landed first (`6080b08`); its note is the value-use sentence, one space, then
+  `goCrossRepoNote`, and its requirement names the second part "the cross-repository sentence". This change keeps
+  that join and renames the second part in that requirement, since it is now two sentences.
 
 ## Migration Plan
 
