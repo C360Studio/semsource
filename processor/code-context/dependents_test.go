@@ -767,8 +767,9 @@ func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 }
 
 // wantCrossRepoNote is the requirement's sentence, copied as a literal oracle.
-const wantCrossRepoNote = "Cross-repository Go callers may be missing when the caller is in a Go workspace, its " +
-	"module has a replacement covering the import, or its local package could not be inspected."
+const wantCrossRepoNote = "Go callers in another module, including a module in the same repository, may be " +
+	"missing when the caller is in a Go workspace or its module has a replacement covering the import. " +
+	"Cross-repository callers may also be missing when the caller's local package could not be inspected."
 
 // wantGoCallableNote is a Go function's or method's whole note: the value-use
 // sentence, one space, then the cross-repository sentence
@@ -828,6 +829,16 @@ func TestImpactDependentsGoCallablesCarryCrossRepositoryNote(t *testing.T) {
 	empty := serve("Unused", lonely)
 	if !empty.Complete || len(empty.Entries) != 0 || empty.Note == nil || !strings.HasSuffix(*empty.Note, " "+wantCrossRepoNote) {
 		t.Fatalf("zero-caller page = %+v, want no entries, complete true and the note", empty)
+	}
+
+	// #641's canonical layout: the caller's call to the nested module's
+	// api.Run was withheld as external:example.org/one/api.Run, so the seed
+	// has no caller edge, and the note is the warning.
+	withheld := depPrefix + "github-com-acme-one.golang.function.api-api-go-Run"
+	g.AddEntity(withheld, map[string]any{ast.DcTitle: "Run", ast.CodeType: "function", ast.CodePath: "api/api.go"})
+	g.SetResolve("Run", withheld)
+	if got := serve("Run", withheld); !got.Complete || len(got.Entries) != 0 || got.Note == nil || *got.Note != wantGoCallableNote {
+		t.Fatalf("withheld same-repository caller page = %+v, want no entries, complete true and the note", got)
 	}
 
 	ig := &incomingGraph{MemGraph: g, seed: lonely, err: errors.New("relationships: timeout")}
