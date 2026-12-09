@@ -223,7 +223,7 @@ func TestStopEndsTheWait(t *testing.T) {
 // TestACodeEntityAsOfferedIsSeenOnceStored: a code entity's statements carry
 // no source or time; graph-ingest stores them with the envelope's. Recorded
 // as offered, they are seen once stored so, and not before.
-// spec: doc-code-links / One-shot code and docs are linked
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
 func TestACodeEntityAsOfferedIsSeenOnceStored(t *testing.T) {
 	e := &ast.CodeEntity{ID: method, Name: "Close", Type: ast.TypeMethod, Path: "natsclient/client.go",
 		Language: "golang", Package: "natsclient", Receiver: "Client"}
@@ -254,7 +254,7 @@ func TestACodeEntityAsOfferedIsSeenOnceStored(t *testing.T) {
 
 // TestAFinishedWaitReleasesItsFacts: once the request is sent, the recorded
 // facts are dropped and nothing more is recorded.
-// spec: doc-code-links / One-shot code and docs are linked
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
 func TestAFinishedWaitReleasesItsFacts(t *testing.T) {
 	var f Facts
 	f.Record(method, methodTriples(seedAt, seedAt))
