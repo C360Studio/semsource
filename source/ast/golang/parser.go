@@ -68,6 +68,11 @@ type Parser struct {
 	// for this pass or parse; a root-module file's own-module check uses it
 	// (go-cross-repository-call-edges R2-A, approval ruling 7529962718).
 	peerRoot string
+	// rootSupplied is set once an owning source has supplied the root claim
+	// (SetPeers), whose pass-scoped answer, an empty one included, then
+	// stands. A parser never given one reads the root go.mod itself (#641
+	// review round 1): its own-module check runs whether or not peers exist.
+	rootSupplied bool
 
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
@@ -643,8 +648,8 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		// go-method-call-edges (base 8bb2e46; review round 9): look up the
 		// import path for this package alias.
 		if importPath, ok := p.importMap[pkgAlias]; ok && p.importUnresolved(importPath, filePath) {
-			// Withheld by the round-6 narrowing: no ID from a directory the
-			// import path alone suggests.
+			// Withheld by the round-6 narrowing, peers or none (#641): no ID
+			// from a directory the import path alone suggests.
 			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
 		}
 		if importPath, ok := p.importMap[pkgAlias]; ok {

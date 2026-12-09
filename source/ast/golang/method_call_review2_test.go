@@ -107,8 +107,8 @@ func TestGoParser_GeneratorBesideLibraryKeepsBinding(t *testing.T) {
 // TestGoParser_NestedModuleIsNotThisModule — an import path under this
 // module's prefix whose directory holds its own go.mod is another module (the
 // go tool here selects ./actual-dep through a replace); neither directory
-// supplies a method target (finding 3; sub.F() is function-kind and keeps
-// base's answer, pinned by TestFunctionParity and tracked in #562).
+// supplies a method target (finding 3), and sub.F() stays an external marker
+// rather than sub/sub.go's F (#641; TestFunctionParity's one literal fix).
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
 func TestGoParser_NestedModuleIsNotThisModule(t *testing.T) {
@@ -126,6 +126,10 @@ func TestGoParser_NestedModuleIsNotThisModule(t *testing.T) {
 		if strings.Contains(c, ".golang.method.") && (strings.Contains(c, "sub-sub-go") || strings.Contains(c, "actual-dep")) {
 			t.Errorf("nested module supplied a method target: %s", c)
 		}
+	}
+	calls := callsOf(t, ents, "Use")
+	if !slices.Contains(calls, "external:example.org/probe/sub.F") || slices.ContainsFunc(calls, func(c string) bool { return strings.Contains(c, ".golang.function.sub-") }) {
+		t.Errorf("sub.F() = %v, want external:example.org/probe/sub.F and no sub/ function ID", calls)
 	}
 }
 
