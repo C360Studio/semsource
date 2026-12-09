@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -112,6 +114,35 @@ func published(t *testing.T, client *recordingClient, caller, target string) boo
 	return false
 }
 
+// lastCalls is the calls objects of caller in the last message client
+// carries for it.
+func lastCalls(t *testing.T, client *recordingClient, caller string) []any {
+	t.Helper()
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	var last []any
+	for _, m := range client.msgs {
+		var v any
+		if err := json.Unmarshal(m, &v); err != nil {
+			t.Fatal(err)
+		}
+		var calls []any
+		seen := false
+		walkTriples(v, func(s, p string, o any) {
+			if s == caller {
+				seen = true
+				if p == semsourceast.CodeCalls {
+					calls = append(calls, o)
+				}
+			}
+		})
+		if seen {
+			last = calls
+		}
+	}
+	return last
+}
+
 func msgCount(client *recordingClient) int {
 	client.mu.Lock()
 	defer client.mu.Unlock()
@@ -144,8 +175,37 @@ func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
 		if !published(t, appClient, caller, target) {
 			t.Fatalf("after the re-link the caller still has no edge to %s", target)
 		}
+		if got := lastCalls(t, appClient, caller); !slices.Contains(got, any(target)) {
+			t.Fatalf("the caller's latest publication calls %v, want %s", got, target)
+		}
 		if n := walks.Load(); n != 2 {
 			t.Fatalf("caller walks = %d, want 2 (seed and one re-link)", n)
+		}
+	})
+
+	t.Run("a qualified function's external target is replaced", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		appDir, engDir := t.TempDir(), t.TempDir()
+		writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n",
+			"use/use.go": "package use\n\nimport \"example.org/engine/natsclient\"\n\nfunc Use() { natsclient.New() }\n"})
+		writeFiles(t, engDir, map[string]string{"go.mod": "module example.org/engine\n",
+			"natsclient/new.go": "package natsclient\n\ntype Client struct{}\n\nfunc New() *Client { return nil }\n"})
+		app := newPeerPath(t, peerAuth, "app", appDir)
+		eng := newPeerPath(t, peerAuth, "engine", engDir)
+		ca, appClient := f.component(app)
+		ce, _ := f.component(eng)
+		use := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "Use", "use/use.go").ID
+		newID := semsourceast.NewCodeEntity(peerAuth, "golang", "engine", semsourceast.TypeFunction, "New", "natsclient/new.go").ID
+		const ext = "external:example.org/engine/natsclient.New"
+		seed(t, ca, app)
+		seed(t, ce, eng)
+		f.finishSeed(ce)
+		if got := lastCalls(t, appClient, use); !slices.Equal(got, []any{ext}) {
+			t.Fatalf("fixture: the seeded caller calls %v, want [%s]", got, ext)
+		}
+		f.finishSeed(ca)
+		if got := lastCalls(t, appClient, use); !slices.Equal(got, []any{newID}) {
+			t.Fatalf("after the re-link the caller calls %v, want [%s]", got, newID)
 		}
 	})
 
@@ -181,40 +241,57 @@ func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
 		}
 	})
 
-	t.Run("overlapping walks", func(t *testing.T) {
-		// Both walks read the registry before either view installs.
-		f := newRelinkFixture(t)
-		app := newPeerPath(t, peerAuth, "app", appRoot(t))
-		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
-		ca, appClient := f.component(app)
-		ce, _ := f.component(eng)
-		started := make(chan struct{})
-		release := make(chan struct{})
-		eng.walkFileDone = func(string) {
-			select {
-			case <-started:
-			default:
-				close(started)
-				<-release
-			}
+	for _, siblings := range []bool{false, true} {
+		t.Run(fmt.Sprintf("overlapping walks, siblings %v", siblings), func(t *testing.T) {
+			overlapping(t, siblings, caller, target)
+		})
+	}
+}
+
+// overlapping runs the engine's and the caller's walks so both read the
+// registry before either view installs, as separate sources or as sibling
+// paths of one source, and checks the caller links once the seeds are over.
+func overlapping(t *testing.T, siblings bool, caller, target string) {
+	f := newRelinkFixture(t)
+	app := newPeerPath(t, peerAuth, "app", appRoot(t))
+	eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+	var ca, ce *Component
+	var appClient *recordingClient
+	if siblings {
+		ca, appClient = f.component(app, eng)
+		ce = ca
+	} else {
+		ca, appClient = f.component(app)
+		ce, _ = f.component(eng)
+	}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	eng.walkFileDone = func(string) {
+		select {
+		case <-started:
+		default:
+			close(started)
+			<-release
 		}
-		done := make(chan error, 1)
-		go func() {
-			_, err := ce.seedPath(f.ctx, eng)
-			done <- err
-		}()
-		<-started // the engine's walk has read the registry
-		seed(t, ca, app)
-		close(release)
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := ce.seedPath(f.ctx, eng)
+		done <- err
+	}()
+	<-started // the engine's walk has read the registry
+	seed(t, ca, app)
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if ce != ca {
 		f.finishSeed(ce)
-		f.finishSeed(ca)
-		if !published(t, appClient, caller, target) {
-			t.Fatal("the caller whose walk overlapped the engine's never linked")
-		}
-	})
+	}
+	f.finishSeed(ca)
+	if !published(t, appClient, caller, target) {
+		t.Fatal("the caller whose walk overlapped the engine's never linked")
+	}
 }
 
 // TestFrozenRelinkOnlyForMissedPeers: a lone frozen path walks once; a path
