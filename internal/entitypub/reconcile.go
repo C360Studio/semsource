@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -291,36 +292,46 @@ func (p *Publisher) reconcile(ctx context.Context, job reconcileJob) {
 	}
 }
 
-// HoldsExactly reports whether stored's statements under the predicates keep
-// selects, from the sources desired names, are exactly desired as a publish of
-// it is stored: each one present and none other. Content decides, not time:
-// a statement offered without a timestamp matches a stored one of any time.
-// A frozen source's link-visibility check reads it, so a retained statement
-// the new write no longer carries keeps the entity unseen
-// (one-shot-relationship-links D4, review round 1 finding 1).
-func HoldsExactly(stored *gtypes.EntityState, desired []message.Triple, keep func(predicate string) bool) bool {
-	want := make(map[string]bool, len(desired))
-	sources := map[string]bool{envelopeSource: true}
+// HoldsSets reports whether stored holds each (subject, predicate, source)
+// set desired carries, among the predicates keep selects, exactly as a
+// publish of desired is stored: each set's values present and no others. A
+// set desired does not carry is not compared: graph-ingest's replace keeps a
+// stored set the arrival omits (graph.ReplaceBySource), so a predicate a seed
+// stopped carrying is outside what that seed's write can settle. Content
+// decides, not time: a statement offered without a timestamp matches a stored
+// one of any time. A frozen source's link-visibility check reads it
+// (one-shot-relationship-links D4, review rounds 1 and 2, finding 1).
+func HoldsSets(stored *gtypes.EntityState, desired []message.Triple, keep func(predicate string) bool) bool {
+	type setKey struct{ subject, predicate, source string }
+	want := map[setKey]map[string]bool{}
 	for _, t := range desired {
+		if !keep(t.Predicate) {
+			continue
+		}
 		if t.Source == "" {
 			t.Source = envelopeSource
 		}
-		sources[t.Source] = true
-		want[contentKey(t)] = true
+		k := setKey{t.Subject, t.Predicate, t.Source}
+		if want[k] == nil {
+			want[k] = map[string]bool{}
+		}
+		want[k][contentKey(t)] = true
 	}
-	have := make(map[string]bool, len(want))
+	have := map[setKey]map[string]bool{}
 	if stored != nil {
 		for _, t := range stored.Triples {
-			if keep(t.Predicate) && sources[t.Source] {
-				have[contentKey(t)] = true
+			k := setKey{t.Subject, t.Predicate, t.Source}
+			if want[k] == nil {
+				continue
 			}
+			if have[k] == nil {
+				have[k] = map[string]bool{}
+			}
+			have[k][contentKey(t)] = true
 		}
 	}
-	if len(have) != len(want) {
-		return false
-	}
-	for k := range want {
-		if !have[k] {
+	for k, values := range want {
+		if !maps.Equal(values, have[k]) {
 			return false
 		}
 	}

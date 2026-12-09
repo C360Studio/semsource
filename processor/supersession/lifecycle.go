@@ -56,7 +56,7 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 		hook()
 	}
 	// Refused with errLifecycleStopping once Stop has sealed the queue.
-	merged, err := c.lifecycle.pushAt(normalizeLifecycleRequest(req), c.clock())
+	merged, err := c.lifecycle.pushAt(normalizeLifecycleRequest(req), c.clock(), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -280,12 +280,21 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 // linksOnlyAttempt is lifecycleAttempt for a links-only request: the same head
 // read and listing, then only the linker, with no scope, oracle, omitted-stale
 // read or marker write (one-shot-relationship-links D4).
-// errListingMoved ends a links-only attempt whose listing the store wrote
-// under: the listing may have left out a key, so it is retried.
-var errListingMoved = errors.New("the graph took writes while the links-only pass listed it")
+// errListingMoved ends a links-only attempt whose listing is not shown
+// complete: the store wrote under it, or a head read around it failed. The
+// listing may have left out a key, so it is retried.
+var errListingMoved = errors.New("the links-only listing is not shown complete")
 
 func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (graph.LifecycleRunResponse, bool, error) {
+	// graph.query.prefix can leave out a key overwritten while it lists
+	// (semengine#821), and nothing re-runs a frozen source's pass: it counts
+	// only when two successful, equal head reads around its listing show the
+	// store took no write meanwhile, so the listing covers every passage and
+	// target. A failed read proves nothing (review rounds 1 and 2, finding 2).
 	head, headErr := c.entityStatesHead(ctx)
+	if headErr != nil {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w: head before the listing: %v", errListingMoved, headErr)
+	}
 	entities, truncated, err := q.queryPrefixAll(ctx, c.authority.Org+"."+c.authority.Platform, c.config.maxEntities())
 	if err != nil {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("enumerate entities: %w", err)
@@ -293,14 +302,8 @@ func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut 
 	if truncated {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
 	}
-	// graph.query.prefix can leave out a key overwritten while it lists
-	// (semengine#821), and nothing re-runs a frozen source's pass: it counts
-	// only when the store took no write during its listing, so the listing
-	// covers every passage and target (review round 1 finding 2).
-	if headErr == nil {
-		if after, err := c.entityStatesHead(ctx); err != nil || after != head {
-			return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w (head %d before, %d after, %v)", errListingMoved, head, after, err)
-		}
+	if after, err := c.entityStatesHead(ctx); err != nil || after != head {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w (head %d before, %d after, %v)", errListingMoved, head, after, err)
 	}
 	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, linkInput{
 		entities: entities, applied: map[string]bool{},

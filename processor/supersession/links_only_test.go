@@ -32,7 +32,8 @@ func linksOnlyComponent(t *testing.T, w *linkWorld, clock *atomic.Int64, waits *
 		entityHead:     func(context.Context) (uint64, error) { return w.rev, nil },
 		indexRetryWait: time.Millisecond,
 		now:            func() time.Time { return time.Unix(0, clock.Load()) },
-		after: func(time.Duration) <-chan time.Time {
+		after: func(d time.Duration) <-chan time.Time {
+			lastRetryWait.Store(int64(d))
 			waits.Add(1)
 			return timer
 		},
@@ -66,6 +67,9 @@ func linksOnlyComponent(t *testing.T, w *linkWorld, clock *atomic.Int64, waits *
 	})
 	return c, results, cancel
 }
+
+// lastRetryWait is the duration the latest links-only retry slept for.
+var lastRetryWait atomic.Int64
 
 // errNoPass is the result of a request settled without a pass.
 var errNoPass = errors.New("no pass ran")
@@ -211,12 +215,17 @@ func TestLinksOnlyIndexLagPastTheBoundIsVisible(t *testing.T) {
 	if r := <-results; !indexBehindOnly(r.err) {
 		t.Fatalf("first pass err = %v, want the index behind", r.err)
 	}
+	retried := make(chan string, 1)
+	c.onLinksRetry = func(outcome string) { retried <- outcome }
 	// The index catches up one second after the bound, as the retry comes due.
 	w.notReached = 0
 	clock.Store(int64(linksOnlyBound + time.Second))
 	timer <- time.Time{}
-	if r := <-results; !errors.Is(r.err, errNoPass) {
-		t.Fatalf("retry past the bound: %v, want no pass", r.err)
+	if outcome := <-retried; outcome != "expired" {
+		t.Fatalf("retry past the bound: %s, want expired", outcome)
+	}
+	if len(results) != 0 {
+		t.Fatal("a retry past its bound ran a pass")
 	}
 	if got := w.links(p); len(got) != 0 {
 		t.Fatalf("a request past its bound linked %v", got)
@@ -257,7 +266,9 @@ func TestALinksOnlyPassReadingAcrossItsDeadlineWritesNothing(t *testing.T) {
 	var clock atomic.Int64
 	var waits atomic.Int32
 	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, make(chan time.Time))
-	c.now = nil // the deadline runs on the real clock here
+	// The fixture's clock stays at the arrival, so the request is never
+	// expired before its pass starts; the pass's own context still ends in
+	// real time, 50 ms in, while the listing runs.
 	c.linksBound = 50 * time.Millisecond
 
 	sendLinksOnly(t, c)
@@ -271,9 +282,9 @@ func TestALinksOnlyPassReadingAcrossItsDeadlineWritesNothing(t *testing.T) {
 
 // TestALinksOnlyListingTheStoreWroteUnderIsRetried: a key overwritten while
 // the pass lists can be left out of the listing (semengine#821). With the
-// passage, its sole target or the target's qualifier left out and the store
-// written meanwhile, the pass does not succeed; its retry, over a quiet store,
-// links.
+// passage, its sole target or the target's qualifier left out, and the store
+// written meanwhile or either head read around the listing failed, the pass
+// does not succeed; its retry, with two equal head reads, links.
 // spec: entity-staleness / A links-only lifecycle request links without judging
 func TestALinksOnlyListingTheStoreWroteUnderIsRetried(t *testing.T) {
 	const (
@@ -281,41 +292,65 @@ func TestALinksOnlyListingTheStoreWroteUnderIsRetried(t *testing.T) {
 		target = sysSvc + "golang.method.c-go-Client-Close"
 		client = sysSvc + "golang.struct.c-go-Client"
 	)
-	for _, omitted := range []string{p, target, client} {
-		t.Run(omitted, func(t *testing.T) {
-			w := newLinkWorld(linkCode(client, "struct", "Client", "c.go", "svc"),
-				linkCode(target, "method", "Close", "c.go", "svc", ref(semsourceast.CodeReceiver, client)),
-				passageWith(p, "Client.Close"))
-			w.omit[omitted] = true
-			var clock atomic.Int64
-			var waits atomic.Int32
-			timer := make(chan time.Time)
-			c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
-			reads := 0
-			c.entityHead = func(context.Context) (uint64, error) {
-				reads++
-				if reads == 2 { // the store took a write while the first pass listed
-					w.rev++
+	type headMode struct {
+		name string
+		read func(n int, w *linkWorld) (uint64, error)
+	}
+	modes := []headMode{
+		{"moved", func(n int, w *linkWorld) (uint64, error) {
+			if n == 2 { // the store took a write while the first pass listed
+				w.rev++
+			}
+			return w.rev, nil
+		}},
+		// A failed read proves nothing even with the right value beside it.
+		{"first read failed", func(n int, w *linkWorld) (uint64, error) {
+			if n == 1 {
+				return w.rev, errors.New("head unreadable")
+			}
+			return w.rev, nil
+		}},
+		{"second read failed", func(n int, w *linkWorld) (uint64, error) {
+			if n == 2 {
+				return w.rev, errors.New("head unreadable")
+			}
+			return w.rev, nil
+		}},
+	}
+	for _, mode := range modes {
+		for _, omitted := range []string{p, target, client} {
+			t.Run(mode.name+"/"+omitted, func(t *testing.T) {
+				w := newLinkWorld(linkCode(client, "struct", "Client", "c.go", "svc"),
+					linkCode(target, "method", "Close", "c.go", "svc", ref(semsourceast.CodeReceiver, client)),
+					passageWith(p, "Client.Close"))
+				w.omit[omitted] = true
+				var clock atomic.Int64
+				var waits atomic.Int32
+				timer := make(chan time.Time)
+				c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
+				reads := 0
+				c.entityHead = func(context.Context) (uint64, error) {
+					reads++
+					return mode.read(reads, w)
 				}
-				return w.rev, nil
-			}
 
-			sendLinksOnly(t, c)
-			if r := <-results; !errors.Is(r.err, errListingMoved) {
-				t.Fatalf("pass over a moving store: %v, want errListingMoved", r.err)
-			}
-			if got := w.links(p); len(got) != 0 {
-				t.Fatalf("links after the moved pass = %v", got)
-			}
-			delete(w.omit, omitted)
-			timer <- time.Time{}
-			if r := <-results; r.err != nil {
-				t.Fatalf("retry over a quiet store: %v", r.err)
-			}
-			if got := w.links(p); !slices.Equal(got, []string{target}) {
-				t.Fatalf("links = %v, want [%s]", got, target)
-			}
-		})
+				sendLinksOnly(t, c)
+				if r := <-results; !errors.Is(r.err, errListingMoved) {
+					t.Fatalf("pass with its listing unproven: %v, want errListingMoved", r.err)
+				}
+				if got := w.links(p); len(got) != 0 {
+					t.Fatalf("links after the moved pass = %v", got)
+				}
+				delete(w.omit, omitted)
+				timer <- time.Time{}
+				if r := <-results; r.err != nil {
+					t.Fatalf("retry over a quiet store: %v", r.err)
+				}
+				if got := w.links(p); !slices.Equal(got, []string{target}) {
+					t.Fatalf("links = %v, want [%s]", got, target)
+				}
+			})
+		}
 	}
 }
 
@@ -333,8 +368,8 @@ func TestALinksOnlySuccessCoversAnEarlierWaitingRetry(t *testing.T) {
 	var waits atomic.Int32
 	timer := make(chan time.Time)
 	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
-	retried := make(chan bool, 1)
-	c.onLinksRetry = func(queued bool) { retried <- queued }
+	retried := make(chan string, 1)
+	c.onLinksRetry = func(outcome string) { retried <- outcome }
 
 	sendLinksOnly(t, c) // A
 	if r := <-results; !indexBehindOnly(r.err) {
@@ -347,8 +382,8 @@ func TestALinksOnlySuccessCoversAnEarlierWaitingRetry(t *testing.T) {
 	}
 	listings := w.listings
 	timer <- time.Time{}
-	if queued := <-retried; queued || w.listings != listings {
-		t.Fatalf("A's retry after B's covering success: queued %v, listings %d -> %d; want dropped", queued, listings, w.listings)
+	if outcome := <-retried; outcome != "covered" || w.listings != listings {
+		t.Fatalf("A's retry after B's covering success: %s, listings %d -> %d; want covered", outcome, listings, w.listings)
 	}
 	if c.lifecycle.size() != 0 || len(results) != 0 {
 		t.Fatal("A's covered retry left work behind")
@@ -400,4 +435,234 @@ func TestALinksOnlyRetryDroppedOnAFullQueueIsVisible(t *testing.T) {
 	if !c.lifecycleFailing.Active() {
 		t.Fatal("a links-only retry dropped on a full queue left no failing condition")
 	}
+}
+
+// TestALinksOnlyRetryAsleepAtItsDeadlineIsReported: a retry armed with less
+// than the retry wait left sleeps only until the deadline, and on waking past
+// it is reported, not queued.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlyRetryAsleepAtItsDeadlineIsReported(t *testing.T) {
+	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
+		passageWith(sysSvc+"web.chunk.p", "NewController"))
+	w.notReached = 1 << 20
+	var clock atomic.Int64
+	var waits atomic.Int32
+	timer := make(chan time.Time)
+	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
+	retried := make(chan string, 2)
+	c.onLinksRetry = func(outcome string) { retried <- outcome }
+
+	sendLinksOnly(t, c)
+	<-results
+	clock.Store(int64(linksOnlyBound - 10*time.Second))
+	timer <- time.Time{}
+	if outcome := <-retried; outcome != "queued" {
+		t.Fatalf("first retry: %s, want queued", outcome)
+	}
+	<-results // its pass fails again, ten seconds before the deadline
+	clock.Store(int64(linksOnlyBound))
+	timer <- time.Time{} // received only once the retry has armed its sleep
+	if got := time.Duration(lastRetryWait.Load()); got != 10*time.Second {
+		t.Fatalf("second retry slept %v, want 10s (the time left)", got)
+	}
+	if outcome := <-retried; outcome != "expired" || !c.lifecycleFailing.Active() || c.Health().Status != "degraded" {
+		t.Fatalf("retry at its deadline: %s, failing %v, health %q; want expired and degraded",
+			outcome, c.lifecycleFailing.Active(), c.Health().Status)
+	}
+}
+
+// TestALinksOnlyRetryQueuedAtItsDeadlineIsReported: a retry queued behind a
+// long regular pass when its deadline passes is reported at the deadline,
+// while that pass still runs, and never runs.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlyRetryQueuedAtItsDeadlineIsReported(t *testing.T) {
+	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
+		passageWith(sysSvc+"web.chunk.p", "NewController"))
+	w.notReached = 1 << 20
+	var clock atomic.Int64
+	var waits atomic.Int32
+	timer := make(chan time.Time)
+	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
+	retried := make(chan string, 1)
+	expired := make(chan struct{}, 1)
+	deadline := make(chan time.Time, 1)
+	c.onLinksRetry = func(outcome string) { retried <- outcome }
+	c.onLinksExpired = func() { expired <- struct{}{} }
+	armed := make(chan time.Duration, 8)
+	c.deadlineAfter = func(d time.Duration) <-chan time.Time {
+		armed <- d
+		return deadline
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	c.workers.Go(func() { c.watchLinksDeadlines(ctx) })
+
+	sendLinksOnly(t, c)
+	<-results
+	listing, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	w.beforeList = func(context.Context) error {
+		if held.CompareAndSwap(false, true) {
+			close(listing)
+			<-release
+		}
+		return nil
+	}
+	if _, err := send(t, c, lifecycleReq("svc")); err != nil {
+		t.Fatal(err)
+	}
+	<-listing // the regular pass holds the worker
+	clock.Store(int64(linksOnlyBound - 5*time.Second))
+	timer <- time.Time{}
+	if outcome := <-retried; outcome != "queued" {
+		t.Fatalf("retry: %s, want queued", outcome)
+	}
+	for d := range armed { // the watcher has armed the queued retry's deadline
+		if d == 5*time.Second {
+			break
+		}
+	}
+	clock.Store(int64(linksOnlyBound + time.Second))
+	deadline <- time.Time{}
+	select {
+	case <-expired:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a queued retry past its deadline was not reported at the deadline")
+	}
+	if !c.lifecycleFailing.Active() || c.Health().Status != "degraded" || c.lifecycle.size() != 0 {
+		t.Fatalf("while the pass ahead ran: failing %v, %d queued; want reported and the retry gone",
+			c.lifecycleFailing.Active(), c.lifecycle.size())
+	}
+	close(release)
+	<-results // the regular pass
+}
+
+// TestALinksOnlyRetryWakingBeforeOrDuringACoveringPass: A fails and waits; B
+// is admitted. A waking while B lists is queued with its own admission and,
+// once B succeeds, dropped at dequeue with no scan and no report. A waking
+// before B is admitted runs its own pass, and B, admitted after that pass
+// began, still runs.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlyRetryWakingBeforeOrDuringACoveringPass(t *testing.T) {
+	setup := func(t *testing.T) (*linkWorld, *Component, chan passResult, chan time.Time, chan string, *atomic.Int64) {
+		w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
+			passageWith(sysSvc+"web.chunk.p", "NewController"))
+		w.notReached = 1 << 20
+		clock := new(atomic.Int64)
+		var waits atomic.Int32
+		timer := make(chan time.Time)
+		c, results, _ := linksOnlyComponent(t, w, clock, &waits, timer)
+		retried := make(chan string, 1)
+		c.onLinksRetry = func(outcome string) { retried <- outcome }
+		sendLinksOnly(t, c) // A
+		if r := <-results; !indexBehindOnly(r.err) {
+			t.Fatalf("A: %v, want the index behind", r.err)
+		}
+		w.notReached = 0
+		return w, c, results, timer, retried, clock
+	}
+
+	t.Run("during", func(t *testing.T) {
+		w, c, results, timer, retried, _ := setup(t)
+		listing, release := make(chan struct{}), make(chan struct{})
+		var held atomic.Bool
+		w.beforeList = func(context.Context) error {
+			if held.CompareAndSwap(false, true) {
+				close(listing)
+				<-release
+			}
+			return nil
+		}
+		sendLinksOnly(t, c) // B
+		<-listing
+		timer <- time.Time{} // A wakes while B lists
+		if outcome := <-retried; outcome != "queued" {
+			t.Fatalf("A during B: %s, want queued", outcome)
+		}
+		close(release)
+		if r := <-results; r.err != nil {
+			t.Fatalf("B: %v, want success", r.err)
+		}
+		listings := w.listings
+		if r := <-results; !errors.Is(r.err, errNoPass) {
+			t.Fatalf("A after B's success: %v, want dropped without a pass", r.err)
+		}
+		if w.listings != listings || c.lifecycleFailing.Active() || c.Health().Status != "running" {
+			t.Fatalf("A's covered retry: listings %d -> %d, failing %v; want no scan and no report",
+				listings, w.listings, c.lifecycleFailing.Active())
+		}
+	})
+
+	t.Run("during, past its own deadline", func(t *testing.T) {
+		// A's deadline passes while B, admitted later, still lists: the
+		// watcher leaves A to B, which succeeds, and A is dropped unreported.
+		w, c, results, timer, retried, clock := setup(t)
+		watched, expired := make(chan time.Time, 64), make(chan struct{}, 1)
+		deadline := make(chan time.Time, 1)
+		c.onLinksWatched = func(at time.Time) { watched <- at }
+		c.onLinksExpired = func() { expired <- struct{}{} }
+		armed := make(chan time.Duration, 16)
+		c.deadlineAfter = func(d time.Duration) <-chan time.Time {
+			armed <- d
+			return deadline
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		c.workers.Go(func() { c.watchLinksDeadlines(ctx) })
+		listing, release := make(chan struct{}), make(chan struct{})
+		var held atomic.Bool
+		w.beforeList = func(context.Context) error {
+			if held.CompareAndSwap(false, true) {
+				close(listing)
+				<-release
+			}
+			return nil
+		}
+		clock.Store(int64(linksOnlyBound - 10*time.Second))
+		sendLinksOnly(t, c) // B, whose deadline is later than A's
+		<-listing
+		timer <- time.Time{} // A wakes while B lists
+		if outcome := <-retried; outcome != "queued" {
+			t.Fatalf("A during B: %s, want queued", outcome)
+		}
+		for d := range armed { // the watcher has armed A's deadline, 10 s away
+			if d == 10*time.Second {
+				break
+			}
+		}
+		past := time.Unix(0, int64(linksOnlyBound+time.Second))
+		clock.Store(past.UnixNano())
+		deadline <- time.Time{}   // A's deadline, B still listing
+		for at := range watched { // an evaluation judged by the new clock
+			if !at.Before(past) {
+				break
+			}
+		}
+		if len(expired) != 0 || c.lifecycle.size() != 1 {
+			t.Fatalf("A past its deadline under a covering pass: expired %d, %d queued; want left to B", len(expired), c.lifecycle.size())
+		}
+		close(release)
+		if r := <-results; r.err != nil {
+			t.Fatalf("B: %v, want success", r.err)
+		}
+		if r := <-results; !errors.Is(r.err, errNoPass) || len(expired) != 0 || c.Health().Status != "running" {
+			t.Fatalf("A after B: %v, expired %d, health %q; want dropped unreported", r.err, len(expired), c.Health().Status)
+		}
+	})
+
+	t.Run("before", func(t *testing.T) {
+		w, c, results, timer, retried, _ := setup(t)
+		timer <- time.Time{} // A wakes before B is admitted
+		if outcome := <-retried; outcome != "queued" {
+			t.Fatalf("A: %s, want queued", outcome)
+		}
+		if r := <-results; r.err != nil {
+			t.Fatalf("A's own pass: %v, want success", r.err)
+		}
+		listings := w.listings
+		sendLinksOnly(t, c) // B, admitted after A's pass began
+		if r := <-results; r.err != nil || w.listings != listings+1 {
+			t.Fatalf("B: %v, listings %d -> %d; want its own pass", r.err, listings, w.listings)
+		}
+	})
 }

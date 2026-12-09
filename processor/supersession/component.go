@@ -106,13 +106,21 @@ type Component struct {
 	after              func(time.Duration) <-chan time.Time
 	linksBound         time.Duration
 	onLifecycleSettled func(graph.LifecycleRunRequest)
-	// onLinksRetry reports each woken links-only retry: queued, or dropped
-	// as covered.
-	onLinksRetry func(queued bool)
+	// onLinksRetry reports each woken links-only retry: "queued", "covered"
+	// or "expired"; onLinksExpired, each queued request the deadline watcher
+	// reports; deadlineAfter is that watcher's timer.
+	onLinksRetry   func(outcome string)
+	onLinksExpired func()
+	deadlineAfter  func(time.Duration) <-chan time.Time
+	// onLinksWatched runs after each deadline-watcher evaluation, with the
+	// clock reading it judged by.
+	onLinksWatched func(at time.Time)
 
 	// linksCovered is the links-only admission count the last successful
 	// links-only pass covered (lifecycle_queue.go, coverLinksOnly).
 	linksCovered atomic.Uint64
+	// linksRunning is what the running links-only pass covers, 0 when none.
+	linksRunning atomic.Uint64
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -216,6 +224,7 @@ func (c *Component) Start(ctx context.Context) error {
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
 
 	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
+	c.workers.Go(func() { c.watchLinksDeadlines(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {
 		c.workers.Go(func() { c.periodic(runCtx, d) })

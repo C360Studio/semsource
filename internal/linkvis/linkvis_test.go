@@ -3,8 +3,10 @@ package linkvis
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,8 +57,9 @@ func methodTriples(at, receiverAt time.Time) []message.Triple {
 type graphStub struct {
 	mu     sync.Mutex
 	states map[string]gtypes.EntityState
-	// onList, when set, runs at the start of each listing page.
-	onList func()
+	// onList, when set, runs at the start of each listing page; its error is
+	// the page's.
+	onList func(ctx context.Context) error
 }
 
 func newGraphStub() *graphStub {
@@ -69,7 +72,7 @@ func (g *graphStub) set(id string, triples ...message.Triple) {
 	g.states[id] = gtypes.EntityState{ID: id, Triples: triples}
 }
 
-func (g *graphStub) RequestClassified(_ context.Context, subject string, raw []byte, _ time.Duration) ([]byte, error) {
+func (g *graphStub) RequestClassified(ctx context.Context, subject string, raw []byte, _ time.Duration) ([]byte, error) {
 	if subject != prefixlist.Subject {
 		return nil, context.DeadlineExceeded
 	}
@@ -78,7 +81,9 @@ func (g *graphStub) RequestClassified(_ context.Context, subject string, raw []b
 		return nil, err
 	}
 	if g.onList != nil {
-		g.onList()
+		if err := g.onList(ctx); err != nil {
+			return nil, err
+		}
 	}
 	g.mu.Lock()
 	var out []gtypes.EntityState
@@ -315,28 +320,51 @@ func TestASendFailingAcrossTheBoundSaysSo(t *testing.T) {
 	}
 }
 
-// TestARetainedMentionTheSeedRemovedKeepsThePassageUnseen: a store kept from
-// an earlier seed holds mentions A and B; the new seed offers only A, or none.
-// The passage is unseen until the stored mentions are exactly the offered
-// ones, so the pass never links from the removed B.
+// TestKeptStoreMentionsSettleAsGraphIngestReplaces: a store kept from an
+// earlier seed holds passage p mentioning A and B, and passage q mentioning C.
+// The new seed offers p mentioning only A, and q with its title and no mention.
+// Applied with graph-ingest's replace (graph.ReplaceBySource), p's mention set
+// becomes [A] and q keeps C, a set its arrival does not carry. Before the
+// arrivals apply, p is unseen (B is still in its set); after, both are seen.
 // spec: doc-code-links / A source indexed once links once its seed is visible in the graph
-func TestARetainedMentionTheSeedRemovedKeepsThePassageUnseen(t *testing.T) {
-	const other = "acme.semsource.docs.web.chunk.q"
-	var f Facts
-	f.Record(passage, []message.Triple{{Subject: passage, Predicate: source.DocMention, Object: "id//A"}})
-	f.Record(other, []message.Triple{{Subject: other, Predicate: dcTitle, Object: "Q"}})
-	f.Seal()
-	g := newGraphStub()
-	g.set(passage, tr(passage, source.DocMention, "id//A", oldAt), tr(passage, source.DocMention, "id//B", oldAt))
-	g.set(other, tr(other, dcTitle, "Q", oldAt), tr(other, source.DocMention, "id//B", oldAt))
-	ctx := context.Background()
-	if n, err := f.Unseen(ctx, g); err != nil || n != 2 {
-		t.Fatalf("with B retained: unseen %d, %v; want 2", n, err)
+func TestKeptStoreMentionsSettleAsGraphIngestReplaces(t *testing.T) {
+	const q = "acme.semsource.docs.web.chunk.q"
+	stamp := func(at time.Time, ts ...message.Triple) []message.Triple {
+		out := make([]message.Triple, len(ts))
+		for i, s := range ts {
+			s.Source, s.Timestamp = "semsource", at
+			out[i] = s
+		}
+		return out
 	}
-	g.set(passage, tr(passage, source.DocMention, "id//A", seedAt))
-	g.set(other, tr(other, dcTitle, "Q", seedAt))
+	mention := func(id, m string) message.Triple {
+		return message.Triple{Subject: id, Predicate: source.DocMention, Object: "id//" + m}
+	}
+	title := func(id, v string) message.Triple { return message.Triple{Subject: id, Predicate: dcTitle, Object: v} }
+	offeredP := []message.Triple{title(passage, "P"), mention(passage, "A")}
+	offeredQ := []message.Triple{title(q, "Q")}
+	var f Facts
+	f.Record(passage, offeredP)
+	f.Record(q, offeredQ)
+	f.Seal()
+
+	g := newGraphStub()
+	keptP := gtypes.ReplaceBySource(nil, stamp(oldAt, title(passage, "P"), mention(passage, "A"), mention(passage, "B"))).Triples
+	keptQ := gtypes.ReplaceBySource(nil, stamp(oldAt, title(q, "Q"), mention(q, "C"))).Triples
+	g.set(passage, keptP...)
+	g.set(q, keptQ...)
+	ctx := context.Background()
+	if n, err := f.Unseen(ctx, g); err != nil || n != 1 {
+		t.Fatalf("before the arrivals apply: unseen %d, %v; want 1 (p still holds B)", n, err)
+	}
+	g.set(passage, gtypes.ReplaceBySource(keptP, stamp(seedAt, offeredP...)).Triples...)
+	appliedQ := gtypes.ReplaceBySource(keptQ, stamp(seedAt, offeredQ...)).Triples
+	g.set(q, appliedQ...)
+	if !slices.ContainsFunc(appliedQ, func(s message.Triple) bool { return s.Predicate == source.DocMention }) {
+		t.Fatal("fixture: graph-ingest's replace dropped q's mention set the arrival did not carry")
+	}
 	if n, err := f.Unseen(ctx, g); err != nil || n != 0 {
-		t.Fatalf("once the seed's writes replaced them: unseen %d, %v; want 0", n, err)
+		t.Fatalf("after the arrivals apply: unseen %d, %v; want 0", n, err)
 	}
 }
 
@@ -361,13 +389,14 @@ func TestNothingIsSentPastTheBound(t *testing.T) {
 		g := newGraphStub()
 		var h *harness
 		var lists atomic.Int32
-		g.onList = func() {
+		g.onList = func(context.Context) error {
 			if lists.Add(1) == 2 { // the second listing, after one sleep, ends past the bound
 				h.clock.Store(int64(Bound + time.Second))
 				g.mu.Lock()
 				g.states[passage] = gtypes.EntityState{ID: passage, Triples: []message.Triple{tr(passage, source.DocMention, "id//Client.Close", seedAt)}}
 				g.mu.Unlock()
 			}
+			return nil
 		}
 		h = runWaiter(t, seededFacts(), g)
 		<-h.parked
@@ -376,6 +405,68 @@ func TestNothingIsSentPastTheBound(t *testing.T) {
 		<-h.done
 		if len(h.sent) != 0 || !h.fail.Active() {
 			t.Fatalf("sent %d, degraded %v; want none sent and degraded", len(h.sent), h.fail.Active())
+		}
+	})
+}
+
+// TestAListingStillPagingAtTheDeadline: a listing page still outstanding when
+// the deadline passes ends there and the wait is reported, not left to page
+// on; a Stop during a listing ends the wait reporting nothing.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestAListingStillPagingAtTheDeadline(t *testing.T) {
+	outstanding := func(g *graphStub, cut *atomic.Bool) {
+		var lists atomic.Int32
+		g.onList = func(ctx context.Context) error {
+			if lists.Add(1) == 1 {
+				return nil
+			}
+			select { // the second listing's page is still outstanding
+			case <-ctx.Done():
+				cut.Store(true)
+				return ctx.Err()
+			case <-time.After(2 * time.Second):
+				return errors.New("the page outlived the deadline")
+			}
+		}
+	}
+	t.Run("expiry", func(t *testing.T) {
+		g := newGraphStub()
+		var cut atomic.Bool
+		outstanding(g, &cut)
+		h := runWaiter(t, seededFacts(), g)
+		<-h.parked
+		h.clock.Store(int64(Bound - 20*time.Millisecond)) // the listing gets the 20 ms left
+		h.timer <- time.Time{}
+		select {
+		case <-h.done:
+		case <-h.parked:
+			t.Fatal("the listing was not cut at the deadline: the wait slept again")
+		}
+		if !cut.Load() || len(h.sent) != 0 || !h.fail.Active() {
+			t.Fatalf("cut by the deadline %v, sent %d, degraded %v; want cut, none sent, degraded",
+				cut.Load(), len(h.sent), h.fail.Active())
+		}
+	})
+	t.Run("stop", func(t *testing.T) {
+		g := newGraphStub()
+		var cut atomic.Bool
+		listing := make(chan struct{})
+		g.onList = func(ctx context.Context) error {
+			if cut.CompareAndSwap(false, true) {
+				return nil
+			}
+			close(listing)
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		h := runWaiter(t, seededFacts(), g)
+		<-h.parked
+		h.timer <- time.Time{}
+		<-listing
+		h.cancel()
+		<-h.done
+		if len(h.sent) != 0 || h.fail.Active() {
+			t.Fatalf("stopped mid-listing: sent %d, degraded %v; want neither", len(h.sent), h.fail.Active())
 		}
 	})
 }
