@@ -1,16 +1,17 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.15`,
-the sixth SemEngine release, on the same SemEngine pin as beta.12 to beta.14
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.16`,
+the seventh SemEngine release, on the same SemEngine pin as beta.12 to beta.15
 (`v0.1.0-alpha.8` plus untagged `b4def72`). It **upgrades in place from
-beta.14**: no entity ID changes and no fresh storage or re-ingest. A function or
-method deleted from a file that still exists is now marked stale
-(`symbol_removed`), and `code_impact` dependents and the exact symbol matches of
-the code tools leave it out. Coming from beta.12 or earlier, do the
+beta.15**: no entity ID changes and no fresh storage or re-ingest. A Go call
+into another indexed repository now links to that repository's symbol, doc
+passages link to the code they name and `doc_context` and `code_context` show
+those links both ways, and `code_impact` says what a Go function's, method's or
+type's dependents can omit. Coming from beta.12 or earlier, do the
 [beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
-beta.15 in place. See [v1.0.0-beta.15](#v100-beta15-removed-symbols-go-stale).
+beta.16 in place. See [v1.0.0-beta.16](#v100-beta16-relationship-questions).
 
-The previous tags, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 `v1.0.0-beta.9` is the onboarding release — and the **first non-breaking
 release in the beta line**: no substrate cutover, no fresh storage, no
@@ -52,6 +53,163 @@ This page is an honest snapshot, not a dated commitment. Items are grouped by
 confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
+
+## v1.0.0-beta.16: Relationship Questions
+
+The seventh SemEngine release. It carries milestone K, the work that answers
+what a language server cannot: questions across repositories, languages and
+kinds of thing (code, docs, config, commits). Language-server parity inside one
+repository is a non-goal (#607); for Go structure in one checkout, use `gopls`.
+The tag, the mini's move to it and the scorecard regrade on it are recorded on
+#657. The SemEngine pin is unchanged from beta.12 to beta.15: `v0.1.0-alpha.8`
+plus untagged commit `b4def72`. `go.mod` adds two direct dependencies:
+`github.com/yuin/goldmark` v1.8.7 reads Markdown for doc mentions, and
+`golang.org/x/mod` v0.42.0 parses `go.mod` files.
+
+**It upgrades in place from beta.15.** No entity ID changes, the composition
+generation stays at 7, and the config schema is unchanged, so start the beta.16
+binary or image on the existing storage. There is no beta.16 adoption note.
+Coming from beta.12 or earlier, do the
+[beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
+beta.16 in place. From beta.13 to beta.15, each later tag's in-place notes apply
+too.
+
+- **#645 changed no published ID.** Code entities carry the system segment
+  `SystemSlug(ScopedSystemSlug(project, version))`, which differs from
+  `ScopedSystemSlug` alone when a long project and version are cut at the
+  80-byte slug cap on a hyphen. The new `entityid.CodeSystemSlug` brings the
+  staleness scope, the code tools' query scope and the source collision key in
+  line with the IDs already published; neither slug function changed. A kept
+  store whose project hits that cut is judged by the staleness pass again from
+  its first pass, with no re-ingest.
+- **A kept store gains the new facts only as SemSource re-ingests.** Nothing
+  in storage is rewritten. The first boot of beta.16 republishes every file and
+  passage, without reconciliation, as before.
+  - *Doc-to-code links.* That boot gives each Markdown and AsciiDoc passage
+    its mention strings (`source.doc.mention`, #620). The links themselves
+    (`doc.link.mentions`) are written only by the lifecycle pass (#621), and
+    boot runs none. A pass links passages across the whole authority,
+    whichever source asked for it. The AST source asks at its first periodic
+    sweep (`index_interval`), after each accepted watched create or edit of a
+    code file, and every 30 minutes while it watches. The doc source asks only
+    when a watched document is deleted or loses passages, so a passage whose
+    mentions change while its document keeps its passage count waits for the
+    next pass another trigger starts. A pass writes each passage's links
+    separately, so one that fails part way can leave some passages linked and
+    others not until the next successful pass. A passage with no links written
+    yet shows none in `doc_context` or `code_context`.
+  - *Cross-repository Go calls* (#587), on any store. Whether a call links
+    depends on whether the other repository's declaration view is installed
+    when the caller's file is parsed. The boot seed links it when the other
+    repository's seed finished first. Otherwise the call has no edge to the
+    other repository until an eligible parse of the caller sees that view: the
+    caller's next periodic sweep, or an accepted watched create or edit of
+    that file. What the earlier parse published instead depends on the call: a
+    package function call can get `external:<import path>.<name>`, while a method
+    call can get its spelled form or no target at all. A caller with neither
+    `index_interval` nor watching stays without the edge until its file is
+    parsed again.
+  - *Statements beta.16 no longer emits.* A publish that does not reconcile
+    adds statements and removes none. So a `calls` edge that #641 or #642 now
+    refuses stays on a kept store, and a target that an earlier parse
+    published for a call a later parse links across repositories (such as an
+    `external:` target for a package function) stays on any store, beside the
+    new answer. Each goes only once a reconciled publish of the entity that
+    emitted it succeeds. A periodic sweep requests one for a file whose
+    content or resolved call targets differ from what this run last published
+    there. An accepted watched create or edit requests one directly, even for
+    a rewrite with unchanged bytes, the first time after startup. The boot
+    seed never reconciles. A fresh store inherits no beta.15 edges.
+- **Clients see new relation roles, fields and notes; nothing is removed or
+  renamed.** `doc_context` gains the relation role `mentions` and the field
+  `unlinked_mentions`; `code_context` gains `mentioned_in`; `code_impact`
+  dependents gain `linked_by` on a caller from another repository and new or
+  longer `dependents.note` text; `did_you_mean` suggests fewer names; and
+  `graph_search` can join several values of one fact in `properties`. Each is
+  described below. The `code_context` and `doc_context` tool descriptions name
+  the new fields, and `tools/list` is 10,141 of its 10,240-byte budget.
+
+- **Go calls into another indexed repository link to its symbol** (#576,
+  #581, PR #587; OpenSpec `go-cross-repository-call-edges`). Each Go path
+  publishes a read-only view of the declarations its index admitted, installed
+  only after a pass the publisher fully accepted. A call in another path under
+  the same authority, as a package function or as a method through fields and
+  typed locals, links to the exact ID that view admitted, once its qualifier
+  binds through exactly one import and its module path has exactly one
+  eligible owner. There is no second ID builder, alias or writer. A
+  `code_impact` caller from another repository carries
+  `linked_by: import_path_and_symbol`. Go calls only; other relations and
+  languages are not linked across repositories.
+- **The Go local fallback honours a covering `replace` or a `go.work`**
+  (#641). An import the caller's `go.mod` replaces, or any import under a
+  `go.work`, gets an in-repository ID only when its package is directly in the
+  caller's module, whether or not another repository is registered. The ruled
+  cost: a call into a nested module replaced with its own directory, or reached
+  through a `go.work`, is `external:` in single-source deployments too.
+- **The Go function lookup binds a qualifier by its declared package name**
+  (#642). It refuses a pick that the import provably does not bind (an
+  unaliased import declaring another name, an import other than the one an
+  alias names, a blank or dot import). A refused call keeps its spelled form
+  and gets no edge; the parity corpus loses 11 wrong answers across 7 trees.
+- **Doc passages link to the code they mention** (#608, #620, #621, #622;
+  OpenSpec `doc-code-mention-links`). A passage records up to 64 mentions:
+  inline code spans of identifier or path form, in Markdown and AsciiDoc, and
+  relative link targets: Markdown links, and AsciiDoc `link:`, `xref:` and
+  `<<...>>` targets. Code
+  blocks, literal blocks, prose and `.txt` documents give none. The lifecycle
+  pass is the only writer of links: a mention links to the one unmarked code
+  entity whose name and every written qualifier match, first in the passage's
+  own system, else across the authority, after a complete index lookup
+  confirms it. An ambiguous name stays unlinked. `doc_context` shows a
+  passage's links as `mentions` and `code_context` shows them as
+  `mentioned_in`, in the relations facet only, so `code_impact` neither walks
+  nor counts a passage. A link is hidden both ways while either end carries a
+  stale marker. With relations asked for, `doc_context` lists each passage's
+  `unlinked_mentions`, marked `complete: false` when a lookup was incomplete.
+- **`code_impact` says what a Go seed's dependents can omit** (#605, #637,
+  #641). `complete` keeps its meaning; only the `dependents.note` text is new.
+  A Go function or method note says uses as a value and calls in
+  package-level initializers are not linked, and that callers in another
+  module can be missing under a `go.work` or a covering `replace`. A Go struct
+  or named type note says only type declarations and package-level variable
+  and constant types in the same module link to it. The Go interface note's
+  last clause now reads "references in function signatures and bodies".
+- **A miss suggests only names the same request would answer** (#606). On
+  `code_context`, `code_callers`, `code_callees` and `code_impact`,
+  `did_you_mean` leaves out the spelling that missed, a name only removed code
+  (`symbol_removed`) carries, a name outside the request's repository, and one
+  the code lens would route as a path, handle or query. `search` is unchanged.
+- **`graph_search` shows every value of a multi-valued fact** (#385): every
+  distinct value, sorted and joined by ` | ` in the existing `properties`
+  string, under the existing caps.
+- **Scorecard, tests and docs.** The grader and the first-hit ranker read
+  `code_impact`'s `dependents` block (#598, #618), so dogfood totals from
+  `questions.json` version 8 and OSH totals from version 1004 do not compare
+  with earlier ones. A multi-repository relationship band (#610) runs the
+  inventory question both ways against `grep` and `gopls`. `code_changes`
+  compares two values of a source's `version` setting; git tags are not
+  versions (#609). Two flaky tests are fixed (#632, #651), and harness work
+  pins ateam v0.4.18 (#612).
+- **Known open items** (states checked 2026-12-09). In Backlog: a Go type's
+  dependents omit functions that take, return or build it (#655); a function
+  used as a value has no dependent edge (#611); two refs of one remote
+  repository share a checkout, so tag-to-tag `code_changes` needs separate
+  local checkouts (#625); the module cache misses a `go.mod` rename that keeps
+  its size and mtime (#630); the doc linker's exact-case decision (#635);
+  `lifecycle_scope.go` has no production caller (#647); the inventory script's
+  reply check (#648). Doc mention limits: #626 and #627 (milestone F), #628
+  and #629 (H3). Lifecycle pass follow-ups #636 and #643 (H3). The
+  relationship band's first result found #638, #639 and #640 (Backlog: ideas).
+  Carried from beta.15: C360Studio/semengine#899, #595 (F2), #585 and #562
+  (Backlog), #567 (F).
+- **Evidence.** The acceptance proofs are the PR-level tests: PR #587's
+  two-repository acceptance, the `TestFunctionParity` exceptions for #641 and
+  #642, the end-to-end tests `TestE2E_LifecyclePassLinksDocMentions` and
+  `TestE2E_DocCodeLinksReadBothWays` over the binary, and non-destructive
+  mutation checks on each PR. The relationship band's first result, on
+  released beta.15, is the baseline: 1 of 7, and 2 of 11 inventory entries
+  against 11 of 11 for `grep` and `gopls`. The regrade on beta.16 is step 4
+  of #657.
 
 ## v1.0.0-beta.15: Removed Symbols Go Stale
 
@@ -648,6 +806,16 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
+- `v1.0.0-beta.16` (in place from beta.15; no reseed): the seventh SemEngine
+  release, on the beta.12 pin, with no entity ID change (#645 aligned scopes
+  with the published IDs). Milestone K: Go calls into another indexed
+  repository link to its symbol (#576, #581), doc passages link to exactly one
+  live code entity they mention and both lenses show the links (#620-#622),
+  `code_impact` notes say what Go dependents can omit (#605, #637, #641), the
+  Go call resolver stops minting two kinds of wrong edges (#641, #642), a miss
+  suggests only names the request would answer (#606), and `graph_search`
+  shows every value of a multi-valued fact (#385). A kept store gains links
+  and edges as SemSource re-ingests and runs its lifecycle pass.
 - `v1.0.0-beta.15` (in place from beta.14; no reseed): the sixth SemEngine
   release, on the beta.12 pin, with no entity ID change. A function or method
   deleted from a file that still exists is marked stale with the new reason
@@ -909,9 +1077,45 @@ is how we prioritize.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.15:
+The list below is the shape up to the latest public tag, beta.16:
 
-1. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
+1. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
+   beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
+   generation still 7, no `config/` change, no reseed (from beta.12 or
+   earlier, the beta.13 reset first). `go.mod` adds only `goldmark` and
+   `x/mod`. #645 adds `entityid.CodeSystemSlug` so staleness and query scopes
+   and collision keys match the published code IDs at the slug cap; no
+   published ID changes. Each Go path installs a declaration view after a
+   fully accepted pass, and another path's call links to the exact admitted ID
+   (`linked_by: import_path_and_symbol` on the caller; Go calls only; #587).
+   The local fallback honours a covering `replace` or `go.work` with no peer
+   registered (#641), and the function lookup binds a qualifier by declared
+   package name (#642). Passages record up to 64 `source.doc.mention` strings
+   (#620); only the lifecycle pass writes `doc.link.mentions`, to exactly one
+   live match, and a pass links passages across the authority whichever
+   source asked for it, writing each passage separately, so a failed pass can
+   leave some linked (#621); `doc_context` shows `mentions` and
+   `unlinked_mentions`, `code_context` `mentioned_in`, relations facet only
+   (#622). Go function, method and type `dependents.note` text is new (#605,
+   #637, #641); `did_you_mean` is filtered (#606); `graph_search` joins
+   multi-valued facts (#385). A kept store gains mentions at the first boot's
+   unreconciled republish and links at the first pass after it. Boot runs no
+   pass; the AST source asks at its first sweep, after an accepted watched
+   code create or edit, and every 30 minutes while watching; the doc source
+   only on a watched delete or passage loss, not on a same-count mention edit.
+   On any store, a cross-repository call links only if the peer's view is
+   installed when the caller's file is parsed; otherwise it has no edge to
+   the peer until an eligible caller parse sees the view (the next sweep or
+   an accepted watched create or edit; never, with neither), and what it
+   carries meanwhile depends on the call (for example, a package function can carry `external:`;
+   a spelled form or nothing for a method). A non-reconciling publish removes
+   nothing, so edges #641/#642 refuse (kept store) and an earlier parse's
+   target for a now-linked call (any store) stay until a reconciled publish of the emitting entity succeeds: a
+   sweep whose fingerprint differs from this run's last publish, or an
+   accepted watched create or edit directly (even unchanged bytes, first time
+   after startup). Open: #655, #611, #625 (Backlog).
+   Acceptance is the PR-level proofs; the regrade is #657.
+2. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). The staleness pass follows a code symbol's `belongs` chain to its
@@ -929,7 +1133,7 @@ The list below is the shape up to the latest public tag, beta.15:
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
-2. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
+3. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
    beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
@@ -951,7 +1155,7 @@ The list below is the shape up to the latest public tag, beta.15:
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
    linking (#576, #581) is deferred to F.
-3. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+4. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
    storage and a reseed of the owned NATS volume only. The fresh store
    re-mints the platform identity (second ID segment), so every saved handle
@@ -974,7 +1178,7 @@ The list below is the shape up to the latest public tag, beta.15:
    returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
    `docs/integration/beta13-adoption-note.md`.
-4. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+5. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -983,13 +1187,13 @@ The list below is the shape up to the latest public tag, beta.15:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-5. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+6. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-6. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+7. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -997,7 +1201,7 @@ The list below is the shape up to the latest public tag, beta.15:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-7. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+8. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -1011,7 +1215,7 @@ The list below is the shape up to the latest public tag, beta.15:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-8. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+9. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -1027,7 +1231,7 @@ The list below is the shape up to the latest public tag, beta.15:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-9. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+10. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
@@ -1049,21 +1253,21 @@ The list below is the shape up to the latest public tag, beta.15:
    `OpenCatalogReader`. The `graph.query.searchGraph` and `graph.query.summary` operations
    SURVIVE the query-contract closure (the removals were aggregate Go wrappers and shared
    agentic tool registrations).
-10. Core ingestion, governed entity publishing, source manifest/status, fusion
+11. Core ingestion, governed entity publishing, source manifest/status, fusion
    tools, version diffs, and consumer query integration are present.
-11. The default Compose profile is UI-free: `docker compose up` resolves only
+12. The default Compose profile is UI-free: `docker compose up` resolves only
    NATS and SemSource (semembed sits behind the `semantic` profile). In deployment documentation, "headless" means
    this omitted workbench profile; it is not the removed `mode: "headless"`
    configuration value, which must continue to fail validation.
-12. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
+13. The opt-in `ui` profile now belongs to SemSource and serves the local `ui/`
    workbench. This is a breaking replacement for the former sibling SemTeams UI
    mapping; SemTeams owns its packaging and consumes unchanged SemSource HTTP,
    MCP, NATS, GraphQL, and governed graph contracts.
-13. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
+14. Release use requires `SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>` and no sibling
    checkout or host Node.js. Local development is explicit through
    `docker-compose.ui-dev.yml` or `task ui:smoke:dev`; `task ui:e2e` uses the
    lockfile-matched container runner.
-14. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
+15. OpenSpec task 7.3 is complete. Trusted `main` UI publish/smoke jobs verified
    revision `25b2816d14a147c1d6eb7b54e40668b51ba3574a` at manifest digest
    `sha256:43edacf62e7908681e7bedd193d1b18f3ebe8f3de438d417c6c091517020ea20`
    for `linux/amd64` and `linux/arm64`, including registry, local, Compose-rendered,
@@ -1074,7 +1278,7 @@ The list below is the shape up to the latest public tag, beta.15:
    uses the adopted SemStreams #533 facet in `v1.0.0-beta.153` through the existing
    code-context route, with local and real-profile acceptance; GraphQL is not part
    of that slice.
-15. Active follow-ups are query-index readiness/scale, GraphQL capabilities
+16. Active follow-ups are query-index readiness/scale, GraphQL capabilities
    alignment, code/version intelligence, and federation validation (#184
    easy-button onboarding closed in beta.9; both v1 blockers were done at
    beta.9, and the v1 gate then remaining was SemStreams reaching v1; the
