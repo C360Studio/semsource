@@ -100,4 +100,5 @@ request archives it. Each implementation task cites its premise and the test tha
 
 ## 5. Archive
 
-- [ ] 5.1 The last implementing pull request archives this change after its approving review record.
+- [x] 5.1 The last implementing pull request archives this change after its approving review record (round 2
+  APPROVE at 3a96a18, PR #650 comment 7538393213).
