@@ -87,24 +87,35 @@ too.
   passage, without reconciliation, as before.
   - *Doc-to-code links.* That boot gives each Markdown and AsciiDoc passage
     its mention strings (`source.doc.mention`, #620). The links themselves
-    (`doc.link.mentions`) are written by the lifecycle pass (#621), and boot
-    runs none: the first successful pass after it (the first periodic sweep
-    with `index_interval`, the first watched edit, or the 30-minute recovery
-    pass while watching) links every passage in the authority. Until then
-    `doc_context` and `code_context` show no links.
-  - *Cross-repository Go calls* (#587). A caller links to another
-    repository's symbol on its first full pass after that repository's
-    declaration view is installed: the boot seed when the other repository's
-    seed finished first, otherwise the next periodic sweep. A watched edit
-    links the edited file. A caller seeded first in a source with no
-    `index_interval` stays unlinked until a later full pass.
-  - *Answers beta.16 no longer gives.* Because the boot republish does not
-    reconcile, a `calls` edge that #641 or #642 now refuses, and an
-    `external:` call target a cross-repository edge replaces, stay on a kept
-    store beside the new answer until a reconciled publish of that file: one
-    whose content or resolved call targets SemSource saw change while running,
-    such as an edit or a sweep that first links the other repository. A fresh
-    store has neither.
+    (`doc.link.mentions`) are written only by the lifecycle pass (#621), and
+    boot runs none. A pass links passages across the whole authority,
+    whichever source asked for it. The AST source asks at its first periodic
+    sweep (`index_interval`), after each accepted watched create or edit of a
+    code file, and every 30 minutes while it watches. The doc source asks only
+    when a watched document is deleted or loses passages, so a passage whose
+    mentions change while its document keeps its passage count waits for the
+    next pass another trigger starts. A pass writes each passage's links
+    separately, so one that fails part way can leave some passages linked and
+    others not until the next successful pass. A passage with no links written
+    yet shows none in `doc_context` or `code_context`.
+  - *Cross-repository Go calls* (#587), on any store. Whether a call links
+    depends on whether the other repository's declaration view is installed
+    when the caller's file is parsed. The boot seed links it when the other
+    repository's seed finished first; otherwise it publishes
+    `external:<import path>.<name>`, and the call links at the caller's next
+    periodic sweep or at an accepted watched create or edit of that file. A
+    caller with neither `index_interval` nor watching keeps the `external:`
+    target until its file is parsed again.
+  - *Statements beta.16 no longer emits.* A publish that does not reconcile
+    adds statements and removes none. So a `calls` edge that #641 or #642 now
+    refuses stays on a kept store, and an `external:` target that a later
+    parse replaces with a cross-repository edge stays on any store, beside the
+    new answer. Each goes only once a reconciled publish of the entity that
+    emitted it succeeds. A periodic sweep requests one for a file whose
+    content or resolved call targets differ from what this run last published
+    there. An accepted watched create or edit requests one directly, even for
+    a rewrite with unchanged bytes, the first time after startup. The boot
+    seed never reconciles. A fresh store inherits no beta.15 edges.
 - **Clients see new relation roles, fields and notes; nothing is removed or
   renamed.** `doc_context` gains the relation role `mentions` and the field
   `unlinked_mentions`; `code_context` gains `mentioned_in`; `code_impact`
@@ -138,8 +149,9 @@ too.
   and gets no edge; the parity corpus loses 11 wrong answers across 7 trees.
 - **Doc passages link to the code they mention** (#608, #620, #621, #622;
   OpenSpec `doc-code-mention-links`). A passage records up to 64 mentions:
-  inline code spans of identifier or path form and relative link targets in
-  Markdown, and `link:`, `xref:` and `<<...>>` targets in AsciiDoc. Code
+  inline code spans of identifier or path form, in Markdown and AsciiDoc, and
+  relative link targets: Markdown links, and AsciiDoc `link:`, `xref:` and
+  `<<...>>` targets. Code
   blocks, literal blocks, prose and `.txt` documents give none. The lifecycle
   pass is the only writer of links: a mention links to the one unmarked code
   entity whose name and every written qualifier match, first in the passage's
@@ -1076,16 +1088,26 @@ The list below is the shape up to the latest public tag, beta.16:
    registered (#641), and the function lookup binds a qualifier by declared
    package name (#642). Passages record up to 64 `source.doc.mention` strings
    (#620); only the lifecycle pass writes `doc.link.mentions`, to exactly one
-   live match, and any successful pass links every passage in the authority
-   (#621); `doc_context` shows `mentions` and `unlinked_mentions`,
-   `code_context` `mentioned_in`, relations facet only (#622). Go function,
-   method and type `dependents.note` text is new (#605, #637, #641);
-   `did_you_mean` is filtered (#606); `graph_search` joins multi-valued facts
-   (#385). A kept store gains mentions at the first boot's unreconciled
-   republish, links at the first lifecycle pass after it, and cross-repository
-   edges on a caller's first full pass after its peer's view is installed;
-   edges #641/#642 refuse and replaced `external:` targets persist until a
-   reconciled publish of that file. Open: #655, #611, #625 (Backlog).
+   live match, and a pass links passages across the authority whichever
+   source asked for it, writing each passage separately, so a failed pass can
+   leave some linked (#621); `doc_context` shows `mentions` and
+   `unlinked_mentions`, `code_context` `mentioned_in`, relations facet only
+   (#622). Go function, method and type `dependents.note` text is new (#605,
+   #637, #641); `did_you_mean` is filtered (#606); `graph_search` joins
+   multi-valued facts (#385). A kept store gains mentions at the first boot's
+   unreconciled republish and links at the first pass after it. Boot runs no
+   pass; the AST source asks at its first sweep, after an accepted watched
+   code create or edit, and every 30 minutes while watching; the doc source
+   only on a watched delete or passage loss, not on a same-count mention edit.
+   On any store, a cross-repository call links only if the peer's view is
+   installed when the caller's file is parsed; otherwise it is `external:`
+   until the caller's next sweep or accepted watched create or edit, or
+   indefinitely with neither. A non-reconciling publish removes nothing, so
+   edges #641/#642 refuse (kept store) and replaced `external:` targets (any
+   store) stay until a reconciled publish of the emitting entity succeeds: a
+   sweep whose fingerprint differs from this run's last publish, or an
+   accepted watched create or edit directly (even unchanged bytes, first time
+   after startup). Open: #655, #611, #625 (Backlog).
    Acceptance is the PR-level proofs; the regrade is #657.
 2. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
