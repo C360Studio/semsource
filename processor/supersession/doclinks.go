@@ -1,13 +1,9 @@
 package supersession
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,7 +13,9 @@ import (
 	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/indexlookup"
 	semsourceast "github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/doclink"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -26,96 +24,6 @@ import (
 // writer of doc.link.mentions: for each passage it links every mention to the
 // one live code entity that mention names, and reconciles the passage's links
 // group to that set, fenced at the revision it read the passage at.
-
-const (
-	byNameSubject    = "graph.query.byName"
-	predicateSubject = "graph.query.predicate"
-	lookupTimeout    = 30 * time.Second
-)
-
-var identPart = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]*$`)
-
-// mentionRef is what a mention can name: a symbol by its name and the
-// qualifiers written before it, right to left, or a file or folder by path.
-// recv is set for `(*T).M`, whose qualifier must be a Go receiver.
-type mentionRef struct {
-	name  string
-	quals []string
-	recv  bool
-	path  string
-}
-
-func (r mentionRef) empty() bool { return r.name == "" && r.path == "" }
-
-// lookupKeys are the names byName is asked for to confirm r: the identifier,
-// or the basename of the path (D3 as amended on PR #631).
-func (r mentionRef) lookupKeys() []string {
-	switch {
-	case r.name != "":
-		return []string{r.name}
-	case r.path != "":
-		return []string{path.Base(r.path)}
-	}
-	return nil
-}
-
-// parseMention reads one recorded mention (D2, D3 as amended on PR #631). A
-// mention spelled identifierPrefix and an identifier form names a symbol:
-// `Name`, `Name()`, `a.b.Name`, `T.M` or `(*T).M`. Any other mention of no
-// identifier form (./Start, pkg/x.go, a file named `Start`) is an explicit
-// path. A bare identifier form was recorded before that spelling, from a code
-// span or a link alike: its origin is unknown, so it names nothing until the
-// passage is republished.
-func parseMention(m string) mentionRef {
-	if inner, ok := strings.CutPrefix(m, identifierPrefix); ok {
-		ref, _ := parseIdentifier(inner)
-		return ref
-	}
-	if _, ok := parseIdentifier(m); ok {
-		return mentionRef{}
-	}
-	return parsePath(m)
-}
-
-// identifierPrefix starts a recorded identifier mention; the doc source
-// writes the same spelling.
-const identifierPrefix = "id//"
-
-// parseIdentifier reads an identifier form, or reports that m is none.
-func parseIdentifier(m string) (mentionRef, bool) {
-	ident, _ := strings.CutSuffix(m, "()")
-	if rest, ok := strings.CutPrefix(ident, "(*"); ok {
-		if typ, name, ok := strings.Cut(rest, ")."); ok && identPart.MatchString(typ) && identPart.MatchString(name) {
-			return mentionRef{name: name, quals: []string{typ}, recv: true}, true
-		}
-	}
-	parts := strings.Split(ident, ".")
-	if strings.Contains(m, "/") || slices.ContainsFunc(parts, func(p string) bool { return !identPart.MatchString(p) }) {
-		return mentionRef{}, false
-	}
-	quals := slices.Clone(parts[:len(parts)-1])
-	slices.Reverse(quals)
-	return mentionRef{name: parts[len(parts)-1], quals: quals}, true
-}
-
-// parsePath reads a mention naming a file or folder under the root.
-func parsePath(m string) mentionRef {
-	p := path.Clean(strings.TrimSuffix(m, "/"))
-	if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.HasPrefix(p, "/") {
-		return mentionRef{}
-	}
-	return mentionRef{path: p}
-}
-
-type verdict int
-
-const (
-	noMatch verdict = iota
-	isMatch
-	// mayMatch: a written qualifier could not be checked, because the entity
-	// naming it is not in the pass. It counts against uniqueness and never links.
-	mayMatch
-)
 
 // linkGraph is the code the pass knows: the listing, entities read exactly
 // since, and the markers the pass applied (stale overrides a listed state).
@@ -192,12 +100,7 @@ func (g *linkGraph) put(e *gtypes.EntityState) {
 	}
 }
 
-func (g *linkGraph) isStale(e *gtypes.EntityState) bool {
-	if s, ok := g.stale[e.ID]; ok {
-		return s
-	}
-	return isMarkedStale(e.Triples)
-}
+func (g *linkGraph) isStale(e *gtypes.EntityState) bool { return g.Stale(e.ID, e.Triples) }
 
 // readExact reads id once per attempt and replaces its state in g. An entity
 // the attempt did not list counts against the enumeration budget once the
@@ -228,136 +131,13 @@ func (g *linkGraph) readExact(ctx context.Context, mut lifecycleMutator, id stri
 	return nil
 }
 
-// match judges one candidate (D3). A file or folder matches a path equal to
-// its own. Any other code entity matches a name equal to its title when every
-// written qualifier, right to left, equals the candidate's next scope (see
-// scopes); `(*T).M`, Go syntax, needs a Go method whose first scope is its
-// receiver.
-func (g *linkGraph) match(id string, ref mentionRef) verdict {
-	e, ok := g.byID[id]
-	if !ok || g.gone[id] || g.isStale(e) {
-		return noMatch
-	}
-	switch semsourceast.CodeEntityType(tripleString(e.Triples, semsourceast.CodeType)) {
-	case "", semsourceast.TypeRepo:
-		return noMatch
-	case semsourceast.TypeFile, semsourceast.TypeFolder:
-		return boolVerdict(ref.path != "" && tripleString(e.Triples, semsourceast.CodePath) == ref.path)
-	}
-	if ref.name == "" || tripleString(e.Triples, semsourceast.DcTitle) != ref.name ||
-		(ref.recv && tripleString(e.Triples, semsourceast.CodeLanguage) != goLanguage) {
-		return noMatch
-	}
-	scopes, unknownAt, viaReceiver, _ := g.scopes(e)
-	for i, q := range ref.quals {
-		if i == unknownAt {
-			return mayMatch
-		}
-		if i >= len(scopes) || scopes[i] != q || (i == 0 && ref.recv && !viaReceiver) {
-			return noMatch
-		}
-	}
-	return isMatch
-}
-
-// scopes returns a symbol's scope names, innermost first: its enclosing types
-// (a Go method's receiver, otherwise a type it belongs to), then its package,
-// one scope per dotted segment, read from the symbol or else from the file it
-// belongs to, then the directories of its path from the innermost out, less
-// those the package already named. unknownAt is the index at which an
-// enclosing entity was not in the pass, or -1; viaReceiver reports that the
-// first scope is a receiver; walked are the entities the scopes were read from.
-func (g *linkGraph) scopes(e *gtypes.EntityState) (scopes []string, unknownAt int, viaReceiver bool, walked []string) {
-	seen := map[string]bool{e.ID: true}
-	var file *gtypes.EntityState
-	for cur := e; ; {
-		parent := tripleString(cur.Triples, semsourceast.CodeReceiver)
-		fromReceiver := parent != "" && cur == e
-		if parent == "" {
-			parent = tripleString(cur.Triples, semsourceast.CodeBelongsTo)
-		}
-		if parent == "" || seen[parent] {
-			break
-		}
-		seen[parent] = true
-		walked = append(walked, parent)
-		p, ok := g.byID[parent]
-		if !ok || g.gone[parent] {
-			return scopes, len(scopes), viaReceiver, walked
-		}
-		kind := semsourceast.CodeEntityType(tripleString(p.Triples, semsourceast.CodeType))
-		if kind == semsourceast.TypeFile {
-			file = p
-		}
-		if kind == "" || kind == semsourceast.TypeFile || kind == semsourceast.TypeFolder ||
-			kind == semsourceast.TypeRepo || kind == semsourceast.TypePackage {
-			break
-		}
-		if len(scopes) == 0 {
-			viaReceiver = fromReceiver
-		}
-		scopes = append(scopes, tripleString(p.Triples, semsourceast.DcTitle))
-		cur = p
-	}
-	pkgName := tripleString(e.Triples, semsourceast.CodePackage)
-	if pkgName == "" && file != nil {
-		pkgName = tripleString(file.Triples, semsourceast.CodePackage)
-	}
-	var pkg []string
-	if pkgName != "" {
-		pkg = strings.Split(pkgName, ".")
-		slices.Reverse(pkg)
-		scopes = append(scopes, pkg...)
-	}
-	filePath := tripleString(e.Triples, semsourceast.CodePath)
-	dirs := strings.Split(path.Dir(filePath), "/")
-	slices.Reverse(dirs)
-	// A Python module path names the file itself first (pkg.sub.mod for
-	// pkg/sub/mod.py); the directories line up with the segments after it.
-	off := 0
-	if stem := strings.TrimSuffix(path.Base(filePath), path.Ext(filePath)); len(pkg) > 1 && pkg[0] == stem && len(dirs) > 0 && dirs[0] == pkg[1] {
-		off = 1
-	}
-	skip := 0 // the package's own directories were matched as the package
-	for skip < len(dirs) && skip+off < len(pkg) && dirs[skip] == pkg[skip+off] {
-		skip++
-	}
-	for _, d := range dirs[skip:] {
-		if d != "." && d != "" {
-			scopes = append(scopes, d)
-		}
-	}
-	return scopes, -1, viaReceiver, walked
-}
-
-// goLanguage is code.artifact.language for Go code.
-const goLanguage = "golang"
-
-// scopeEntities are the entities a candidate's qualifiers are judged on: the
-// candidate's file, receiver and enclosing types.
-func (g *linkGraph) scopeEntities(id string) []string {
-	e := g.byID[id]
-	if e == nil || g.gone[id] {
-		return nil
-	}
-	_, _, _, walked := g.scopes(e)
-	return walked
-}
-
 // errLinkBudget refuses an attempt whose exact reads would hold more entities
 // than max_entities, as a longer listing is refused (review round 1, finding 6).
 var errLinkBudget = errors.New("lifecycle enumeration truncated at max_entities")
 
-func boolVerdict(b bool) verdict {
-	if b {
-		return isMatch
-	}
-	return noMatch
-}
-
 // candidates are the entities g holds under ref's name, its path, and every
 // confirmed lookup of ref's keys. A long collection stops on cancellation.
-func (g *linkGraph) candidates(ctx context.Context, ref mentionRef) ([]string, error) {
+func (g *linkGraph) candidates(ctx context.Context, ref doclink.Ref) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	step := 0
@@ -374,8 +154,8 @@ func (g *linkGraph) candidates(ctx context.Context, ref mentionRef) ([]string, e
 		}
 		return nil
 	}
-	lists := [][]string{g.byName[ref.name], g.byPath[ref.path]}
-	for _, k := range ref.lookupKeys() {
+	lists := [][]string{g.byName[ref.Name], g.byPath[ref.Path]}
+	for _, k := range ref.LookupKeys() {
 		if r := g.replies[k]; r != nil {
 			lists = append(lists, r.ids)
 		}
@@ -388,54 +168,39 @@ func (g *linkGraph) candidates(ctx context.Context, ref mentionRef) ([]string, e
 	return out, nil
 }
 
-// resolve returns the one entity ref links to (D3): the only match in the
-// passage's own entity-ID system, or, with no candidate there, the only match
-// in the authority. A mayMatch counts as a candidate but never links. local
-// is how many candidates the passage's system holds: two or more decide the
-// mention as ambiguous whatever else a lookup finds.
-func (g *linkGraph) resolve(ctx context.Context, ref mentionRef, system string) (target string, local int, err error) {
-	var localMatch, allMatch []string
-	localMay, allMay := 0, 0
+// resolve returns the one entity ref links to (D3); see doclink.Resolve.
+func (g *linkGraph) resolve(ctx context.Context, ref doclink.Ref, system string) (target string, local int, err error) {
 	ids, err := g.candidates(ctx, ref)
 	if err != nil {
 		return "", 0, err
 	}
-	for i, id := range ids {
-		if err := checkEvery(ctx, i); err != nil {
-			return "", 0, err
-		}
-		v := g.match(id, ref)
-		if v == noMatch {
-			continue
-		}
-		own := entityIDSystem(id) == system
-		if v == mayMatch {
-			allMay++
-			if own {
-				localMay++
-			}
-			continue
-		}
-		allMatch = append(allMatch, id)
-		if own {
-			localMatch = append(localMatch, id)
-		}
+	return doclink.Resolve(ctx, g, ids, ref, system)
+}
+
+// Entity implements doclink.Graph: an entity the pass holds and has not found
+// deleted.
+func (g *linkGraph) Entity(id string) ([]message.Triple, bool) {
+	e, ok := g.byID[id]
+	if !ok || g.gone[id] {
+		return nil, false
 	}
-	local = len(localMatch) + localMay
-	switch {
-	case local > 0 && len(localMatch) == 1 && localMay == 0:
-		return localMatch[0], local, nil
-	case local == 0 && len(allMatch) == 1 && allMay == 0:
-		return allMatch[0], local, nil
+	return e.Triples, true
+}
+
+// Stale implements doclink.Graph: a marker the pass applied overrides the
+// state it holds.
+func (g *linkGraph) Stale(id string, triples []message.Triple) bool {
+	if s, ok := g.stale[id]; ok {
+		return s
 	}
-	return "", local, nil
+	return isMarkedStale(triples)
 }
 
 // confirmed reports whether ref's resolution rests on exact reads and complete
 // lookups: every key looked up, every candidate read exactly, and the index
 // showing every candidate that matches (D3; review round 1, finding 1).
-func (g *linkGraph) confirmed(ctx context.Context, ref mentionRef) (bool, error) {
-	for _, k := range ref.lookupKeys() {
+func (g *linkGraph) confirmed(ctx context.Context, ref doclink.Ref) (bool, error) {
+	for _, k := range ref.LookupKeys() {
 		if g.replies[k] == nil {
 			return false, nil
 		}
@@ -448,7 +213,7 @@ func (g *linkGraph) confirmed(ctx context.Context, ref mentionRef) (bool, error)
 		if err := checkEvery(ctx, i); err != nil {
 			return false, err
 		}
-		for _, x := range append([]string{id}, g.scopeEntities(id)...) {
+		for _, x := range append([]string{id}, doclink.ScopeEntities(g, id)...) {
 			if _, ok := g.exact[x]; !ok && !g.gone[x] {
 				return false, nil
 			}
@@ -464,11 +229,11 @@ func (g *linkGraph) desiredLinks(ctx context.Context, e *gtypes.EntityState, con
 	if g.isStale(e) {
 		return nil, nil
 	}
-	system := entityIDSystem(e.ID)
+	system := doclink.System(e.ID)
 	var out []string
 	for _, m := range tripleStrings(e.Triples, source.DocMention) {
-		ref := parseMention(m)
-		if ref.empty() {
+		ref := doclink.ParseMention(m)
+		if ref.Empty() {
 			continue
 		}
 		if confirmedOnly {
@@ -787,8 +552,8 @@ func (l *linker) confirmPassage(ctx context.Context, id string) error {
 	// Every mention is confirmed, the ambiguous ones too: a removal rests on
 	// the complete lookup and exact scopes as an addition does.
 	for _, m := range tripleStrings(exact.Entity.Triples, source.DocMention) {
-		ref := parseMention(m)
-		if ref.empty() {
+		ref := doclink.ParseMention(m)
+		if ref.Empty() {
 			continue
 		}
 		if err := l.confirm(ctx, ref); err != nil {
@@ -808,11 +573,11 @@ var errFloorRaised = errors.New("passage newer than the attempt's head")
 // index must show each candidate that matches: one it leaves out was written
 // after the revision it reflects, or the index disagrees with the entity, and
 // either way uniqueness is not established.
-func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
+func (l *linker) confirm(ctx context.Context, ref doclink.Ref) error {
 	if l.in.headErr != nil {
 		return fmt.Errorf("read the entity-state head: %w", l.in.headErr)
 	}
-	for _, k := range ref.lookupKeys() {
+	for _, k := range ref.LookupKeys() {
 		// Every passage the attempt decides is at or below its head, the floor
 		// every lookup is asked at, so a reply serves them all (D3).
 		if l.g.replies[k] != nil {
@@ -844,7 +609,7 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
 			if err := checkEvery(ctx, i); err != nil {
 				return err
 			}
-			for _, x := range append([]string{id}, l.g.scopeEntities(id)...) {
+			for _, x := range append([]string{id}, doclink.ScopeEntities(l.g, id)...) {
 				if err := l.g.readExact(ctx, l.mut, x); err != nil {
 					return err
 				}
@@ -859,7 +624,7 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
 		if err := checkEvery(ctx, i); err != nil {
 			return err
 		}
-		if l.g.match(id, ref) == noMatch || l.inReplies(id, ref) {
+		if doclink.Match(l.g, id, ref) == doclink.NoMatch || l.inReplies(id, ref) {
 			continue
 		}
 		if l.g.exact[id] > l.minIndexed(ref) {
@@ -871,8 +636,8 @@ func (l *linker) confirm(ctx context.Context, ref mentionRef) error {
 	return nil
 }
 
-func (l *linker) inReplies(id string, ref mentionRef) bool {
-	for _, k := range ref.lookupKeys() {
+func (l *linker) inReplies(id string, ref doclink.Ref) bool {
+	for _, k := range ref.LookupKeys() {
 		if slices.Contains(l.g.replies[k].ids, id) {
 			return true
 		}
@@ -880,9 +645,9 @@ func (l *linker) inReplies(id string, ref mentionRef) bool {
 	return false
 }
 
-func (l *linker) minIndexed(ref mentionRef) uint64 {
+func (l *linker) minIndexed(ref doclink.Ref) uint64 {
 	var low uint64
-	for i, k := range ref.lookupKeys() {
+	for i, k := range ref.LookupKeys() {
 		if r := l.g.replies[k].indexed; i == 0 || r < low {
 			low = r
 		}
@@ -901,8 +666,8 @@ func (l *linker) write(ctx context.Context, id string) error {
 	// unconfirmed would read as no link and erase one (D3).
 	if !l.g.isStale(exact.Entity) {
 		for _, m := range tripleStrings(exact.Entity.Triples, source.DocMention) {
-			ref := parseMention(m)
-			if ref.empty() {
+			ref := doclink.ParseMention(m)
+			if ref.Empty() {
 				continue
 			}
 			ok, err := l.g.confirmed(ctx, ref)
@@ -968,109 +733,25 @@ func hasPredicate(triples []message.Triple, predicate string) bool {
 	return slices.ContainsFunc(triples, func(t message.Triple) bool { return t.Predicate == predicate })
 }
 
-// lookup asks the graph index, with byName and no result limit, for every
-// entity titled name, exactly as cased: a symbol by its identifier, a file or
-// folder by its basename (D3 as amended on PR #631). The reply must be ready
-// at minRevision and complete: a refusal, a malformed reply, an unreadable
-// index row or a damaged entity left out is an error, never a shorter list.
+// lookup asks the graph index for every entity titled name; see
+// indexlookup.ByName.
 func (p prefixQuerier) lookup(ctx context.Context, name string, minRevision uint64) (*lookupReply, error) {
-	req := struct {
-		Name string `json:"name"`
-		gtypes.MinRevisionField
-	}{Name: name, MinRevisionField: gtypes.MinRevisionField{MinRevision: minRevision}}
-	var resp gtypes.QueryResponse[gtypes.NameData]
-	if err := p.request(ctx, byNameSubject, req, &resp, "matches"); err != nil {
+	ids, indexed, err := indexlookup.ByName(ctx, p.client, name, minRevision)
+	if err != nil {
 		return nil, err
 	}
-	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
-		return nil, err
-	}
-	reply := &lookupReply{indexed: resp.IndexedRevision}
-	for _, m := range resp.Data.Matches {
-		if m.EntityID == "" || m.MatchedName == "" {
-			return nil, fmt.Errorf("byName reply for %q holds a row naming no entity", name)
-		}
-		if m.ExactCase {
-			reply.ids = append(reply.ids, m.EntityID)
-		}
-	}
-	return reply, nil
+	return &lookupReply{ids: ids, indexed: indexed}, nil
 }
 
-// linked lists, complete and ready at minRevision, every entity holding a
-// doc.link.mentions edge. The index lists a predicate's holders from its keys,
-// without reading entities.
+// linked lists every holder of a doc.link.mentions edge; see
+// indexlookup.Holders.
 func (p prefixQuerier) linked(ctx context.Context, minRevision uint64) ([]string, error) {
-	req := gtypes.PredicateRequest{Predicate: source.DocLinkMentions}
-	req.MinRevision = minRevision
-	var resp gtypes.QueryResponse[gtypes.PredicateData]
-	if err := p.request(ctx, predicateSubject, req, &resp, "entities"); err != nil {
-		return nil, err
-	}
-	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
-		return nil, err
-	}
-	if slices.Contains(resp.Data.Entities, "") {
-		return nil, errors.New("predicate reply holds an empty entity ID")
-	}
-	return resp.Data.Entities, nil
+	return indexlookup.Holders(ctx, p.client, source.DocLinkMentions, minRevision)
 }
 
-// request sends one enveloped query and decodes its reply, refusing a reply
-// that names no producer or whose data lacks the result array the verb always
-// sends (a null is no answer).
-func (p prefixQuerier) request(ctx context.Context, subject string, req, resp any, field string) error {
-	data, err := json.Marshal(req)
-	if err != nil {
-		return err
-	}
-	raw, err := p.client.RequestClassified(ctx, subject, data, lookupTimeout)
-	if err != nil {
-		return fmt.Errorf("%s: %w", subject, err)
-	}
-	var envelope struct {
-		Data     map[string]json.RawMessage `json:"data"`
-		Producer string                     `json:"producer"`
-	}
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return fmt.Errorf("decode %s reply: %w", subject, err)
-	}
-	if v := bytes.TrimSpace(envelope.Data[field]); !bytes.HasPrefix(v, []byte("[")) || envelope.Producer == "" {
-		return fmt.Errorf("%s reply is not a complete answer: %s", subject, truncate(raw, 200))
-	}
-	if err := json.Unmarshal(raw, resp); err != nil {
-		return fmt.Errorf("decode %s reply: %w", subject, err)
-	}
-	return nil
-}
-
-func truncate(b []byte, n int) string {
-	if len(b) > n {
-		return string(b[:n]) + "..."
-	}
-	return string(b)
-}
-
-// isIndexBehind reports graph-index's refusal of a lookup whose min_revision
-// it has not indexed yet, or before its initial build completes
-// (index_not_ready), or a candidate newer than a reply. The index never
-// waits, so a re-run asks again.
-func isIndexBehind(err error) bool {
-	var ce *errs.ClassifiedError
-	return errors.As(err, &ce) && (ce.Code == gtypes.ErrorCodeRevisionNotReached || ce.Code == gtypes.ErrorCodeIndexNotReady)
-}
-
-func completeReply(indexed, minRevision uint64, unreadable, damaged int) error {
-	switch {
-	case indexed < minRevision:
-		return fmt.Errorf("index lookup at revision %d is behind %d", indexed, minRevision)
-	case unreadable > 0:
-		return fmt.Errorf("index lookup left out %d unreadable records", unreadable)
-	case damaged > 0:
-		return fmt.Errorf("index lookup left out %d damaged entities", damaged)
-	}
-	return nil
-}
+// isIndexBehind reports an index that is behind or not ready; see
+// indexlookup.IsIndexBehind.
+func isIndexBehind(err error) bool { return indexlookup.IsIndexBehind(err) }
 
 // entityStatesHead returns the latest revision committed to ENTITY_STATES, so
 // an index lookup can be asked to reflect everything that existed when the
@@ -1082,17 +763,5 @@ func (c *Component) entityStatesHead(ctx context.Context) (uint64, error) {
 	if c.client == nil {
 		return 0, errors.New("no NATS client")
 	}
-	js, err := c.client.JetStream()
-	if err != nil {
-		return 0, err
-	}
-	stream, err := js.Stream(ctx, "KV_"+gtypes.BucketEntityStates)
-	if err != nil {
-		return 0, err
-	}
-	info, err := stream.Info(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return info.State.LastSeq, nil
+	return indexlookup.EntityStatesHead(ctx, c.client)
 }

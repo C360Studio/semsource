@@ -71,18 +71,34 @@ request archives it. Each implementation task cites its premise and the test tha
 
 ## 4. Read surface (D4, D5, D6)
 
-- [ ] 4.1 Premise check on a live stack: fusion returns a passage from a code seed and a symbol from a passage
+- [x] 4.1 Premise check on a live stack: fusion returns a passage from a code seed and a symbol from a passage
   seed, each formatted by the seed lens. Premise: semengine `pkg/fusion/engine_lens.go:438-450`,
   `source/fusion/lens/code/code.go:120-126`. Evidence: code path and lines on a passage seed, passage path and
-  section on a code seed, and a folder seed's passages.
-- [ ] 4.2 Docs lens `mentions` and code lens `mentioned_in` (relations facet only), each reusing the other lens's
-  locator for a foreign-domain entity; links hidden both ways while either end is stale. Tests: per role,
+  section on a code seed, and a folder seed's passages. Done on the binary over NATS (PR #650 comment): a code
+  seed shows `mentioned_in` with the passage's path and section, the folder seed `ctl` its passage, and the passage
+  seed `mentions` with each target's code path and start line (a fusion ref carries one line). A folder handle (ID
+  domain `code`) is not a code_context handle, so a folder is asked for by name.
+- [x] 4.2 Docs lens `mentions` and code lens `mentioned_in` (relations facet only), each reusing the other lens's
+  locator for a foreign-domain entity (the gateway wraps each lens, so the lenses keep their own locators); links
+  hidden both ways while either end is stale. Tests: per role,
   literal expected entries; `code_impact` dependents unchanged for a symbol a passage mentions.
-- [ ] 4.3 `unlinked_mentions` from the D3 matcher on each complete mention against the full edge set, before
+- [x] 4.3 `unlinked_mentions` from the D3 matcher on each complete mention against the full edge set, before
   display caps; an incomplete lookup marks the list incomplete. Test: `a.Start`, `b.Start`, `Start` with only
   `a.Start` unique gives one link and two unlinked.
-- [ ] 4.4 Integration test of the scenarios in `specs/doc-code-links/spec.md` against a live stack.
+- [x] 4.4 Integration test of the scenarios in `specs/doc-code-links/spec.md` against a live stack:
+  `test/e2e/doc_links_read_test.go` (the governing passage on the symbol, impact unchanged, qualified mentions judged
+  one by one, an ambiguous name unlinked, a removed function losing its links both ways). The listing-race scenario
+  stays with #621's unit test, which can stage it.
+
+- [x] 4.5 Review round 1 (PR #650, comment 7537890342): the read side's byName lookups go through the linker's
+  completeness checks (`graph/indexlookup`, shared), ready at the ENTITY_STATES head read after the passages, and a
+  passage's links are read from its own triples, not the edge index; an unjudgeable link end leaves only that link
+  out, flagged as truncated, beside the readable relations; the context ending during the check ends the answer.
+  Tests: lagging name index and its catch-up, an unreadable row, absent and null arrays, a row naming no entity, an
+  edge index behind the passage, a caller and a parent beside an unreadable end, a failed end batch, expiry (504)
+  and caller cancellation during the check, a missing head; the dependents enrichment ends with the request too.
 
 ## 5. Archive
 
-- [ ] 5.1 The last implementing pull request archives this change after its approving review record.
+- [x] 5.1 The last implementing pull request archives this change after its approving review record (round 2
+  APPROVE at 3a96a18, PR #650 comment 7538393213).

@@ -124,6 +124,12 @@ func (*Lens) Edges() []fusion.EdgeSpec {
 			IncomingRole: "passage",
 			Facets:       []fusion.Facet{fusion.FacetRelations},
 		},
+		// The code entity a passage's mention names (doc-code-links D6),
+		// relations only, like containment.
+		{
+			Predicate: source.DocLinkMentions, OutgoingRole: "mentions",
+			Facets: []fusion.Facet{fusion.FacetRelations},
+		},
 	}
 }
 

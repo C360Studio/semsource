@@ -148,6 +148,9 @@ func (r *request) checkPage(verb string) error {
 type reply struct {
 	fusion.Response
 	Dependents map[string]*dependents `json:"dependents,omitzero"`
+	// UnlinkedMentions lists, per passage node of a doc answer with relations,
+	// the mentions that did not link (doc-code-links D4).
+	UnlinkedMentions map[string]*unlinkedMentions `json:"unlinked_mentions,omitzero"`
 }
 
 // dependents is one seed's page of direct dependents. Complete is false when the
