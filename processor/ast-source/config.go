@@ -127,13 +127,13 @@ func (c *Config) Validate() error {
 	}
 	// Two roots under one org and system mint one entity ID for a file at the
 	// same relative path in each, and each replaces the other's (#349). The
-	// system is the one initializeWatchers computes.
+	// system is the one the root's entities are published under (#645).
 	systems := map[string]int{}
 	for i, wp := range c.WatchPaths {
 		if err := wp.Validate(); err != nil {
 			return fmt.Errorf("watch_paths[%d]: %w", i, err)
 		}
-		system := entityid.ScopedSystemSlug(wp.Project, wp.Version)
+		system := entityid.CodeSystemSlug(wp.Project, wp.Version)
 		key := wp.Org + "\x00" + system
 		if j, shared := systems[key]; shared {
 			return fmt.Errorf("watch_paths[%d] (%s) and watch_paths[%d] (%s) would share entity-ID system %q in org %q; give each a distinct project or version",

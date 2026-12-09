@@ -164,7 +164,7 @@ func TestIntegration_SubmoduleExpansionSeedsScopedEntities(t *testing.T) {
 		if strings.Contains(wp.Project, "parentproj") {
 			t.Errorf("%q is scoped to the parent project: %q", name, wp.Project)
 		}
-		scopeBySHA[wp.Version] = entityid.ScopedSystemSlug(wp.Project, wp.Version)
+		scopeBySHA[wp.Version] = entityid.CodeSystemSlug(wp.Project, wp.Version)
 	}
 	v1Scope, v2Scope := scopeBySHA[shaV1[:12]], scopeBySHA[shaV2[:12]]
 	if v1Scope == "" || v2Scope == "" || v1Scope == v2Scope {
