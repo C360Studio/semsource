@@ -26,6 +26,9 @@ type linksDue struct {
 	// whose deadlines fall in the same linksDueGrain share one entry, which
 	// keeps the later deadline and the higher number.
 	entries []linksAdmission
+	// retries counts the outstanding links-only retries by what their failed
+	// pass covered; their admissions stay until the retry has run.
+	retries map[uint64]int
 	wake    chan struct{}
 }
 
@@ -116,6 +119,42 @@ func (d *linksDue) cover(covers uint64, settled func()) {
 	settled()
 }
 
+// failed removes the admissions up to covers whose work ended at a pass that
+// failed for good, and runs report under d.mu, ordered against cover and
+// expire. Admissions an outstanding retry still holds, and those admitted
+// after the pass's dequeue, stay (review round 5).
+func (d *linksDue) failed(covers uint64, report func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var held uint64
+	for c := range d.retries {
+		held = max(held, c)
+	}
+	d.entries = slices.DeleteFunc(d.entries, func(a linksAdmission) bool { return a.seq > held && a.seq <= covers })
+	report()
+}
+
+// retrying records an outstanding retry of a pass that covered covers; the
+// returned func ends it, once the retry has run or been abandoned.
+func (d *linksDue) retrying(covers uint64) (done func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.retries == nil {
+		d.retries = map[uint64]int{}
+	}
+	d.retries[covers]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.retries[covers]--; d.retries[covers] <= 0 {
+				delete(d.retries, covers)
+			}
+		})
+	}
+}
+
 // expire removes the admissions whose deadline is not after now and, when
 // there were any, runs report under d.mu, ordered against cover. It returns
 // how many entries expired.
@@ -136,7 +175,7 @@ func (d *linksDue) expire(now time.Time, report func()) int {
 // reset forgets every admission, as Start and Stop discard the queue.
 func (d *linksDue) reset() {
 	d.mu.Lock()
-	d.entries = nil
+	d.entries, d.retries = nil, nil
 	d.mu.Unlock()
 }
 
@@ -191,7 +230,16 @@ func (c *Component) runQueuedPass(ctx context.Context, req graph.LifecycleRunReq
 		// later, off the gate and the queue (one-shot-relationship-links D5).
 		c.logger.Info("links-only lifecycle pass waits for the graph index; retrying",
 			"org", req.Org, "error", err)
-		c.retryLinksOnly(ctx, req)
+		c.retryLinksOnly(ctx, req, covers)
+	case req.LinksOnly && err != nil:
+		// A failure no retry follows ends the work of the admissions this
+		// pass covered: they are reported with it, not again at their
+		// deadline.
+		c.links.failed(covers, func() {
+			c.lifecycleFailing.Enter(c.logger,
+				"staleness lifecycle pass is failing — retractions may linger, or doc links lag",
+				"org", req.Org, "links_only", true, "error", err)
+		})
 	case err != nil:
 		// The requester was told "accepted" and learns of a failure only
 		// here. Edge-triggered (ADR-0011): a run of failures is one WARN.
@@ -248,15 +296,18 @@ func (c *Component) watchLinksDeadlines(ctx context.Context) {
 // first. On waking it reports the admissions past their deadline and queues
 // req again only if any admission is still unserved. The wait holds neither
 // the run gate nor the queue.
-func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest) {
+func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest, covers uint64) {
 	_, last := c.links.forPass()
 	wait := max(0, min(linksOnlyRetryWait, last.Sub(c.clock())))
+	done := c.links.retrying(covers)
 	c.workers.Go(func() {
+		defer done()
 		select {
 		case <-ctx.Done():
 			return
 		case <-c.afterFn()(wait):
 		}
+		done() // the requeued pass, not this retry, holds its admissions now
 		expired := c.expireLinks(req, nil)
 		outcome := "queued"
 		switch {

@@ -1,6 +1,7 @@
 package supersession
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -42,5 +43,35 @@ func TestLinksDueKeepsEachAdmissionsDeadline(t *testing.T) {
 	d.cover(4, func() {})
 	if d.pending() {
 		t.Fatal("a cover up to 4 left an admission")
+	}
+}
+
+// TestATerminalFailureSettlesOnlyItsOwnAdmissions: a pass that failed for
+// good settles the admissions it covered, but not those an outstanding retry
+// holds or those admitted after its dequeue.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestATerminalFailureSettlesOnlyItsOwnAdmissions(t *testing.T) {
+	var d linksDue
+	base := time.Unix(1000, 0)
+	accept := func() (bool, error) { return false, nil }
+	for i := range 4 {
+		if _, err := d.admit(base.Add(time.Duration(i)*10*time.Second), accept); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := d.retrying(1) // admission 1's pass failed and its retry waits
+	reports := 0
+	d.failed(3, func() { reports++ }) // a later pass, dequeued at 3, failed for good
+	var left []uint64
+	for _, a := range d.entries {
+		left = append(left, a.seq)
+	}
+	if reports != 1 || !slices.Equal(left, []uint64{1, 4}) {
+		t.Fatalf("reports %d, left %v; want 1 report, the retry's admission 1 and the later 4", reports, left)
+	}
+	done()
+	d.failed(4, func() {})
+	if d.pending() {
+		t.Fatal("with no retry outstanding, a terminal failure up to 4 left an admission")
 	}
 }

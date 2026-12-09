@@ -428,7 +428,7 @@ func TestALinksOnlyRetryDroppedOnAFullQueueIsVisible(t *testing.T) {
 	// One unserved admission, far from its deadline.
 	c.links.entries = []linksAdmission{{deadline: time.Now().Add(time.Hour), seq: 1}}
 	timer <- time.Time{}
-	c.retryLinksOnly(context.Background(), graph.LinksOnlyRequest("acme"))
+	c.retryLinksOnly(context.Background(), graph.LinksOnlyRequest("acme"), 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := c.workers.Wait(ctx); err != nil {
@@ -803,6 +803,50 @@ func TestAnAcceptedBurstKeepsItsLatestAdmission(t *testing.T) {
 	}
 	if got := w.links(sysSvc + "web.chunk.p"); len(got) == 0 || c.Health().Status != "running" {
 		t.Fatalf("links %v, health %q; want the link and health restored", got, c.Health().Status)
+	}
+}
+
+// TestATerminalLinksOnlyFailureStaysRecovered: a links-only pass that fails
+// for good is reported then, not again at its admission's deadline: after a
+// regular pass repairs the link and restores health, the old deadline leaves
+// the link and health as they are (review round 5).
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestATerminalLinksOnlyFailureStaysRecovered(t *testing.T) {
+	const p = sysSvc + "web.chunk.p"
+	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
+		passageWith(p, "NewController"))
+	w.lookupErr = errors.New("lookup broken")
+	var clock atomic.Int64
+	var waits atomic.Int32
+	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, make(chan time.Time))
+	watched := make(chan time.Time, 64)
+	c.onLinksWatched = func(at time.Time) { watched <- at }
+	_, deadline, expired := watchDeadlines(t, c)
+
+	sendLinksOnly(t, c)
+	if r := <-results; r.err == nil || retryableLinksOnly(r.err) || c.Health().Status != "degraded" {
+		t.Fatalf("links-only pass: %v, health %q; want a terminal failure, degraded", r.err, c.Health().Status)
+	}
+	w.lookupErr = nil
+	if _, err := send(t, c, lifecycleReq("svc")); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-results; r.err != nil || len(w.links(p)) == 0 || c.Health().Status != "running" {
+		t.Fatalf("regular pass: %v, links %v, health %q; want the link repaired and health restored",
+			r.err, w.links(p), c.Health().Status)
+	}
+	past := time.Unix(0, int64(linksOnlyBound+time.Second))
+	clock.Store(past.UnixNano())
+	deadline <- time.Time{}
+	wakeWatcher(c)
+	for at := range watched { // an evaluation at the old deadline
+		if !at.Before(past) {
+			break
+		}
+	}
+	if len(expired) != 0 || len(w.links(p)) == 0 || c.Health().Status != "running" {
+		t.Fatalf("at the old deadline: %d expiries, links %v, health %q; want none, the link, running",
+			len(expired), w.links(p), c.Health().Status)
 	}
 }
 
