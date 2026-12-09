@@ -31,8 +31,18 @@
 
 - [x] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/code-context/...`,
   `task spec:check`, `scripts/ateam test-spec --base origin/main`.
-- [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of `exactSeedClient.Names` are each caught, except `Limit: 1`
-  to `0`, a survivor that changes only how many entities a check reads, not the reply.
+- [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of `exactSeedClient.Names` are each caught, including `Limit: 1`
+  to `0` (round 1, 5.3).
+
+## 5. Review round 1 (REQUEST CHANGES at 7051606)
+
+- [x] 5.1 A miss's `damaged_entities` is the largest count of the name index's reply and every successful candidate
+  check, kept or not, asserted on the served response (`TestCodeMissReportsTheLargestDamageItsReadsSaw`).
+- [x] 5.2 A check that meets an ID unhydrated as `error` or `unknown` fails, so the miss has no suggestions; a
+  `not_found` ID is absence; the answer's own exact query still drops such a seed
+  (`TestCodeMissSuggestionReadFailureClaimsNothing`).
+- [x] 5.3 A name whose first match is live and second fails its batch read is suggested: the check stops at the
+  first eligible match (`TestCodeMissCheckStopsAtTheFirstEligibleMatch`); the `Limit: 1` to `0` mutant is caught.
 
 ## 4. Archive
 

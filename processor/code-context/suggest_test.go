@@ -29,6 +29,9 @@ var (
 	sugHelperInB  = repoID(repoB, "function", "util-go-Helper")
 	sugModule     = repoID(repoA, "module", "github-com-c360studio-semsource")
 	sugProse      = repoID(repoA, "function", "invalid-query-request")
+	sugGreetLive  = repoID(repoA, "function", "a-go-Greet")
+	sugGreetBad   = repoID(repoA, "function", "b-go-Greet")
+	sugGhostID    = repoID(repoA, "function", "gone-go-Ghost") // resolved, never stored
 )
 
 func addMarked(g *limitedGraph, id, name, path, marker string) {
@@ -41,7 +44,11 @@ func addMarked(g *limitedGraph, id, name, path, marker string) {
 
 func newSuggestFixture(t *testing.T) (*Component, *limitedGraph) {
 	t.Helper()
-	g := &limitedGraph{MemGraph: fusiontest.NewMemGraph(), failing: map[string]bool{}}
+	g := &limitedGraph{
+		MemGraph: fusiontest.NewMemGraph(),
+		failing:  map[string]bool{}, unreadable: map[string]bool{}, unknown: map[string]bool{},
+		damaged: map[string]int{}, namesDamaged: map[string]int{},
+	}
 	removed := graph.LifecycleReasonSymbolRemoved
 	addMarked(g, sugRemovedIQR, "invalidQueryRequest", "graph/query.go", removed)
 	addMarked(g, sugLiveIQR, "InvalidQueryRequest", "graph/query_request.go", "")
@@ -66,6 +73,10 @@ func newSuggestFixture(t *testing.T) (*Component, *limitedGraph) {
 	g.SetResolve("Helper", sugHelperInB)
 	g.SetResolve("github.com/c360studio/semsource", sugModule)
 	g.SetResolve("invalid query request", sugProse)
+	addMarked(g, sugGreetLive, "Greet", "a.go", "")
+	addMarked(g, sugGreetBad, "Greet", "b.go", "")
+	g.SetResolve("Greet", sugGreetLive, sugGreetBad)
+	g.SetResolve("Ghost", sugGhostID)
 
 	g.suggest = map[string][]string{
 		"invalidQueryRequest":             {"invalidQueryRequest", "InvalidQueryRequest"},
@@ -73,6 +84,9 @@ func newSuggestFixture(t *testing.T) (*Component, *limitedGraph) {
 		"subscribeQuery":                  {"subscribeQueries", "removedHelper", "Run"},
 		"helpr":                           {"Helper"},
 		"helpz":                           {"Helper", "Run"},
+		"helpd":                           {"Helper", "removedHelper"},
+		"gret":                            {"Greet"},
+		"ghostz":                          {"Ghost", "Run"},
 		"github.com/c360studio/SemSource": {"github.com/c360studio/semsource", "invalid query request", sugLiveIQR, "InvalidQueryRequest"},
 	}
 	return newRepositoryComponent(t, "code", g), g
@@ -164,10 +178,70 @@ func TestCodeMissSuggestsWithinTheRequestRepository(t *testing.T) {
 //
 // spec: fusion-gateway / Code answers leave out symbols removed from a live file
 func TestCodeMissSuggestionReadFailureClaimsNothing(t *testing.T) {
+	for name, fault := range map[string]func(g *limitedGraph){
+		"batch refused":      func(g *limitedGraph) { g.failing[sugHelperInB] = true },
+		"unhydrated error":   func(g *limitedGraph) { g.unreadable[sugHelperInB] = true },
+		"unhydrated unknown": func(g *limitedGraph) { g.unknown[sugHelperInB] = true },
+	} {
+		c, g := newSuggestFixture(t)
+		fault(g)
+		if got := suggestions(t, c, "context", `{"query":"helpz"}`); len(got) != 0 {
+			t.Errorf("%s: did_you_mean = %q, want none", name, got)
+		}
+	}
+	// A not_found read is absence, not failure: Ghost goes, Run stays.
+	c, _ := newSuggestFixture(t)
+	if got, want := suggestions(t, c, "context", `{"query":"ghostz"}`), []string{"Run"}; !slices.Equal(got, want) {
+		t.Errorf("not_found: did_you_mean = %q, want %q", got, want)
+	}
+	// The answer's own exact query still drops an unreadable seed (a miss on
+	// Helper alone, unchanged by the strict check).
 	c, g := newSuggestFixture(t)
-	g.failing[sugHelperInB] = true
-	if got := suggestions(t, c, "context", `{"query":"helpz"}`); len(got) != 0 {
-		t.Fatalf("did_you_mean = %q, want none", got)
+	g.unreadable[sugHelperInB] = true
+	g.suggest["Helper"] = nil
+	if got := suggestions(t, c, "context", `{"query":"Helper"}`); len(got) != 0 {
+		t.Errorf("exact query: did_you_mean = %q, want none", got)
+	}
+}
+
+// TestCodeMissCheckStopsAtTheFirstEligibleMatch: Greet's first match is live,
+// its second fails its batch read. The check reads one seed at a time and
+// stops at the live one, so Greet is suggested; reading both at once (no
+// limit) would fail the check and lose the correction.
+//
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestCodeMissCheckStopsAtTheFirstEligibleMatch(t *testing.T) {
+	c, g := newSuggestFixture(t)
+	g.failing[sugGreetBad] = true
+	if got, want := suggestions(t, c, "context", `{"query":"gret"}`), []string{"Greet"}; !slices.Equal(got, want) {
+		t.Fatalf("did_you_mean = %q, want %q", got, want)
+	}
+}
+
+// TestCodeMissReportsTheLargestDamageItsReadsSaw: a miss's damaged_entities is
+// the largest count any read behind it reported: the name index's reply, a
+// candidate check that kept its name, or one that found no eligible seed.
+//
+// spec: fusion-gateway / Code answers leave out symbols removed from a live file
+func TestCodeMissReportsTheLargestDamageItsReadsSaw(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		names        int
+		helper, gone int
+		want         int
+	}{
+		{"kept candidate", 1, 3, 0, 3},
+		{"dropped candidate", 1, 3, 4, 4},
+		{"name index", 7, 3, 4, 7},
+	} {
+		c, g := newSuggestFixture(t)
+		g.namesDamaged["helpd"] = tc.names
+		g.damaged["Helper"] = tc.helper
+		g.damaged["removedHelper"] = tc.gone
+		resp := decodeResp(t, mustServe(t, c, "context", []byte(`{"query":"helpd"}`)))
+		if len(resp.Misses) != 1 || !slices.Equal(resp.Misses[0].DidYouMean, []string{"Helper"}) || resp.DamagedEntities != tc.want {
+			t.Errorf("%s: misses %+v, damaged_entities %d; want [Helper] and %d", tc.name, resp.Misses, resp.DamagedEntities, tc.want)
+		}
 	}
 }
 

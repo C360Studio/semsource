@@ -2,6 +2,7 @@ package codecontext
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/c360studio/semengine/pkg/fusion"
@@ -36,6 +37,14 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 	if q.Mode != fusion.ResolveModeSymbol {
 		return c.RetrievalClient.Resolve(ctx, q)
 	}
+	return c.resolveExact(ctx, q, false)
+}
+
+// resolveExact is Resolve's symbol-mode filter. With strict, an ID that did
+// not hydrate for a reason other than not_found fails the resolve instead of
+// being dropped: a suggestion check (Names) cannot tell "no eligible seed"
+// from "a seed it could not read", and an answer's exact query can.
+func (c exactSeedClient) resolveExact(ctx context.Context, q fusion.ResolveQuery, strict bool) (fusion.Resolution, error) {
 	// The filter runs before the caller's limit, not after: the name index
 	// orders equal titles by ID, so lookalikes or removed symbols could fill
 	// the engine's whole candidate window and hide a live exact match behind
@@ -77,6 +86,13 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 			// exactly when the graph is degraded.
 			return fusion.Resolution{}, err
 		}
+		if strict {
+			for _, u := range hydration.Unhydrated {
+				if u.Reason != fusion.UnhydratedNotFound {
+					return fusion.Resolution{}, fmt.Errorf("code-context: check %q: %s did not hydrate (%s)", want, u.Handle, u.Reason)
+				}
+			}
+		}
 		keep := make(map[string]bool, len(batch))
 		for _, e := range hydration.Entities {
 			// A symbol removed from a file that still exists is not live code
@@ -105,8 +121,11 @@ func (c exactSeedClient) Resolve(ctx context.Context, q fusion.ResolveQuery) (fu
 // or natural-language candidate would take another route on retry, so it is
 // omitted rather than checked in that mode), and this client's exact resolve —
 // byte-exact title, not symbol_removed, under the request's repository — finds
-// one seed for it. A failed check fails the whole read, which the engine turns
-// into no suggestions: that claims nothing.
+// one seed for it. A failed check — a refused read, or an ID that did not
+// hydrate for any reason but not_found — fails the whole read, which the
+// engine turns into no suggestions: that claims nothing. The reply carries the
+// largest damaged count any of its reads reported, as the engine's response
+// contract requires of every read an answer used.
 //
 // shortcut: the index's five names are filtered, never refilled, so a miss can
 // carry fewer; upgrade if misses with removed names crowding out live ones
@@ -122,10 +141,11 @@ func (c exactSeedClient) Names(ctx context.Context, query string, limit int) (fu
 		if name == missed || codeLens.ResolveMode(name) != fusion.ResolveModeSymbol || code.IsHandle(name) {
 			continue
 		}
-		res, err := c.Resolve(ctx, fusion.ResolveQuery{Query: name, Mode: fusion.ResolveModeSymbol, Limit: 1})
+		res, err := c.resolveExact(ctx, fusion.ResolveQuery{Query: name, Mode: fusion.ResolveModeSymbol, Limit: 1}, true)
 		if err != nil {
 			return fusion.Names{}, err
 		}
+		names.DamagedEntities = max(names.DamagedEntities, res.DamagedEntities)
 		if len(res.Seeds) > 0 {
 			kept = append(kept, name)
 		}
