@@ -496,7 +496,11 @@ func TestBranchScopedSlug(t *testing.T) {
 // When the joined slug exceeds maxSystemSlugLen these two paths produce different
 // system segments, so the call/type edge points at an entity ID that does not
 // exist (dangling edge). VersionScopedSlug re-slugs its join so the output is
-// always ≤80 chars and idempotent, making both code paths agree.
+// always ≤80 chars. It is idempotent for these inputs, but not when the cut
+// lands on a hyphen (#645, TestCodeSystemSlugAtTheLengthCap); there, scopes
+// align with the published IDs through CodeSystemSlug instead.
+//
+// spec: entity-identity-safety / Edge endpoints byte-match node identity
 func TestScopedSystemSlug_FinalSlug(t *testing.T) {
 	// Project and version whose individual slugs are each under 80 but whose
 	// join exceeds 80: 50 + 1 + 40 = 91 > maxSystemSlugLen (80).
@@ -528,8 +532,8 @@ func TestScopedSystemSlug_FinalSlug(t *testing.T) {
 		t.Errorf("ScopedSystemSlug result length = %d, want ≤ 80", len(slug1))
 	}
 
-	// Property 2: result is idempotent under SystemSlug — the NewScopedCodeEntity
-	// path and the raw parser.go:503/551 path now produce the same system segment.
+	// Property 2: for these inputs (byte 72, where the cut lands, is a 'y') the
+	// result is idempotent under SystemSlug. A cut on a hyphen is not (#645).
 	if got := entityid.SystemSlug(slug1); got != slug1 {
 		t.Errorf("ScopedSystemSlug result is not idempotent under SystemSlug:\n"+
 			"  SystemSlug(%q)\n  = %q\n  (defined-symbol path disagrees with referenced-symbol path)",
@@ -607,5 +611,33 @@ func TestVersionScopedSlug(t *testing.T) {
 				t.Errorf("VersionScopedSlug result %q is not a valid entity-ID segment", tt.want)
 			}
 		}
+	}
+}
+
+// At the length cap a cut landing on a hyphen leaves "--" in ScopedSystemSlug,
+// and ast-source's published segment (its parsers slug the scoped value again)
+// collapses it (#645). Expected values are hand-derived: the join
+// "tmp-…-001-sub-0cb8ab0c4f1e" is 85 bytes, its byte 72 is '-', and
+// `printf %s <join> | shasum -a 256` begins 96682a.
+//
+// spec: entity-identity-safety / Edge endpoints byte-match node identity
+func TestCodeSystemSlugAtTheLengthCap(t *testing.T) {
+	const project = "tmp-testintegration-submoduleexpansionseedsscopedentities5106086-001-sub"
+	const version = "0cb8ab0c4f1e"
+	const prefix = "tmp-testintegration-submoduleexpansionseedsscopedentities5106086-001-sub"
+
+	// Object-store sources publish this form raw; it must not change.
+	if got, want := entityid.ScopedSystemSlug(project, version), prefix+"--96682a"; got != want {
+		t.Errorf("ScopedSystemSlug = %q, want %q", got, want)
+	}
+	code := entityid.CodeSystemSlug(project, version)
+	if want := prefix + "-96682a"; code != want {
+		t.Errorf("CodeSystemSlug = %q, want %q", code, want)
+	}
+	if again := entityid.SystemSlug(code); again != code {
+		t.Errorf("SystemSlug(CodeSystemSlug) = %q, want it unchanged %q", again, code)
+	}
+	if !entityIDSegmentRegex.MatchString(code) {
+		t.Errorf("CodeSystemSlug %q is not a valid ID segment", code)
 	}
 }

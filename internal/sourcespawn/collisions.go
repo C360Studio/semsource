@@ -56,9 +56,12 @@ type systemRoot struct {
 	root         string
 	pin, pending bool
 	// scope is what an ast root emits from its files; sha is a pin's
-	// gitlink SHA as its identity records it (shortened).
-	scope parseScope
-	sha   string
+	// gitlink SHA as its identity records it (shortened). project and
+	// version are an ast root's declared watch-path values, which its
+	// entities carry as their project and version triples.
+	scope            parseScope
+	sha              string
+	project, version string
 }
 
 // parseScope is every ast-source option that changes which files or symbols
@@ -106,8 +109,8 @@ type collisionConfig struct {
 }
 
 // systemRoots returns the roots of c with the system each mints IDs under,
-// computed as the component does: ast-source ScopedSystemSlug(project,
-// version) per watch path (processor/ast-source initializeWatchers), doc-source
+// computed as the component publishes it: ast-source CodeSystemSlug(project,
+// version) per watch path (its parsers slug ScopedSystemSlug again), doc-source
 // SystemSlug(project) when set, else SystemSlug(root) (handler/doc system),
 // objectstore-source ScopedSystemSlug(project or bucket, version) for its one
 // bucket (handler/objectstore System), and image-, audio- and video-source
@@ -135,7 +138,8 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	switch c.Config.Name {
 	case "ast-source":
 		for _, wp := range cfg.WatchPaths {
-			r := add(wp.Org, entityid.ScopedSystemSlug(wp.Project, wp.Version), wp.Path)
+			r := add(wp.Org, entityid.CodeSystemSlug(wp.Project, wp.Version), wp.Path)
+			r.project, r.version = wp.Project, wp.Version
 			r.scope = parseScope{
 				languages:  indexedLanguages(wp.Languages),
 				excludes:   slices.Compact(slices.Sorted(slices.Values(wp.Excludes))),
@@ -314,7 +318,10 @@ func groupCollisions(ctx context.Context, roots []systemRoot) []collision {
 }
 
 // pinDifferences says how the members of a group with pin differ from it:
-// any member, pins included, with another parse scope (pins inherit each
+// any member, pins included, that declares another project or version (one
+// published system does not imply one declaration at the length cap, #645,
+// and writers of one ID must write the same version triples), or another
+// parse scope (pins inherit each
 // parent's languages, and roots of one ast system emitting different files or
 // symbols strip each other's entities and contains edges at complete-set
 // reconcile), and a non-pin root that is not a checkout's top level or whose
@@ -329,6 +336,10 @@ func pinDifferences(ctx context.Context, pin systemRoot, members []systemRoot) [
 		who := r.root
 		if r.pin {
 			who = "pin " + r.root
+		}
+		if r.project != pin.project || r.version != pin.version {
+			out = append(out, fmt.Sprintf("%s declares project %q version %q, pin %s declares project %q version %q",
+				who, r.project, r.version, pin.root, pin.project, pin.version))
 		}
 		for _, d := range scopeDifferences(r.scope, pin.scope) {
 			out = append(out, fmt.Sprintf("%s %s, pin %s %s", who, d[0], pin.root, d[1]))
@@ -482,7 +493,7 @@ func Planned(components semconfig.ComponentConfigs, pins map[string]bool) []Plan
 func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, opts Options) error {
 	opts.skipRemoteResolution = true
 	var planned []PlannedComponent
-	seen := map[string][]string{}
+	seen := map[string]PlannedComponent{}
 	for _, src := range sources {
 		entries := []config.SourceEntry{src}
 		if src.Type == "repo" {
@@ -508,14 +519,16 @@ func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, op
 				if err != nil {
 					return err
 				}
-				roots, err := rootList(pc)
-				if err != nil {
-					return err
+				if prev, dup := seen[pc.Instance]; dup {
+					same, err := sameSource(prev, pc)
+					if err != nil {
+						return err
+					}
+					if same {
+						continue
+					}
 				}
-				if prev, dup := seen[pc.Instance]; dup && slices.Equal(prev, roots) {
-					continue
-				}
-				seen[pc.Instance] = roots
+				seen[pc.Instance] = pc
 				planned = append(planned, pc)
 			}
 		}
@@ -524,6 +537,18 @@ func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, op
 		return err
 	}
 	return sameInstanceError(planned)
+}
+
+// sameSource says whether again, a repeat of prev's instance, is the same
+// source listed twice: the same roots, which sameInstanceError refuses
+// otherwise, and the same declared project, version and parse scope, which
+// it refuses here, as the snapshot keeps only one listing (#645).
+func sameSource(prev, again PlannedComponent) (bool, error) {
+	kept, err := distinctSources([]PlannedComponent{prev, again})
+	if err != nil {
+		return false, err
+	}
+	return len(kept) == 1, nil
 }
 
 // sameInstanceError refuses two components of one instance whose roots
@@ -784,9 +809,10 @@ func CheckDiscoveredCollisions(ctx context.Context, retained, discovered []Plann
 }
 
 // distinctSources drops a repeat of one instance over the same roots with
-// the same parse scope: one source listed twice. A repeat over the same roots
-// with another scope is refused, since discovery keeps only the last entry
-// and this check must validate what is written.
+// the same declared project and version and parse scope: one source listed
+// twice. A repeat over the same roots that differs in either is refused,
+// since discovery keeps only the last entry and this check must validate
+// what is written.
 func distinctSources(components []PlannedComponent) ([]PlannedComponent, error) {
 	type source struct {
 		roots []string
@@ -812,7 +838,7 @@ func distinctSources(components []PlannedComponent) ([]PlannedComponent, error) 
 		if diffs := repeatDifferences(seen[c.Instance][i].scope, scope); len(diffs) > 0 {
 			return nil, &Error{
 				Code: CodeValidationFailed,
-				Message: fmt.Sprintf("%s is listed twice over root %s with different parse scopes (%s); list it once (#349)",
+				Message: fmt.Sprintf("%s is listed twice over root %s with different declarations or parse scopes (%s); list it once (#349)",
 					c.Instance, strings.Join(roots, ", "), strings.Join(diffs, "; ")),
 			}
 		}
@@ -820,12 +846,18 @@ func distinctSources(components []PlannedComponent) ([]PlannedComponent, error) 
 	return out, nil
 }
 
-// repeatDifferences compares two listings of one source root by root.
+// repeatDifferences compares two listings of one source root by root: the
+// declared project and version an ast root's entities carry as triples
+// (#645), and its parse scope.
 func repeatDifferences(first, again []systemRoot) []string {
 	var out []string
 	for i := range first {
 		if i >= len(again) {
 			break
+		}
+		if again[i].project != first[i].project || again[i].version != first[i].version {
+			out = append(out, fmt.Sprintf("%s declares project %q version %q, earlier project %q version %q",
+				again[i].root, again[i].project, again[i].version, first[i].project, first[i].version))
 		}
 		for _, d := range scopeDifferences(again[i].scope, first[i].scope) {
 			out = append(out, fmt.Sprintf("%s %s, earlier %s", again[i].root, d[0], d[1]))
