@@ -661,3 +661,45 @@ func TestUnlinkedMentionsCheckEndsWhenTheCallerLeaves(t *testing.T) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}
 }
+
+// blockedDependentReads holds the dependents hydration (one batch naming only
+// the caller), which the engine's own reads never ask for, until its context
+// ends.
+type blockedDependentReads struct {
+	*fusiontest.MemGraph
+}
+
+func (g blockedDependentReads) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
+	if slices.Equal(ids, []string{linkCaller}) {
+		<-ctx.Done()
+		return fusion.Hydration{}, ctx.Err()
+	}
+	return g.MemGraph.Entities(ctx, ids)
+}
+
+// spec: fusion-gateway / Honest dependency and server classification
+func TestDependentsReadEndsWithTheRequest(t *testing.T) {
+	// The dependents enrichment holds the same line: a request that expires
+	// while its dependents are read is a 504, not a page marked incomplete.
+	g := blockedDependentReads{MemGraph: linkWorld("", "", true)}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/code-context/impact",
+		strings.NewReader(`{"query":"`+linkSubReq+`","want":["body","impact"],"dependents":{}}`)).WithContext(ctx)
+	newLinkComponent(t, "code", g, nil).handleHTTP(rec, req, "impact")
+	assertHTTPError(t, rec, http.StatusGatewayTimeout, "upstream_timeout", "transient", true)
+}
+
+// spec: doc-code-links / Doc and code answers show links both ways
+func TestUnlinkedMentionsWithoutTheHead(t *testing.T) {
+	// Without the ENTITY_STATES head no lookup can be fenced: every mention
+	// that needs one is incomplete; the retained bare Start, which names
+	// nothing, is still listed.
+	g, idx := unlinkedWorld()
+	c := newLinkComponent(t, "docs", g, idx)
+	c.entityHead = func(context.Context) (uint64, error) { return 0, errors.New("stream info failed") }
+	if u, _ := unlinkedOf(t, c, linkPassage); u == nil || u.Complete || !slices.Equal(u.Mentions, []string{"Start"}) {
+		t.Errorf("unlinked = %+v, want [Start] and incomplete", u)
+	}
+}

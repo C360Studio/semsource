@@ -96,7 +96,7 @@ request archives it. Each implementation task cites its premise and the test tha
   out, flagged as truncated, beside the readable relations; the context ending during the check ends the answer.
   Tests: lagging name index and its catch-up, an unreadable row, absent and null arrays, a row naming no entity, an
   edge index behind the passage, a caller and a parent beside an unreadable end, a failed end batch, expiry (504)
-  and caller cancellation during the check.
+  and caller cancellation during the check, a missing head; the dependents enrichment ends with the request too.
 
 ## 5. Archive
 

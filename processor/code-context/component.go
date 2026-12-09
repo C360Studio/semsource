@@ -384,11 +384,15 @@ func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, er
 		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.page)
 	}
 	if c.lensKind == "docs" && (len(req.Want) == 0 || slices.Contains(req.Want, fusion.WantRelations)) {
-		// The request's own deadline or cancellation during the check ends
-		// the answer, as it would during the fuse.
 		if out.UnlinkedMentions, err = listUnlinkedMentions(ctx, linkVisibilityClient{c.graph}, c.nameIndex(), c.authorityPrefix(), resp); err != nil {
 			return reply{}, err
 		}
+	}
+	// The request's own deadline or cancellation during the enrichments ends
+	// the answer, as it would during the fuse: a list a read could not
+	// finish for that reason is no answer.
+	if err := ctx.Err(); err != nil {
+		return reply{}, err
 	}
 	return out, nil
 }
