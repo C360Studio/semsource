@@ -1,0 +1,32 @@
+questions_version: 8
+
+band            latency-pair-beta15 (B)        latency-pair-beta16 (B)
+code            6/6  86411 B                   6/6  86411 B
+composition     4/4  16236 B                   4/4  18192 B
+discrimination  1/2  47141 B                   1/2  52886 B
+doc-early       3/3  69784 B                   3/3  76427 B
+doc-late        7/7  177319 B                  7/7  202538 B
+impact          2/2  12334 B                   2/2  13312 B
+lexical         3/3  27574 B                   3/3  28560 B
+loose           5/7  143845 B                  5/7  145928 B
+negative        2/2  19411 B                   2/2  21483 B
+TOTAL           33/36  600055 B (~150013 tok)  33/36  645737 B (~161434 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band            latency-pair-beta15 (B)  latency-pair-beta16 (B)
+code            66 / 83 ms               68 / 81 ms
+composition     563 / 895 ms             553 / 914 ms
+discrimination  155 / 155 ms             481 / 481 ms
+doc-early       175 / 176 ms             244 / 358 ms
+doc-late        169 / 201 ms             340 / 870 ms
+impact          561 / 561 ms             610 / 610 ms
+lexical         56 / 57 ms               114 / 117 ms
+loose           65 / 182 ms              63 / 297 ms
+negative        161 / 161 ms             314 / 314 ms
+ALL             161 / 563 ms             271 / 870 ms
+  latency-pair-beta15: measured on x86_64/Darwin
+  latency-pair-beta16: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  latency-pair-beta15: 10005 B (~2501 tok), 9 tools
+  latency-pair-beta16: 10175 B (~2543 tok), 9 tools

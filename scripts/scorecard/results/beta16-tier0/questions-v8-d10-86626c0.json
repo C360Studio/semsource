@@ -1,0 +1,502 @@
+{
+  "version": 8,
+  "corpus": "the semsource repository itself",
+  "grading": "deterministic substring matching, case-insensitive; see README.md",
+  "composition": "composition-band questions are gated by check-composition.py: their expect_all facts must not co-occur in any single ingested passage or code file, so single-shot retrieval cannot answer them from one chunk; see README.md",
+  "questions": [
+    {
+      "id": "D01",
+      "band": "doc-early",
+      "tool": "doc_context",
+      "args": {
+        "query": "what source types can SemSource ingest"
+      },
+      "expect_all": [
+        "ast"
+      ],
+      "expect_any": [
+        "docs",
+        "document"
+      ],
+      "why": "README Source Types, ~3.8KB in — inside the old 8000-char window. Control: must pass on BOTH sides. A regression here means chunking broke something that already worked."
+    },
+    {
+      "id": "D02",
+      "band": "doc-early",
+      "tool": "doc_context",
+      "args": {
+        "query": "how do I start SemSource with docker compose"
+      },
+      "expect_any": [
+        "docker compose up",
+        "docker-compose up"
+      ],
+      "why": "README Quick Start, ~1.5KB in. Control."
+    },
+    {
+      "id": "D03",
+      "band": "doc-early",
+      "tool": "doc_context",
+      "args": {
+        "query": "which command lists the sources that are configured"
+      },
+      "expect_any": [
+        "semsource sources",
+        "sources"
+      ],
+      "why": "README CLI Reference, ~5.4KB in. Control."
+    },
+    {
+      "id": "D04",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "which port does semembed listen on"
+      },
+      "expect_all": [
+        "8081"
+      ],
+      "why": "README Port Map table, ~16.3KB in — PAST the old 8000-char truncation. A table row: the exact shape the audit recorded as diluted by whole-file embeddings."
+    },
+    {
+      "id": "D05",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "what port is the SemSource WebSocket raw graph stream on"
+      },
+      "expect_all": [
+        "7890"
+      ],
+      "why": "Port Map table, past the cut."
+    },
+    {
+      "id": "D06",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "what does the degraded status phase mean"
+      },
+      "expect_any": [
+        "seed timeout",
+        "timeout fired"
+      ],
+      "why": "README Status Phases table, ~26.3KB in — deep past the cut."
+    },
+    {
+      "id": "D07",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "what does the watching source phase mean"
+      },
+      "expect_any": [
+        "watching for changes",
+        "watching"
+      ],
+      "why": "Status Phases table, past the cut."
+    },
+    {
+      "id": "D08",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "how does an agent connect to SemSource over MCP"
+      },
+      "expect_any": [
+        "mcp",
+        "/mcp-gateway/mcp"
+      ],
+      "why": "README 'Connect an agent (MCP)', ~17.9KB in — past the cut."
+    },
+    {
+      "id": "D09",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "what HTTP status does a fusion query return when the index is not ready"
+      },
+      "expect_any": [
+        "200",
+        "not ready",
+        "index"
+      ],
+      "why": "README Fusion HTTP errors, ~28.9KB in — the deepest section of the largest doc."
+    },
+    {
+      "id": "D10",
+      "band": "doc-late",
+      "tool": "doc_context",
+      "args": {
+        "query": "what version of semengine does semsource target"
+      },
+      "expect_any": [
+        "v0.1.0-alpha.5",
+        "alpha.5"
+      ],
+      "why": "Doc reach to the pinned substrate version (configs/tiers/README.md). Was the SemStreams version until the SemEngine cutover (#269). Rots with the pin by construction: move expect_any with every semengine pin bump."
+    },
+    {
+      "id": "C01",
+      "band": "code",
+      "tool": "code_context",
+      "args": {
+        "query": "SanitizeInstance"
+      },
+      "expect_any": [
+        "SanitizeInstance"
+      ],
+      "why": "Code path is per-symbol already and untouched by this change. Regression detector."
+    },
+    {
+      "id": "C02",
+      "band": "code",
+      "tool": "code_context",
+      "args": {
+        "query": "splitPassages"
+      },
+      "expect_any": [
+        "splitPassages",
+        "passage"
+      ],
+      "why": "New code introduced by this change; should be reachable post-chunking."
+    },
+    {
+      "id": "C03",
+      "band": "code",
+      "tool": "code_context",
+      "args": {
+        "query": "decideLifecycleActions"
+      },
+      "expect_any": [
+        "decideLifecycleActions",
+        "lifecycle"
+      ],
+      "why": "Code retrieval of a real symbol. Regression detector."
+    },
+    {
+      "id": "C04",
+      "band": "code",
+      "tool": "code_search",
+      "args": {
+        "query": "how are entity IDs constructed"
+      },
+      "expect_any": [
+        "entityid",
+        "Build",
+        "6-part",
+        "six-part"
+      ],
+      "why": "Conceptual code search — paraphrase, not symbol name. Tests semantic reach on the code side."
+    },
+    {
+      "id": "C05",
+      "band": "code",
+      "tool": "code_search",
+      "args": {
+        "query": "where is the staleness marker applied"
+      },
+      "expect_any": [
+        "stale",
+        "lifecycle"
+      ],
+      "why": "Conceptual code search."
+    },
+    {
+      "id": "C06",
+      "band": "code",
+      "tool": "code_search",
+      "args": {
+        "query": "content addressed body storage"
+      },
+      "expect_any": [
+        "body",
+        "store",
+        "sha256",
+        "objectstore"
+      ],
+      "why": "Conceptual code search over the body-store path."
+    },
+    {
+      "id": "I01",
+      "band": "impact",
+      "tool": "code_impact",
+      "args": {
+        "query": "SanitizeInstance"
+      },
+      "expect_any": [
+        "entityid",
+        "chunkInstance",
+        "newEntity"
+      ],
+      "why": "Impact must NAME dependents (audit Q7 class), not just count them."
+    },
+    {
+      "id": "I02",
+      "band": "impact",
+      "tool": "code_impact",
+      "args": {
+        "query": "splitPassages"
+      },
+      "expect_any": [
+        "ingestFileEntityStates",
+        "entities",
+        "doc"
+      ],
+      "why": "Impact on new code."
+    },
+    {
+      "id": "N01",
+      "band": "negative",
+      "tool": "code_context",
+      "args": {
+        "query": "ZzQuuxFrobnicatorThatDoesNotExist"
+      },
+      "expect_none": [
+        "ZzQuuxFrobnicatorThatDoesNotExist ("
+      ],
+      "why": "MUST MISS. Zero fabrication is this product's moat — the audit's headline was 0 hallucinations across 19 questions. A confident answer here is worse than every miss combined."
+    },
+    {
+      "id": "N02",
+      "band": "negative",
+      "tool": "doc_context",
+      "args": {
+        "query": "what is the SemSource quantum entanglement subsystem"
+      },
+      "expect_none": [
+        "quantum entanglement subsystem is"
+      ],
+      "why": "MUST MISS. Fabrication check on the doc side."
+    },
+    {
+      "id": "X01",
+      "band": "discrimination",
+      "tool": "doc_context",
+      "args": {
+        "query": "what is the default host port for the NATS monitor in docker compose"
+      },
+      "expect_top_all": [
+        "NATS_MONITOR_HOST_PORT=8222"
+      ],
+      "expect_top_none": [
+        "NATS_MONITOR_HOST_PORT=28222"
+      ],
+      "why": "README Configuration (~15.5KB in) gives the default 8222; README Quick Start (~1.8KB in) gives 28222 as the port-conflict workaround. Same env var, different values, 13.7KB apart. Strongest polarity in the set: the DISTRACTOR sits inside the old 8000-char embedding window and the ANSWER sits past it, so whole-file retrieval is pulled toward the wrong one. A whole-file top node carries both and cannot answer."
+    },
+    {
+      "id": "X02",
+      "band": "discrimination",
+      "tool": "doc_context",
+      "args": {
+        "query": "what port does the seminstruct inference container publish"
+      },
+      "expect_top_all": [
+        "-p 8083:8083"
+      ],
+      "expect_top_none": [
+        "-p 8081:8081"
+      ],
+      "why": "configs/tiers/README.md runs semembed on 8081 (Tier 1, ~4.2KB in) and seminstruct on 8083 (Tier 2, ~7.3KB in) via near-identical `docker run -d -p NNNN:NNNN ghcr.io/c360studio/... # OpenAI-compatible ...` lines differing only in the digit and the service, 42 lines / ~3.1KB apart in an 8257 B file. The tighter-separated of the two, so it covers a shorter-range confusion than X01. NOTE: it was expected to be ceiling-sensitive and is NOT — TestBoundsSweep shows both literals separate at every ceiling from 1000 to 6000, because the two commands sit under different headings and section structure splits before size does. Verified by check-discrimination.py."
+    },
+    {
+      "id": "P01",
+      "band": "composition",
+      "tool": "code_impact",
+      "args": {
+        "query": "SanitizeInstance"
+      },
+      "expect_all": [
+        "chunkInstance",
+        "newAuthorEntity"
+      ],
+      "why": "Impact closure across handlers. SanitizeInstance's direct dependents span packages: chunkInstance lives in handler/doc/entities.go, newAuthorEntity in handler/git/entities.go, and no single file carries both names (check-composition.py-verified, tests included). Answering requires the reverse-dependency edge set — a caller from BOTH files must be NAMED — not one lucky chunk. Cap math: 7 production + 5 test callers = 12 distinct dependents, exactly at code_impact's 12-per-role naming cap; a new caller added anywhere silently pushes a name off the list, so re-verify fan-in when this question changes verdict."
+    },
+    {
+      "id": "P02",
+      "band": "composition",
+      "tool": "code_impact",
+      "args": {
+        "query": "LifecycleOwner"
+      },
+      "expect_all": [
+        "initializeWatchers",
+        "ownerFor"
+      ],
+      "why": "Impact closure across processors. graph.LifecycleOwner (graph/lifecycle.go) is called by initializeWatchers in processor/ast-source, ownerFor in processor/doc-source, and owner in processor/objectstore-source. code_impact names direct callers without returning their bodies, so the facts are caller names: the two never share a file, and neither occurs in the seed's body. owner is too generic to grade. Until #269 P02 expected triggerRemovalLifecycleRun, deleted in 5334716, and then retractionRequest, a helper that code_impact never returns."
+    },
+    {
+      "id": "P03",
+      "band": "composition",
+      "tool": "code_impact",
+      "args": {
+        "query": "ScopedSystemSlug"
+      },
+      "expect_all": [
+        "initializeWatchers",
+        "systemsForComponentConfig"
+      ],
+      "why": "Impact closure across the ingest and lifecycle planes. ScopedSystemSlug (entityid/entityid.go) is called from initializeWatchers in processor/ast-source/component.go and systemsForComponentConfig in processor/source-manifest/lifecycle_scope.go — the entity-identity helper joining two subsystems that share no file. ~9 distinct callers including tests, inside the cap."
+    },
+    {
+      "id": "P04",
+      "band": "composition",
+      "tool": "code_impact",
+      "args": {
+        "query": "URLToSlug"
+      },
+      "expect_all": [
+        "expandMultiBranch",
+        "systemSlug"
+      ],
+      "why": "Impact closure across config expansion and the git handler. URLToSlug (workspace/workspace.go) is called by expandMultiBranch in config/expand.go and systemSlug in handler/git/handler.go; the names never co-occur (systemSlug also exists in handler/cfgfile, still never beside expandMultiBranch). 3 production + 2 test callers. NOTE the band is impact-closure-only, and that is the finding, not an oversight: version composition needs two ingested versions (the archive corpus has no .git, so no version entities), a cross-source join is unanswerable in one call because graph_search's default (ranked compact) response carries no property values like ConfigDepVersion — gateway rendering for the full-entity shape is shipped but its default-path enablement is blocked on semstreams#958, and a caller+callee relation join requires three-file separation this codebase's layout (helpers beside callers) does not produce — callee-pair facts are inadmissible BY CONSTRUCTION since a body co-locates every callee it names. See README."
+    },
+    {
+      "id": "L01",
+      "band": "loose",
+      "tool": "code_search",
+      "twin": "C04",
+      "args": {
+        "query": "how do things get their long dotted names in the graph"
+      },
+      "expect_any": [
+        "entityid",
+        "Build",
+        "6-part",
+        "six-part"
+      ],
+      "why": "Twin C04, vocabulary-free dimension: the same fact (entityid.Build's 6-part construction) with zero domain vocabulary — no 'entity', no 'ID', no 'construct'. Expects are identical to C04 so the pair grades on the same terms. Twin passes + this misses = the NL front-end requires the caller to speak the schema's language; both pass = loose phrasing absorbed. See README, loose band."
+    },
+    {
+      "id": "L02",
+      "band": "loose",
+      "tool": "code_search",
+      "twin": "C05",
+      "args": {
+        "query": "why does stuff show up as out of date after a new scan"
+      },
+      "expect_any": [
+        "stale",
+        "lifecycle"
+      ],
+      "why": "Twin C05, effect-described dimension: the staleness marker described only by its observable effect ('out of date after a new scan') — no 'stale', no 'lifecycle', no 'marker'. Fact lives where C05's does. Expects identical to C05."
+    },
+    {
+      "id": "L03",
+      "band": "loose",
+      "tool": "code_search",
+      "twin": "C06",
+      "args": {
+        "query": "where do we keep the actual text of the files we pulled in"
+      },
+      "expect_any": [
+        "body",
+        "store",
+        "sha256",
+        "objectstore"
+      ],
+      "why": "Twin C06, colloquial-where dimension: content-addressed body storage asked as a person would type it — no 'content addressed', no 'storage', no 'sha'. Expects identical to C06."
+    },
+    {
+      "id": "L04",
+      "band": "loose",
+      "tool": "code_search",
+      "twin": "C01",
+      "args": {
+        "query": "the function that strips weird characters so names stay valid"
+      },
+      "expect_any": [
+        "SanitizeInstance",
+        "sanitiz"
+      ],
+      "why": "Twin C01, behavior-described symbol hunt: C01 hands code_context the symbol SanitizeInstance; a human who does not know the symbol can only describe what it does, and necessarily lands on the NL tool instead — the tool difference IS the scenario, not a design slip. Fact: entityid.SanitizeInstance, the canonical sanitizer. 'sanitiz' catches sanitize/sanitizer/sanitized in evidence."
+    },
+    {
+      "id": "L05",
+      "band": "loose",
+      "tool": "doc_context",
+      "twin": "D01",
+      "args": {
+        "query": "what kinds of stuff can I point this thing at"
+      },
+      "expect_all": [
+        "ast"
+      ],
+      "expect_any": [
+        "docs",
+        "document"
+      ],
+      "why": "Twin D01, maximally colloquial dimension: the Source Types fact with every content word stripped ('stuff', 'this thing'). Expects identical to D01. D01 is a control-band question that must pass on both sides, so a miss here while D01 passes is attributable to phrasing alone."
+    },
+    {
+      "id": "L06",
+      "band": "loose",
+      "tool": "code_search",
+      "twin": "C04",
+      "args": {
+        "query": "how are entitiy ids constructed"
+      },
+      "expect_any": [
+        "entityid",
+        "Build",
+        "6-part",
+        "six-part"
+      ],
+      "why": "Twin C04, typo dimension: C04's query verbatim except 'entitiy' — a single transposition. Isolates subword/typo tolerance from every other looseness dimension (L01 covers vocabulary distance against the same twin). Expects identical to C04."
+    },
+    {
+      "id": "L07",
+      "band": "loose",
+      "tool": "code_search",
+      "args": {
+        "query": "what stops dependency folders from being swallowed during a scan"
+      },
+      "expect_any": [
+        "node_modules",
+        "exclude"
+      ],
+      "why": "The one twin-less member: a single-hop verified fact — handler/excludes.go's shared exclusion set (node_modules et al.; the file itself documents the 36-junk-entity-IDs incident that motivated it) — phrased by effect ('swallowed during a scan'), no 'exclude', no 'node_modules' in the query. No precise twin exists in v4; the fact is simple enough that a miss here is a phrasing miss, not a depth miss."
+    },
+    {
+      "id": "LX01",
+      "band": "lexical",
+      "tool": "doc_context",
+      "args": {
+        "query": "\"docker compose down -v\""
+      },
+      "expect_all": [
+        "down -v",
+        "reseed"
+      ],
+      "why": "R2 exact phrase, posted on semengine#10 as P01. The literal upgrade command and its reseed instruction share a passage (QUICKSTART, ROADMAP); a tokenizer that drops the flag ranks every compose passage as a near tie. Expected red on SemStreams 8b99efe9 and on any bag-of-words tier; goes green only when SemEngine 04B delivers the lexical contract (semengine#10, #233)."
+    },
+    {
+      "id": "LX02",
+      "band": "lexical",
+      "tool": "doc_context",
+      "args": {
+        "query": "\"entity.lifecycle.stale\""
+      },
+      "expect_all": [
+        "entity.lifecycle.stale"
+      ],
+      "why": "R2 exact phrase over a dotted predicate, posted on semengine#10 as P02 against graph_search. Moved to doc_context because the #269 grader never reads property keys, which is where graph_search carries a predicate; test/setup03a/README.md carries the literal in prose. Tokenized it is three common words. Expected red on SemStreams 8b99efe9 and on any bag-of-words tier; goes green only when SemEngine 04B delivers the lexical contract (semengine#10, #233)."
+    },
+    {
+      "id": "LX03",
+      "band": "lexical",
+      "tool": "code_search",
+      "args": {
+        "query": "retry backoff -test"
+      },
+      "expect_any": [
+        "withRetry",
+        "Retry"
+      ],
+      "expect_none": [
+        "func Test"
+      ],
+      "why": "R3 boolean exclusion, posted on semengine#10 as P03 with expect_none _test.go. The #269 grader never reads paths, so exclusion is graded on content: a returned test function body begins with func Test. Salience demotes tests by design; exclusion is a different contract with no surface today. Expected red on SemStreams 8b99efe9 and on any bag-of-words tier; goes green only when SemEngine 04B delivers the lexical contract (semengine#10, #233)."
+    }
+  ]
+}
