@@ -58,12 +58,20 @@ type limitedGraph struct {
 	release       chan struct{}
 	serving       chan struct{} // the one serving slot, made on first use
 	slotOnce      sync.Once
+	// suggest, when set, is the name index's did_you_mean reply per query.
+	suggest map[string][]string
+	// unknown IDs hydrate as unaccounted for (UnhydratedUnknown). damaged and
+	// namesDamaged are the damaged_entities count a Resolve or a Names reply
+	// reports, per query.
+	unknown               map[string]bool
+	damaged, namesDamaged map[string]int
 }
 
 func (g *limitedGraph) Resolve(ctx context.Context, q fusion.ResolveQuery) (fusion.Resolution, error) {
 	g.reads.Add(1)
 	g.resolves = append(g.resolves, q)
 	res, err := g.MemGraph.Resolve(ctx, q)
+	res.DamagedEntities = g.damaged[q.Query]
 	if q.Limit > 0 && len(res.Seeds) > q.Limit {
 		res.Seeds = res.Seeds[:q.Limit]
 	}
@@ -106,6 +114,10 @@ func (g *limitedGraph) Entities(ctx context.Context, ids []string) (fusion.Hydra
 			faults = append(faults, fusion.Unhydrated{Handle: id, Reason: fusion.UnhydratedError})
 			continue
 		}
+		if g.unknown[id] {
+			faults = append(faults, fusion.Unhydrated{Handle: id, Reason: fusion.UnhydratedUnknown})
+			continue
+		}
 		readable = append(readable, id)
 	}
 	h, err := g.MemGraph.Entities(ctx, readable)
@@ -120,6 +132,9 @@ func (g *limitedGraph) Neighbors(ctx context.Context, id string, preds []string,
 
 func (g *limitedGraph) Names(ctx context.Context, query string, limit int) (fusion.Names, error) {
 	g.reads.Add(1)
+	if g.suggest != nil {
+		return fusion.Names{Names: g.suggest[query], DamagedEntities: g.namesDamaged[query]}, nil
+	}
 	return g.MemGraph.Names(ctx, query, limit)
 }
 
