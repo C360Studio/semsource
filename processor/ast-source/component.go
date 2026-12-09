@@ -39,6 +39,7 @@ import (
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
 	semsourceast "github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/ast/golang"
 	"github.com/c360studio/semsource/source/ontology"
 	"github.com/c360studio/semsource/workspace"
 )
@@ -133,6 +134,17 @@ type pathWatcher struct {
 	// worker has not yet waited for (triggerLifecycleAfterSettle).
 	editPassWaiting atomic.Bool
 	editPassDirty   atomic.Bool
+
+	// relinkOwed is set by the peer registry when another path's first view
+	// installs after this path's last registry read, on a frozen source only
+	// (one-shot-relationship-links D1). seedInputs, seedHashes and seedFailed
+	// are what a frozen seed resolved against: the walk's input record, each
+	// parsed file's content hash, and the files that failed to parse (D2).
+	// Written by the seed, read by the re-link worker, which runs after it.
+	relinkOwed atomic.Bool
+	seedInputs *golang.InputRecord
+	seedHashes map[string]string
+	seedFailed map[string]bool
 }
 
 // Component implements the ast-source processor.
@@ -246,6 +258,19 @@ type Component struct {
 	lifecycleTrigger func(ctx context.Context, req graph.LifecycleRunRequest) error
 	// now is the lifecycle resync clock; nil means time.Now.
 	now func() time.Time
+
+	// seedDone is set once a frozen seed has finished its last path, so the
+	// re-link worker may run; relinkCtx is that seed's context, which Stop
+	// cancels; relinkRunning coalesces re-link requests into one worker
+	// (one-shot-relationship-links D1).
+	seedDone      atomic.Bool
+	relinkCtx     context.Context
+	relinkRunning atomic.Bool
+	// afterSeed, set by a test, runs when runSeed has done everything after
+	// the seed; relinkIdle runs each time the re-link worker returns. Both nil
+	// in production.
+	afterSeed  func()
+	relinkIdle func()
 
 	// linkFacts records a frozen seed's link statements, which must be
 	// visible in the graph before it asks for the links-only pass
@@ -465,6 +490,7 @@ func (c *Component) Start(ctx context.Context) error {
 	if c.frozen() {
 		c.linkFacts = &linkvis.Facts{}
 	}
+	c.seedDone.Store(false)
 
 	c.seedLoss.Begin(c.publisher.Lost())
 	c.publishStatusReport(ctx, "ingesting")
@@ -538,6 +564,13 @@ func (c *Component) runSeed(ctx context.Context) error {
 	c.publishStatusReport(ctx, "watching")
 	c.reportWhenSettled(ctx)
 	c.awaitLinkVisibility(ctx)
+	if c.frozen() {
+		// Paths whose read missed another path's first view during the seed
+		// were marked meanwhile; they re-link now (one-shot-relationship-links D1).
+		c.relinkCtx = ctx
+		c.seedDone.Store(true)
+		c.relinkMissedPeers()
+	}
 
 	// Collect cancel funcs locally, then assign under lock to avoid races with Stop.
 	// The status reporter is already running (started before the seed).
@@ -568,6 +601,9 @@ func (c *Component) runSeed(ctx context.Context) error {
 	c.cancelFuncs = append(c.cancelFuncs, cancels...)
 	c.mu.Unlock()
 
+	if c.afterSeed != nil {
+		c.afterSeed()
+	}
 	return nil
 }
 
@@ -577,6 +613,15 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 	results, peers, err := c.walkPass(ctx, pw)
 	if err != nil {
 		return 0, fmt.Errorf("initial index failed for %s: %w", pw.root, err)
+	}
+	if c.frozen() {
+		// What a re-link must find unchanged (one-shot-relationship-links D2).
+		pw.seedInputs = peers.inputs
+		pw.seedHashes = make(map[string]string, len(results))
+		for _, r := range results {
+			pw.seedHashes[r.Path] = r.Hash
+		}
+		pw.seedFailed = maps.Clone(pw.parseFailed)
 	}
 
 	pw.withholdFoldedTargets(results)
@@ -839,10 +884,23 @@ func (c *Component) performFullIndex(ctx context.Context) {
 // reindexPath reparses one watch path and republishes what changed. It
 // returns how many files it scanned and how many it republished.
 func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, published int, err error) {
+	return c.reindexPathGuarded(ctx, pw, nil)
+}
+
+// reindexPathGuarded is reindexPath with guard, when set, judging the walk
+// before anything is published or the view replaced: an error from it ends the
+// pass with nothing changed (one-shot-relationship-links D2).
+func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, guard func([]*semsourceast.ParseResult, passPeers) error) (scanned, published int, err error) {
 	prevFailed := pw.parseFailed
 	results, peers, err := c.walkPass(ctx, pw)
 	if err != nil {
 		return 0, 0, err
+	}
+	if guard != nil {
+		if err := guard(results, peers); err != nil {
+			pw.parseFailed = prevFailed
+			return 0, 0, err
+		}
 	}
 	failedChanged := !maps.Equal(prevFailed, pw.parseFailed)
 
@@ -1073,6 +1131,11 @@ func (c *Component) walkPass(ctx context.Context, pw *pathWatcher) ([]*semsource
 	// discovery per module, and a watch parse never sees it
 	// (go-test-implementers D5).
 	ctx = semsourceast.WithWalkScope(ctx)
+	if c.frozen() {
+		// A frozen path records what its parses resolve against, so a re-link
+		// can be compared with its seed (one-shot-relationship-links D2).
+		peers.inputs = golang.WalkInputs(semsourceast.WalkScopeFrom(ctx), pw.parsers["go"])
+	}
 
 	skipped, err := inroot.Walk(pw.root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -1125,6 +1188,9 @@ func (c *Component) walkPass(ctx context.Context, pw *pathWatcher) ([]*semsource
 	inroot.Report(c.logger, pw.root, skipped)
 
 	pw.parseFailed = failed
+	if peers.inputs != nil {
+		peers.inputs.Add("passroot", fmt.Sprintf("%t|%s", peers.err != nil, peers.root))
+	}
 	return results, peers, nil
 }
 

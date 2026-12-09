@@ -2,6 +2,7 @@ package astsource
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 
@@ -22,11 +23,14 @@ type peerViewer interface {
 // cross-repository calls with: one registry read (D2) and the module path its
 // root go.mod declares, read once and uncached (R2-A). A root go.mod that
 // exists and cannot be read sets err: no peer edge, and the pass installs no
-// view.
+// view. inputs is the walk's record of the module, workspace and package
+// state its parses read, kept only for a frozen path
+// (one-shot-relationship-links D2).
 type passPeers struct {
 	lookup golang.PeerLookup
 	root   string
 	err    error
+	inputs *golang.InputRecord
 }
 
 // peerRegistry is the process-wide table of Go declaration views, by effective
@@ -36,6 +40,17 @@ type passPeers struct {
 type peerRegistry struct {
 	mu    sync.RWMutex
 	paths map[entityid.Authority]map[*pathWatcher]peerRegistration
+	// reads holds, per path, which registrations its last read saw, so a
+	// registration added later marks the paths that missed it
+	// (one-shot-relationship-links D1).
+	reads map[*pathWatcher]peerRead
+}
+
+// peerRead is one path's last registry read.
+type peerRead struct {
+	authority entityid.Authority
+	owner     *Component
+	saw       map[*pathWatcher]bool
 }
 
 type peerRegistration struct {
@@ -46,6 +61,7 @@ type peerRegistration struct {
 func newPeerRegistry() *peerRegistry {
 	return &peerRegistry{
 		paths: make(map[entityid.Authority]map[*pathWatcher]peerRegistration),
+		reads: make(map[*pathWatcher]peerRead),
 	}
 }
 
@@ -54,11 +70,13 @@ func newPeerRegistry() *peerRegistry {
 var processPeers = newPeerRegistry()
 
 // install makes view pw's current view, replacing its previous one, unless
-// owner has stopped.
+// owner has stopped. A registration pw adds (its first view) marks every other
+// path whose last read did not see it as owing a re-link, and those paths'
+// owners are told after the lock is released (one-shot-relationship-links D1).
 func (r *peerRegistry) install(authority entityid.Authority, owner *Component, pw *pathWatcher, view *golang.View) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if owner.peersClosed {
+		r.mu.Unlock()
 		return
 	}
 	regs := r.paths[authority]
@@ -66,7 +84,23 @@ func (r *peerRegistry) install(authority entityid.Authority, owner *Component, p
 		regs = make(map[*pathWatcher]peerRegistration)
 		r.paths[authority] = regs
 	}
+	_, known := regs[pw]
 	regs[pw] = peerRegistration{owner: owner, view: view}
+	var owed []*Component
+	if !known {
+		for reader, read := range r.reads {
+			if reader != pw && read.authority == authority && !read.saw[pw] {
+				reader.relinkOwed.Store(true)
+				if !slices.Contains(owed, read.owner) {
+					owed = append(owed, read.owner)
+				}
+			}
+		}
+	}
+	r.mu.Unlock()
+	for _, c := range owed {
+		c.relinkMissedPeers()
+	}
 }
 
 // withdraw removes pw's registration: its root no longer declares a module.
@@ -96,6 +130,11 @@ func (r *peerRegistry) close(owner *Component) {
 			}
 		}
 	}
+	for pw, read := range r.reads {
+		if read.owner == owner {
+			delete(r.reads, pw)
+		}
+	}
 }
 
 // lookup takes one synchronized snapshot of the views in authority, excluding
@@ -104,14 +143,25 @@ func (r *peerRegistry) close(owner *Component) {
 // a view whose module path equals it or is a slash-delimited prefix of it, and
 // only when exactly one view matches.
 func (r *peerRegistry) lookup(authority entityid.Authority, self *pathWatcher) golang.PeerLookup {
-	r.mu.RLock()
+	return r.read(authority, self, nil)
+}
+
+// read is lookup that, for a reader owner, records which registrations it
+// saw, under the same lock install marks with.
+func (r *peerRegistry) read(authority entityid.Authority, self *pathWatcher, owner *Component) golang.PeerLookup {
+	r.mu.Lock()
 	var views []*golang.View
+	saw := make(map[*pathWatcher]bool)
 	for pw, reg := range r.paths[authority] {
 		if pw != self {
 			views = append(views, reg.view)
+			saw[pw] = true
 		}
 	}
-	r.mu.RUnlock()
+	if owner != nil {
+		r.reads[self] = peerRead{authority: authority, owner: owner, saw: saw}
+	}
+	r.mu.Unlock()
 	if len(views) == 0 {
 		return nil
 	}
@@ -148,6 +198,9 @@ func (c *Component) passPeers(pw *pathWatcher) passPeers {
 	root, err := golang.ReadRootModule(pw.root)
 	if err != nil {
 		return passPeers{err: err}
+	}
+	if c.frozen() {
+		return passPeers{lookup: c.peers.read(c.authority, pw, c), root: root}
 	}
 	return passPeers{lookup: c.peers.lookup(c.authority, pw), root: root}
 }

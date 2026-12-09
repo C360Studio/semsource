@@ -44,3 +44,11 @@ func (s *WalkScope) Value(key any, build func() (any, error)) (any, error) {
 	s.vals[key] = v
 	return v, nil
 }
+
+// Peek returns the scope's value under key without building one.
+func (s *WalkScope) Peek(key any) (any, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.vals[key]
+	return v, ok
+}

@@ -19,6 +19,7 @@ import (
 	"github.com/c360studio/semsource/internal/linkvis/linkvistest"
 	"github.com/c360studio/semsource/internal/natstest"
 	"github.com/c360studio/semsource/internal/sourcespawn"
+	semsourceast "github.com/c360studio/semsource/source/ast"
 )
 
 // spawnedComponent builds an ast-source from what sourcespawn makes of an
@@ -115,5 +116,81 @@ func TestIntegration_FrozenSeedAsksForLinksOnceVisible(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("no links-only request once the seed was visible")
+	}
+}
+
+// TestIntegration_ParallelOneShotSeedsLinkAcrossRepositories: two sources
+// spawned from add_source with watch off start together, so both walks can
+// begin before either view installs. Whatever order they finish in, once both
+// seeds are over the caller's published calls include the engine's admitted
+// method.
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestIntegration_ParallelOneShotSeedsLinkAcrossRepositories(t *testing.T) {
+	appDir, engDir := t.TempDir(), t.TempDir()
+	writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n", appCallerRel: appCallerSrc})
+	writeFiles(t, engDir, map[string]string{"go.mod": "module example.org/engine\n", "natsclient/client.go": engineClientSrc})
+	tc := natstest.New(t, natstest.WithStreams(natstest.Stream{
+		Name: "GRAPH", Subjects: []string{"graph.ingest.entity", "graph.ingest.batch"},
+	}))
+	g := &linkvistest.StreamGraph{T: t, Client: tc.Client}
+	finished := make(chan struct{}, 2)
+	var comps []*Component
+	idle := map[*Component]chan struct{}{}
+	for _, dir := range []string{appDir, engDir} {
+		c := spawnedComponent(t, tc, dir, false)
+		c.linkLister = g
+		c.lifecycleTrigger = func(context.Context, graph.LifecycleRunRequest) error { return nil }
+		c.afterSeed = func() { finished <- struct{}{} }
+		ch := make(chan struct{}, 16)
+		c.relinkIdle = func() { ch <- struct{}{} }
+		idle[c] = ch
+		comps = append(comps, c)
+	}
+	for _, c := range comps {
+		if err := c.Start(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = stopWithin(10*time.Second, c.Stop) })
+	}
+	for range comps {
+		select {
+		case <-finished:
+		case <-time.After(60 * time.Second):
+			t.Fatal("a seed never finished")
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	// Every re-link worker started before its source's afterSeed or the other
+	// source's (installs happen inside seeds); wait for each to return.
+	for _, c := range comps {
+		for c.relinkRunning.Load() {
+			select {
+			case <-idle[c]:
+			case <-ctx.Done():
+				t.Fatal("a re-link worker never returned")
+			}
+		}
+		if err := c.publisher.WaitSettled(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := false
+	for id, s := range linkvistest.StreamStates(ctx, t, tc.Client) {
+		if !strings.HasSuffix(id, "subscribeVerb") {
+			continue
+		}
+		for _, tr := range s.Triples {
+			obj, _ := tr.Object.(string)
+			if tr.Predicate != semsourceast.CodeCalls || !strings.Contains(obj, "SubscribeForRequests") {
+				continue
+			}
+			if !strings.HasPrefix(obj, "external:") && strings.Contains(obj, ".golang.method.") {
+				linked = true
+			}
+		}
+	}
+	if !linked {
+		t.Fatal("the caller never published an edge to the engine's method")
 	}
 }

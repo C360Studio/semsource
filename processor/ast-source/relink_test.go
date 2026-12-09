@@ -1,0 +1,361 @@
+package astsource
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/c360studio/semsource/internal/entitypub"
+	semsourceast "github.com/c360studio/semsource/source/ast"
+)
+
+// relinkFixture is frozen AST sources over one peer registry, each publishing
+// through a recording client the test reads.
+type relinkFixture struct {
+	t   *testing.T
+	reg *peerRegistry
+	ctx context.Context
+}
+
+func newRelinkFixture(t *testing.T) *relinkFixture {
+	return &relinkFixture{t: t, reg: newPeerRegistry(), ctx: testCtx(t)}
+}
+
+// component is a frozen source (no watch, no index_interval) over paths whose
+// publications land in the returned client.
+func (f *relinkFixture) component(paths ...*pathWatcher) (*Component, *recordingClient) {
+	f.t.Helper()
+	client := &recordingClient{}
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
+	pub, err := entitypub.New(client, logger)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	pub.Start(ctx)
+	f.t.Cleanup(func() { _ = pub.Stop(context.Background()); cancel() })
+	c := &Component{
+		authority: peerAuth, logger: logger, bodyStore: newFakeStore(), publisher: pub,
+		distinct: entitypub.NewDistinctTracker(), fileHashes: make(map[string]string),
+		watchers: paths, peers: f.reg,
+	}
+	for _, pw := range paths {
+		c.admitLookups(pw, pw.parsers["go"])
+	}
+	if !c.frozen() {
+		f.t.Fatal("fixture: the component is not frozen")
+	}
+	return c, client
+}
+
+// finishSeed does what runSeed does after a frozen source's last path, and
+// waits for any re-link it started.
+func (f *relinkFixture) finishSeed(c *Component) {
+	f.t.Helper()
+	c.relinkCtx = f.ctx
+	c.seedDone.Store(true)
+	c.relinkMissedPeers()
+	f.wait(c)
+}
+
+func (f *relinkFixture) wait(c *Component) {
+	f.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := c.workers.Wait(ctx); err != nil {
+		f.t.Fatalf("re-link worker not joined: %v", err)
+	}
+	if err := c.publisher.WaitSettled(ctx); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// countWalks counts each full walk of pw by its first file.
+func countWalks(pw *pathWatcher, first string) *atomic.Int32 {
+	var n atomic.Int32
+	pw.walkFileDone = func(path string) {
+		if filepath.Base(path) == first {
+			n.Add(1)
+		}
+	}
+	return &n
+}
+
+// published reports whether client carries a calls statement from caller to
+// target.
+func published(t *testing.T, client *recordingClient, caller, target string) bool {
+	t.Helper()
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	for _, m := range client.msgs {
+		var v any
+		if err := json.Unmarshal(m, &v); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		walkTriples(v, func(s, p string, o any) {
+			if s == caller && p == semsourceast.CodeCalls && o == target {
+				found = true
+			}
+		})
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+func msgCount(client *recordingClient) int {
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	return len(client.msgs)
+}
+
+// TestFrozenPathRelinksAfterPeerView: separate frozen sources and sibling
+// paths of one frozen source, whose caller's read missed the engine's first
+// view, link the caller once the seed is over; when the engine installs first,
+// the caller links on its seed and walks once.
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
+	target := engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+	caller := subscribeVerbID(peerAuth)
+
+	t.Run("separate sources, caller first", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		ca, appClient := f.component(app)
+		ce, _ := f.component(eng)
+		walks := countWalks(app, "component.go")
+		seed(t, ca, app)
+		seed(t, ce, eng)
+		f.finishSeed(ce)
+		if published(t, appClient, caller, target) {
+			t.Fatal("fixture: the caller linked on its seed")
+		}
+		f.finishSeed(ca)
+		if !published(t, appClient, caller, target) {
+			t.Fatalf("after the re-link the caller still has no edge to %s", target)
+		}
+		if n := walks.Load(); n != 2 {
+			t.Fatalf("caller walks = %d, want 2 (seed and one re-link)", n)
+		}
+	})
+
+	t.Run("separate sources, engine first", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		ca, appClient := f.component(app)
+		ce, _ := f.component(eng)
+		walks := countWalks(app, "component.go")
+		seed(t, ce, eng)
+		seed(t, ca, app)
+		f.finishSeed(ce)
+		f.finishSeed(ca)
+		if !published(t, appClient, caller, target) || walks.Load() != 1 {
+			t.Fatalf("linked %v after %d walks, want linked on the one seed walk",
+				published(t, appClient, caller, target), walks.Load())
+		}
+	})
+
+	t.Run("sibling paths of one source", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		c, client := f.component(app, eng)
+		walks := countWalks(app, "component.go")
+		seed(t, c, app)
+		seed(t, c, eng)
+		f.finishSeed(c)
+		if !published(t, client, caller, target) || walks.Load() != 2 {
+			t.Fatalf("linked %v after %d caller walks, want linked after 2",
+				published(t, client, caller, target), walks.Load())
+		}
+	})
+
+	t.Run("overlapping walks", func(t *testing.T) {
+		// Both walks read the registry before either view installs.
+		f := newRelinkFixture(t)
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		ca, appClient := f.component(app)
+		ce, _ := f.component(eng)
+		started := make(chan struct{})
+		release := make(chan struct{})
+		eng.walkFileDone = func(string) {
+			select {
+			case <-started:
+			default:
+				close(started)
+				<-release
+			}
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := ce.seedPath(f.ctx, eng)
+			done <- err
+		}()
+		<-started // the engine's walk has read the registry
+		seed(t, ca, app)
+		close(release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		f.finishSeed(ce)
+		f.finishSeed(ca)
+		if !published(t, appClient, caller, target) {
+			t.Fatal("the caller whose walk overlapped the engine's never linked")
+		}
+	})
+}
+
+// TestFrozenRelinkOnlyForMissedPeers: a lone frozen path walks once; a path
+// whose read already saw the installing registration owes nothing; installs
+// during the seed coalesce into one re-link walk; a watched source ignores
+// the notification.
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestFrozenRelinkOnlyForMissedPeers(t *testing.T) {
+	t.Run("lone path", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		c, _ := f.component(eng)
+		walks := countWalks(eng, "client.go")
+		seed(t, c, eng)
+		f.finishSeed(c)
+		if n := walks.Load(); n != 1 || eng.relinkOwed.Load() {
+			t.Fatalf("lone path walks = %d, owed %v; want 1, false", n, eng.relinkOwed.Load())
+		}
+	})
+
+	t.Run("two installs during the seed are one re-link", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca, _ := f.component(app)
+		walks := countWalks(app, "component.go")
+		seed(t, ca, app)
+		for _, sys := range []string{"engine", "lib"} {
+			root := t.TempDir()
+			writeFiles(t, root, map[string]string{"go.mod": "module example.org/" + sys + "\n", "x/x.go": "package x\n\nfunc X() {}\n"})
+			pw := newPeerPath(t, peerAuth, sys, root)
+			c, _ := f.component(pw)
+			seed(t, c, pw)
+		}
+		f.finishSeed(ca)
+		if n := walks.Load(); n != 2 {
+			t.Fatalf("caller walks = %d, want 2 (seed and one coalesced re-link)", n)
+		}
+	})
+
+	t.Run("a watched source ignores the notification", func(t *testing.T) {
+		f := newRelinkFixture(t)
+		app := newPeerPath(t, peerAuth, "app", appRoot(t))
+		ca, _ := f.component(app)
+		ca.config.WatchEnabled = true
+		walks := countWalks(app, "component.go")
+		seed(t, ca, app)
+		eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+		ce, _ := f.component(eng)
+		seed(t, ce, eng)
+		f.finishSeed(ca)
+		if n := walks.Load(); n != 1 || app.relinkOwed.Load() {
+			t.Fatalf("watched caller walks = %d, owed %v; want 1, false", n, app.relinkOwed.Load())
+		}
+	})
+}
+
+// TestFrozenRelinkRefusesChangedInputs: a re-link whose walk did not resolve
+// against the seed's inputs publishes nothing and keeps its view; an edit
+// inside an excluded nested checkout changes nothing it resolves against.
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
+	target := engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
+	caller := subscribeVerbID(peerAuth)
+	const replaced = "module example.org/app\n\nreplace example.org/engine => ../engine\n"
+	extra := map[string]string{"component/a.go": "package component\n\nfunc a() {}\n", "component/b.go": "package component\n\nfunc b() {}\n"}
+
+	cases := []struct {
+		name    string
+		gomod   string
+		change  func(t *testing.T, root string, app *pathWatcher)
+		refuses bool
+	}{
+		{name: "a Go file edited", change: func(t *testing.T, root string, _ *pathWatcher) {
+			writeFiles(t, root, map[string]string{"component/a.go": "package component\n\nfunc a() { b() }\n"})
+		}, refuses: true},
+		{name: "a Go file added", change: func(t *testing.T, root string, _ *pathWatcher) {
+			writeFiles(t, root, map[string]string{"component/c.go": "package component\n\nfunc c() {}\n"})
+		}, refuses: true},
+		{name: "a Go file deleted", change: func(t *testing.T, root string, _ *pathWatcher) {
+			if err := os.Remove(filepath.Join(root, "component/b.go")); err != nil {
+				t.Fatal(err)
+			}
+		}, refuses: true},
+		{name: "only go.mod: a covering replace removed", gomod: replaced, change: func(t *testing.T, root string, _ *pathWatcher) {
+			writeFiles(t, root, map[string]string{"go.mod": "module example.org/app\n"})
+		}, refuses: true},
+		{name: "only go.mod: the root module renamed", change: func(t *testing.T, root string, _ *pathWatcher) {
+			writeFiles(t, root, map[string]string{"go.mod": "module example.org/renamed\n"})
+		}, refuses: true},
+		{name: "a replace removed during the walk and restored", gomod: replaced, change: func(t *testing.T, root string, app *pathWatcher) {
+			var n atomic.Int32
+			app.walkFileDone = func(string) {
+				switch n.Add(1) {
+				case 1:
+					writeFiles(t, root, map[string]string{"go.mod": "module example.org/app\n"})
+				case 3:
+					writeFiles(t, root, map[string]string{"go.mod": replaced})
+				}
+			}
+		}, refuses: true},
+		{name: "an excluded nested checkout edited", change: func(t *testing.T, root string, _ *pathWatcher) {
+			writeFiles(t, root, map[string]string{".worktrees/other/x.go": "package x\n\nfunc Y() {}\n"})
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRelinkFixture(t)
+			root := t.TempDir()
+			gomod := tc.gomod
+			if gomod == "" {
+				gomod = "module example.org/app\n"
+			}
+			files := map[string]string{"go.mod": gomod, appCallerRel: appCallerSrc, ".worktrees/other/x.go": "package x\n\nfunc X() {}\n"}
+			for k, v := range extra {
+				files[k] = v
+			}
+			writeFiles(t, root, files)
+			app := newPeerPath(t, peerAuth, "app", root)
+			ca, client := f.component(app)
+			seed(t, ca, app)
+			f.wait(ca)
+			reg, _ := f.reg.paths[peerAuth][app]
+			before := msgCount(client)
+
+			tc.change(t, root, app)
+			eng := newPeerPath(t, peerAuth, "engine", engineRoot(t))
+			ce, _ := f.component(eng)
+			seed(t, ce, eng)
+			f.finishSeed(ca)
+
+			if tc.refuses {
+				if n := msgCount(client); n != before {
+					t.Fatalf("a refused re-link published %d messages", n-before)
+				}
+				if f.reg.paths[peerAuth][app].view != reg.view {
+					t.Fatal("a refused re-link replaced the view")
+				}
+				return
+			}
+			if !published(t, client, caller, target) {
+				t.Fatal("an edit the resolver never reads refused the re-link")
+			}
+		})
+	}
+}
