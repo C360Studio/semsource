@@ -23,6 +23,7 @@ import (
 	"github.com/c360studio/semsource/graph"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/ast/golang"
+	"github.com/c360studio/semsource/source/doclink"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -75,6 +76,12 @@ type linkWorld struct {
 	linkWrites  []string
 	minRevs     []uint64
 }
+
+// The index subjects the linker asks (graph/indexlookup).
+const (
+	byNameSubject    = "graph.query.byName"
+	predicateSubject = "graph.query.predicate"
+)
 
 func newLinkWorld(states ...gtypes.EntityState) *linkWorld {
 	w := &linkWorld{entities: map[string]gtypes.EntityState{}, revs: map[string]uint64{}, omit: map[string]bool{}, unindexed: map[string]bool{}, listView: map[string]gtypes.EntityState{}}
@@ -315,8 +322,8 @@ func passageWith(id string, mentions ...string) gtypes.EntityState {
 	spelled := make([]string, len(mentions))
 	for i, m := range mentions {
 		spelled[i] = m
-		if _, ok := parseIdentifier(m); ok {
-			spelled[i] = identifierPrefix + m
+		if doclink.IsIdentifier(m) {
+			spelled[i] = doclink.IdentifierPrefix + m
 		}
 	}
 	return retainedPassage(id, spelled...)
@@ -338,44 +345,6 @@ func retainedPassage(id string, mentions ...string) gtypes.EntityState {
 
 func ref(predicate, target string) message.Triple {
 	return message.Triple{Predicate: predicate, Object: target, Datatype: message.EntityReferenceDatatype}
-}
-
-// spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
-func TestParseMention(t *testing.T) {
-	tests := []struct {
-		in   string
-		want mentionRef
-	}{
-		{"id//NewController", mentionRef{name: "NewController", quals: []string{}}},
-		{"id//Start()", mentionRef{name: "Start", quals: []string{}}},
-		{"id//natsclient.Client", mentionRef{name: "Client", quals: []string{"natsclient"}}},
-		{"id//a.b.Name", mentionRef{name: "Name", quals: []string{"b", "a"}}},
-		{"id//(*T).M", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
-		{"id//(*T).M()", mentionRef{name: "M", quals: []string{"T"}, recv: true}},
-		{"processor/supersession", mentionRef{path: "processor/supersession"}},
-		{"processor/supersession/", mentionRef{path: "processor/supersession"}},
-		{"pkg/x.go", mentionRef{path: "pkg/x.go"}},
-		{"docker-compose.yml", mentionRef{path: "docker-compose.yml"}},
-		{"id//main.go", mentionRef{name: "go", quals: []string{"main"}}},
-		// A bare identifier form predates D2's spelling: its kind is unknown.
-		{"main.go", mentionRef{}},
-		{"Start", mentionRef{}},
-		{"a.b.Name", mentionRef{}},
-		{"id//pkg/x.go", mentionRef{}},
-		// A file named with backticks is an explicit path, never a symbol.
-		{"`Start", mentionRef{path: "`Start"}},
-		{"`Start`", mentionRef{path: "`Start`"}},
-		{"./main.go", mentionRef{path: "main.go"}},
-		{"./Start", mentionRef{path: "Start"}},
-		{"./x", mentionRef{path: "x"}},
-		{"./..", mentionRef{}},
-	}
-	for _, tt := range tests {
-		got := parseMention(tt.in)
-		if got.name != tt.want.name || got.path != tt.want.path || got.recv != tt.want.recv || !slices.Equal(got.quals, tt.want.quals) {
-			t.Errorf("parseMention(%q) = %+v, want %+v", tt.in, got, tt.want)
-		}
-	}
 }
 
 // spec: doc-code-links / The lifecycle pass alone links a mention to exactly one live code entity
@@ -1555,7 +1524,7 @@ func TestLinkerScansStopWhenCancelled(t *testing.T) {
 	if _, err := l.passages(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("passage discovery: err = %v, want context.Canceled", err)
 	}
-	if err := l.confirm(ctx, mentionRef{name: "Start"}); !errors.Is(err, context.Canceled) {
+	if err := l.confirm(ctx, doclink.Ref{Name: "Start"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("candidate scan: err = %v, want context.Canceled", err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"github.com/c360studio/semvocab/catalog/cco"
 
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/indexlookup"
 	"github.com/c360studio/semsource/source/fusion/lens/code"
 	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
@@ -88,6 +90,11 @@ type Component struct {
 	// code-symbol policy). Same write-once publication contract as engine.
 	exactEngine *fusion.Engine
 	client      *natsclient.Client
+	// index answers the unlinked-mentions check's byName lookups (the NATS
+	// client in production); entityHead replaces its ENTITY_STATES head read
+	// in tests.
+	index      indexlookup.Requester
+	entityHead func(context.Context) (uint64, error)
 	// storeRegistry is the shared {StorageInstance → store} resolver (ADR-063),
 	// injected via deps. When set, body hydration resolves offloaded bodies
 	// through it (lazily, per query); nil in standalone/tests, where buildEngine
@@ -146,10 +153,20 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		sourceSystems:  append([]string(nil), config.SourceSystems...),
 		graph:          graph,
 		client:         deps.NATSClient,
+		index:          requester(deps.NATSClient),
 		storeRegistry:  deps.StoreRegistry,
 		metrics:        deps.MetricsRegistry,
 		logger:         deps.GetLogger(),
 	}, nil
+}
+
+// requester is client as an indexlookup.Requester, or nil for a nil client,
+// so a missing client is never a non-nil interface.
+func requester(client *natsclient.Client) indexlookup.Requester {
+	if client == nil {
+		return nil
+	}
+	return client
 }
 
 // Initialize prepares the component (no-op; setup happens in Start).
@@ -226,7 +243,9 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 		fusion.WithSignals(fusionvocab.New(cco.Parents)),
 		fusion.WithMetrics(c.metrics),
 	}
-	scoped := repositoryClient{RetrievalClient: c.graph, lens: c.lensKind}
+	// Both engines read relations through the link visibility filter, so a doc
+	// link with a stale end is hidden from every verb (doc-code-links D5).
+	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{c.graph}, lens: c.lensKind}
 	search, exact := seedClients(scoped, c.lensKind)
 	engine, err := fusion.NewEngine(search, resolver, logger, opts...)
 	if err != nil {
@@ -364,6 +383,17 @@ func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, er
 	if r.page != nil {
 		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.page)
 	}
+	if c.lensKind == "docs" && (len(req.Want) == 0 || slices.Contains(req.Want, fusion.WantRelations)) {
+		if out.UnlinkedMentions, err = listUnlinkedMentions(ctx, linkVisibilityClient{c.graph}, c.nameIndex(), c.authorityPrefix(), resp); err != nil {
+			return reply{}, err
+		}
+	}
+	// The request's own deadline or cancellation during the enrichments ends
+	// the answer, as it would during the fuse: a list a read could not
+	// finish for that reason is no answer.
+	if err := ctx.Err(); err != nil {
+		return reply{}, err
+	}
 	return out, nil
 }
 
@@ -432,12 +462,33 @@ func (c *Component) engineFor(verb string) *fusion.Engine {
 
 // lensFor builds a fresh lens for the configured domain. Both lenses are
 // stateless: bodies are hydrated from ObjectStore handles (ADR-062), not a
-// worktree, so the query no longer carries a repo.
+// worktree, so the query no longer carries a repo. Each formats an entity of
+// the other domain, reached through a doc link, with the other lens's locator
+// (doc-code-links D6).
 func (c *Component) lensFor() fusion.Lens {
 	if c.lensKind == "docs" {
-		return docs.New()
+		return crossDomainLens{Lens: docs.New(), other: code.New(), foreign: isCodeEntity}
 	}
-	return code.New()
+	return crossDomainLens{Lens: code.New(), other: docs.New(), foreign: isDocEntity}
+}
+
+// nameIndex is graph-index as the unlinked-mentions check asks it: byName
+// over NATS, fenced at the ENTITY_STATES head. Without a NATS client (tests
+// that inject neither) the check reports each list incomplete.
+func (c *Component) nameIndex() nameIndex {
+	head := c.entityHead
+	if head == nil && c.client != nil {
+		head = func(ctx context.Context) (uint64, error) { return indexlookup.EntityStatesHead(ctx, c.client) }
+	}
+	return nameIndex{index: c.index, head: head}
+}
+
+// authorityPrefix is "<org>.<platform>." when both are known, else "".
+func (c *Component) authorityPrefix() string {
+	if c.org == "" || c.platform == "" {
+		return ""
+	}
+	return c.org + "." + c.platform + "."
 }
 
 // defaultScope enumerates source×taxonomy prefixes before semantic ranking.
@@ -473,7 +524,9 @@ func defaultWants(verb string) []fusion.Want {
 		// Relations ride along so the response NAMES direct dependents (the
 		// lens's reverse roles: caller, extended_by, implemented_by,
 		// referenced_by, embedded_by — engine-capped per role) instead of
-		// returning bare closure counts (D5).
+		// returning bare closure counts (D5). They also carry mentioned_in,
+		// the passages naming the seed, which is no dependent: impact and
+		// dependents never count it (doc-code-links D6).
 		return []fusion.Want{fusion.WantBody, fusion.WantImpact, fusion.WantRelations}
 	case "file", "search":
 		return []fusion.Want{fusion.WantBody}

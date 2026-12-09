@@ -16,6 +16,7 @@ import (
 	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // Lens implements fusion.Lens for code. It is stateless: every domain fact —
@@ -106,6 +107,13 @@ func (*Lens) Edges() []fusion.EdgeSpec {
 		{Predicate: ast.CodeImplements, OutgoingRole: "implements", IncomingRole: "implemented_by"},
 		{Predicate: ast.CodeReferences, OutgoingRole: "references", IncomingRole: "referenced_by"},
 		{Predicate: ast.CodeEmbeds, OutgoingRole: "embeds", IncomingRole: "embedded_by"},
+		// A passage that names this symbol, file or folder (doc-code-links D6).
+		// Relations only: a passage is not a dependent, so code_impact neither
+		// walks nor counts it.
+		{
+			Predicate: source.DocLinkMentions, IncomingRole: "mentioned_in",
+			Facets: []fusion.Facet{fusion.FacetRelations},
+		},
 	}
 }
 
