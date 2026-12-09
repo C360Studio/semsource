@@ -105,7 +105,7 @@ too.
     other repository until an eligible parse of the caller sees that view: the
     caller's next periodic sweep, or an accepted watched create or edit of
     that file. What the earlier parse published instead depends on the call: a
-    package function call gets `external:<import path>.<name>`, while a method
+    package function call can get `external:<import path>.<name>`, while a method
     call can get its spelled form or no target at all. A caller with neither
     `index_interval` nor watching stays without the edge until its file is
     parsed again.
@@ -1107,7 +1107,7 @@ The list below is the shape up to the latest public tag, beta.16:
    installed when the caller's file is parsed; otherwise it has no edge to
    the peer until an eligible caller parse sees the view (the next sweep or
    an accepted watched create or edit; never, with neither), and what it
-   carries meanwhile depends on the call (`external:` for a package function;
+   carries meanwhile depends on the call (for example, a package function can carry `external:`;
    a spelled form or nothing for a method). A non-reconciling publish removes
    nothing, so edges #641/#642 refuse (kept store) and an earlier parse's
    target for a now-linked call (any store) stay until a reconciled publish of the emitting entity succeeds: a
