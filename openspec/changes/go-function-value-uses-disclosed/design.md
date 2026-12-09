@@ -14,9 +14,10 @@
   `var` initializer (`extractValueSpec`, `:479`, records only the declared type), produce no edge.
 - The current requirement says no seed other than a Go interface carries a note, and its scenario names a Go
   function; it must be modified.
-- PR #587 (open) adds `goCrossRepoNote` for the same two types in the same `seedNote` switch and modifies the same
-  requirement's final sentence to "Only Go interfaces, functions and methods carry a note." This change uses that
-  exact sentence so the two modified requirements agree.
+- PR #587 landed first (`c71842a`): `seedNote` returns `goCrossRepoNote` for the same two types, its requirement
+  "Go function and method dependents disclose cross-repository callers that may be missing" names that sentence as
+  the whole note, and the interface requirement already ends "Only Go interfaces, functions and methods carry a
+  note.", so this change no longer modifies the interface requirement.
 
 ## Goals / Non-Goals
 
@@ -41,10 +42,10 @@ Same mechanism, one clause. Rejected: value uses only (keeps `var x = NewX()` co
 
 ### D4 Composition with PR #587 (recommended)
 
-One `note` string. On a Go function or method: this sentence, then one space and #587's sentence. The requirement
-here says the note *begins with* this sentence, so it stays true after the join. The PR that lands second merges
-`main` (never rebases), joins the two in `seedNote`, adds a MODIFIED delta for the other's function/method
-requirement (its exact sentence becomes the note's ending), and is re-approved at the new digest. Rejected: a second
+One `note` string. On a Go function or method: this sentence, then one space and #587's sentence
+(`goValueUseNote + " " + goCrossRepoNote`). The added requirement says the note *begins with* this sentence; as
+the second lander this change modifies #587's requirement so its sentence *ends* the note, and is re-approved at
+the new digest. #587's tests check the ending; exact-JSON oracles check the whole joined note. Rejected: a second
 field (`note` is the one place agents already read).
 
 ## Risks / Trade-offs

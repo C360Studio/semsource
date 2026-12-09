@@ -157,7 +157,8 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
 			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index links only calls made inside function ` +
 				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +
-				`calls in package-level variable initializers."}`},
+				`calls in package-level variable initializers. Cross-repository Go callers may be missing when the caller ` +
+				`is in a Go workspace, its module has a replacement covering the import, or its local package could not be inspected."}`},
 	} {
 		c := newTestComponent(nil)
 		c.requestFn = func(context.Context, string, []byte) ([]byte, error) {

@@ -3,7 +3,7 @@
 Approved-by:
 Judged-by: codex (gpt-6.2-astra, high) sha256:b0796d83c029
 
-Track: design (adds a `fusion-gateway` Requirement and modifies the Go interface note Requirement).
+Track: design (adds a `fusion-gateway` Requirement and modifies #587's Go function and method note Requirement).
 
 ## Why
 
@@ -23,6 +23,8 @@ variable initializer produce no edge.
 - Each paged Go function or method seed's dependents carry a `note`, on healthy and incomplete reads alike, that
   begins: "This index links only calls made inside function and method bodies, so it can omit uses as a value (a
   struct field, an argument, a map or slice entry) and calls in package-level variable initializers."
+- PR #587 landed first (`c71842a`) with a cross-repository sentence for the same seeds, so per the decision below
+  the note is this sentence, one space, then #587's, and #587's requirement now says its sentence ends the note.
 - `complete` keeps its meaning. Which edges the index produces does not change: the edge itself is #611 (Backlog).
 
 ## Decisions you are making by approving
