@@ -361,13 +361,12 @@ func (c *Component) initializeWatchers() error {
 			return fmt.Errorf("resolve path %q: %w", rp.AbsPath, err)
 		}
 
-		// Compute the scoped system slug once per watch path. ScopedSystemSlug
-		// applies a final SystemSlug pass after the join, ensuring the result is
-		// ≤80 chars and idempotent under SystemSlug. This means NewScopedCodeEntity's
-		// inner SystemSlug call and the golang parser's raw entityid.Build calls
-		// (parser.go:503/551) both produce the same system segment — no dangling
-		// edges. An empty Version produces the bare SystemSlug of project,
-		// preserving existing IDs byte-for-byte for clean projects.
+		// Compute the scoped system slug once per watch path and pass it to the
+		// parsers as their project. Every code-entity constructor slugs it again,
+		// so published IDs carry entityid.CodeSystemSlug, which differs from this
+		// value at the length cap (#645); a scope matched against those IDs uses
+		// CodeSystemSlug. An empty Version produces the bare SystemSlug of
+		// project, preserving existing IDs byte-for-byte for clean projects.
 		scopedSystem := entityid.ScopedSystemSlug(rp.Config.Project, rp.Config.Version)
 
 		pw := &pathWatcher{
@@ -917,9 +916,11 @@ func (c *Component) deleteTriggersLifecycleRun() bool {
 // one watch path. Pure (no I/O) so the scope-wiring is unit-testable without
 // a NATS connection.
 func lifecycleRunRequestFor(pw *pathWatcher, reason string) graph.LifecycleRunRequest {
+	// Systems names the published segment, not pw.scopedSystem: they differ
+	// at the length cap (#645).
 	return graph.LifecycleRunRequest{
 		Org:      pw.config.Org,
-		Systems:  []string{pw.scopedSystem},
+		Systems:  []string{entityid.CodeSystemSlug(pw.config.Project, pw.config.Version)},
 		RootPath: pw.root,
 		Reason:   reason,
 		// Only this root's entities answer to its stat; a shared project

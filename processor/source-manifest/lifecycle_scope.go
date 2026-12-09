@@ -48,7 +48,7 @@ func systemsForComponentConfig(cc types.ComponentConfig) []string {
 			if wp.Project == "" {
 				continue
 			}
-			systems = append(systems, entityid.ScopedSystemSlug(wp.Project, wp.Version))
+			systems = append(systems, entityid.CodeSystemSlug(wp.Project, wp.Version))
 		}
 		return systems
 
