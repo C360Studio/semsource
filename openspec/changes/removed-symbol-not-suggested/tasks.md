@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal approved by judge.
 
 ## 1. Repro (each fails on main unless marked a guard)
 

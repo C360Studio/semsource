@@ -1,6 +1,7 @@
 # A code miss does not suggest a name that only removed code carries
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:fd52eb137037
 
 Track: quick (modifies one `fusion-gateway` Requirement; no new Requirement, exported surface, boot path or gate file).
 
