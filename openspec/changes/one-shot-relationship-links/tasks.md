@@ -53,7 +53,7 @@
   `task spec:check`, `scripts/ateam test-spec --base origin/main`.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the missed-peer check, the consumed-input comparison, the
   visibility check and the links-only scope are each caught.
-- [ ] 3.3 Live on the mini in an isolated compose project with the #657 one-shot `rel.json` (never the `dogfood-*`
+- [x] 3.3 Live on the mini in an isolated compose project with the #657 one-shot `rel.json` (never the `dogfood-*`
   stack): `code_impact {"query":"NewBodyResolver","limit":100}` lists `buildBodyResolver` with `linked_by`, and
   `code_context {"query":"buildPayloadRegistry"}` has `mentioned_in`; record both on the PR.
 
