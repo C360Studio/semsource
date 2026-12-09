@@ -30,6 +30,88 @@ import (
 //   - base minus head lies within callNameToEntityID(Sel) over the entity's
 //     calls whose receiver is not a bare identifier: the bare-name fallback
 //     the approved D6 removes (a.b.M() is a method call, never package M).
+//
+// Recorded answers a ruled change corrects are excepted by literal (parityFixes).
+
+// parityFix is one base answer a ruled change corrects for one entity: base's
+// target may be missing and head, when set, present; with head empty it is a
+// removal and nothing replaces it.
+type parityFix struct{ base, head string }
+
+// parityFixes are the base answers ruled changes correct, by tree and entity;
+// nothing else may differ.
+//   - go-local-fallback-honours-replace D3 (#641): the caller replaces
+//     example.org/probe/sub with ./actual-dep, so sub/sub.go's F is not the
+//     callee.
+//   - go-qualifier-binds-declared-name (#642; judge rulings 7538632125 and
+//     7538726327, which compiled each tree): base's last-segment pick did not
+//     bind the qualifier, so the answer is removed and never redirected. The
+//     pick was a blank import (Call, UseW, CallerMany2, the reg and comp
+//     callers), a dot import whose recorded F is a build-ignored generator's
+//     (Callerdot1, Callerdot2), an import declaring cfg where `config` is a
+//     package variable (Use), or b/yaml, declaring yamlb, where a/yaml binds
+//     yaml (UseB).
+var parityFixes = map[string][]parityFix{
+	"NestedModuleIsNotThisModule\tacme.test-platform.proj.golang.function.app-app-go-Use": {{
+		base: "acme.test-platform.proj.golang.function.sub-sub-go-F",
+		head: "external:example.org/probe/sub.F",
+	}},
+	"QualifierBindsLikeTheCompiler\tacme.test-platform.proj.golang.function.c-c-go-Call": {{
+		base: "acme.test-platform.proj.golang.function.actual-a-go-F",
+	}},
+	"FallbackNeverBindsABlankImport\tacme.test-platform.proj.golang.function.usew-w_linux-go-UseW": {{
+		base: "acme.test-platform.proj.golang.function.actualw-a-go-F",
+	}},
+	"FallbackKeepsOnlyAnAuthorizedBasePick\tacme.test-platform.proj.golang.function.many2-c_linux-go-CallerMany2": {{
+		base: "acme.test-platform.proj.golang.function.regf-q-r-go-F",
+	}},
+	"FallbackSkipsADirectoryNotDeclaringTheQualifier\tacme.test-platform.proj.golang.function.reg1-c_linux-go-Callerreg1": {{
+		base: "external:example.org/probe/reg/q.F",
+	}},
+	"FallbackSkipsADirectoryNotDeclaringTheQualifier\tacme.test-platform.proj.golang.function.reg2-c_linux-go-Callerreg2": {{
+		base: "external:example.org/probe/reg/q.F",
+	}},
+	"R9SegmentCompetition\tacme.test-platform.proj.golang.function.comp1-c_linux-go-Call1": {{
+		base: "external:example.org/probe/reg/q.F",
+	}},
+	"R9SegmentCompetition\tacme.test-platform.proj.golang.function.comp2-c_linux-go-Call2": {{
+		base: "external:example.org/probe/reg/q.F",
+	}},
+	"FallbackSkipsADirectoryNotDeclaringTheQualifier\tacme.test-platform.proj.golang.function.dot1-c_linux-go-Callerdot1": {{
+		base: "acme.test-platform.proj.golang.function.a-q-gen-go-F",
+	}},
+	"FallbackSkipsADirectoryNotDeclaringTheQualifier\tacme.test-platform.proj.golang.function.dot2-c_linux-go-Callerdot2": {{
+		base: "acme.test-platform.proj.golang.function.a-q-gen-go-F",
+	}},
+	"OneNameDirectoryKeepsItsVeto\tacme.test-platform.proj.golang.function.app-a-go-Use": {{
+		base: "acme.test-platform.proj.golang.function.config-c-go-Load",
+	}},
+	"SharedSegmentBindsTheDeclaredName#2\tacme.test-platform.proj.golang.function.useb-b_linux-go-UseB": {{
+		base: "external:example.org/probe/b/yaml.F",
+	}},
+}
+
+// fixedHead reports whether a ruled fix for key introduces head c in place of
+// a base answer.
+func fixedHead(key, c string, base map[string]bool) bool {
+	for _, f := range parityFixes[key] {
+		if f.head != "" && f.head == c && base[f.base] {
+			return true
+		}
+	}
+	return false
+}
+
+// fixedBase reports whether a ruled fix for key excuses base answer c: a
+// removal, or a replacement whose head is present.
+func fixedBase(key, c string, got map[string]bool) bool {
+	for _, f := range parityFixes[key] {
+		if f.base == c && (f.head == "" || got[f.head]) {
+			return true
+		}
+	}
+	return false
+}
 
 var updateParity = flag.Bool("update-parity", false, "record testdata/function_parity.golden (run on base 8bb2e46)")
 
@@ -94,18 +176,31 @@ func TestFunctionParity(t *testing.T) {
 		return
 	}
 
-	base := readParityGolden(t)
+	compareParity(t, readParityGolden(t), got, allowed)
+}
+
+// compareParity checks head (got) against base's recording, as the header
+// states, and that no ruled removal reappears.
+func compareParity(t *testing.T, base, got, allowed map[string]map[string]bool) {
+	t.Helper()
 	for key, targets := range got {
 		for c := range targets {
-			if !base[key][c] {
+			if !base[key][c] && !fixedHead(key, c, base[key]) {
 				t.Errorf("%s: function target %s, which base never emitted", key, c)
 			}
 		}
 	}
 	for key, targets := range base {
 		for c := range targets {
-			if !got[key][c] && !allowed[key][c] {
+			if !got[key][c] && !allowed[key][c] && !fixedBase(key, c, got[key]) {
 				t.Errorf("%s: base's function target %s is missing and is not a D6 bare-name fallback", key, c)
+			}
+		}
+	}
+	for key, fixes := range parityFixes {
+		for _, f := range fixes {
+			if f.head == "" && got[key][f.base] {
+				t.Errorf("%s: function target %s, which a ruled change removed", key, f.base)
 			}
 		}
 	}

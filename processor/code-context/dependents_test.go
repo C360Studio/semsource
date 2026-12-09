@@ -79,7 +79,8 @@ func TestImpactDependentsEntryCarriesHandleAndRepository(t *testing.T) {
 	want := `{"entries":[{"role":"caller","name":"Initialize","kind":"function",` +
 		`"path":"processor/graph-ingest/component.go","line":88,` +
 		`"handle":"acme.semsource-1a2b3c.github-com-acme-engine.golang.function.Initialize",` +
-		`"repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true}`
+		`"repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true,"note":"` +
+		wantGoCallableNote + `"}`
 	if string(got.Dependents[depSeed]) != want {
 		t.Fatalf("dependents[seed] =\n%s\nwant\n%s", got.Dependents[depSeed], want)
 	}
@@ -112,7 +113,7 @@ func TestImpactDependentsIncompleteRead(t *testing.T) {
 		g := &incomingGraph{MemGraph: mem, seed: depSeed, err: errors.New("relationships: timeout")}
 		d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
 		raw, _ := json.Marshal(d)
-		if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":false}` {
+		if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":false,"note":"`+wantGoCallableNote+`"}` {
 			t.Fatalf("failed read = %s, want complete false with zero entries", raw)
 		}
 	})
@@ -461,7 +462,7 @@ func TestImpactDependentsLensWithoutImpactPredicatesReadsNothing(t *testing.T) {
 	g := &recordingGraph{MemGraph: fusiontest.NewMemGraph()}
 	d := listDependents(context.Background(), g, docs.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
 	raw, _ := json.Marshal(d)
-	if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":true}` || g.unfiltered != 0 {
+	if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":true,"note":"`+wantGoCallableNote+`"}` || g.unfiltered != 0 {
 		t.Fatalf("docs lens page = %s after %d unfiltered reads; want an empty complete page and no read", raw, g.unfiltered)
 	}
 }
@@ -540,7 +541,8 @@ func TestImpactDependentsSparseEntryKeepsEveryKey(t *testing.T) {
 	g.AddEdge(sparse, ast.CodeCalls, depSeed)
 	c := newTestComponent("code", g, fusiontest.NewMemStore())
 	want := `{"entries":[{"role":"caller","name":"OnEvent","kind":"","path":"","line":0,` +
-		`"handle":"` + sparse + `","repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true}`
+		`"handle":"` + sparse + `","repository":"github-com-acme-engine","test":false}],"total":1,"offset":0,"complete":true,` +
+		`"note":"` + wantGoCallableNote + `"}`
 	for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
 		var got struct {
 			Dependents map[string]json.RawMessage `json:"dependents"`
@@ -573,7 +575,7 @@ func TestImpactDependentsExactOffsetIsKept(t *testing.T) {
 			if err := json.Unmarshal(raw, &got); err != nil {
 				t.Fatal(err)
 			}
-			if d := string(got.Dependents[depSeed]); d != `{"entries":[],"total":1,"offset":`+want+`,"complete":true}` {
+			if d := string(got.Dependents[depSeed]); d != `{"entries":[],"total":1,"offset":`+want+`,"complete":true,"note":"`+wantGoCallableNote+`"}` {
 				t.Fatalf("offset %s via %s: %s, want offset %s and an empty page of 1", offset, handler, d, want)
 			}
 		}
@@ -676,18 +678,83 @@ func TestImpactDependentsGoInterfaceCarriesNote(t *testing.T) {
 	})
 }
 
-// TestImpactDependentsOtherSeedsCarryNoNote: only a Go interface gets the note.
-// A Go struct (same language) and a TypeScript interface (same kind) each kill
-// a check of one segment alone; a Go function, a Python class and a handle that
-// is not an entity ID carry none either.
+// wantValueUseNote is the requirement's sentence, copied as a literal oracle.
+const wantValueUseNote = "This index links only calls made inside function and method bodies, so it can omit " +
+	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
+	"initializers."
+
+// TestImpactDependentsGoCallablesCarryValueUseNote: a Go function or method
+// seed's dependents begin their note with the value-use sentence beside
+// complete and total, and keep it when the neighbors read fails (#605:
+// CreateGraphIndexSpatial listed four test callers, complete true, no note,
+// while its one production use was Factory: CreateGraphIndexSpatial).
+// spec: fusion-gateway / Go function and method dependents disclose uses as a value
+func TestImpactDependentsGoCallablesCarryValueUseNote(t *testing.T) {
+	const (
+		factory = depPrefix + "github-com-acme-engine.golang.function.CreateGraphIndexSpatial"
+		method  = depPrefix + "github-com-acme-engine.golang.method.Component-handleQuery"
+	)
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(factory, map[string]any{ast.DcTitle: "CreateGraphIndexSpatial", ast.CodeType: "function", ast.CodePath: "processor/graph-index-spatial/component.go"})
+	g.SetResolve("CreateGraphIndexSpatial", factory)
+	for _, name := range []string{"newSpatial", "createFromJSON", "TestRegisterAddsGraphIndexSpatial", "BenchmarkSpatialAtScale"} {
+		id := depPrefix + "github-com-acme-engine.golang.function." + name
+		g.AddEntity(id, map[string]any{ast.DcTitle: name, ast.CodeType: "function", ast.CodePath: "processor/graph-index-spatial/component_test.go", ast.CodeTest: "true"})
+		g.AddEdge(id, ast.CodeCalls, factory)
+	}
+
+	t.Run("healthy read of a factory used only as a value", func(t *testing.T) {
+		c := newTestComponent("code", g, fusiontest.NewMemStore())
+		var got struct {
+			Dependents map[string]struct {
+				Total    int     `json:"total"`
+				Complete bool    `json:"complete"`
+				Note     *string `json:"note"`
+			} `json:"dependents"`
+		}
+		if err := json.Unmarshal(mustServe(t, c, "impact", []byte(`{"query":"CreateGraphIndexSpatial","dependents":{}}`)), &got); err != nil {
+			t.Fatal(err)
+		}
+		d := got.Dependents[factory]
+		if !d.Complete || d.Total != 4 || d.Note == nil || !strings.HasPrefix(*d.Note, wantValueUseNote) {
+			t.Fatalf("dependents = %+v, want complete true, total 4 and a note beginning with the sentence", d)
+		}
+	})
+	for _, seed := range []string{factory, method} {
+		t.Run("failed read keeps the note: "+seed, func(t *testing.T) {
+			ig := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed, err: errors.New("relationships: timeout")}
+			resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
+			d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[seed]
+			if d.Complete || !strings.HasPrefix(d.Note, wantValueUseNote) {
+				t.Fatalf("failed read = %+v, want complete false and a note beginning with the sentence", d)
+			}
+		})
+		t.Run("healthy read of a seed with no dependents: "+seed, func(t *testing.T) {
+			ig := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed}
+			resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
+			d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[seed]
+			if !d.Complete || d.Total != 0 || !strings.HasPrefix(d.Note, wantValueUseNote) {
+				t.Fatalf("healthy read = %+v, want complete true, no entries and a note beginning with the sentence", d)
+			}
+		})
+	}
+}
+
+// TestImpactDependentsOtherSeedsCarryNoNote: only Go interfaces, functions and
+// methods get a note. A Go struct (same language) kills a check of the language
+// alone; a TypeScript interface, function and method (same kinds) each kill a
+// check of the kind alone; a Python class and a handle that is not an entity ID
+// carry none either.
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
 func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 	for _, seed := range []string{
-		depPrefix + "github-com-acme-engine.golang.function.NewDecoder",
 		depPrefix + "github-com-acme-engine.golang.struct.StoredMessage",
+		depPrefix + "github-com-acme-web.typescript.function.render",
+		depPrefix + "github-com-acme-web.typescript.method.Widget-render",
 		depPrefix + "github-com-acme-engine.python.class.User",
 		depPrefix + "github-com-acme-web.typescript.interface.Props",
 		"golang.interface.NotAnID",
+		"golang.function.NotAnID",
 	} {
 		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed}
 		resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
@@ -695,6 +762,146 @@ func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 		raw, _ := json.Marshal(d)
 		if strings.Contains(string(raw), `"note"`) {
 			t.Fatalf("%s: dependents = %s, want no note", seed, raw)
+		}
+	}
+}
+
+// wantCrossRepoNote is the requirement's sentence, copied as a literal oracle.
+const wantCrossRepoNote = "Go callers in another module, including a module in the same repository, may be " +
+	"missing when the caller is in a Go workspace or its module has a replacement covering the import. " +
+	"Cross-repository callers may also be missing when the caller's local package could not be inspected."
+
+// wantGoCallableNote is a Go function's or method's whole note: the value-use
+// sentence, one space, then the cross-repository sentence
+// (go-function-value-uses-disclosed D4).
+const wantGoCallableNote = wantValueUseNote + " " + wantCrossRepoNote
+
+// TestImpactDependentsGoCallablesCarryCrossRepositoryNote: a Go function or
+// method seed's dependents carry the cross-repository note on a page with
+// callers from its own and another repository, on a page with no caller, and
+// on a failed read; complete and linked_by keep their meanings.
+// spec: fusion-gateway / Go function and method dependents disclose cross-repository callers that may be missing
+func TestImpactDependentsGoCallablesCarryCrossRepositoryNote(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	method := depPrefix + "github-com-acme-engine.golang.method.natsclient-client-go-Client-SubscribeForRequests"
+	g.AddEntity(method, map[string]any{ast.DcTitle: "SubscribeForRequests", ast.CodeType: "method", ast.CodePath: "natsclient/client.go"})
+	g.SetResolve("SubscribeForRequests", method)
+	local := addFunc(g, "github-com-acme-engine", "Initialize", "processor/graph-ingest/component.go", 88, false)
+	cross := addFunc(g, "github-com-acme-semsource", "subscribeVerb", "processor/code-context/component.go", 281, false)
+	g.AddEdge(local, ast.CodeCalls, method)
+	g.AddEdge(cross, ast.CodeCalls, method)
+	lonely := depPrefix + "github-com-acme-engine.golang.function.Unused"
+	g.AddEntity(lonely, map[string]any{ast.DcTitle: "Unused", ast.CodeType: "function", ast.CodePath: "util/unused.go"})
+	g.SetResolve("Unused", lonely)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	type page struct {
+		Entries []struct {
+			Name     string `json:"name"`
+			LinkedBy string `json:"linked_by"`
+		} `json:"entries"`
+		Complete bool    `json:"complete"`
+		Note     *string `json:"note"`
+	}
+	serve := func(query, seed string) page {
+		t.Helper()
+		var got struct {
+			Dependents map[string]page `json:"dependents"`
+		}
+		if err := json.Unmarshal(mustServe(t, c, "impact", []byte(`{"query":"`+query+`","dependents":{}}`)), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Dependents[seed]
+	}
+
+	mixed := serve("SubscribeForRequests", method)
+	if !mixed.Complete || mixed.Note == nil || !strings.HasSuffix(*mixed.Note, " "+wantCrossRepoNote) {
+		t.Fatalf("mixed page = %+v, want complete true and the note", mixed)
+	}
+	labels := map[string]string{}
+	for _, e := range mixed.Entries {
+		labels[e.Name] = e.LinkedBy
+	}
+	if labels["subscribeVerb"] != "import_path_and_symbol" || labels["Initialize"] != "" || len(labels) != 2 {
+		t.Fatalf("mixed page callers = %v, want subscribeVerb labelled and Initialize not", labels)
+	}
+
+	empty := serve("Unused", lonely)
+	if !empty.Complete || len(empty.Entries) != 0 || empty.Note == nil || !strings.HasSuffix(*empty.Note, " "+wantCrossRepoNote) {
+		t.Fatalf("zero-caller page = %+v, want no entries, complete true and the note", empty)
+	}
+
+	// #641's canonical layout: the caller's call to the nested module's
+	// api.Run was withheld as external:example.org/one/api.Run, so the seed
+	// has no caller edge, and the note is the warning.
+	withheld := depPrefix + "github-com-acme-one.golang.function.api-api-go-Run"
+	g.AddEntity(withheld, map[string]any{ast.DcTitle: "Run", ast.CodeType: "function", ast.CodePath: "api/api.go"})
+	g.SetResolve("Run", withheld)
+	if got := serve("Run", withheld); !got.Complete || len(got.Entries) != 0 || got.Note == nil || *got.Note != wantGoCallableNote {
+		t.Fatalf("withheld same-repository caller page = %+v, want no entries, complete true and the note", got)
+	}
+
+	ig := &incomingGraph{MemGraph: g, seed: lonely, err: errors.New("relationships: timeout")}
+	resp := fusion.Response{Nodes: []fusion.Node{{Name: "Unused", Handle: lonely}}}
+	d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[lonely]
+	raw, _ := json.Marshal(d)
+	if want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantGoCallableNote + `"}`; string(raw) != want {
+		t.Fatalf("failed read = %s\nwant %s", raw, want)
+	}
+}
+
+// TestImpactCallersLinkedByAcrossRepositories: a caller in another repository
+// says it was linked by import path and symbol; a same-repository caller and
+// cross-repository implementers and references carry no label, and the label
+// leaves complete alone.
+// spec: fusion-gateway / A caller in another repository says how it is linked
+func TestImpactCallersLinkedByAcrossRepositories(t *testing.T) {
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
+	g.SetResolve("NewDecoder", depSeed)
+	local := addFunc(g, "github-com-acme-engine", "Initialize", "processor/graph-ingest/component.go", 88, false)
+	cross := addFunc(g, "github-com-acme-semsource", "subscribeVerb", "processor/code-context/component.go", 281, false)
+	impl := addFunc(g, "github-com-acme-semsource", "Decoder", "graph/decoder.go", 12, false)
+	ref := addFunc(g, "github-com-acme-semsource", "decodeRef", "graph/ref.go", 7, false)
+	g.AddEdge(local, ast.CodeCalls, depSeed)
+	g.AddEdge(cross, ast.CodeCalls, depSeed)
+	g.AddEdge(impl, ast.CodeImplements, depSeed)
+	g.AddEdge(ref, ast.CodeReferences, depSeed)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	for handler, raw := range bothHandlers(t, c, "impact", `{"query":"NewDecoder","dependents":{}}`) {
+		var got struct {
+			Dependents map[string]struct {
+				Entries []struct {
+					Role     string  `json:"role"`
+					Handle   string  `json:"handle"`
+					Path     string  `json:"path"`
+					Line     int     `json:"line"`
+					LinkedBy *string `json:"linked_by"`
+				} `json:"entries"`
+				Complete bool `json:"complete"`
+			} `json:"dependents"`
+		}
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		d := got.Dependents[depSeed]
+		if !d.Complete || len(d.Entries) != 4 {
+			t.Fatalf("%s: complete=%v with %d entries, want true with 4", handler, d.Complete, len(d.Entries))
+		}
+		for _, e := range d.Entries {
+			labelled := e.LinkedBy != nil
+			want := e.Handle == cross
+			if labelled != want || (labelled && *e.LinkedBy != "import_path_and_symbol") {
+				gotLabel := "<absent>"
+				if labelled {
+					gotLabel = *e.LinkedBy
+				}
+				t.Errorf("%s: %s (%s) linked_by=%s, want labelled=%v", handler, e.Handle, e.Role, gotLabel, want)
+			}
+			if e.Handle == cross && (e.Path != "processor/code-context/component.go" || e.Line != 281) {
+				t.Errorf("%s: the cross-repository caller is at %s:%d", handler, e.Path, e.Line)
+			}
 		}
 	}
 }

@@ -148,13 +148,16 @@ func (r *request) checkPage(verb string) error {
 type reply struct {
 	fusion.Response
 	Dependents map[string]*dependents `json:"dependents,omitzero"`
+	// UnlinkedMentions lists, per passage node of a doc answer with relations,
+	// the mentions that did not link (doc-code-links D4).
+	UnlinkedMentions map[string]*unlinkedMentions `json:"unlinked_mentions,omitzero"`
 }
 
 // dependents is one seed's page of direct dependents. Complete is false when the
 // read may have left a dependent out: the neighbors read failed or reported
 // damaged entities, or a dependent did not hydrate. Note names the dependent
-// classes the index never records for the seed's kind (seedNote); it never
-// changes Complete.
+// classes the index never records, or may withhold, for the seed's kind
+// (seedNote); it never changes Complete.
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
@@ -174,14 +177,41 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
 	"same or a larger method set, and references inside function bodies."
 
+// goValueUseNote is what a Go function's or method's dependents can leave out
+// by construction (go-function-value-uses-disclosed, #605): calls are
+// extracted only from function and method bodies and only where the symbol is
+// the callee, so a use as a value (Factory: CreateX, a handler argument, a
+// table entry) and a call in a package-level var initializer have no edge.
+const goValueUseNote = "This index links only calls made inside function and method bodies, so it can omit " +
+	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
+	"initializers."
+
+// goCrossRepoNote is which Go callers the index withholds rather than guess
+// (go-cross-repository-call-edges, round-6 ruling 7533520338; widened by
+// go-local-fallback-honours-replace D2, #641): a caller under a go.work, or
+// whose module replaces the import's module or a parent, gets no edge into
+// another module, the same repository's nested modules included, whether or
+// not another repository is indexed; a cross-repository caller whose own
+// package could not be inspected gets none either.
+const goCrossRepoNote = "Go callers in another module, including a module in the same repository, may be missing " +
+	"when the caller is in a Go workspace or its module has a replacement covering the import. Cross-repository " +
+	"callers may also be missing when the caller's local package could not be inspected."
+
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity, otherwise "".
+// interface entity; for a Go function or method, goValueUseNote, one space,
+// then goCrossRepoNote (go-function-value-uses-disclosed D4); otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
-	if err != nil || eid.Domain != "golang" || eid.Type != string(ast.TypeInterface) {
+	if err != nil || eid.Domain != "golang" {
 		return ""
 	}
-	return goInterfaceNote
+	switch eid.Type {
+	case string(ast.TypeInterface):
+		return goInterfaceNote
+	case string(ast.TypeFunction), string(ast.TypeMethod):
+		return goValueUseNote + " " + goCrossRepoNote
+	}
+	return ""
 }
 
 // dependent is one entity with an incoming impact edge to the seed.
@@ -194,7 +224,19 @@ type dependent struct {
 	Handle     string `json:"handle"`
 	Repository string `json:"repository"`
 	Test       bool   `json:"test"`
+	// LinkedBy says how a caller in another repository was linked: by import
+	// path and symbol name against that repository's index, not by the
+	// version the caller pins (go-cross-repository-call-edges D4).
+	LinkedBy string `json:"linked_by,omitempty"`
 }
+
+// linkedByImportPathAndSymbol is the only cross-repository link mechanism:
+// a Go call resolved against another indexed repository's admitted package.
+const linkedByImportPathAndSymbol = "import_path_and_symbol"
+
+// callerRole is the incoming role of a calls edge (the code lens's
+// ast.CodeCalls edge spec).
+const callerRole = "caller"
 
 // impactRoles maps each predicate the lens's impact facet walks to its incoming
 // role, the same edge specs the engine's impact closure walks.
@@ -272,7 +314,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 	}
 	for handle, d := range out {
-		d.page(lens, edges[handle], hydrated, page)
+		d.page(lens, systemOf(handle), edges[handle], hydrated, page)
 	}
 	return out
 }
@@ -285,7 +327,7 @@ type dependentEdge struct{ role, source string }
 // incomplete. A source marked symbol_removed is left out, from the total too:
 // a caller removed from a file that still exists cannot break when the seed
 // changes (#458). Other stale reasons keep their visibility.
-func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
+func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	for _, e := range edges {
 		ent := hydrated[e.source]
@@ -297,7 +339,7 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			continue
 		}
 		loc := lens.Location(ent)
-		all = append(all, dependent{
+		dep := dependent{
 			Role:       e.role,
 			Name:       lens.Label(ent),
 			Kind:       lens.Kind(ent),
@@ -306,7 +348,11 @@ func (d *dependents) page(lens fusion.Lens, edges []dependentEdge, hydrated map[
 			Handle:     ent.ID,
 			Repository: systemOf(ent.ID),
 			Test:       ent.First(ast.CodeTest) != "",
-		})
+		}
+		if e.role == callerRole && dep.Repository != "" && seedSystem != "" && dep.Repository != seedSystem {
+			dep.LinkedBy = linkedByImportPathAndSymbol
+		}
+		all = append(all, dep)
 	}
 	slices.SortFunc(all, compareDependents)
 	d.Total = len(all)

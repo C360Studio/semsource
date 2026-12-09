@@ -104,8 +104,8 @@ func TestGoParser_QualifierBindsLikeTheCompiler(t *testing.T) {
 			t.Errorf("%s.Calls = %v, want %s and never %s", caller, calls, right, blank)
 		}
 	}
-	// Call's actual.F() is a function-kind call: base's answer, pinned by
-	// TestFunctionParity (the blank-import edge is follow-up #562).
+	// Call's actual.F() is a function-kind call: TestFunctionParity pins its
+	// answer, from which #642 removed base's blank-import edge.
 	if calls := callsOf(t, ents, "Alias"); !slices.Contains(calls, blank) {
 		t.Errorf("explicit alias lost its edge: %v, want %s", calls, blank)
 	}

@@ -29,6 +29,8 @@ GeneratorPastTheTagCapIsIgnored	acme.test-platform.proj.golang.function.app-app_
 GeneratorPastTheTagCapIsIgnored	acme.test-platform.proj.golang.function.app-app_linux-go-Use	acme.test-platform.proj.golang.function.wide13-f-go-F
 GeneratorThroughTwoConjunctsKeepsTheLibraryName	acme.test-platform.proj.golang.function.app-app_linux-go-Use	acme.test-platform.proj.golang.function.bound12-f-go-F
 GeneratorThroughTwoConjunctsKeepsTheLibraryName	acme.test-platform.proj.golang.function.app-app_linux-go-Use	acme.test-platform.proj.golang.function.bound13-f-go-F
+ImportLiteralSpellings	acme.test-platform.proj.golang.function.escalias-c-go-EscAlias	external:example.org/probe/\x71.F
+ImportLiteralSpellings	acme.test-platform.proj.golang.function.rawalias-c-go-RawAlias	external:`example.org/probe/q`.F
 LibraryMentioningIgnoreKeepsItsName	acme.test-platform.proj.golang.function.app-app_linux-go-Use	acme.test-platform.proj.golang.function.disj-f-go-F
 LibraryMentioningIgnoreKeepsItsName	acme.test-platform.proj.golang.function.app-app_linux-go-Use	acme.test-platform.proj.golang.function.neg-f-go-F
 LinkedFileEditRebuildsScan	acme.test-platform.proj.golang.function.caller-c-go-Call	acme.test-platform.proj.golang.function.caller-c-go-Run

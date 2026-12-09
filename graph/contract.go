@@ -27,6 +27,11 @@ const (
 	// the marker; reconciling it to empty clears it. Reconcile-not-append makes
 	// both operations idempotent by construction.
 	GroupLifecycle = "lifecycle"
+	// GroupLinks is the reconcile-mode predicate group for a passage's
+	// doc.link.mentions edges. Only the lifecycle pass writes it, and no source
+	// publish touches it, so a republished passage keeps its links until the
+	// next pass reconsiders them (doc-code-links D1).
+	GroupLinks = "links"
 )
 
 // OwnedPredicates returns the exact predicate strings SemSource currently emits
@@ -80,6 +85,11 @@ func SourceEntityContract() projection.Contract {
 				Name:       GroupLifecycle,
 				Mode:       projection.ModeReconcile,
 				Predicates: []string{sourcevocab.EntityLifecycleStale},
+			},
+			{
+				Name:       GroupLinks,
+				Mode:       projection.ModeReconcile,
+				Predicates: []string{sourcevocab.DocLinkMentions},
 			},
 		},
 	}

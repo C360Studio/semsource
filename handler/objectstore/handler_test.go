@@ -260,6 +260,49 @@ func TestIngest_ProducesDocumentEntities(t *testing.T) {
 	}
 }
 
+// An object's relative links resolve within the source's key prefix: a link
+// to a sibling prefix leaves the indexed root and is not recorded, while the
+// passage keeps the full key as its path. The initial pass and the watch share
+// this path (Watch re-runs IngestEntityStates).
+//
+// spec: doc-code-links / A passage records the code it names
+func TestIngest_MentionsStayInsideThePrefix(t *testing.T) {
+	store := newCorpus(t, map[string]string{
+		"team/guide.md":   "[out](../other/x.go) [in](pkg/y.go)\n",
+		"team/guide.adoc": "link:../other/x.go[out] link:pkg/y.go[in]\n",
+	})
+	result, err := newHandler(t, store).IngestEntityStates(t.Context(), cfgFor("artifacts", "team/"))
+	if err != nil {
+		t.Fatalf("IngestEntityStates: %v", err)
+	}
+	got := map[string][]string{}
+	for _, state := range result.States() {
+		var path string
+		var mentions []string
+		passage := false
+		for _, tr := range state.Triples {
+			switch tr.Predicate {
+			case sourcevocab.DocFilePath:
+				path, _ = tr.Object.(string)
+			case sourcevocab.DocType:
+				passage = tr.Object == "passage"
+			case sourcevocab.DocMention:
+				mentions = append(mentions, tr.Object.(string))
+			}
+		}
+		if passage {
+			got[path] = append(got[path], mentions...)
+		}
+	}
+	want := map[string][]string{
+		"team/guide.md":   {"team/pkg/y.go"},
+		"team/guide.adoc": {"team/pkg/y.go"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("passage mentions by path = %q, want %q", got, want)
+	}
+}
+
 // TestIngest_TypedStatesOnly pins the publishing contract: this source emits
 // canonical entity state, so there is nothing for a normalizer pass to do and
 // no RawEntity to populate.

@@ -1,9 +1,12 @@
 package astsource
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	semsourceast "github.com/c360studio/semsource/source/ast"
 )
 
 func TestDeleteTriggersLifecycleRun(t *testing.T) {
@@ -24,7 +27,7 @@ func TestLifecycleRunRequestFor(t *testing.T) {
 		root:         "/workspace/github-com-acme-repo",
 		owner:        "ast-source-repo/0123456789ab",
 		scopedSystem: "github-com-acme-repo",
-		config:       WatchPathConfig{Org: "acme", Project: "repo"},
+		config:       WatchPathConfig{Org: "acme", Project: "github-com-acme-repo"},
 	}
 
 	req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
@@ -52,5 +55,38 @@ func TestLifecycleRunRequestFor_SweepReason(t *testing.T) {
 	req := lifecycleRunRequestFor(pw, graph.LifecycleReasonPathMissing)
 	if req.Reason != graph.LifecycleReasonPathMissing {
 		t.Errorf("Reason = %q, want %q", req.Reason, graph.LifecycleReasonPathMissing)
+	}
+}
+
+// The lifecycle scope must name the system the watch path's entities are
+// published under. At the length cap ScopedSystemSlug and the published
+// segment differ when the cut lands on a hyphen (#645); this walks the cut
+// across every byte of a hyphenated project so that case is reached.
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: A staleness sweep judges only the entities its own root produced
+func TestLifecycleRunRequestForMatchesPublishedSystemAtTheCap(t *testing.T) {
+	authority := entityid.Authority{Org: "acme", Platform: "semsource"}
+	differed := 0
+	for pad := 60; pad <= 90; pad++ {
+		project := strings.Repeat("a", pad) + "-b-c-d-e-f-g-h-i-j"
+		version := "v1.2.3"
+		pw := &pathWatcher{
+			root:         "/repo",
+			scopedSystem: entityid.ScopedSystemSlug(project, version),
+			config:       WatchPathConfig{Org: "acme", Project: project, Version: version},
+		}
+		file := semsourceast.NewCodeEntity(authority, "golang", pw.scopedSystem, semsourceast.TypeFile, "main.go", "main.go")
+		published := strings.Split(file.ID, ".")[2]
+		if published != pw.scopedSystem {
+			differed++
+		}
+
+		req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
+		if len(req.Systems) != 1 || req.Systems[0] != published {
+			t.Errorf("pad %d: Systems = %v, want the published system [%s]", pad, req.Systems, published)
+		}
+	}
+	if differed == 0 {
+		t.Fatal("no cut landed on a hyphen; the test no longer reaches the #645 case")
 	}
 }

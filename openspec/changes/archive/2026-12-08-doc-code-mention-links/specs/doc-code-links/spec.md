@@ -2,16 +2,17 @@
 
 ### Requirement: A passage records the code it names
 
-A Markdown or AsciiDoc passage SHALL record, as plain strings it owns, the first 64 distinct mentions in document
-order: inline code spans outside fenced or listing blocks whose text is an identifier form or a path, and relative
-link targets resolved from the document's directory within the indexed root. Prose, code-block contents, targets
-leaving the root and plain-text documents SHALL give none.
+Markdown and AsciiDoc passages SHALL record the first 64 distinct identifier or path spans and document-relative,
+in-root link targets as strings in order. Prose, fenced or listing blocks, and plain-text documents yield none. Both
+callers SHALL read `id//` plus an identifier as a symbol mention. Neither cleaned targets nor retained path spans can
+produce it. Explicit paths SHALL match only the exact file or folder. Retained mentions of unknown origin SHALL stay
+unlinked until republish.
 
 #### Scenario: Backticked names are recorded and prose is not
 
 - **GIVEN** a passage reading "Call `natsclient.Client` to start" followed by a fenced block containing `ctx := x`
 - **WHEN** the doc source ingests it
-- **THEN** the passage records `natsclient.Client` only
+- **THEN** the passage records `id//natsclient.Client` only
 
 #### Scenario: A relative link resolves within the root
 

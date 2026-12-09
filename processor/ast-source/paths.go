@@ -181,12 +181,12 @@ func ResolveWatchPaths(configs []WatchPathConfig) ([]ResolvedPath, error) {
 // and system: a file at the same relative path in each builds one entity ID,
 // and each root replaces the other's (#349). Config.Validate refuses this
 // across configured entries; only a glob that matches several directories
-// reaches it here, after expansion. The key is the one initializeWatchers
-// gives each root's parsers.
+// reaches it here, after expansion. The key is the system the root's
+// entities are published under (#645).
 func refuseSharedSystems(resolved []ResolvedPath) error {
 	seen := make(map[string]string, len(resolved))
 	for _, rp := range resolved {
-		system := entityid.ScopedSystemSlug(rp.Config.Project, rp.Config.Version)
+		system := entityid.CodeSystemSlug(rp.Config.Project, rp.Config.Version)
 		key := rp.Config.Org + "\x00" + system
 		if first, shared := seen[key]; shared {
 			return fmt.Errorf("watch path %q expands to %s and %s, which would share entity-ID system %q in org %q; list each directory as its own watch path with a distinct project or version",
