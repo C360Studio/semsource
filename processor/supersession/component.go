@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/c360studio/semengine/component"
@@ -116,11 +115,8 @@ type Component struct {
 	// clock reading it judged by.
 	onLinksWatched func(at time.Time)
 
-	// linksCovered is the links-only admission count the last successful
-	// links-only pass covered (lifecycle_queue.go, coverLinksOnly).
-	linksCovered atomic.Uint64
-	// linksRunning is what the running links-only pass covers, 0 when none.
-	linksRunning atomic.Uint64
+	// links tracks the unserved links-only admissions and their deadlines.
+	links linksDue
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -170,6 +166,7 @@ func (c *Component) Start(ctx context.Context) error {
 	// Reopened before the lifecycle subscription exists, so nothing accepted
 	// at this boot is lost.
 	c.lifecycle.open()
+	c.links.reset()
 	c.stopping = false
 	c.mu.Unlock()
 
@@ -415,6 +412,7 @@ func (c *Component) Stop(ctx context.Context) error {
 	// Sealed before the worker is cancelled: from here a lifecycle request is
 	// refused rather than accepted into a queue nothing will run.
 	c.lifecycle.close()
+	c.links.reset()
 	if cancel != nil {
 		cancel()
 	}
