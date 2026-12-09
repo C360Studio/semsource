@@ -143,25 +143,32 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 	}
 }
 
-// TestCodeImpactDependentsNoteSurvivesProjection: a Go interface seed's note
-// reaches the agent byte for byte through the repository projection, which
-// rewrites a reply whose node has a handle.
+// TestCodeImpactDependentsNoteSurvivesProjection: a Go interface seed's note,
+// and a Go function seed's, reach the agent byte for byte through the
+// repository projection, which rewrites a reply whose node has a handle.
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
+// spec: fusion-gateway / Go function and method dependents disclose uses as a value
 func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
-	const (
-		seed = "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable"
-		page = `{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index can omit implementers ` +
-			`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
-			`other interfaces with the same or a larger method set, and references inside function bodies."}`
-	)
-	c := newTestComponent(nil)
-	c.requestFn = func(context.Context, string, []byte) ([]byte, error) {
-		return []byte(`{"provenance":"deterministic","nodes":[{"name":"Graphable","handle":"` + seed + `"}],` +
-			`"truncated":false,"contract_version":"2","dependents":{"` + seed + `":` + page + `}}`), nil
-	}
-	res := callTool(t, connect(t, c), "code_impact", map[string]any{"query": "Graphable"})
-	text := res.Content[0].(*mcp.TextContent).Text
-	if res.IsError || !strings.Contains(text, `"repository":"github-com-acme-engine"`) || !strings.Contains(text, page) {
-		t.Fatalf("projected reply lost the node repository or the dependents note: %s", text)
+	for _, tc := range []struct{ name, seed, page string }{
+		{"Graphable", "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable",
+			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index can omit implementers ` +
+				`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
+				`other interfaces with the same or a larger method set, and references inside function bodies."}`},
+		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
+			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index links only calls made inside function ` +
+				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +
+				`calls in package-level variable initializers. Cross-repository Go callers may be missing when the caller ` +
+				`is in a Go workspace, its module has a replacement covering the import, or its local package could not be inspected."}`},
+	} {
+		c := newTestComponent(nil)
+		c.requestFn = func(context.Context, string, []byte) ([]byte, error) {
+			return []byte(`{"provenance":"deterministic","nodes":[{"name":"` + tc.name + `","handle":"` + tc.seed + `"}],` +
+				`"truncated":false,"contract_version":"2","dependents":{"` + tc.seed + `":` + tc.page + `}}`), nil
+		}
+		res := callTool(t, connect(t, c), "code_impact", map[string]any{"query": tc.name})
+		text := res.Content[0].(*mcp.TextContent).Text
+		if res.IsError || !strings.Contains(text, `"repository":"github-com-acme-engine"`) || !strings.Contains(text, tc.page) {
+			t.Fatalf("%s: projected reply lost the node repository or the dependents note: %s", tc.name, text)
+		}
 	}
 }
