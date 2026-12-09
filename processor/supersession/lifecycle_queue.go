@@ -44,6 +44,11 @@ type lifecycleQueue struct {
 	// latest arrival merged into it. Links-only requests carry only the org,
 	// so at most one is ever pending (one-shot-relationship-links D5).
 	linksArrived time.Time
+	// linksSeq counts links-only admissions, merged ones included. A pass
+	// dequeued at linksSeq n began reading after every admission up to n, so
+	// its success covers them (one-shot-relationship-links, review round 1
+	// finding 6).
+	linksSeq uint64
 }
 
 // wakeLocked returns the worker's wake-up channel; q.mu must be held.
@@ -78,8 +83,11 @@ func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time
 	if req.Absent == nil && len(req.Deleted) == 0 {
 		for i := range q.pending {
 			if reflect.DeepEqual(q.pending[i], req) {
-				if req.LinksOnly && arrived.After(q.linksArrived) {
-					q.linksArrived = arrived
+				if req.LinksOnly {
+					q.linksSeq++
+					if arrived.After(q.linksArrived) {
+						q.linksArrived = arrived
+					}
 				}
 				return true, nil
 			}
@@ -104,6 +112,7 @@ func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time
 	q.pending = append(q.pending, req)
 	if req.LinksOnly {
 		q.linksArrived = arrived
+		q.linksSeq++
 	}
 	select {
 	case q.wakeLocked() <- struct{}{}:
@@ -112,26 +121,35 @@ func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time
 	return false, nil
 }
 
-// next removes and returns the oldest pending request, and when it arrived
-// if it is links-only, waiting for one until ctx ends.
-func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, time.Time, bool) {
+// dequeued is a request taken from the queue: when a links-only one arrived
+// (the latest arrival merged into it) and the links-only admissions its pass
+// will cover.
+type dequeued struct {
+	req     graph.LifecycleRunRequest
+	arrived time.Time
+	covers  uint64
+}
+
+// next removes and returns the oldest pending request, waiting for one until
+// ctx ends.
+func (q *lifecycleQueue) next(ctx context.Context) (dequeued, bool) {
 	for {
 		q.mu.Lock()
 		if len(q.pending) > 0 {
-			req := q.pending[0]
+			d := dequeued{req: q.pending[0]}
 			q.pending = q.pending[1:]
-			var arrived time.Time
-			if req.LinksOnly {
-				arrived, q.linksArrived = q.linksArrived, time.Time{}
+			if d.req.LinksOnly {
+				d.arrived, q.linksArrived = q.linksArrived, time.Time{}
+				d.covers = q.linksSeq
 			}
 			q.mu.Unlock()
-			return req, arrived, true
+			return d, true
 		}
 		wake := q.wakeLocked()
 		q.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return graph.LifecycleRunRequest{}, time.Time{}, false
+			return dequeued{}, false
 		case <-wake:
 		}
 	}
@@ -207,46 +225,100 @@ func unionPaths(a, b []string) []string {
 
 // runLifecycleQueue is the one lifecycle worker: it runs queued passes in
 // order on ctx, supersession's run context, with no other time limit (design
-// D3). Stop cancels ctx, which ends the running pass, and the pending requests
-// are discarded.
+// D3), except a links-only pass's deadline (one-shot-relationship-links D5).
+// Stop cancels ctx, which ends the running pass, and the pending requests are
+// discarded.
 func (c *Component) runLifecycleQueue(ctx context.Context) {
 	defer c.lifecycle.discard()
 	for {
-		req, arrived, ok := c.lifecycle.next(ctx)
+		d, ok := c.lifecycle.next(ctx)
 		if !ok {
 			return
 		}
-		resp, err := c.runLifecyclePass(ctx, req)
-		if hook := c.onLifecyclePass; hook != nil {
-			hook(req, resp, err)
+		if !c.runQueuedPass(ctx, d) {
+			return
 		}
-		if ctx.Err() != nil {
-			return // stopping: a cancelled pass is not a failing one
+		if hook := c.onLifecycleSettled; hook != nil {
+			hook(d.req)
 		}
-		if err != nil && req.LinksOnly && indexBehindOnly(err) && c.clock().Sub(arrived) < linksOnlyBound {
-			// The index catches up by itself: ask again later, off the gate
-			// and the queue (one-shot-relationship-links D5).
-			c.logger.Info("links-only lifecycle pass waits for the graph index; retrying",
-				"org", req.Org, "retry_in", linksOnlyRetryWait, "error", err)
-			c.retryLinksOnly(ctx, req, arrived)
-			continue
+	}
+}
+
+// runQueuedPass runs one dequeued request and settles its outcome: health, a
+// links-only retry, or what a links-only success covers. It reports false when
+// ctx ended, as Stop does.
+func (c *Component) runQueuedPass(ctx context.Context, d dequeued) bool {
+	req := d.req
+	passCtx, deadline := ctx, time.Time{}
+	if req.LinksOnly {
+		// The bound is a deadline from the request's arrival, held across
+		// its wait for the gate, its retries and the pass's own reads: a pass
+		// it would outlive is refused, never late (review round 1 finding 3).
+		deadline = d.arrived.Add(c.linksOnlyBound())
+		left := deadline.Sub(c.clock())
+		if left <= 0 {
+			c.linksPastBound(req, nil)
+			return true
 		}
-		if err != nil && req.LinksOnly && indexBehindOnly(err) {
-			c.lifecycleFailing.Enter(c.logger,
-				"links-only lifecycle pass still waits for the graph index after its bound — doc links stay unwritten",
-				"org", req.Org, "bound", linksOnlyBound, "error", err)
-			continue
-		}
-		if err != nil {
-			// The requester was told "accepted" and learns of a failure only
-			// here. Edge-triggered (ADR-0011): a run of failures is one WARN.
-			c.lifecycleFailing.Enter(c.logger,
-				"staleness lifecycle pass is failing — retractions may linger, or doc links lag",
-				"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath, "error", err)
-			continue
+		var cancel context.CancelFunc
+		passCtx, cancel = context.WithTimeout(ctx, left)
+		defer cancel()
+	}
+	resp, err := c.runLifecyclePass(passCtx, req)
+	if hook := c.onLifecyclePass; hook != nil {
+		hook(req, resp, err)
+	}
+	if ctx.Err() != nil {
+		return false // stopping: a cancelled pass is not a failing one
+	}
+	switch {
+	case req.LinksOnly && err != nil && (passCtx.Err() != nil || !c.clock().Before(deadline)):
+		c.linksPastBound(req, err)
+	case req.LinksOnly && retryableLinksOnly(err):
+		// The index catches up, and writes stop, by themselves: ask again
+		// later, off the gate and the queue (one-shot-relationship-links D5).
+		c.logger.Info("links-only lifecycle pass waits for the graph index; retrying",
+			"org", req.Org, "retry_in", linksOnlyRetryWait, "error", err)
+		c.retryLinksOnly(ctx, req, d.arrived, d.covers)
+	case err != nil:
+		// The requester was told "accepted" and learns of a failure only
+		// here. Edge-triggered (ADR-0011): a run of failures is one WARN.
+		c.lifecycleFailing.Enter(c.logger,
+			"staleness lifecycle pass is failing — retractions may linger, or doc links lag",
+			"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath, "error", err)
+	default:
+		if req.LinksOnly {
+			c.coverLinksOnly(d.covers)
 		}
 		c.lifecycleFailing.Clear(c.logger, "staleness lifecycle pass recovered")
 	}
+	return true
+}
+
+// linksPastBound reports a links-only request whose deadline passed before a
+// pass of it succeeded.
+func (c *Component) linksPastBound(req graph.LifecycleRunRequest, err error) {
+	c.lifecycleFailing.Enter(c.logger,
+		"links-only lifecycle pass did not succeed within its bound — doc links stay unwritten",
+		"org", req.Org, "bound", c.linksOnlyBound(), "error", err)
+}
+
+// coverLinksOnly records that a successful links-only pass covered every
+// links-only admission up to covers.
+func (c *Component) coverLinksOnly(covers uint64) {
+	for {
+		cur := c.linksCovered.Load()
+		if covers <= cur || c.linksCovered.CompareAndSwap(cur, covers) {
+			return
+		}
+	}
+}
+
+// retryableLinksOnly reports a links-only failure that resolves by itself:
+// the graph index behind the asked revision, or a listing the store wrote
+// under (errListingMoved).
+func retryableLinksOnly(err error) bool {
+	return err != nil && (indexBehindOnly(err) || errors.Is(err, errListingMoved))
 }
 
 // Links-only retry bounds (one-shot-relationship-links D5): a pass that fails
@@ -257,15 +329,35 @@ const (
 	linksOnlyBound     = 30 * time.Minute
 )
 
+// linksOnlyBound is the links-only deadline's length; a test shortens it.
+func (c *Component) linksOnlyBound() time.Duration {
+	if c.linksBound > 0 {
+		return c.linksBound
+	}
+	return linksOnlyBound
+}
+
 // retryLinksOnly queues req again after linksOnlyRetryWait, keeping its
-// arrival, unless ctx (the run context Stop cancels) ends first. The wait holds
-// neither the run gate nor the queue.
-func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest, arrived time.Time) {
+// arrival, unless ctx (the run context Stop cancels) ends first, or a
+// links-only pass that began after req's admission succeeded meanwhile
+// (covers): that pass read everything req asked about. The wait holds neither
+// the run gate nor the queue.
+func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest, arrived time.Time, covers uint64) {
 	c.workers.Go(func() {
 		select {
 		case <-ctx.Done():
 			return
 		case <-c.afterFn()(linksOnlyRetryWait):
+		}
+		if c.linksCovered.Load() >= covers {
+			c.logger.Debug("links-only retry covered by a later pass", "org", req.Org)
+			if hook := c.onLinksRetry; hook != nil {
+				hook(false)
+			}
+			return
+		}
+		if hook := c.onLinksRetry; hook != nil {
+			defer hook(true)
 		}
 		if _, err := c.lifecycle.pushAt(req, arrived); errors.Is(err, errLifecycleQueueFull) {
 			c.lifecycleFailing.Enter(c.logger,

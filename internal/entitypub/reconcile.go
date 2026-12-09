@@ -291,20 +291,40 @@ func (p *Publisher) reconcile(ctx context.Context, job reconcileJob) {
 	}
 }
 
-// Applied is applied for a caller outside the publisher: whether stored holds
-// every desired statement, as a publish of it is stored, at its own timestamp
-// or a later one. desired is what a handler offered: graph-ingest stores an
-// empty source as the envelope's (semsource), so it is compared so. A frozen
-// source's link-visibility check reads it (one-shot-relationship-links D4).
-func Applied(stored *gtypes.EntityState, desired []message.Triple) bool {
-	stamped := make([]message.Triple, len(desired))
-	for i, t := range desired {
+// HoldsExactly reports whether stored's statements under the predicates keep
+// selects, from the sources desired names, are exactly desired as a publish of
+// it is stored: each one present and none other. Content decides, not time:
+// a statement offered without a timestamp matches a stored one of any time.
+// A frozen source's link-visibility check reads it, so a retained statement
+// the new write no longer carries keeps the entity unseen
+// (one-shot-relationship-links D4, review round 1 finding 1).
+func HoldsExactly(stored *gtypes.EntityState, desired []message.Triple, keep func(predicate string) bool) bool {
+	want := make(map[string]bool, len(desired))
+	sources := map[string]bool{envelopeSource: true}
+	for _, t := range desired {
 		if t.Source == "" {
 			t.Source = envelopeSource
 		}
-		stamped[i] = t
+		sources[t.Source] = true
+		want[contentKey(t)] = true
 	}
-	return applied(stored, stamped)
+	have := make(map[string]bool, len(want))
+	if stored != nil {
+		for _, t := range stored.Triples {
+			if keep(t.Predicate) && sources[t.Source] {
+				have[contentKey(t)] = true
+			}
+		}
+	}
+	if len(have) != len(want) {
+		return false
+	}
+	for k := range want {
+		if !have[k] {
+			return false
+		}
+	}
+	return true
 }
 
 // applied reports whether this publish's stream write, or a later one with

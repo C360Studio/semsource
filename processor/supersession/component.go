@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/c360studio/semengine/component"
@@ -98,9 +99,20 @@ type Component struct {
 	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
 	onLifecycleStat      func(path string)
 	beforeLifecycleAdmit func()
-	// now and after replace the links-only retry's clock and timer in tests.
-	now   func() time.Time
-	after func(time.Duration) <-chan time.Time
+	// now and after replace the links-only retry's clock and timer in tests;
+	// linksBound shortens the links-only deadline; onLifecycleSettled runs
+	// once a dequeued request's outcome is settled (health, retry, cover).
+	now                func() time.Time
+	after              func(time.Duration) <-chan time.Time
+	linksBound         time.Duration
+	onLifecycleSettled func(graph.LifecycleRunRequest)
+	// onLinksRetry reports each woken links-only retry: queued, or dropped
+	// as covered.
+	onLinksRetry func(queued bool)
+
+	// linksCovered is the links-only admission count the last successful
+	// links-only pass covered (lifecycle_queue.go, coverLinksOnly).
+	linksCovered atomic.Uint64
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -472,15 +484,22 @@ func (c *Component) Health() component.HealthStatus {
 	startTime := c.startTime
 	c.mu.RUnlock()
 
-	status := "stopped"
+	status, lastErr := "stopped", ""
 	if running {
 		status = "running"
+	}
+	if running && c.lifecycleFailing.Active() {
+		// Degraded, not unhealthy: an unhealthy component makes the whole
+		// service not ready, and the source still answers. The WARN that
+		// entered the condition carries the cause (ADR-0011).
+		status, lastErr = "degraded", "staleness lifecycle work is failing or past its bound; doc links may be missing"
 	}
 	return component.HealthStatus{
 		Healthy:   running,
 		LastCheck: time.Now(),
 		Uptime:    time.Since(startTime),
 		Status:    status,
+		LastError: lastErr,
 	}
 }
 

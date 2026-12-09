@@ -21,6 +21,8 @@ import (
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
+const dcTitle = ast.DcTitle
+
 const (
 	method  = "acme.semsource.svc.golang.method.natsclient-client-go-Client-Close"
 	client  = "acme.semsource.svc.golang.struct.natsclient-client-go-Client"
@@ -53,6 +55,8 @@ func methodTriples(at, receiverAt time.Time) []message.Triple {
 type graphStub struct {
 	mu     sync.Mutex
 	states map[string]gtypes.EntityState
+	// onList, when set, runs at the start of each listing page.
+	onList func()
 }
 
 func newGraphStub() *graphStub {
@@ -73,6 +77,9 @@ func (g *graphStub) RequestClassified(_ context.Context, subject string, raw []b
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return nil, err
 	}
+	if g.onList != nil {
+		g.onList()
+	}
 	g.mu.Lock()
 	var out []gtypes.EntityState
 	for id, s := range g.states {
@@ -85,8 +92,9 @@ func (g *graphStub) RequestClassified(_ context.Context, subject string, raw []b
 }
 
 // TestAQualifiedMentionWaitsForItsReceiver: on a kept store the method already
-// shows its title, path and type, but the seed's receiver write has not
-// applied, so the entity is unseen; once the receiver applies it is seen. A
+// shows its title, path, type, language and package, but not yet the receiver
+// the seed's write carries, so the entity is unseen; once the receiver applies
+// it is seen. A
 // statement that decides no link (the body hash) is never waited for.
 // spec: doc-code-links / A source indexed once links once its seed is visible in the graph
 func TestAQualifiedMentionWaitsForItsReceiver(t *testing.T) {
@@ -99,8 +107,13 @@ func TestAQualifiedMentionWaitsForItsReceiver(t *testing.T) {
 		t.Fatalf("recorded %d entities, want 2 (nothing after Seal)", f.Len())
 	}
 	g := newGraphStub()
-	kept := methodTriples(seedAt, oldAt)
-	g.set(method, kept[:len(kept)-1]...) // no body hash stored, receiver from an older write
+	var pending []message.Triple // title, path, type, language, package; not yet the receiver
+	for _, s := range methodTriples(seedAt, seedAt) {
+		if s.Predicate != ast.CodeReceiver && s.Predicate != "code.body.hash" {
+			pending = append(pending, s)
+		}
+	}
+	g.set(method, pending...)
 	g.set(passage, tr(passage, source.DocMention, "id//Client.Close", seedAt))
 	if n, err := f.Unseen(context.Background(), g); err != nil || n != 1 {
 		t.Fatalf("unseen = %d, %v; want 1 (the method's receiver is pending)", n, err)
@@ -300,4 +313,69 @@ func TestASendFailingAcrossTheBoundSaysSo(t *testing.T) {
 	if !fail.Active() || !strings.Contains(logs.String(), "request not sent") {
 		t.Fatalf("degraded %v, log %q; want degraded naming the send", fail.Active(), logs.String())
 	}
+}
+
+// TestARetainedMentionTheSeedRemovedKeepsThePassageUnseen: a store kept from
+// an earlier seed holds mentions A and B; the new seed offers only A, or none.
+// The passage is unseen until the stored mentions are exactly the offered
+// ones, so the pass never links from the removed B.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestARetainedMentionTheSeedRemovedKeepsThePassageUnseen(t *testing.T) {
+	const other = "acme.semsource.docs.web.chunk.q"
+	var f Facts
+	f.Record(passage, []message.Triple{{Subject: passage, Predicate: source.DocMention, Object: "id//A"}})
+	f.Record(other, []message.Triple{{Subject: other, Predicate: dcTitle, Object: "Q"}})
+	f.Seal()
+	g := newGraphStub()
+	g.set(passage, tr(passage, source.DocMention, "id//A", oldAt), tr(passage, source.DocMention, "id//B", oldAt))
+	g.set(other, tr(other, dcTitle, "Q", oldAt), tr(other, source.DocMention, "id//B", oldAt))
+	ctx := context.Background()
+	if n, err := f.Unseen(ctx, g); err != nil || n != 2 {
+		t.Fatalf("with B retained: unseen %d, %v; want 2", n, err)
+	}
+	g.set(passage, tr(passage, source.DocMention, "id//A", seedAt))
+	g.set(other, tr(other, dcTitle, "Q", seedAt))
+	if n, err := f.Unseen(ctx, g); err != nil || n != 0 {
+		t.Fatalf("once the seed's writes replaced them: unseen %d, %v; want 0", n, err)
+	}
+}
+
+// TestNothingIsSentPastTheBound: the passage first shows one second past the
+// bound, and in a second run a listing that began before the bound ends past
+// it showing the passage; neither run sends, and both report.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestNothingIsSentPastTheBound(t *testing.T) {
+	t.Run("visible after the deadline", func(t *testing.T) {
+		g := newGraphStub()
+		h := runWaiter(t, seededFacts(), g)
+		<-h.parked
+		g.set(passage, tr(passage, source.DocMention, "id//Client.Close", seedAt))
+		h.clock.Store(int64(Bound + time.Second))
+		h.timer <- time.Time{}
+		<-h.done
+		if len(h.sent) != 0 || !h.fail.Active() {
+			t.Fatalf("sent %d, degraded %v; want none sent and degraded", len(h.sent), h.fail.Active())
+		}
+	})
+	t.Run("a listing that spans the deadline", func(t *testing.T) {
+		g := newGraphStub()
+		var h *harness
+		var lists atomic.Int32
+		g.onList = func() {
+			if lists.Add(1) == 2 { // the second listing, after one sleep, ends past the bound
+				h.clock.Store(int64(Bound + time.Second))
+				g.mu.Lock()
+				g.states[passage] = gtypes.EntityState{ID: passage, Triples: []message.Triple{tr(passage, source.DocMention, "id//Client.Close", seedAt)}}
+				g.mu.Unlock()
+			}
+		}
+		h = runWaiter(t, seededFacts(), g)
+		<-h.parked
+		h.clock.Store(int64(Bound - time.Second))
+		h.timer <- time.Time{}
+		<-h.done
+		if len(h.sent) != 0 || !h.fail.Active() {
+			t.Fatalf("sent %d, degraded %v; want none sent and degraded", len(h.sent), h.fail.Active())
+		}
+	})
 }

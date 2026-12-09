@@ -71,8 +71,8 @@ var processPeers = newPeerRegistry()
 
 // install makes view pw's current view, replacing its previous one, unless
 // owner has stopped. A registration pw adds (its first view) marks every other
-// path whose last read did not see it as owing a re-link, and those paths'
-// owners are told after the lock is released (one-shot-relationship-links D1).
+// running path whose last read did not see it as owing a re-link, and starts
+// those paths' owners' re-link (one-shot-relationship-links D1).
 func (r *peerRegistry) install(authority entityid.Authority, owner *Component, pw *pathWatcher, view *golang.View) {
 	r.mu.Lock()
 	if owner.peersClosed {
@@ -86,8 +86,8 @@ func (r *peerRegistry) install(authority entityid.Authority, owner *Component, p
 	}
 	_, known := regs[pw]
 	regs[pw] = peerRegistration{owner: owner, view: view}
-	var owed []*Component
 	if !known {
+		var owed []*Component
 		for reader, read := range r.reads {
 			if reader != pw && read.authority == authority && !read.saw[pw] {
 				reader.relinkOwed.Store(true)
@@ -96,10 +96,23 @@ func (r *peerRegistry) install(authority entityid.Authority, owner *Component, p
 				}
 			}
 		}
+		// Under the lock close takes, so no stopped owner is admitted a
+		// worker after its join (review round 1 finding 5). startRelink takes
+		// no registry lock.
+		for _, c := range owed {
+			c.startRelink()
+		}
 	}
 	r.mu.Unlock()
-	for _, c := range owed {
-		c.relinkMissedPeers()
+}
+
+// admit runs fn under the registry lock unless owner has stopped, so work fn
+// starts is admitted before close or never.
+func (r *peerRegistry) admit(owner *Component, fn func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !owner.peersClosed {
+		fn()
 	}
 }
 
@@ -167,7 +180,9 @@ func (r *peerRegistry) read(authority entityid.Authority, self *pathWatcher, own
 				saw[pw] = true
 			}
 		}
-		r.reads[self] = peerRead{authority: authority, owner: owner, saw: saw}
+		if !owner.peersClosed { // a walk still reading at Stop registers nothing
+			r.reads[self] = peerRead{authority: authority, owner: owner, saw: saw}
+		}
 		r.mu.Unlock()
 	}
 	if len(views) == 0 {

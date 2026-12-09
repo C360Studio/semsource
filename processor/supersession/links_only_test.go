@@ -3,6 +3,7 @@ package supersession
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	semsourceast "github.com/c360studio/semsource/source/ast"
 )
 
 // linksOnlyComponent is a supersession component over w whose lifecycle worker
@@ -36,7 +38,21 @@ func linksOnlyComponent(t *testing.T, w *linkWorld, clock *atomic.Int64, waits *
 		},
 	}
 	c.lifecycle.open()
-	c.onLifecyclePass = func(req graph.LifecycleRunRequest, _ graph.LifecycleRunResponse, err error) {
+	// A result is delivered once the worker has settled the pass's outcome
+	// (health, retry timer armed, cover recorded), so a test that reads it may
+	// move the clock or read health (review round 1 finding 7). A request
+	// refused before any pass ran is delivered with errNoPass.
+	var last error
+	ran := false
+	c.onLifecyclePass = func(_ graph.LifecycleRunRequest, _ graph.LifecycleRunResponse, err error) {
+		last, ran = err, true
+	}
+	c.onLifecycleSettled = func(req graph.LifecycleRunRequest) {
+		err := last
+		if !ran {
+			err = errNoPass
+		}
+		last, ran = nil, false
 		results <- passResult{req: req, err: err}
 	}
 	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
@@ -50,6 +66,9 @@ func linksOnlyComponent(t *testing.T, w *linkWorld, clock *atomic.Int64, waits *
 	})
 	return c, results, cancel
 }
+
+// errNoPass is the result of a request settled without a pass.
+var errNoPass = errors.New("no pass ran")
 
 func sendLinksOnly(t *testing.T, c *Component) {
 	t.Helper()
@@ -173,13 +192,15 @@ func TestLinksOnlyRetriesIndexLagUntilASuccess(t *testing.T) {
 	}
 }
 
-// TestLinksOnlyIndexLagPastTheBoundIsVisible: a links-only pass still refused
-// for index lag 30 minutes after its request arrived is not retried and enters
-// the failing condition.
+// TestLinksOnlyIndexLagPastTheBoundIsVisible: a links-only request whose
+// retry comes due once it is 30 minutes old runs no pass, writes nothing even
+// though the index has caught up, enters the failing condition, and shows as
+// degraded health; a later request that succeeds clears it.
 // spec: entity-staleness / A links-only lifecycle request links without judging
 func TestLinksOnlyIndexLagPastTheBoundIsVisible(t *testing.T) {
+	const p = sysSvc + "web.chunk.p"
 	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
-		passageWith(sysSvc+"web.chunk.p", "NewController"))
+		passageWith(p, "NewController"))
 	w.notReached = 1 << 20
 	var clock atomic.Int64
 	var waits atomic.Int32
@@ -187,19 +208,150 @@ func TestLinksOnlyIndexLagPastTheBoundIsVisible(t *testing.T) {
 	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
 
 	sendLinksOnly(t, c)
-	<-results
-	// Fire the retry once the request is 30 minutes old: its pass fails again
-	// and the bound has passed.
-	clock.Store(int64(linksOnlyBound))
+	if r := <-results; !indexBehindOnly(r.err) {
+		t.Fatalf("first pass err = %v, want the index behind", r.err)
+	}
+	// The index catches up one second after the bound, as the retry comes due.
+	w.notReached = 0
+	clock.Store(int64(linksOnlyBound + time.Second))
 	timer <- time.Time{}
-	if r := <-results; r.err == nil {
-		t.Fatal("pass at the bound succeeded, want the index still behind")
+	if r := <-results; !errors.Is(r.err, errNoPass) {
+		t.Fatalf("retry past the bound: %v, want no pass", r.err)
+	}
+	if got := w.links(p); len(got) != 0 {
+		t.Fatalf("a request past its bound linked %v", got)
 	}
 	if n := waits.Load(); n != 1 {
-		t.Fatalf("retry waits = %d, want 1 (none at the bound)", n)
+		t.Fatalf("retry waits = %d, want 1 (none past the bound)", n)
 	}
-	if !c.lifecycleFailing.Active() {
-		t.Fatal("index lag past the bound did not enter the failing condition")
+	if h := c.Health(); !c.lifecycleFailing.Active() || h.Status != "degraded" || h.LastError == "" {
+		t.Fatalf("past the bound: failing %v, health %+v; want failing and degraded", c.lifecycleFailing.Active(), h)
+	}
+	sendLinksOnly(t, c)
+	if r := <-results; r.err != nil {
+		t.Fatalf("a fresh request: %v, want success", r.err)
+	}
+	if h := c.Health(); c.lifecycleFailing.Active() || h.Status != "running" {
+		t.Fatalf("after a success: failing %v, health %+v; want recovered", c.lifecycleFailing.Active(), h)
+	}
+}
+
+// TestALinksOnlyPassReadingAcrossItsDeadlineWritesNothing: a pass whose
+// listing is still running when the request's deadline passes ends without
+// linking and enters the failing condition.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlyPassReadingAcrossItsDeadlineWritesNothing(t *testing.T) {
+	const p = sysSvc + "web.chunk.p"
+	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
+		passageWith(p, "NewController"))
+	var endedByDeadline atomic.Bool
+	w.beforeList = func(ctx context.Context) error {
+		select { // the listing outlasts the deadline
+		case <-ctx.Done():
+			endedByDeadline.Store(true)
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			return errors.New("the listing outlived its pass's deadline")
+		}
+	}
+	var clock atomic.Int64
+	var waits atomic.Int32
+	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, make(chan time.Time))
+	c.now = nil // the deadline runs on the real clock here
+	c.linksBound = 50 * time.Millisecond
+
+	sendLinksOnly(t, c)
+	if r := <-results; r.err == nil || !endedByDeadline.Load() {
+		t.Fatalf("a pass that read across its deadline: %v, ended by the deadline %v; want ended by it", r.err, endedByDeadline.Load())
+	}
+	if got := w.links(p); len(got) != 0 || waits.Load() != 0 || !c.lifecycleFailing.Active() {
+		t.Fatalf("links %v, retries %d, failing %v; want none, none, failing", got, waits.Load(), c.lifecycleFailing.Active())
+	}
+}
+
+// TestALinksOnlyListingTheStoreWroteUnderIsRetried: a key overwritten while
+// the pass lists can be left out of the listing (semengine#821). With the
+// passage, its sole target or the target's qualifier left out and the store
+// written meanwhile, the pass does not succeed; its retry, over a quiet store,
+// links.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlyListingTheStoreWroteUnderIsRetried(t *testing.T) {
+	const (
+		p      = sysSvc + "web.chunk.p"
+		target = sysSvc + "golang.method.c-go-Client-Close"
+		client = sysSvc + "golang.struct.c-go-Client"
+	)
+	for _, omitted := range []string{p, target, client} {
+		t.Run(omitted, func(t *testing.T) {
+			w := newLinkWorld(linkCode(client, "struct", "Client", "c.go", "svc"),
+				linkCode(target, "method", "Close", "c.go", "svc", ref(semsourceast.CodeReceiver, client)),
+				passageWith(p, "Client.Close"))
+			w.omit[omitted] = true
+			var clock atomic.Int64
+			var waits atomic.Int32
+			timer := make(chan time.Time)
+			c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
+			reads := 0
+			c.entityHead = func(context.Context) (uint64, error) {
+				reads++
+				if reads == 2 { // the store took a write while the first pass listed
+					w.rev++
+				}
+				return w.rev, nil
+			}
+
+			sendLinksOnly(t, c)
+			if r := <-results; !errors.Is(r.err, errListingMoved) {
+				t.Fatalf("pass over a moving store: %v, want errListingMoved", r.err)
+			}
+			if got := w.links(p); len(got) != 0 {
+				t.Fatalf("links after the moved pass = %v", got)
+			}
+			delete(w.omit, omitted)
+			timer <- time.Time{}
+			if r := <-results; r.err != nil {
+				t.Fatalf("retry over a quiet store: %v", r.err)
+			}
+			if got := w.links(p); !slices.Equal(got, []string{target}) {
+				t.Fatalf("links = %v, want [%s]", got, target)
+			}
+		})
+	}
+}
+
+// TestALinksOnlySuccessCoversAnEarlierWaitingRetry: request A fails for index
+// lag and waits; request B, admitted later, succeeds. A's retry comes due and
+// is dropped: B's pass began after A's admission. A request admitted after
+// B's pass began would still run.
+// spec: entity-staleness / A links-only lifecycle request links without judging
+func TestALinksOnlySuccessCoversAnEarlierWaitingRetry(t *testing.T) {
+	const p = sysSvc + "web.chunk.p"
+	w := newLinkWorld(fn(sysSvc+"golang.function.a-go-NewController", "NewController", "a.go", "svc"),
+		passageWith(p, "NewController"))
+	w.notReached = 1 << 20
+	var clock atomic.Int64
+	var waits atomic.Int32
+	timer := make(chan time.Time)
+	c, results, _ := linksOnlyComponent(t, w, &clock, &waits, timer)
+	retried := make(chan bool, 1)
+	c.onLinksRetry = func(queued bool) { retried <- queued }
+
+	sendLinksOnly(t, c) // A
+	if r := <-results; !indexBehindOnly(r.err) {
+		t.Fatalf("A: %v, want the index behind", r.err)
+	}
+	w.notReached = 0
+	sendLinksOnly(t, c) // B
+	if r := <-results; r.err != nil {
+		t.Fatalf("B: %v, want success", r.err)
+	}
+	listings := w.listings
+	timer <- time.Time{}
+	if queued := <-retried; queued || w.listings != listings {
+		t.Fatalf("A's retry after B's covering success: queued %v, listings %d -> %d; want dropped", queued, listings, w.listings)
+	}
+	if c.lifecycle.size() != 0 || len(results) != 0 {
+		t.Fatal("A's covered retry left work behind")
 	}
 }
 
@@ -239,7 +391,7 @@ func TestALinksOnlyRetryDroppedOnAFullQueueIsVisible(t *testing.T) {
 		c.lifecycle.pending = append(c.lifecycle.pending, graph.LifecycleRunRequest{Org: "acme", Reason: fmt.Sprint(i)})
 	}
 	timer <- time.Time{}
-	c.retryLinksOnly(context.Background(), graph.LinksOnlyRequest("acme"), time.Time{})
+	c.retryLinksOnly(context.Background(), graph.LinksOnlyRequest("acme"), time.Time{}, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := c.workers.Wait(ctx); err != nil {

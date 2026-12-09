@@ -22,9 +22,17 @@ import (
 var errRelinkRefused = errors.New("checkout differs from its seed")
 
 // relinkMissedPeers starts the re-link worker for a frozen source whose seed
-// is over, unless one is running; that one picks up the new marks. A watched
-// or swept source ignores it: its next sweep walks again.
+// is over, unless one is running or the source has stopped.
 func (c *Component) relinkMissedPeers() {
+	if c.peers != nil {
+		c.peers.admit(c, c.startRelink)
+	}
+}
+
+// startRelink is relinkMissedPeers for a caller holding the registry lock,
+// which has checked the source has not stopped. A running worker picks up the
+// new marks. A watched or swept source ignores it: its next sweep walks again.
+func (c *Component) startRelink() {
 	if !c.frozen() || !c.seedDone.Load() {
 		return
 	}

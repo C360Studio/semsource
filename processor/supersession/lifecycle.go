@@ -280,6 +280,10 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 // linksOnlyAttempt is lifecycleAttempt for a links-only request: the same head
 // read and listing, then only the linker, with no scope, oracle, omitted-stale
 // read or marker write (one-shot-relationship-links D4).
+// errListingMoved ends a links-only attempt whose listing the store wrote
+// under: the listing may have left out a key, so it is retried.
+var errListingMoved = errors.New("the graph took writes while the links-only pass listed it")
+
 func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (graph.LifecycleRunResponse, bool, error) {
 	head, headErr := c.entityStatesHead(ctx)
 	entities, truncated, err := q.queryPrefixAll(ctx, c.authority.Org+"."+c.authority.Platform, c.config.maxEntities())
@@ -288,6 +292,15 @@ func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut 
 	}
 	if truncated {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	// graph.query.prefix can leave out a key overwritten while it lists
+	// (semengine#821), and nothing re-runs a frozen source's pass: it counts
+	// only when the store took no write during its listing, so the listing
+	// covers every passage and target (review round 1 finding 2).
+	if headErr == nil {
+		if after, err := c.entityStatesHead(ctx); err != nil || after != head {
+			return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w (head %d before, %d after, %v)", errListingMoved, head, after, err)
+		}
 	}
 	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, linkInput{
 		entities: entities, applied: map[string]bool{},

@@ -503,3 +503,48 @@ func TestPeerRegistryMarksOnlyReadersThatMissedTheView(t *testing.T) {
 		t.Fatal("a reader whose last read saw x was marked by x's second first install")
 	}
 }
+
+// TestAStoppedSourceTakesNoRelinkWork: once a frozen source's registry
+// entries are closed (Stop), a walk still reading registers nothing and a
+// later first install neither marks it nor starts its worker; reopened
+// (Start), the same reads are recorded and a first install starts one.
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestAStoppedSourceTakesNoRelinkWork(t *testing.T) {
+	f := newRelinkFixture(t)
+	app := newPeerPath(t, peerAuth, "app", appRoot(t))
+	ca, _ := f.component(app)
+	ca.relinkCtx = f.ctx
+	ca.seedDone.Store(true)
+	other := &Component{authority: peerAuth}
+
+	t.Run("a read after close, then an install", func(t *testing.T) {
+		f.reg.close(ca)
+		f.reg.read(peerAuth, app, ca)
+		if _, kept := f.reg.reads[app]; kept {
+			t.Fatal("a read after close registered the stopped source")
+		}
+		f.reg.install(peerAuth, other, &pathWatcher{}, &golang.View{ModulePath: "example.org/x"})
+		if app.relinkOwed.Load() || ca.relinkRunning.Load() {
+			t.Fatalf("stopped source: owed %v, worker %v; want neither", app.relinkOwed.Load(), ca.relinkRunning.Load())
+		}
+	})
+	t.Run("a read before close, an install after", func(t *testing.T) {
+		f.reg.open(ca)
+		f.reg.read(peerAuth, app, ca)
+		f.reg.close(ca)
+		f.reg.install(peerAuth, other, &pathWatcher{}, &golang.View{ModulePath: "example.org/y"})
+		ca.relinkMissedPeers()
+		if app.relinkOwed.Load() || ca.relinkRunning.Load() {
+			t.Fatalf("stopped source: owed %v, worker %v; want neither", app.relinkOwed.Load(), ca.relinkRunning.Load())
+		}
+	})
+	t.Run("reopened", func(t *testing.T) {
+		f.reg.open(ca)
+		f.reg.read(peerAuth, app, ca)
+		f.reg.install(peerAuth, other, &pathWatcher{}, &golang.View{ModulePath: "example.org/z"})
+		f.wait(ca)
+		if app.relinkOwed.Load() {
+			t.Fatal("a running source's mark was not taken by its worker")
+		}
+	})
+}

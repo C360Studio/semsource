@@ -3,8 +3,8 @@
 // accepted every write; graph-ingest applies them later. So a frozen source
 // records, while it seeds, the statements each offered entity carries that
 // decide a link (doclink.IsLinkPredicate), and after settlement lists its own
-// systems until the graph holds every one of them, by the publisher's own
-// applied rule (entitypub.Applied). Only then does it send one links-only
+// systems until the graph holds exactly those for every entity
+// (entitypub.HoldsExactly). Only then does it send one links-only
 // lifecycle request, whose pass therefore covers the seed's graph-applied
 // facts. If that takes longer than the bound, it reports and sends nothing.
 //
@@ -51,7 +51,8 @@ type Facts struct {
 
 // Record keeps id's link statements from triples, a payload being sent; a
 // later record of the same ID replaces it, as the later write does. An entity
-// with no link statement is not recorded. Nothing is recorded once sealed.
+// with none is recorded too: a store kept from an earlier seed may still hold
+// statements this write removes. Nothing is recorded once sealed.
 func (f *Facts) Record(id string, triples []message.Triple) {
 	if f == nil {
 		return
@@ -64,7 +65,7 @@ func (f *Facts) Record(id string, triples []message.Triple) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.sealed || len(keep) == 0 {
+	if f.sealed {
 		return
 	}
 	if f.want == nil {
@@ -101,9 +102,10 @@ func (f *Facts) Len() int {
 }
 
 // Unseen lists each system holding a recorded entity and returns how many
-// recorded entities the listing does not show holding their link statements.
-// A listing can leave out a key overwritten while it runs, so an entity it
-// does not show is unseen, never absent.
+// recorded entities the listing does not show holding exactly their link
+// statements: each offered one, and no other a kept store retained. A listing
+// can leave out a key overwritten while it runs, so an entity it does not show
+// is unseen, never absent; one recorded with none and never stored is seen.
 func (f *Facts) Unseen(ctx context.Context, client prefixlist.Client) (int, error) {
 	f.mu.Lock()
 	want := f.want
@@ -129,7 +131,7 @@ func (f *Facts) Unseen(ctx context.Context, client prefixlist.Client) (int, erro
 	}
 	unseen := 0
 	for id, desired := range want {
-		if !entitypub.Applied(stored[id], desired) {
+		if !entitypub.HoldsExactly(stored[id], desired, doclink.IsLinkPredicate) {
 			unseen++
 		}
 	}
@@ -162,9 +164,11 @@ type Waiter struct {
 }
 
 // Run lists until every recorded fact is visible, then sends one links-only
-// request, retrying a failed listing or send every RetryWait. Once Bound has
-// passed since Run began it enters Failing, logging how many entities are
-// still unseen, and sends nothing. It returns early when ctx ends.
+// request, retrying a failed listing or send every RetryWait. Its deadline is
+// Bound after Run began and holds across sleeps, listings and sends: a listing
+// that ends past it sends nothing, and a send never outlives it. Past it, Run
+// enters Failing, logging how many entities are still unseen, and sends
+// nothing. It returns early when ctx ends.
 func (w Waiter) Run(ctx context.Context) {
 	now, after := w.Now, w.After
 	if now == nil {
@@ -173,14 +177,14 @@ func (w Waiter) Run(ctx context.Context) {
 	if after == nil {
 		after = time.After
 	}
-	start := now()
+	deadline := now().Add(Bound)
 	// The facts are needed only until the request is sent or the wait ends.
 	defer w.Facts.release()
 	for {
 		unseen, err := w.Facts.Unseen(ctx, w.Client)
 		visible := err == nil && unseen == 0
-		if visible {
-			sendCtx, cancel := context.WithTimeout(ctx, SendTimeout)
+		if left := deadline.Sub(now()); visible && left > 0 {
+			sendCtx, cancel := context.WithTimeout(ctx, min(SendTimeout, left))
 			err = w.Send(sendCtx, graph.LinksOnlyRequest(w.Org))
 			cancel()
 			if err == nil {
@@ -192,19 +196,22 @@ func (w Waiter) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if now().Sub(start) >= Bound {
-			msg := "seed not visible in the graph within its bound — its doc-to-code links stay unwritten"
-			if visible {
-				msg = "links-only lifecycle request not sent within its bound — doc-to-code links stay unwritten"
+		if left := deadline.Sub(now()); left > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-after(min(RetryWait, left)):
 			}
-			w.Failing.Enter(w.Logger, msg, "unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
-			return
+			if deadline.Sub(now()) > 0 {
+				continue
+			}
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-after(RetryWait):
+		msg := "seed not visible in the graph within its bound — its doc-to-code links stay unwritten"
+		if visible {
+			msg = "links-only lifecycle request not sent within its bound — doc-to-code links stay unwritten"
 		}
+		w.Failing.Enter(w.Logger, msg, "unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
+		return
 	}
 }
 

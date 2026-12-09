@@ -6,6 +6,8 @@ package linkvistest
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -15,7 +17,11 @@ import (
 	"github.com/c360studio/semengine/natsclient"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/c360studio/semengine/message"
+
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/internal/degraded"
+	"github.com/c360studio/semsource/internal/linkvis"
 )
 
 // StreamGraph answers graph.query.prefix with what the publisher actually
@@ -113,4 +119,38 @@ func StreamStates(ctx context.Context, t testing.TB, client *natsclient.Client) 
 		remaining -= got
 	}
 	return states
+}
+
+// unreachable is a graph whose every listing fails.
+type unreachable struct{}
+
+func (unreachable) RequestClassified(context.Context, string, []byte, time.Duration) ([]byte, error) {
+	return nil, errors.New("graph unreachable")
+}
+
+// RunPastBound runs a waiter over one recorded fact on failing, whose clock
+// reads past the bound after its first reading, so the wait ends at the bound
+// with nothing sent, as a source's seed that never became visible does.
+func RunPastBound(t *testing.T, failing *degraded.Condition, logger *slog.Logger) {
+	t.Helper()
+	facts := &linkvis.Facts{}
+	facts.Record("acme.semsource.svc.golang.function.a-go-F", []message.Triple{
+		{Subject: "acme.semsource.svc.golang.function.a-go-F", Predicate: "dc.terms.title", Object: "F"}})
+	facts.Seal()
+	start, reads := time.Unix(0, 0), 0
+	sent := false
+	linkvis.Waiter{Facts: facts, Client: unreachable{}, Org: "acme", Logger: logger, Failing: failing,
+		Send: func(context.Context, graph.LifecycleRunRequest) error { sent = true; return nil },
+		Now: func() time.Time {
+			reads++
+			if reads == 1 {
+				return start
+			}
+			return start.Add(linkvis.Bound + time.Second)
+		},
+		After: func(time.Duration) <-chan time.Time { t.Fatal("the wait slept past its bound"); return nil },
+	}.Run(context.Background())
+	if sent || !failing.Active() {
+		t.Fatalf("past the bound: sent %v, failing %v; want nothing sent and failing", sent, failing.Active())
+	}
 }
