@@ -58,9 +58,10 @@ for r in $(jq -r '.pins | keys[]' "$key"); do
 	local_heads=$(jq -c --arg r "$r" --arg h "$head" '. + {($r): $h}' <<<"$local_heads")
 done
 
+. "$here/inventory-lib.sh"
 status=$(curl -sS --max-time 10 "$base/source-manifest/status") || refuse "no status from $base"
-jq -e '.phase == "ready" and .index.ready == true' >/dev/null <<<"$status" \
-	|| refuse "stack not ready: $(jq -c '{phase, index: .index.ready}' <<<"$status")"
+[ "$(stack_ready "$status")" = true ] \
+	|| refuse "stack not ready: $(jq -c '{phase, index: .index.ready, embedding: (.embedding.state // .embedding.ready)}' <<<"$status")"
 served_heads=$(jq -c '[.sources[] | select(.source_type == "git")
 	| {key: (.instance_name | ascii_downcase | ltrimstr("git-source-")), value: .head_commit}] | from_entries' <<<"$status")
 for r in $(jq -r '.pins | keys[]' "$key"); do
@@ -142,29 +143,26 @@ curl -sS --max-time 5 -o /dev/null -X POST \
 	-H 'MCP-Protocol-Version: 2025-06-18' -H "Mcp-Session-Id: $session" \
 	-d '{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}' "$mcp_url"
 
-# A call fails when the gateway or the tool refuses it, the transport drops it,
-# or no JSON object comes back. A JSON answer with no nodes is a genuine empty
-# answer and scores.
+# Whether a reply is a measurement is classify_reply's (inventory-lib.sh): a
+# transport failure, anything but one parseable data frame, a refusal, or a
+# deferred Fusion reply fails the step; a JSON answer with no nodes scores.
 way2() {
-	local tool="$1" args="$2" f="$work/out" t0 t1
+	local tool="$1" args="$2" raw="$work/raw" f="$work/out" t0 t1 rc=0 why
 	t0=$(now_ms)
-	curl -sS --max-time "${SCORECARD_CALL_TIMEOUT:-30}" -X POST \
+	curl -sS --max-time "${SCORECARD_CALL_TIMEOUT:-30}" -o "$raw" -X POST \
 		-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
 		-H 'MCP-Protocol-Version: 2025-06-18' -H "Mcp-Session-Id: $session" \
 		-d "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\",\"arguments\":$args}}" \
-		"$mcp_url" 2>/dev/null | sed -n 's/^data: //p' \
-		| jq -c '
-			if .result.isError == true then {isError: true, error: (.result.content[0].text // "isError")}
-			elif .error then {isError: true, error: (.error.message // "json-rpc error")}
-			elif (.result.content[0].text | type) == "string" then
-				(.result.content[0].text as $t | $t | try fromjson catch {isError: true, error: ("non-JSON result: " + $t[0:200])})
-			else {isError: true, error: "no tool result"} end' >"$f" 2>/dev/null || true
+		"$mcp_url" 2>/dev/null || rc=$?
 	t1=$(now_ms)
-	[ -s "$f" ] || echo '{"isError":true,"error":"transport failure: no MCP frame"}' >"$f"
-	local ok err
-	ok=$(jq -s 'length == 1 and (.[0] | type == "object") and (.[0].isError != true)' "$f" 2>/dev/null || echo false)
-	err=$(jq -r '.error // "not one JSON object"' "$f" 2>/dev/null | head -c 400 || echo "not JSON")
-	record semsource "$tool $args" "$f" $((t1 - t0)) "$ok" "$err"
+	[ -f "$raw" ] || : >"$raw"
+	why=$(classify_reply "$raw" "$rc" "$f")
+	if [ "$why" = ok ]; then
+		record semsource "$tool $args" "$f" $((t1 - t0)) true ""
+	else
+		record semsource "$tool $args" "$f" $((t1 - t0)) false "$why"
+	fi
+	rm -f "$raw"
 }
 
 way2 code_impact '{"query":"ManifestPayload"}'

@@ -72,6 +72,18 @@
 - [x] 6.5 `run.sh` skips the doc-band statistic when the set has no doc band; the README recipe runs to exit 0 under
   `bash -e`; dogfood output unchanged.
 
+## 7. Review round 2 (REQUEST CHANGES at f3159e7, PR #634 comment 7535200018)
+
+- [x] 7.1 A wrong assertion is counted only from a dependents list returned whole (`complete: true` and as many
+  entries as its total); fixtures for a page with a successor, a page past offset 0 and a short page.
+- [x] 7.2 SemSource code evidence is credited only by the named symbol (nodes, relations, dependents); grep/gopls keep
+  location matching; fixture for the bodyless containing-file node.
+- [x] 7.3 `inventory-lib.sh`: `run.sh`'s readiness gate (semantic index caught up or disabled) and a reply classifier
+  that fails a transport error, anything but one parseable data frame, a refusal, and a `deferred: true` reply, and
+  passes a genuine empty answer; `test-matcher.sh` section 13, and an end-to-end run against a fake server.
+- [x] 7.4 R03 requires both dependents, the governing ADR (D6) and the governing capability spec (D5); AGENTS.md stays
+  inventory evidence only; omission of each kind tested.
+
 ## 5. Verify
 
 - [x] 5.1 `task spec:check`; `task ui:image:release:test` (scripts touched); `shellcheck` on the new scripts.

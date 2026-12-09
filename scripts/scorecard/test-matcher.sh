@@ -266,20 +266,32 @@ for f in "$cmp_d"/*.json; do "$here/regrade.sh" "$f" "$here/questions-osh.json" 
 [ $? -eq 0 ] && ok "two OSH results regraded with the current set still compare" || fail "compare.sh refused two OSH results on one set"
 rm -rf "$cmp_d"
 
-echo "11. the relationship set keeps its own range, and R03 needs both halves (#610)"
+echo "11. the relationship set keeps its own range, and R03 needs every kind of evidence (#610)"
 rv=$(jq '.version' "$here/questions-rel.json")
 [ "$rv" -ge 2000 ] && [ "$rv" -lt 3000 ] && ok "relationship set version $rv is in the 2000s" || fail "relationship set version $rv is outside 2000-2999"
 r03=$(jq -c '.questions[] | select(.id == "R03")' "$here/questions-rel.json")
-code='{"name":"marshalManifest"},{"name":"TestProductionPayloadRegistryDecodesProductPayloads"}'
-doc='{"name":"advertised-surface-coverage § Requirement: Published envelopes decode through the bootstrap registry"}'
-v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"referenced_by\":[$code]}}]}")
-[ "$v" = "miss" ] && ok "R03 with both repositories' dependents and no governing doc misses" || fail "R03 code-only graded $v"
-v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"mentioned_in\":[$doc]}}]}")
-[ "$v" = "miss" ] && ok "R03 with a governing doc and no dependents misses" || fail "R03 docs-only graded $v"
-v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"referenced_by\":[{\"name\":\"marshalManifest\"}],\"mentioned_in\":[$doc]}}]}")
-[ "$v" = "miss" ] && ok "R03 with one repository's dependent and a doc misses" || fail "R03 one-repository graded $v"
-v=$(grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"referenced_by\":[$code],\"mentioned_in\":[$doc]}}]}")
-[ "$v" = "correct" ] && ok "R03 with both halves is correct" || fail "R03 with both halves graded $v"
+r03_grade() { # $@ = relation names in the answer; prints the verdict
+	local names; names=$(printf '%s\n' "$@" | jq -R . | jq -cs 'map({name: .})')
+	grade "$r03" "{\"nodes\":[{\"name\":\"ManifestPayload\",\"relations\":{\"related\":$names}}]}"
+}
+dep_ss=marshalManifest; dep_st=TestProductionPayloadRegistryDecodesProductPayloads
+adr="ADR-0003: Programmatic Source-Add API § Consequences § What is out of scope for v1"
+spec="advertised-surface-coverage Specification § Requirements § Requirement: Published envelopes decode through the bootstrap registry"
+agents="SemSource § Architecture § Component pattern"
+v=$(r03_grade "$dep_ss" "$dep_st" "$adr" "$spec")
+[ "$v" = correct ] && ok "R03 with both dependents, the governing ADR and the governing spec is correct" || fail "R03 complete answer graded $v"
+v=$(r03_grade "$dep_ss" "$dep_st")
+[ "$v" = miss ] && ok "R03 without any governing doc misses" || fail "R03 code-only graded $v"
+v=$(r03_grade "$dep_ss" "$dep_st" "$spec")
+[ "$v" = miss ] && ok "R03 without the governing ADR misses" || fail "R03 without the ADR graded $v"
+v=$(r03_grade "$dep_ss" "$dep_st" "$adr")
+[ "$v" = miss ] && ok "R03 without the governing spec misses" || fail "R03 without the spec graded $v"
+v=$(r03_grade "$dep_ss" "$dep_st" "$agents")
+[ "$v" = miss ] && ok "R03 with AGENTS.md as its only doc misses" || fail "R03 AGENTS-only graded $v"
+v=$(r03_grade "$dep_st" "$adr" "$spec")
+[ "$v" = miss ] && ok "R03 without the semsource dependent misses" || fail "R03 without semsource graded $v"
+v=$(r03_grade "$dep_ss" "$adr" "$spec")
+[ "$v" = miss ] && ok "R03 without the semteams dependent misses" || fail "R03 without semteams graded $v"
 
 echo "12. the inventory grader credits an entry only from its own repository and file (#610)"
 key="$here/results/rel-v1/inventory-key.json"
@@ -315,8 +327,62 @@ case "$got" in *wrong=1) ok "an empty dependents list claiming complete is one w
 answer=$(jq -cn --argjson n "$node" --arg s "$seed" '{nodes: [$n], dependents: {($s): {entries: [], total: 0, complete: false}}}')
 got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
 case "$got" in *wrong=0) ok "an empty dependents list that admits it is incomplete asserts nothing" ;; *) fail "incomplete dependents counted as wrong ($got)" ;; esac
+# A healthy first page of a two-entry list: K1 here, K3 on the next page.
+k1='{"name":"marshalManifest","path":"processor/source-manifest/component.go","line":221,"repository":"github-com-c360studio-semsource"}'
+answer=$(jq -cn --argjson n "$node" --arg s "$seed" --argjson e "$k1" '{nodes: [$n], dependents: {($s): {entries: [$e], total: 2, offset: 0, next_offset: 1, complete: true}}}')
+got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
+case "$got" in *K1*wrong=0) ok "a page with a successor asserts nothing about the next page" ;; *) fail "a nonfinal page counted as a wrong assertion or lost K1 ($got)" ;; esac
+answer=$(jq -cn --argjson n "$node" --arg s "$seed" --argjson e "$k1" '{nodes: [$n], dependents: {($s): {entries: [$e], total: 2, offset: 1, complete: true}}}')
+got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
+case "$got" in *wrong=0) ok "a page starting past offset 0 asserts nothing about earlier entries" ;; *) fail "a later page counted as a wrong assertion ($got)" ;; esac
+answer=$(jq -cn --argjson n "$node" --arg s "$seed" --argjson e "$k1" '{nodes: [$n], dependents: {($s): {entries: [$e], total: 2, complete: true}}}')
+got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
+case "$got" in *wrong=0) ok "a page holding fewer entries than its total asserts nothing about the rest" ;; *) fail "a short page counted as a wrong assertion ($got)" ;; esac
+# The real reply for the containing file: a bodyless file node spanning both methods, naming neither.
+filenode='{"nodes":[{"kind":"file","name":"component.go","path":"processor/source-manifest/component.go","lines":[1,1034],"repository":"github-com-c360studio-semsource","relations":{}}]}'
+got=$(igrade "[$(mstep "$filenode")]" | grep '^semsource')
+case "$got" in *K1*|*K2*|GRADER-FAILED|"") fail "a containing file node earned K1 or K2 ($got)" ;; *) ok "a containing file node that names neither method earns neither" ;; esac
+answer=$(jq -cn --argjson e "$k1" '{nodes: [], dependents: {x: {entries: [$e], total: 1, complete: true}}}')
+got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
+case "$got" in *K1*) ok "a dependent named as the symbol in its file earns the entry" ;; *) fail "a named dependent did not earn K1 ($got)" ;; esac
 got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semengine","path":"docs/adr/066-honest-graph-index-readiness.md","name":"ADR-066 § Open questions"}]}')]" | grep '^semsource')
 case "$got" in *wrong=0) ok "an unrelated search hit is not a wrong assertion" ;; *) fail "an unrelated hit counted as wrong ($got)" ;; esac
+
+echo "13. an inventory measurement scores only a whole, ready, undeferred reply (#610)"
+. "$here/inventory-lib.sh"
+td=$(mktemp -d)
+frame() { # $1 = the tool's text result (a JSON string): one SSE data frame
+	jq -cn --arg t "$1" '{jsonrpc: "2.0", id: 9, result: {content: [{type: "text", text: $t}]}}' | sed 's/^/data: /'
+}
+classify() { # $1 = raw body, $2 = curl exit; prints the verdict
+	printf '%s\n' "$1" >"$td/raw"; classify_reply "$td/raw" "$2" "$td/out"
+}
+v=$(classify "$(frame '{"nodes":[],"contract_version":"2","truncated":false}')" 0)
+[ "$v" = ok ] && ok "a genuine empty answer is a measurement" || fail "a genuine empty answer classified '$v'"
+v=$(classify "$(frame '{"nodes":[],"contract_version":"2","deferred":true,"defer_reason":"index_not_ready"}')" 0)
+[ "$v" = "deferred: index_not_ready" ] && ok "a deferred reply is not a measurement" || fail "a deferred reply classified '$v'"
+v=$(classify "$(frame '{"nodes":[{"name":"x"}]}')"$'\n''data: {"jsonrpc":"2.0","id":9,"result":' 0)
+case "$v" in ok) fail "a valid frame followed by a malformed one classified ok" ;; *) ok "a valid frame followed by a malformed one is not a measurement ($v)" ;; esac
+v=$(classify 'data: {"jsonrpc":"2.0","id":9,"result":' 0)
+[ "$v" = "malformed MCP data frame" ] && ok "a lone malformed frame is not a measurement" || fail "a malformed frame classified '$v'"
+v=$(classify 'data: {"jsonrpc":"2.0","id":9,"result":{"isError":true,"content":[{"type":"text","text":"bad query"}]}}' 0)
+case "$v" in "tool error: bad query") ok "a tool error is not a measurement" ;; *) fail "a tool error classified '$v'" ;; esac
+v=$(classify 'data: {"jsonrpc":"2.0","id":9,"error":{"code":-32602,"message":"invalid params"}}' 0)
+case "$v" in "json-rpc error: invalid params") ok "a JSON-RPC error is not a measurement" ;; *) fail "a JSON-RPC error classified '$v'" ;; esac
+v=$(classify 'event: ping' 0)
+[ "$v" = "expected one MCP data frame, got 0" ] && ok "a reply with no data frame is not a measurement" || fail "no frame classified '$v'"
+v=$(classify "$(frame '{"nodes":[]}')" 28)
+[ "$v" = "transport failure: curl exit 28" ] && ok "a transport failure is not a measurement, whatever arrived" || fail "curl exit 28 classified '$v'"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":false,"state":"catching_up"}}')
+[ "$v" = false ] && ok "a catching-up semantic index is not ready" || fail "a catching-up embedding read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":false,"state":"disabled"}}')
+[ "$v" = true ] && ok "a disabled semantic index is settled" || fail "a disabled embedding read as not ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":false},"embedding":{"ready":true}}')
+[ "$v" = false ] && ok "a building name index is not ready" || fail "a building index read as ready"
+gate='[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled")] | all'
+grep -qF -- "$gate" "$here/run.sh" && grep -qF -- "$gate" "$here/inventory-lib.sh" \
+	&& ok "inventory.sh's readiness gate is run.sh's" || fail "the readiness gates of run.sh and inventory-lib.sh differ"
+rm -rf "$td"
 
 echo
 if [ "$fails" -eq 0 ]; then

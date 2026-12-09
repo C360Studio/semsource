@@ -17,21 +17,22 @@ under it.
 
 | Q | Kinds | Verdict | Context bytes | Latency ms (first call) | Why it is not correct | Issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| R01 | semengine function ← semsource caller | miss | 12,086 | 904 | all 34 dependents in one page (`limit: 100`), every one in semengine, `complete: true`; semsource's `buildBodyResolver` absent | #576, #581 |
-| R02 | same, with a same-repository control | miss | 1,722 | 346 | control `fuseSeeds` found; semsource's `resolveCodeFile` absent, `complete: true` | #576, #581 |
-| R03 | the inventory question, whole: a dependent in each repository **and** a governing doc | miss | 1,591 | 246 | both `ManifestPayload` structs found (one per repository), with only `container` and `references` relations: no dependent, no doc | #637, #621/#622, #640 |
-| R04 | semsource ADR + semteams tools doc | **correct** | 35,447 | 240 | | |
-| R05 | config in two repositories | miss | 6,955 | 81 | the dependency entities exist with versions, but the prose question ranks go.mod-parsing code above them | #638 |
-| R06 | code symbol → commit | miss | 7,048 | 60 | no read walks symbol → file → commit; the commit's words do not name the symbol | #639 |
-| R07 | code symbol → governing doc | miss | 4,098 | 150 | no doc-to-code link in this image | #621, #622 |
+| R01 | semengine function ← semsource caller | miss | 12,086 | 874 | all 34 dependents in one page (`limit: 100`), every one in semengine, `complete: true`; semsource's `buildBodyResolver` absent | #576, #581 |
+| R02 | same, with a same-repository control | miss | 1,722 | 343 | control `fuseSeeds` found; semsource's `resolveCodeFile` absent, `complete: true` | #576, #581 |
+| R03 | the inventory question, whole: a dependent in each repository, the governing ADR **and** the governing spec | miss | 1,591 | 234 | both `ManifestPayload` structs found (one per repository), with only `container` and `references` relations: no dependent, no doc | #637, #621/#622, #640 |
+| R04 | semsource ADR + semteams tools doc | **correct** | 35,447 | 233 | | |
+| R05 | config in two repositories | miss | 6,955 | 70 | the dependency entities exist with versions, but the prose question ranks go.mod-parsing code above them | #638 |
+| R06 | code symbol → commit | miss | 7,048 | 58 | no read walks symbol → file → commit; the commit's words do not name the symbol | #639 |
+| R07 | code symbol → governing doc | miss | 4,098 | 148 | no doc-to-code link in this image | #621, #622 |
 
 Schema overhead: 10,005 bytes for 9 tools, per session. Three repeats per question; no question was UNSTABLE.
 Latency is this machine's only.
 
 Same-repository answers were right where the band checked them: R02's control and R01's 34 semengine dependents.
 Every missing cross-repository fact came back with `complete: true` and no note (R01, R02); the inventory run shows the
-same for both structs' empty dependents (below). R03 needs both halves (`test-matcher.sh` section 11): an answer naming
-both repositories' dependents but no governing doc misses, and so does the reverse.
+same for both structs' empty dependents (below). R03 needs every kind of evidence (`test-matcher.sh` section 11): an
+answer missing either repository's dependent, the governing ADR or the governing spec misses, and AGENTS.md alone does
+not stand in for them.
 R07 also showed a name collision: `buildPayloadRegistry` exists in both semsource and semteams, and both came back.
 
 ## The inventory question, both ways
@@ -44,12 +45,13 @@ in its own repository and file, inside its span or section. Result file: [`rel-v
 
 | Way | Calls | Found | Missed | Wrong assertions | Files outside the key | Bytes | Tokens (est., bytes/4) | Wall ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `grep` + `gopls` v0.20.0 | 4 | **11/11** | none | 0 | 30 | 33,363 | ~8,340 | 7,337 |
-| SemSource MCP | 3 | 2/11 (K4, D4) | K1 K2 K3 K5 D1 D2 D3 D5 D6 | **2** | 14 | 10,527 | ~2,631 | 294 |
+| `grep` + `gopls` v0.20.0 | 4 | **11/11** | none | 0 | 30 | 33,363 | ~8,340 | 6,924 |
+| SemSource MCP | 3 | 2/11 (K4, D4) | K1 K2 K3 K5 D1 D2 D3 D5 D6 | **2** | 14 | 10,527 | ~2,631 | 308 |
 
 What was counted:
 
-- **Wrong assertions** are claims the key contradicts. SemSource made two: semsource's `ManifestPayload` has
+- **Wrong assertions** are claims the key contradicts, counted only from a dependents list SemSource returned whole
+  (`complete: true`, as many entries as its total). SemSource made two: semsource's `ManifestPayload` has
   `dependents.total: 0, complete: true` while K1 and K3 depend on it, and semteams' copy has the same while K5 depends
   on it (#637). The grep way asserts nothing about completeness, so it can make none.
 - **Files outside the key** are files a way returned evidence from that hold no key entry: search hits, not claims.
@@ -70,9 +72,11 @@ What the two ways show:
 - **What a correct SemSource answer needs:** struct dependents (#637), specs in the index (#640), and doc-to-code links
   (#621, #622) for docs that name the code. Finding the contract copy needs no new edge: name search already returns
   both types (K4), and the copy's own dependent (K5) waits on #637 like semsource's.
-- **A failed measurement is not a miss.** Run with `SCORECARD_CALL_TIMEOUT=0.001`, or with a `gopls` that fails, the
-  script writes `status: unscorable` with the failures and no grade, and exits 3. Against three empty repositories, or
-  a port with no stack, it refuses to measure (exit 2).
+- **A failed measurement is not a miss.** Run with `SCORECARD_CALL_TIMEOUT=0.001`, with a `gopls` that fails, or
+  against a fake server whose replies are `deferred: true, defer_reason: index_not_ready`, the script writes
+  `status: unscorable` with the failures and no grade, and exits 3; a reply with a malformed second frame is classified
+  the same way (`test-matcher.sh` section 13). Against three empty repositories, a port with no stack, or a stack whose
+  semantic index is still catching up, it refuses to measure (exit 2).
 
 ## Comparability, checked
 
@@ -100,7 +104,7 @@ GOPLS=$W/tools/gopls SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh $W
 ```
 
 Boot to `phase: ready` with `index.ready` took about 9 minutes on the mini (23:06 to 23:15 UTC). The band and the
-inventory were rerun after review round 1 with these exact commands under `bash -e`, which exited 0: `run.sh` now
+inventory were rerun after each review round with these exact commands under `bash -e`, which exited 0: `run.sh` now
 prints "no doc-band questions in this set" where it used to divide by zero, and its doc-band statistics on the
 existing sets are unchanged.
 

@@ -6,55 +6,59 @@
 # Every output is reduced to EVIDENCE RECORDS, each naming a repository and a
 # file, and an entry is found only by a record in its own repository and file:
 #
-#   grep/gopls lines  "<repo>/<path>:<line>..."         -> {repo, path, line}
-#   SemSource nodes   {repository, path, lines, name}   -> {repo, path, lines, name}
-#   SemSource dependents and relations                  -> {repo, path, line, name}
+#   grep/gopls lines  "<repo>/<path>:<line>..."         -> {src: grep, repo, path, line}
+#   SemSource nodes, relations and dependents          -> {src: mcp, repo, path, name}
 #
-# A code entry matches a record inside its line span, or one named as its
-# symbol; a doc entry matches a grep line inside one of its ranges, or a
-# returned passage whose heading path contains one of its sections. Nothing is
+# A code entry matches a grep/gopls location inside its line span, or a
+# SemSource node, relation or dependent NAMED as its symbol: a SemSource
+# record's lines only say where it sits, and a containing file node spans
+# every symbol in it without naming any. A doc entry matches a grep line
+# inside one of its ranges, or a returned passage whose heading path contains
+# one of its sections. Nothing is
 # matched against flattened text, so a Markdown line that merely names a Go
 # file, or another repository's AGENTS.md, earns nothing (test-matcher.sh).
 
 def within($ranges): . as $n | any($ranges[]; $n >= .[0] and $n <= .[1]);
-def overlaps($ranges): . as $l | any($ranges[]; $l[0] <= .[1] and $l[1] >= .[0]);
 
 def grep_records:
 	[splits("\n") | capture("^(?<repo>github-com-[a-z0-9-]+)/(?<path>[^:]+):(?<line>[0-9]+)")?
-	 | {repo, path, line: (.line | tonumber)}];
+	 | {src: "grep", repo, path, line: (.line | tonumber)}];
 
 def mcp_records:
 	(try fromjson catch {}) as $a
 	| [ ($a.nodes // [])[] as $n
-	    | ({repo: $n.repository, path: $n.path, lines: $n.lines, name: $n.name},
+	    | ({src: "mcp", repo: $n.repository, path: $n.path, name: $n.name},
 	       (($n.relations // {}) | to_entries[] | .value[]?
-	        | {repo: (.repository // $n.repository), path, line, name}))
+	        | {src: "mcp", repo: (.repository // $n.repository), path, name}))
 	  ] + [ ($a.dependents // {}) | to_entries[] | .value.entries[]?
-	        | {repo: .repository, path, line, name} ];
+	        | {src: "mcp", repo: .repository, path, name} ];
 
 def records: if .way == "grep-gopls" then .output | grep_records else .output | mcp_records end;
 
 def matches($e):
 	select(.repo == $e.repo and .path == $e.path)
 	| if $e.kind == "code" then
-		select(.name == $e.symbol
-		       or ((.line | type) == "number" and (.line | within($e.lines)))
-		       or ((.lines | type) == "array" and (.lines | overlaps($e.lines))))
+		if .src == "grep" then select(.line | within($e.lines)) else select(.name == $e.symbol) end
 	  else
-		select(((.line | type) == "number" and (.line | within($e.lines)))
-		       or ((.name | type) == "string" and (.name as $n | any($e.sections[]; . as $s | $n | contains($s)))))
+		if .src == "grep" then select(.line | within($e.lines))
+		else select((.name | type) == "string" and (.name as $n | any($e.sections[]; . as $s | $n | contains($s)))) end
 	  end;
 
-# A wrong ASSERTION: a SemSource dependents block that says complete: true
-# while a key entry depending on that seed (same repository, dependent_of the
-# seed's name) is absent from it. An unrelated search hit is not an assertion.
+# A wrong ASSERTION: a SemSource dependents block that covers the WHOLE list
+# (complete: true and as many entries as its total, which counts the whole
+# list, so only a page holding all of it qualifies) while a key entry depending on that seed (same repository,
+# dependent_of the seed's name) is absent from it. A page of a longer list
+# says nothing about what the next page holds: the producer sets total before
+# slicing and keeps complete true on a healthy page that has a successor. An
+# unrelated search hit is not an assertion either.
 def false_complete($entries):
 	(try fromjson catch {}) as $a
 	| ($a.nodes // []) as $nodes
 	| [ ($a.dependents // {}) | to_entries[] as $b
 	    | ($nodes | map(select(.handle == $b.key)) | first) as $seed
-	    | select($seed != null and $b.value.complete == true)
-	    | ($b.value.entries // [] | map({repo: .repository, path, line, name})) as $recs
+	    | select($seed != null and $b.value.complete == true
+	             and (($b.value.entries // []) | length) == $b.value.total)
+	    | ($b.value.entries // [] | map({src: "mcp", repo: .repository, path, name})) as $recs
 	    | [ $entries[] | select(.kind == "code" and .dependent_of == $seed.name and .repo == $seed.repository)
 	        | . as $e | select(([$recs[] | matches($e)] | length) == 0) | .id ] as $missing
 	    | select($missing | length > 0)

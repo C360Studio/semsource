@@ -7,7 +7,9 @@
 The machine-readable key is [`inventory-key.json`](inventory-key.json): the same 11 entries, each with its repository,
 file and line span or section, which [`inventory-grade.jq`](../../inventory-grade.jq) matches against. It was written
 from the pinned trees, never from a SemSource answer. Round 1 of review (PR #634) added D5 and D6, which the first
-version had wrongly excluded.
+version had wrongly excluded. A code entry is credited from a grep/gopls location inside its span, or from a SemSource
+node, relation or dependent named as its symbol; a doc entry from a grep line inside its range, or a passage under its
+section. The band's R03 needs D6 and D5 by name; D4 (AGENTS.md) counts here only.
 
 ## Dependents (production code)
 

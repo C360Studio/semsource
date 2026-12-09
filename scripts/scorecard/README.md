@@ -615,24 +615,30 @@ agent would then open.
 Grading (`inventory-grade.jq`, against `results/rel-v1/inventory-key.json`, read
 only after both ways ran) never matches flattened text. Each output becomes
 evidence records naming a repository and a file, and an entry is found only by a
-record in its own repository and file: a code entry by a location inside its span
-or a node or dependent with its name, a doc entry by a grep line inside its section
-or a returned passage under its heading. A Markdown line that names a Go file, or
+record in its own repository and file: a code entry by a grep/gopls location
+inside its span or a SemSource node, relation or dependent named as its symbol (a
+containing file node names no symbol and earns nothing), a doc entry by a grep line
+inside its section or a returned passage under its heading. A Markdown line that names a Go file, or
 another repository's `AGENTS.md`, earns nothing (`test-matcher.sh` section 12). Each
-way also reports its **wrong assertions** (a SemSource dependents list that says
-`complete: true` while a key entry is missing from it) apart from search hits in
-files outside the key, which assert nothing.
+way also reports its **wrong assertions** (a SemSource dependents list that holds
+the whole list, `complete: true` and as many entries as its total, while a key
+entry is missing from it; a page of a longer list asserts nothing about the rest)
+apart from search hits in files outside the key, which assert nothing.
 
 Before measuring, `inventory.sh` refuses (exit 2) a corpus whose checkouts are not
-at the key's pins, or a stack that is not ready or does not serve those heads. A
-measurement that fails (a `gopls` or `grep` error, a refused tool call, a transport
-failure, no MCP frame) makes the result `unscorable`: it is written with its
-failures and no grade, and the script exits 3. A genuine empty answer (grep finds
-no line, a tool returns no nodes) still scores.
+at the key's pins, or a stack that does not serve those heads or is not ready by
+`run.sh`'s own condition (the semantic index caught up or disabled). A measurement
+that fails (a `gopls` or `grep` error, a transport failure, anything but one
+parseable data frame, a refused tool call, or a Fusion reply with `deferred: true`)
+makes the result `unscorable`: it is written with its failures and no grade, and
+the script exits 3. A genuine empty answer (grep finds no line, a tool returns no
+nodes and does not defer) still scores. `inventory-lib.sh` holds the readiness gate
+and the reply classifier; `test-matcher.sh` section 13 exercises both.
 
-The band's R03 is the same question in one `code_context` call. It needs both
-halves: one dependent named in each repository and one governing doc, so an
-answer missing either misses.
+The band's R03 is the same question in one `code_context` call. It needs every
+kind of evidence: a dependent named in each repository, the governing ADR and the
+governing capability spec, so an answer missing any of them misses (`AGENTS.md`
+counts toward the inventory, not toward R03).
 
 ## Arm-D readiness — dormant LLM-cost fields
 
