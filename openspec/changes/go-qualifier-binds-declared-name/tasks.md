@@ -2,9 +2,8 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md` and the `code-call-graph` delta, revised to judge ruling
+- [x] 0.1 Owner (or judge) approves `proposal.md` and the `code-call-graph` delta, revised to judge ruling
   7538632125 (No at `sha256:6e2219552cbf`).
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 

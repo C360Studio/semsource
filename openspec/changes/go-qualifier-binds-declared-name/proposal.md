@@ -1,6 +1,7 @@
 # A Go function call's qualifier binds by the declared package name, not the last path segment
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:11065a060015
 Track: quick (modifies one `code-call-graph` Requirement; no new Requirement, export, boot or durability change).
 
 ## Why
