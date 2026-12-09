@@ -4,7 +4,6 @@
 
 - [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
 - [ ] 0.2 Owner (or judge) re-approves after the D4 join (PR #587 landed first, `c71842a`).
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
