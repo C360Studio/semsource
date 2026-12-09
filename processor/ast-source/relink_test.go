@@ -13,6 +13,7 @@ import (
 
 	"github.com/c360studio/semsource/internal/entitypub"
 	semsourceast "github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/ast/golang"
 )
 
 // relinkFixture is frozen AST sources over one peer registry, each publishing
@@ -289,6 +290,19 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 		{name: "a Go file edited", change: func(t *testing.T, root string, _ *pathWatcher) {
 			writeFiles(t, root, map[string]string{"component/a.go": "package component\n\nfunc a() { b() }\n"})
 		}, refuses: true},
+		{name: "a Go file rewritten keeping its size and modification time", change: func(t *testing.T, root string, _ *pathWatcher) {
+			// The package scan signs files by name, size and time, so only the
+			// content hash sees this edit.
+			path := filepath.Join(root, "component/a.go")
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFiles(t, root, map[string]string{"component/a.go": "package component\n\nfunc z() {}\n"})
+			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}, refuses: true},
 		{name: "a Go file added", change: func(t *testing.T, root string, _ *pathWatcher) {
 			writeFiles(t, root, map[string]string{"component/c.go": "package component\n\nfunc c() {}\n"})
 		}, refuses: true},
@@ -357,5 +371,30 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 				t.Fatal("an edit the resolver never reads refused the re-link")
 			}
 		})
+	}
+}
+
+// TestPeerRegistryMarksOnlyReadersThatMissedTheView: a first install marks a
+// frozen reader whose last read did not see the installing path, never the
+// installing path itself, and never a reader whose last read saw that path,
+// as after a withdrawal and a second first install.
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestPeerRegistryMarksOnlyReadersThatMissedTheView(t *testing.T) {
+	reg := newPeerRegistry()
+	owner := &Component{authority: peerAuth}
+	x, early, late := &pathWatcher{}, &pathWatcher{}, &pathWatcher{}
+	view := &golang.View{ModulePath: "example.org/x"}
+
+	reg.read(peerAuth, early, owner)
+	reg.read(peerAuth, x, owner)
+	reg.install(peerAuth, owner, x, view)
+	if !early.relinkOwed.Load() || x.relinkOwed.Load() {
+		t.Fatalf("after x's first install: early owed %v, x owed %v; want true, false", early.relinkOwed.Load(), x.relinkOwed.Load())
+	}
+	reg.read(peerAuth, late, owner) // sees x
+	reg.withdraw(peerAuth, x)
+	reg.install(peerAuth, owner, x, view)
+	if late.relinkOwed.Load() {
+		t.Fatal("a reader whose last read saw x was marked by x's second first install")
 	}
 }
