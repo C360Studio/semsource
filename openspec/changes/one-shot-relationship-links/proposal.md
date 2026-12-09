@@ -1,6 +1,7 @@
 # One-shot sources get K's relationship links
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:a4927d7a6567
 
 Track: design (adds Requirements to `code-call-graph`, `doc-code-links`, `entity-staleness` and `fusion-gateway`,
 modifies two `fusion-gateway` note Requirements, and touches the seed path and the lifecycle request contract).

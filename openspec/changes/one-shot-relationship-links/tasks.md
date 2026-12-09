@@ -2,8 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. Owner (or judge) approves `proposal.md`, `design.md` and the
-  spec deltas.
+- [x] 0.1 Proposal, design and spec deltas approved by the judge.
 
 ## 1. Repro (each fails on main unless marked a guard)
 
