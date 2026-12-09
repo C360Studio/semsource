@@ -77,6 +77,12 @@ type linkWorld struct {
 	minRevs     []uint64
 }
 
+// The index subjects the linker asks (graph/indexlookup).
+const (
+	byNameSubject    = "graph.query.byName"
+	predicateSubject = "graph.query.predicate"
+)
+
 func newLinkWorld(states ...gtypes.EntityState) *linkWorld {
 	w := &linkWorld{entities: map[string]gtypes.EntityState{}, revs: map[string]uint64{}, omit: map[string]bool{}, unindexed: map[string]bool{}, listView: map[string]gtypes.EntityState{}}
 	for _, s := range states {

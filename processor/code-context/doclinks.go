@@ -2,13 +2,16 @@ package codecontext
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"slices"
 	"strings"
 
+	semgraph "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/fusion"
 
+	"github.com/c360studio/semsource/graph/indexlookup"
 	"github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/doclink"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -26,10 +29,19 @@ type linkVisibilityClient struct {
 	fusion.RetrievalClient
 }
 
-// Neighbors drops the link edges whose seed or far end is stale. An end whose
-// read fails cannot be judged, so the read fails and the engine reports the
-// direction as left out; an end the read did not find stays for the engine,
-// which skips it as it skips any edge to a missing entity.
+// unjudgedEnd stands in for the far end of a link whose ends could not be
+// read. No entity has the empty ID, so Entity finds nothing for it and the
+// engine leaves the ref out and marks the node's relations truncated, as it
+// does for any edge whose target it cannot read.
+const unjudgedEnd = ""
+
+// Neighbors drops the link edges whose seed or far end is stale and keeps
+// every other edge. A link whose ends could not be read cannot be judged: it
+// is replaced by one unjudgedEnd edge, so the node says a ref was left out
+// while its readable relations stay. An end the read did not find stays for
+// the engine, which skips it as it skips any edge to a missing entity. An
+// index that is not ready, or the context ending, fails the read, so the
+// engine defers or ends the answer as it does for any relations read.
 func (c linkVisibilityClient) Neighbors(ctx context.Context, id string, predicates []string, dir fusion.Direction) (fusion.Neighbors, error) {
 	read, err := c.RetrievalClient.Neighbors(ctx, id, predicates, dir)
 	if err != nil || (len(predicates) > 0 && !slices.Contains(predicates, source.DocLinkMentions)) {
@@ -44,40 +56,67 @@ func (c linkVisibilityClient) Neighbors(ctx context.Context, id string, predicat
 	if len(ends) == 1 {
 		return read, nil
 	}
-	stale, err := staleEnds(ctx, c.RetrievalClient, ends)
+	stale, unjudged, err := judgeEnds(ctx, c.RetrievalClient, ends)
 	if err != nil {
-		return fusion.Neighbors{}, fmt.Errorf("judge doc links of %s: %w", id, err)
+		return fusion.Neighbors{}, err
 	}
 	kept := read.Edges[:0:0]
 	for _, e := range read.Edges {
-		if e.Predicate == source.DocLinkMentions && (stale[id] || stale[e.Target]) {
-			continue
+		switch {
+		case e.Predicate != source.DocLinkMentions:
+			kept = append(kept, e)
+		case unjudged[id] || unjudged[e.Target]:
+			kept = append(kept, fusion.Edge{Predicate: e.Predicate, Target: unjudgedEnd})
+		case !stale[id] && !stale[e.Target]:
+			kept = append(kept, e)
 		}
-		kept = append(kept, e)
 	}
 	read.Edges = kept
 	return read, nil
 }
 
-// staleEnds reads ids in batches and reports which carry a stale marker. The
-// first id must be found; any other id the read did not find is not stale.
-func staleEnds(ctx context.Context, g fusion.RetrievalClient, ids []string) (map[string]bool, error) {
-	stale := make(map[string]bool, len(ids))
+// Entity finds nothing for unjudgedEnd without asking the graph.
+func (c linkVisibilityClient) Entity(ctx context.Context, id string) (*fusion.Entity, error) {
+	if id == unjudgedEnd {
+		return nil, nil
+	}
+	return c.RetrievalClient.Entity(ctx, id)
+}
+
+// judgeEnds reads ids in batches and reports which carry a stale marker and
+// which could not be read. The first id, the seed, is unjudged unless found;
+// another id the read did not find is neither. A failed batch leaves its ids
+// unjudged, unless the index is not ready or the context ended, which is
+// returned.
+func judgeEnds(ctx context.Context, g fusion.RetrievalClient, ids []string) (stale, unjudged map[string]bool, err error) {
+	stale, unjudged = make(map[string]bool, len(ids)), make(map[string]bool)
 	for i := 0; i < len(ids); i += hydrateBatchSize {
-		h, err := g.Entities(ctx, ids[i:min(i+hydrateBatchSize, len(ids))])
+		batch := ids[i:min(i+hydrateBatchSize, len(ids))]
+		h, err := g.Entities(ctx, batch)
 		if err != nil {
-			return nil, err
+			if ctx.Err() != nil || isIndexNotReady(err) {
+				return nil, nil, err
+			}
+			for _, id := range batch {
+				unjudged[id] = true
+			}
+			continue
 		}
 		for _, u := range h.Unhydrated {
 			if u.Reason != fusion.UnhydratedNotFound || u.Handle == ids[0] {
-				return nil, fmt.Errorf("read %s: %s", u.Handle, u.Reason)
+				unjudged[u.Handle] = true
 			}
 		}
 		for _, e := range h.Entities {
 			stale[e.ID] = isStale(e.Triples)
 		}
 	}
-	return stale, nil
+	return stale, unjudged, nil
+}
+
+func isIndexNotReady(err error) bool {
+	var ce *errs.ClassifiedError
+	return errors.As(err, &ce) && ce.Code == semgraph.ErrorCodeIndexNotReady
 }
 
 func isStale(triples []message.Triple) bool {
@@ -114,8 +153,8 @@ func isCodeEntity(e *fusion.Entity) bool {
 }
 
 // unlinkedMentions is one passage's mentions that did not link (D4). Complete
-// is false when a mention's lookup, a read it needed, or the passage's link
-// read was incomplete: that mention is then neither linked nor listed.
+// is false when a mention's lookup or a read it needed was incomplete: that
+// mention is then neither linked nor listed.
 type unlinkedMentions struct {
 	Mentions []string `json:"mentions"`
 	Complete bool     `json:"complete"`
@@ -129,15 +168,25 @@ type unlinkedMentions struct {
 // doc answers show such mentions as incomplete in practice.
 const maxMentionCandidates = 500
 
+// nameIndex is what the unlinked-mentions check asks of graph-index: the
+// ENTITY_STATES head, and a complete byName lookup ready at a revision.
+type nameIndex struct {
+	index indexlookup.Requester
+	head  func(context.Context) (uint64, error)
+}
+
 // listUnlinkedMentions reports, for each node of resp that records mentions,
 // the mentions that did not link (D4). Each mention is judged by the D3
-// matcher, as the lifecycle pass judges it, over complete byName lookups and
-// exact reads; it is linked only when its one target has a visible link from
-// the passage in the passage's full link set, read before any relation cap.
-// prefix keeps candidates inside the authority ("" keeps all). A read failure
-// marks the node's list incomplete and is never an error: the answer stands.
-func listUnlinkedMentions(ctx context.Context, g fusion.RetrievalClient, prefix string, resp fusion.Response) map[string]*unlinkedMentions {
-	m := &mentionMatcher{g: g, prefix: prefix, known: map[string][]message.Triple{}, missing: map[string]bool{},
+// matcher, as the lifecycle pass judges it: over byName lookups complete and
+// ready at the ENTITY_STATES head read after the passages, and exact reads. It
+// is linked only when its one target is in the links the passage holds, read
+// exactly with the passage, and neither end is stale: the passage's own links
+// are the full set, before any relation cap and whatever the edge index holds.
+// prefix keeps candidates inside the authority ("" keeps all). A recoverable
+// read or lookup failure marks the node's list incomplete; the context ending
+// is returned, so the request's own deadline or cancellation ends the answer.
+func listUnlinkedMentions(ctx context.Context, g fusion.RetrievalClient, idx nameIndex, prefix string, resp fusion.Response) (map[string]*unlinkedMentions, error) {
+	m := &mentionMatcher{g: g, idx: idx, prefix: prefix, known: map[string][]message.Triple{}, missing: map[string]bool{},
 		failed: map[string]bool{}, keys: map[string][]string{}, badKeys: map[string]bool{}}
 	var handles []string
 	for _, n := range resp.Nodes {
@@ -145,31 +194,53 @@ func listUnlinkedMentions(ctx context.Context, g fusion.RetrievalClient, prefix 
 			handles = append(handles, n.Handle)
 		}
 	}
+	if len(handles) == 0 {
+		return nil, nil
+	}
 	if err := m.read(ctx, handles); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		for _, h := range handles {
 			m.failed[h] = true
 		}
+	}
+	// The head is read after the passages, so it covers each one's revision:
+	// a lookup ready at it reflects every entity the passage could name.
+	if idx.head != nil && idx.index != nil {
+		var err error
+		m.head, err = idx.head(ctx)
+		m.headOK = err == nil
 	}
 	out := make(map[string]*unlinkedMentions)
 	for _, n := range resp.Nodes {
 		if n.Handle == "" {
 			continue
 		}
-		if u := m.passage(ctx, n); u != nil {
+		u := m.passage(ctx, n)
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if u != nil {
 			out[n.Handle] = u
 		}
 	}
 	if len(out) == 0 {
-		return nil
+		return nil, nil
 	}
-	return out
+	return out, nil
 }
 
 // mentionMatcher memoizes one reply's lookups and reads, and implements
 // doclink.Graph over the entities it has read.
 type mentionMatcher struct {
 	g      fusion.RetrievalClient
+	idx    nameIndex
 	prefix string
+	// head is the ENTITY_STATES revision every lookup must reflect; headOK
+	// says it was read.
+	head   uint64
+	headOK bool
 	// known holds read entities; missing the IDs a read did not find; failed
 	// the IDs whose read faulted.
 	known   map[string][]message.Triple
@@ -200,12 +271,16 @@ func (m *mentionMatcher) passage(ctx context.Context, n fusion.Node) *unlinkedMe
 		}
 		return nil
 	}
-	mentions := tripleStrings(m.known[id], source.DocMention)
+	triples := m.known[id]
+	mentions := tripleStrings(triples, source.DocMention)
 	if len(mentions) == 0 {
 		return nil
 	}
 	u := &unlinkedMentions{Mentions: []string{}, Complete: true}
-	visible, edgesComplete := m.links(ctx, id)
+	var held []string
+	if !isStale(triples) {
+		held = tripleStrings(triples, source.DocLinkMentions)
+	}
 	system := doclink.System(id)
 	for _, mention := range mentions {
 		ref := doclink.ParseMention(mention)
@@ -217,34 +292,17 @@ func (m *mentionMatcher) passage(ctx context.Context, n fusion.Node) *unlinkedMe
 				continue
 			}
 		}
-		switch {
-		case target != "" && visible[target]:
-		case target != "" && !edgesComplete:
-			u.Complete = false
-		default:
-			// A retained bare mention and its id// spelling read the same.
-			if shown := strings.TrimPrefix(mention, doclink.IdentifierPrefix); !slices.Contains(u.Mentions, shown) {
-				u.Mentions = append(u.Mentions, shown)
-			}
+		// A resolved target is live (the matcher never resolves to a stale
+		// entity), so a link the passage holds to it is visible.
+		if target != "" && slices.Contains(held, target) {
+			continue
+		}
+		// A retained bare mention and its id// spelling read the same.
+		if shown := strings.TrimPrefix(mention, doclink.IdentifierPrefix); !slices.Contains(u.Mentions, shown) {
+			u.Mentions = append(u.Mentions, shown)
 		}
 	}
 	return u
-}
-
-// links reads a passage's visible link targets, uncapped, and whether the read
-// was complete.
-func (m *mentionMatcher) links(ctx context.Context, id string) (map[string]bool, bool) {
-	read, err := m.g.Neighbors(ctx, id, []string{source.DocLinkMentions}, fusion.Outgoing)
-	if err != nil {
-		return nil, false
-	}
-	visible := make(map[string]bool, len(read.Edges))
-	for _, e := range read.Edges {
-		if e.Predicate == source.DocLinkMentions {
-			visible[e.Target] = true
-		}
-	}
-	return visible, read.DamagedEntities == 0
 }
 
 // resolve judges ref (D3), reporting false when a lookup or a read it needed
@@ -287,30 +345,26 @@ func (m *mentionMatcher) resolve(ctx context.Context, ref doclink.Ref, system st
 	return target, err == nil
 }
 
-// lookup asks the name index for every entity titled key, without a limit,
-// and keeps those inside the authority. A refused reply, one reporting damaged
-// entities, or one naming more than maxMentionCandidates is incomplete.
-//
-// shortcut: the fusion client drops byName's and relationships' unreadable
-// index-row counts, so a reply that skipped a corrupt row reads as complete
-// here while the lifecycle pass refuses it; upgrade when fusion carries the
-// count or if a corrupt name index is ever seen.
+// lookup asks graph-index, through indexlookup.ByName, for every entity titled
+// key, complete and ready at the head, and keeps those inside the authority.
+// A refused, lagging or partial reply, one without its result array, or one
+// naming more than maxMentionCandidates is incomplete.
 func (m *mentionMatcher) lookup(ctx context.Context, key string) ([]string, bool) {
 	if ids, ok := m.keys[key]; ok {
 		return ids, true
 	}
-	if m.badKeys[key] {
+	if m.badKeys[key] || !m.headOK {
 		return nil, false
 	}
-	res, err := m.g.Resolve(ctx, fusion.ResolveQuery{Query: key, Mode: fusion.ResolveModeSymbol})
-	if err != nil || res.DamagedEntities > 0 {
+	found, _, err := indexlookup.ByName(ctx, m.idx.index, key, m.head)
+	if err != nil {
 		m.badKeys[key] = true
 		return nil, false
 	}
 	ids := []string{}
-	for _, s := range res.Seeds {
-		if strings.HasPrefix(s.ID, m.prefix) {
-			ids = append(ids, s.ID)
+	for _, id := range found {
+		if strings.HasPrefix(id, m.prefix) {
+			ids = append(ids, id)
 		}
 	}
 	if len(ids) > maxMentionCandidates {

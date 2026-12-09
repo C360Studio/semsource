@@ -1,9 +1,7 @@
 package supersession
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -15,6 +13,7 @@ import (
 	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/indexlookup"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/doclink"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -25,12 +24,6 @@ import (
 // writer of doc.link.mentions: for each passage it links every mention to the
 // one live code entity that mention names, and reconciles the passage's links
 // group to that set, fenced at the revision it read the passage at.
-
-const (
-	byNameSubject    = "graph.query.byName"
-	predicateSubject = "graph.query.predicate"
-	lookupTimeout    = 30 * time.Second
-)
 
 // linkGraph is the code the pass knows: the listing, entities read exactly
 // since, and the markers the pass applied (stale overrides a listed state).
@@ -740,109 +733,25 @@ func hasPredicate(triples []message.Triple, predicate string) bool {
 	return slices.ContainsFunc(triples, func(t message.Triple) bool { return t.Predicate == predicate })
 }
 
-// lookup asks the graph index, with byName and no result limit, for every
-// entity titled name, exactly as cased: a symbol by its identifier, a file or
-// folder by its basename (D3 as amended on PR #631). The reply must be ready
-// at minRevision and complete: a refusal, a malformed reply, an unreadable
-// index row or a damaged entity left out is an error, never a shorter list.
+// lookup asks the graph index for every entity titled name; see
+// indexlookup.ByName.
 func (p prefixQuerier) lookup(ctx context.Context, name string, minRevision uint64) (*lookupReply, error) {
-	req := struct {
-		Name string `json:"name"`
-		gtypes.MinRevisionField
-	}{Name: name, MinRevisionField: gtypes.MinRevisionField{MinRevision: minRevision}}
-	var resp gtypes.QueryResponse[gtypes.NameData]
-	if err := p.request(ctx, byNameSubject, req, &resp, "matches"); err != nil {
+	ids, indexed, err := indexlookup.ByName(ctx, p.client, name, minRevision)
+	if err != nil {
 		return nil, err
 	}
-	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
-		return nil, err
-	}
-	reply := &lookupReply{indexed: resp.IndexedRevision}
-	for _, m := range resp.Data.Matches {
-		if m.EntityID == "" || m.MatchedName == "" {
-			return nil, fmt.Errorf("byName reply for %q holds a row naming no entity", name)
-		}
-		if m.ExactCase {
-			reply.ids = append(reply.ids, m.EntityID)
-		}
-	}
-	return reply, nil
+	return &lookupReply{ids: ids, indexed: indexed}, nil
 }
 
-// linked lists, complete and ready at minRevision, every entity holding a
-// doc.link.mentions edge. The index lists a predicate's holders from its keys,
-// without reading entities.
+// linked lists every holder of a doc.link.mentions edge; see
+// indexlookup.Holders.
 func (p prefixQuerier) linked(ctx context.Context, minRevision uint64) ([]string, error) {
-	req := gtypes.PredicateRequest{Predicate: source.DocLinkMentions}
-	req.MinRevision = minRevision
-	var resp gtypes.QueryResponse[gtypes.PredicateData]
-	if err := p.request(ctx, predicateSubject, req, &resp, "entities"); err != nil {
-		return nil, err
-	}
-	if err := completeReply(resp.IndexedRevision, minRevision, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
-		return nil, err
-	}
-	if slices.Contains(resp.Data.Entities, "") {
-		return nil, errors.New("predicate reply holds an empty entity ID")
-	}
-	return resp.Data.Entities, nil
+	return indexlookup.Holders(ctx, p.client, source.DocLinkMentions, minRevision)
 }
 
-// request sends one enveloped query and decodes its reply, refusing a reply
-// that names no producer or whose data lacks the result array the verb always
-// sends (a null is no answer).
-func (p prefixQuerier) request(ctx context.Context, subject string, req, resp any, field string) error {
-	data, err := json.Marshal(req)
-	if err != nil {
-		return err
-	}
-	raw, err := p.client.RequestClassified(ctx, subject, data, lookupTimeout)
-	if err != nil {
-		return fmt.Errorf("%s: %w", subject, err)
-	}
-	var envelope struct {
-		Data     map[string]json.RawMessage `json:"data"`
-		Producer string                     `json:"producer"`
-	}
-	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return fmt.Errorf("decode %s reply: %w", subject, err)
-	}
-	if v := bytes.TrimSpace(envelope.Data[field]); !bytes.HasPrefix(v, []byte("[")) || envelope.Producer == "" {
-		return fmt.Errorf("%s reply is not a complete answer: %s", subject, truncate(raw, 200))
-	}
-	if err := json.Unmarshal(raw, resp); err != nil {
-		return fmt.Errorf("decode %s reply: %w", subject, err)
-	}
-	return nil
-}
-
-func truncate(b []byte, n int) string {
-	if len(b) > n {
-		return string(b[:n]) + "..."
-	}
-	return string(b)
-}
-
-// isIndexBehind reports graph-index's refusal of a lookup whose min_revision
-// it has not indexed yet, or before its initial build completes
-// (index_not_ready), or a candidate newer than a reply. The index never
-// waits, so a re-run asks again.
-func isIndexBehind(err error) bool {
-	var ce *errs.ClassifiedError
-	return errors.As(err, &ce) && (ce.Code == gtypes.ErrorCodeRevisionNotReached || ce.Code == gtypes.ErrorCodeIndexNotReady)
-}
-
-func completeReply(indexed, minRevision uint64, unreadable, damaged int) error {
-	switch {
-	case indexed < minRevision:
-		return fmt.Errorf("index lookup at revision %d is behind %d", indexed, minRevision)
-	case unreadable > 0:
-		return fmt.Errorf("index lookup left out %d unreadable records", unreadable)
-	case damaged > 0:
-		return fmt.Errorf("index lookup left out %d damaged entities", damaged)
-	}
-	return nil
-}
+// isIndexBehind reports an index that is behind or not ready; see
+// indexlookup.IsIndexBehind.
+func isIndexBehind(err error) bool { return indexlookup.IsIndexBehind(err) }
 
 // entityStatesHead returns the latest revision committed to ENTITY_STATES, so
 // an index lookup can be asked to reflect everything that existed when the
@@ -854,17 +763,5 @@ func (c *Component) entityStatesHead(ctx context.Context) (uint64, error) {
 	if c.client == nil {
 		return 0, errors.New("no NATS client")
 	}
-	js, err := c.client.JetStream()
-	if err != nil {
-		return 0, err
-	}
-	stream, err := js.Stream(ctx, "KV_"+gtypes.BucketEntityStates)
-	if err != nil {
-		return 0, err
-	}
-	info, err := stream.Info(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return info.State.LastSeq, nil
+	return indexlookup.EntityStatesHead(ctx, c.client)
 }
