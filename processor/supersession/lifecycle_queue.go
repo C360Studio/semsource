@@ -40,19 +40,68 @@ type lifecycleQueue struct {
 	pending []graph.LifecycleRunRequest
 	wake    chan struct{}
 	sealed  bool
-	// linksArrived is when the pending links-only request arrived, the
-	// latest arrival merged into it. Links-only requests carry only the org,
-	// so at most one is ever pending (one-shot-relationship-links D5).
-	linksArrived time.Time
+	// linksDue holds the admissions merged into the pending links-only
+	// request, each with its own arrival, oldest first. Links-only requests
+	// carry only the org, so at most one is ever pending
+	// (one-shot-relationship-links D5); a merge must not move an earlier
+	// admission's deadline (review round 3, finding 3).
+	linksDue []linksAdmission
 	// linksSeq numbers links-only admissions, merged ones included; a retry
-	// keeps its request's number. A pass dequeued at linksSeq n began reading
-	// after every admission up to n, so its success covers them. linksNewest
-	// is the highest number merged into the pending links-only request
-	// (one-shot-relationship-links, review rounds 1 and 2, finding 6).
-	linksSeq    uint64
-	linksNewest uint64
+	// keeps its admissions' numbers. A pass dequeued at linksSeq n began
+	// reading after every admission up to n, so its success covers them
+	// (review rounds 1 and 2, finding 6).
+	linksSeq uint64
 	// linksWake tells the deadline watcher a links-only request was queued.
 	linksWake chan struct{}
+}
+
+// linksAdmission is one links-only admission: when it arrived, which starts
+// its deadline, and its number.
+type linksAdmission struct {
+	arrived time.Time
+	seq     uint64
+}
+
+// linksDueLimit caps the admissions one pending links-only request keeps.
+// shortcut: past it a new admission joins the newest kept one, which keeps
+// the earlier of their deadlines, so a burst of over 256 frozen-source seeds
+// can be reported early; upgrade if a deployment ever seeds that many.
+const linksDueLimit = lifecycleQueueLimit
+
+// addDue merges admissions into due, keeping it ordered by arrival.
+func addDue(due []linksAdmission, add ...linksAdmission) []linksAdmission {
+	for _, a := range add {
+		if len(due) >= linksDueLimit {
+			last := &due[len(due)-1]
+			last.seq = max(last.seq, a.seq)
+			if a.arrived.Before(last.arrived) {
+				last.arrived = a.arrived
+			}
+			continue
+		}
+		i, _ := slices.BinarySearchFunc(due, a, func(x, y linksAdmission) int { return x.arrived.Compare(y.arrived) })
+		due = slices.Insert(due, i, a)
+	}
+	return due
+}
+
+// settleDue splits due at now: admissions a successful pass covered (up to
+// covered) leave silently; admissions past their deadline leave and are
+// counted in expired, unless a running pass covers them (up to running),
+// whose own outcome then decides; the rest are kept.
+func settleDue(due []linksAdmission, now time.Time, bound time.Duration, covered, running uint64) (kept []linksAdmission, expired int) {
+	for _, a := range due {
+		switch {
+		case a.seq <= covered:
+		case a.seq <= running:
+			kept = append(kept, a)
+		case !now.Before(a.arrived.Add(bound)):
+			expired++
+		default:
+			kept = append(kept, a)
+		}
+	}
+	return kept, expired
 }
 
 // linksWakeLocked returns the deadline watcher's wake-up channel; q.mu must be
@@ -82,22 +131,26 @@ func (q *lifecycleQueue) wakeLocked() chan struct{} {
 // between, which would then undo it (A{x}, B{y}, A{x} merged runs A, B, and B
 // clears x).
 func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err error) {
-	return q.pushAt(req, time.Now(), 0)
+	return q.pushAt(req, linksAdmission{arrived: time.Now()})
 }
 
-// pushAt is push for a request that arrived at arrived, admission seq: a
-// links-only retry keeps its arrival, which bounds it, and its number, which a
-// covering pass covers; seq 0 is a new admission, which takes the next number.
-func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time, seq uint64) (merged bool, err error) {
+// pushAt is push for a links-only request's admissions: a new one, with seq
+// 0, takes the next number; a retry passes the admissions it still carries,
+// keeping each one's arrival, which bounds it, and number, which a covering
+// pass covers. Other requests ignore them.
+func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, due ...linksAdmission) (merged bool, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.sealed {
 		return false, errLifecycleStopping
 	}
 	if req.LinksOnly {
-		if seq == 0 {
-			q.linksSeq++
-			seq = q.linksSeq
+		due = slices.Clone(due)
+		for i := range due {
+			if due[i].seq == 0 {
+				q.linksSeq++
+				due[i].seq = q.linksSeq
+			}
 		}
 		select {
 		case q.linksWakeLocked() <- struct{}{}:
@@ -108,10 +161,7 @@ func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time
 		for i := range q.pending {
 			if reflect.DeepEqual(q.pending[i], req) {
 				if req.LinksOnly {
-					q.linksNewest = max(q.linksNewest, seq)
-					if arrived.After(q.linksArrived) {
-						q.linksArrived = arrived
-					}
+					q.linksDue = addDue(q.linksDue, due...)
 				}
 				return true, nil
 			}
@@ -135,7 +185,7 @@ func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time
 	}
 	q.pending = append(q.pending, req)
 	if req.LinksOnly {
-		q.linksArrived, q.linksNewest = arrived, seq
+		q.linksDue = addDue(nil, due...)
 	}
 	select {
 	case q.wakeLocked() <- struct{}{}:
@@ -144,45 +194,36 @@ func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time
 	return false, nil
 }
 
-// dequeued is a request taken from the queue; for a links-only one, when it
-// arrived (the latest arrival merged into it), the highest admission number
-// merged into it, and the admissions its pass will cover.
+// dequeued is a request taken from the queue; for a links-only one, the
+// admissions merged into it and the admissions its pass will cover.
 type dequeued struct {
-	req     graph.LifecycleRunRequest
-	arrived time.Time
-	newest  uint64
-	covers  uint64
+	req    graph.LifecycleRunRequest
+	due    []linksAdmission
+	covers uint64
 }
 
-// pendingLinks reports the pending links-only request's arrival and highest
-// admission number.
-func (q *lifecycleQueue) pendingLinks() (arrived time.Time, newest uint64, ok bool) {
+// settleLinks settles the pending links-only request's admissions at now as
+// settleDue does, removing the request when none is kept. It returns how many
+// expired and the earliest deadline among those kept that no running pass
+// covers, zero when there is none.
+func (q *lifecycleQueue) settleLinks(now time.Time, bound time.Duration, covered, running uint64) (expired int, next time.Time) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for _, r := range q.pending {
-		if r.LinksOnly {
-			return q.linksArrived, q.linksNewest, true
+	i := slices.IndexFunc(q.pending, func(r graph.LifecycleRunRequest) bool { return r.LinksOnly })
+	if i < 0 {
+		return 0, time.Time{}
+	}
+	q.linksDue, expired = settleDue(q.linksDue, now, bound, covered, running)
+	if len(q.linksDue) == 0 {
+		q.pending = append(q.pending[:i:i], q.pending[i+1:]...)
+		return expired, time.Time{}
+	}
+	for _, a := range q.linksDue {
+		if a.seq > running {
+			return expired, a.arrived.Add(bound)
 		}
 	}
-	return time.Time{}, 0, false
-}
-
-// dropLinks removes the pending links-only request if its highest admission
-// number is still newest, so a request merged in since stays.
-func (q *lifecycleQueue) dropLinks(newest uint64) bool {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.linksNewest != newest {
-		return false
-	}
-	for i, r := range q.pending {
-		if r.LinksOnly {
-			q.pending = append(q.pending[:i:i], q.pending[i+1:]...)
-			q.linksArrived, q.linksNewest = time.Time{}, 0
-			return true
-		}
-	}
-	return false
+	return expired, time.Time{}
 }
 
 // next removes and returns the oldest pending request, waiting for one until
@@ -194,8 +235,7 @@ func (q *lifecycleQueue) next(ctx context.Context) (dequeued, bool) {
 			d := dequeued{req: q.pending[0]}
 			q.pending = q.pending[1:]
 			if d.req.LinksOnly {
-				d.arrived, q.linksArrived = q.linksArrived, time.Time{}
-				d.newest, q.linksNewest = q.linksNewest, 0
+				d.due, q.linksDue = q.linksDue, nil
 				d.covers = q.linksSeq
 			}
 			q.mu.Unlock()
@@ -216,7 +256,7 @@ func (q *lifecycleQueue) next(ctx context.Context) (dequeued, bool) {
 func (q *lifecycleQueue) discard() {
 	q.mu.Lock()
 	q.pending = nil
-	q.linksArrived, q.linksNewest = time.Time{}, 0
+	q.linksDue = nil
 	q.mu.Unlock()
 }
 
@@ -226,7 +266,7 @@ func (q *lifecycleQueue) close() {
 	q.mu.Lock()
 	q.sealed = true
 	q.pending = nil
-	q.linksArrived, q.linksNewest = time.Time{}, 0
+	q.linksDue = nil
 	q.mu.Unlock()
 }
 
@@ -235,7 +275,7 @@ func (q *lifecycleQueue) open() {
 	q.mu.Lock()
 	q.sealed = false
 	q.pending = nil
-	q.linksArrived, q.linksNewest = time.Time{}, 0
+	q.linksDue = nil
 	q.mu.Unlock()
 }
 
@@ -306,21 +346,26 @@ func (c *Component) runLifecycleQueue(ctx context.Context) {
 func (c *Component) runQueuedPass(ctx context.Context, d dequeued) bool {
 	req := d.req
 	passCtx, deadline := ctx, time.Time{}
+	var due []linksAdmission
 	if req.LinksOnly {
 		// Work a successful pass already covered is dropped before it scans
-		// or reports anything (review round 2 finding 6).
-		if d.newest <= c.linksCovered.Load() {
-			return true
-		}
-		// The bound is a deadline from the request's arrival, held across
-		// its wait for the gate, its retries and the pass's own reads: a pass
-		// it would outlive is refused, never late (review round 1 finding 3).
-		deadline = d.arrived.Add(c.linksOnlyBound())
-		left := deadline.Sub(c.clock())
-		if left <= 0 {
+		// or reports anything (review round 2 finding 6); an admission past
+		// its deadline is reported once and dropped, and the pass runs for
+		// the rest (review round 3 finding 3).
+		var expired int
+		due, expired = settleDue(d.due, c.clock(), c.linksOnlyBound(), c.linksCovered.Load(), 0)
+		if expired > 0 {
 			c.linksPastBound(req, nil)
+		}
+		if len(due) == 0 {
 			return true
 		}
+		// Each deadline runs from its admission's arrival, held across its
+		// wait for the gate, its retries and the pass's own reads: the pass
+		// gets the newest admission's time left, and is refused, never late,
+		// past it (review round 1 finding 3).
+		deadline = due[len(due)-1].arrived.Add(c.linksOnlyBound())
+		left := deadline.Sub(c.clock())
 		var cancel context.CancelFunc
 		passCtx, cancel = context.WithTimeout(ctx, left)
 		defer cancel()
@@ -341,8 +386,8 @@ func (c *Component) runQueuedPass(ctx context.Context, d dequeued) bool {
 		// The index catches up, and writes stop, by themselves: ask again
 		// later, off the gate and the queue (one-shot-relationship-links D5).
 		c.logger.Info("links-only lifecycle pass waits for the graph index; retrying",
-			"org", req.Org, "retry_in", min(linksOnlyRetryWait, deadline.Sub(c.clock())), "error", err)
-		c.retryLinksOnly(ctx, req, d.arrived, d.newest)
+			"org", req.Org, "retry_in", min(linksOnlyRetryWait, due[0].arrived.Add(c.linksOnlyBound()).Sub(c.clock())), "error", err)
+		c.retryLinksOnly(ctx, req, due)
 	case err != nil:
 		// The requester was told "accepted" and learns of a failure only
 		// here. Edge-triggered (ADR-0011): a run of failures is one WARN.
@@ -377,16 +422,11 @@ func (c *Component) coverLinksOnly(covers uint64) {
 	}
 }
 
-// coveredOrCovering reports whether links-only admission newest is covered by
-// a successful pass, or by one running now, whose own outcome then decides.
-func (c *Component) coveredOrCovering(newest uint64) bool {
-	return newest <= c.linksCovered.Load() || newest <= c.linksRunning.Load()
-}
-
-// watchLinksDeadlines reports a queued links-only request at its deadline
-// rather than at its dequeue, which may wait behind a long pass (review round
-// 2 finding 3). Work a successful or running pass covers is left to it. It
-// runs beside the worker on the run context.
+// watchLinksDeadlines reports each admission of a queued links-only request
+// at its own deadline rather than at its dequeue, which may wait behind a
+// long pass (review rounds 2 and 3, finding 3); the admissions merged in
+// later keep theirs. Work a successful or running pass covers is left to it.
+// It runs beside the worker on the run context.
 func (c *Component) watchLinksDeadlines(ctx context.Context) {
 	c.lifecycle.mu.Lock()
 	wake := c.lifecycle.linksWakeLocked()
@@ -394,18 +434,15 @@ func (c *Component) watchLinksDeadlines(ctx context.Context) {
 	for {
 		var timer <-chan time.Time
 		now := c.clock()
-		if arrived, newest, ok := c.lifecycle.pendingLinks(); ok {
-			left := arrived.Add(c.linksOnlyBound()).Sub(now)
-			switch {
-			case left > 0:
-				timer = c.deadlineAfterFn()(left)
-			case !c.coveredOrCovering(newest) && c.lifecycle.dropLinks(newest):
-				c.linksPastBound(graph.LinksOnlyRequest(c.authority.Org), nil)
-				if hook := c.onLinksExpired; hook != nil {
-					hook()
-				}
-				continue
+		expired, next := c.lifecycle.settleLinks(now, c.linksOnlyBound(), c.linksCovered.Load(), c.linksRunning.Load())
+		if expired > 0 {
+			c.linksPastBound(graph.LinksOnlyRequest(c.authority.Org), nil)
+			if hook := c.onLinksExpired; hook != nil {
+				hook()
 			}
+		}
+		if !next.IsZero() {
+			timer = c.deadlineAfterFn()(max(0, next.Sub(now)))
 		}
 		if hook := c.onLinksWatched; hook != nil {
 			hook(now)
@@ -443,30 +480,32 @@ func (c *Component) linksOnlyBound() time.Duration {
 }
 
 // retryLinksOnly queues req again after linksOnlyRetryWait, or at its
-// deadline if sooner, keeping its arrival and admission number, unless ctx
-// (the run context Stop cancels) ends first. On waking it is dropped when a
-// pass that began after its admission succeeded, and reported, not queued,
-// when its deadline has passed and no running pass covers it. The wait holds
-// neither the run gate nor the queue.
-func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest, arrived time.Time, newest uint64) {
-	deadline := arrived.Add(c.linksOnlyBound())
-	wait := max(0, min(linksOnlyRetryWait, deadline.Sub(c.clock())))
+// earliest deadline if sooner, keeping each admission's arrival and number,
+// unless ctx (the run context Stop cancels) ends first. On waking, admissions
+// a pass that began after them covered are dropped, and those past their
+// deadline that no running pass covers are reported, not queued; the rest are
+// queued again. The wait holds neither the run gate nor the queue.
+func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest, due []linksAdmission) {
+	wait := max(0, min(linksOnlyRetryWait, due[0].arrived.Add(c.linksOnlyBound()).Sub(c.clock())))
 	c.workers.Go(func() {
 		select {
 		case <-ctx.Done():
 			return
 		case <-c.afterFn()(wait):
 		}
+		kept, expired := settleDue(due, c.clock(), c.linksOnlyBound(), c.linksCovered.Load(), c.linksRunning.Load())
+		if expired > 0 {
+			c.linksPastBound(req, nil)
+		}
 		outcome := "queued"
 		switch {
-		case newest <= c.linksCovered.Load():
+		case len(kept) == 0 && expired > 0:
+			outcome = "expired"
+		case len(kept) == 0:
 			outcome = "covered"
 			c.logger.Debug("links-only retry covered by a later pass", "org", req.Org)
-		case !c.clock().Before(deadline) && !c.coveredOrCovering(newest):
-			outcome = "expired"
-			c.linksPastBound(req, nil)
 		default:
-			if _, err := c.lifecycle.pushAt(req, arrived, newest); errors.Is(err, errLifecycleQueueFull) {
+			if _, err := c.lifecycle.pushAt(req, kept...); errors.Is(err, errLifecycleQueueFull) {
 				c.lifecycleFailing.Enter(c.logger,
 					"links-only lifecycle retry dropped on a full queue — doc links stay unwritten",
 					"org", req.Org, "error", err)

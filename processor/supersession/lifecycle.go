@@ -56,7 +56,7 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 		hook()
 	}
 	// Refused with errLifecycleStopping once Stop has sealed the queue.
-	merged, err := c.lifecycle.pushAt(normalizeLifecycleRequest(req), c.clock(), 0)
+	merged, err := c.lifecycle.pushAt(normalizeLifecycleRequest(req), linksAdmission{arrived: c.clock()})
 	if err != nil {
 		return nil, err
 	}
