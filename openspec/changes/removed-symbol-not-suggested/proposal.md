@@ -17,10 +17,15 @@ engine builds `did_you_mean` from the name index, which still holds the marked s
 ## What Changes
 
 - The exact-seed client of the code lens (`exactSeedClient`, serving `code_context`, `code_callers`,
-  `code_callees` and `code_impact`) filters the engine's name suggestions: a suggested name stays only when the
-  same request would answer it, that is, an exact symbol resolve of that name, under the request's repository,
-  finds at least one entity not marked `symbol_removed`. #606's first call then suggests `["InvalidQueryRequest"]`
-  and its second suggests nothing.
+  `code_callees` and `code_impact`) offers symbol-name corrections on a miss. Of the engine's suggested names it
+  skips the spelling that just missed. For each remaining candidate the code lens would route to an ordinary
+  symbol lookup, it keeps the name if the existing exact resolver finds one eligible seed (byte-exact title, not
+  marked `symbol_removed`) in the request's repository, or anywhere when no repository was given. It omits
+  candidates routed as paths, handles or natural-language queries, using the lens's own routing (`ResolveMode`,
+  `IsHandle`). #606's first call then suggests `["InvalidQueryRequest"]` and its second suggests nothing.
+- With this repository's `go.mod` ingested, `code_context {"query": "github.com/c360studio/SemSource"}` takes the
+  path route and misses; today the folded index suggests the module title `github.com/c360studio/semsource`,
+  which takes the path route again and misses again. That candidate is a path, so it is omitted.
 - A failed read while checking a suggestion fails the suggestion read, which the engine already turns into an
   empty `did_you_mean` (it claims nothing). The miss itself is unchanged.
 
@@ -31,12 +36,15 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **Leave the removed name out; do not say "removed" in the miss (recommended).** The miss stays a plain miss with
   fewer suggestions. Saying "this symbol was removed" would need a new field on the engine's `Miss` contract,
   which is SemEngine's, for one case; a full handle already reaches the removed entity.
-- **A suggestion must answer under the request's repository (recommended).** With `repository` set, a name live
-  only in another repository is dropped too, because asking it again in that repository misses the same way #606
-  does. The other option checks removal only and keeps those names, which still sends the caller round again.
-  Without `repository`, nothing changes for them.
+- **Only symbol-name corrections, checked under the request's repository (recommended; judge's wording, PR #656).**
+  A suggestion is kept only when it is not the spelling that missed, the code lens would route it to an ordinary
+  symbol lookup, and the exact resolver finds an eligible seed for it in the request's repository (anywhere
+  without one). A name live only in another repository is dropped, because the scoped retry would miss. A path,
+  handle or natural-language candidate is dropped even when it might answer in its own mode: this gives up a
+  possible correction rather than run a speculative path, handle or semantic query for it.
 - **A miss may carry fewer than five suggestions.** The filter asks the index for the usual five and drops; it
-  does not read further to refill the list.
+  does not read further to refill the list. Each checked symbol candidate costs one name-index resolve and
+  at most one entity read per in-repository match until the first eligible one; this runs on misses only.
 
 ## Non-goals
 

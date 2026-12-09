@@ -5,10 +5,10 @@
 ### Requirement: Code answers leave out symbols removed from a live file
 
 The code lens SHALL exclude entities marked `symbol_removed` before counting and paging `code_impact` dependents
-and when selecting exact symbol seeds for `code_context`, `code_callers`, `code_callees` and `code_impact`. If
-every exact match is excluded, the reply SHALL be a miss; its suggestions SHALL be names the request would
-answer. Other stale reasons SHALL keep their visibility, and a full handle SHALL resolve any entity.
-Engine-computed relations and impact counts MAY still include one.
+and when selecting exact symbol seeds for its answer verbs. If every exact match is excluded, the reply SHALL be a
+miss. Their misses SHALL suggest only other symbol-routed names with an eligible seed in the request's repository.
+Other stale reasons SHALL stay visible, and a full handle SHALL resolve any entity. Engine-computed relations and
+impact counts MAY still include one.
 
 #### Scenario: A removed caller is not a dependent
 
@@ -34,6 +34,13 @@ Engine-computed relations and impact counts MAY still include one.
 - **GIVEN** a request naming a repository, and a suggested name whose only live match is in another repository
 - **WHEN** a code answer verb misses
 - **THEN** that name is not in `did_you_mean`; without a repository it is
+
+#### Scenario: A miss does not suggest a name the lens would route as a path
+
+- **GIVEN** a live Go module entity titled `github.com/c360studio/semsource` and no file at that path
+- **WHEN** `code_context` is asked for `github.com/c360studio/SemSource`
+- **THEN** the reply is a miss whose `did_you_mean` omits `github.com/c360studio/semsource`, as it omits any
+  candidate routed as a path, handle or natural-language query
 
 #### Scenario: A live match is kept beside a removed one
 
