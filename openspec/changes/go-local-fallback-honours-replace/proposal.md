@@ -1,55 +1,57 @@
-# Go local fallback honours a covering replace or workspace with no peer registered
+# Go local fallback honours a covering replace or workspace, and the impact note admits the loss
 
 Approved-by:
-Track: quick (modifies one Requirement in `code-call-graph`; adds no Requirement, no exported surface, no boot or
-durability path).
+Track: design (modifies one Requirement in each of `code-call-graph` and `fusion-gateway`). Revised to the
+judge's ruling of 2026-12-08 on PR #649 (No at `sha256:0c905667b114`: decision 2 accepted; decision 1 kept,
+with its same-repository loss disclosed).
 
 ## Why
 
 #641, found by round 7 on PR #587 (judge ruling 7534523549, the owner's confidently-wrong exception). A caller in
 module `example.org/one` imports `example.org/one/api`; `api/go.mod` declares the unrelated `example.org/tools`,
 and the caller's `go.mod` replaces `example.org/one/api` with `../peer` or an in-repository `./fork`. Go builds
-against the replacement, but `api.Run()` and `api.New()` get the nested module's `api/decoy.go` IDs.
+against the replacement, but `api.Run()` and `api.New()` get the nested module's `api/decoy.go` IDs. PR #587's
+fail-closed narrowing refuses that guess only while another repository is registered, so the wrong ID stands in
+every single-source deployment, and a call's edge flips as peers come and go.
 
-The legacy function lookup maps an import to a directory from its path alone (`inRepoImportDir`,
-`source/ast/golang/gomod.go:99`). PR #587's fail-closed narrowing (`importUnresolved`, `peers.go:445`) already
-refuses that guess when the caller is under a `go.work` or its `go.mod` replaces the import's module, but only while
-a peer lookup is registered (`p.peers == nil` returns early). So the wrong ID stands before the first peer seeds,
-after the last one stops, and in every single-source deployment, and a call's edge flips as peers come and go.
+Withholding it costs a real edge: with the canonical `replace example.org/one/api => ./api`, Go does select the
+repository's own `api`, and the call becomes `external:`. Asking who calls `api.Run` then returns no caller with
+`complete: true`, and today's note speaks only of cross-repository callers (judge ruling 7536663761).
 
 ## What Changes
 
-- `importUnresolved` drops its `p.peers == nil` gate: the narrowing reads the caller's own `go.mod`, `go.work` and
-  directories, whatever the registry holds. A function call through a withheld import that is not a package
-  directly in the caller's module stays an `external:` marker. Method and constructor resolution already refuse
-  nested modules (`methodImportDir`), so for them nothing changes.
-- The function-parity test (`function_parity_test.go`, base 8bb2e46's recorded answers) gains one literal,
-  named exception for its `NestedModuleIsNotThisModule` tree, whose golden records this wrong answer.
+- The local fallback follows the round-6 narrowing whether or not another repository is registered: a function
+  call through a replaced or workspace import whose package is not directly in the caller's own module stays
+  `external:`. Method and constructor calls already refuse nested modules, so they do not change.
+- The note every Go function and method's dependents carry widens from cross-repository callers to callers in
+  another module, the same repository's included. `complete` and `linked_by` keep their meanings.
+- The function-parity test keeps base 8bb2e46's recording, with one literal exception for the tree that pins
+  #641's wrong answer.
 
 ## Capabilities
 
-`code-call-graph`: MODIFIED `Go in-repo cross-package calls resolve to the defining entity` (one sentence, one
-scenario).
+- `code-call-graph`: MODIFIED `Go in-repo cross-package calls resolve to the defining entity`.
+- `fusion-gateway`: MODIFIED `Go function and method dependents disclose cross-repository callers that may be
+  missing` (note text; one scenario).
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Local fallback follows the round-6 narrowing whether or not a peer is registered.** Recommended: one answer
-  per caller at every point of the peer lifecycle, and no reading of replace targets, which round 6 chose not to
-  decide. The cost: a function call into a nested module under the caller's own module path, from a module that
-  replaces it (even the canonical `replace example.org/one/api => ./api`) or under a `go.work`, becomes an
-  `external:` marker in single-source deployments too, as it already is while a peer is registered. No checkout on
-  this machine has such a layout; the cost is unmeasured on a real corpus. The alternative resolves a local
-  replace target without peers: it keeps those edges, but reads replace targets, and the answer then still changes
-  when a peer registers.
-- **The parity golden stays base's recording, with one named exception.** Recommended: re-recording is impossible
-  (the golden is base's answer by construction), and a literal exception keeps every other tree pinned.
+- **A call through a replaced or workspace import is resolved the same way whether or not another repository is
+  indexed.** The unrelated directory is no longer named as the definition; a call into a nested module of the same
+  repository that the caller replaces or reaches through a workspace is left unlinked, as it already is while
+  another repository is indexed.
+- **The impact note admits that loss.** Every Go function and method's dependents say callers in another module,
+  including one in the same repository, may be missing under a workspace or a covering replacement; an empty list
+  stays complete, and the note is the warning.
+- **The base recording of function answers stays, with one named exception** for the fixture that recorded the
+  wrong answer; every other recorded answer stays pinned.
 
 ## Non-goals
 
-#642 (qualifier bound by last path segment, same resolver); a nested module with another path and no replace
-(Go then fetches the import, which no local directory supplies); honouring `GOWORK`; any ID or reseed change.
+#642 (qualifier bound by last path segment); a nested module with another path and no replace; resolving which
+directory a replace selects; honouring `GOWORK`; per-seed detection of a withheld caller; any ID change or reseed.
 
 ## Consumers
 
