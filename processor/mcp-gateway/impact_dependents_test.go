@@ -144,16 +144,23 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 }
 
 // TestCodeImpactDependentsNoteSurvivesProjection: a Go interface seed's note,
-// and a Go function seed's, reach the agent byte for byte through the
-// repository projection, which rewrites a reply whose node has a handle.
+// a Go function seed's and a Go struct seed's reach the agent byte for byte
+// through the repository projection, which rewrites a reply whose node has a
+// handle.
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
 // spec: fusion-gateway / Go function and method dependents disclose uses as a value
+// spec: fusion-gateway / Go type dependents disclose that functions using the type are not indexed
 func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 	for _, tc := range []struct{ name, seed, page string }{
 		{"Graphable", "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable",
 			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index can omit implementers ` +
 				`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
-				`other interfaces with the same or a larger method set, and references inside function bodies."}`},
+				`other interfaces with the same or a larger method set, and references in function signatures and bodies."}`},
+		{"ManifestPayload", "acme.semsource-1a2b3c.github-com-acme-engine.golang.struct.ManifestPayload",
+			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index links a Go type only from type ` +
+				`declarations and package-level variable and constant types in the same module, so it can omit its methods, ` +
+				`functions and methods that take, return, build or convert it, map and function types that use it, and ` +
+				`references from another module."}`},
 		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
 			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index links only calls made inside function ` +
 				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +

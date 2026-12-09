@@ -172,10 +172,21 @@ type dependents struct {
 // go-test-implementers D4, #588): only internal, unconstrained test files are
 // scanned for implementers, implementers are matched only in the interface's
 // own and importing packages (test types also in their importers) and never
-// among interfaces, and references come from declarations, not function bodies.
+// among interfaces, and references come from type and package-level variable
+// declarations, never from function signatures or bodies (go-type-uses-disclosed
+// D3, #637).
 const goInterfaceNote = "This index can omit implementers declared in external test packages or build-constrained " +
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
-	"same or a larger method set, and references inside function bodies."
+	"same or a larger method set, and references in function signatures and bodies."
+
+// goTypeUseNote is what a Go struct's or named type's dependents can leave out
+// by construction (go-type-uses-disclosed, #637): a type is referenced only by
+// struct fields, embedding, named types and package-level var/const types
+// within one module; parameter, result and receiver types are recorded but not
+// walked for impact (#655), and bodies record calls only.
+const goTypeUseNote = "This index links a Go type only from type declarations and package-level variable and " +
+	"constant types in the same module, so it can omit its methods, functions and methods that take, return, build " +
+	"or convert it, map and function types that use it, and references from another module."
 
 // goValueUseNote is what a Go function's or method's dependents can leave out
 // by construction (go-function-value-uses-disclosed, #605): calls are
@@ -198,8 +209,9 @@ const goCrossRepoNote = "Go callers in another module, including a module in the
 	"callers may also be missing when the caller's local package could not be inspected."
 
 // seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity; for a Go function or method, goValueUseNote, one space,
-// then goCrossRepoNote (go-function-value-uses-disclosed D4); otherwise "".
+// interface entity; goTypeUseNote for a Go struct or named type; for a Go
+// function or method, goValueUseNote, one space, then goCrossRepoNote
+// (go-function-value-uses-disclosed D4); otherwise "".
 func seedNote(handle string) string {
 	eid, err := message.ParseEntityID(handle)
 	if err != nil || eid.Domain != "golang" {
@@ -208,6 +220,8 @@ func seedNote(handle string) string {
 	switch eid.Type {
 	case string(ast.TypeInterface):
 		return goInterfaceNote
+	case string(ast.TypeStruct), string(ast.TypeType):
+		return goTypeUseNote
 	case string(ast.TypeFunction), string(ast.TypeMethod):
 		return goValueUseNote + " " + goCrossRepoNote
 	}

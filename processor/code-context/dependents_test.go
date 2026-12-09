@@ -621,7 +621,7 @@ func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
 // wantInterfaceNote is the requirement's sentence, copied as a literal oracle.
 const wantInterfaceNote = "This index can omit implementers declared in external test packages or " +
 	"build-constrained files, implementers outside the interface's own package and its importing packages, " +
-	"other interfaces with the same or a larger method set, and references inside function bodies."
+	"other interfaces with the same or a larger method set, and references in function signatures and bodies."
 
 // TestImpactDependentsGoInterfaceCarriesNote: a Go interface seed's dependents
 // carry the note beside complete and total on a healthy read, and keep it when
@@ -740,21 +740,88 @@ func TestImpactDependentsGoCallablesCarryValueUseNote(t *testing.T) {
 	}
 }
 
-// TestImpactDependentsOtherSeedsCarryNoNote: only Go interfaces, functions and
-// methods get a note. A Go struct (same language) kills a check of the language
-// alone; a TypeScript interface, function and method (same kinds) each kill a
-// check of the kind alone; a Python class and a handle that is not an entity ID
-// carry none either.
+// wantTypeUseNote is the requirement's sentence, copied as a literal oracle.
+const wantTypeUseNote = "This index links a Go type only from type declarations and package-level variable and " +
+	"constant types in the same module, so it can omit its methods, functions and methods that take, return, " +
+	"build or convert it, map and function types that use it, and references from another module."
+
+// TestImpactDependentsGoTypesCarryTypeUseNote: a Go struct or named type
+// seed's dependents carry the type-use note beside complete and total, on a
+// healthy read with no dependent and on one with a referencing struct, and keep
+// it when the neighbors read fails (#637: ManifestPayload, returned and built by
+// marshalManifest, read total 0, complete true and no note).
+// spec: fusion-gateway / Go type dependents disclose that functions using the type are not indexed
+func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
+	const (
+		manifest = depPrefix + "github-com-acme-semsource.golang.struct.ManifestPayload"
+		phase    = depPrefix + "github-com-acme-semsource.golang.type.Phase"
+		holder   = depPrefix + "github-com-acme-semsource.golang.struct.StatusPayload"
+	)
+	g := fusiontest.NewMemGraph()
+	g.AddEntity(manifest, map[string]any{ast.DcTitle: "ManifestPayload", ast.CodeType: "struct", ast.CodePath: "processor/source-manifest/payloads.go"})
+	g.SetResolve("ManifestPayload", manifest)
+	g.AddEntity(phase, map[string]any{ast.DcTitle: "Phase", ast.CodeType: "type", ast.CodePath: "processor/source-manifest/payloads.go"})
+	g.SetResolve("Phase", phase)
+	g.AddEntity(holder, map[string]any{ast.DcTitle: "StatusPayload", ast.CodeType: "struct", ast.CodePath: "processor/source-manifest/payloads.go", ast.CodeStartLine: 40})
+	g.AddEdge(holder, ast.CodeReferences, phase)
+	c := newTestComponent("code", g, fusiontest.NewMemStore())
+
+	for _, tc := range []struct {
+		query, seed string
+		total       int
+	}{
+		{"ManifestPayload", manifest, 0},
+		{"Phase", phase, 1},
+	} {
+		t.Run("healthy read: "+tc.query, func(t *testing.T) {
+			var got struct {
+				Dependents map[string]struct {
+					Total    int     `json:"total"`
+					Complete bool    `json:"complete"`
+					Note     *string `json:"note"`
+				} `json:"dependents"`
+			}
+			if err := json.Unmarshal(mustServe(t, c, "impact", []byte(`{"query":"`+tc.query+`","dependents":{}}`)), &got); err != nil {
+				t.Fatal(err)
+			}
+			d := got.Dependents[tc.seed]
+			if !d.Complete || d.Total != tc.total || d.Note == nil || *d.Note != wantTypeUseNote {
+				t.Fatalf("dependents = %+v, want complete true, total %d and the note", d, tc.total)
+			}
+		})
+	}
+	t.Run("failed read keeps the note", func(t *testing.T) {
+		ig := &incomingGraph{MemGraph: g, seed: manifest, err: errors.New("relationships: timeout")}
+		resp := fusion.Response{Nodes: []fusion.Node{{Name: "ManifestPayload", Handle: manifest}}}
+		d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[manifest]
+		raw, _ := json.Marshal(d)
+		want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantTypeUseNote + `"}`
+		if string(raw) != want {
+			t.Fatalf("failed read = %s\nwant %s", raw, want)
+		}
+	})
+}
+
+// TestImpactDependentsOtherSeedsCarryNoNote: only Go interfaces, structs, named
+// types, functions and methods get a note. A Go constant and variable (same
+// language) kill a check of the language alone; a TypeScript interface,
+// function, method and class and a Python class (other languages, kinds a Go
+// note covers or neighbours) each kill a check of the kind alone; a handle that
+// is not an entity ID carries none either.
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
 func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 	for _, seed := range []string{
-		depPrefix + "github-com-acme-engine.golang.struct.StoredMessage",
+		depPrefix + "github-com-acme-engine.golang.const.DefaultLimit",
+		depPrefix + "github-com-acme-engine.golang.var.ErrClosed",
+		depPrefix + "github-com-acme-web.typescript.class.Widget",
+		depPrefix + "github-com-acme-web.typescript.type.Props",
 		depPrefix + "github-com-acme-web.typescript.function.render",
 		depPrefix + "github-com-acme-web.typescript.method.Widget-render",
 		depPrefix + "github-com-acme-engine.python.class.User",
 		depPrefix + "github-com-acme-web.typescript.interface.Props",
 		"golang.interface.NotAnID",
 		"golang.function.NotAnID",
+		"golang.struct.NotAnID",
 	} {
 		g := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed}
 		resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
