@@ -904,7 +904,7 @@ func TestCheckDiscoveredCollisions_RepeatedInstance(t *testing.T) {
 	py := PlannedComponent{Instance: a.Instance, Config: withFields(t, a.Config, map[string]any{"watch_paths[0].languages": []string{"python"}})}
 	for _, order := range [][]PlannedComponent{{a, py}, {py, a}} {
 		err := CheckDiscoveredCollisions(context.Background(), nil, order)
-		if err == nil || !strings.Contains(err.Error(), "different parse scopes") {
+		if err == nil || !strings.Contains(err.Error(), "different declarations or parse scopes") {
 			t.Errorf("a same-root repeat with another parse scope was not refused: %v", err)
 		}
 	}

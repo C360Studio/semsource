@@ -532,7 +532,7 @@ func TestScopedSystemSlug_FinalSlug(t *testing.T) {
 		t.Errorf("ScopedSystemSlug result length = %d, want ≤ 80", len(slug1))
 	}
 
-	// Property 2: for these inputs (the cut lands on 'x', not a hyphen) the
+	// Property 2: for these inputs (byte 72, where the cut lands, is a 'y') the
 	// result is idempotent under SystemSlug. A cut on a hyphen is not (#645).
 	if got := entityid.SystemSlug(slug1); got != slug1 {
 		t.Errorf("ScopedSystemSlug result is not idempotent under SystemSlug:\n"+

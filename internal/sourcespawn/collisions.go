@@ -795,9 +795,10 @@ func CheckDiscoveredCollisions(ctx context.Context, retained, discovered []Plann
 }
 
 // distinctSources drops a repeat of one instance over the same roots with
-// the same parse scope: one source listed twice. A repeat over the same roots
-// with another scope is refused, since discovery keeps only the last entry
-// and this check must validate what is written.
+// the same declared project and version and parse scope: one source listed
+// twice. A repeat over the same roots that differs in either is refused,
+// since discovery keeps only the last entry and this check must validate
+// what is written.
 func distinctSources(components []PlannedComponent) ([]PlannedComponent, error) {
 	type source struct {
 		roots []string
@@ -823,7 +824,7 @@ func distinctSources(components []PlannedComponent) ([]PlannedComponent, error) 
 		if diffs := repeatDifferences(seen[c.Instance][i].scope, scope); len(diffs) > 0 {
 			return nil, &Error{
 				Code: CodeValidationFailed,
-				Message: fmt.Sprintf("%s is listed twice over root %s with different parse scopes (%s); list it once (#349)",
+				Message: fmt.Sprintf("%s is listed twice over root %s with different declarations or parse scopes (%s); list it once (#349)",
 					c.Instance, strings.Join(roots, ", "), strings.Join(diffs, "; ")),
 			}
 		}
@@ -831,12 +832,18 @@ func distinctSources(components []PlannedComponent) ([]PlannedComponent, error) 
 	return out, nil
 }
 
-// repeatDifferences compares two listings of one source root by root.
+// repeatDifferences compares two listings of one source root by root: the
+// declared project and version an ast root's entities carry as triples
+// (#645), and its parse scope.
 func repeatDifferences(first, again []systemRoot) []string {
 	var out []string
 	for i := range first {
 		if i >= len(again) {
 			break
+		}
+		if again[i].project != first[i].project || again[i].version != first[i].version {
+			out = append(out, fmt.Sprintf("%s declares project %q version %q, earlier project %q version %q",
+				again[i].root, again[i].project, again[i].version, first[i].project, first[i].version))
 		}
 		for _, d := range scopeDifferences(again[i].scope, first[i].scope) {
 			out = append(out, fmt.Sprintf("%s %s, earlier %s", again[i].root, d[0], d[1]))
