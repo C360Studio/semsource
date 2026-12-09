@@ -1,0 +1,20 @@
+{"time":"2026-12-09T17:34:27.223986354Z","level":"WARN","msg":"configuration file differs from the retained configuration; the retained configuration is in effect and the file's values were not applied","entries":["components.ast-source-github-com-c360studio-semengine","components.ast-source-github-com-c360studio-semsource","components.ast-source-github-com-c360studio-semteams","components.source-manifest"],"differing":4,"retained_only":null,"retained_only_count":0,"retained_disabled":null,"retained_disabled_count":0,"file_version":"7.0.0","hint":"the retained configuration stays in effect until config_revision in the configuration file is higher than the retained one; see \"Changing configuration on an existing deployment\" in the README"}
+{"time":"2026-12-09T17:34:27.270949369Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-09T17:34:27.273268199Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-09T17:34:27.277236053Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-09T17:34:34.96773532Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace/github-com-c360studio-semsource"],"entities_published":1466}
+{"time":"2026-12-09T17:34:38.490069801Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace/github-com-c360studio-semengine"],"entities_published":2216}
+{"time":"2026-12-09T17:34:40.65888628Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace/github-com-c360studio-semteams"],"entities_published":2618}
+{"time":"2026-12-09T17:34:48.933279698Z","level":"INFO","msg":"Initial index complete","paths":1,"files":725,"entities":7043,"parse_failures":0}
+{"time":"2026-12-09T17:34:59.494050607Z","level":"INFO","msg":"Initial index complete","paths":1,"files":891,"entities":9029,"parse_failures":0}
+{"time":"2026-12-09T17:35:28.789733606Z","level":"INFO","msg":"Initial index complete","paths":1,"files":1475,"entities":18135,"parse_failures":0}
+{"time":"2026-12-09T17:43:36.228346248Z","level":"WARN","msg":"configuration file differs from the retained configuration; the retained configuration is in effect and the file's values were not applied","entries":["components.ast-source-github-com-c360studio-semengine","components.ast-source-github-com-c360studio-semsource","components.ast-source-github-com-c360studio-semteams","components.source-manifest"],"differing":4,"retained_only":null,"retained_only_count":0,"retained_disabled":null,"retained_disabled_count":0,"file_version":"7.0.0","hint":"the retained configuration stays in effect until config_revision in the configuration file is higher than the retained one; see \"Changing configuration on an existing deployment\" in the README"}
+{"time":"2026-12-09T17:43:36.271777Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-09T17:43:36.271785667Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-09T17:43:36.272872074Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-09T17:43:42.567663198Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace/github-com-c360studio-semsource"],"entities_published":1466}
+{"time":"2026-12-09T17:43:45.40583247Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace/github-com-c360studio-semengine"],"entities_published":2216}
+{"time":"2026-12-09T17:43:46.649132485Z","level":"INFO","msg":"Doc-source initial ingest complete","paths":["/workspace/github-com-c360studio-semteams"],"entities_published":2618}
+{"time":"2026-12-09T17:43:54.288466788Z","level":"INFO","msg":"Initial index complete","paths":1,"files":725,"entities":7043,"parse_failures":0}
+{"time":"2026-12-09T17:44:03.098070048Z","level":"INFO","msg":"Initial index complete","paths":1,"files":891,"entities":9029,"parse_failures":0}
+{"time":"2026-12-09T17:44:30.440782765Z","level":"INFO","msg":"Initial index complete","paths":1,"files":1475,"entities":18135,"parse_failures":0}
