@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	semgraph "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/fusion"
 
 	"github.com/c360studio/semsource/graph"
@@ -167,6 +169,10 @@ func TestDocLinksLeaveImpactUnchanged(t *testing.T) {
 		if !slices.Equal(handles, []string{linkCaller}) || got.Impact == nil || got.Impact.Nodes != 1 {
 			t.Errorf("linked=%v: dependents %v impact %+v, want [%s] and one impact node", linked, handles, got.Impact, linkCaller)
 		}
+		// The impact verb's relations name the passage, as no dependent role.
+		if n := len(got.Nodes[0].Relations["mentioned_in"]); n != map[bool]int{false: 0, true: 1}[linked] {
+			t.Errorf("linked=%v: impact relations mentioned_in = %d refs", linked, n)
+		}
 	}
 }
 
@@ -242,8 +248,8 @@ func unlinkedOf(t *testing.T, c *Component, query string) (*unlinkedMentions, fu
 // spec: doc-code-links / Doc and code answers show links both ways
 func TestUnlinkedMentionsJudgedOneByOne(t *testing.T) {
 	u, resp := unlinkedOf(t, newLinkComponent(t, "docs", unlinkedWorld()), linkPassage)
-	if u == nil || !u.Complete || !slices.Equal(u.Mentions, []string{"b.Start", "Start", "Start"}) {
-		t.Fatalf("unlinked = %+v, want b.Start, Start (id//) and Start (retained), complete", u)
+	if u == nil || !u.Complete || !slices.Equal(u.Mentions, []string{"b.Start", "Start"}) {
+		t.Fatalf("unlinked = %+v, want b.Start and Start (id// and retained, shown once), complete", u)
 	}
 	if got := resp.Nodes[0].Relations["mentions"]; len(got) != 1 || got[0].Path != "a/start.go" {
 		t.Errorf("mentions = %+v, want only a.Start's target", got)
@@ -368,5 +374,80 @@ func TestUnlinkedMentionsOnlyInDocAnswersWithRelations(t *testing.T) {
 	}
 	if _, ok := got["unlinked_mentions"]; ok {
 		t.Errorf("a body-only doc answer carries unlinked_mentions: %s", got["unlinked_mentions"])
+	}
+}
+
+// spec: doc-code-links / Doc and code answers show links both ways
+func TestUnlinkedMentionsOfAnUnreadablePassage(t *testing.T) {
+	// The engine answered from the passage, but its re-read for the check
+	// fails: the passage is listed as not judged, never left out.
+	g := &passageRereadFault{MemGraph: unlinkedWorld()}
+	u, _ := unlinkedOf(t, newLinkComponent(t, "docs", g), linkPassage)
+	if u == nil || u.Complete || len(u.Mentions) != 0 {
+		t.Errorf("unlinked = %+v, want an empty, incomplete list", u)
+	}
+}
+
+// passageRereadFault serves the engine's reads and refuses every batch read
+// of the passage after the engine's last relations read (incoming), which is
+// the unlinked-mentions check re-reading it.
+type passageRereadFault struct {
+	*fusiontest.MemGraph
+	armed bool
+}
+
+func (g *passageRereadFault) Neighbors(ctx context.Context, id string, preds []string, dir fusion.Direction) (fusion.Neighbors, error) {
+	if dir == fusion.Incoming {
+		g.armed = true
+	}
+	return g.MemGraph.Neighbors(ctx, id, preds, dir)
+}
+
+func (g *passageRereadFault) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
+	if g.armed && slices.Contains(ids, linkPassage) {
+		return fusion.Hydration{}, errors.New("batch read failed")
+	}
+	return g.MemGraph.Entities(ctx, ids)
+}
+
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestUnlinkedMentionsOfAStalePassage(t *testing.T) {
+	// A stale passage shows no link, so each mention that resolves is listed.
+	g := fusiontest.NewMemGraph()
+	aStart := depPrefix + linkCodeSys + ".golang.function.a-start-go-Start"
+	addPassage(g, linkPassage, graph.LifecycleReasonPassageRemoved, "id//a.Start")
+	addCode(g, aStart, "function", "Start", "a/start.go", "a", 3, "")
+	g.AddEdge(linkPassage, source.DocLinkMentions, aStart)
+	g.SetResolve(linkPassage, linkPassage)
+	g.SetResolve("Start", aStart)
+	u, resp := unlinkedOf(t, newLinkComponent(t, "docs", g), linkPassage)
+	if got := resp.Nodes[0].Relations["mentions"]; got != nil {
+		t.Errorf("mentions = %+v, want none", got)
+	}
+	if u == nil || !u.Complete || !slices.Equal(u.Mentions, []string{"a.Start"}) {
+		t.Errorf("unlinked = %+v, want [a.Start], complete", u)
+	}
+}
+
+// notReadyEnds refuses entity reads of a link end as index_not_ready.
+type notReadyEnds struct {
+	*fusiontest.MemGraph
+}
+
+func (g notReadyEnds) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
+	if slices.Contains(ids, linkSubReq) && slices.Contains(ids, linkPassage) {
+		return fusion.Hydration{}, errs.ClassifiedCode(errs.ErrorTransient, semgraph.ErrorCodeIndexNotReady, errors.New("not ready"))
+	}
+	return g.MemGraph.Entities(ctx, ids)
+}
+
+// spec: doc-code-links / A link goes away with its passage or its target
+func TestDocLinksDeferWhileTheIndexIsNotReady(t *testing.T) {
+	// The link ends cannot be judged before the index is ready: the answer is
+	// deferred, as for any relations read, never shown without the check.
+	resp := decodeResp(t, mustServe(t, newLinkComponent(t, "code", notReadyEnds{linkWorld("", "", true)}), "context",
+		mustJSON(fusion.Request{Query: linkSubReq})))
+	if !resp.Deferred || resp.DeferReason != semgraph.ErrorCodeIndexNotReady || len(resp.Nodes) != 0 {
+		t.Errorf("deferred %v reason %q nodes %v, want an index_not_ready deferral", resp.Deferred, resp.DeferReason, nodeHandles(resp))
 	}
 }

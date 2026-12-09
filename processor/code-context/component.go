@@ -489,7 +489,9 @@ func defaultWants(verb string) []fusion.Want {
 		// Relations ride along so the response NAMES direct dependents (the
 		// lens's reverse roles: caller, extended_by, implemented_by,
 		// referenced_by, embedded_by — engine-capped per role) instead of
-		// returning bare closure counts (D5).
+		// returning bare closure counts (D5). They also carry mentioned_in,
+		// the passages naming the seed, which is no dependent: impact and
+		// dependents never count it (doc-code-links D6).
 		return []fusion.Want{fusion.WantBody, fusion.WantImpact, fusion.WantRelations}
 	case "file", "search":
 		return []fusion.Want{fusion.WantBody}

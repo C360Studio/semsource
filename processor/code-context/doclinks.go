@@ -139,12 +139,23 @@ const maxMentionCandidates = 500
 func listUnlinkedMentions(ctx context.Context, g fusion.RetrievalClient, prefix string, resp fusion.Response) map[string]*unlinkedMentions {
 	m := &mentionMatcher{g: g, prefix: prefix, known: map[string][]message.Triple{}, missing: map[string]bool{},
 		failed: map[string]bool{}, keys: map[string][]string{}, badKeys: map[string]bool{}}
+	var handles []string
+	for _, n := range resp.Nodes {
+		if n.Handle != "" {
+			handles = append(handles, n.Handle)
+		}
+	}
+	if err := m.read(ctx, handles); err != nil {
+		for _, h := range handles {
+			m.failed[h] = true
+		}
+	}
 	out := make(map[string]*unlinkedMentions)
 	for _, n := range resp.Nodes {
 		if n.Handle == "" {
 			continue
 		}
-		if u := m.passage(ctx, n.Handle); u != nil {
+		if u := m.passage(ctx, n); u != nil {
 			out[n.Handle] = u
 		}
 	}
@@ -178,10 +189,16 @@ func (m *mentionMatcher) Entity(id string) ([]message.Triple, bool) {
 // Stale implements doclink.Graph.
 func (m *mentionMatcher) Stale(_ string, triples []message.Triple) bool { return isStale(triples) }
 
-// passage judges one node's mentions, or returns nil for a node recording none.
-func (m *mentionMatcher) passage(ctx context.Context, id string) *unlinkedMentions {
-	if err := m.read(ctx, []string{id}); err != nil || m.failed[id] {
-		return nil // the engine answered from this node; an unreadable re-read leaves it as it was
+// passage judges one node's mentions, read beforehand, or returns nil for a
+// node recording none. A passage whose re-read failed could not be judged and
+// says so; no other kind records mentions.
+func (m *mentionMatcher) passage(ctx context.Context, n fusion.Node) *unlinkedMentions {
+	id := n.Handle
+	if m.failed[id] {
+		if n.Kind == "passage" {
+			return &unlinkedMentions{Mentions: []string{}, Complete: false}
+		}
+		return nil
 	}
 	mentions := tripleStrings(m.known[id], source.DocMention)
 	if len(mentions) == 0 {
@@ -205,7 +222,10 @@ func (m *mentionMatcher) passage(ctx context.Context, id string) *unlinkedMentio
 		case target != "" && !edgesComplete:
 			u.Complete = false
 		default:
-			u.Mentions = append(u.Mentions, strings.TrimPrefix(mention, doclink.IdentifierPrefix))
+			// A retained bare mention and its id// spelling read the same.
+			if shown := strings.TrimPrefix(mention, doclink.IdentifierPrefix); !slices.Contains(u.Mentions, shown) {
+				u.Mentions = append(u.Mentions, shown)
+			}
 		}
 	}
 	return u
@@ -270,6 +290,11 @@ func (m *mentionMatcher) resolve(ctx context.Context, ref doclink.Ref, system st
 // lookup asks the name index for every entity titled key, without a limit,
 // and keeps those inside the authority. A refused reply, one reporting damaged
 // entities, or one naming more than maxMentionCandidates is incomplete.
+//
+// shortcut: the fusion client drops byName's and relationships' unreadable
+// index-row counts, so a reply that skipped a corrupt row reads as complete
+// here while the lifecycle pass refuses it; upgrade when fusion carries the
+// count or if a corrupt name index is ever seen.
 func (m *mentionMatcher) lookup(ctx context.Context, key string) ([]string, bool) {
 	if ids, ok := m.keys[key]; ok {
 		return ids, true

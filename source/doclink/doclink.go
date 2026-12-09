@@ -2,7 +2,7 @@
 // mention and judges which code entities it names. The lifecycle pass links a
 // mention through it (processor/supersession), and doc_context reports, through
 // the same judgement, which mentions did not link (processor/code-context), so
-// the writer and the reader cannot disagree about what a mention names.
+// the writer and the reader apply one rule to what they have read.
 //
 // The matcher reads no graph itself: each caller supplies the entities it has
 // read as a Graph and decides when its reads are complete.
