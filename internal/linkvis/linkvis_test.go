@@ -270,3 +270,34 @@ func TestAFinishedWaitReleasesItsFacts(t *testing.T) {
 		t.Fatalf("sent %d, %d facts kept; want 1, 0", sent, f.Len())
 	}
 }
+
+// TestASendFailingAcrossTheBoundSaysSo: everything is visible but every send
+// fails; at the bound the condition names the send, not visibility.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestASendFailingAcrossTheBoundSaysSo(t *testing.T) {
+	g := newGraphStub()
+	g.set(passage, tr(passage, source.DocMention, "id//Client.Close", seedAt))
+	var logs strings.Builder
+	var clock atomic.Int64
+	timer, parked := make(chan time.Time), make(chan struct{}, 1)
+	fail := &degraded.Condition{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Waiter{Facts: seededFacts(), Client: g, Org: "acme", Logger: slog.New(slog.NewTextHandler(&logs, nil)), Failing: fail,
+			Send: func(context.Context, graph.LifecycleRunRequest) error { return context.DeadlineExceeded },
+			Now:  func() time.Time { return time.Unix(0, clock.Load()) },
+			After: func(time.Duration) <-chan time.Time {
+				parked <- struct{}{}
+				return timer
+			},
+		}.Run(context.Background())
+	}()
+	<-parked
+	clock.Store(int64(Bound))
+	timer <- time.Time{}
+	<-done
+	if !fail.Active() || !strings.Contains(logs.String(), "request not sent") {
+		t.Fatalf("degraded %v, log %q; want degraded naming the send", fail.Active(), logs.String())
+	}
+}

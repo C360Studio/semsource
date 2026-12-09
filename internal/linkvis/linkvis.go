@@ -178,7 +178,8 @@ func (w Waiter) Run(ctx context.Context) {
 	defer w.Facts.release()
 	for {
 		unseen, err := w.Facts.Unseen(ctx, w.Client)
-		if err == nil && unseen == 0 {
+		visible := err == nil && unseen == 0
+		if visible {
 			sendCtx, cancel := context.WithTimeout(ctx, SendTimeout)
 			err = w.Send(sendCtx, graph.LinksOnlyRequest(w.Org))
 			cancel()
@@ -193,7 +194,7 @@ func (w Waiter) Run(ctx context.Context) {
 		}
 		if now().Sub(start) >= Bound {
 			msg := "seed not visible in the graph within its bound — its doc-to-code links stay unwritten"
-			if err == nil && unseen == 0 {
+			if visible {
 				msg = "links-only lifecycle request not sent within its bound — doc-to-code links stay unwritten"
 			}
 			w.Failing.Enter(w.Logger, msg, "unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
