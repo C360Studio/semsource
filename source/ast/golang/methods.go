@@ -36,9 +36,10 @@ type goImport struct {
 }
 
 // fileImports maps each import's local name (alias, else the last path
-// segment) to its import path: base's table for function-kind calls
-// (callNameToEntityID). Method resolution binds qualifiers strictly instead
-// (see resolveQualifier).
+// segment) to its import path: base's table, now read only for type
+// references' markers (typeNameToEntityID). Function-kind calls refuse a key
+// that provably does not bind (funcCallImport, #642); method resolution binds
+// qualifiers strictly (see resolveQualifier).
 func fileImports(f *goast.File) map[string]string {
 	m := make(map[string]string, len(f.Imports))
 	for _, imp := range f.Imports {

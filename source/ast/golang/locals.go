@@ -190,6 +190,14 @@ func (p *Parser) initializerFunc(call *goast.CallExpr, filePath string) (goFuncD
 // first alias, so a duplicate binding reports false (judge ruling on PR #586,
 // comment 7457910085).
 func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) (string, bool) {
+	found, matches := p.bindings(qual, imports, fromRel)
+	return found, matches == 1
+}
+
+// bindings counts the imports of the file at fromRel that bind qual by an
+// explicit alias or a known declared package name (uniqueBinding), and
+// returns the last one found.
+func (p *Parser) bindings(qual string, imports []goImport, fromRel string) (string, int) {
 	var found string
 	matches := 0
 	for _, imp := range imports {
@@ -234,7 +242,7 @@ func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) 
 			}
 		}
 	}
-	return found, matches == 1
+	return found, matches
 }
 
 // uniqueTypeDir is typeDir for a typed local's path: a qualifier must bind

@@ -696,12 +696,10 @@ func TestCallNameToEntityID_Builtin(t *testing.T) {
 	}
 }
 
+// spec: code-call-graph / Go in-repo cross-package calls resolve to the defining entity
 func TestCallNameToEntityID_ExternalFunc(t *testing.T) {
 	p := NewParser(testAuthority("acme"), "test", "/tmp")
-	p.importMap = map[string]string{
-		"fmt":  "fmt",
-		"json": "encoding/json",
-	}
+	p.importSpecs = []goImport{{path: "fmt"}, {path: "encoding/json"}}
 
 	tests := []struct {
 		callName string
