@@ -291,6 +291,13 @@ func (p *Publisher) reconcile(ctx context.Context, job reconcileJob) {
 	}
 }
 
+// Applied is applied for a caller outside the publisher: whether stored holds
+// every desired statement at its own timestamp or a later one. A frozen
+// source's link-visibility check reads it (one-shot-relationship-links D4).
+func Applied(stored *gtypes.EntityState, desired []message.Triple) bool {
+	return applied(stored, desired)
+}
+
 // applied reports whether this publish's stream write, or a later one with
 // the same statements, has applied: stored holds every desired statement at
 // its own timestamp or a later one. A later write counts because graph-ingest

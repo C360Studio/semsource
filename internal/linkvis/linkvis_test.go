@@ -1,0 +1,221 @@
+package linkvis
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	gtypes "github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/message"
+
+	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/prefixlist"
+	"github.com/c360studio/semsource/internal/degraded"
+	"github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
+)
+
+const (
+	method  = "acme.semsource.svc.golang.method.natsclient-client-go-Client-Close"
+	client  = "acme.semsource.svc.golang.struct.natsclient-client-go-Client"
+	passage = "acme.semsource.docs.web.chunk.p"
+)
+
+var (
+	seedAt = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	oldAt  = seedAt.Add(-24 * time.Hour)
+)
+
+func tr(subject, predicate string, object any, at time.Time) message.Triple {
+	return message.Triple{Subject: subject, Predicate: predicate, Object: object, Source: "semsource", Timestamp: at}
+}
+
+// methodTriples is a Go method as the seed offers it: its title, path, type,
+// language, receiver and package decide a qualified mention `Client.Close`;
+// its body hash decides nothing.
+func methodTriples(at, receiverAt time.Time) []message.Triple {
+	return []message.Triple{
+		tr(method, ast.DcTitle, "Close", at), tr(method, ast.CodePath, "natsclient/client.go", at),
+		tr(method, ast.CodeType, "method", at), tr(method, ast.CodeLanguage, "golang", at),
+		tr(method, ast.CodePackage, "natsclient", at), tr(method, ast.CodeReceiver, client, receiverAt),
+		tr(method, "code.body.hash", "abc", at),
+	}
+}
+
+// graphStub answers graph.query.prefix from states, under a lock the test
+// shares.
+type graphStub struct {
+	mu     sync.Mutex
+	states map[string]gtypes.EntityState
+}
+
+func newGraphStub() *graphStub {
+	return &graphStub{states: map[string]gtypes.EntityState{}}
+}
+
+func (g *graphStub) set(id string, triples ...message.Triple) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.states[id] = gtypes.EntityState{ID: id, Triples: triples}
+}
+
+func (g *graphStub) RequestClassified(_ context.Context, subject string, raw []byte, _ time.Duration) ([]byte, error) {
+	if subject != prefixlist.Subject {
+		return nil, context.DeadlineExceeded
+	}
+	var req gtypes.PrefixQueryRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return nil, err
+	}
+	g.mu.Lock()
+	var out []gtypes.EntityState
+	for id, s := range g.states {
+		if strings.HasPrefix(id, req.Prefix+".") {
+			out = append(out, s)
+		}
+	}
+	g.mu.Unlock()
+	return json.Marshal(gtypes.PrefixQueryResponse{Entities: out})
+}
+
+// TestAQualifiedMentionWaitsForItsReceiver: on a kept store the method already
+// shows its title, path and type, but the seed's receiver write has not
+// applied, so the entity is unseen; once the receiver applies it is seen. A
+// statement that decides no link (the body hash) is never waited for.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestAQualifiedMentionWaitsForItsReceiver(t *testing.T) {
+	var f Facts
+	f.Record(method, methodTriples(seedAt, seedAt))
+	f.Record(passage, []message.Triple{tr(passage, source.DocMention, "id//Client.Close", seedAt)})
+	f.Seal()
+	f.Record(client, []message.Triple{tr(client, ast.DcTitle, "Client", seedAt)})
+	if f.Len() != 2 {
+		t.Fatalf("recorded %d entities, want 2 (nothing after Seal)", f.Len())
+	}
+	g := newGraphStub()
+	kept := methodTriples(seedAt, oldAt)
+	g.set(method, kept[:len(kept)-1]...) // no body hash stored, receiver from an older write
+	g.set(passage, tr(passage, source.DocMention, "id//Client.Close", seedAt))
+	if n, err := f.Unseen(context.Background(), g); err != nil || n != 1 {
+		t.Fatalf("unseen = %d, %v; want 1 (the method's receiver is pending)", n, err)
+	}
+	fresh := methodTriples(seedAt, seedAt)
+	g.set(method, fresh[:len(fresh)-1]...)
+	if n, err := f.Unseen(context.Background(), g); err != nil || n != 0 {
+		t.Fatalf("unseen = %d, %v; want 0 once the receiver applied", n, err)
+	}
+}
+
+// harness runs Waiter.Run on a goroutine with a clock and a timer the test
+// drives. The test changes the clock or the graph only while Run is parked on
+// the timer.
+type harness struct {
+	sent chan graph.LifecycleRunRequest
+	// parked reports each time Run waits on the timer.
+	parked chan struct{}
+	clock  atomic.Int64
+	timer  chan time.Time
+	cancel context.CancelFunc
+	done   chan struct{}
+	fail   *degraded.Condition
+}
+
+func runWaiter(t *testing.T, f *Facts, g *graphStub) *harness {
+	t.Helper()
+	h := &harness{sent: make(chan graph.LifecycleRunRequest, 8), parked: make(chan struct{}, 8), timer: make(chan time.Time),
+		done: make(chan struct{}), fail: &degraded.Condition{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	h.cancel = cancel
+	w := Waiter{
+		Facts: f, Client: g, Org: "acme", Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Failing: h.fail,
+		Send: func(_ context.Context, req graph.LifecycleRunRequest) error {
+			h.sent <- req
+			return nil
+		},
+		Now: func() time.Time { return time.Unix(0, h.clock.Load()) },
+		After: func(time.Duration) <-chan time.Time {
+			h.parked <- struct{}{}
+			return h.timer
+		},
+	}
+	go func() {
+		defer close(h.done)
+		w.Run(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-h.done
+	})
+	return h
+}
+
+func seededFacts() *Facts {
+	f := &Facts{}
+	f.Record(passage, []message.Triple{tr(passage, source.DocMention, "id//Client.Close", seedAt)})
+	f.Seal()
+	return f
+}
+
+// TestAWriteAppliedLateIsWaitedFor: the passage's write is held past
+// settlement, so no request is sent; released before the bound, the next
+// listing sees it and exactly one links-only request carrying only the org is
+// sent.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestAWriteAppliedLateIsWaitedFor(t *testing.T) {
+	g := newGraphStub()
+	h := runWaiter(t, seededFacts(), g)
+	<-h.parked
+	if len(h.sent) != 0 {
+		t.Fatal("a request was sent before the passage was visible")
+	}
+	g.set(passage, tr(passage, source.DocMention, "id//Client.Close", seedAt))
+	h.clock.Store(int64(29 * time.Minute))
+	h.timer <- time.Time{}
+	<-h.done
+	if len(h.sent) != 1 {
+		t.Fatalf("sent %d requests, want 1", len(h.sent))
+	}
+	if req := <-h.sent; req.Org != "acme" || !req.LinksOnly || req.Reason != "" || req.Systems != nil {
+		t.Fatalf("request = %+v, want links-only carrying only the org", req)
+	}
+	if h.fail.Active() {
+		t.Fatal("a visible seed degraded health")
+	}
+}
+
+// TestAWriteHeldAcrossTheBoundIsReported: the passage is still not visible
+// when the bound passes, so nothing is sent and health is degraded; the write
+// applying afterwards changes neither.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestAWriteHeldAcrossTheBoundIsReported(t *testing.T) {
+	g := newGraphStub()
+	h := runWaiter(t, seededFacts(), g)
+	<-h.parked
+	h.clock.Store(int64(Bound))
+	h.timer <- time.Time{}
+	<-h.done
+	g.set(passage, tr(passage, source.DocMention, "id//Client.Close", seedAt))
+	if len(h.sent) != 0 || !h.fail.Active() {
+		t.Fatalf("sent %d, degraded %v; want none sent and degraded", len(h.sent), h.fail.Active())
+	}
+}
+
+// TestStopEndsTheWait: cancelling while the wait sleeps ends it with nothing
+// sent and health untouched.
+// spec: doc-code-links / A source indexed once links once its seed is visible in the graph
+func TestStopEndsTheWait(t *testing.T) {
+	g := newGraphStub()
+	h := runWaiter(t, seededFacts(), g)
+	<-h.parked
+	h.cancel()
+	<-h.done
+	if len(h.sent) != 0 || h.fail.Active() {
+		t.Fatalf("sent %d, degraded %v; want neither", len(h.sent), h.fail.Active())
+	}
+}

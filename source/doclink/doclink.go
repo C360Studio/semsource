@@ -18,11 +18,27 @@ import (
 	"github.com/c360studio/semengine/message"
 
 	"github.com/c360studio/semsource/source/ast"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // IdentifierPrefix starts a recorded identifier mention; the doc source writes
 // the same spelling (handler/doc).
 const IdentifierPrefix = "id//"
+
+// IsLinkPredicate reports whether a statement with predicate p decides a
+// doc-to-code link: what Match and scopesOf read from a code entity and its
+// enclosing entities (type, path, title, language, receiver, parent, package),
+// and a passage's recorded mentions. A frozen source waits for these to be
+// visible in the graph before it asks for the links-only pass
+// (one-shot-relationship-links D4). A new read in Match belongs here too.
+func IsLinkPredicate(p string) bool {
+	switch p {
+	case ast.CodeType, ast.CodePath, ast.DcTitle, ast.CodeLanguage, ast.CodeReceiver, ast.CodeBelongsTo,
+		ast.CodePackage, source.DocMention:
+		return true
+	}
+	return false
+}
 
 // goLanguage is code.artifact.language for Go code.
 const goLanguage = "golang"

@@ -159,7 +159,11 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	// and no other pass interleaves). Every other failure returns at once.
 	var total graph.LifecycleRunResponse
 	for attempt := 1; ; attempt++ {
-		resp, conflictOnly, err := c.lifecycleAttempt(ctx, q, mut, req)
+		run := c.lifecycleAttempt
+		if req.LinksOnly {
+			run = c.linksOnlyAttempt
+		}
+		resp, conflictOnly, err := run(ctx, q, mut, req)
 		total.Entities, total.Paths = resp.Entities, resp.Paths
 		total.Marked += resp.Marked
 		total.Cleared += resp.Cleared
@@ -202,16 +206,6 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 
 	if truncated {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
-	}
-	if req.LinksOnly {
-		// No scope, oracle, omitted-stale read or marker write: only the
-		// linker, over the whole listing (one-shot-relationship-links D4).
-		conflictOnly, err = c.linkAfterMarkers(ctx, q, mut, linkInput{
-			entities: entities, applied: map[string]bool{},
-			head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities),
-		}, true, nil)
-		c.logger.Info("links-only lifecycle pass complete", "org", req.Org, "entities", len(entities), "error", err)
-		return graph.LifecycleRunResponse{}, conflictOnly, err
 	}
 	systemSet := make(map[string]struct{}, len(req.Systems))
 	for _, s := range req.Systems {
@@ -281,6 +275,26 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared,
 		"omitted_judged", len(omitted))
 	return resp, conflictOnly, failures
+}
+
+// linksOnlyAttempt is lifecycleAttempt for a links-only request: the same head
+// read and listing, then only the linker, with no scope, oracle, omitted-stale
+// read or marker write (one-shot-relationship-links D4).
+func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (graph.LifecycleRunResponse, bool, error) {
+	head, headErr := c.entityStatesHead(ctx)
+	entities, truncated, err := q.queryPrefixAll(ctx, c.authority.Org+"."+c.authority.Platform, c.config.maxEntities())
+	if err != nil {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("enumerate entities: %w", err)
+	}
+	if truncated {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, linkInput{
+		entities: entities, applied: map[string]bool{},
+		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities),
+	}, true, nil)
+	c.logger.Info("links-only lifecycle pass complete", "org", req.Org, "entities", len(entities), "error", err)
+	return graph.LifecycleRunResponse{}, conflictOnly, err
 }
 
 // readOmittedStale reads by exact ID each entity this component remembers as

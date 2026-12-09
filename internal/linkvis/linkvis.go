@@ -1,0 +1,200 @@
+// Package linkvis is how a source indexed once asks for its doc-to-code links
+// (one-shot-relationship-links D4). Publisher settlement only means the stream
+// accepted every write; graph-ingest applies them later. So a frozen source
+// records, while it seeds, the statements each offered entity carries that
+// decide a link (doclink.IsLinkPredicate), and after settlement lists its own
+// systems until the graph holds every one of them, by the publisher's own
+// applied rule (entitypub.Applied). Only then does it send one links-only
+// lifecycle request, whose pass therefore covers the seed's graph-applied
+// facts. If that takes longer than the bound, it reports and sends nothing.
+package linkvis
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	gtypes "github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/message"
+
+	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/prefixlist"
+	"github.com/c360studio/semsource/internal/degraded"
+	"github.com/c360studio/semsource/internal/entitypub"
+	"github.com/c360studio/semsource/source/doclink"
+)
+
+// Bounds of the wait (one-shot-relationship-links D5): the listing is retried
+// every RetryWait until Bound after settlement.
+const (
+	RetryWait = 30 * time.Second
+	Bound     = 30 * time.Minute
+	// SendTimeout bounds one links-only request round trip; the reply means
+	// queued, not linked.
+	SendTimeout = 30 * time.Second
+)
+
+// Facts is what a frozen seed offered that decides links: per entity ID, its
+// link statements. The zero value records; a nil *Facts records nothing.
+type Facts struct {
+	mu     sync.Mutex
+	sealed bool
+	want   map[string][]message.Triple
+}
+
+// Record keeps id's link statements from triples, a payload being sent; a
+// later record of the same ID replaces it, as the later write does. An entity
+// with no link statement is not recorded. Nothing is recorded once sealed.
+func (f *Facts) Record(id string, triples []message.Triple) {
+	if f == nil {
+		return
+	}
+	var keep []message.Triple
+	for _, t := range triples {
+		if doclink.IsLinkPredicate(t.Predicate) {
+			keep = append(keep, t)
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sealed || len(keep) == 0 {
+		return
+	}
+	if f.want == nil {
+		f.want = make(map[string][]message.Triple)
+	}
+	f.want[id] = keep
+}
+
+// Seal ends recording: the seed is over.
+func (f *Facts) Seal() {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	f.sealed = true
+	f.mu.Unlock()
+}
+
+// Len is how many entities are recorded.
+func (f *Facts) Len() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.want)
+}
+
+// Unseen lists each system holding a recorded entity and returns how many
+// recorded entities the listing does not show holding their link statements.
+// A listing can leave out a key overwritten while it runs, so an entity it
+// does not show is unseen, never absent.
+func (f *Facts) Unseen(ctx context.Context, client prefixlist.Client) (int, error) {
+	f.mu.Lock()
+	want := f.want
+	f.mu.Unlock()
+	systems := map[string]bool{}
+	for id := range want {
+		if p := systemPrefix(id); p != "" {
+			systems[p] = true
+		}
+	}
+	stored := make(map[string]*gtypes.EntityState, len(want))
+	for prefix := range systems {
+		listed, _, err := prefixlist.All(ctx, client, gtypes.PrefixQueryRequest{Prefix: prefix}, prefix,
+			func(id string) (bool, error) { return strings.HasPrefix(id, prefix+"."), nil }, 0)
+		if err != nil {
+			return len(want), fmt.Errorf("list %s: %w", prefix, err)
+		}
+		for i := range listed {
+			if _, ok := want[listed[i].ID]; ok {
+				stored[listed[i].ID] = &listed[i]
+			}
+		}
+	}
+	unseen := 0
+	for id, desired := range want {
+		if !entitypub.Applied(stored[id], desired) {
+			unseen++
+		}
+	}
+	return unseen, nil
+}
+
+// systemPrefix is an entity ID's org.platform.system, or "" when it has fewer
+// than four segments.
+func systemPrefix(id string) string {
+	parts := strings.SplitN(id, ".", 4)
+	if len(parts) < 4 {
+		return ""
+	}
+	return strings.Join(parts[:3], ".")
+}
+
+// Waiter runs one frozen source's wait and request.
+type Waiter struct {
+	Facts  *Facts
+	Client prefixlist.Client
+	Org    string
+	// Send sends the links-only request.
+	Send    func(context.Context, graph.LifecycleRunRequest) error
+	Logger  *slog.Logger
+	Failing *degraded.Condition
+	// Now and After are the wait's clock and timer; nil means time.Now and
+	// time.After.
+	Now   func() time.Time
+	After func(time.Duration) <-chan time.Time
+}
+
+// Run lists until every recorded fact is visible, then sends one links-only
+// request, retrying a failed listing or send every RetryWait. Once Bound has
+// passed since Run began it enters Failing, logging how many entities are
+// still unseen, and sends nothing. It returns early when ctx ends.
+func (w Waiter) Run(ctx context.Context) {
+	now, after := w.Now, w.After
+	if now == nil {
+		now = time.Now
+	}
+	if after == nil {
+		after = time.After
+	}
+	start := now()
+	for {
+		unseen, err := w.Facts.Unseen(ctx, w.Client)
+		if err == nil && unseen == 0 {
+			sendCtx, cancel := context.WithTimeout(ctx, SendTimeout)
+			err = w.Send(sendCtx, graph.LinksOnlyRequest(w.Org))
+			cancel()
+			if err == nil {
+				w.Logger.Info("seed visible in the graph; links-only lifecycle pass requested",
+					"entities", w.Facts.Len())
+				return
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if now().Sub(start) >= Bound {
+			w.Failing.Enter(w.Logger,
+				"seed not visible in the graph within its bound — its doc-to-code links stay unwritten",
+				"unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-after(RetryWait):
+		}
+	}
+}
+
+// AfterSettled runs w once settle (the publisher's WaitSettled) reports every
+// entity the seed handed it published or failed, unless ctx ends first. Seal
+// the facts before: the seed is over.
+func (w Waiter) AfterSettled(ctx context.Context, settle func(context.Context) error) {
+	if settle(ctx) != nil || ctx.Err() != nil {
+		return
+	}
+	w.Run(ctx)
+}

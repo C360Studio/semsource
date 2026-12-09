@@ -28,11 +28,13 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/prefixlist"
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
+	"github.com/c360studio/semsource/internal/linkvis"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -245,6 +247,15 @@ type Component struct {
 	// now is the lifecycle resync clock; nil means time.Now.
 	now func() time.Time
 
+	// linkFacts records a frozen seed's link statements, which must be
+	// visible in the graph before it asks for the links-only pass
+	// (one-shot-relationship-links D4); nil unless frozen. Set by Start
+	// before the seed runs. linkLister lists the graph for that check (nil
+	// means natsClient); linkWait replaces the wait's clock and timer in tests.
+	linkFacts  *linkvis.Facts
+	linkLister prefixlist.Client
+	linkWait   func(*linkvis.Waiter)
+
 	// peers is the registry of Go declaration views this source publishes to
 	// and resolves cross-repository calls from (go-cross-repository-call-edges
 	// D2); nil disables both.
@@ -450,6 +461,10 @@ func (c *Component) Start(ctx context.Context) error {
 	runCtx := context.WithoutCancel(ctx)
 	c.publisher.Start(runCtx)
 	c.initBodyStore(ctx)
+	c.linkFacts = nil
+	if c.frozen() {
+		c.linkFacts = &linkvis.Facts{}
+	}
 
 	c.seedLoss.Begin(c.publisher.Lost())
 	c.publishStatusReport(ctx, "ingesting")
@@ -522,6 +537,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 
 	c.publishStatusReport(ctx, "watching")
 	c.reportWhenSettled(ctx)
+	c.awaitLinkVisibility(ctx)
 
 	// Collect cancel funcs locally, then assign under lock to avoid races with Stop.
 	// The status reporter is already running (started before the seed).
@@ -1255,7 +1271,45 @@ func (c *Component) ownerInstance() string {
 
 // publishEntity enqueues an EntityPayload for buffered publishing via the entity publisher.
 func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	c.linkFacts.Record(payload.ID, payload.TripleData)
 	return c.publisher.Send(ctx, payload)
+}
+
+// frozen reports a source indexed once: no watcher and no periodic sweep
+// (entity-staleness D5), so nothing after the seed asks for a lifecycle pass.
+func (c *Component) frozen() bool {
+	return !c.config.WatchEnabled && c.config.IndexInterval == ""
+}
+
+// awaitLinkVisibility ends a frozen seed's recording and, once the publisher
+// has settled it, waits for its link statements to be visible in the graph,
+// then asks for one links-only pass (one-shot-relationship-links D4).
+func (c *Component) awaitLinkVisibility(ctx context.Context) {
+	facts := c.linkFacts
+	if facts == nil {
+		return
+	}
+	facts.Seal()
+	send := c.lifecycleTrigger
+	if send == nil {
+		send = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+			_, err := graph.PublishLifecycleTrigger(ctx, c.natsClient, req)
+			return err
+		}
+	}
+	var lister prefixlist.Client = c.linkLister
+	if lister == nil {
+		if c.natsClient == nil {
+			return // no graph to list: a component built without NATS
+		}
+		lister = c.natsClient
+	}
+	w := linkvis.Waiter{Facts: facts, Client: lister, Org: c.authority.Org, Send: send, Logger: c.logger,
+		Failing: &c.lifecycleFailing}
+	if c.linkWait != nil {
+		c.linkWait(&w)
+	}
+	c.workers.Go(func() { w.AfterSettled(ctx, c.publisher.WaitSettled) })
 }
 
 // updateLastActivity safely updates the last activity timestamp.
