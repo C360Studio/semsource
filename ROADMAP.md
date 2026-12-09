@@ -101,15 +101,19 @@ too.
   - *Cross-repository Go calls* (#587), on any store. Whether a call links
     depends on whether the other repository's declaration view is installed
     when the caller's file is parsed. The boot seed links it when the other
-    repository's seed finished first; otherwise it publishes
-    `external:<import path>.<name>`, and the call links at the caller's next
-    periodic sweep or at an accepted watched create or edit of that file. A
-    caller with neither `index_interval` nor watching keeps the `external:`
-    target until its file is parsed again.
+    repository's seed finished first. Otherwise the call has no edge to the
+    other repository until an eligible parse of the caller sees that view: the
+    caller's next periodic sweep, or an accepted watched create or edit of
+    that file. What the earlier parse published instead depends on the call: a
+    package function call gets `external:<import path>.<name>`, while a method
+    call can get its spelled form or no target at all. A caller with neither
+    `index_interval` nor watching stays without the edge until its file is
+    parsed again.
   - *Statements beta.16 no longer emits.* A publish that does not reconcile
     adds statements and removes none. So a `calls` edge that #641 or #642 now
-    refuses stays on a kept store, and an `external:` target that a later
-    parse replaces with a cross-repository edge stays on any store, beside the
+    refuses stays on a kept store, and a target that an earlier parse
+    published for a call a later parse links across repositories (such as an
+    `external:` target for a package function) stays on any store, beside the
     new answer. Each goes only once a reconciled publish of the entity that
     emitted it succeeds. A periodic sweep requests one for a file whose
     content or resolved call targets differ from what this run last published
@@ -1100,11 +1104,13 @@ The list below is the shape up to the latest public tag, beta.16:
    code create or edit, and every 30 minutes while watching; the doc source
    only on a watched delete or passage loss, not on a same-count mention edit.
    On any store, a cross-repository call links only if the peer's view is
-   installed when the caller's file is parsed; otherwise it is `external:`
-   until the caller's next sweep or accepted watched create or edit, or
-   indefinitely with neither. A non-reconciling publish removes nothing, so
-   edges #641/#642 refuse (kept store) and replaced `external:` targets (any
-   store) stay until a reconciled publish of the emitting entity succeeds: a
+   installed when the caller's file is parsed; otherwise it has no edge to
+   the peer until an eligible caller parse sees the view (the next sweep or
+   an accepted watched create or edit; never, with neither), and what it
+   carries meanwhile depends on the call (`external:` for a package function;
+   a spelled form or nothing for a method). A non-reconciling publish removes
+   nothing, so edges #641/#642 refuse (kept store) and an earlier parse's
+   target for a now-linked call (any store) stay until a reconciled publish of the emitting entity succeeds: a
    sweep whose fingerprint differs from this run's last publish, or an
    accepted watched create or edit directly (even unchanged bytes, first time
    after startup). Open: #655, #611, #625 (Backlog).
