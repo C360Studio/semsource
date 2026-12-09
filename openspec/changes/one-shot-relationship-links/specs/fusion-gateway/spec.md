@@ -2,11 +2,11 @@
 
 ## ADDED Requirements
 
-### Requirement: Go function and method dependents disclose callers a changed one-shot checkout did not re-link
+### Requirement: Go function and method dependents disclose one-shot callers that could not be re-linked
 
-Every paged Go function or method seed's `dependents.note` SHALL end, after one space, with: "A source indexed once
-can also miss callers in another repository that finished indexing after it, if its checkout changed before then."
-`note` SHALL NOT change `complete`.
+Every paged Go function or method seed's `dependents.note` SHALL end, after one space, with: "A caller indexed once
+may be missing if its walk began before the target repository’s declarations were available and its original
+checkout could not be verified for re-linking." `note` SHALL NOT change `complete`.
 
 #### Scenario: A one-shot caller whose checkout changed is disclosed
 
