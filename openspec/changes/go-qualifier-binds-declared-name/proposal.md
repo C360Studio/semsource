@@ -20,11 +20,12 @@ sends `actual.F()` into a blank-imported `actual/` (its test comment names #562,
 
 - The legacy lookup keeps base's pick: the file's last import keyed by the qualifier. It refuses that pick when the
   import provably doesn't bind the qualifier:
-  - a blank or dot import;
   - an unaliased import whose declared name is known to be another (the admitted in-repository directory's agreed
     package clause, or the name a peer serves);
   - an import other than the one that an alias or a known declared name binds the qualifier to (`uniqueBinding`'s
-    count, which methods and constructors already use).
+    count, which methods and constructors already use);
+  - a blank or dot import, unless a separate import binds the qualifier to the same path and base's target is that
+    package's one admitted, unconstrained declaration of the function (judge ruling 7538632125).
 - A refused call keeps its spelled form (`sdk.Run`), base's form for a qualifier no import keys: no edge, no marker.
 - The function-parity test excepts 11 recorded base answers across 7 trees by literal, as removals only; the
   prototype adds no target base didn't emit.
@@ -32,7 +33,7 @@ sends `actual.F()` into a blank-imported `actual/` (its test comment names #562,
 ## Capabilities
 
 - `code-call-graph`: MODIFIED `Unresolved Go selector calls never produce a wrong edge` (the requirement text, its
-  function-kind scenario, and a new scenario for #642's fixture).
+  function-kind scenario, and new scenarios for #642's fixture and the same-path control).
 
 ## Decisions you are making by approving
 
@@ -43,11 +44,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   the qualifier does bind. A prototype of it added seven targets base never emitted, including a `//go:build
   ignore` generator's `F` and an ignored file's `F`, in parity trees built to forbid them. Recovering those edges
   stays a follow-up.
-- **Blank and dot imports are refused too (recommended).** It is the same key, and five of the seven trees remove
-  only answers reached that way. The other option refuses only the declared-name case and leaves those wrong answers
-  pinned.
-- **The base recording stays, with 11 named removals.** Every other recorded answer stays pinned, and an added
-  target still fails the test.
+- **A blank or dot import supplies no qualifier; a same-path edge stays (judge's revision).** `import
+  "example.org/probe/q"` beside `import . "example.org/probe/q"` keeps `q.F()`'s correct edge. Five of the seven
+  trees still lose only answers reached through a blank or dot key, and the ignored generator stays withheld.
+- **The base recording stays, with 11 named removals.** The other recorded answers stay pinned; an added target fails.
 
 ## Non-goals
 

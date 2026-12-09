@@ -4,8 +4,8 @@
 
 A Go method selector whose receiver is an interface, external (served by no indexed repository), generic,
 ambiguous or otherwise unsupported SHALL emit no method edge, and SHALL never be resolved by its method name
-against package functions. Package-qualified function calls keep resolving, except through an import that does not
-bind the qualifier: a blank or dot import, or one whose declared package name is another. Resolved calls SHALL be
+against package functions. Package-qualified function calls keep resolving, but never through an import that does
+not bind the qualifier, or to another path or definition: a blank or dot import binds none. Resolved calls SHALL be
 deduplicated by target, not by spelling.
 
 #### Scenario: Interface receiver is inert
@@ -61,6 +61,15 @@ deduplicated by target, not by spelling.
 - **THEN** neither call targets an ID or marker of `example.org/app/sdk`
 - **AND** a qualifier spelled like a blank or dot import's last path segment, or like an import other than the one
   an alias or a known declared package name binds it to, gets no target from that import
+
+#### Scenario: An ordinary import beside a dot or blank import of the same path keeps its edge
+
+- **GIVEN** `q/q.go` declares `package q` and `F`, and a caller imports `example.org/probe/q` both plainly and
+  with a dot (or blank) import listed after it
+- **WHEN** the caller calls `q.F()`
+- **THEN** the call resolves to `q/q.go`'s `F`
+- **AND** when a build-ignored file of `q` also declares `F`, or no separate import is known to bind `q` to that
+  path, the call gets no target
 
 #### Scenario: Packages the source walk skips supply no target
 
