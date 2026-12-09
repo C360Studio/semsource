@@ -166,6 +166,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// Build import map for type resolution
 	p.importMap, p.legacyImports = fileImports(file), legacyImports(file)
 	p.importSpecs = importSpecs(file)
+	p.memo.rel, p.memo.imports = relPath, p.importSpecs
 	p.fileScope = file.Scope
 	p.filePkg = file.Name.Name
 	for _, imp := range file.Imports {

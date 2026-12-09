@@ -219,3 +219,35 @@ func TestStopEndsTheWait(t *testing.T) {
 		t.Fatalf("sent %d, degraded %v; want neither", len(h.sent), h.fail.Active())
 	}
 }
+
+// TestACodeEntityAsOfferedIsSeenOnceStored: a code entity's statements carry
+// no source or time; graph-ingest stores them with the envelope's. Recorded
+// as offered, they are seen once stored so, and not before.
+// spec: doc-code-links / One-shot code and docs are linked
+func TestACodeEntityAsOfferedIsSeenOnceStored(t *testing.T) {
+	e := &ast.CodeEntity{ID: method, Name: "Close", Type: ast.TypeMethod, Path: "natsclient/client.go",
+		Language: "golang", Package: "natsclient", Receiver: "Client"}
+	offered := e.Triples()
+	for _, s := range offered {
+		if s.Source != "" || !s.Timestamp.IsZero() {
+			t.Fatalf("fixture: an offered code statement carries %q at %v", s.Source, s.Timestamp)
+		}
+	}
+	var f Facts
+	f.Record(method, offered)
+	f.Seal()
+	g := newGraphStub()
+	stored := make([]message.Triple, len(offered))
+	for i, s := range offered {
+		s.Source, s.Timestamp = "semsource", seedAt
+		stored[i] = s
+	}
+	ctx := context.Background()
+	if n, err := f.Unseen(ctx, g); err != nil || n != 1 {
+		t.Fatalf("before the write applies: unseen %d, %v; want 1", n, err)
+	}
+	g.set(method, stored...)
+	if n, err := f.Unseen(ctx, g); err != nil || n != 0 {
+		t.Fatalf("stored as graph-ingest stores it: unseen %d, %v; want 0", n, err)
+	}
+}

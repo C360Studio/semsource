@@ -292,10 +292,19 @@ func (p *Publisher) reconcile(ctx context.Context, job reconcileJob) {
 }
 
 // Applied is applied for a caller outside the publisher: whether stored holds
-// every desired statement at its own timestamp or a later one. A frozen
+// every desired statement, as a publish of it is stored, at its own timestamp
+// or a later one. desired is what a handler offered: graph-ingest stores an
+// empty source as the envelope's (semsource), so it is compared so. A frozen
 // source's link-visibility check reads it (one-shot-relationship-links D4).
 func Applied(stored *gtypes.EntityState, desired []message.Triple) bool {
-	return applied(stored, desired)
+	stamped := make([]message.Triple, len(desired))
+	for i, t := range desired {
+		if t.Source == "" {
+			t.Source = envelopeSource
+		}
+		stamped[i] = t
+	}
+	return applied(stored, stamped)
 }
 
 // applied reports whether this publish's stream write, or a later one with

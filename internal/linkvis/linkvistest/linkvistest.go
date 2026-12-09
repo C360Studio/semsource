@@ -84,13 +84,27 @@ func StreamStates(ctx context.Context, t testing.TB, client *natsclient.Client) 
 			got++
 			var envelope struct {
 				Payload graph.EntityPayload `json:"payload"`
+				Meta    struct {
+					Source    string `json:"source"`
+					CreatedAt int64  `json:"created_at"`
+				} `json:"meta"`
 			}
 			if err := json.Unmarshal(msg.Data(), &envelope); err != nil || envelope.Payload.ID == "" {
 				continue
 			}
 			s := states[envelope.Payload.ID]
 			s.ID = envelope.Payload.ID
-			s.Triples = append(s.Triples, envelope.Payload.TripleData...)
+			// Stored as graph-ingest stores them (stampFromEnvelope): an empty
+			// source or a zero time is the envelope's.
+			for _, tr := range envelope.Payload.TripleData {
+				if tr.Source == "" {
+					tr.Source = envelope.Meta.Source
+				}
+				if tr.Timestamp.IsZero() {
+					tr.Timestamp = time.UnixMilli(envelope.Meta.CreatedAt)
+				}
+				s.Triples = append(s.Triples, tr)
+			}
 			states[s.ID] = s
 		}
 		if got == 0 {

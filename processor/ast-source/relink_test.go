@@ -209,6 +209,32 @@ func TestFrozenPathRelinksAfterPeerView(t *testing.T) {
 		}
 	})
 
+	t.Run("a nested module's caller re-links", func(t *testing.T) {
+		// A peer lookup reads the nested module's go.mod, which a seed with no
+		// peer never needed; the seed must have read it too, or an unchanged
+		// checkout refuses (as semteams and semengine did live on #660).
+		f := newRelinkFixture(t)
+		appDir, engDir := t.TempDir(), t.TempDir()
+		writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n",
+			"tools/go.mod": "module example.org/tools\n",
+			"tools/use/use.go": "package use\n\nimport \"example.org/engine/natsclient\"\n\nfunc Use() { natsclient.New() }\n"})
+		writeFiles(t, engDir, map[string]string{"go.mod": "module example.org/engine\n",
+			"natsclient/new.go": "package natsclient\n\ntype Client struct{}\n\nfunc New() *Client { return nil }\n"})
+		app := newPeerPath(t, peerAuth, "app", appDir)
+		eng := newPeerPath(t, peerAuth, "engine", engDir)
+		ca, appClient := f.component(app)
+		ce, _ := f.component(eng)
+		use := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "Use", "tools/use/use.go").ID
+		newID := semsourceast.NewCodeEntity(peerAuth, "golang", "engine", semsourceast.TypeFunction, "New", "natsclient/new.go").ID
+		seed(t, ca, app)
+		seed(t, ce, eng)
+		f.finishSeed(ce)
+		f.finishSeed(ca)
+		if got := lastCalls(t, appClient, use); !slices.Equal(got, []any{newID}) {
+			t.Fatalf("after the re-link the nested caller calls %v, want [%s]", got, newID)
+		}
+	})
+
 	t.Run("separate sources, engine first", func(t *testing.T) {
 		f := newRelinkFixture(t)
 		app := newPeerPath(t, peerAuth, "app", appRoot(t))

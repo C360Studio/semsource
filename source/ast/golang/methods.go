@@ -220,6 +220,11 @@ type parseMemo struct {
 	// walk is the bulk walk's scope when this parse belongs to one; nil for a
 	// watch or standalone parse (go-test-implementers D5).
 	walk *ast.WalkScope
+	// rel and imports are the parsed file's repo-relative path and imports,
+	// which a recording walk's parse evaluates for peer ownership at its end
+	// (recordInputs).
+	rel     string
+	imports []goImport
 	// ctx is the parse's context, which importer discovery polls; err is the
 	// first cancellation it met, which ParseFile returns.
 	ctx context.Context

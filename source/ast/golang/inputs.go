@@ -100,8 +100,17 @@ func (p *Parser) recordInputs() {
 		return
 	}
 	r := v.(*InputRecord)
-	r.Add("root", fmt.Sprintf("%t|%s", p.rootSupplied, p.peerRoot))
 	m := p.memo
+	// A walk with a peer registered decides, for each import, whether the
+	// caller's own module owns it before asking the peer (peerPackageFor,
+	// uniqueBinding); a walk with none never asks. Evaluate that evidence here,
+	// results unused, so a seed walked alone records what its re-link will
+	// read.
+	for _, imp := range m.imports {
+		p.importIsLocal(imp.path, m.rel)
+		p.importWithheld(imp.path, m.rel)
+	}
+	r.Add("root", fmt.Sprintf("%t|%s", p.rootSupplied, p.peerRoot))
 	for k, v := range m.current {
 		r.Add("current\x00"+k, fmt.Sprintf("%t|%s", v.known, v.val))
 	}
