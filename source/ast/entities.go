@@ -121,10 +121,12 @@ func NewCodeEntity(authority entityid.Authority, language, project string, entit
 // case the resulting ID matches NewCodeEntity exactly.
 //
 // The project argument is run through entityid.SystemSlug before being used as
-// the system segment. This is idempotent on already-clean slugs (such as those
-// pre-computed by the ast-source component), so no double-transform harm occurs,
-// and it eliminates the raw-passthrough bug for callers that supply a canonical
-// module path or module-cache path (e.g. "semstreams@v1.9.0") directly.
+// the system segment, which eliminates the raw-passthrough bug for callers that
+// supply a canonical module path or module-cache path (e.g. "semstreams@v1.9.0")
+// directly. It leaves most slugs the ast-source component pre-computes
+// unchanged, but not a truncated one whose cut landed on a hyphen: the
+// published segment is then entityid.CodeSystemSlug, and scopes must use that
+// (#645).
 func NewScopedCodeEntity(authority entityid.Authority, language, project string, entityType CodeEntityType, scope []string, name, path string) *CodeEntity {
 	instance := BuildScopedInstanceID(path, scope, name, entityType)
 	systemSlug := entityid.SystemSlug(project)
@@ -386,6 +388,12 @@ type ParseResult struct {
 
 	// Hash is the content hash
 	Hash string
+
+	// GoDecls is set by the Go parser on a parse a walk started: the file's
+	// declarations and module directory, which the owning pass's peer view is
+	// built from (go-cross-repository-call-edges R1-A). Opaque outside
+	// source/ast/golang; nothing keeps it past the pass.
+	GoDecls any `json:"-"`
 }
 
 // AllTriples returns all triples from all entities in the parse result

@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
-	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -55,9 +55,13 @@ type pkgTypesEntry struct {
 	fields         map[string]map[string]goDeclType
 	ambiguousTypes map[string]bool
 	symbols        map[string]int // relPath -> symbol entities ParseFile mints for it
-	decls          map[string]goTypeDecl
-	methodDecls    map[string]map[string]goMethodDecl
-	importPaths    map[string]bool
+	// failed is set when the scan could not read the directory or one of its
+	// production files; such a scan is never cached, and it leaves the
+	// package's ownership unknown (localPackage; round-5 ruling 7532080306).
+	failed      bool
+	decls       map[string]goTypeDecl
+	methodDecls map[string]map[string]goMethodDecl
+	importPaths map[string]bool
 	// methodSeen records every own-package method declaration, constrained or
 	// not, by receiver type name with parentheses removed. Only the
 	// test-implementer path reads it, as competitor evidence
@@ -97,8 +101,55 @@ func (p *Parser) packageScan(dir string) pkgTypesEntry {
 	if e, ok := p.memo.scans[dir]; ok {
 		return e
 	}
-	e := p.scanPackage(dir)
+	e := p.walkScan(dir)
 	p.memo.scans[dir] = e
+	return e
+}
+
+// failedScansKey keys a parser's table of failed package scans in a walk's
+// scope.
+type failedScansKey struct{ p *Parser }
+
+// failedScans is one parser's table of failed package scans for one walk.
+type failedScans struct {
+	mu sync.Mutex
+	m  map[string]pkgTypesEntry
+}
+
+// walkFailedScans returns this parser's table of failed scans for the walk the
+// parse belongs to, or nil outside a walk. It is fetched when ParseFile starts,
+// never from inside another walk-scope build, whose lock it would wait on.
+func (p *Parser) walkFailedScans() *failedScans {
+	if p.memo.walk == nil {
+		return nil
+	}
+	v, _ := p.memo.walk.Value(failedScansKey{p: p}, func() (any, error) {
+		return &failedScans{m: make(map[string]pkgTypesEntry)}, nil
+	})
+	return v.(*failedScans)
+}
+
+// walkScan is scanPackage, except that inside a walk a failed scan is kept
+// for the rest of the walk. It is never cached across passes (round-5 ruling
+// 7532080306), but without this every sibling file's parse would scan the
+// directory again: quadratic in a testdata directory of fixtures that do not
+// parse. The next pass or watch parse retries it.
+func (p *Parser) walkScan(dir string) pkgTypesEntry {
+	fs := p.memo.failedScans
+	if fs == nil {
+		return p.scanPackage(dir)
+	}
+	fs.mu.Lock()
+	e, ok := fs.m[dir]
+	fs.mu.Unlock()
+	if ok {
+		return e
+	}
+	if e = p.scanPackage(dir); e.failed {
+		fs.mu.Lock()
+		fs.m[dir] = e
+		fs.mu.Unlock()
+	}
 	return e
 }
 
@@ -107,24 +158,38 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	absDir := filepath.Join(p.repoRoot, dir)
 	// A package directory reached through a link out of the root is never
 	// scanned: the walk never reads it, so its names are not definitions.
-	if inroot.Escapes(p.repoRoot, absDir) {
+	// A link that cannot be resolved leaves the package's ownership unknown
+	// (round-6 ruling 7533520338): the scan fails and is retried.
+	if inside, err := inRootTarget(p.repoRoot, absDir); err != nil {
+		return pkgTypesEntry{failed: true}
+	} else if !inside {
 		return pkgTypesEntry{}
 	}
 	entries, err := os.ReadDir(absDir)
 	if err != nil {
-		return pkgTypesEntry{}
+		return pkgTypesEntry{failed: !isAbsent(err)}
 	}
 
 	var goFiles []os.DirEntry
 	var sig strings.Builder
+	failed := false
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
 		// The walk skips a link that leaves the root; harvesting names from it
 		// would read outside the root and aim edges at entities never minted.
-		if e.Type()&os.ModeSymlink != 0 && inroot.Escapes(p.repoRoot, filepath.Join(absDir, e.Name())) {
-			continue
+		// A confirmed outside or dangling link stays excluded; one whose
+		// target cannot be looked up fails the scan (ownership unknown).
+		if e.Type()&os.ModeSymlink != 0 {
+			inside, err := inRootTarget(p.repoRoot, filepath.Join(absDir, e.Name()))
+			if err != nil {
+				failed = true
+				continue
+			}
+			if !inside {
+				continue
+			}
 		}
 		goFiles = append(goFiles, e)
 		// Sign the file the parser reads: an admitted in-root link is signed
@@ -135,18 +200,49 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		}
 		if ierr == nil {
 			fmt.Fprintf(&sig, "%s:%d:%d;", e.Name(), info.Size(), info.ModTime().UnixNano())
+		} else if !isAbsent(ierr) { // a file removed since ReadDir is simply gone
+			failed = true
 		}
 	}
 
 	if p.pkgTypesCache == nil {
 		p.pkgTypesCache = make(map[string]pkgTypesEntry)
 	}
-	if cached, ok := p.pkgTypesCache[dir]; ok && cached.sig == sig.String() {
+	if cached, ok := p.pkgTypesCache[dir]; ok && cached.sig == sig.String() && !failed {
 		return cached
 	}
 
-	entry := pkgTypesEntry{
-		sig:            sig.String(),
+	entry := newPkgTypesEntry(sig.String())
+	fset := token.NewFileSet()
+	var files []*goast.File
+	var rels []string
+	for _, e := range goFiles {
+		abs := filepath.Join(absDir, e.Name())
+		f, perr := parser.ParseFile(fset, abs, nil, parser.SkipObjectResolution|parser.ParseComments)
+		if perr != nil {
+			failed = true
+			continue
+		}
+		rel, rerr := filepath.Rel(p.repoRoot, abs)
+		if rerr != nil {
+			rel = abs
+		}
+		files = append(files, f)
+		rels = append(rels, rel)
+	}
+	entry.harvestFiles(files, rels)
+	if failed {
+		entry.failed = true
+		return entry // retried by the next parse, whatever the signature
+	}
+	p.pkgTypesCache[dir] = entry
+	return entry
+}
+
+// newPkgTypesEntry is an empty package scan behind signature sig.
+func newPkgTypesEntry(sig string) pkgTypesEntry {
+	return pkgTypesEntry{
+		sig:            sig,
 		types:          make(map[string]goLocalType),
 		funcs:          make(map[string]string),
 		funcDecls:      make(map[string][]goFuncDecl),
@@ -159,22 +255,12 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 		importPaths:    make(map[string]bool),
 		methodSeen:     make(map[string]map[string]bool),
 	}
-	fset := token.NewFileSet()
-	var files []*goast.File
-	var rels []string
-	for _, e := range goFiles {
-		abs := filepath.Join(absDir, e.Name())
-		f, perr := parser.ParseFile(fset, abs, nil, parser.SkipObjectResolution|parser.ParseComments)
-		if perr != nil {
-			continue
-		}
-		rel, rerr := filepath.Rel(p.repoRoot, abs)
-		if rerr != nil {
-			rel = abs
-		}
-		files = append(files, f)
-		rels = append(rels, rel)
-	}
+}
+
+// harvestFiles fills entry from one package directory's parsed production
+// files (rels: their repo-relative paths): the package name the candidates
+// agree on, then each file's declarations.
+func (entry *pkgTypesEntry) harvestFiles(files []*goast.File, rels []string) {
 	constrained := make([]bool, len(files))
 	for i, f := range files {
 		constrained[i] = buildConstrained(f, filepath.Base(rels[i]))
@@ -183,8 +269,6 @@ func (p *Parser) scanPackage(dir string) pkgTypesEntry {
 	for i, f := range files {
 		entry.harvest(f, rels[i], constrained[i])
 	}
-	p.pkgTypesCache[dir] = entry
-	return entry
 }
 
 // packageName is the name the package's files declare, set only when every

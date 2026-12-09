@@ -139,3 +139,23 @@ func TestSourceScopeSystemsCollectsConfiguredVersions(t *testing.T) {
 		t.Fatalf("configured versions = %v; want %v", got, want)
 	}
 }
+
+// An ast-source's code-lens scope is the system its entities are published
+// under, which at the length cap differs from ScopedSystemSlug when the cut
+// lands on a hyphen (#645). The expected value is hand-derived: the join is 85
+// bytes, byte 72 is '-', and its sha256 begins 96682a.
+//
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
+func TestSourceScopeSystemsUsesPublishedCodeSystemAtTheCap(t *testing.T) {
+	components := semconfig.ComponentConfigs{
+		"ast": scopeComponent("ast-source", `{"watch_paths":[{"project":"tmp-testintegration-submoduleexpansionseedsscopedentities5106086-001-sub","version":"0cb8ab0c4f1e"}]}`),
+	}
+	got, _, err := sourceScopeSystems(components)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"tmp-testintegration-submoduleexpansionseedsscopedentities5106086-001-sub-96682a"}
+	if !reflect.DeepEqual(got["code"], want) {
+		t.Fatalf("code scope = %v; want %v", got["code"], want)
+	}
+}

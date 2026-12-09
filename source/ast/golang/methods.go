@@ -22,6 +22,10 @@ type goDeclType struct {
 	qual    string // "" = the declaring file's own package
 	imports []goImport
 	fromRel string
+	// peer is the package another indexed repository admitted that declares
+	// the type; set, it locates the type alone (go-cross-repository-call-edges
+	// D3).
+	peer *PeerPackage
 }
 
 // goImport is one import spec: its explicit name ("" when unaliased, "_" or
@@ -222,6 +226,21 @@ type parseMemo struct {
 	// importers is the per-file importer map (module directory -> imported
 	// directory -> importing directories) when walk is nil.
 	importers map[string]map[string][]string
+	// current holds, by repo-relative directory, the module directory that
+	// holds it now, read without the module cache (currentModuleDir); modPaths
+	// holds, by module directory, the module path read the same way
+	// (currentModulePath). Both answer peer eligibility (approval ruling
+	// 7529962718, round-4 ruling 7531034217).
+	current  map[string]curModule
+	modPaths map[string]curModule
+	// replaces holds, by module directory, the module paths that module's
+	// go.mod replaces (replacedPaths); workspace holds, by directory, whether
+	// a go.work lies at or above it (underWorkspace).
+	replaces  map[string]replaceSet
+	workspace map[string]bool
+	// failedScans is the walk's table of failed package scans (walkScan),
+	// fetched once when the parse starts; nil outside a walk.
+	failedScans *failedScans
 }
 
 func newParseMemo() *parseMemo {
@@ -232,6 +251,10 @@ func newParseMemo() *parseMemo {
 		admits:    make(map[string]bool),
 		files:     make(map[string]bool),
 		importers: make(map[string]map[string][]string),
+		current:   make(map[string]curModule),
+		modPaths:  make(map[string]curModule),
+		replaces:  make(map[string]replaceSet),
+		workspace: make(map[string]bool),
 	}
 }
 
@@ -346,11 +369,12 @@ func (p *Parser) resolveMethodCall(sel *goast.SelectorExpr, params map[*goast.Fi
 	}
 	testView := local && p.internalTest(filePath)
 	for i := len(path) - 1; i >= 0; i-- {
-		dir, ok := typeDir(t)
+		loc, ok := p.locateType(t, typeDir)
 		if !ok {
 			return ""
 		}
-		fields, ok := p.declaredFields(t.name, dir, testView && t.qual == "" && dir == filepath.Dir(filePath))
+		withTests := testView && loc.peer == nil && t.qual == "" && loc.dir == filepath.Dir(filePath)
+		fields, ok := p.fieldsAt(loc, t.name, withTests)
 		if !ok {
 			return ""
 		}
@@ -358,22 +382,35 @@ func (p *Parser) resolveMethodCall(sel *goast.SelectorExpr, params map[*goast.Fi
 			return ""
 		}
 	}
-	dir, ok := typeDir(t)
+	loc, ok := p.locateType(t, typeDir)
 	if !ok {
 		return ""
 	}
-	scan := p.packageScan(dir)
-	if scan.ambiguousTypes[t.name] { // the receiver type differs between builds
+	return p.methodAt(loc, t.name, sel.Sel.Name)
+}
+
+// methodAt returns the ID of the method name declared directly on type
+// typeName at loc: the ID a peer admitted (go-cross-repository-call-edges D1),
+// or the caller's own definition, or "" when it cannot be confirmed.
+func (p *Parser) methodAt(loc typeLoc, typeName, name string) string {
+	if loc.peer != nil {
+		if pt := loc.peer.Types[typeName]; pt != nil {
+			return pt.Methods[name]
+		}
 		return ""
 	}
-	def := scan.methods[t.name][sel.Sel.Name]
+	scan := p.packageScan(loc.dir)
+	if scan.ambiguousTypes[typeName] { // the receiver type differs between builds
+		return ""
+	}
+	def := scan.methods[typeName][name]
 	if def == "" { // absent, or declared in competing or constrained files
 		return ""
 	}
 	if !p.admitsFile(def, scan.symbols[def]) { // its symbols are never published
 		return ""
 	}
-	return ast.NewScopedCodeEntity(p.authority, "golang", p.project, ast.TypeMethod, []string{t.name}, sel.Sel.Name, def).ID
+	return ast.NewScopedCodeEntity(p.authority, "golang", p.project, ast.TypeMethod, []string{typeName}, name, def).ID
 }
 
 // paramType reads a receiver's or parameter's written type in the file being

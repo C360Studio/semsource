@@ -213,6 +213,59 @@ func TestReconcileDiscoveryRefusesABranchReplacingARetainedSource(t *testing.T) 
 	})
 }
 
+// One checkout discovered twice with versions V and "V." builds one instance
+// under one system, but its entities would carry whichever version triple
+// the last listing wrote (#645). Discovery must refuse that in either order
+// before any write; an identical repeat is one source.
+//
+// spec: openspec/specs/entity-identity-safety/spec.md#Requirement: Sources that would share an entity-ID system are refused
+func TestReconcileDiscoveryRefusesARepeatDeclaringAnotherVersion(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	entry := func(version string) config.SourceEntry {
+		return config.SourceEntry{Type: "ast", Path: "/r/lib", Project: "github-com-acme-lib", Version: version}
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second string
+		refused       bool
+	}{
+		{"V then V.", "b1256521ee39", "b1256521ee39.", true},
+		{"V. then V", "b1256521ee39.", "b1256521ee39", true},
+		{"an identical repeat", "b1256521ee39", "b1256521ee39", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := &discoveryPlan{desired: semconfig.ComponentConfigs{}, entries: map[string]config.SourceEntry{}}
+			owner := plan.owner("/r", "branch", false)
+			for _, v := range []string{tc.first, tc.second} {
+				if err := plan.add(owner, entry(v), reconcileOpts); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(plan.desired) != 1 {
+				t.Fatalf("precondition: both listings should build one instance, got %d", len(plan.desired))
+			}
+			store := &reconcileStore{components: semconfig.ComponentConfigs{"source-manifest": manifestWith(t, nil, nil)}}
+			err := reconcileDiscovery(context.Background(), store, plan, nil, reconcileOpts, logger)
+			if !tc.refused {
+				if err != nil {
+					t.Fatalf("an identical repeat was refused: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("a repeat declaring another version was admitted")
+			}
+			want := `declares project "github-com-acme-lib" version "` + tc.second + `", earlier project "github-com-acme-lib" version "` + tc.first + `"`
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("refusal %q does not name %q", err, want)
+			}
+			if len(store.puts)+len(store.dels) != 0 {
+				t.Errorf("a refused discovery wrote puts=%v deletes=%v", store.puts, store.dels)
+			}
+		})
+	}
+}
+
 // spec: openspec/specs/entity-identity-safety/spec.md#Requirement: Sources that would share an entity-ID system are refused
 func TestReconcileDiscoveryRefusesSameSHAPinsIndexingOtherLanguages(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
