@@ -496,7 +496,11 @@ func TestBranchScopedSlug(t *testing.T) {
 // When the joined slug exceeds maxSystemSlugLen these two paths produce different
 // system segments, so the call/type edge points at an entity ID that does not
 // exist (dangling edge). VersionScopedSlug re-slugs its join so the output is
-// always ≤80 chars and idempotent, making both code paths agree.
+// always ≤80 chars. It is idempotent for these inputs, but not when the cut
+// lands on a hyphen (#645, TestCodeSystemSlugAtTheLengthCap); there, scopes
+// align with the published IDs through CodeSystemSlug instead.
+//
+// spec: entity-identity-safety / Edge endpoints byte-match node identity
 func TestScopedSystemSlug_FinalSlug(t *testing.T) {
 	// Project and version whose individual slugs are each under 80 but whose
 	// join exceeds 80: 50 + 1 + 40 = 91 > maxSystemSlugLen (80).
@@ -528,8 +532,8 @@ func TestScopedSystemSlug_FinalSlug(t *testing.T) {
 		t.Errorf("ScopedSystemSlug result length = %d, want ≤ 80", len(slug1))
 	}
 
-	// Property 2: result is idempotent under SystemSlug — the NewScopedCodeEntity
-	// path and the raw parser.go:503/551 path now produce the same system segment.
+	// Property 2: for these inputs (the cut lands on 'x', not a hyphen) the
+	// result is idempotent under SystemSlug. A cut on a hyphen is not (#645).
 	if got := entityid.SystemSlug(slug1); got != slug1 {
 		t.Errorf("ScopedSystemSlug result is not idempotent under SystemSlug:\n"+
 			"  SystemSlug(%q)\n  = %q\n  (defined-symbol path disagrees with referenced-symbol path)",

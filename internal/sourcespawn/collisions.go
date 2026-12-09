@@ -56,9 +56,12 @@ type systemRoot struct {
 	root         string
 	pin, pending bool
 	// scope is what an ast root emits from its files; sha is a pin's
-	// gitlink SHA as its identity records it (shortened).
-	scope parseScope
-	sha   string
+	// gitlink SHA as its identity records it (shortened). project and
+	// version are an ast root's declared watch-path values, which its
+	// entities carry as their project and version triples.
+	scope            parseScope
+	sha              string
+	project, version string
 }
 
 // parseScope is every ast-source option that changes which files or symbols
@@ -136,6 +139,7 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	case "ast-source":
 		for _, wp := range cfg.WatchPaths {
 			r := add(wp.Org, entityid.CodeSystemSlug(wp.Project, wp.Version), wp.Path)
+			r.project, r.version = wp.Project, wp.Version
 			r.scope = parseScope{
 				languages:  indexedLanguages(wp.Languages),
 				excludes:   slices.Compact(slices.Sorted(slices.Values(wp.Excludes))),
@@ -314,7 +318,10 @@ func groupCollisions(ctx context.Context, roots []systemRoot) []collision {
 }
 
 // pinDifferences says how the members of a group with pin differ from it:
-// any member, pins included, with another parse scope (pins inherit each
+// any member, pins included, that declares another project or version (one
+// published system does not imply one declaration at the length cap, #645,
+// and writers of one ID must write the same version triples), or another
+// parse scope (pins inherit each
 // parent's languages, and roots of one ast system emitting different files or
 // symbols strip each other's entities and contains edges at complete-set
 // reconcile), and a non-pin root that is not a checkout's top level or whose
@@ -329,6 +336,10 @@ func pinDifferences(ctx context.Context, pin systemRoot, members []systemRoot) [
 		who := r.root
 		if r.pin {
 			who = "pin " + r.root
+		}
+		if r.project != pin.project || r.version != pin.version {
+			out = append(out, fmt.Sprintf("%s declares project %q version %q, pin %s declares project %q version %q",
+				who, r.project, r.version, pin.root, pin.project, pin.version))
 		}
 		for _, d := range scopeDifferences(r.scope, pin.scope) {
 			out = append(out, fmt.Sprintf("%s %s, pin %s %s", who, d[0], pin.root, d[1]))

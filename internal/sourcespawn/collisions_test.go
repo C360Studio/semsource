@@ -2,8 +2,11 @@ package sourcespawn
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -303,6 +306,17 @@ func TestCheckSystemCollisions(t *testing.T) {
 			name:    "two standalone sources at one pinned identity, no pin, collide",
 			entries: []config.SourceEntry{standalone(checkout), standalone("/s/lib")},
 			want:    []string{"(root " + checkout + ")", "(root /s/lib)"},
+		},
+		{
+			// #645: P-V with no version publishes under the pin's system at
+			// the length cap, but declares neither the pin's project nor its
+			// version.
+			name: "a standalone declaring another project at the pin's published system is refused",
+			entries: []config.SourceEntry{
+				{Type: "ast", Path: "/p1/lib", Project: strings.Repeat("a", 72), Version: pinned, InstanceSuffix: "via-p1-lib"},
+				{Type: "ast", Path: checkout, Project: strings.Repeat("a", 72) + "-" + pinned},
+			},
+			want: []string{"(root " + checkout + ")", checkout + ` declares project "` + strings.Repeat("a", 72) + "--"},
 		},
 		{
 			name: "a standalone source at another SHA of the pinned project does not meet the pin",
@@ -902,5 +916,78 @@ func TestCheckDiscoveredCollisions_RepeatedInstance(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal %q does not name %q", err, want)
 		}
+	}
+}
+
+// At the length cap one published system does not imply one declaration
+// (#645): a pin declaring project P (72 bytes) at version V publishes under
+// SystemSlug(SystemSlug(P+"-"+V)) = P + "-" + H, where H is the first six hex
+// of sha256(P+"-"+V), and so does a standalone root declaring project
+// P+"-"+H, or P+"-"+V, with no version. Those roots would write the pin's IDs
+// without its version triples, so boot discovery and a runtime add must both
+// refuse them, before any write; a root declaring the pin's own project and
+// version still shares the pin's IDs.
+//
+// spec: openspec/specs/entity-identity-safety/spec.md#Requirement: Sources that would share an entity-ID system are refused
+func TestPinGroupRequiresThePinsDeclaredProjectAndVersion(t *testing.T) {
+	t.Parallel()
+	checkout, sha := gitCheckout(t, "pinned")
+	project := strings.Repeat("a", 72)
+	version := sha[:12]
+	sum := sha256.Sum256([]byte(project + "-" + version))
+	hash6 := hex.EncodeToString(sum[:3])
+	pin := planned(t, config.SourceEntry{Type: "ast", Path: "/p1/lib", Project: project, Version: version, InstanceSuffix: "via-p1-lib"})[0]
+
+	cases := []struct {
+		name    string
+		add     config.SourceEntry
+		refused bool
+	}{
+		{name: "the pin's own project and version", add: config.SourceEntry{Type: "ast", Path: checkout, Project: project, Version: version}},
+		{name: "project P-H and no version", add: config.SourceEntry{Type: "ast", Path: checkout, Project: project + "-" + hash6}, refused: true},
+		{name: "project P-V and no version", add: config.SourceEntry{Type: "ast", Path: checkout, Project: project + "-" + version}, refused: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			want := fmt.Sprintf("pin /p1/lib declares project %q version %q", project, version)
+			check := func(how string, err error) {
+				t.Helper()
+				if !tc.refused {
+					if err != nil {
+						t.Fatalf("%s: refused a root declaring the pin's identity: %v", how, err)
+					}
+					return
+				}
+				if CodeOf(err) != CodeValidationFailed {
+					t.Fatalf("%s: err = %v, want %s", how, err, CodeValidationFailed)
+				}
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s: refusal %q does not name the pin's declaration %q", how, err, want)
+				}
+			}
+
+			standalone := planned(t, tc.add)[0]
+			check("boot discovery", CheckDiscoveredCollisions(context.Background(), nil, []PlannedComponent{pin, standalone}))
+
+			store := newFakeStore()
+			cfg := store.cfg.Get()
+			record, _ := json.Marshal(map[string]any{"discovered": []map[string]any{
+				{"parent": "/p1", "kind": "submodule", "components": []string{pin.Instance}},
+			}})
+			cfg.Components = semconfig.ComponentConfigs{
+				pin.Instance:      pin.Config,
+				"source-manifest": {Type: types.ComponentTypeProcessor, Name: "source-manifest", Enabled: true, Config: record},
+			}
+			if err := store.cfg.Update(cfg); err != nil {
+				t.Fatal(err)
+			}
+			before := len(store.puts)
+			_, err := AddWithChecker(context.Background(), tc.add, store, nil, collisionOpts)
+			check("runtime add", err)
+			if tc.refused && len(store.puts) != before {
+				t.Errorf("a refused add wrote %d components", len(store.puts)-before)
+			}
+		})
 	}
 }
