@@ -50,7 +50,20 @@
   `TestFunctionParity` passes under it, as the exception permits but does not require the fix). Sources'
   sha256 unchanged before and after.
 
-## 4. Archive
+## 4. Review round 1 (REQUEST CHANGES at 86a085a)
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 4.1 A parser no source gave a root claim (`ASTHandler.Ingest`/`Watch`, a direct `NewParser`) reads the root
+  `go.mod` itself, confined and once per parse, so a package directly in the caller's root module stays its own under
+  a root `go.work` or a covering replace. Premise: `currentModulePath` (`peers.go:612`) read only `peerRoot`, which
+  only `SetPeers` sets. A claim an owning source supplied (`SetPeers`, the component's pass-scoped read), an empty
+  one included, still stands. Tests: `TestASTHandler_OwnModuleUnderReplaceOrWorkspace` (the reviewer's fixture,
+  plain/`go.work`/replace-without-nested-module, plus the decoy and the canonical nested module, through
+  `Handler.Ingest` and a `Handler.Watch` event, literal IDs) and `TestGoParser_RootClaimStandsOverTheDisk` (no claim,
+  matching, empty and other claims; calls and a field type reference).
+- [x] 4.2 Overlay mutants: reverting 4.1 is caught by both tests; ignoring a supplied claim by the parser test.
+- [x] 4.3 Non-blocking: the lifecycle test places the app and its peer under one parent, so `../peer` exists.
+
+## 5. Archive
+
+- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.

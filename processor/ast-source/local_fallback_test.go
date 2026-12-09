@@ -1,6 +1,7 @@
 package astsource
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -20,18 +21,20 @@ func TestLocalFallbackFollowsTheCallersEvidence(t *testing.T) {
 	)
 	// lifecycle seeds the app over files and calls check with no peer, with a
 	// separate checkout of example.org/one/api registered, and after it stops.
+	// The checkout sits at the app's ../peer from the start, so a replace
+	// naming it builds (review round 1, non-blocking).
 	lifecycle := func(t *testing.T, files map[string]string, check func(t *testing.T, phase string, c *Component, pw *pathWatcher)) {
 		t.Helper()
 		reg := newPeerRegistry()
-		root := t.TempDir()
+		parent := t.TempDir()
+		root, peerRoot := filepath.Join(parent, "app"), filepath.Join(parent, "peer")
 		writeFiles(t, root, files)
+		writeFiles(t, peerRoot, map[string]string{"go.mod": "module example.org/one/api\n", "api.go": apiSrc})
 		pw := newPeerPath(t, peerAuth, "app", root)
 		c := newPeerComponent(t, reg, peerAuth, pw)
 		seed(t, c, pw)
 		check(t, "no peer registered", c, pw)
 
-		peerRoot := t.TempDir()
-		writeFiles(t, peerRoot, map[string]string{"go.mod": "module example.org/one/api\n", "api.go": apiSrc})
 		peerPW := newPeerPath(t, peerAuth, "peer", peerRoot)
 		peerC := newPeerComponent(t, reg, peerAuth, peerPW)
 		seed(t, peerC, peerPW)

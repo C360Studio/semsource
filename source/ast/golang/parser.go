@@ -68,6 +68,11 @@ type Parser struct {
 	// for this pass or parse; a root-module file's own-module check uses it
 	// (go-cross-repository-call-edges R2-A, approval ruling 7529962718).
 	peerRoot string
+	// rootSupplied is set once an owning source has supplied the root claim
+	// (SetPeers), whose pass-scoped answer, an empty one included, then
+	// stands. A parser never given one reads the root go.mod itself (#641
+	// review round 1): its own-module check runs whether or not peers exist.
+	rootSupplied bool
 
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and

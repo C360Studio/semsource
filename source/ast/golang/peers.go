@@ -64,6 +64,7 @@ type PeerLookup func(importPath string) *PeerPackage
 func (p *Parser) SetPeers(lookup PeerLookup, rootModule string) {
 	p.peers = lookup
 	p.peerRoot = rootModule
+	p.rootSupplied = true
 }
 
 // passDecls is what one walk parse of a production Go file read, carried on
@@ -605,10 +606,12 @@ func (p *Parser) currentModuleDir(dir string) (string, bool) {
 }
 
 // currentModulePath is the module path the go.mod in modDir declares: the
-// root module's from the claim read for this pass or parse (peerRoot), a nested
-// module's from one confined read per parse (readManifest).
+// root module's from the claim an owning source read for this pass or parse
+// (peerRoot), a nested module's, or the root's when no source supplied a claim
+// (a standalone parser, #641 review round 1), from one confined read per parse
+// (readManifest).
 func (p *Parser) currentModulePath(modDir string) (string, bool) {
-	if modDir == "." {
+	if modDir == "." && p.rootSupplied {
 		return p.peerRoot, p.peerRoot != ""
 	}
 	if p.memo != nil {
