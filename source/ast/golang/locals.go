@@ -127,6 +127,9 @@ func (p *Parser) localType(local *goast.Ident, as *goast.AssignStmt, params map[
 	}
 	switch rhs := as.Rhs[0].(type) {
 	case *goast.CallExpr:
+		if fn, ok := p.peerInitializer(rhs, filePath); ok {
+			return peerResult(fn, pos, len(as.Lhs))
+		}
 		fn, ok := p.initializerFunc(rhs, filePath)
 		if !ok {
 			return goDeclType{}, false
@@ -194,6 +197,31 @@ func (p *Parser) uniqueBinding(qual string, imports []goImport, fromRel string) 
 		case "_", ".":
 			continue
 		case "":
+			// With peers, the import's owner is settled first, from current
+			// module evidence, and only that owner's declared name is compared
+			// (round-5 ruling 7532080306). An import of unknown ownership binds
+			// nothing: if its package is named qual, no other unaliased import
+			// of a compiling file is, so qual stays unbound; other qualifiers
+			// are unaffected.
+			if p.peers != nil {
+				local, known := p.importIsLocal(imp.path, fromRel)
+				if !known {
+					continue
+				}
+				if !local {
+					// A withheld import may still bind here by the peer's name:
+					// binding only counts uniqueness, and peerPackageFor,
+					// methodImportDir and the legacy function path then
+					// withhold every target through it.
+					if pkg := p.peers(imp.path); pkg != nil && pkg.Name == qual {
+						// The agreed name of a package another indexed
+						// repository serves (go-cross-repository-call-edges D1).
+						found = imp.path
+						matches++
+					}
+					continue
+				}
+			}
 			dir, ok := p.methodImportDir(imp.path, fromRel)
 			if ok && p.admitsDir(dir) && p.packageScan(dir).pkgName == qual {
 				found = imp.path
@@ -285,11 +313,11 @@ func (p *Parser) paramFieldType(sel *goast.SelectorExpr, params map[*goast.Field
 	if !ok {
 		return goDeclType{}, false
 	}
-	dir, ok := p.uniqueTypeDir(pt)
+	loc, ok := p.locateType(pt, p.uniqueTypeDir)
 	if !ok {
 		return goDeclType{}, false
 	}
-	fields, ok := p.declaredFields(pt.name, dir, pt.qual == "" && dir == filepath.Dir(filePath))
+	fields, ok := p.fieldsAt(loc, pt.name, loc.peer == nil && pt.qual == "" && loc.dir == filepath.Dir(filePath))
 	if !ok {
 		return goDeclType{}, false
 	}

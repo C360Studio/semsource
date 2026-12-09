@@ -59,6 +59,16 @@ type Parser struct {
 	// memo holds directory answers for the duration of one ParseFile.
 	memo *parseMemo
 
+	// peers, when set by the owning source, returns the package another
+	// indexed repository admitted at an import path; call resolution consults
+	// it for an import the caller's module has no package for
+	// (go-cross-repository-call-edges D1).
+	peers PeerLookup
+	// peerRoot is the module path the caller's root go.mod declared when read
+	// for this pass or parse; a root-module file's own-module check uses it
+	// (go-cross-repository-call-edges R2-A, approval ruling 7529962718).
+	peerRoot string
+
 	// pkgTypesCache memoizes each package directory's type and package-level
 	// func declarations (name -> defining file [+ kind]), keyed by directory and
 	// validated by a name+size+mtime signature (see imports.go), so a bulk index
@@ -118,6 +128,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.memo = newParseMemo()
 	p.memo.walk = ast.WalkScopeFrom(ctx)
 	p.memo.ctx = ctx
+	p.memo.failedScans = p.walkFailedScans()
 	defer func() { p.memo = nil }()
 
 	// Get relative path from repo root
@@ -182,6 +193,9 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// than a result missing those edges (review round 1 finding 4).
 	if p.memo.err != nil {
 		return nil, p.memo.err
+	}
+	if p.memo.walk != nil && p.peerRoot != "" { // only a pass with a module claim builds a view
+		result.GoDecls = p.passDeclsOf(relPath, file)
 	}
 	return result, nil
 }
@@ -611,9 +625,28 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 		pkgAlias := callName[:idx]
 		funcPart := callName[idx+1:]
 
-		// Function-kind calls resolve exactly as before go-method-call-edges
-		// (base 8bb2e46; review round 9): look up the import path for this
-		// package alias.
+		// A qualifier that binds, by the packages' declared names, to exactly
+		// one import another indexed repository serves resolves there first:
+		// to the ID that repository admitted, or else to a marker naming the
+		// bound import. The legacy name heuristic below keys imports by their
+		// last path segment, so it could hand the call to a local package
+		// the qualifier does not denote (go-cross-repository-call-edges D1,
+		// review round 1 finding 3).
+		if id, boundPath, served := p.peerFuncID(pkgAlias, funcPart, filePath); served {
+			if id != "" {
+				return id
+			}
+			return fmt.Sprintf("external:%s.%s", boundPath, funcPart)
+		}
+
+		// Function-kind calls otherwise resolve exactly as before
+		// go-method-call-edges (base 8bb2e46; review round 9): look up the
+		// import path for this package alias.
+		if importPath, ok := p.importMap[pkgAlias]; ok && p.importUnresolved(importPath, filePath) {
+			// Withheld by the round-6 narrowing: no ID from a directory the
+			// import path alone suggests.
+			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
+		}
 		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// An import path inside this file's own module resolves to the
 			// defining entity — byte-matching the definition's ID — when the
@@ -626,6 +659,8 @@ func (p *Parser) callNameToEntityID(callName, filePath string) string {
 					return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, funcPart, def).ID
 				}
 			}
+		}
+		if importPath, ok := p.importMap[pkgAlias]; ok {
 			// External function: create reference ID with import path
 			return fmt.Sprintf("external:%s.%s", importPath, funcPart)
 		}

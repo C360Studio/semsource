@@ -244,6 +244,15 @@ type Component struct {
 	lifecycleTrigger func(ctx context.Context, req graph.LifecycleRunRequest) error
 	// now is the lifecycle resync clock; nil means time.Now.
 	now func() time.Time
+
+	// peers is the registry of Go declaration views this source publishes to
+	// and resolves cross-repository calls from (go-cross-repository-call-edges
+	// D2); nil disables both.
+	peers *peerRegistry
+	// peersClosed refuses this component's installs between its Stop and a
+	// later Start, so a pass finishing after Stop cannot re-register. Guarded
+	// by peers.mu, not c.mu.
+	peersClosed bool
 }
 
 func (c *Component) clock() time.Time {
@@ -325,6 +334,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		logger:      deps.GetLogger(),
 		platform:    deps.Platform,
 		fileHashes:  make(map[string]string),
+		peers:       processPeers,
 	}
 
 	return c, nil
@@ -433,6 +443,9 @@ func (c *Component) Start(ctx context.Context) error {
 		return fmt.Errorf("component already running")
 	}
 	c.mu.Unlock()
+	if c.peers != nil {
+		c.peers.open(c)
+	}
 
 	runCtx := context.WithoutCancel(ctx)
 	c.publisher.Start(runCtx)
@@ -545,7 +558,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 // seedPath runs the initial index of one watch path and returns how many files
 // it parsed.
 func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) {
-	results, err := c.parseDirectory(ctx, pw)
+	results, peers, err := c.walkPass(ctx, pw)
 	if err != nil {
 		return 0, fmt.Errorf("initial index failed for %s: %w", pw.root, err)
 	}
@@ -580,6 +593,7 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 	}
 	pw.filesMu.Unlock()
 
+	accepted := true
 	for _, result := range results {
 		// A cancelled seed stops at the next file rather than publishing on.
 		if err := ctx.Err(); err != nil {
@@ -590,8 +604,10 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 				"path", result.Path,
 				"error", err)
 			c.incrementErrors()
+			accepted = false
 		}
 	}
+	c.installView(ctx, pw, results, accepted, peers)
 	return len(results), nil
 }
 
@@ -808,7 +824,7 @@ func (c *Component) performFullIndex(ctx context.Context) {
 // returns how many files it scanned and how many it republished.
 func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, published int, err error) {
 	prevFailed := pw.parseFailed
-	results, err := c.parseDirectory(ctx, pw)
+	results, peers, err := c.walkPass(ctx, pw)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -847,6 +863,7 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 	c.publishContainers(ctx, pw, setChanged, true, true, true)
 	pw.filesMu.Unlock()
 
+	accepted := true
 	for _, result := range results {
 		if err := ctx.Err(); err != nil {
 			return scanned, published, err
@@ -870,9 +887,11 @@ func (c *Component) reindexPath(ctx context.Context, pw *pathWatcher) (scanned, 
 				"path", result.Path,
 				"error", err)
 			c.incrementErrors()
+			accepted = false
 		}
 		published++
 	}
+	c.installView(ctx, pw, results, accepted, peers)
 
 	// A path added or gone since the last pass (a delete no watch event saw,
 	// with watch off or while it was down, including of a file that no longer
@@ -1024,8 +1043,16 @@ func (c *Component) sendLifecycleRequest(ctx context.Context, pw *pathWatcher, r
 
 // parseDirectory parses all source files in a directory using the path's configured parsers.
 func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*semsourceast.ParseResult, error) {
+	results, _, err := c.walkPass(ctx, pw)
+	return results, err
+}
+
+// walkPass is parseDirectory that also returns what the pass resolved
+// cross-repository calls with, read once before its walk (D2, R2-A).
+func (c *Component) walkPass(ctx context.Context, pw *pathWatcher) ([]*semsourceast.ParseResult, passPeers, error) {
 	var results []*semsourceast.ParseResult
 	failed := map[string]bool{}
+	peers := c.passPeers(pw)
 	// This seed or sweep walk owns its scope: the parses it starts share one
 	// discovery per module, and a watch parse never sees it
 	// (go-test-implementers D5).
@@ -1054,7 +1081,7 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 			return nil
 		}
 
-		result, err := c.parseFileWithWatcher(ctx, pw, path)
+		result, err := c.parseFile(ctx, pw, path, peers)
 		if pw.walkFileDone != nil {
 			pw.walkFileDone(path)
 		}
@@ -1077,16 +1104,26 @@ func (c *Component) parseDirectory(ctx context.Context, pw *pathWatcher) ([]*sem
 	})
 
 	if err != nil {
-		return nil, fmt.Errorf("walk directory: %w", err)
+		return nil, peers, fmt.Errorf("walk directory: %w", err)
 	}
 	inroot.Report(c.logger, pw.root, skipped)
 
 	pw.parseFailed = failed
-	return results, nil
+	return results, peers, nil
 }
 
-// parseFileWithWatcher parses a single file using the appropriate parser from the pathWatcher.
+// parseFileWithWatcher parses a single file using the appropriate parser from
+// the pathWatcher, resolving cross-repository calls from a fresh registry read.
 func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, filePath string) (*semsourceast.ParseResult, error) {
+	var peers passPeers
+	if pw.routes[strings.ToLower(filepath.Ext(filePath))] == "go" {
+		peers = c.passPeers(pw)
+	}
+	return c.parseFile(ctx, pw, filePath, peers)
+}
+
+// parseFile is parseFileWithWatcher with what the caller's pass resolves with.
+func (c *Component) parseFile(ctx context.Context, pw *pathWatcher, filePath string, peers passPeers) (*semsourceast.ParseResult, error) {
 	ext := strings.ToLower(filepath.Ext(filePath))
 
 	// Routed through the precomputed table rather than by scanning pw.parsers.
@@ -1119,7 +1156,14 @@ func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, f
 	}
 
 	pw.parseMu.Lock()
+	pv, hasPeers := parser.(peerViewer)
+	if hasPeers {
+		pv.SetPeers(peers.lookup, peers.root)
+	}
 	res, err := parser.ParseFile(ctx, filePath)
+	if hasPeers {
+		pv.SetPeers(nil, "") // a long-lived parser holds no other path's views between parses
+	}
 	pw.parseMu.Unlock()
 	if err == nil && res != nil {
 		// The loud backstop behind detection: strip symbols past the cap.
@@ -1404,6 +1448,9 @@ func (c *Component) Stop(ctx context.Context) error {
 	// so what it still holds is counted rather than abandoned (#451). An
 	// expired ctx makes its flush bound fire at once.
 	var result error
+	if c.peers != nil {
+		c.peers.close(c) // its paths stop serving other sources at once (D2)
+	}
 	c.seed.Stop(ctx, c.logger)
 	if err := ctx.Err(); err != nil {
 		result = errors.Join(result, fmt.Errorf("join seed: %w", err))

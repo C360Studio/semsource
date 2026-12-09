@@ -388,6 +388,12 @@ type ParseResult struct {
 
 	// Hash is the content hash
 	Hash string
+
+	// GoDecls is set by the Go parser on a parse a walk started: the file's
+	// declarations and module directory, which the owning pass's peer view is
+	// built from (go-cross-repository-call-edges R1-A). Opaque outside
+	// source/ast/golang; nothing keeps it past the pass.
+	GoDecls any `json:"-"`
 }
 
 // AllTriples returns all triples from all entities in the parse result
