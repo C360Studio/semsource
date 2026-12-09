@@ -1,0 +1,22 @@
+{
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file. A code entry needs a location inside its span (gopls, grep) or a node or dependent named as its symbol (SemSource). A doc entry needs a grep line inside one of its ranges, or a returned passage whose heading path contains one of its sections. See inventory-grade.jq",
+  "entries": [
+    {"id": "K1", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/component.go", "symbol": "marshalManifest", "lines": [[221, 239]], "dependent_of": "ManifestPayload", "what": "marshalManifest returns and builds the payload"},
+    {"id": "K2", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/component.go", "symbol": "publishManifest", "lines": [[243, 252]], "dependent_of": "ManifestType", "what": "publishManifest publishes it as ManifestType"},
+    {"id": "K3", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/payload_registry.go", "symbol": "RegisterPayloads", "lines": [[11, 63]], "dependent_of": "ManifestPayload", "what": "RegisterPayloads registers its factory (line 18)"},
+    {"id": "K4", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/semsource/payload_manifest.go", "symbol": "ManifestPayload", "lines": [[12, 16]], "dependent_of": null, "what": "the copied contract type, same struct and wire type semsource/manifest/v1"},
+    {"id": "K5", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/semsource/payload.go", "symbol": "RegisterPayloads", "lines": [[37, 77]], "dependent_of": "ManifestPayload", "what": "RegisterPayloads registers the copy's factory (line 67)"},
+    {"id": "D1", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "openspec/specs/ingestion-readiness/spec.md", "lines": [[321, 358]], "sections": ["A full ingest transport stream SHALL NOT stop SemSource from starting"], "what": "Requirement: the manifest broadcast's background retry when the ingest stream is full"},
+    {"id": "D2", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/adr/0001-websocket-exports-raw-entities.md", "lines": [[51, 55]], "sections": ["Negative / Consumer Impact"], "what": "ADR-0001: /ws no longer exports raw manifest payloads"},
+    {"id": "D3", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/adr/0013-substrate-cutover-to-semengine.md", "lines": [[52, 76]], "sections": ["Consumer contracts: v1.0.0-beta.9"], "what": "ADR-0013: the cutover table's /ws row lists the manifest payload"},
+    {"id": "D4", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "AGENTS.md", "lines": [[57, 127]], "sections": ["SemSource § Architecture"], "what": "AGENTS.md Architecture: manifest broadcasts on graph.ingest.* (line 94) and the payload pattern naming processor/source-manifest/payload_registry.go as its reference (line 112)"},
+    {"id": "D5", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "openspec/specs/advertised-surface-coverage/spec.md", "lines": [[287, 296]], "sections": ["Published envelopes decode through the bootstrap registry"], "what": "Requirement: published envelopes decode through the bootstrap registry; removing the manifest registration fails a test"},
+    {"id": "D6", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/adr/0003-programmatic-source-add-api.md", "lines": [[240, 247]], "sections": ["What is out of scope for v1"], "what": "ADR-0003 amendment (#405): the manifest is built from configured sources and published once, at Start"}
+  ]
+}
