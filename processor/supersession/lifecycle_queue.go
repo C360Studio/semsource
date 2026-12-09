@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/c360studio/semsource/graph"
 )
@@ -39,6 +40,10 @@ type lifecycleQueue struct {
 	pending []graph.LifecycleRunRequest
 	wake    chan struct{}
 	sealed  bool
+	// linksArrived is when the pending links-only request arrived, the
+	// latest arrival merged into it. Links-only requests carry only the org,
+	// so at most one is ever pending (one-shot-relationship-links D5).
+	linksArrived time.Time
 }
 
 // wakeLocked returns the worker's wake-up channel; q.mu must be held.
@@ -59,6 +64,12 @@ func (q *lifecycleQueue) wakeLocked() chan struct{} {
 // between, which would then undo it (A{x}, B{y}, A{x} merged runs A, B, and B
 // clears x).
 func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err error) {
+	return q.pushAt(req, time.Now())
+}
+
+// pushAt is push for a request that arrived at arrived: a links-only retry
+// keeps its first arrival, which bounds its retries.
+func (q *lifecycleQueue) pushAt(req graph.LifecycleRunRequest, arrived time.Time) (merged bool, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.sealed {
@@ -67,6 +78,9 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 	if req.Absent == nil && len(req.Deleted) == 0 {
 		for i := range q.pending {
 			if reflect.DeepEqual(q.pending[i], req) {
+				if req.LinksOnly && arrived.After(q.linksArrived) {
+					q.linksArrived = arrived
+				}
 				return true, nil
 			}
 		}
@@ -88,6 +102,9 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 		return false, errLifecycleQueueFull
 	}
 	q.pending = append(q.pending, req)
+	if req.LinksOnly {
+		q.linksArrived = arrived
+	}
 	select {
 	case q.wakeLocked() <- struct{}{}:
 	default:
@@ -95,22 +112,26 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 	return false, nil
 }
 
-// next removes and returns the oldest pending request, waiting for one until
-// ctx ends.
-func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, bool) {
+// next removes and returns the oldest pending request, and when it arrived
+// if it is links-only, waiting for one until ctx ends.
+func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, time.Time, bool) {
 	for {
 		q.mu.Lock()
 		if len(q.pending) > 0 {
 			req := q.pending[0]
 			q.pending = q.pending[1:]
+			var arrived time.Time
+			if req.LinksOnly {
+				arrived, q.linksArrived = q.linksArrived, time.Time{}
+			}
 			q.mu.Unlock()
-			return req, true
+			return req, arrived, true
 		}
 		wake := q.wakeLocked()
 		q.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return graph.LifecycleRunRequest{}, false
+			return graph.LifecycleRunRequest{}, time.Time{}, false
 		case <-wake:
 		}
 	}
@@ -121,6 +142,7 @@ func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, b
 func (q *lifecycleQueue) discard() {
 	q.mu.Lock()
 	q.pending = nil
+	q.linksArrived = time.Time{}
 	q.mu.Unlock()
 }
 
@@ -130,6 +152,7 @@ func (q *lifecycleQueue) close() {
 	q.mu.Lock()
 	q.sealed = true
 	q.pending = nil
+	q.linksArrived = time.Time{}
 	q.mu.Unlock()
 }
 
@@ -138,6 +161,7 @@ func (q *lifecycleQueue) open() {
 	q.mu.Lock()
 	q.sealed = false
 	q.pending = nil
+	q.linksArrived = time.Time{}
 	q.mu.Unlock()
 }
 
@@ -188,7 +212,7 @@ func unionPaths(a, b []string) []string {
 func (c *Component) runLifecycleQueue(ctx context.Context) {
 	defer c.lifecycle.discard()
 	for {
-		req, ok := c.lifecycle.next(ctx)
+		req, arrived, ok := c.lifecycle.next(ctx)
 		if !ok {
 			return
 		}
@@ -198,6 +222,20 @@ func (c *Component) runLifecycleQueue(ctx context.Context) {
 		}
 		if ctx.Err() != nil {
 			return // stopping: a cancelled pass is not a failing one
+		}
+		if err != nil && req.LinksOnly && indexBehindOnly(err) && c.clock().Sub(arrived) < linksOnlyBound {
+			// The index catches up by itself: ask again later, off the gate
+			// and the queue (one-shot-relationship-links D5).
+			c.logger.Info("links-only lifecycle pass waits for the graph index; retrying",
+				"org", req.Org, "retry_in", linksOnlyRetryWait, "error", err)
+			c.retryLinksOnly(ctx, req, arrived)
+			continue
+		}
+		if err != nil && req.LinksOnly && indexBehindOnly(err) {
+			c.lifecycleFailing.Enter(c.logger,
+				"links-only lifecycle pass still waits for the graph index after its bound — doc links stay unwritten",
+				"org", req.Org, "bound", linksOnlyBound, "error", err)
+			continue
 		}
 		if err != nil {
 			// The requester was told "accepted" and learns of a failure only
@@ -209,4 +247,59 @@ func (c *Component) runLifecycleQueue(ctx context.Context) {
 		}
 		c.lifecycleFailing.Clear(c.logger, "staleness lifecycle pass recovered")
 	}
+}
+
+// Links-only retry bounds (one-shot-relationship-links D5): a pass that fails
+// only because the graph index is behind is asked again linksOnlyRetryWait
+// later, until linksOnlyBound after the request arrived.
+const (
+	linksOnlyRetryWait = 30 * time.Second
+	linksOnlyBound     = 30 * time.Minute
+)
+
+// retryLinksOnly queues req again after linksOnlyRetryWait, keeping its
+// arrival, unless ctx (the run context Stop cancels) ends first. The wait holds
+// neither the run gate nor the queue.
+func (c *Component) retryLinksOnly(ctx context.Context, req graph.LifecycleRunRequest, arrived time.Time) {
+	c.workers.Go(func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.afterFn()(linksOnlyRetryWait):
+		}
+		if _, err := c.lifecycle.pushAt(req, arrived); err != nil {
+			c.logger.Debug("links-only retry not queued", "error", err)
+		}
+	})
+}
+
+// indexBehindOnly reports whether every failure err joins is the graph index
+// behind the asked revision or still building.
+func indexBehindOnly(err error) bool {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		errs := joined.Unwrap()
+		for _, e := range errs {
+			if !indexBehindOnly(e) {
+				return false
+			}
+		}
+		return len(errs) > 0
+	}
+	return isIndexBehind(err)
+}
+
+// clock is the links-only bound's clock; nil now means time.Now.
+func (c *Component) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
+// afterFn is the links-only retry timer; nil after means time.After.
+func (c *Component) afterFn() func(time.Duration) <-chan time.Time {
+	if c.after != nil {
+		return c.after
+	}
+	return time.After
 }

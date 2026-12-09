@@ -98,6 +98,9 @@ type Component struct {
 	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
 	onLifecycleStat      func(path string)
 	beforeLifecycleAdmit func()
+	// now and after replace the links-only retry's clock and timer in tests.
+	now   func() time.Time
+	after func(time.Duration) <-chan time.Time
 }
 
 // NewComponent constructs the supersession component from raw config and deps.

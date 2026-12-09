@@ -56,7 +56,7 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 		hook()
 	}
 	// Refused with errLifecycleStopping once Stop has sealed the queue.
-	merged, err := c.lifecycle.push(normalizeLifecycleRequest(req))
+	merged, err := c.lifecycle.pushAt(normalizeLifecycleRequest(req), c.clock())
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +71,9 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 // without touching the graph. The handler and the queued pass both call it,
 // so what is refused at the door and what a pass refuses cannot drift apart.
 func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) error {
+	if req.LinksOnly {
+		return c.validateLinksOnly(req)
+	}
 	if req.Reason == graph.LifecycleReasonSourceRemoved {
 		return fmt.Errorf("SOURCE_LIFECYCLE_UNAVAILABLE: source lifecycle projection is unavailable")
 	}
@@ -101,6 +104,20 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 		if !filepath.IsLocal(filepath.FromSlash(p)) || cleanDeleted(p) == "." {
 			return fmt.Errorf("lifecycle run: deleted path %q is not a path below the root", p)
 		}
+	}
+	return nil
+}
+
+// validateLinksOnly accepts a links-only request carrying only this
+// deployment's org (one-shot-relationship-links D4). A reason or any marking
+// scope refuses it: the pass makes no marker decision, so a request that names
+// one asks for something it would not do.
+func (c *Component) validateLinksOnly(req graph.LifecycleRunRequest) error {
+	if req.Org != c.authority.Org {
+		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
+	}
+	if req.Reason != "" || len(req.Systems) > 0 || req.RootPath != "" || req.Absent != nil || req.Owner != "" || len(req.Deleted) > 0 {
+		return fmt.Errorf("lifecycle run: a links-only request carries only org")
 	}
 	return nil
 }
@@ -185,6 +202,16 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 
 	if truncated {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	if req.LinksOnly {
+		// No scope, oracle, omitted-stale read or marker write: only the
+		// linker, over the whole listing (one-shot-relationship-links D4).
+		conflictOnly, err = c.linkAfterMarkers(ctx, q, mut, linkInput{
+			entities: entities, applied: map[string]bool{},
+			head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities),
+		}, true, nil)
+		c.logger.Info("links-only lifecycle pass complete", "org", req.Org, "entities", len(entities), "error", err)
+		return graph.LifecycleRunResponse{}, conflictOnly, err
 	}
 	systemSet := make(map[string]struct{}, len(req.Systems))
 	for _, s := range req.Systems {
