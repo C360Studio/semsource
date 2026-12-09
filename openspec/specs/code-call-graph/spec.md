@@ -469,8 +469,9 @@ requires promotion SHALL give no edge.
 
 A Go method selector whose receiver is an interface, external (served by no indexed repository), generic,
 ambiguous or otherwise unsupported SHALL emit no method edge, and SHALL never be resolved by its method name
-against package functions. Package-qualified function calls keep resolving. Resolved calls SHALL be deduplicated by
-target, not by spelling.
+against package functions. Package-qualified function calls keep resolving, but never through an import that does
+not bind the qualifier, or to another path or definition: a blank or dot import binds none. Resolved calls SHALL be
+deduplicated by target, not by spelling.
 
 #### Scenario: Interface receiver is inert
 
@@ -511,9 +512,29 @@ target, not by spelling.
   declaration (a package-qualified call)
 - **THEN** it resolves exactly as before this change, whatever the imported directory's files declare, except
   that a package-qualified call whose import another indexed repository serves resolves against that repository's
-  admitted declarations
+  admitted declarations, and that a call through an import that does not bind its qualifier gets no target
 - **AND** a selector on any other receiver is a method call: when unresolved it emits no edge and never falls back
   to a same-named package function, and calls are deduplicated by resolved target, not by spelling
+
+#### Scenario: A function-kind qualifier binds by the declared package name
+
+- **GIVEN** the caller module `example.org/app` imports `example.org/driver/v2`, which declares `package sdk`, and
+  `example.org/app/sdk`, whose `decoy.go` declares `package localname` with `Run` and `New`
+- **WHEN** the caller calls `sdk.Run()` and `sdk.New()`, with no replace, under a replace covering the driver, or
+  under a `go.work`, before another repository indexes the driver, while it is registered and after it stops, on a
+  full pass and a watch parse
+- **THEN** neither call targets an ID or marker of `example.org/app/sdk`
+- **AND** a qualifier spelled like a blank or dot import's last path segment, or like an import other than the one
+  an alias or a known declared package name binds it to, gets no target from that import
+
+#### Scenario: An ordinary import beside a dot or blank import of the same path keeps its edge
+
+- **GIVEN** `q/q.go` declares `package q` and `F`, and a caller imports `example.org/probe/q` both plainly and
+  with a dot (or blank) import listed after it
+- **WHEN** the caller calls `q.F()`
+- **THEN** the call resolves to `q/q.go`'s `F`
+- **AND** when a build-ignored file of `q` also declares `F`, or no separate import is known to bind `q` to that
+  path, the call gets no target
 
 #### Scenario: Packages the source walk skips supply no target
 

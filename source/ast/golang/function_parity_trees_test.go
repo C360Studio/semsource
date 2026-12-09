@@ -99,6 +99,19 @@ var parityTrees = map[string]map[string]string{
 		"reg2/c_linux.go":  "package reg2\n\nimport (\n\t\"example.org/probe/b/q\"\n\t\"example.org/probe/a/q\"\n\t_ \"example.org/probe/reg/q\"\n)\n\nfunc Callerreg2() string { other.G(); return q.F() }\n",
 		"regf/q/r.go":      "package q\n\nfunc F() string { return \"reg\" }\n",
 	},
+	// ImportLiteralSpellings is #642 review round 1 (record 7539210941,
+	// finding 1): backquoted and escaped import literals, unaliased and
+	// aliased q, where a build-ignored q/gen.go also declares F. Base keyed
+	// and pathed them by the trimmed literal.
+	"ImportLiteralSpellings": {
+		"esc/c.go":      "package esc\n\nimport \"example.org/probe/\\x71\"\n\nfunc Esc() { q.F() }\n",
+		"escalias/c.go": "package escalias\n\nimport q \"example.org/probe/\\x71\"\n\nfunc EscAlias() { q.F() }\n",
+		"go.mod":        "module example.org/probe\n",
+		"q/gen.go":      "//go:build ignore\n\npackage q\n\nfunc F() {}\n",
+		"q/q.go":        "package q\n\nfunc F() {}\n",
+		"raw/c.go":      "package raw\n\nimport `example.org/probe/q`\n\nfunc Raw() { q.F() }\n",
+		"rawalias/c.go": "package rawalias\n\nimport q `example.org/probe/q`\n\nfunc RawAlias() { q.F() }\n",
+	},
 	"FileAdmissionGatesMethodTargets": {
 		"app/app.go":   "package app\nimport \"example.com/app/dep\"\nfunc Use(b dep.Big, s dep.Small) { b.Run(); s.Run() }\n",
 		"dep/big.go":   "package dep\ntype Big struct{}\nfunc (Big) Run() {}\nconst _, k = 1, 2\nvar v int\nfunc init() {}\n",
