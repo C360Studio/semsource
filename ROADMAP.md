@@ -68,11 +68,11 @@ the tag at which this sentence holds, measured on the released image:
 
 | # | Criterion | Measured on beta.17 |
 | --- | --- | --- |
-| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The threshold is an open decision. | 2 of 11 entries, on the one question that exists; `grep` plus `gopls` finds 11 of 11 |
+| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 2 of 11 entries, on the one question that exists; `grep` plus `gopls` finds 11 of 11 |
 | 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | 11,111 B against 33,363 B on that question; the `grep` figure is a floor, since the files an agent would still read are not charged |
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 2 |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three Go repositories, relationship band 3/7 at `ready` and 4/7 once doc links land. OSH: no relationship questions |
-| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Tier 0 only. The last graded Tier 1 run is on alpha.7 (dogfood 33/36, OSH 13/13) |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Tier 0 only. The last graded Tier 1 run is on the SemEngine alpha.7 pin (dogfood 33/36, OSH 13/13) |
 | 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
 | 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36 on beta.17. OSH last ran on beta.15 |
 
@@ -80,7 +80,7 @@ The beta.17 figures are in
 [`SUMMARY-beta17-regrade.md`](scripts/scorecard/results/SUMMARY-beta17-regrade.md),
 the inventory's method and key in
 [`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md), and the
-alpha.7 Tier 1 run in
+SemEngine alpha.7 Tier 1 run in
 [`SUMMARY-tier1-alpha7.md`](scripts/scorecard/results/SUMMARY-tier1-alpha7.md).
 Rust is in the set because C360 projects built on SemEngine will include it.
 
@@ -102,16 +102,24 @@ specs govern a payload), and beta.17 finds one of them.
   type's function-level dependents (#670, #655, #671), governing specs and
   ADR sections (#640, #672), a readiness field for doc links (#673), and the
   beta.18 regrade (#674).
-- Not yet filed: a Rust parser with call edges; cross-repository call linking
-  for Java and TS; the sem* corpus widened beyond its three Go repositories;
-  relationship and inventory questions over OSH; and the Tier 0 against Tier 1
-  comparison for the dogfood and OSH sets on a current image.
+- [Milestone M](https://github.com/C360Studio/semsource/milestone/26) and
+  [Milestone N](https://github.com/C360Studio/semsource/milestone/27) follow:
+  the open issues that meet the blocking test below, stale and missing answers
+  first (M), then an agent's first run (N). N also holds four issues the owner
+  pulled in ahead of v1 although they do not meet the test (#505, #506, #444,
+  #469).
+- [Milestone O: v1 reach](https://github.com/C360Studio/semsource/milestone/28)
+  carries the rest of the gate: the Tier 0 against Tier 1 comparison for the
+  dogfood and OSH sets on a current image (#678), the sem* corpus widened
+  beyond its three Go repositories (#679), relationship and inventory
+  questions over OSH (#680), a Rust parser with call edges (#681), and
+  cross-repository call linking for Java and TS (#682).
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
 a normal setup, it makes an answer wrong, stale or silently missing, or breaks
-an agent's first run. The open hygiene and review issues are being sorted by
-that test; until the sort is recorded on the milestones, their order is not a
-statement about v1.
+an agent's first run. The open hygiene and review issues have been sorted by
+that test: those that meet it are in milestones M and N, and the rest are
+ordered after milestone O and are not part of the gate.
 
 **Pass marks (owner, 2026-12-10).** Criteria 1 and 4 pass when the inventory
 question finds at least 80% of its key entries on each corpus (9 of 11 on
