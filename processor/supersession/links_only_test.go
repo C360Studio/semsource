@@ -279,7 +279,7 @@ func TestATransientFailureWarnsAtOnceAndStillLinks(t *testing.T) {
 	r := newLinksRig(t, w, nil)
 
 	sendLinksOnly(t, r.c)
-	if res := r.next(); res.err == nil || retryableLinksOnly(res.err) {
+	if res := r.next(); res.err == nil || indexBehindOnly(res.err) {
 		t.Fatalf("first pass err = %v, want a lookup error", res.err)
 	}
 	r.health("degraded", 1)
@@ -470,26 +470,28 @@ func TestAnAlarmAndACoveringSuccessAreOrdered(t *testing.T) {
 	r.health("running", 0)
 }
 
-// TestAYoungerRequestKeepsItsOwn30Minutes: with the run gate held, 256
-// requests arrive at once and a 257th one second before their 30 minutes. The
-// alarm comes at their 30 minutes; the index catches up 20 minutes later and
-// the next pass links, restoring health.
+// TestAYoungerRequestKeepsItsOwn30Minutes: the first request's pass is held
+// in its listing while 255 more arrive at once and a 257th one second before
+// their 30 minutes. The alarm comes at their 30 minutes; the index catches up
+// 20 minutes later and the next pass links, restoring health.
 // spec: entity-staleness / A links-only lifecycle request links without judging
 func TestAYoungerRequestKeepsItsOwn30Minutes(t *testing.T) {
 	w, f, p := linkedWorld()
 	w.notReached = 1 << 20
 	r := newLinksRig(t, w, nil)
-	releaseGate, err := r.c.runGate.acquire(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range lifecycleQueueLimit {
+	listing, release := holdFirstListing(w)
+	sendLinksOnly(t, r.c)
+	<-listing // the first pass has left the queue
+	for range lifecycleQueueLimit - 1 {
 		sendLinksOnly(t, r.c)
 	}
 	r.at(bound - time.Second)
 	sendLinksOnly(t, r.c) // the 257th
-	releaseGate()
-	for range 2 { // the pass that waited for the gate, and the merged one after it
+	if n := r.c.lifecycle.size(); n != 1 {
+		t.Fatalf("%d queued, want the later requests merged into one", n)
+	}
+	close(release)
+	for range 2 { // the first pass, and the merged one after it
 		if res := r.next(); !indexBehindOnly(res.err) {
 			t.Fatalf("links-only pass: %v, want the index behind", res.err)
 		}
@@ -686,7 +688,7 @@ func TestRoundSixLostLinkHistories(t *testing.T) {
 		gate := holdGateAfter(r.c, func(req graph.LifecycleRunRequest) bool { return req.LinksOnly })
 		w.notReached, w.lookupErr = 0, errors.New("lookup broken")
 		close(release)
-		if res := r.next(); res.err == nil || retryableLinksOnly(res.err) {
+		if res := r.next(); res.err == nil || indexBehindOnly(res.err) {
 			t.Fatalf("running pass: %v, want a lookup error", res.err)
 		}
 		r.health("degraded", 1)
@@ -708,7 +710,7 @@ func TestRoundSixLostLinkHistories(t *testing.T) {
 		r.at(400 * time.Millisecond)
 		w.notReached, w.lookupErr = 0, errors.New("lookup broken")
 		sendLinksOnly(t, r.c) // B, while A's retry waits
-		if res := r.next(); res.err == nil || retryableLinksOnly(res.err) {
+		if res := r.next(); res.err == nil || indexBehindOnly(res.err) {
 			t.Fatalf("B: %v, want a lookup error", res.err)
 		}
 		r.health("degraded", 1)
@@ -782,7 +784,8 @@ func TestACoveredRetryStartsNoScan(t *testing.T) {
 // the pass lists can be left out of the listing (semengine#821). With the
 // passage, its sole target or the target's qualifier left out, and the store
 // written meanwhile or either head read around the listing failed, the pass
-// does not succeed; its retry, with two equal head reads, links.
+// does not succeed and, not being index lag, warns at once; its retry, with
+// two equal head reads, links and restores health.
 // spec: entity-staleness / A links-only lifecycle request links without judging
 func TestALinksOnlyListingTheStoreWroteUnderIsRetried(t *testing.T) {
 	const (
@@ -834,6 +837,7 @@ func TestALinksOnlyListingTheStoreWroteUnderIsRetried(t *testing.T) {
 				if r := r.next(); !errors.Is(r.err, errListingMoved) {
 					t.Fatalf("pass with its listing unproven: %v, want errListingMoved", r.err)
 				}
+				r.health("degraded", 1) // not index lag: no grace
 				if got := w.links(p); len(got) != 0 {
 					t.Fatalf("links after the moved pass = %v", got)
 				}
@@ -842,9 +846,8 @@ func TestALinksOnlyListingTheStoreWroteUnderIsRetried(t *testing.T) {
 				if r := r.next(); r.err != nil {
 					t.Fatalf("retry over a quiet store: %v", r.err)
 				}
-				if got := w.links(p); !slices.Equal(got, []string{target}) {
-					t.Fatalf("links = %v, want [%s]", got, target)
-				}
+				wantLink(t, w, p, target)
+				r.health("running", 1)
 			})
 		}
 	}

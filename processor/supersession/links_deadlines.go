@@ -86,7 +86,8 @@ func (o *linksOwed) take(bound time.Duration) (stop time.Time, ok bool) {
 
 // covered settles a successful links-only pass: what was accepted after its
 // dequeue stays owed from its own arrival, and settled (clearing health) runs
-// under o.mu.
+// under o.mu. The clock is woken, since the oldest owed arrival, and so the
+// alarm, has moved.
 func (o *linksOwed) covered(settled func()) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -95,6 +96,7 @@ func (o *linksOwed) covered(settled func()) {
 		o.lastAdmit, o.retryAt = time.Time{}, time.Time{}
 	}
 	settled()
+	o.pokeLocked()
 }
 
 // failed settles a failed links-only pass: the work stays owed and the clock
@@ -207,10 +209,11 @@ func (c *Component) runQueuedPass(ctx context.Context, req graph.LifecycleRunReq
 	}
 	switch {
 	case req.LinksOnly && err != nil:
-		// Index lag, a listing the store wrote under, and a pass cut at the
-		// stop time wait for the clock; any other failure warns at once. All
-		// stay owed and run again a retry wait later (D5, ruling 1(a)).
-		grace := retryableLinksOnly(err) || passCtx.Err() != nil
+		// Index lag alone, and a pass cut at the stop time, which the clock
+		// reports, wait for the clock; any other failure, a listing the
+		// store wrote under included, warns at once. All stay owed and run
+		// again a retry wait later (D5, ruling 1(a)).
+		grace := indexBehindOnly(err) || passCtx.Err() != nil
 		c.logger.Info("links-only lifecycle pass failed; retrying", "org", req.Org,
 			"retry_in", linksOnlyRetryWait, "error", err)
 		c.links.failed(c.clock().Add(linksOnlyRetryWait), grace, func() {
@@ -284,13 +287,6 @@ func (c *Component) runLinksClock(ctx context.Context) {
 		}
 		stopTimer()
 	}
-}
-
-// retryableLinksOnly reports a links-only failure that resolves by itself:
-// the graph index behind the asked revision, or a listing the store wrote
-// under (errListingMoved).
-func retryableLinksOnly(err error) bool {
-	return err != nil && (indexBehindOnly(err) || errors.Is(err, errListingMoved))
 }
 
 // Links-only retry bounds (one-shot-relationship-links D5): a pass that fails
