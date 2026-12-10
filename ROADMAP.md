@@ -79,8 +79,8 @@ beta.17 in place. From beta.13 to beta.16, each later tag's in-place notes
 apply too.
 
 - **"Indexed once" (frozen, below) means** an AST source with `watch: false`
-  and no `index_interval`, or a document source with `watch: false`,
-  including those `add_source` creates with `watch: false`. An explicit `index_interval`
+  and no `index_interval`, or a document source with `watch: false`, including
+  those `add_source` creates with `watch: false`. An explicit `index_interval`
   makes an AST source swept, and nothing below applies to it. Watched and
   swept sources keep beta.16's triggers.
 - **What a store gains, and when.**
@@ -90,40 +90,52 @@ apply too.
     beta.17 start. Such a source seeds again at every start, as before, so
     the re-link and the links-only request below run then, and at every later
     start. The seed still republishes without reconciliation.
-  - *A kept store whose sources watch or sweep*, such as the mini's, gains no
-    link and no trigger: its links come from sweeps, watched edits and the
-    30-minute recovery, as in beta.16. It does see the longer `code_impact`
-    note and the health status below.
-- **A frozen Go path walks again when a peer's first view arrives late**
-  (D1, D2). The event is another Go path in the same authority installing its
-  first declaration view, after its first fully accepted pass, when this
-  path's last walk did not see that view. The other path can be another
-  source's, a sibling path of the same source, or one added at runtime.
-  Marks made during the seed wait for it to end. Then one worker walks each
-  marked path again, and loops while new marks arrive. A path whose walk saw
-  every view, or that has no other path, walks once. A re-link publishes only
-  when its walk resolved against what the seed did: the same parsed files and
-  contents, the same files failing to parse, a readable root `go.mod`, and
-  every module, workspace and package input the re-link read, also read by the
-  seed with the same value. It then republishes, reconciled, each file whose
-  resolved calls changed, so the target the seed published for a call it now
-  links goes (for a package function, for example, an
+  - *A kept store whose sources all watch or sweep*, such as the mini's,
+    gains no link and no trigger: its links come from sweeps, watched edits
+    and the 30-minute recovery, as in beta.16. It does see the longer
+    `code_impact` note and the health status below.
+  - *A mixed deployment*: only a frozen source sends the links-only request,
+    but the pass it starts links every passage it lists, so a watched
+    source's passage can link to code a frozen source just seeded before any
+    watched edit or sweep asks.
+- **A frozen Go path walks again when a peer's first view arrives late** (D1,
+  D2). The event is another Go path in the same authority installing its first
+  declaration view, after its first fully accepted pass, when this path's last
+  walk did not see that view. The other path can be another source's, a
+  sibling path of the same source, or one added at runtime. Marks made during
+  the seed wait for it to end. Then one worker walks each marked path again,
+  and loops while new marks arrive. A path whose walk saw every view, or that
+  has no other path, walks once. A re-link publishes only when its walk
+  resolved against what the seed did: the same parsed files and contents, the
+  same files failing to parse, a root `go.mod` that is either confirmed absent
+  (a caller with only nested modules re-links) or read and parsed without
+  error, and every module, workspace and package input the re-link read, also
+  read by the seed with the same value. It then republishes, reconciled, each
+  file whose resolved calls changed, so the target the seed published for a
+  call it now links goes (for a package function, for example, an
   `external:<import path>.<name>` target). Otherwise it publishes nothing,
   keeps the seed's call targets and view, and logs a WARN. A checkout edited
-  after the seed refuses, for example, and so can a type declared in a file the
-  walk never parses, such as one under `vendor/`. A frozen caller links to the
-  first view it sees; a later change to that view does not re-link it. A file
-  the re-link does not republish keeps what earlier publishes left on a kept
-  store, as the beta.16 notes describe. Go calls only.
+  after the seed refuses, for example, and so can a type declared in a file
+  the walk never parses, such as one under `vendor/`. A frozen caller links to
+  the first view it sees; a later change to that view does not re-link it. A
+  file the re-link does not republish keeps what earlier publishes left on a
+  kept store, as the beta.16 notes describe. Go calls only.
 - **A frozen source asks for its doc links once its seed is visible** (D4).
   The event is the source's own seed settling in its publisher. It then lists
   its own systems every 30 seconds until, for every entity it offered, the
-  graph holds exactly the link-relevant statements it offered: a code
-  entity's name, path, type, language, receiver, parent and package, and a
-  passage's mentions. On a kept store, an earlier write of the same statement
-  counts. It then sends one links-only request. If 30 minutes pass first, it
-  sends nothing, logs a WARN with the count still unseen and reports degraded
-  health, which stays after the statements are later applied.
+  graph holds exactly the values it offered of each link-relevant statement
+  set it offered (per subject, predicate and source): a code entity's name,
+  path, type, language, receiver, parent and package, and a passage's
+  mentions. On a kept store, an earlier write of the same statement counts,
+  and a set the new seed does not offer is not compared: graph-ingest keeps
+  it. For example, a passage that mentioned `C` before the restart and now
+  offers no mentions still holds `C`, is counted visible, and its link to `C`
+  can stay. Once visible, it sends one links-only request, retrying a failed
+  send every 30 seconds. If 30 minutes pass first, it sends nothing, enters
+  the source's failing condition (a WARN, logged on entering it, with the
+  count still unseen, which is zero when the statements were visible but no
+  send was accepted) and reports degraded health, which stays after the
+  statements are later applied.
 - **The links-only pass** (D4, D5). The staleness service accepts a
   links-only request carrying only the org; a reason or any scope refuses it.
   The pass judges no entity, so a frozen source still never goes stale. It
@@ -132,27 +144,33 @@ apply too.
   store's head around its listing are equal. All links-only requests share one
   retry:
   - A failed pass runs again 30 seconds later. Index lag alone, or a pass cut
-    at the stop time, waits without a WARN. Any other failure logs a WARN and
-    degrades the service's health at once: for example a listing the store
-    wrote under, which is likely while other sources are still writing, a
-    lookup error, or an authority larger than `max_entities`.
+    at the stop time, waits without entering the failing condition. Any other
+    failure enters it at once, degrading the service's health: for example
+    a listing the store wrote under, which is likely while other sources are
+    still writing, a lookup error, or an authority larger than
+    `max_entities`.
   - A success covers every request accepted before its pass left the queue.
     One accepted while it ran stays owed from its own arrival.
   - 30 minutes after the oldest request no success has covered, the service
-    logs a WARN and degrades its health, whatever is running; a later request
-    does not postpone it. 30 minutes after the newest such request, retrying
-    stops until another request arrives. The next successful lifecycle pass,
-    ordinary or links-only, clears the service's condition.
-  - Per passage: it links at the first successful pass whose listing holds
-    its mentions and their one live target. Each frozen source asks only once
-    its own statements are listed, so a pass taken from the queue after the
-    last of them asked lists what every one offered. A passage whose target comes from a source
-    that never asked (its wait ran out) or a watched source not yet applied
-    waits for a later pass. A pass writes each passage separately, so one that
-    fails part way can leave some passages linked and others not. If no pass
-    succeeds before retrying stops, the links stay unwritten until a later
-    request; on a store where every source is indexed once, that is the next
-    start.
+    enters the failing condition and degrades its health, whatever is
+    running; a later request does not postpone it. 30 minutes after the
+    newest such request, retrying stops until another request arrives. The
+    next successful lifecycle pass, ordinary or links-only, clears the
+    service's condition.
+  - The failing condition logs a WARN only on entering it. An alarm or a stop
+    while the service is already degraded, for example after a lookup error,
+    logs nothing more; health stays `degraded` until a successful pass clears
+    it.
+  - Per passage: it links at the first successful pass whose listing holds its
+    mentions and their one live target. Each frozen source asks only once its
+    own statements are listed, so a pass taken from the queue after the last
+    of them asked lists what every one offered. A passage whose target comes
+    from a source that never asked (its wait ran out) or a watched source not
+    yet applied waits for a later pass. A pass writes each passage separately,
+    so one that fails part way can leave some passages linked and others not.
+    If no pass succeeds before retrying stops, the links stay unwritten until
+    a later request; on a store where every source is indexed once, that is
+    the next start.
 - **Health shows the failing condition.** ast-source, doc-source and the
   staleness service now report component health `Status: "degraded"`, with a
   `LastError`, while their lifecycle failing condition is active. `Healthy`
@@ -957,8 +975,10 @@ cannot be upgraded in place. Consumers should read the
   pass, which the staleness service retries every 30 seconds for up to 30
   minutes after the newest request. Component health now reports `degraded`
   while lifecycle work is failing, and the Go function note on `code_impact`
-  admits the re-link it could not verify. A kept store of frozen sources gains
-  the links at its first beta.17 start; watched or swept sources gain none.
+  admits the re-link it could not verify. Only a frozen source sends the
+  request, but the pass links every passage in the authority, watched ones
+  included. A kept store of frozen sources gains the links at its first
+  beta.17 start; a deployment whose sources all watch or sweep gains none.
 - `v1.0.0-beta.16` (in place from beta.15; no reseed): the seventh SemEngine
   release, on the beta.12 pin, with no entity ID change (#645 aligned scopes
   with the published IDs). Milestone K: Go calls into another indexed
@@ -1235,31 +1255,38 @@ The list below is the shape up to the latest public tag, beta.17:
 1. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
    beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,
-   no reseed (from beta.12 or earlier, the beta.13 reset first). It fixes
-   #660 for frozen sources (AST: `watch: false` and no `index_interval`;
-   doc: `watch: false`). D1/D2: a path's first view install marks each other
-   frozen Go path in the authority whose last registry read missed it; after
-   the seed, one coalesced worker re-walks marked paths and republishes,
+   no reseed (from beta.12 or earlier, the beta.13 reset first). It fixes #660
+   for frozen sources (AST: `watch: false` and no `index_interval`; doc:
+   `watch: false`). D1/D2: a path's first view install marks each other frozen
+   Go path in the authority whose last registry read missed it; after the
+   seed, one coalesced worker re-walks marked paths and republishes,
    reconciled, files whose resolved calls changed, only if parsed files,
-   contents, parse failures, a readable root `go.mod` and every module,
-   workspace and package input the re-link read match the seed's; otherwise
-   nothing, plus a WARN. A lone path walks once; a peer's later view change
-   does not re-link. D4: after settlement a frozen source lists its systems
-   every 30 s until each offered entity's link statements
-   (`doclink.IsLinkPredicate`) are held exactly, then sends one
-   `links_only` request (org only); past 30 min it sends nothing, WARNs and
-   stays degraded. D5: supersession keeps one owed record and one clock; a
+   contents, parse failures, a root `go.mod` confirmed absent or read and
+   parsed without error, and every module, workspace and package input the
+   re-link read match the seed's; otherwise nothing, plus a WARN. A lone path
+   walks once; a peer's later view change does not re-link. D4: after
+   settlement a frozen source lists its systems every 30 s until each link
+   statement set (`doclink.IsLinkPredicate`; per subject, predicate and
+   source) the new seed offers is held with exactly its values; sets the seed
+   no longer offers are not compared, so a kept passage that dropped every
+   mention of `C` still holds `C`. Then it sends one `links_only` request (org
+   only), retrying a failed send; past 30 min it sends nothing, enters the
+   failing condition (unseen can be 0 when only the send failed) and stays
+   degraded. D5: supersession keeps one owed record and one clock; a
    links-only pass marks nothing, lists the authority between two equal head
    reads and runs the linker; failures retry at 30 s (index lag quietly,
-   others WARN at once), a success covers requests accepted before its
-   dequeue, the alarm is 30 min after the oldest uncovered request and
-   retrying stops 30 min after the newest. ast-source, doc-source and
-   supersession health report `Status: "degraded"` with `LastError` while
-   `lifecycleFailing` is active (`Healthy` stays true). The Go function and
-   method `dependents.note` gains the one-shot sentence (D3). Kept frozen
-   stores gain at each start; watched or swept ones gain no link. Open: #662
-   (Backlog, replayed against D5 for the owner's closure decision).
-   Acceptance is PR #661's tests and live run; the regrade is #663.
+   others enter the failing condition at once), a success covers requests
+   accepted before its dequeue, the alarm is 30 min after the oldest uncovered
+   request and retrying stops 30 min after the newest. ast-source, doc-source
+   and supersession health report `Status: "degraded"` with `LastError` while
+   `lifecycleFailing` is active (`Healthy` stays true); `Enter` WARNs only on
+   the transition, so the alarm or stop while already degraded logs nothing.
+   The Go function and method `dependents.note` gains the one-shot sentence
+   (D3). Kept frozen stores gain at each start; a deployment whose sources all
+   watch or sweep gains no link, while in a mixed one a frozen source's pass
+   also links watched passages. Open: #662 (Backlog, replayed against D5 for
+   the owner's closure decision). Acceptance is PR #661's tests and live run;
+   the regrade is #663.
 2. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
    beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `config/` change, no reseed (from beta.12 or
