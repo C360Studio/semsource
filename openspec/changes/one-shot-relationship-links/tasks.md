@@ -2,9 +2,8 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. Owner (or judge) approves `proposal.md`, `design.md` and the
-  spec deltas as amended for D5 after review round 6 (1(a), 2(a), option B). The earlier approval at
-  sha256:a4927d7a6567 and the tasks checked under it do not certify this amendment.
+- [x] 0.1 Judge approved `proposal.md`, `design.md` and the spec deltas as amended for D5 after review round 6
+  (1(a), 2(a), option B) at sha256:44a56f63c81d.
 
 ## 1. Repro (each fails on main unless marked a guard)
 
