@@ -39,6 +39,9 @@ context: |
     are the proving corpora.
   - The bar is an agent with `grep` plus a language server: as right, for
     fewer context bytes, with zero wrong assertions.
+  - In scope inside one repository too: relating code to its docs, specs,
+    config and commits. The non-goal is code structure a language server
+    already answers, nothing wider.
   - Tier 0 and Tier 1 are both measured, so a user can decide whether to run
     an embedding service. Tier 2 (generative) is not v1.
   - Languages: Go, Java, Rust and JS/TS/Svelte; Python is not a v1 commitment.

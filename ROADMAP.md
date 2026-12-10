@@ -61,9 +61,10 @@ SemEngine provides the governed graph to the sem* products. SemSource is for
 answering questions, mostly for agents (owner rulings 2026-12-10, #675). v1 is
 the tag at which this sentence holds, measured on the released image:
 
-> An agent gets a right answer to a question that crosses repositories or
-> kinds of thing, for less context than it would spend with `grep` and a
-> language server, and never gets a confidently wrong one.
+> An agent gets a right answer to a question that crosses kinds of thing
+> (code, docs, specs, config, commits), inside one repository or across
+> several, for less context than it would spend with `grep` and a language
+> server, and never gets a confidently wrong one.
 
 | # | Criterion | Measured on beta.17 |
 | --- | --- | --- |
@@ -86,7 +87,12 @@ Rust is in the set because C360 projects built on SemEngine will include it.
 **Not v1.** Tier 2 generative answers, the workbench beyond what ships today,
 OKF interoperability, media sources, federation, TLS packaging and C++ call
 edges; see [After v1](#after-v1) and [Later](#later). Language-server parity
-inside one repository stays a non-goal.
+inside one repository stays a non-goal, and it covers code structure only (who
+calls this, what implements this). Relating code to the docs, specs, config
+and commits of the same repository is in scope: no language server answers
+it, and `grep` answers it only by returning every file that shares a word. Six
+of the inventory question's eleven entries are of this kind (which ADRs and
+specs govern a payload), and beta.17 finds one of them.
 
 **Work toward the gate.**
 
