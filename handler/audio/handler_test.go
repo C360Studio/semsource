@@ -13,6 +13,7 @@ import (
 
 	"github.com/c360studio/semsource/handler"
 	audiohandler "github.com/c360studio/semsource/handler/audio"
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
 // ---------------------------------------------------------------------------
@@ -84,17 +85,15 @@ func (s sourceConfig) GetKeyframeMode() string     { return "" }
 func (s sourceConfig) GetKeyframeInterval() string { return "" }
 func (s sourceConfig) GetSceneThreshold() float64  { return 0 }
 
-// ffprobeAvailable returns true when ffprobe is in PATH.
+// ffprobeAvailable reports whether this run may drive real ffprobe
+// (testutil.MediaTestsEnv).
 func ffprobeAvailable() bool {
-	_, err := exec.LookPath("ffprobe")
-	return err == nil
+	return testutil.MediaTools("ffprobe")
 }
 
-// ffmpegAvailable returns true when both ffprobe and ffmpeg are in PATH.
+// ffmpegAvailable reports whether this run may drive real ffprobe and ffmpeg.
 func ffmpegAvailable() bool {
-	_, errProbe := exec.LookPath("ffprobe")
-	_, errFfmpeg := exec.LookPath("ffmpeg")
-	return errProbe == nil && errFfmpeg == nil
+	return testutil.MediaTools("ffprobe", "ffmpeg")
 }
 
 // ---------------------------------------------------------------------------

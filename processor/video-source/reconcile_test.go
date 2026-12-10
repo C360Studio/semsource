@@ -25,6 +25,7 @@ import (
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/entitypub/entitypubtest"
 	"github.com/c360studio/semsource/internal/rootlifecycle"
+	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/storage/filestore"
 )
@@ -223,12 +224,10 @@ func (f *reconcileFixture) writeVideo(name string) {
 }
 
 // useRealVideo swaps in a two-second video ffmpeg can extract keyframes
-// from, skipping when ffmpeg is not installed (CI installs it).
+// from, skipping or failing as testutil.MediaTestsEnv says.
 func (f *reconcileFixture) useRealVideo() {
 	f.t.Helper()
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		f.t.Skip("ffmpeg not available in PATH")
-	}
+	testutil.RequireMediaTools(f.t, "ffmpeg")
 	out := filepath.Join(f.t.TempDir(), "src.mp4")
 	cmd := exec.Command("ffmpeg", "-f", "lavfi", "-i", "color=c=red:s=160x120:d=2",
 		"-c:v", "libx264", "-preset", "ultrafast", "-y", out)

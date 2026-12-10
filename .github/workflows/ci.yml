@@ -27,8 +27,11 @@ jobs:
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    # The tests that need ffmpeg skip here and run in test-media.
     timeout-minutes: 15
+    env:
+      # The tests that drive real ffmpeg or ffprobe skip here, whether or not
+      # the runner image ships those tools, and run in test-media.
+      SEMSOURCE_MEDIA_TESTS: "off"
     steps:
       - uses: actions/checkout@v6
 
@@ -43,6 +46,9 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # As in test: the real-media tests run only in test-media.
+      SEMSOURCE_MEDIA_TESTS: "off"
     steps:
       - uses: actions/checkout@v6
 
@@ -77,7 +83,9 @@ jobs:
   # #665). So the tests that drive real ffmpeg run here, and this job is not in
   # Required's needs. continue-on-error keeps a failure from turning the run
   # red, which would open the red-main issue and stop the queue; the last step
-  # leaves a warning on the run instead. Everywhere else those tests skip.
+  # leaves a warning on the run instead. test and test-integration set
+  # SEMSOURCE_MEDIA_TESTS=off, so those tests skip there even on a runner
+  # image that ships ffmpeg (internal/testutil/media.go).
   test-media:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -88,7 +96,7 @@ jobs:
     env:
       # Makes a missing ffmpeg a failure instead of a skip, so this job never
       # passes without running the keyframe tests.
-      SEMSOURCE_REQUIRE_FFMPEG: "1"
+      SEMSOURCE_MEDIA_TESTS: required
     steps:
       - uses: actions/checkout@v6
 

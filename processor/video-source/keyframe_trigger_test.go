@@ -11,21 +11,13 @@ import (
 
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
-// requireFFmpeg skips without ffmpeg, except when SEMSOURCE_REQUIRE_FFMPEG is
-// set, as CI's test-media job sets it.
+// requireFFmpeg skips or fails as testutil.MediaTestsEnv says.
 func requireFFmpeg(t *testing.T) {
 	t.Helper()
-	_, errMpeg := exec.LookPath("ffmpeg")
-	_, errProbe := exec.LookPath("ffprobe")
-	if errMpeg == nil && errProbe == nil {
-		return
-	}
-	if os.Getenv("SEMSOURCE_REQUIRE_FFMPEG") != "" {
-		t.Fatal("SEMSOURCE_REQUIRE_FFMPEG is set and ffmpeg or ffprobe is missing; the keyframe tests would otherwise not run")
-	}
-	t.Skip("ffmpeg/ffprobe not available in PATH")
+	testutil.RequireMediaTools(t, "ffmpeg", "ffprobe")
 }
 
 // clipBytes generates a 5 fps clip of the given length in seconds. At the
