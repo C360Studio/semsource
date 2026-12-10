@@ -81,8 +81,8 @@ apply too.
 - **"Indexed once" (frozen, below) means** an AST source with `watch: false`
   and no `index_interval`, or a document source with `watch: false`, including
   those `add_source` creates with `watch: false`. An explicit `index_interval`
-  makes an AST source swept, and nothing below applies to it. Watched and
-  swept sources keep beta.16's triggers.
+  makes an AST source swept. Watched and swept sources keep beta.16's
+  triggers.
 - **What a store gains, and when.**
   - *A fresh one-shot snapshot* gets both kinds of link during its first run,
     under the conditions below.
@@ -1268,8 +1268,9 @@ The list below is the shape up to the latest public tag, beta.17:
    settlement a frozen source lists its systems every 30 s until each link
    statement set (`doclink.IsLinkPredicate`; per subject, predicate and
    source) the new seed offers is held with exactly its values; sets the seed
-   no longer offers are not compared, so a kept passage that dropped every
-   mention of `C` still holds `C`. Then it sends one `links_only` request (org
+   no longer offers are not compared, so a kept passage that mentioned `C`
+   and now offers no mentions at all still holds `C` (one going from `A`, `C`
+   to `A` loses `C`). Then it sends one `links_only` request (org
    only), retrying a failed send; past 30 min it sends nothing, enters the
    failing condition (unseen can be 0 when only the send failed) and stays
    degraded. D5: supersession keeps one owed record and one clock; a
