@@ -1,17 +1,18 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.16`,
-the seventh SemEngine release, on the same SemEngine pin as beta.12 to beta.15
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.17`,
+the eighth SemEngine release, on the same SemEngine pin as beta.12 to beta.16
 (`v0.1.0-alpha.8` plus untagged `b4def72`). It **upgrades in place from
-beta.15**: no entity ID changes and no fresh storage or re-ingest. A Go call
-into another indexed repository now links to that repository's symbol, doc
-passages link to the code they name and `doc_context` and `code_context` show
-those links both ways, and `code_impact` says what a Go function's, method's or
-type's dependents can omit. Coming from beta.12 or earlier, do the
+beta.16**: no entity ID changes and no fresh storage or re-ingest. A source
+indexed once (`watch: false` and no `index_interval`) now asks for milestone
+K's links itself: its Go paths walk again when another repository's first
+declaration view arrives after their walk began, and once its seed is visible
+in the graph it asks for a pass that links doc passages to the code they name.
+Each has conditions, given below. Coming from beta.12 or earlier, do the
 [beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
-beta.16 in place. See [v1.0.0-beta.16](#v100-beta16-relationship-questions).
+beta.17 in place. See [v1.0.0-beta.17](#v100-beta17-one-shot-sources-link).
 
-The previous tags, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 `v1.0.0-beta.9` is the onboarding release — and the **first non-breaking
 release in the beta line**: no substrate cutover, no fresh storage, no
@@ -53,6 +54,165 @@ This page is an honest snapshot, not a dated commitment. Items are grouped by
 confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
+
+## v1.0.0-beta.17: One-Shot Sources Link
+
+The eighth SemEngine release. It carries one fix, #660 (PR #661; OpenSpec
+`one-shot-relationship-links`), found by the beta.16 regrade (#657, PR #659):
+a source indexed once got neither of milestone K's links. A Go caller linked
+across repositories only if the target's declaration view existed when the
+caller's only walk began, so with parallel seeds none did, and `code_impact`
+still answered `complete: true`. No pass ever linked its passages, so every
+mention stayed in `unlinked_mentions`. The tag, the mini's move to it and the
+scorecard regrade on it are recorded on #663. The SemEngine pin is unchanged
+from beta.12 to beta.16: `v0.1.0-alpha.8` plus untagged commit `b4def72`.
+`go.mod` and `go.sum` are unchanged.
+
+**It upgrades in place from beta.16.** No entity ID changes, the composition
+generation stays at 7, and nothing under `config/`, `cmd/` or `entityid/`
+changed, so start the beta.17 binary or image on the existing storage. The
+lifecycle request gains one optional field, `links_only`, which the sources
+send to the staleness service; a request without it is handled as before.
+There is no beta.17 adoption note. Coming from beta.12 or earlier, do the
+[beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
+beta.17 in place. From beta.13 to beta.16, each later tag's in-place notes
+apply too.
+
+- **"Indexed once" (frozen, below) means** an AST source with `watch: false`
+  and no `index_interval`, or a document source with `watch: false`, including
+  those `add_source` creates with `watch: false`. An explicit `index_interval`
+  makes an AST source swept. Watched and swept sources keep beta.16's
+  triggers.
+- **What a store gains, and when.**
+  - *A fresh one-shot snapshot* gets both kinds of link during its first run,
+    under the conditions below.
+  - *A kept store whose sources are indexed once* gets them at the first
+    beta.17 start. Such a source seeds again at every start, as before, so
+    the re-link and the links-only request below run then, and at every later
+    start. The seed still republishes without reconciliation.
+  - *A kept store whose sources all watch or sweep*, such as the mini's,
+    gains no link and no trigger: its links come from sweeps, watched edits
+    and the 30-minute recovery, as in beta.16. It does see the longer
+    `code_impact` note and the health status below.
+  - *A mixed deployment*: only a frozen source sends the links-only request,
+    but the pass it starts links every passage it lists, so a watched
+    source's passage can link to code a frozen source just seeded before any
+    watched edit or sweep asks.
+- **A frozen Go path walks again when a peer's first view arrives late** (D1,
+  D2). The event is another Go path in the same authority installing its first
+  declaration view, after its first fully accepted pass, when this path's last
+  walk did not see that view. The other path can be another source's, a
+  sibling path of the same source, or one added at runtime. Marks made during
+  the seed wait for it to end. Then one worker walks each marked path again,
+  and loops while new marks arrive. A path whose walk saw every view, or that
+  has no other path, walks once. A re-link publishes only when its walk
+  resolved against what the seed did: the same parsed files and contents, the
+  same files failing to parse, a root `go.mod` that is either confirmed absent
+  (a caller with only nested modules re-links) or read and parsed without
+  error, and every module, workspace and package input the re-link read, also
+  read by the seed with the same value. It then republishes, reconciled, each
+  file whose resolved calls changed, so the target the seed published for a
+  call it now links goes (for a package function, for example, an
+  `external:<import path>.<name>` target). Otherwise it publishes nothing,
+  keeps the seed's call targets and view, and logs a WARN. A checkout edited
+  after the seed refuses, for example, and so can a type declared in a file
+  the walk never parses, such as one under `vendor/`. A frozen caller links to
+  the first view it sees; a later change to that view does not re-link it. A
+  file the re-link does not republish keeps what earlier publishes left on a
+  kept store, as the beta.16 notes describe. Go calls only.
+- **A frozen source asks for its doc links once its seed is visible** (D4).
+  The event is the source's own seed settling in its publisher. It then lists
+  its own systems every 30 seconds until, for every entity it offered, the
+  graph holds exactly the values it offered of each link-relevant statement
+  set it offered (per subject, predicate and source): a code entity's name,
+  path, type, language, receiver, parent and package, and a passage's
+  mentions. On a kept store, an earlier write of the same statement counts,
+  and a set the new seed does not offer is not compared: graph-ingest keeps
+  it. For example, a passage that mentioned `C` before the restart and now
+  offers no mentions still holds `C`, is counted visible, and its link to `C`
+  can stay. Once visible, it sends one links-only request, retrying a failed
+  send every 30 seconds. If 30 minutes pass first, it sends nothing, enters
+  the source's failing condition (a WARN, logged on entering it, with the
+  count still unseen, which is zero when the statements were visible but no
+  send was accepted) and reports degraded health, which stays after the
+  statements are later applied.
+- **The links-only pass** (D4, D5). The staleness service accepts a
+  links-only request carrying only the org; a reason or any scope refuses it.
+  The pass judges no entity, so a frozen source still never goes stale. It
+  lists the whole authority and runs the doc linker over every passage it
+  lists, whichever source wrote it, and counts only when two reads of the
+  store's head around its listing are equal. All links-only requests share one
+  retry:
+  - A failed pass runs again 30 seconds later. Index lag alone, or a pass cut
+    at the stop time, waits without entering the failing condition. Any other
+    failure enters it at once, degrading the service's health: for example
+    a listing the store wrote under, which is likely while other sources are
+    still writing, a lookup error, or an authority larger than
+    `max_entities`.
+  - A success covers every request accepted before its pass left the queue.
+    One accepted while it ran stays owed from its own arrival.
+  - 30 minutes after the oldest request no success has covered, the service
+    enters the failing condition and degrades its health, whatever is
+    running; a later request does not postpone it. 30 minutes after the
+    newest such request, retrying stops until another request arrives. The
+    next successful lifecycle pass, ordinary or links-only, clears the
+    service's condition.
+  - The failing condition logs a WARN only on entering it. An alarm or a stop
+    while the service is already degraded, for example after a lookup error,
+    logs nothing more; health stays `degraded` until a successful pass clears
+    it.
+  - Per passage: it links at the first successful pass whose listing holds its
+    mentions and their one live target. Each frozen source asks only once its
+    own statements are listed, so a pass taken from the queue after the last
+    of them asked lists what every one offered. A passage whose target comes
+    from a source that never asked (its wait ran out) or a watched source not
+    yet applied waits for a later pass. A pass writes each passage separately,
+    so one that fails part way can leave some passages linked and others not.
+    If no pass succeeds before retrying stops, the links stay unwritten until
+    a later request; on a store where every source is indexed once, that is
+    the next start.
+- **Health shows the failing condition.** ast-source, doc-source and the
+  staleness service now report component health `Status: "degraded"`, with a
+  `LastError`, while their lifecycle failing condition is active. `Healthy`
+  stays true, so readiness is unchanged. This applies to every deployment: a
+  watched source's failing lifecycle trigger or a failing ordinary pass, which
+  beta.16 reported only as a WARN, now shows there too.
+- **Clients see one more sentence; nothing is added, removed or renamed.**
+  `code_impact`'s `dependents.note` for a Go function or method seed, on every
+  deployment, ends with "A caller indexed once may be missing if its walk
+  began before the target repository’s declarations were available and its
+  original checkout could not be verified for re-linking." (180 bytes with its
+  leading space). `complete` keeps its meaning. No tool description changes.
+- **Scorecard and the mini.** PR #659 moved the mini to beta.16 and regraded
+  both bands on the released beta.16 image: dogfood 33/36, relationship 1/7,
+  inventory 2/11, unchanged from beta.15, because both bands index each
+  source once. That run found #660. The regrade on beta.17 is step 4 of #663,
+  the run that should show #660's effect on R01, R02 and R07.
+- **Known open items** (states checked 2026-12-09, all open). In Backlog: a
+  links-only retry could leave health degraded after a covering success
+  (#662). It was filed against the per-request retry that the shipped shared
+  retry replaced; replayed against the shipped design, its two histories end
+  with the link present and health `running`, and closing it is the owner's
+  decision. Recorded in PR #661 without an issue: the re-link guard reads a
+  scanned file other than a parsed `.go` file as unchanged when its size and
+  modification time are (`// shortcut:` in `source/ast/golang/inputs.go`); a
+  re-link counts its parse failures in `ErrorCount` again; and an ordinary
+  pass's success clears the service's failing condition while links-only work
+  is still owed. Carried from beta.16 with the same placement: #655, #611,
+  #625, #630, #635, #647, #648, #585, #562 (Backlog); #626, #627, #567 (F);
+  #628, #629, #636, #643 (H3); #595 (F2); #638, #639, #640 (Backlog: ideas);
+  C360Studio/semengine#899.
+- **Evidence.** The acceptance proofs are PR #661's tests (the re-link and its
+  guard, the visibility wait, the shared retry's histories and a public
+  `Stop`), non-destructive mutation checks with every mutant detected, and a
+  live run on the mini in isolated compose projects, on images built from the
+  branch rather than the released image, with the #657 one-shot relationship
+  config. There all three re-links were accepted, all six sources requested
+  the links-only pass, and the pass retried index lag for about 11 minutes
+  before it linked 1,674 passages. R01's `code_impact` listed a SemSource
+  caller with `linked_by: import_path_and_symbol`, and R07's
+  `buildPayloadRegistry` nodes carried `mentioned_in`. Latency was not
+  compared.
 
 ## v1.0.0-beta.16: Relationship Questions
 
@@ -806,6 +966,19 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
+- `v1.0.0-beta.17` (in place from beta.16; no reseed): the eighth SemEngine
+  release, on the beta.12 pin, with no entity ID change. A source indexed once
+  (`watch: false`, no `index_interval`) now gets milestone K's links (#660):
+  its Go paths walk again when another path's first declaration view arrives
+  after their walk began, and republish only if the checkout still matches
+  the seed; once its seed is visible in the graph it asks for a links-only
+  pass, which the staleness service retries every 30 seconds for up to 30
+  minutes after the newest request. Component health now reports `degraded`
+  while lifecycle work is failing, and the Go function note on `code_impact`
+  admits the re-link it could not verify. Only a frozen source sends the
+  request, but the pass links every passage in the authority, watched ones
+  included. A kept store of frozen sources gains the links at its first
+  beta.17 start; a deployment whose sources all watch or sweep gains none.
 - `v1.0.0-beta.16` (in place from beta.15; no reseed): the seventh SemEngine
   release, on the beta.12 pin, with no entity ID change (#645 aligned scopes
   with the published IDs). Milestone K: Go calls into another indexed
@@ -1077,9 +1250,45 @@ is how we prioritize.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.16:
+The list below is the shape up to the latest public tag, beta.17:
 
-1. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
+1. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
+   beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
+   generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,
+   no reseed (from beta.12 or earlier, the beta.13 reset first). It fixes #660
+   for frozen sources (AST: `watch: false` and no `index_interval`; doc:
+   `watch: false`). D1/D2: a path's first view install marks each other frozen
+   Go path in the authority whose last registry read missed it; after the
+   seed, one coalesced worker re-walks marked paths and republishes,
+   reconciled, files whose resolved calls changed, only if parsed files,
+   contents, parse failures, a root `go.mod` confirmed absent or read and
+   parsed without error, and every module, workspace and package input the
+   re-link read match the seed's; otherwise nothing, plus a WARN. A lone path
+   walks once; a peer's later view change does not re-link. D4: after
+   settlement a frozen source lists its systems every 30 s until each link
+   statement set (`doclink.IsLinkPredicate`; per subject, predicate and
+   source) the new seed offers is held with exactly its values; sets the seed
+   no longer offers are not compared, so a kept passage that mentioned `C`
+   and now offers no mentions at all still holds `C` (one going from `A`, `C`
+   to `A` loses `C`). Then it sends one `links_only` request (org
+   only), retrying a failed send; past 30 min it sends nothing, enters the
+   failing condition (unseen can be 0 when only the send failed) and stays
+   degraded. D5: supersession keeps one owed record and one clock; a
+   links-only pass marks nothing, lists the authority between two equal head
+   reads and runs the linker; failures retry at 30 s (index lag quietly,
+   others enter the failing condition at once), a success covers requests
+   accepted before its dequeue, the alarm is 30 min after the oldest uncovered
+   request and retrying stops 30 min after the newest. ast-source, doc-source
+   and supersession health report `Status: "degraded"` with `LastError` while
+   `lifecycleFailing` is active (`Healthy` stays true); `Enter` WARNs only on
+   the transition, so the alarm or stop while already degraded logs nothing.
+   The Go function and method `dependents.note` gains the one-shot sentence
+   (D3). Kept frozen stores gain at each start; a deployment whose sources all
+   watch or sweep gains no link, while in a mixed one a frozen source's pass
+   also links watched passages. Open: #662 (Backlog, replayed against D5 for
+   the owner's closure decision). Acceptance is PR #661's tests and live run;
+   the regrade is #663.
+2. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
    beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `config/` change, no reseed (from beta.12 or
    earlier, the beta.13 reset first). `go.mod` adds only `goldmark` and
@@ -1115,7 +1324,7 @@ The list below is the shape up to the latest public tag, beta.16:
    accepted watched create or edit directly (even unchanged bytes, first time
    after startup). Open: #655, #611, #625 (Backlog).
    Acceptance is the PR-level proofs; the regrade is #657.
-2. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
+3. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). The staleness pass follows a code symbol's `belongs` chain to its
@@ -1133,7 +1342,7 @@ The list below is the shape up to the latest public tag, beta.16:
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
-3. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
+4. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
    beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
@@ -1155,7 +1364,7 @@ The list below is the shape up to the latest public tag, beta.16:
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
    linking (#576, #581) is deferred to F.
-4. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+5. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
    storage and a reseed of the owned NATS volume only. The fresh store
    re-mints the platform identity (second ID segment), so every saved handle
@@ -1178,7 +1387,7 @@ The list below is the shape up to the latest public tag, beta.16:
    returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
    `docs/integration/beta13-adoption-note.md`.
-5. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+6. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -1187,13 +1396,13 @@ The list below is the shape up to the latest public tag, beta.16:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-6. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+7. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-7. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+8. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -1201,7 +1410,7 @@ The list below is the shape up to the latest public tag, beta.16:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-8. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+9. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -1215,7 +1424,7 @@ The list below is the shape up to the latest public tag, beta.16:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-9. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+10. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -1231,7 +1440,7 @@ The list below is the shape up to the latest public tag, beta.16:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-10. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+11. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
