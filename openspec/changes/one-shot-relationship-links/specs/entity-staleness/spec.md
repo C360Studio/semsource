@@ -23,8 +23,9 @@ dequeue, and retrying SHALL stop 30 minutes after the newest uncovered request.
 
 #### Scenario: A links-only pass waits for the index
 
-- **GIVEN** the graph index is behind the revision the linker asks for
-- **WHEN** a links-only pass fails for that reason alone
+- **GIVEN** the graph index is behind the revision the linker asks for, and catches up before 30 minutes have passed
+  since the oldest request no success has covered was accepted
+- **WHEN** a links-only pass fails for that reason alone, within that index-lag grace period
 - **THEN** no WARN is logged, it runs again 30 seconds later without holding the run gate, and the passage links once
   the index has caught up
 
@@ -46,7 +47,9 @@ dequeue, and retrying SHALL stop 30 minutes after the newest uncovered request.
 
 - **WHEN** links-only passes still fail on an index behind 30 minutes after the oldest request no success has
   covered was accepted, while its work is queued, waits for the run gate or runs
-- **THEN** the service logs a WARN at that time and its health is degraded until a links-only pass succeeds
+- **THEN** At the oldest deadline the service enters the shared failing condition, logging a WARN on transition. A
+  later successful lifecycle pass, ordinary or links-only, clears that condition. Only a successful links-only pass
+  applies the dequeue cutoff to outstanding requests.
 
 #### Scenario: A younger request keeps its own 30 minutes
 
