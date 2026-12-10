@@ -15,6 +15,7 @@ import (
 	semvocab "github.com/c360studio/semengine/vocabulary"
 	"github.com/c360studio/semsource/handler"
 	videohandler "github.com/c360studio/semsource/handler/video"
+	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -90,11 +91,10 @@ func (s sourceConfig) GetKeyframeMode() string     { return s.keyframeMode }
 func (s sourceConfig) GetKeyframeInterval() string { return s.keyframeInterval }
 func (s sourceConfig) GetSceneThreshold() float64  { return s.sceneThreshold }
 
-// ffmpegAvailable returns true when both ffprobe and ffmpeg are in PATH.
+// ffmpegAvailable reports whether this run may drive real ffprobe and ffmpeg
+// (testutil.MediaTestsEnv).
 func ffmpegAvailable() bool {
-	_, errProbe := exec.LookPath("ffprobe")
-	_, errFfmpeg := exec.LookPath("ffmpeg")
-	return errProbe == nil && errFfmpeg == nil
+	return testutil.MediaTools("ffprobe", "ffmpeg")
 }
 
 func writeMinimalMP4(t *testing.T, dir, name string) {

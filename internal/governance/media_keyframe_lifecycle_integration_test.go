@@ -20,6 +20,7 @@ import (
 
 	semsourcegraph "github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/natstest"
+	"github.com/c360studio/semsource/internal/testutil"
 	imagesource "github.com/c360studio/semsource/processor/image-source"
 	"github.com/c360studio/semsource/processor/supersession"
 	videosource "github.com/c360studio/semsource/processor/video-source"
@@ -104,18 +105,10 @@ func startVideoSource(t *testing.T, ctx context.Context, tc *natstest.Server, ro
 	return stop
 }
 
-// requireFFmpegBinaries skips without ffmpeg, except in CI, which installs it.
+// requireFFmpegBinaries skips or fails as testutil.MediaTestsEnv says.
 func requireFFmpegBinaries(t *testing.T) {
 	t.Helper()
-	_, errMpeg := exec.LookPath("ffmpeg")
-	_, errProbe := exec.LookPath("ffprobe")
-	if errMpeg == nil && errProbe == nil {
-		return
-	}
-	if os.Getenv("CI") != "" {
-		t.Fatal("ffmpeg and ffprobe must be installed in CI; the keyframe tests would otherwise not run")
-	}
-	t.Skip("ffmpeg/ffprobe not available in PATH")
+	testutil.RequireMediaTools(t, "ffmpeg", "ffprobe")
 }
 
 // writeVideoClip renders a 64x48 clip from an ffmpeg filter graph into a

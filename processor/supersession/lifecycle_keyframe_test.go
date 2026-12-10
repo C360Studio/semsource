@@ -25,6 +25,7 @@ import (
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/handler"
 	videohandler "github.com/c360studio/semsource/handler/video"
+	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -54,19 +55,10 @@ func kfKey(micros string) string {
 	return "videos/" + hex.EncodeToString(sum[:]) + "/keyframe"
 }
 
-// requireFFmpeg skips without ffmpeg, except in CI, which installs it: there
-// a skip would hide the keyframe regressions entirely.
+// requireFFmpeg skips or fails as testutil.MediaTestsEnv says.
 func requireFFmpeg(t *testing.T) {
 	t.Helper()
-	_, errMpeg := exec.LookPath("ffmpeg")
-	_, errProbe := exec.LookPath("ffprobe")
-	if errMpeg == nil && errProbe == nil {
-		return
-	}
-	if os.Getenv("CI") != "" {
-		t.Fatal("ffmpeg and ffprobe must be installed in CI; the keyframe tests would otherwise not run")
-	}
-	t.Skip("ffmpeg/ffprobe not available in PATH")
+	testutil.RequireMediaTools(t, "ffmpeg", "ffprobe")
 }
 
 // Clip recipes, all 64x48. A 5 fps testsrc has a frame every 0.2s.

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	videohandler "github.com/c360studio/semsource/handler/video"
+	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -77,12 +78,7 @@ func dominant(t *testing.T, jpg []byte) string {
 //
 // spec: entity-identity-safety / Media entity identity is the file's path within its root
 func TestVideoBlobsRoundTripThroughACaseFoldingStore(t *testing.T) {
-	if !ffmpegAvailable() {
-		if os.Getenv("CI") != "" {
-			t.Fatal("ffmpeg and ffprobe must be installed in CI; this test would otherwise not run")
-		}
-		t.Skip("ffmpeg/ffprobe not available in PATH")
-	}
+	testutil.RequireMediaTools(t, "ffmpeg", "ffprobe")
 	base := t.TempDir()
 	rootLower := filepath.Join(base, "a", "clips")
 	rootUpper := filepath.Join(base, "b", "Clips")

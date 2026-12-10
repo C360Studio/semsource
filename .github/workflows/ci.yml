@@ -27,25 +27,17 @@ jobs:
   test:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    # A cold apt-install cache fetches all of ffmpeg from the slow mirror
-    # (minutes, rarely) on top of about 2 minutes of tests.
     timeout-minutes: 15
+    env:
+      # The tests that drive real ffmpeg or ffprobe skip here, whether or not
+      # the runner image ships those tools, and run in test-media.
+      SEMSOURCE_MEDIA_TESTS: "off"
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-
-      # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
-      # skip locally but fail in CI, so a missing install is never silent.
-      # The Ubuntu mirror is often slow (#530, #556, #559): apt-install fetches
-      # from a cached archive, so a normal run downloads nothing from it.
-      - name: Install ffmpeg
-        uses: ./.github/actions/apt-install
-        with:
-          cache: ffmpeg
-          run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Unit tests
         run: go test -race ./...
@@ -54,22 +46,15 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # As in test: the real-media tests run only in test-media.
+      SEMSOURCE_MEDIA_TESTS: "off"
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-
-      # The keyframe tests drive real ffmpeg extractions; without ffmpeg they
-      # skip locally but fail in CI, so a missing install is never silent.
-      # The Ubuntu mirror is often slow (#530, #556, #559): apt-install fetches
-      # from a cached archive, so a normal run downloads nothing from it.
-      - name: Install ffmpeg
-        uses: ./.github/actions/apt-install
-        with:
-          cache: ffmpeg
-          run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       # The critical-path integration suites (MCP answers, fusion pipeline,
       # versionDiff, readiness, staleness lifecycle) self-provision NATS via
@@ -92,6 +77,98 @@ jobs:
           echo "Integration packages:"
           echo "$pkgs"
           go test -tags=integration $pkgs
+
+  # Media sources are alpha and not part of v1 (ROADMAP, "The v1 Gate"), and
+  # installing ffmpeg has broken a required job four times (#530, #556, #559,
+  # #665). So the tests that drive real ffmpeg run here, and this job is not in
+  # Required's needs. continue-on-error keeps a failure from turning the run
+  # red, which would open the red-main issue and stop the queue; the last step
+  # leaves a warning on the run instead. test and test-integration set
+  # SEMSOURCE_MEDIA_TESTS=off, so those tests skip there even on a runner
+  # image that ships ffmpeg (internal/testutil/media.go).
+  test-media:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    # A cold apt-install cache fetches all of ffmpeg from the slow mirror
+    # (minutes, rarely).
+    timeout-minutes: 20
+    env:
+      # Makes a missing ffmpeg a failure instead of a skip, so this job never
+      # passes without running the keyframe tests.
+      SEMSOURCE_MEDIA_TESTS: required
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      # The Ubuntu mirror is often slow (#530, #556, #559): apt-install fetches
+      # from a cached archive, so a normal run downloads nothing from it.
+      #
+      # #665: one apt-get update indexed only the Microsoft repository. The
+      # Ubuntu mirror list was never fetched and apt reported no error, so the
+      # install ended "Unable to locate package ffmpeg", while the same step
+      # passed in another job of that run. The cause is not known.
+      # shortcut: one more apt-get update when ffmpeg has no candidate, replace
+      # it once the source listing printed below shows why the first one skipped
+      # the Ubuntu sources.
+      - name: Install ffmpeg
+        uses: ./.github/actions/apt-install
+        with:
+          cache: ffmpeg
+          run: |
+            sudo apt-get update
+            if ! apt-cache show ffmpeg >/dev/null 2>&1; then
+              echo "::warning::apt-get update left ffmpeg with no candidate (#665); listing the sources and updating once more"
+              ls -l /etc/apt/sources.list.d/ /etc/apt/apt-mirrors.txt || true
+              cat /etc/apt/apt-mirrors.txt || true
+              apt-cache policy | head -40 || true
+              sudo apt-get update
+            fi
+            sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # Derived, like the integration list below (#254): every package with a
+      # test file that names ffmpeg or ffprobe runs its untagged tests.
+      - name: Media tests
+        run: |
+          pkgs=$(grep -rlE --exclude-dir=node_modules --include='*_test.go' 'ffmpeg|ffprobe' . \
+            | xargs -n1 dirname | sed 's|^\./||; s|^|./|' | sort -u)
+          if [ -z "$pkgs" ]; then
+            echo "no test file names ffmpeg; the discovery pattern is broken" >&2
+            exit 1
+          fi
+          echo "Media packages:"
+          echo "$pkgs"
+          go test -race $pkgs
+
+      # Integration-tagged media tests run by name, one package at a time, and
+      # not as whole packages: a package's other integration tests (MinIO, for
+      # one) would bring failures here that have nothing to do with media, and
+      # test-integration already runs them. NATS comes from testcontainers, as
+      # it does there.
+      - name: Media integration tests
+        run: |
+          files=$(grep -rlE --exclude-dir=node_modules --include='*_test.go' 'ffmpeg|ffprobe' . \
+            | xargs grep -lE '^//go:build integration( |$)' || true)
+          if [ -z "$files" ]; then
+            echo "no integration-tagged test file names ffmpeg; the discovery pattern is broken" >&2
+            exit 1
+          fi
+          for dir in $(echo "$files" | xargs -n1 dirname | sort -u); do
+            names=$(echo "$files" | grep -E "^$dir/[^/]+$" | xargs grep -hoE '^func Test[A-Za-z0-9_]+' | sed 's/^func //' | sort -u | paste -sd'|' -)
+            if [ -z "$names" ]; then
+              echo "no Test function in the media integration files of $dir" >&2
+              exit 1
+            fi
+            echo "$dir: ^($names)\$"
+            go test -race -tags=integration -run "^($names)\$" "./${dir#./}"
+          done
+
+      - name: Warn that the media tests failed
+        if: failure()
+        run: echo "::warning title=test-media failed::The ffmpeg-dependent tests did not pass. This job is outside Required, so nothing was blocked; media sources are untested at this commit."
 
   lint:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
