@@ -140,7 +140,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.memo.walk = ast.WalkScopeFrom(ctx)
 	p.memo.ctx = ctx
 	p.memo.failedScans = p.walkFailedScans()
-	defer func() { p.memo = nil }()
+	defer p.endParse()
 
 	// Get relative path from repo root
 	relPath, err := filepath.Rel(p.repoRoot, filePath)
@@ -166,6 +166,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// Build import map for type resolution
 	p.importMap, p.legacyImports = fileImports(file), legacyImports(file)
 	p.importSpecs = importSpecs(file)
+	p.memo.rel, p.memo.imports = relPath, p.importSpecs
 	p.fileScope = file.Scope
 	p.filePkg = file.Name.Name
 	for _, imp := range file.Imports {

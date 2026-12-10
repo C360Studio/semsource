@@ -98,6 +98,19 @@ type Component struct {
 	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
 	onLifecycleStat      func(path string)
 	beforeLifecycleAdmit func()
+	// now replaces the links-only clock's time in tests; linksBound shortens
+	// the links-only bound; onLifecycleSettled runs once a dequeued request's
+	// outcome is settled; clockAfter replaces the links-only clock's timer;
+	// onLinksWatched runs after each clock evaluation with the time it judged
+	// by and when it evaluates next.
+	now                func() time.Time
+	linksBound         time.Duration
+	onLifecycleSettled func(graph.LifecycleRunRequest)
+	clockAfter         func(time.Duration) <-chan time.Time
+	onLinksWatched     func(at, next time.Time)
+
+	// links is the links-only work owed and its clock's state (D5).
+	links linksOwed
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -147,6 +160,7 @@ func (c *Component) Start(ctx context.Context) error {
 	// Reopened before the lifecycle subscription exists, so nothing accepted
 	// at this boot is lost.
 	c.lifecycle.open()
+	c.links.reset()
 	c.stopping = false
 	c.mu.Unlock()
 
@@ -201,6 +215,7 @@ func (c *Component) Start(ctx context.Context) error {
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
 
 	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
+	c.workers.Go(func() { c.runLinksClock(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {
 		c.workers.Go(func() { c.periodic(runCtx, d) })
@@ -469,15 +484,22 @@ func (c *Component) Health() component.HealthStatus {
 	startTime := c.startTime
 	c.mu.RUnlock()
 
-	status := "stopped"
+	status, lastErr := "stopped", ""
 	if running {
 		status = "running"
+	}
+	if running && c.lifecycleFailing.Active() {
+		// Degraded, not unhealthy: an unhealthy component makes the whole
+		// service not ready, and the source still answers. The WARN that
+		// entered the condition carries the cause (ADR-0011).
+		status, lastErr = "degraded", "staleness lifecycle work is failing or past its bound; doc links may be missing"
 	}
 	return component.HealthStatus{
 		Healthy:   running,
 		LastCheck: time.Now(),
 		Uptime:    time.Since(startTime),
 		Status:    status,
+		LastError: lastErr,
 	}
 }
 

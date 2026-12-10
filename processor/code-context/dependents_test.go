@@ -838,10 +838,36 @@ const wantCrossRepoNote = "Go callers in another module, including a module in t
 	"missing when the caller is in a Go workspace or its module has a replacement covering the import. " +
 	"Cross-repository callers may also be missing when the caller's local package could not be inspected."
 
+// wantOneShotNote is the one-shot requirement's sentence (the judge's ruling
+// text, curly apostrophe included), copied as a literal oracle.
+const wantOneShotNote = "A caller indexed once may be missing if its walk began before the target " +
+	"repository’s declarations were available and its original checkout could not be verified for re-linking."
+
 // wantGoCallableNote is a Go function's or method's whole note: the value-use
-// sentence, one space, then the cross-repository sentence
-// (go-function-value-uses-disclosed D4).
-const wantGoCallableNote = wantValueUseNote + " " + wantCrossRepoNote
+// sentence, the cross-repository sentence and the one-shot sentence, one space
+// apart (go-function-value-uses-disclosed D4, one-shot-relationship-links D3).
+const wantGoCallableNote = wantValueUseNote + " " + wantCrossRepoNote + " " + wantOneShotNote
+
+// TestImpactDependentsGoCallablesEndWithOneShotNote: a Go function's and a Go
+// method's dependents end with the one-shot sentence on a healthy read and on a
+// failed one, and the sentence leaves complete alone.
+// spec: fusion-gateway / Go function and method dependents disclose one-shot callers that could not be re-linked
+func TestImpactDependentsGoCallablesEndWithOneShotNote(t *testing.T) {
+	for _, seed := range []string{
+		depPrefix + "github-com-acme-engine.golang.function.NewBodyResolver",
+		depPrefix + "github-com-acme-engine.golang.method.natsclient-client-go-Client-Close",
+	} {
+		for _, readErr := range []error{nil, errors.New("relationships: timeout")} {
+			g := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed, err: readErr}
+			resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
+			d := listDependents(context.Background(), g, code.New(), resp, dependentsPage{Limit: 25})[seed]
+			if !strings.HasSuffix(d.Note, " "+wantOneShotNote) || d.Complete != (readErr == nil) {
+				t.Fatalf("%s (read error %v): note %q complete %v, want the one-shot sentence last and complete %v",
+					seed, readErr, d.Note, d.Complete, readErr == nil)
+			}
+		}
+	}
+}
 
 // TestImpactDependentsGoCallablesCarryCrossRepositoryNote: a Go function or
 // method seed's dependents carry the cross-repository note on a page with
@@ -882,7 +908,7 @@ func TestImpactDependentsGoCallablesCarryCrossRepositoryNote(t *testing.T) {
 	}
 
 	mixed := serve("SubscribeForRequests", method)
-	if !mixed.Complete || mixed.Note == nil || !strings.HasSuffix(*mixed.Note, " "+wantCrossRepoNote) {
+	if !mixed.Complete || mixed.Note == nil || !strings.Contains(*mixed.Note, " "+wantCrossRepoNote+" ") {
 		t.Fatalf("mixed page = %+v, want complete true and the note", mixed)
 	}
 	labels := map[string]string{}
@@ -894,7 +920,7 @@ func TestImpactDependentsGoCallablesCarryCrossRepositoryNote(t *testing.T) {
 	}
 
 	empty := serve("Unused", lonely)
-	if !empty.Complete || len(empty.Entries) != 0 || empty.Note == nil || !strings.HasSuffix(*empty.Note, " "+wantCrossRepoNote) {
+	if !empty.Complete || len(empty.Entries) != 0 || empty.Note == nil || !strings.Contains(*empty.Note, " "+wantCrossRepoNote+" ") {
 		t.Fatalf("zero-caller page = %+v, want no entries, complete true and the note", empty)
 	}
 

@@ -150,6 +150,7 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
 // spec: fusion-gateway / Go function and method dependents disclose uses as a value
 // spec: fusion-gateway / Go type dependents disclose that functions using the type are not indexed
+// spec: fusion-gateway / Go function and method dependents disclose one-shot callers that could not be re-linked
 func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 	for _, tc := range []struct{ name, seed, page string }{
 		{"Graphable", "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable",
@@ -166,7 +167,9 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +
 				`calls in package-level variable initializers. Go callers in another module, including a module in the same ` +
 				`repository, may be missing when the caller is in a Go workspace or its module has a replacement covering ` +
-				`the import. Cross-repository callers may also be missing when the caller's local package could not be inspected."}`},
+				`the import. Cross-repository callers may also be missing when the caller's local package could not be inspected. ` +
+				`A caller indexed once may be missing if its walk began before the target repository’s declarations were ` +
+				`available and its original checkout could not be verified for re-linking."}`},
 	} {
 		c := newTestComponent(nil)
 		c.requestFn = func(context.Context, string, []byte) ([]byte, error) {

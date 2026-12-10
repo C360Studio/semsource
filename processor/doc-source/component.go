@@ -23,10 +23,12 @@ import (
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/prefixlist"
 	"github.com/c360studio/semsource/handler"
 	dochandler "github.com/c360studio/semsource/handler/doc"
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
+	"github.com/c360studio/semsource/internal/linkvis"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -128,6 +130,17 @@ type Component struct {
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
 	workers     workerjoin.Group
+
+	// linkFacts records a frozen seed's link statements, which must be
+	// visible in the graph before it asks for the links-only pass
+	// (one-shot-relationship-links D4); nil when watching. Set by Start
+	// before the seed runs. linkLister and linkSend replace the listing and
+	// the request in tests (nil means natsClient); linkWait replaces the
+	// wait's clock and timer.
+	linkFacts  *linkvis.Facts
+	linkLister prefixlist.Client
+	linkSend   func(context.Context, graph.LifecycleRunRequest) error
+	linkWait   func(*linkvis.Waiter)
 }
 
 // NewComponent creates a new doc-source processor component.
@@ -235,6 +248,10 @@ func (c *Component) Start(ctx context.Context) error {
 	runCtx := context.WithoutCancel(ctx)
 	c.publisher.Start(runCtx)
 	c.seedLoss.Begin(c.publisher.Lost())
+	c.linkFacts = nil
+	if !c.config.WatchEnabled {
+		c.linkFacts = &linkvis.Facts{}
+	}
 	c.publishStatusReport(ctx, "ingesting")
 
 	// Started before the seed, not after it, so progress is visible while the
@@ -301,6 +318,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 
 	c.publishStatusReport(ctx, "watching")
 	c.reportWhenSettled(ctx)
+	c.awaitLinkVisibility(ctx)
 
 	cancel := c.startWatching(ctx)
 
@@ -482,7 +500,40 @@ func (c *Component) stampOwner(state *handler.EntityState) {
 
 // publishEntity enqueues an EntityPayload for buffered publishing via entitypub.
 func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+	c.linkFacts.Record(payload.ID, payload.TripleData)
 	return c.publisher.Send(ctx, payload)
+}
+
+// awaitLinkVisibility ends a frozen seed's recording and, once the publisher
+// has settled it, waits for its passages' mentions to be visible in the graph,
+// then asks for one links-only pass (one-shot-relationship-links D4). A
+// watched source asks for nothing here.
+func (c *Component) awaitLinkVisibility(ctx context.Context) {
+	facts := c.linkFacts
+	if facts == nil {
+		return
+	}
+	facts.Seal()
+	send := c.linkSend
+	if send == nil {
+		send = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+			_, err := graph.PublishLifecycleTrigger(ctx, c.natsClient, req)
+			return err
+		}
+	}
+	var lister prefixlist.Client = c.linkLister
+	if lister == nil {
+		if c.natsClient == nil {
+			return // no graph to list: a component built without NATS
+		}
+		lister = c.natsClient
+	}
+	w := linkvis.Waiter{Facts: facts, Client: lister, Org: c.authority.Org, Send: send, Logger: c.logger,
+		Failing: &c.lifecycleFailing}
+	if c.linkWait != nil {
+		c.linkWait(&w)
+	}
+	c.workers.Go(func() { w.AfterSettled(ctx, c.publisher.WaitSettled) })
 }
 
 // notePassageCount records how many passages a document just published and
@@ -811,9 +862,15 @@ func (c *Component) Health() component.HealthStatus {
 	startTime := c.startTime
 	c.mu.RUnlock()
 
-	status := "stopped"
+	status, lastErr := "stopped", ""
 	if running {
 		status = "running"
+	}
+	if running && c.lifecycleFailing.Active() {
+		// Degraded, not unhealthy: an unhealthy component makes the whole
+		// service not ready, and the source still answers. The WARN that
+		// entered the condition carries the cause (ADR-0011).
+		status, lastErr = "degraded", "staleness lifecycle work is failing or past its bound; doc links may be missing"
 	}
 
 	return component.HealthStatus{
@@ -822,6 +879,7 @@ func (c *Component) Health() component.HealthStatus {
 		ErrorCount: int(c.ingestErrors.Load() + c.publisher.Lost()),
 		Uptime:     time.Since(startTime),
 		Status:     status,
+		LastError:  lastErr,
 	}
 }
 

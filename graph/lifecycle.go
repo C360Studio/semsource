@@ -107,6 +107,17 @@ type LifecycleRunRequest struct {
 	// The newest pending request that differs only here absorbs a new one's
 	// paths, so a burst of deletes stays one pass.
 	Deleted []string `json:"deleted,omitempty"`
+
+	// LinksOnly asks for a pass that judges no entity and only runs the doc
+	// linker over the authority (one-shot-relationship-links D4): a source
+	// indexed once may never go stale, yet its passages still link. It carries
+	// only Org; a Reason, Systems, RootPath, Absent, Owner or Deleted refuses it.
+	LinksOnly bool `json:"links_only,omitempty"`
+}
+
+// LinksOnlyRequest is the one links-only request shape for org.
+func LinksOnlyRequest(org string) LifecycleRunRequest {
+	return LifecycleRunRequest{Org: org, LinksOnly: true}
 }
 
 // LifecycleOwner returns the owner key a source writes on the entities one of

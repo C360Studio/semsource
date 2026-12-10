@@ -56,7 +56,11 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 		hook()
 	}
 	// Refused with errLifecycleStopping once Stop has sealed the queue.
-	merged, err := c.lifecycle.push(normalizeLifecycleRequest(req))
+	push := c.lifecycle.push
+	if req.LinksOnly {
+		push = c.admitLinksOnly
+	}
+	merged, err := push(normalizeLifecycleRequest(req))
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +75,9 @@ func (c *Component) handleLifecycleRun(_ context.Context, data []byte) ([]byte, 
 // without touching the graph. The handler and the queued pass both call it,
 // so what is refused at the door and what a pass refuses cannot drift apart.
 func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) error {
+	if req.LinksOnly {
+		return c.validateLinksOnly(req)
+	}
 	if req.Reason == graph.LifecycleReasonSourceRemoved {
 		return fmt.Errorf("SOURCE_LIFECYCLE_UNAVAILABLE: source lifecycle projection is unavailable")
 	}
@@ -101,6 +108,20 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 		if !filepath.IsLocal(filepath.FromSlash(p)) || cleanDeleted(p) == "." {
 			return fmt.Errorf("lifecycle run: deleted path %q is not a path below the root", p)
 		}
+	}
+	return nil
+}
+
+// validateLinksOnly accepts a links-only request carrying only this
+// deployment's org (one-shot-relationship-links D4). A reason or any marking
+// scope refuses it: the pass makes no marker decision, so a request that names
+// one asks for something it would not do.
+func (c *Component) validateLinksOnly(req graph.LifecycleRunRequest) error {
+	if req.Org != c.authority.Org {
+		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
+	}
+	if req.Reason != "" || len(req.Systems) > 0 || req.RootPath != "" || req.Absent != nil || req.Owner != "" || len(req.Deleted) > 0 {
+		return fmt.Errorf("lifecycle run: a links-only request carries only org")
 	}
 	return nil
 }
@@ -142,7 +163,11 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	// and no other pass interleaves). Every other failure returns at once.
 	var total graph.LifecycleRunResponse
 	for attempt := 1; ; attempt++ {
-		resp, conflictOnly, err := c.lifecycleAttempt(ctx, q, mut, req)
+		run := c.lifecycleAttempt
+		if req.LinksOnly {
+			run = c.linksOnlyAttempt
+		}
+		resp, conflictOnly, err := run(ctx, q, mut, req)
 		total.Entities, total.Paths = resp.Entities, resp.Paths
 		total.Marked += resp.Marked
 		total.Cleared += resp.Cleared
@@ -254,6 +279,42 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared,
 		"omitted_judged", len(omitted))
 	return resp, conflictOnly, failures
+}
+
+// linksOnlyAttempt is lifecycleAttempt for a links-only request: the same head
+// read and listing, then only the linker, with no scope, oracle, omitted-stale
+// read or marker write (one-shot-relationship-links D4).
+// errListingMoved ends a links-only attempt whose listing is not shown
+// complete: the store wrote under it, or a head read around it failed. The
+// listing may have left out a key, so it is retried.
+var errListingMoved = errors.New("the links-only listing is not shown complete")
+
+func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (graph.LifecycleRunResponse, bool, error) {
+	// graph.query.prefix can leave out a key overwritten while it lists
+	// (semengine#821), and nothing re-runs a frozen source's pass: it counts
+	// only when two successful, equal head reads around its listing show the
+	// store took no write meanwhile, so the listing covers every passage and
+	// target. A failed read proves nothing (review rounds 1 and 2, finding 2).
+	head, headErr := c.entityStatesHead(ctx)
+	if headErr != nil {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w: head before the listing: %v", errListingMoved, headErr)
+	}
+	entities, truncated, err := q.queryPrefixAll(ctx, c.authority.Org+"."+c.authority.Platform, c.config.maxEntities())
+	if err != nil {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("enumerate entities: %w", err)
+	}
+	if truncated {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	if after, err := c.entityStatesHead(ctx); err != nil || after != head {
+		return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w (head %d before, %d after, %v)", errListingMoved, head, after, err)
+	}
+	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, linkInput{
+		entities: entities, applied: map[string]bool{},
+		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities),
+	}, true, nil)
+	c.logger.Info("links-only lifecycle pass complete", "org", req.Org, "entities", len(entities), "error", err)
+	return graph.LifecycleRunResponse{}, conflictOnly, err
 }
 
 // readOmittedStale reads by exact ID each entity this component remembers as

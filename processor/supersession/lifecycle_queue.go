@@ -183,8 +183,9 @@ func unionPaths(a, b []string) []string {
 
 // runLifecycleQueue is the one lifecycle worker: it runs queued passes in
 // order on ctx, supersession's run context, with no other time limit (design
-// D3). Stop cancels ctx, which ends the running pass, and the pending requests
-// are discarded.
+// D3), except a links-only pass's deadline (one-shot-relationship-links D5).
+// Stop cancels ctx, which ends the running pass, and the pending requests are
+// discarded.
 func (c *Component) runLifecycleQueue(ctx context.Context) {
 	defer c.lifecycle.discard()
 	for {
@@ -192,21 +193,11 @@ func (c *Component) runLifecycleQueue(ctx context.Context) {
 		if !ok {
 			return
 		}
-		resp, err := c.runLifecyclePass(ctx, req)
-		if hook := c.onLifecyclePass; hook != nil {
-			hook(req, resp, err)
+		if !c.runQueuedPass(ctx, req) {
+			return
 		}
-		if ctx.Err() != nil {
-			return // stopping: a cancelled pass is not a failing one
+		if hook := c.onLifecycleSettled; hook != nil {
+			hook(req)
 		}
-		if err != nil {
-			// The requester was told "accepted" and learns of a failure only
-			// here. Edge-triggered (ADR-0011): a run of failures is one WARN.
-			c.lifecycleFailing.Enter(c.logger,
-				"staleness lifecycle pass is failing — retractions may linger, or doc links lag",
-				"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath, "error", err)
-			continue
-		}
-		c.lifecycleFailing.Clear(c.logger, "staleness lifecycle pass recovered")
 	}
 }

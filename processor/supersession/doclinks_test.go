@@ -67,6 +67,8 @@ type linkWorld struct {
 	rawReplies map[string][]byte
 	// beforeWrite runs before a reconcile is applied.
 	beforeWrite func(projection.ReconcileMutation)
+	// beforeList runs before each prefix listing page; its error is the page's.
+	beforeList  func(context.Context) error
 	lookups     []string
 	listings    int
 	names       []string
@@ -97,9 +99,14 @@ func (w *linkWorld) put(s gtypes.EntityState) {
 	w.revs[s.ID] = w.rev
 }
 
-func (w *linkWorld) RequestClassified(_ context.Context, subject string, raw []byte, _ time.Duration) ([]byte, error) {
+func (w *linkWorld) RequestClassified(ctx context.Context, subject string, raw []byte, _ time.Duration) ([]byte, error) {
 	switch subject {
 	case prefixQuerySubject:
+		if w.beforeList != nil {
+			if err := w.beforeList(ctx); err != nil {
+				return nil, err
+			}
+		}
 		w.listings++
 		var out []gtypes.EntityState
 		for _, id := range w.ids() {
