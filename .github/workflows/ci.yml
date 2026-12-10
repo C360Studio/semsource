@@ -130,9 +130,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
 
       # Derived, like the integration list below (#254): every package with a
-      # test file that names ffmpeg or ffprobe. The integration tag is on so
-      # the tagged keyframe lifecycle test runs too; it provisions NATS through
-      # testcontainers, as test-integration does.
+      # test file that names ffmpeg or ffprobe runs its untagged tests.
       - name: Media tests
         run: |
           pkgs=$(grep -rlE --exclude-dir=node_modules --include='*_test.go' 'ffmpeg|ffprobe' . \
@@ -143,7 +141,30 @@ jobs:
           fi
           echo "Media packages:"
           echo "$pkgs"
-          go test -race -tags=integration $pkgs
+          go test -race $pkgs
+
+      # Integration-tagged media tests run by name, one package at a time, and
+      # not as whole packages: a package's other integration tests (MinIO, for
+      # one) would bring failures here that have nothing to do with media, and
+      # test-integration already runs them. NATS comes from testcontainers, as
+      # it does there.
+      - name: Media integration tests
+        run: |
+          files=$(grep -rlE --exclude-dir=node_modules --include='*_test.go' 'ffmpeg|ffprobe' . \
+            | xargs grep -lE '^//go:build integration( |$)' || true)
+          if [ -z "$files" ]; then
+            echo "no integration-tagged test file names ffmpeg; the discovery pattern is broken" >&2
+            exit 1
+          fi
+          for dir in $(echo "$files" | xargs -n1 dirname | sort -u); do
+            names=$(echo "$files" | grep -E "^$dir/[^/]+$" | xargs grep -hoE '^func Test[A-Za-z0-9_]+' | sed 's/^func //' | sort -u | paste -sd'|' -)
+            if [ -z "$names" ]; then
+              echo "no Test function in the media integration files of $dir" >&2
+              exit 1
+            fi
+            echo "$dir: ^($names)\$"
+            go test -race -tags=integration -run "^($names)\$" "./${dir#./}"
+          done
 
       - name: Warn that the media tests failed
         if: failure()
