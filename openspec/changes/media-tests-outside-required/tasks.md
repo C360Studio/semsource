@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Proposal approved by the owner (2026-12-10) at sha256:254d66fcb08e.
 
 ## 1. The switch
 

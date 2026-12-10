@@ -1,6 +1,6 @@
 # Real-media tests run outside the required check
 
-Approved-by:
+Approved-by: Coby (2026-12-10) sha256:254d66fcb08e
 
 Track: quick (modifies one `advertised-surface-coverage` Requirement; no new Requirement, exported surface, boot
 path or gate file).
