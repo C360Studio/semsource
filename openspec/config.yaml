@@ -33,6 +33,19 @@ context: |
     answer is confidently wrong. A wrong answer blocks; a missing edge the
     reply admits to does not.
 
+  The v1 gate (owner rulings 2026-12-10; ROADMAP.md "The v1 Gate"):
+  - SemEngine provides the governed graph to the sem* products. SemSource is
+    for answering questions, mostly for agents. The sem* repositories and OSH
+    are the proving corpora.
+  - The bar is an agent with `grep` plus a language server: as right, for
+    fewer context bytes, with zero wrong assertions.
+  - In scope inside one repository too: relating code to its docs, specs,
+    config and commits. The non-goal is code structure a language server
+    already answers, nothing wider.
+  - Tier 0 and Tier 1 are both measured, so a user can decide whether to run
+    an embedding service. Tier 2 (generative) is not v1.
+  - Languages: Go, Java, Rust and JS/TS/Svelte; Python is not a v1 commitment.
+
   Role split (three homes, three jobs):
   - openspec/specs/<capability>/spec.md = CURRENT TRUTH (Requirement +
     GIVEN/WHEN/THEN). Seed lazily when a change first touches a capability, distil

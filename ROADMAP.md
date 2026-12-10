@@ -35,7 +35,7 @@ keyed entirely to signals that exist. `semsource add ast|repo` gained
 `--project`/`--version` (#189), making the version-diff registration shape a
 two-command affair. With #185 (submodules, beta.8) and #184 both closed, the
 remaining v1 gate at beta.9 was external: SemStreams reaching v1. The substrate
-is now SemEngine, and this page does not yet restate that gate. The beta.9
+is now SemEngine, and the gate is restated in [The v1 Gate](#the-v1-gate). The beta.9
 scorecard stood at OSH v2 11/13 (the two reds name semstreams#823, still open)
 and dogfood loose band 33/33 (`scripts/scorecard/results/`); both are
 SemStreams-pin measurements.
@@ -54,6 +54,79 @@ This page is an honest snapshot, not a dated commitment. Items are grouped by
 confidence and dependency shape. The "why" behind durable choices lives in
 [`docs/adr/`](docs/adr/); non-trivial work is specced first under
 [`openspec/`](openspec/).
+
+## The v1 Gate
+
+SemEngine provides the governed graph to the sem* products. SemSource is for
+answering questions, mostly for agents (owner rulings 2026-12-10, #675). v1 is
+the tag at which this sentence holds, measured on the released image:
+
+> An agent gets a right answer to a question that crosses kinds of thing
+> (code, docs, specs, config, commits), inside one repository or across
+> several, for less context than it would spend with `grep` and a language
+> server, and never gets a confidently wrong one.
+
+| # | Criterion | Measured on beta.17 |
+| --- | --- | --- |
+| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 2 of 11 entries, on the one question that exists; `grep` plus `gopls` finds 11 of 11 |
+| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | 11,111 B against 33,363 B on that question; the `grep` figure is a floor, since the files an agent would still read are not charged |
+| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 2 |
+| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three Go repositories, relationship band 3/7 at `ready` and 4/7 once doc links land. OSH: no relationship questions |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Tier 0 only. The last graded Tier 1 run is on the SemEngine alpha.7 pin (dogfood 33/36, OSH 13/13) |
+| 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
+| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36 on beta.17. OSH last ran on beta.15 |
+
+The beta.17 figures are in
+[`SUMMARY-beta17-regrade.md`](scripts/scorecard/results/SUMMARY-beta17-regrade.md),
+the inventory's method and key in
+[`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md), and the
+SemEngine alpha.7 Tier 1 run in
+[`SUMMARY-tier1-alpha7.md`](scripts/scorecard/results/SUMMARY-tier1-alpha7.md).
+Rust is in the set because C360 projects built on SemEngine will include it.
+
+**Not v1.** Tier 2 generative answers, the workbench beyond what ships today,
+OKF interoperability, media sources, federation, TLS packaging and C++ call
+edges; see [After v1](#after-v1) and [Later](#later). Language-server parity
+inside one repository stays a non-goal, and it covers code structure only (who
+calls this, what implements this). Relating code to the docs, specs, config
+and commits of the same repository is in scope: no language server answers
+it, and `grep` answers it only by returning every file that shares a word. Six
+of the inventory question's eleven entries are of this kind (which ADRs and
+specs govern a payload), and beta.17 finds one of them.
+
+**Work toward the gate.**
+
+- [Milestone L: the inventory question](https://github.com/C360Studio/semsource/milestone/25)
+  is next: a wider inventory question set that headlines wrong assertions
+  (#668, #669), the relationship band and the inventory at Tier 1 (#667), a
+  type's function-level dependents (#670, #655, #671), governing specs and
+  ADR sections (#640, #672), a readiness field for doc links (#673), and the
+  beta.18 regrade (#674).
+- [Milestone M](https://github.com/C360Studio/semsource/milestone/26) and
+  [Milestone N](https://github.com/C360Studio/semsource/milestone/27) follow:
+  the open issues that meet the blocking test below, stale and missing answers
+  first (M), then an agent's first run (N). N also holds four issues the owner
+  pulled in ahead of v1 although they do not meet the test (#505, #506, #444,
+  #469).
+- [Milestone O: v1 reach](https://github.com/C360Studio/semsource/milestone/28)
+  carries the rest of the gate: the Tier 0 against Tier 1 comparison for the
+  dogfood and OSH sets on a current image (#678), the sem* corpus widened
+  beyond its three Go repositories (#679), relationship and inventory
+  questions over OSH (#680), a Rust parser with call edges (#681), and
+  cross-repository call linking for Java and TS (#682).
+
+**Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
+a normal setup, it makes an answer wrong, stale or silently missing, or breaks
+an agent's first run. The open hygiene and review issues have been sorted by
+that test: those that meet it are in milestones M and N, and the rest are
+ordered after milestone O and are not part of the gate.
+
+**Pass marks (owner, 2026-12-10).** Criteria 1 and 4 pass when the inventory
+question finds at least 80% of its key entries on each corpus (9 of 11 on
+sem*) with zero wrong claims, and the relationship band scores at least 5 of 7
+with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
+tracked in #683 until it is reached; two of the band's misses are parked as
+ideas (#638, #639).
 
 ## v1.0.0-beta.17: One-Shot Sources Link
 
@@ -1155,7 +1228,10 @@ cannot be upgraded in place. Consumers should read the
 - **The graph is retention-first.** Safe, reference-complete deletion for genuine
   mistakes/churn is a future lifecycle feature, not the default behavior.
 
-## Next
+## After v1
+
+These items were this page's "Next" before the v1 gate was written. None is on
+the path to the gate; each stays planned.
 
 ### Workbench Release Discipline
 
@@ -1171,8 +1247,9 @@ cannot be upgraded in place. Consumers should read the
   issues, so `phase: ready` means consumers can reliably query large repos.
 - Track the GraphQL capabilities route/responder mismatch until the substrate
   contract is aligned, then advertise the surface.
-- Validate tier-2 semantic/instruct summaries and local/global/summary search as
-  first-class options rather than experimental tier toggles.
+- Validate Tier 2 LLM community summaries and local/global/summary search as
+  first-class options, once SemEngine ships them
+  ([semengine#485](https://github.com/C360Studio/semengine/issues/485)).
 
 ### Packaged Local Experience
 
