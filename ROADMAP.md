@@ -107,14 +107,17 @@ specs govern a payload), and beta.17 finds one of them.
   relationship and inventory questions over OSH; and the Tier 0 against Tier 1
   comparison for the dogfood and OSH sets on a current image.
 
+**Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
+a normal setup, it makes an answer wrong, stale or silently missing, or breaks
+an agent's first run. The open hygiene and review issues are being sorted by
+that test; until the sort is recorded on the milestones, their order is not a
+statement about v1.
+
 **Open decisions (owner).**
 
 - The thresholds for criteria 1 and 4: parity with `grep` plus `gopls` on
   found entries, or a stated floor; and how many relationship-band questions
   must be correct. Two of the band's misses are parked as ideas (#638, #639).
-- Which open hygiene and review issues block v1. The proposed test: an issue
-  blocks when, in a normal setup, it makes an answer wrong, stale or silently
-  missing, or breaks an agent's first run.
 
 ## v1.0.0-beta.17: One-Shot Sources Link
 
