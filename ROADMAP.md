@@ -113,11 +113,12 @@ an agent's first run. The open hygiene and review issues are being sorted by
 that test; until the sort is recorded on the milestones, their order is not a
 statement about v1.
 
-**Open decisions (owner).**
-
-- The thresholds for criteria 1 and 4: parity with `grep` plus `gopls` on
-  found entries, or a stated floor; and how many relationship-band questions
-  must be correct. Two of the band's misses are parked as ideas (#638, #639).
+**Pass marks (owner, 2026-12-10).** Criteria 1 and 4 pass when the inventory
+question finds at least 80% of its key entries on each corpus (9 of 11 on
+sem*) with zero wrong claims, and the relationship band scores at least 5 of 7
+with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
+tracked in #683 until it is reached; two of the band's misses are parked as
+ideas (#638, #639).
 
 ## v1.0.0-beta.17: One-Shot Sources Link
 
