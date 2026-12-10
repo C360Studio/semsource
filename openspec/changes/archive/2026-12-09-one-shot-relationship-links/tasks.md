@@ -92,10 +92,10 @@ asserts the stored passage target and public health.
 
 - [x] 3.4 Overlay mutants of D5's transitions (cover from `sincePass`, alarm from `owedSince`, stop from
   `lastAdmit`, the immediate non-index signal, the full-queue requeue) are each caught.
-- [ ] 3.5 Independent review of the resulting head: a fresh `reviewed-by` record, under the continuation ruling for
+- [x] 3.5 Independent review of the resulting head: a fresh `reviewed-by` record, under the continuation ruling for
   the later round, replaying 1.12–1.17.
 
 ## 4. Archive
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
+- [x] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only
   commit.
