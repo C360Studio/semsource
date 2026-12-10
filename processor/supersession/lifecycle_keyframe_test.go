@@ -54,8 +54,9 @@ func kfKey(micros string) string {
 	return "videos/" + hex.EncodeToString(sum[:]) + "/keyframe"
 }
 
-// requireFFmpeg skips without ffmpeg, except in CI, which installs it: there
-// a skip would hide the keyframe regressions entirely.
+// requireFFmpeg skips without ffmpeg, except when SEMSOURCE_REQUIRE_FFMPEG is
+// set, as CI's test-media job sets it: there a skip would hide the keyframe
+// regressions entirely.
 func requireFFmpeg(t *testing.T) {
 	t.Helper()
 	_, errMpeg := exec.LookPath("ffmpeg")
@@ -63,8 +64,8 @@ func requireFFmpeg(t *testing.T) {
 	if errMpeg == nil && errProbe == nil {
 		return
 	}
-	if os.Getenv("CI") != "" {
-		t.Fatal("ffmpeg and ffprobe must be installed in CI; the keyframe tests would otherwise not run")
+	if os.Getenv("SEMSOURCE_REQUIRE_FFMPEG") != "" {
+		t.Fatal("SEMSOURCE_REQUIRE_FFMPEG is set and ffmpeg or ffprobe is missing; the keyframe tests would otherwise not run")
 	}
 	t.Skip("ffmpeg/ffprobe not available in PATH")
 }

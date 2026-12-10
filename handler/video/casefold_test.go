@@ -78,8 +78,8 @@ func dominant(t *testing.T, jpg []byte) string {
 // spec: entity-identity-safety / Media entity identity is the file's path within its root
 func TestVideoBlobsRoundTripThroughACaseFoldingStore(t *testing.T) {
 	if !ffmpegAvailable() {
-		if os.Getenv("CI") != "" {
-			t.Fatal("ffmpeg and ffprobe must be installed in CI; this test would otherwise not run")
+		if os.Getenv("SEMSOURCE_REQUIRE_FFMPEG") != "" {
+			t.Fatal("SEMSOURCE_REQUIRE_FFMPEG is set and ffmpeg or ffprobe is missing; this test would otherwise not run")
 		}
 		t.Skip("ffmpeg/ffprobe not available in PATH")
 	}
