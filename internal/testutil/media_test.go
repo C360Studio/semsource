@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// spec: advertised-surface-coverage / The integration proof chain runs in CI
 func TestMediaDecision(t *testing.T) {
 	for _, tc := range []struct {
 		mode      string
@@ -34,6 +35,8 @@ func TestMediaDecision(t *testing.T) {
 
 // A tool that is in PATH is still not used under "off": the required CI jobs
 // rely on this when a runner image ships ffmpeg.
+//
+// spec: advertised-surface-coverage / The integration proof chain runs in CI
 func TestMediaToolsOffIgnoresAToolInPath(t *testing.T) {
 	dir := t.TempDir()
 	tool := filepath.Join(dir, "semsource-fake-media-tool")
