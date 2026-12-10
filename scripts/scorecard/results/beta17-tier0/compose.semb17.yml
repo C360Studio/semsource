@@ -1,0 +1,20 @@
+# #663 post-tag override: the RELEASED v1.0.0-beta.17 core image, pinned by its
+# index digest from publish run 48456626681 (tag on d2ef512), the #230 dogfood
+# corpus, isolated project (-p semb17) and loopback ports, beside the live
+# dogfood stack on the mini, which it never touches. SEMB17_CONFIGS holds
+# tier0.json (byte-identical to beta15-tier0/tier0.json); SEMB17_CORPUS is the
+# corpus tree.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource:1.0.0-beta.17@sha256:c5a8cc1a830a1c990ed6a39d99e6765589736718a8c75562dc0f7c0fcd77364f
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:28080:8080"
+    volumes: !override
+      - ${SEMB17_CONFIGS:?set SEMB17_CONFIGS}:/etc/semsource:ro
+      - ${SEMB17_CORPUS:?set SEMB17_CORPUS}:/workspace:ro
+    restart: "no"
+  nats:
+    ports: !override
+      - "127.0.0.1:25222:4222"
+      - "127.0.0.1:29222:8222"

@@ -1,0 +1,88 @@
+02:58:32 waiting for phase=ready + index.ready + embedding (ready or disabled) ...
+02:58:32   {"phase":null,"index":null,"embedding":null,"total_entities":null}
+02:58:42   {"phase":"seeding","index":false,"embedding":false,"total_entities":8711}
+02:58:53   {"phase":"seeding","index":false,"embedding":false,"total_entities":8711}
+02:59:03   {"phase":"seeding","index":false,"embedding":false,"total_entities":15754}
+02:59:13   {"phase":"seeding","index":false,"embedding":false,"total_entities":24783}
+02:59:23   {"phase":"seeding","index":false,"embedding":false,"total_entities":24783}
+02:59:33   {"phase":"seeding","index":false,"embedding":false,"total_entities":24783}
+02:59:43   {"phase":"seeding","index":false,"embedding":false,"total_entities":36149}
+02:59:53   {"phase":"ready","index":false,"embedding":false,"total_entities":42918}
+03:00:03   {"phase":"ready","index":false,"embedding":false,"total_entities":42918}
+03:00:13   {"phase":"ready","index":false,"embedding":false,"total_entities":42918}
+03:00:23   {"phase":"ready","index":false,"embedding":false,"total_entities":42918}
+03:00:33   {"phase":"ready","index":false,"embedding":false,"total_entities":42918}
+03:00:43   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:00:53   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:01:03   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:01:13   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:01:23   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:01:33   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:01:44   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:01:54   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:02:04   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:02:14   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:02:24   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:02:34   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:02:44   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:02:54   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:03:04   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:03:14   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:03:24   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:03:34   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:03:44   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:03:54   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:04:04   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:04:15   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:04:25   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:04:35   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:04:45   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:04:55   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:05:05   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:05:15   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:05:25   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:05:35   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:05:45   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:05:55   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:06:05   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:06:15   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:06:25   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:06:35   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:06:45   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:06:55   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:07:05   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:07:16   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:07:26   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:07:36   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:07:46   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:07:56   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:08:06   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:08:16   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:08:26   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:08:36   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:08:46   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:08:56   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:09:06   {"phase":"ready","index":false,"embedding":true,"total_entities":42918}
+03:09:16 ready — total_entities=42918
+03:09:25 R01   relationship code_impact   correct    nodes=1   body=90      top=90      
+03:09:29 R02   relationship code_impact   correct    nodes=1   body=145     top=145     
+03:09:30 R03   relationship code_context  miss       nodes=2   body=340     top=170     missing required: marshalmanifest
+03:09:34 R04   relationship doc_context   correct    nodes=20  body=25044   top=801     
+03:09:34 R05   relationship graph_search  miss       nodes=0   body=0       top=0       missing required: v0.1.0-alpha.8.0.20261127190819-b4def727267a
+03:09:35 R06   relationship graph_search  miss       nodes=0   body=0       top=0       none of expect_any present
+03:09:36 R07   relationship code_context  miss       nodes=2   body=1102    top=741     none of expect_any present
+03:09:36 
+03:09:36 === rel-v1-beta17-B: 3/7  (repeats=3) ===
+03:09:36 relationship: 3/7
+03:09:36 
+03:09:36 --- evidence precision (doc bands) ---
+03:09:36 no doc-band questions in this set
+03:09:36 
+03:09:36 --- latency (first call per question; same-machine comparisons only) ---
+03:09:36 relationship: median 198 ms, p95 2633 ms (n=7)
+03:09:36 
+03:09:36 --- context cost (first call per question; tokens ~ bytes/4, estimate) ---
+03:09:36 relationship: total 91991 B (~22997 tok), mean 13141 B
+03:09:36 all bands: total 91991 B (~22997 tok)
+03:09:36 schema overhead (tools/list): 10175 B (~2543 tok), 9 tools — session-fixed, excluded from the figures above
+03:09:36 written: scripts/scorecard/results/rel-v1-beta17-B.json

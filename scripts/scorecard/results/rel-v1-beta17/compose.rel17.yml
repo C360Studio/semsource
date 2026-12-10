@@ -1,0 +1,24 @@
+# #663 relationship band regrade (#610 band): the RELEASED v1.0.0-beta.17 core image, pinned by its
+# index digest (publish run 48456626681, tag on d2ef512), the corpus-rel.sh
+# trees, loopback ports, and its own compose project. Every command names the
+# project, so nothing here can reach the live dogfood stack on the mini:
+#
+#   docker compose -p semrel17 -f docker-compose.yml \
+#     -f scripts/scorecard/results/rel-v1-beta17/compose.rel17.yml up -d nats semsource
+#
+# SEMREL_CONFIGS holds rel.json (run with SEMSOURCE_CONFIG=rel.json);
+# SEMREL_CORPUS is the corpus-rel.sh target.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource:1.0.0-beta.17@sha256:c5a8cc1a830a1c990ed6a39d99e6765589736718a8c75562dc0f7c0fcd77364f
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:38080:8080"
+    volumes: !override
+      - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
+      - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
+    restart: "no"
+  nats:
+    ports: !override
+      - "127.0.0.1:35222:4222"
+      - "127.0.0.1:39222:8222"

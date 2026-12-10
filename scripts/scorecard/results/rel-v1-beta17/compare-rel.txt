@@ -1,0 +1,18 @@
+questions_version: 2001
+
+band          rel-v1-beta16-B (B)        rel-v1-beta17-B (B)        rel-v1-beta17-B-linked (B)
+relationship  1/7  75503 B               3/7  91991 B               4/7  95398 B
+TOTAL         1/7  75503 B (~18875 tok)  3/7  91991 B (~22997 tok)  4/7  95398 B (~23849 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band          rel-v1-beta16-B (B)  rel-v1-beta17-B (B)  rel-v1-beta17-B-linked (B)
+relationship  156 / 1168 ms        198 / 2633 ms        187 / 2382 ms
+ALL           156 / 1168 ms        198 / 2633 ms        187 / 2382 ms
+  rel-v1-beta16-B: measured on x86_64/Darwin
+  rel-v1-beta17-B: measured on x86_64/Darwin
+  rel-v1-beta17-B-linked: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  rel-v1-beta16-B: 10175 B (~2543 tok), 9 tools
+  rel-v1-beta17-B: 10175 B (~2543 tok), 9 tools
+  rel-v1-beta17-B-linked: 10175 B (~2543 tok), 9 tools
