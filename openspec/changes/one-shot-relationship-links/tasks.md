@@ -41,24 +41,30 @@
 Each of 1.12–1.18 drives the production handler, worker and clock under explicit synchronization and `-race`, and
 asserts the stored passage target and public health.
 
-- [ ] 1.12 Round 6, queued: A lags; A's retry is already queued when B's lookup fails; the lookup is restored within
+- [x] 1.12 Round 6, queued: A lags; A's retry is already queued when B's lookup fails; the lookup is restored within
   budget. The covering pass writes A's exact `NewController` link and clears the failing condition.
-- [ ] 1.13 Round 6, asleep: B is accepted 400 ms after A, and A's retry is still waiting when B fails; the lookup is
-  restored within budget. Same outcome as 1.12.
-- [ ] 1.14 Round 5: one lookup error warns at once; an ordinary pass writes the link and restores health; the
+  Test: `TestRoundSixLostLinkHistories/queued`.
+- [x] 1.13 Round 6, asleep: B is accepted 400 ms after A, and A's retry is still waiting when B fails; the lookup is
+  restored within budget. Same outcome as 1.12. Test: `TestRoundSixLostLinkHistories/asleep`.
+- [x] 1.14 Round 5: one lookup error warns at once; an ordinary pass writes the link and restores health; the
   scheduled links-only retry may succeed. Past the original 30-minute deadline the link remains, health stays
-  running and no second WARN is logged.
-- [ ] 1.15 Public Stop: a real component retry is waiting on the clock when `Component.Stop` is called; Stop returns
+  running and no second WARN is logged. Test: `TestRoundFiveOrdinaryRecoveryStaysRecovered`.
+- [x] 1.15 Public Stop: a real component retry is waiting on the clock when `Component.Stop` is called; Stop returns
   after joining the clock and the worker, without panic, and advancing time runs no pass and reports nothing.
-- [ ] 1.16 Coverage and budget: a blocked run gate or a failing pass at the oldest alarm warns then; a younger
+  Test: `TestStopJoinsAWaitingRetry`.
+- [x] 1.16 Coverage and budget: a blocked run gate or a failing pass at the oldest alarm warns then; a younger
   admission, including the 257th, keeps its time and links; an admission during a successful pass stays owed and
   links; retries stop after the newest + 30 minutes; a covered retry starts no scan; a full queue requeues 30 s
-  later without a report or a later stop time.
-- [ ] 1.17 Both #662 probes replayed against D5: expiry racing with coverage, and a retry meeting a full queue
+  later without a report or a later stop time. Tests: `TestTheAlarmComesAtTheOldestRequestsBound`,
+  `TestTheAlarmIsRaisedOnce`, `TestAYoungerRequestKeepsItsOwn30Minutes`,
+  `TestASuccessCoversRequestsAcceptedBeforeItsDequeue`, `TestRetryingStops30MinutesAfterTheNewestRequest`,
+  `TestACoveredRetryStartsNoScan`, `TestARetryMeetingAFullQueueTriesAgain`, `TestATransientFailureWarnsAtOnceAndStillLinks`.
+- [x] 1.17 Both #662 probes replayed against D5: expiry racing with coverage, and a retry meeting a full queue
   across a covering success; the link, public health and later admissions' eligibility are checked and the outcome
-  is recorded on #662 (the owner decides its closure).
-- [ ] 1.18 Guard: an ordinary lifecycle request keeps its three attempts, WARN and recovery, and the links-only
-  clock never retries it.
+  is recorded on #662 (the owner decides its closure). Tests: `TestAnAlarmAndACoveringSuccessAreOrdered`,
+  `TestARetryMeetingAFullQueueTriesAgain`.
+- [x] 1.18 Guard: an ordinary lifecycle request keeps its three attempts, WARN and recovery, and the links-only
+  clock never retries it. Test: `TestOrdinaryLifecycleRequestsAreUnchanged`.
 
 ## 2. Implementation
 
@@ -69,7 +75,7 @@ asserts the stored passage target and public health.
 - [x] 2.5 Superseded by 2.7 (D5 amended after review round 6). Index-lag retry, terminal WARN and health condition,
   Stop (D5).
 - [x] 2.6 Seed link digests, the visibility listing and the links-only request in ast-source and doc-source (D4).
-- [ ] 2.7 Replace the deadline tracker, per-admission numbers, deadline buckets, retry ownership and per-pass retry
+- [x] 2.7 Replace the deadline tracker, per-admission numbers, deadline buckets, retry ownership and per-pass retry
   goroutines with D5's owed record (`owedSince`, `sincePass`, `lastAdmit`, `retryAt`) and one clock beside the
   worker; acceptance, coverage and reporting under one lock; queue, request, sources and wire unchanged.
 
@@ -84,7 +90,7 @@ asserts the stored passage target and public health.
   stack): `code_impact {"query":"NewBodyResolver","limit":100}` lists `buildBodyResolver` with `linked_by`, and
   `code_context {"query":"buildPayloadRegistry"}` has `mentioned_in`; record both on the PR.
 
-- [ ] 3.4 Overlay mutants of D5's transitions (cover from `sincePass`, alarm from `owedSince`, stop from
+- [x] 3.4 Overlay mutants of D5's transitions (cover from `sincePass`, alarm from `owedSince`, stop from
   `lastAdmit`, the immediate non-index signal, the full-queue requeue) are each caught.
 - [ ] 3.5 Independent review of the resulting head: a fresh `reviewed-by` record, under the continuation ruling for
   the later round, replaying 1.12–1.17.

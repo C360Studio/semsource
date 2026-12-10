@@ -98,25 +98,19 @@ type Component struct {
 	onLifecyclePass      func(graph.LifecycleRunRequest, graph.LifecycleRunResponse, error)
 	onLifecycleStat      func(path string)
 	beforeLifecycleAdmit func()
-	// now and after replace the links-only retry's clock and timer in tests;
-	// linksBound shortens the links-only deadline; onLifecycleSettled runs
-	// once a dequeued request's outcome is settled (health, retry, cover).
+	// now replaces the links-only clock's time in tests; linksBound shortens
+	// the links-only bound; onLifecycleSettled runs once a dequeued request's
+	// outcome is settled; clockAfter replaces the links-only clock's timer;
+	// onLinksWatched runs after each clock evaluation with the time it judged
+	// by and when it evaluates next.
 	now                func() time.Time
-	after              func(time.Duration) <-chan time.Time
 	linksBound         time.Duration
 	onLifecycleSettled func(graph.LifecycleRunRequest)
-	// onLinksRetry reports each woken links-only retry: "queued", "covered"
-	// or "expired"; onLinksExpired, each queued request the deadline watcher
-	// reports; deadlineAfter is that watcher's timer.
-	onLinksRetry   func(outcome string)
-	onLinksExpired func()
-	deadlineAfter  func(time.Duration) <-chan time.Time
-	// onLinksWatched runs after each deadline-watcher evaluation, with the
-	// clock reading it judged by.
-	onLinksWatched func(at time.Time)
+	clockAfter         func(time.Duration) <-chan time.Time
+	onLinksWatched     func(at, next time.Time)
 
-	// links tracks the unserved links-only admissions and their deadlines.
-	links linksDue
+	// links is the links-only work owed and its clock's state (D5).
+	links linksOwed
 }
 
 // NewComponent constructs the supersession component from raw config and deps.
@@ -221,7 +215,7 @@ func (c *Component) Start(ctx context.Context) error {
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
 
 	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
-	c.workers.Go(func() { c.watchLinksDeadlines(runCtx) })
+	c.workers.Go(func() { c.runLinksClock(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {
 		c.workers.Go(func() { c.periodic(runCtx, d) })
@@ -412,7 +406,6 @@ func (c *Component) Stop(ctx context.Context) error {
 	// Sealed before the worker is cancelled: from here a lifecycle request is
 	// refused rather than accepted into a queue nothing will run.
 	c.lifecycle.close()
-	c.links.reset()
 	if cancel != nil {
 		cancel()
 	}
