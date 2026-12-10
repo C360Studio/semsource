@@ -18,6 +18,10 @@ services:
       - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
       - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
     restart: "no"
+    # Pinned, not inherited: the base file reads NATS_URL from the shell, which
+    # could point this project at another broker (PR #666 review round 1).
+    environment:
+      - NATS_URL=nats://nats:4222
   nats:
     ports: !override
       - "127.0.0.1:35222:4222"

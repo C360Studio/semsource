@@ -7,10 +7,16 @@ land. Relationship 1/7 → 3/7 at the harness's ready gate, 4/7 once doc links a
 the inventory stays 2/11 with 2 wrong assertions.**
 
 **At `ready`, the doc links are not there yet.** `run.sh` starts asking once `phase: ready`, `index.ready` and
-`embedding.ready` all hold. On both bands the links-only pass that writes doc-to-code links finished *after* that
-gate, while the questions were being asked. Its retries and timing are as the beta.17 release notes describe, and
-no status field reports it. So each band is reported twice: the **scored** run, at the harness's gate, and a
-**settled** re-ask of the same store after the log records `doc links reconciled` with `error: null`.
+`embedding.ready` all hold. On both bands the links-only pass that writes doc-to-code links succeeded only *after*
+that gate. Its retries and timing are as the beta.17 release notes describe, and no status field reports it.
+- **Dogfood:** the links landed while the questions were being asked, in both legs that were asked at the gate.
+- **Relationship band:** the last question completed at 03:09:36, and the successful reconcile followed at 03:11:20.
+
+So each band is reported at the harness's gate and again **settled**, re-asked after the log records
+`doc links reconciled` with `error: null`.
+- **Relationship band:** the gate run and the settled run share one store, `semrel17`.
+- **Dogfood:** the headline scored run used `semb17`. The same-store pair is the timed and settled runs on a second
+  fresh project, `semb17b`.
 
 **Date:** 2026-12-10 (UTC). **Machine:** the Intel Mac mini (i7-8700B, x86_64/Darwin), beside the live dogfood stack,
 which was already on beta.17 (step 3) and was never named by these commands. **Image:**
@@ -125,9 +131,10 @@ These are the `semrel17` records ([`rel-v1-beta17/evidence/links-and-relink.json
 - **Readiness timing.** `up` was at 02:58:26, and the stack reported:
   - `phase: ready` at 02:59:53
   - `embedding.ready` at 03:00:43
-  - `index.ready` only by 03:09:09. Its samples read 36,987 of 45,214 at 03:08:18, 36,996 at 03:08:39 and
-    45,214 at 03:09:09 ([`index-samples.jsonl`](rel-v1-beta17/evidence/index-samples.jsonl),
-    [`semrel17-run-timestamped.txt`](rel-v1-beta17/evidence/semrel17-run-timestamped.txt)).
+  - `index.ready` only by 03:09:09. The retained samples read 36,996 of 45,214 at 03:08:39 and 45,214 at 03:09:09
+    ([`index-samples.jsonl`](rel-v1-beta17/evidence/index-samples.jsonl)). The harness's readiness polls are in
+    [`semrel17-run-timestamped.txt`](rel-v1-beta17/evidence/semrel17-run-timestamped.txt).
+    A status read at 03:08:18 showed 36,987, but it is not retained.
 
   Between 03:01 and 03:08:35, `semrel17`'s NATS container ran at about 400% CPU, and the live stack at 15–20%.
   From `up` to the band's result took about 11 minutes; beta.16's took about 8. Whether the repeated links-only
@@ -135,14 +142,27 @@ These are the `semrel17` records ([`rel-v1-beta17/evidence/links-and-relink.json
 
 ## How it ran
 
-The scored legs ran as projects `semb17`, `semb17b` and `semrel17`. All three still hold their NATS volumes on
-the mini, so a repeat uses unused names (`semb17r`, `semrel17r` below). Run it from the repository root. `W` is an
-empty directory.
+The scored legs ran as projects `semb17`, `semb17b` and `semrel17`. They were removed with their volumes after the
+results were committed (PR #666 review round 1), so the names are free again. A repeat still uses its own names
+(`semb17r`, `semrel17r` below). Run it with bash from the repository root. `W` is an empty directory.
 
 On the mini, `docker pull` from an agent shell needs the credential-helper shim. The compose files pin the image
 by digest, so `up` pulls it.
 
-```sh
+**Endpoints are pinned, not inherited.**
+- **Broker:** both overlays set `NATS_URL=nats://nats:4222`, so each project's SemSource talks only to its own
+  NATS whatever the shell exports. The original containers ran with that value. The pin itself was added in review.
+- **HTTP:** every harness and inventory call sets `SEMSOURCE_HOST=127.0.0.1` and the project's loopback port.
+
+**A leg fails loudly and still stops.**
+- `pipefail` keeps a timestamped harness run's exit status.
+- `linked` gives up when the service logs that links-only retrying stopped (`doc links stay unwritten`), or after
+  40 minutes. Its bound is 30 minutes.
+- Each leg runs its steps with `&&`, records the first failure, writes no settled result after a failed wait, and
+  always stops its project.
+
+```bash
+set -o pipefail
 W=<empty workdir>
 mkdir -p $W/dogfood $W/configs-dog $W/configs-rel
 git archive 758a805 | tar -x -C $W/dogfood && rm -rf $W/dogfood/scripts/scorecard
@@ -151,40 +171,58 @@ cp scripts/scorecard/results/beta15-tier0/tier0.json $W/configs-dog/
 cp scripts/scorecard/results/rel-v1/rel.json $W/configs-rel/
 scripts/scorecard/corpus-rel.sh $W/rel
 Q=scripts/scorecard/results/beta16-tier0/questions-v8-d10-86626c0.json
+QR=scripts/scorecard/questions-rel.json
 ts() { while IFS= read -r l; do printf '%s %s\n' "$(date -u +%H:%M:%S)" "$l"; done; }
-linked() { until docker logs "$1" 2>&1 | grep 'doc links reconciled' | grep -q '"error":null'; do sleep 15; done; }
+# linked <container>: wait for a doc-link reconcile with error null; fail on the terminal stop or after 40 min.
+linked() {
+  local end=$(( $(date +%s) + 2400 )) log
+  while :; do
+    log=$(docker logs "$1" 2>&1) || return 1
+    grep 'doc links reconciled' <<<"$log" | grep -q '"error":null' && return 0
+    grep -q 'doc links stay unwritten' <<<"$log" && { echo "$1: links-only retrying stopped" >&2; return 1; }
+    [ "$(date +%s)" -lt "$end" ] || { echo "$1: no successful doc-link reconcile in 40 min" >&2; return 1; }
+    sleep 15
+  done
+}
+ask() { SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT=$1 SCORECARD_QUESTIONS=$2 scripts/scorecard/run.sh "$3"; }
+inv() { SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh $W/rel "$1"; }  # installs gopls v0.20.0 itself
 
 # Dogfood: scored at the harness's gate (timestamped), then settled on the same store.
 dog() { SEMB17_CONFIGS=$W/configs-dog SEMB17_CORPUS=$W/dogfood SEMSOURCE_CONFIG=tier0.json docker compose -p semb17r \
   -f docker-compose.yml -f scripts/scorecard/results/beta17-tier0/compose.semb17.yml "$@"; }
-dog up -d nats semsource
-SEMSOURCE_HTTP_PORT=28080 SCORECARD_QUESTIONS=$Q scripts/scorecard/run.sh beta17-tier0-dogfood-B 2>&1 | ts > $W/dog-run.txt
-linked semb17r-semsource-1
-SEMSOURCE_HTTP_PORT=28080 SCORECARD_QUESTIONS=$Q scripts/scorecard/run.sh beta17-tier0-dogfood-B-linked
-dog stop
+rc=0
+dog up -d nats semsource \
+  && ask 28080 $Q beta17-tier0-dogfood-B 2>&1 | ts > $W/dog-run.txt \
+  && linked semb17r-semsource-1 \
+  && ask 28080 $Q beta17-tier0-dogfood-B-linked || rc=$?
+dog stop; [ $rc -eq 0 ] || echo "dogfood leg failed (exit $rc); see $W/dog-run.txt" >&2
 
 # Relationship band and inventory: at the gate, then settled.
 rel() { SEMREL_CONFIGS=$W/configs-rel SEMREL_CORPUS=$W/rel SEMSOURCE_CONFIG=rel.json docker compose -p semrel17r \
   -f docker-compose.yml -f scripts/scorecard/results/rel-v1-beta17/compose.rel17.yml "$@"; }
-rel up -d nats semsource
-SEMSOURCE_HTTP_PORT=38080 SCORECARD_QUESTIONS=scripts/scorecard/questions-rel.json scripts/scorecard/run.sh rel-v1-beta17-B 2>&1 | ts > $W/rel-run.txt
-SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh $W/rel rel-v1-beta17-inventory   # installs gopls v0.20.0 itself
-linked semrel17r-semsource-1
-SEMSOURCE_HTTP_PORT=38080 SCORECARD_QUESTIONS=scripts/scorecard/questions-rel.json scripts/scorecard/run.sh rel-v1-beta17-B-linked
-SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh $W/rel rel-v1-beta17-inventory-linked
-rel stop
+rc=0
+rel up -d nats semsource \
+  && ask 38080 $QR rel-v1-beta17-B 2>&1 | ts > $W/rel-run.txt \
+  && inv rel-v1-beta17-inventory \
+  && linked semrel17r-semsource-1 \
+  && ask 38080 $QR rel-v1-beta17-B-linked \
+  && inv rel-v1-beta17-inventory-linked || rc=$?
+rel stop; [ $rc -eq 0 ] || echo "relationship leg failed (exit $rc); see $W/rel-run.txt" >&2
 ```
 
 `run.sh` and `inventory.sh` write their results to `scripts/scorecard/results/<label>.json`. The committed
 `-linked` and `-timed` files were then moved into `beta17-tier0/` and `rel-v1-beta17/`; compare with `git diff`
 after the same moves.
 
-As committed, the run differed from this recipe in two ways:
-- The scored dogfood result comes from `semb17`, which was not timestamped. The timestamped leg and the settled
-  re-ask came from a second fresh project, `semb17b` (label `beta17-tier0-dogfood-B-timed`, then `-linked`).
-- `GOPLS` was left unset, so `inventory.sh` installed gopls itself.
+As committed, the run differed from this recipe in four ways:
+- **Scored dogfood.** It comes from `semb17`, which was not timestamped. The timestamped leg and the settled re-ask
+  came from a second fresh project, `semb17b` (label `beta17-tier0-dogfood-B-timed`, then `-linked`).
+- **Gopls.** `GOPLS` was left unset, so `inventory.sh` installed gopls itself.
+- **Waits and failure handling.** The settled waits were plain unbounded log polls, and the steps ran one by one.
+  Every step succeeded.
+- **Endpoints.** `SEMSOURCE_HOST` was not set, and nothing in the shell set it or `NATS_URL`.
 
-Each project ran alone and was stopped, not removed, before the next started. No volume was deleted.
+Each project ran alone and was stopped before the next started. The live stack was never named.
 
 ## Not covered
 

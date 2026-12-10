@@ -7,43 +7,43 @@
 02:55:52   {"phase":"ready","index":false,"embedding":true,"total_entities":7828}
 02:56:02   {"phase":"ready","index":false,"embedding":true,"total_entities":7828}
 02:56:12 ready — total_entities=7828
-02:56:14 D01   doc-early  doc_context   correct    nodes=20  body=18101   top=111     
-02:56:15 D02   doc-early  doc_context   correct    nodes=20  body=4076    top=48      
-02:56:16 D03   doc-early  doc_context   correct    nodes=20  body=23488   top=451     
-02:56:18 D04   doc-late   doc_context   correct    nodes=20  body=16982   top=575     
-02:56:20 D05   doc-late   doc_context   correct    nodes=19  body=18860   top=446     
-02:56:22 D06   doc-late   doc_context   correct    nodes=20  body=14346   top=528     
-02:56:24 D07   doc-late   doc_context   correct    nodes=20  body=12507   top=528     
-02:56:26 D08   doc-late   doc_context   correct    nodes=19  body=10090   top=105     
-02:56:29 D09   doc-late   doc_context   correct    nodes=20  body=20215   top=1148    
-02:56:33 D10   doc-late   doc_context   correct    nodes=20  body=21094   top=392     
-02:56:34 C01   code       code_context  correct    nodes=1   body=674     top=674     
-02:56:34 C02   code       code_context  correct    nodes=1   body=117     top=117     
-02:56:35 C03   code       code_context  correct    nodes=1   body=2478    top=2478    
-02:56:36 C04   code       code_search   correct    nodes=20  body=13941   top=1393    
-02:56:36 C05   code       code_search   correct    nodes=20  body=16261   top=174     
-02:56:37 C06   code       code_search   correct    nodes=20  body=22859   top=1059    
-02:56:40 I01   impact     code_impact   correct    nodes=1   body=674     top=674     
-02:56:43 I02   impact     code_impact   correct    nodes=1   body=117     top=117     
-02:56:43 N01   negative   code_context  correct    nodes=0   body=0       top=0       
-02:56:45 N02   negative   doc_context   correct    nodes=20  body=10786   top=111     
-02:56:47 X01   discrimination doc_context   correct    nodes=20  body=12787   top=218     
+02:56:14 D01   doc-early  doc_context   correct    nodes=20  body=18101   top=111
+02:56:15 D02   doc-early  doc_context   correct    nodes=20  body=4076    top=48
+02:56:16 D03   doc-early  doc_context   correct    nodes=20  body=23488   top=451
+02:56:18 D04   doc-late   doc_context   correct    nodes=20  body=16982   top=575
+02:56:20 D05   doc-late   doc_context   correct    nodes=19  body=18860   top=446
+02:56:22 D06   doc-late   doc_context   correct    nodes=20  body=14346   top=528
+02:56:24 D07   doc-late   doc_context   correct    nodes=20  body=12507   top=528
+02:56:26 D08   doc-late   doc_context   correct    nodes=19  body=10090   top=105
+02:56:29 D09   doc-late   doc_context   correct    nodes=20  body=20215   top=1148
+02:56:33 D10   doc-late   doc_context   correct    nodes=20  body=21094   top=392
+02:56:34 C01   code       code_context  correct    nodes=1   body=674     top=674
+02:56:34 C02   code       code_context  correct    nodes=1   body=117     top=117
+02:56:35 C03   code       code_context  correct    nodes=1   body=2478    top=2478
+02:56:36 C04   code       code_search   correct    nodes=20  body=13941   top=1393
+02:56:36 C05   code       code_search   correct    nodes=20  body=16261   top=174
+02:56:37 C06   code       code_search   correct    nodes=20  body=22859   top=1059
+02:56:40 I01   impact     code_impact   correct    nodes=1   body=674     top=674
+02:56:43 I02   impact     code_impact   correct    nodes=1   body=117     top=117
+02:56:43 N01   negative   code_context  correct    nodes=0   body=0       top=0
+02:56:45 N02   negative   doc_context   correct    nodes=20  body=10786   top=111
+02:56:47 X01   discrimination doc_context   correct    nodes=20  body=12787   top=218
 02:56:49 X02   discrimination doc_context   miss       nodes=20  body=17202   top=575     top node missing: -p 8083:8083
-02:56:52 P01   composition code_impact   correct    nodes=1   body=674     top=674     
-02:56:53 P02   composition code_impact   correct    nodes=1   body=142     top=142     
-02:56:55 P03   composition code_impact   correct    nodes=1   body=125     top=125     
-02:56:59 P04   composition code_impact   correct    nodes=1   body=680     top=680     
-02:56:59 L01   loose      code_search   correct    nodes=20  body=8228    top=44      
+02:56:52 P01   composition code_impact   correct    nodes=1   body=674     top=674
+02:56:53 P02   composition code_impact   correct    nodes=1   body=142     top=142
+02:56:55 P03   composition code_impact   correct    nodes=1   body=125     top=125
+02:56:59 P04   composition code_impact   correct    nodes=1   body=680     top=680
+02:56:59 L01   loose      code_search   correct    nodes=20  body=8228    top=44
 02:57:00 L02   loose      code_search   miss       nodes=20  body=16824   top=236     none of expect_any present
-02:57:01 L03   loose      code_search   correct    nodes=20  body=12151   top=1489    
-02:57:02 L04   loose      code_search   correct    nodes=20  body=11002   top=262     
-02:57:03 L05   loose      doc_context   correct    nodes=19  body=17892   top=667     
-02:57:04 L06   loose      code_search   correct    nodes=20  body=9062    top=1393    
+02:57:01 L03   loose      code_search   correct    nodes=20  body=12151   top=1489
+02:57:02 L04   loose      code_search   correct    nodes=20  body=11002   top=262
+02:57:03 L05   loose      doc_context   correct    nodes=19  body=17892   top=667
+02:57:04 L06   loose      code_search   correct    nodes=20  body=9062    top=1393
 02:57:05 L07   loose      code_search   miss       nodes=20  body=13979   top=40      none of expect_any present
-02:57:06 LX01  lexical    doc_context   correct    nodes=4   body=2931    top=108     
-02:57:07 LX02  lexical    doc_context   correct    nodes=3   body=4206    top=888     
-02:57:07 LX03  lexical    code_search   correct    nodes=20  body=10077   top=41      
-02:57:08 
+02:57:06 LX01  lexical    doc_context   correct    nodes=4   body=2931    top=108
+02:57:07 LX02  lexical    doc_context   correct    nodes=3   body=4206    top=888
+02:57:07 LX03  lexical    code_search   correct    nodes=20  body=10077   top=41
+02:57:08
 02:57:08 === beta17-tier0-dogfood-B-timed: 33/36  (repeats=3) ===
 02:57:08 code: 6/6
 02:57:08 composition: 4/4
@@ -54,12 +54,12 @@
 02:57:08 lexical: 3/3
 02:57:08 loose: 5/7
 02:57:08 negative: 2/2
-02:57:08 
+02:57:08
 02:57:08 --- evidence precision (doc bands) ---
 02:57:08 median top-node body: 451 bytes
 02:57:08 mean  total body:     15975 bytes
 02:57:08 mean  nodes/answer:   19.8
-02:57:08 
+02:57:08
 02:57:08 --- latency (first call per question; same-machine comparisons only) ---
 02:57:08 code: median 86 ms, p95 111 ms (n=6)
 02:57:08 composition: median 709 ms, p95 1108 ms (n=4)
@@ -70,7 +70,7 @@
 02:57:08 lexical: median 141 ms, p95 145 ms (n=3)
 02:57:08 loose: median 88 ms, p95 411 ms (n=7)
 02:57:08 negative: median 401 ms, p95 401 ms (n=2)
-02:57:08 
+02:57:08
 02:57:08 --- context cost (first call per question; tokens ~ bytes/4, estimate) ---
 02:57:08 code: total 86411 B (~21602 tok), mean 14401 B
 02:57:08 composition: total 18912 B (~4728 tok), mean 4728 B
@@ -83,7 +83,7 @@
 02:57:08 negative: total 21706 B (~5426 tok), mean 10853 B
 02:57:08 all bands: total 648115 B (~162028 tok)
 02:57:08 schema overhead (tools/list): 10175 B (~2543 tok), 9 tools — session-fixed, excluded from the figures above
-02:57:08 
+02:57:08
 02:57:08 --- discrimination (top node answers on its own) ---
 02:57:08 passed:     1/2
 02:57:08 imprecise:  0 (top node carried the confusable value too)
