@@ -1,0 +1,8 @@
+{
+  "name": "semsource-ui-profile-smoke",
+  "private": true,
+  "description": "Only so ateam test-spec can parse ui-profile.spec.mjs; the smoke image installs ui/package-lock.json",
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

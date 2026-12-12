@@ -8,7 +8,7 @@
 #
 # This job closes that gap: on PRs touching the surfaces that can break the
 # profile, build the UI locally (`task ui:smoke:dev` — no registry, no publish)
-# and run the same ui-profile.spec.cjs the release smoke runs. Path-filtered so
+# and run the same ui-profile.spec.mjs the release smoke runs. Path-filtered so
 # docs-only PRs stay fast.
 name: UI smoke (dev)
 

@@ -3,7 +3,7 @@
 # does, so it needs the owner's gate-change-approved label. herdr 0.9.5 (the
 # older terminal multiplexer) is not supported.
 #
-# SemSource deviation from upstream v0.4.18, unchanged since v0.4.13 (PR #538 review): the launcher may
+# SemSource deviation from upstream v0.6.5, unchanged since v0.4.13 (PR #538 review): the launcher may
 # dismiss only an informational notice; a trust, permission or unrecognized
 # dialog is the owner's decision, so the launch stops and names the terminal.
 #

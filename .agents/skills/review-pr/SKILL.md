@@ -11,7 +11,7 @@ Read [the reviewer contract](../../contracts/reviewer.md) first; it names the pr
 
 ## 1. Pick the PR
 
-Use the PR the user named. Otherwise list the open, non-draft PRs whose `implemented-by:` line does not name you and whose comments hold no record (`reviewed-by:` with `Reviewed at <sha>`) for the current head: `gh pr list --state open --json number,title,isDraft,headRefOid,body`, then `gh pr view <n> --comments` (`tea` on Gitea). One candidate: review it and say which. Zero or several: ask which PR to review, then stop.
+Use the PR the user named. Otherwise list the open, non-draft PRs whose `implemented-by:` line does not name you and whose comments hold no record (`reviewed-by:` with `Reviewed at <sha>`) for the current head: `gh pr list --state open --json number,title,isDraft,headRefOid,body`, then `gh pr view <n> --comments` (`tea` on Gitea). When there is one candidate, review it and say which PR it is. When there are none or several, ask which PR to review, then stop.
 
 ## 2. State the Problem and Your Own Approach
 
@@ -19,7 +19,7 @@ Read the PR description and the issue it closes or addresses. State the problem 
 
 ## 3. Review
 
-Check out the PR head detached at `.worktrees/<agent>-review-pr-<n>` (`git worktree add --detach .worktrees/<agent>-review-pr-<n> <head-sha>`), never in the author's worktree. When a host launch already started you in that checkout at the head, use it. Read the complete base-to-head diff and the callers, tests, fixtures, and configuration it touches. Compare it with your approach: a difference is a finding only when the PR's choice is worse. Pragmatic, idiomatic, simple yet thorough code beats complex or clever code (the Ponytail ladder). For each finding, try to refute it, then report the failure mechanism, location, minimal correction, and how to verify. On a code PR, run `task verify` in the checkout and record the result verbatim.
+Check out the PR head detached at `.worktrees/<agent>-review-pr-<n>` (`git worktree add --detach .worktrees/<agent>-review-pr-<n> <head-sha>`), never in the author's worktree. When a host launch already started you in that checkout at the head, use it. Read the complete base-to-head diff and the callers, tests, fixtures, and configuration it touches. Compare it with your approach: a difference is a finding only when the PR's choice is worse. Pragmatic, idiomatic, simple yet thorough code beats complex or clever code (the Ponytail ladder). For each finding, try to refute it, then report the failure mechanism, location, minimal correction, and how to verify. On a code PR, run `task verify` in the checkout and record the result verbatim. A fresh checkout has no installed packages, so before `task verify`, run `npm ci` in each package directory whose tests `test:spec` scans (`npm ci --prefix ui` in ateam).
 
 ## 4. Post the Record
 
@@ -32,7 +32,13 @@ Verdict: APPROVE | REQUEST CHANGES
 <findings, checks run, unavailable evidence, limitations>
 ```
 
-Name your provider, model as `.agents/review-policy.json` lists it (for example `opus`), and reasoning effort. Remove the review checkout (`git worktree remove .worktrees/<agent>-review-pr-<n>`) once the comment is posted. No sync of yours delivers the record: each checkout keeps its own `.ateam/state.json`, and the record reaches the developer when their checkout runs `ateam state sync`. When the launch spec gave you a `return_to`, run `ateam review notify --record <file> --return-to <id> <n>`, adding `--from <your conversation id>` on Enjoy (herdr's launch prompts name your terminal or pane as `--from`): it sends only `review record for PR #<n> landed at <sha>; run ateam state sync, then ateam state pickup`, plus the `ateam review request --reviewer-session <your id> --return-to <id> <n>` line the author runs to send the next round back to you, or prints the host tool to call, never your findings. A re-review message names the commit you reviewed and the new head: check out the new head as above, confirm each finding of your record is closed and review the commits since yours (`<record-sha>..<head>`), widening to the full base-to-head diff only as the reviewer contract's later-round rule says, rerun `task verify`, and post a new record. If your context is past your host's handoff threshold, run `ateam review notify --decline --return-to <id> <n>` instead, and the author launches a fresh reviewer. End your conclusion with 1–2 lines naming what you skipped or did not check and any residual risk.
+Name your provider, model as `.agents/review-policy.json` lists it (for example `opus`), and reasoning effort. Once the comment is posted, remove the review checkout (`git worktree remove .worktrees/<agent>-review-pr-<n>`). No sync of yours delivers the record: each checkout keeps its own `.ateam/state.json`, and the record reaches the developer when their checkout runs `ateam state sync`.
+
+When the launch spec gave you a `return_to`, run `ateam review notify --record <file> --return-to <id> <n>`, adding `--from <your conversation id>` on Enjoy (herdr's launch prompts name your terminal or pane as `--from`): it sends only `review record for PR #<n> landed at <sha>; run ateam state sync, then ateam state pickup`, plus the `ateam review request --reviewer-session <your id> --return-to <id> <n>` line the author runs to send the next round back to you, or prints the host tool to call, never your findings.
+
+A re-review message names the commit you reviewed and the new head. On one, check out the new head as above, confirm each finding of your record is closed and review the commits since yours (`<record-sha>..<head>`), widening to the full base-to-head diff only as the reviewer contract's later-round rule says, rerun `task verify`, and post a new record. When your context is past your host's handoff threshold, do not review the new head: run `ateam review notify --decline --return-to <id> <n>` instead, and the author launches a fresh reviewer.
+
+End your conclusion with 1–2 lines naming what you skipped or did not check and any residual risk.
 
 ## 5. Clear the Merge Check
 

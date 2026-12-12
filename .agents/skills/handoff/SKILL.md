@@ -11,7 +11,7 @@ From [the shared protocol](../../protocol.md), read § 1 and § 2 step 5 (Close)
 
 ## 1. Reconcile the Checkpoint
 
-Call the `ateam_state` MCP tool (`{"action": "handoff", ...}`, with `"dir": "<worktree root>"` when you work in a claimed worktree, so the handoff lands in its slot and on its PR) or run `ateam state handoff` in your checkout with the 5 semantic fields:
+Call the `ateam_state` MCP tool (`{"action": "handoff", ...}`) or run `ateam state handoff` in your checkout. When you work in a claimed worktree, add `"dir": "<worktree root>"` to the MCP call, so the handoff lands in that worktree's slot and on its PR. Give the 5 semantic fields:
 
 - `goal`: PR/issue and the authorized outcome
 - `addresses`: PR, worktree, branch, checkpoint SHA, and evidence locations
@@ -19,13 +19,13 @@ Call the `ateam_state` MCP tool (`{"action": "handoff", ...}`, with `"dir": "<wo
 - `done_when`: Acceptance criteria and remaining verification gates
 - `checks_to_run`: Cheap reconciliation commands and remaining unrun validation
 
-Pass `post` explicitly over MCP: `post:false` saves a local-only checkpoint, and `post:true` posts it as a PR comment when posting is authorized. An omitted `post` posts. The CLI posts unless given `--no-post`. To correct a handoff, run it again: the new comment supersedes the last one, and the newest comment and the local record are what pickup and a coordinator read. `--no-post` (`post:false`) is for a local-only checkpoint, never a correction, since the pull request would keep the wrong text.
+Over MCP, pass `post` explicitly: `post:false` saves a local-only checkpoint, and, when posting is authorized, `post:true` posts it as a PR comment. An omitted `post` posts. The CLI posts unless given `--no-post`. To correct a handoff, run it again: the new comment supersedes the last one, and the newest comment and the local record are what pickup and a coordinator read. `--no-post` (`post:false`) is for a local-only checkpoint, never a correction, since the pull request would keep the wrong text.
 
 `ateam` automatically attaches the deterministic git snapshot (`branch`, `HEAD` SHA, dirty status, worktree list, active `Hold:` lines, and `// shortcut:` locations) so the next session can detect any drift.
 
 ## 2. Return the 5-Field Pickup Prompt
 
-Output the canonical 5-field block in the conversation (and post to the draft PR when transferring across sessions):
+Output the canonical 5-field block in the conversation. When you transfer the work to another session, also post it to the draft PR:
 
 ```text
 Goal: <PR/issue in hand and authorized outcome; milestone order lives in the forge (`ateam state next`), not here>
@@ -37,4 +37,4 @@ Checks to run: <Reconciliation commands and remaining validation>
 
 End by instructing the next session to run `/pickup` (`ateam state pickup`).
 
-At a code PR's ready-for-review under the review policy's `review_launch: manual` (the default), this handoff is the stop: name the PR and the reviewer runs `ateam review request <n>` prints in `Done when`, so a person or a scheduled workflow can start the reviewer.
+When the review policy sets `review_launch: manual` (the default) and a code PR reaches ready-for-review, this handoff is where you stop. In `Done when`, name the PR and the reviewer runs that `ateam review request <n>` prints, so that a person or a scheduled workflow can start the reviewer.
