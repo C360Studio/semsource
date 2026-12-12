@@ -7,6 +7,7 @@
       "claude:fable",
       "claude:claude-fable-5-1",
       "claude:claude-fable-5-2",
+      "codex:gpt-6.3-astra",
       "codex:gpt-6.2-astra",
       "codex:gpt-6-astra",
       "gemini:gemini-4-carbon"
