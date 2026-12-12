@@ -234,8 +234,8 @@ rules replace their text in this repository and win over it:
   (cleanup step 4), replace that one leading word with `scripts/ateam` and change nothing else, the quoted arguments
   included. The owner approves that command; step 5 runs it verbatim from the repository root, and its `! <command>`
   fallback prints the same command.
-- **Judge placement.** The judge contract's rule to place an unplaced issue that is not a bug in `Under consideration`
-  does not apply: SemSource has no such milestone. Read its bug definition with SemSource in place of ateam. Place an
+- **Judge placement.** The judge contract sets no placement rule since v0.6.3; this one is SemSource's, and there is
+  no `Under consideration` milestone. A bug is SemSource doing something other than its docs or specs say. Place an
   unplaced non-bug issue in `Backlog: ideas` when it is an adopter ask, a competitive investigation or a scorecard
   probe; in `Backlog` when it is another follow-up that names the trigger (consumer ask, adopter answer, measured
   headroom) that would schedule it; otherwise answer "cannot decide", which returns the placement to the owner. Never

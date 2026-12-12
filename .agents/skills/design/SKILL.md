@@ -11,7 +11,7 @@ Read [the architect contract](../../contracts/architect.md) first; it names the 
 
 ## 1. Inventory What Exists
 
-Open every file the change touches and record each claim as `file:line`, opened in this session, never remembered. Run `git log -S '<symbol>'` before calling anything dead.
+Open every file the change touches in this session, and record each claim as `file:line` from what you opened, never from memory. Run `git log -S '<symbol>'` before calling anything dead.
 
 ## 2. Write design.md in OpenSpec's Sections
 

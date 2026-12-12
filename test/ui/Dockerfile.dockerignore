@@ -5,4 +5,4 @@
 !test/
 !test/ui/
 !test/ui/playwright.config.cjs
-!test/ui/ui-profile.spec.cjs
+!test/ui/ui-profile.spec.mjs

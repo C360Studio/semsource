@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+import { test, expect } from "@playwright/test";
 
 const pollTimeoutMs = Number(process.env.UI_PROFILE_TIMEOUT_MS || 240_000);
 const pollIntervalMs = Number(process.env.UI_PROFILE_POLL_MS || 1_000);
@@ -378,6 +378,8 @@ async function assertGraphWebSocket(page) {
   });
 }
 
+// spec: ui-profile / Same-origin SemSource routes for the UI profile
+// spec: ui-profile / Light Playwright UI-profile smoke
 test("advertised API routes stay behind the Caddy allowlist", async ({
   page,
   request,
@@ -403,6 +405,8 @@ test("advertised API routes stay behind the Caddy allowlist", async ({
   await assertGraphWebSocket(page);
 });
 
+// spec: ui-profile / Same-origin SemSource routes for the UI profile
+// spec: ui-profile / Light Playwright UI-profile smoke
 test("retired and unknown routes return terminal JSON 404", async ({
   request,
 }) => {
@@ -426,6 +430,7 @@ test("retired and unknown routes return terminal JSON 404", async ({
   }
 });
 
+// spec: ui-profile / Light Playwright UI-profile smoke
 test("workbench exposes real search evidence and keyboard detail", async ({
   page,
   request,

@@ -11,7 +11,7 @@ Run this in the owner's session, at milestone close or whenever pickup lists fin
 
 ## 1. Read What Is There
 
-From the repository root, run `ateam state sync`, then `ateam state pickup` and `git worktree list`. List the agent prefixes present: branches on `claude/`, `codex/`, `gemini/` or `agy/`, and detached review checkouts named `<agent>-review-pr-<n>`. In the owner's session cover every prefix; run by an agent, cover only your own.
+From the repository root, run `ateam state sync`, then `ateam state pickup` and `git worktree list`. List the agent prefixes present: branches on `claude/`, `codex/`, `gemini/` or `agy/`, and detached review checkouts named `<agent>-review-pr-<n>`. In the owner's session, cover every prefix. When an agent runs this skill outside the owner's session, it covers only its own prefix.
 
 ## 2. Preview Once
 

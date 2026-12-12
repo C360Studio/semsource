@@ -4,6 +4,6 @@ WORKDIR /work
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY test/ui/playwright.config.cjs ./playwright.config.cjs
-COPY test/ui/ui-profile.spec.cjs ./ui-profile.spec.cjs
+COPY test/ui/ui-profile.spec.mjs ./ui-profile.spec.mjs
 
 CMD ["npx", "playwright", "test", "--config", "playwright.config.cjs"]
