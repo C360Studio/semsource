@@ -1,6 +1,7 @@
 # A type's dependents include functions that take, return or receive it
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:dbf977e4f103
 
 Track: design (adds a `fusion-gateway` Requirement and changes the impact closure for every language whose parser
 records parameter, return and receiver types).
