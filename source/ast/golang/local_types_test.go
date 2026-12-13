@@ -148,3 +148,86 @@ func mustParseGo(t *testing.T, name, src string) *goast.File {
 	}
 	return f
 }
+
+// TestParseDirectory_DeclaredNamesShadowPredeclared pins review round 1,
+// finding 3: a package that declares a predeclared spelling (`type error
+// struct{}`) binds its receiver, parameter, result and field uses to that
+// declaration, in the same file or an eligible sibling; a declaration D2
+// cannot pick gives no edge rather than the builtin; and a package declaring
+// none keeps the builtin markers.
+// spec: code-reference-resolution / Go local type names bind within the package and build variant
+func TestParseDirectory_DeclaredNamesShadowPredeclared(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"go.mod":          "module example.com/m\n\ngo 1.22\n",
+		"same/shadow.go":  "package same\n\ntype error struct{ msg string }\n\nfunc (error) Mark() {}\n\nfunc F(x error) error { return x }\n\ntype Holder struct{ e error }\n",
+		"sib/decl.go":     "package sib\n\ntype comparable struct{}\n",
+		"sib/use.go":      "package sib\n\nfunc (c *comparable) M() {}\n\nfunc G(c comparable) comparable { return c }\n\ntype W struct{ c comparable }\n",
+		"amb/r_linux.go":  "package amb\n\ntype rune struct{}\n",
+		"amb/r_darwin.go": "package amb\n\ntype rune struct{}\n",
+		"amb/common.go":   "package amb\n\nfunc R(r rune) {}\n",
+		"plain/plain.go":  "package plain\n\nfunc H(n int, e error) string { return \"\" }\n\ntype P struct{ e error }\n",
+	}
+	for name, src := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := NewParser(testAuthority("acme"), "proj", root).ParseDirectory(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byFile := map[string]*ast.CodeEntity{}
+	for _, r := range results {
+		for _, e := range r.Entities {
+			byFile[r.Path+":"+e.Name] = e
+		}
+	}
+	def := func(key string) string {
+		t.Helper()
+		e := byFile[key]
+		if e == nil {
+			t.Fatalf("%s not emitted", key)
+		}
+		return e.ID
+	}
+	errT, cmpT := def("same/shadow.go:error"), def("sib/decl.go:comparable")
+	tests := []struct {
+		key                  string
+		receiver             string
+		params, rets, refers []string
+	}{
+		{key: "same/shadow.go:Mark", receiver: errT},
+		{key: "same/shadow.go:F", params: []string{errT}, rets: []string{errT}},
+		{key: "same/shadow.go:Holder", refers: []string{errT}},
+		{key: "sib/use.go:M", receiver: cmpT},
+		{key: "sib/use.go:G", params: []string{cmpT}, rets: []string{cmpT}},
+		{key: "sib/use.go:W", refers: []string{cmpT}},
+		{key: "amb/common.go:R"},
+		{key: "plain/plain.go:H", params: []string{"builtin:int", "builtin:error"}, rets: []string{"builtin:string"}},
+		{key: "plain/plain.go:P", refers: []string{"builtin:error"}},
+	}
+	for _, tc := range tests {
+		e := byFile[tc.key]
+		if e == nil {
+			t.Errorf("%s: not emitted", tc.key)
+			continue
+		}
+		if e.Receiver != tc.receiver {
+			t.Errorf("%s receiver = %q, want %q", tc.key, e.Receiver, tc.receiver)
+		}
+		if !reflect.DeepEqual(e.Parameters, tc.params) {
+			t.Errorf("%s parameters = %v, want %v", tc.key, e.Parameters, tc.params)
+		}
+		if !reflect.DeepEqual(e.Returns, tc.rets) {
+			t.Errorf("%s returns = %v, want %v", tc.key, e.Returns, tc.rets)
+		}
+		if !reflect.DeepEqual(e.References, tc.refers) {
+			t.Errorf("%s references = %v, want %v", tc.key, e.References, tc.refers)
+		}
+	}
+}

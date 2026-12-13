@@ -518,7 +518,8 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 
 // typeParamNames returns the names a declaration binds as type parameters:
 // those of tparams (a function's or a generic type's), and those a generic
-// receiver names (`func (b *Box[U, V])`). The result is nil when none are bound.
+// receiver names (`func (b *Box[U, V])`, parentheses allowed). The result is
+// nil when none are bound.
 func typeParamNames(tparams, recv *goast.FieldList) map[string]bool {
 	var bound map[string]bool
 	add := func(name string) {
@@ -538,9 +539,11 @@ func typeParamNames(tparams, recv *goast.FieldList) map[string]bool {
 		}
 	}
 	if recv != nil && len(recv.List) > 0 {
-		typ := recv.List[0].Type
+		// Parentheses are legal around the receiver type, its star operand and
+		// each index (`(Box[T])`, `*(Box[T])`, `Box[(T)]`).
+		typ := goast.Unparen(recv.List[0].Type)
 		if star, ok := typ.(*goast.StarExpr); ok {
-			typ = star.X
+			typ = goast.Unparen(star.X)
 		}
 		var indices []goast.Expr
 		switch t := typ.(type) {
@@ -550,7 +553,7 @@ func typeParamNames(tparams, recv *goast.FieldList) map[string]bool {
 			indices = t.Indices
 		}
 		for _, idx := range indices {
-			if id, ok := idx.(*goast.Ident); ok {
+			if id, ok := goast.Unparen(idx).(*goast.Ident); ok {
 				add(id.Name)
 			}
 		}
@@ -946,13 +949,17 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 		return typeName
 	}
 
-	// Local type (no package qualifier)
-	// Skip built-in types that don't need resolution
-	if isBuiltinType(typeName) {
+	// Local type (no package qualifier). A declared name wins over a
+	// predeclared one of the same spelling (`type error struct{}`), and a
+	// declaration the rule cannot pick gives no edge; only an undeclared
+	// predeclared name is a builtin (review round 1, finding 3). The kind
+	// words extractTypeName returns (map, chan, func, interface, struct) are
+	// keywords, never declared.
+	target, declared := p.localTypeTarget(typeName, filePath)
+	if !declared && isBuiltinType(typeName) {
 		return fmt.Sprintf("builtin:%s", typeName)
 	}
-
-	return p.localTypeTarget(typeName, filePath)
+	return target
 }
 
 // localTypeTarget resolves a bare local type name to its definition's ID
@@ -962,30 +969,48 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 // constraint is empty or equal to the file's; else "", which gives no edge. So
 // an external test package keeps its own types, a build variant never binds to
 // another variant's declaration, and an ambiguous name binds to nothing.
-func (p *Parser) localTypeTarget(typeName, filePath string) string {
-	if filePath == p.fileRel {
-		if kind, ok := p.fileTypes[typeName]; ok {
-			return ast.NewCodeEntity(p.authority, "golang", p.project, kind, typeName, filePath).ID
-		}
+//
+// declared reports that the file or its package declares the name at all, so
+// a predeclared spelling of it is shadowed even when no one declaration binds.
+func (p *Parser) localTypeTarget(typeName, filePath string) (target string, declared bool) {
+	if isTypeKindWord(typeName) {
+		return "", false
+	}
+	if filePath != p.fileRel {
+		return "", false
+	}
+	if kind, ok := p.fileTypes[typeName]; ok {
+		return ast.NewCodeEntity(p.authority, "golang", p.project, kind, typeName, filePath).ID, true
 	}
 	scan := p.packageScan(filepath.Dir(filePath))
-	if filePath != p.fileRel || scan.pkgName == "" || p.filePkg != scan.pkgName {
-		return ""
+	if scan.pkgName == "" || p.filePkg != scan.pkgName {
+		return "", false
 	}
+	cands := scan.typeCands[typeName]
 	var pick *goTypeCand
-	for i, c := range scan.typeCands[typeName] {
+	for i, c := range cands {
 		if c.key != "" && c.key != p.fileKey {
 			continue
 		}
 		if pick != nil {
-			return ""
+			return "", true
 		}
-		pick = &scan.typeCands[typeName][i]
+		pick = &cands[i]
 	}
 	if pick == nil {
-		return ""
+		return "", len(cands) > 0
 	}
-	return ast.NewCodeEntity(p.authority, "golang", p.project, pick.kind, typeName, pick.rel).ID
+	return ast.NewCodeEntity(p.authority, "golang", p.project, pick.kind, typeName, pick.rel).ID, true
+}
+
+// isTypeKindWord reports the kind words extractTypeName returns for a type
+// literal: keywords no declaration can spell.
+func isTypeKindWord(name string) bool {
+	switch name {
+	case "map", "chan", "func", "interface", "struct":
+		return true
+	}
+	return false
 }
 
 // fileTypeKinds maps each top-level type a file declares to its kind.

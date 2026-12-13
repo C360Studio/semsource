@@ -52,6 +52,14 @@ func Real[U any](v T) U {
 func Plain(v T) T { return v }
 
 func Bounded[S Stringer](s S) S { return s }
+
+func (b (Box[T])) ParenEcho(x T) T { return x }
+
+func (b *(Box[T])) StarParen(x T) T { return x }
+
+func (b Box[(T)]) IndexParen(x T) T { return x }
+
+func (p *(Pair[(T), V])) Multi(x T, y V) (T, V) { return x, y }
 `
 	path := filepath.Join(root, "a.go")
 	if err := os.WriteFile(path, []byte(code), 0o644); err != nil {
@@ -93,6 +101,12 @@ func Bounded[S Stringer](s S) S { return s }
 		{entity: "Real", refs: []string{}, params: []string{"T"}, rs: []string{}},
 		{entity: "Plain", refs: []string{}, params: []string{"T"}, rs: []string{"T"}},
 		{entity: "Bounded", refs: []string{}, params: []string{}, rs: []string{}},
+		// Parentheses around the receiver type, its star operand or an index
+		// still bind (review round 1, finding 1), in both index forms.
+		{entity: "ParenEcho", refs: []string{}, params: []string{}, rs: []string{}},
+		{entity: "StarParen", refs: []string{}, params: []string{}, rs: []string{}},
+		{entity: "IndexParen", refs: []string{}, params: []string{}, rs: []string{}},
+		{entity: "Multi", refs: []string{}, params: []string{}, rs: []string{}},
 	}
 	for _, tc := range tests {
 		e := byName[tc.entity]

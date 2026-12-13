@@ -192,6 +192,8 @@ type Box[T any] struct{ v T }
 func Identity[T any](v T) T { return v }
 
 func (b Box[T]) Echo(v T) T { return v }
+
+func (b *(Box[(T)])) ParenEcho(v T) T { return v }
 `,
 	"impl_darwin.go": "package fix\n\ntype Platform struct{}\n\nfunc (Platform) Ondarwin() {}\n",
 	"impl_linux.go":  "package fix\n\ntype Platform struct{}\n\nfunc (Platform) Onlinux() {}\n",
@@ -200,7 +202,7 @@ func (b Box[T]) Echo(v T) T { return v }
 // TestImpactDependentsGoSignaturesAndReceivers: parsed Go source gives the
 // struct T its returning function, its two-parameter taker (once) and its
 // method beside the referencing struct, and nothing from the generic Box,
-// Identity or Echo, whose T is a type parameter; the interface I gets its
+// Identity, Echo or ParenEcho, whose T is a type parameter; the interface I gets its
 // plain-parameter taker only (the variadic and map takers are #671); each
 // build variant's Platform gets only its own file's method. Expected lists are
 // written from the fixture by hand.

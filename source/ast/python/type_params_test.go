@@ -131,6 +131,8 @@ import mylib
 
 T = TypeVar("T")
 
+value: T
+
 def identity(x: T) -> T:
     return x
 
@@ -139,7 +141,10 @@ class Holder:
         return x
 
 class T:
-    pass
+    def own(self, x: T) -> T:
+        return x
+
+after: T
 
 def real(x: T) -> T:
     return x
@@ -159,10 +164,23 @@ def foreign(x: W) -> W:
 	if wID == nil || len(wID.Parameters) != 1 || len(wID.Returns) != 1 {
 		t.Fatalf("foreign: want one parameter and one return edge (W is no typing TypeVar), got %+v", wID)
 	}
+	// Annotated module variables follow the same binding as the functions
+	// beside them (review round 1, finding 2): before the class, no edge;
+	// after it, the class.
+	for key, want := range map[string][]string{"var:value": nil, "var:after": {tID}} {
+		if e := byKey[key]; e == nil {
+			t.Errorf("%s not emitted", key)
+		} else if !reflect.DeepEqual(e.References, want) {
+			t.Errorf("%s references = %v, want %v", key, e.References, want)
+		}
+	}
 	checkTypeParamCases(t, byKey, tID, []typeParamCase{
 		{key: "function:identity", params: none, rs: none},
 		{key: "method:take", params: []string{"builtin:any"}, rs: none},
 		{key: "function:real", params: []string{"T"}, rs: []string{"T"}},
+		// Inside class T's own body the name still means the TypeVar: the class
+		// statement rebinds T only once it completes (review round 1, finding 2).
+		{key: "method:own", params: []string{"builtin:any"}, rs: none},
 		{key: "function:via_module", params: none, rs: none},
 	})
 }

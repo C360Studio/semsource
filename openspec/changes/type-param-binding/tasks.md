@@ -62,6 +62,16 @@
   `filterGraph` and each edge spec; `task lint`, `task verify`,
   `go test -race -tags=integration ./processor/code-context/... ./source/fusion/...`.
 
+## R1. Review round 1 (REQUEST CHANGES at f0e617b)
+
+- [x] R1.1 Go receiver binders read through parentheses (`(Box[T])`, `*(Box[T])`, `Box[(T)]`, multi-index
+  `*(Pair[(T), V])`): `goast.Unparen` on the receiver, its star operand and each index; parser and impact fixtures.
+- [x] R1.2 Python: an annotated module variable under an active `typing` TypeVar gives no edge; a statement is read
+  under the bindings before it and rebinds after, so a class's own body still sees the TypeVar.
+- [x] R1.3 Go: a declared predeclared spelling (`type error struct{}`) binds receiver, parameter, result and field
+  uses, same file or eligible sibling; an unpickable declaration gives no edge; undeclared names stay builtins.
+- [x] R1.4 Mutants for each (7 detection); `task lint`, `task verify`.
+
 ## 6. Land
 
 - [ ] 3.4 Archive this change after the approving review record.

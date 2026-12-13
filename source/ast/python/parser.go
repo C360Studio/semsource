@@ -277,7 +277,11 @@ func (p *Parser) extractModuleDocstring(node *sitter.Node, content []byte) strin
 // extractNode extracts entities from a top-level AST node.
 func (p *Parser) extractNode(node *sitter.Node, content []byte, _ /* parentID */, filePath string) []*ast.CodeEntity {
 	var entities []*ast.CodeEntity
-	p.trackTypeVar(node, content)
+	// The statement is read under the bindings active before it, and rebinds
+	// its names after: `value: T` after `T = TypeVar("T")` names the TypeVar,
+	// and a class's own body still sees what its name meant before the class
+	// statement completes (review round 1, finding 2).
+	defer p.trackTypeVar(node, content)
 
 	switch node.Type() {
 	case "class_definition":
@@ -619,10 +623,13 @@ func (p *Parser) extractAssignment(node *sitter.Node, content []byte, filePath s
 			entity.EndLine = int(node.EndPoint().Row) + 1
 			entity.Visibility = p.determineVisibility(name)
 
-			// Check for type annotation
+			// Check for type annotation; an active module-level TypeVar names
+			// no declaration, so it gives no edge (#718).
 			if typeNode := child.ChildByFieldName("type"); typeNode != nil {
 				typeStr := string(content[typeNode.StartByte():typeNode.EndByte()])
-				entity.References = append(entity.References, p.typeNameToEntityID(typeStr, filePath))
+				if !p.typeVars[annotationName(typeStr)] {
+					entity.References = append(entity.References, p.typeNameToEntityID(typeStr, filePath))
+				}
 			}
 
 			entities = append(entities, entity)
