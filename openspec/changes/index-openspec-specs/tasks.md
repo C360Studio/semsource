@@ -1,9 +1,5 @@
 # The default docs corpus indexes OpenSpec capability specs — tasks
 
-## 0. Approval
-
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
-
 ## 1. Corpus
 
 - [ ] 1.1 `isDefaultExcludedDocDir` skips `openspec/changes` instead of `openspec`; the comment and the

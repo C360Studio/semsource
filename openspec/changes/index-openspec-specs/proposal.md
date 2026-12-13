@@ -1,6 +1,7 @@
 # The default docs corpus indexes OpenSpec capability specs
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:3a756334120f
 
 Track: quick (modifies one `retrieval-ranking` Requirement; no new Requirement, exported surface, boot path or gate
 file).
