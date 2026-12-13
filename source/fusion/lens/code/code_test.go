@@ -251,3 +251,66 @@ func TestHandleSeedIsHandle(t *testing.T) {
 		}
 	}
 }
+
+// TestCodeLens_ImpactWalksSignatureAndReceiverEdges: a function taking the seed
+// (twice, as `a, b T` stores two identical triples), one returning it and a
+// method on it are the seed's dependents, each named once under its role, for a
+// Go struct and a Python class alike; a function whose only parameter is a
+// built-in adds nothing, and containment stays out of impact. Before #655 the
+// lens walked none of these predicates, so the Go closure was 0.
+// spec: fusion-gateway / Impact walks signature and receiver edges
+func TestCodeLens_ImpactWalksSignatureAndReceiverEdges(t *testing.T) {
+	cases := []struct {
+		lang, kind, seedName string
+	}{
+		{"golang", "struct", "T"},
+		{"python", "class", "C"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.lang, func(t *testing.T) {
+			g := fusiontest.NewMemGraph()
+			p := "o.semsource.s." + tc.lang + "."
+			seed := p + tc.kind + "." + tc.seedName
+			takes := p + "function.takes"
+			gives := p + "function.gives"
+			method := p + "method.m"
+			builtin := p + "function.counts"
+			file := p + "file.x"
+			for id, name := range map[string]string{
+				seed: tc.seedName, takes: "takes", gives: "gives", method: "m", builtin: "counts", file: "x",
+			} {
+				g.AddEntity(id, map[string]any{
+					ast.DcTitle: name, ast.CodeType: "function", ast.CodePath: "x",
+					ast.CodeStartLine: 1, ast.CodeEndLine: 5, ontology.ClassPredicate: cco.Algorithm,
+				})
+			}
+			g.AddEdge(takes, ast.CodeParameter, seed)
+			g.AddEdge(takes, ast.CodeParameter, seed)
+			g.AddEdge(gives, ast.CodeReturns, seed)
+			g.AddEdge(method, ast.CodeReceiver, seed)
+			g.AddEdge(builtin, ast.CodeParameter, "builtin:int") // no such entity
+			g.AddEdge(file, ast.CodeContains, seed)
+			g.SetResolve(tc.seedName, seed)
+
+			engine, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := engine.Fuse(context.Background(),
+				fusion.Request{Query: tc.seedName, Want: []fusion.Want{fusion.WantRelations, fusion.WantImpact}},
+				New())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.Impact == nil || resp.Impact.Nodes != 3 {
+				t.Fatalf("impact = %+v, want a closure of 3 (takes, gives, m; not the file, not counts)", resp.Impact)
+			}
+			n := resp.Nodes[0]
+			for role, want := range map[string]string{"parameter_of": "takes", "returned_by": "gives", "receiver_of": "m"} {
+				if got := n.Relations[role]; len(got) != 1 || got[0].Name != want {
+					t.Fatalf("relation %q = %+v; want single %q", role, got, want)
+				}
+			}
+		})
+	}
+}
