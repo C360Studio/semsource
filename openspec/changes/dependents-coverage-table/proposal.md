@@ -1,6 +1,7 @@
 # `complete: true` only where a coverage table says the index records every use
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:47a7c9e20ee9
 
 Track: quick (modifies existing `fusion-gateway` Requirements only; no new Requirement, no boot path, durability or
 gate file; no `design_paths` are configured). The design decision is #709 D1 A, approved by the owner at
