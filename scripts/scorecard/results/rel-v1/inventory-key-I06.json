@@ -1,0 +1,17 @@
+{
+  "question": "What in semsource calls the UI's parseSourceManifest (ui/src/lib/contracts/sourceManifest.ts), and which Go code advertises, builds and serves the JSON it parses?",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file. A code entry needs a location inside its span (gopls, grep) or a node or dependent named as its symbol (SemSource). A doc entry needs a grep line inside one of its ranges, or a returned passage whose heading path contains one of its sections. See inventory-grade.jq",
+  "entries": [
+    {"id": "U1", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "ui/src/lib/api/workbench.ts", "symbol": "loadInventory", "lines": [[102, 121]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "ui/src/lib/contracts/sourceManifest.ts", "name": "parseSourceManifest"}, "what": "the UI's inventory loader, which parses the fetched body (line 112)"},
+    {"id": "U2", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/workbench_capabilities.go", "symbol": "buildWorkbenchCapabilities", "lines": [[145, 218]], "dependent_of": null, "what": "advertises source_inventory as GET /source-manifest/sources (line 169), the route loadInventory resolves"},
+    {"id": "U3", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/component.go", "symbol": "handleSources", "lines": [[814, 827]], "dependent_of": null, "what": "serves the stored manifest JSON on that route"},
+    {"id": "U4", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/component.go", "symbol": "marshalManifest", "lines": [[221, 239]], "dependent_of": null, "what": "builds the manifest and stores the JSON handleSources serves (line 236)"},
+    {"id": "U5", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/payloads.go", "symbol": "ManifestPayload", "lines": [[15, 19]], "dependent_of": null, "what": "the Go shape of the body: namespace, sources, timestamp"},
+    {"id": "U6", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/config.go", "symbol": "ManifestSource", "lines": [[69, 90]], "dependent_of": null, "what": "the Go shape of each source entry the parser checks field by field"}
+  ]
+}

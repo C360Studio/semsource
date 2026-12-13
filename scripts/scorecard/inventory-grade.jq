@@ -46,11 +46,19 @@ def matches($e):
 
 # A wrong ASSERTION: a SemSource dependents block that covers the WHOLE list
 # (complete: true and as many entries as its total, which counts the whole
-# list, so only a page holding all of it qualifies) while a key entry depending on that seed (same repository,
-# dependent_of the seed's name) is absent from it. A page of a longer list
+# list, so only a page holding all of it qualifies) while a key entry depending on that seed is absent from it.
+# An entry's dependent_of names its seed either as {repo, path, name}, which
+# must match the seed node exactly (a seed in another repository, or one of two
+# same-named seeds in one repository), or as a bare name, which binds to a seed
+# of that name in the entry's own repository (I01's key). A page of a longer list
 # says nothing about what the next page holds: the producer sets total before
 # slicing and keeps complete true on a healthy page that has a successor. An
 # unrelated search hit is not an assertion either.
+def bound_to($seed):
+	.dependent_of as $d
+	| if ($d | type) == "object" then $d.repo == $seed.repository and $d.path == $seed.path and $d.name == $seed.name
+	  else $d == $seed.name and .repo == $seed.repository end;
+
 def false_complete($entries):
 	(try fromjson catch {}) as $a
 	| ($a.nodes // []) as $nodes
@@ -59,7 +67,7 @@ def false_complete($entries):
 	    | select($seed != null and $b.value.complete == true
 	             and (($b.value.entries // []) | length) == $b.value.total)
 	    | ($b.value.entries // [] | map({src: "mcp", repo: .repository, path, name})) as $recs
-	    | [ $entries[] | select(.kind == "code" and .dependent_of == $seed.name and .repo == $seed.repository)
+	    | [ $entries[] | select(.kind == "code" and bound_to($seed))
 	        | . as $e | select(([$recs[] | matches($e)] | length) == 0) | .id ] as $missing
 	    | select($missing | length > 0)
 	    | {seed: $seed.name, repository: $seed.repository, total: $b.value.total, missing: $missing} ];

@@ -1,0 +1,5 @@
+stack up (compose up -d returned)	2026-12-13T13:39:20Z
+phase ready				2026-12-13T13:41:37Z
+index+embedding ready (run.sh gate)	2026-12-13T13:50:02Z
+run at gate (rel-v1-beta17-inventory-set2002)	2026-12-13T13:50:06Z-13:51:17Z
+settled rerun (-settled)		2026-12-13T13:53:05Z

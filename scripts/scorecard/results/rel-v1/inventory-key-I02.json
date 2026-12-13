@@ -1,0 +1,21 @@
+{
+  "question": "Which types implement semsource's SourceHandler interface (handler/handler.go), and which docs and specs describe it?",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file. A code entry needs a location inside its span (gopls, grep) or a node or dependent named as its symbol (SemSource). A doc entry needs a grep line inside one of its ranges, or a returned passage whose heading path contains one of its sections. See inventory-grade.jq",
+  "entries": [
+    {"id": "H1", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/ast/handler.go", "symbol": "Handler", "lines": [[48, 51]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the AST handler"},
+    {"id": "H2", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/audio/handler.go", "symbol": "Handler", "lines": [[61, 71]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the audio handler"},
+    {"id": "H3", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/cfgfile/handler.go", "symbol": "ConfigHandler", "lines": [[54, 57]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the config-file handler"},
+    {"id": "H4", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/git/handler.go", "symbol": "Handler", "lines": [[81, 104]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the git handler"},
+    {"id": "H5", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/image/handler.go", "symbol": "Handler", "lines": [[59, 70]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the image handler"},
+    {"id": "H6", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/url/handler.go", "symbol": "URLHandler", "lines": [[36, 43]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the URL handler"},
+    {"id": "H7", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "handler/video/handler.go", "symbol": "Handler", "lines": [[59, 71]], "dependent_of": {"repo": "github-com-c360studio-semsource", "path": "handler/handler.go", "name": "SourceHandler"}, "what": "the video handler"},
+    {"id": "D1", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "AGENTS.md", "lines": [[64, 74]], "sections": ["SemSource § Architecture"], "what": "AGENTS.md Architecture: all handlers implement SourceHandler, and the handler table"},
+    {"id": "D2", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/spec/semsource-spec-v3.md", "lines": [[265, 284]], "sections": ["5.2 Handler Interface"], "what": "the specification's handler interface, quoted in Go"},
+    {"id": "D3", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/spec/semsource-spec-v3.md", "lines": [[583, 590]], "sections": ["M1 — Repo & Scaffold"], "what": "milestone M1: implement the SourceHandler interface including Watch()"}
+  ]
+}
