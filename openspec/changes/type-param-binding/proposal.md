@@ -1,6 +1,7 @@
 # Code graph: bind type parameters (four languages) and Go receivers correctly; walk Go receivers and signatures
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:340f7011e14a
 Track: design (adds a `code-reference-resolution` and a `fusion-gateway` Requirement and changes the Go impact
 closure). Narrowed on the owner's ruling "#718: option A" after judge No 3 (PR #719).
 
