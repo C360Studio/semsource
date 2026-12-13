@@ -630,8 +630,12 @@ the whole list, `complete: true` and as many entries as its total, while a key
 entry is missing from it; a page of a longer list asserts nothing about the rest)
 apart from search hits in files outside the key, which assert nothing.
 
-Before measuring, `inventory.sh` refuses (exit 2) a malformed set (no questions, a
-missing or duplicate id, a missing key, a step without an allowed exit status), keys
+Before measuring, and before any network call, `inventory.sh` refuses (exit 2) a
+malformed set: no questions, a missing or duplicate id, a missing key, a question
+without at least one `grep`/`gopls` step and one SemSource call (a way with nothing to
+run would score a miss it never measured), a blank command, a step without an allowed
+exit status, or a call without a plain tool name. It also refuses a key that is not
+one JSON document whose `pins` map repository directory names to full commits, keys
 written against different pins (one run measures one corpus), a corpus whose
 checkouts are not at those pins, or a stack that does not serve those heads or is not ready by
 `run.sh`'s own condition (the semantic index caught up or disabled). A measurement

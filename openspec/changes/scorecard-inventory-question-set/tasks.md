@@ -24,6 +24,18 @@
 - [x] 2.2 README: the set file, the result shape, and the summary template (found and wrong assertions first).
 - [x] 2.3 `scripts/scorecard/test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
 
+## R1. Review round 1 (REQUEST CHANGES at f989869)
+
+- [x] R1.1 A way with nothing to measure refuses: each question needs at least one `grep_gopls` step with a non-blank
+  `cmd` and integer exit statuses, and at least one `semsource` call with a plain tool name; tested for exit 2 before
+  the status request.
+- [x] R1.2 Malformed pins refuse: each key is one JSON document whose `pins` is a non-empty object of plain repository
+  directory names to full commits; empty file, two documents, array, scalar, empty or missing pins, blank or escaping
+  names and short or numeric commits are tested, and `inventory.sh` refuses array pins (exit 2) before the stack.
+- [x] R1.3 Section 14's end-to-end probes run a private copy of the runner in a temp directory; a sentinel result at
+  the output path survives a refused run unchanged, and no refused run writes a result. Nothing in the real results
+  directory is touched.
+
 ## 3. Close
 
 - [ ] 3.1 Archive this change after the approving review record.
