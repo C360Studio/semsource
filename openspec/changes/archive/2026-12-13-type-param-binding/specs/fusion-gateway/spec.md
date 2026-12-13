@@ -71,7 +71,7 @@ reads, and its `dependents.complete` SHALL be `false` on every read.
   convert it in their bodies, map, channel, function, generic and variadic types that use it, uses it cannot bind
   to one declaration across build variants or test packages, and references from another module."
 
-#### Scenario: A struct returned by one function and built by another
+#### Scenario: A struct built and returned only by functions
 
 - **GIVEN** semsource indexed and healthy, where `ManifestPayload` is returned and built by `marshalManifest` and
   built in a function literal inside `RegisterPayloads`, and no type declaration names it

@@ -81,4 +81,4 @@
 
 ## 6. Land
 
-- [ ] 3.4 Archive this change after the approving review record.
+- [x] 3.4 Archive this change after the approving review record.
