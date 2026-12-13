@@ -28,6 +28,11 @@ import (
 // Config-domain entities are not ingested, so N and the average length differ
 // slightly from the live index; the stack remains the referee.
 //
+// By default the probe drops every entity under a repository's root openspec/
+// tree, reproducing beta.17's doc scope, which the #672 ranks were measured
+// on. #640 (fa1bbb8) later indexed openspec/specs; set PROBE672_OPENSPEC=1 to
+// keep those passages and probe the post-#640 corpus instead.
+//
 // spec: fusion-gateway / Doc evidence is passage-scoped
 func TestInventoryRankProbe(t *testing.T) {
 	corpus := os.Getenv("PROBE672_CORPUS")
@@ -72,12 +77,16 @@ func probeIndex(t *testing.T, corpus string) (ix *lexical.Index, titles, bodies,
 	rule := entitytext.New(append(entitytext.DefaultSuffixes(), ".signature", ".comment"), 16000)
 	ix = lexical.NewIndex()
 	titles, bodies, paths = map[string]string{}, map[string]string{}, map[string]string{}
+	historical := os.Getenv("PROBE672_OPENSPEC") == ""
 	for _, repo := range []string{"github-com-c360studio-semsource", "github-com-c360studio-semengine", "github-com-c360studio-semteams"} {
 		states, err := h.IngestEntityStates(context.Background(), sourceConfig{typ: "docs", path: filepath.Join(corpus, repo)}, auth)
 		if err != nil {
 			t.Fatalf("ingest %s: %v", repo, err)
 		}
 		for _, s := range states {
+			if historical && underOpenSpec(s) {
+				continue
+			}
 			body := ""
 			var key string
 			for _, tr := range s.Triples {
@@ -106,6 +115,17 @@ func probeIndex(t *testing.T, corpus string) (ix *lexical.Index, titles, bodies,
 		}
 	}
 	return ix, titles, bodies, paths
+}
+
+// underOpenSpec reports whether s comes from its repository's root openspec/
+// tree, which beta.17 did not index.
+func underOpenSpec(s *handler.EntityState) bool {
+	for _, tr := range s.Triples {
+		if p, ok := tr.Object.(string); ok && tr.Predicate == source.DocFilePath {
+			return strings.HasPrefix(p, "openspec/")
+		}
+	}
+	return false
 }
 
 func toGraphState(s *handler.EntityState) *graph.EntityState {
