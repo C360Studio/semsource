@@ -5,8 +5,10 @@ package governance
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,8 +52,11 @@ func TestIntegration_ImageStaleness(t *testing.T) {
 	platform := types.PlatformMeta{Org: "acme", Platform: "test-a1b2c3"}
 
 	// The supersession responder starts first so the seed's trigger is answered.
+	// Its log tells the test when the seed's own sweep has finished (#694).
+	seedSwept := make(chan struct{})
+	slogger := slog.New(&passDone{reason: semsourcegraph.LifecycleReasonPathMissing, done: seedSwept})
 	scfg, _ := json.Marshal(map[string]any{"max_entities": 1000})
-	sdisc, err := supersession.NewComponent(scfg, component.Dependencies{NATSClient: tc.Client, Platform: platform})
+	sdisc, err := supersession.NewComponent(scfg, component.Dependencies{NATSClient: tc.Client, Platform: platform, Logger: slogger})
 	if err != nil {
 		t.Fatalf("supersession NewComponent: %v", err)
 	}
@@ -82,6 +87,16 @@ func TestIntegration_ImageStaleness(t *testing.T) {
 	const id = "acme.test-a1b2c3.photos.media.image.img_2fa_2epng"
 	waitTriple(t, ctx, tc.Client, id, source.MediaFilePath, "img/a.png", 30*time.Second)
 
+	// The seed's path_missing sweep runs after its trigger is answered, which
+	// is after the entity is visible. Deleting before it finishes lets that
+	// sweep see the deletion and mark path_missing first, and the watch's
+	// file_deleted pass then finds the entity already marked (#694).
+	select {
+	case <-seedSwept:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the seed's path_missing sweep never completed")
+	}
+
 	// Deleting the watched image marks its entity.
 	if err := os.Remove(image); err != nil {
 		t.Fatalf("remove img/a.png: %v", err)
@@ -93,3 +108,31 @@ func TestIntegration_ImageStaleness(t *testing.T) {
 	writeManifest(t, image, "not really a png")
 	waitPredicateAbsent(t, ctx, tc.Client, id, source.EntityLifecycleStale, 20*time.Second)
 }
+
+// passDone is a slog handler that closes done the first time the staleness
+// service logs a completed lifecycle pass with the given reason. Records are
+// otherwise dropped. The component logs from several goroutines.
+type passDone struct {
+	reason string
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (h *passDone) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *passDone) Handle(_ context.Context, r slog.Record) error {
+	if r.Message != "lifecycle pass complete" {
+		return nil
+	}
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "reason" && a.Value.String() == h.reason {
+			h.once.Do(func() { close(h.done) })
+			return false
+		}
+		return true
+	})
+	return nil
+}
+
+func (h *passDone) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *passDone) WithGroup(string) slog.Handler      { return h }
