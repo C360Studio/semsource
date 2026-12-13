@@ -21,7 +21,9 @@
   both files with hand edges and provider `hand`, asserting no checked edge remains.
 - [ ] 1.6 The code lens walks `uses` for impact with role `used_by`; a constant seed lists its user and stays
   `complete: false` (`processor/code-context`).
-- [ ] 1.7 A `checked` and a `hand` Go function seed each get their provider's note and `complete: false` (D4).
+- [ ] 1.7 Notes (D4), literal expected strings: a `checked` and a `hand` Go function seed and a `checked` constant
+  seed each carry `complete: false`, their provider sentence, the either-provider and stale-importer sentences and
+  their kind's scoped sentences; no note says the index links only calls; a seed with no provider reads as hand.
 
 ## 2. Implementation
 
@@ -33,7 +35,7 @@
   `source/fusion/lens/code/code.go`.
 - [ ] 2.5 Package-wide watch reconcile and failed-check restore through the existing publisher (D6).
 - [ ] 2.6 Provider-qualified notes in `processor/code-context/dependents.go`: seeds hydrated in the existing batch,
-  the checked note per Go kind, no row gaining completeness (D4).
+  hand sentences scoped, constant and variable rows, no row gaining completeness (D4).
 - [ ] 2.4 `Dockerfile` runtime stage on the builder's Go image with `GOTOOLCHAIN=local`; compose and deployment
   docs name the Go variables and the optional module-cache volume. No gate file is touched.
 

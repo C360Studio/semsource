@@ -25,8 +25,8 @@ answer them at ingest, as a trial whose report decides whether #671, #702 and #7
 - `code_impact` lists `uses` dependents as `used_by`, and each Go seed's note says whether the checker or the hand
   resolver answered for it. `complete` stays `false` for every seed.
 - The runtime image carries the Go toolchain. A package that cannot load offline keeps today's edges; nothing fails.
-- A PR report gives the 13 entries, hand versus checked edges, edges `gopls` does not report, seed time and image
-  size before and after, and offline behaviour, and says pass or fail.
+- A PR report gives the 13 entries, hand versus checked edges, seed time, image size and offline behaviour, and says
+  pass or fail; a pass needs zero emitted edges `gopls` does not report.
 
 ## Decisions you are making by approving
 
@@ -38,10 +38,11 @@ Approving accepts the recommended option of each decision unless you name anothe
   sees each checked dependent once, labelled as a caller, an implementer or a user of it.
 - **Where the checker and the hand resolver disagree inside a checked package, the checker wins.** Hand edges it
   does not confirm disappear there; packages that fail to check keep every hand edge.
-- **The trial never makes an answer say its list is whole, but says who answered.** Every list stays marked as
-  possibly partial; its note says whether the type checker or the old resolver produced it, and what each can miss.
+- **The trial never makes an answer say its list is whole, but says who answered.** Every list, constants included,
+  stays marked as possibly partial; its note says whether the symbol's package was type-checked, that the old
+  resolver's limits apply only to code it still answers for, and that stale importers can point at the wrong target.
 - **The one published image gains the Go toolchain; there is no second image.** It grows by the size the report
-  measures, and an adopter without network access gets today's answers.
+  measures; offline, a module that needs an uncached dependency gets today's answers and a self-contained one checks.
 - **There is no switch to turn the checker off.** It runs wherever the `go` command is on the path.
 - **A watch edit re-checks the edited package as a whole.** Every file in it whose answers changed is refreshed; code
   in other packages that uses it can point at the wrong target until it is next edited or reindexed, and says so.
@@ -49,12 +50,11 @@ Approving accepts the recommended option of each decision unless you name anothe
   stack at a time; the gopls comparison and the 13-entry check run without a stack.
 
 ## Non-goals
-
 - Other languages (#704's TypeScript aliases, Java, Python, Rust); field entities (#705); string literals (#706);
   value tracing (#715); changing any coverage-table row to say the list is whole.
-- A gopls sidecar or SCIP reader (#709 D3 B, C); private-module credentials beyond documenting the Go variables.
+- A gopls sidecar or SCIP reader (#709 D3 B, C); private-module credentials beyond the documented Go variables.
 
 ## Consumers
 
 SemTeams and SemDragon agents through `code_impact` (MCP) gain `used_by` dependents; `complete` is unchanged. A
-deployment needs network or a mounted module cache for the new edges; without one it serves today's edges.
+deployment without network or a module cache still checks self-contained modules and serves today's edges elsewhere.

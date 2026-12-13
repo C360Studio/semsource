@@ -64,14 +64,13 @@ Non-goals: other languages, fields, string literals, #715, any row saying "whole
   dropped is visible next to the 13 entries and the gopls comparison (judge ruling 7675672925).
 
 ### D4 What `complete` and the notes say during the trial
-- **A (recommended).** No row gains completeness: every seed keeps `complete: false`. Each Go entity carries a
-  provider predicate from the ingest result, `checked` when its package type-checked in the pass that last published
-  it and `hand` otherwise; code-context reads the seed's provider in the dependents hydration batch it already makes
-  (`processor/code-context/dependents.go:351-359`) and picks the row's note for that provider. A `hand` seed keeps
-  today's note. A `checked` seed's note says its uses were type-checked in packages that checked, and that
-  dependents in packages that did not check, in importers not re-checked since the seed changed, or in another
-  repository may still be missing; the callable note no longer claims only calls are linked. Both answers tested.
-  A checked seed can still have unchecked dependents, so no stamp claims module-wide coverage.
+- **A (recommended).** Every paged Go seed, including a constant without a coverage row, stays incomplete. Identify
+  the seed package as type-checked or using hand fallback from the published provider (`checked` or `hand` per
+  entity, read in the existing hydration batch, `dependents.go:351-359`). Scope hand limitations to hand-resolved
+  packages. Checked packages can link functions used as values. Incoming edges can come from either provider.
+  Unrefreshed importers can still point to the wrong live target until edited or reindexed. The `fusion-gateway`
+  delta modifies the four note Requirements to say this, keeping the other-module and one-shot sentences; constants
+  and variables gain a row (no completeness). No module stamp, no second query.
 - **B.** Keep the notes as they are. Cheapest, but the callable note would contradict D2's value uses and nothing
   would say which provider answered, as #712 requires.
 
@@ -107,12 +106,13 @@ Non-goals: other languages, fields, string literals, #715, any row saying "whole
 
 ## Migration Plan
 
-Reseed, no ID change. Report: the 13 entries, hand versus checked, edges gopls v0.20.0 does not report at the
-`corpus-rel.sh` pins, seed time, image size, offline. Pass closes #671, #702, #703 into the index; fail resumes them.
+Reseed, no ID change. Report: 13 entries, hand vs checked, edges gopls v0.20.0 omits at `corpus-rel.sh` pins (a pass
+needs zero), seed time, image size, offline. A pass closes #671, #702, #703 into the index; a fail resumes them.
 
-## Judge round 1 (No at `sha256:0daa8bae0327`)
+## Judge rounds
 
-Ruling PR #716 comment 7675672925 kept D1-D5 and no switch; its amendments are folded into D3, D4, D5 and D6.
+No 1 (`sha256:0daa8bae0327`, PR #716 comment 7675672925) and No 2 (`sha256:693edd7dea02`, comment 7675731700) kept
+D1-D5 and no switch; their amendments are folded into D3-D6, and D4 uses No 2's wording.
 
 ## Open Questions
 
