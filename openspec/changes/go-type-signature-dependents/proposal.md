@@ -1,6 +1,7 @@
 # A type's dependents include its methods
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:224cd14d89de
 
 Track: design (adds a `fusion-gateway` Requirement and changes the impact closure for every language whose parser
 records a method's receiver type).
