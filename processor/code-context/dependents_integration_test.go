@@ -36,6 +36,7 @@ import (
 // spec: fusion-gateway / An impact request can page its seeds' direct dependents
 // spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestIntegration_ImpactDependentsOverTheWire(t *testing.T) {
+	coverGoFunctions(t) // healthy against damaged needs a seed that could be complete
 	ctx := context.Background()
 	tc := natstest.New(t)
 	now := time.Now().UTC()
@@ -217,8 +218,8 @@ func TestIntegration_DocsImpactListsNoDependents(t *testing.T) {
 		if len(got.Nodes) != 1 || got.Nodes[0].Handle != parent {
 			t.Fatalf("%s: nodes = %+v, want the README parent: %s", handler, got.Nodes, raw)
 		}
-		if d := string(got.Dependents[parent]); d != `{"entries":[],"total":0,"offset":0,"complete":true}` {
-			t.Fatalf("%s: dependents[parent] = %s, want an empty complete page (no passage)", handler, d)
+		if d := string(got.Dependents[parent]); d != `{"entries":[],"total":0,"offset":0,"complete":false}` {
+			t.Fatalf("%s: dependents[parent] = %s, want an empty page (no passage), incomplete with no coverage row", handler, d)
 		}
 	}
 }

@@ -29,6 +29,7 @@ func fullReport() Report {
 		ErrorCount:        1,
 		TypeCounts:        map[string]int64{"function": 30, "file": 12},
 		Backpressure:      true,
+		DocLinks:          "awaiting",
 		Submodules: []SubmoduleStatus{
 			{Path: "vendor/lib", SHA: "b1256521ee39", State: "materialized"},
 			{Path: "stale/entry", State: "declared_but_absent"},

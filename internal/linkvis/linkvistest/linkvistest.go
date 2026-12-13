@@ -51,7 +51,13 @@ func (g *StreamGraph) RequestClassified(ctx context.Context, _ string, raw []byt
 	g.mu.Lock()
 	held := g.held
 	g.mu.Unlock()
-	states := StreamStates(ctx, g.T, g.Client)
+	// A read error goes back to the caller, as a graph.query.prefix failure
+	// would: a component cancels its reads when it stops, and that is not a
+	// test failure (#700).
+	states, err := readStates(ctx, g.Client)
+	if err != nil {
+		return nil, err
+	}
 	var out []gtypes.EntityState
 	for id, s := range states {
 		if strings.HasPrefix(id, req.Prefix+".") && (held == nil || !held(id)) {
@@ -61,29 +67,36 @@ func (g *StreamGraph) RequestClassified(ctx context.Context, _ string, raw []byt
 	return json.Marshal(gtypes.PrefixQueryResponse{Entities: out})
 }
 
-// StreamStates reads every entity payload on the GRAPH stream.
+// StreamStates reads every entity payload on the GRAPH stream, failing the
+// test on a read error.
 func StreamStates(ctx context.Context, t testing.TB, client *natsclient.Client) map[string]gtypes.EntityState {
-	js, err := client.JetStream()
+	states, err := readStates(ctx, client)
 	if err != nil {
 		t.Error(err)
 		return nil
+	}
+	return states
+}
+
+// readStates reads every entity payload on the GRAPH stream.
+func readStates(ctx context.Context, client *natsclient.Client) (map[string]gtypes.EntityState, error) {
+	js, err := client.JetStream()
+	if err != nil {
+		return nil, err
 	}
 	cons, err := js.OrderedConsumer(ctx, "GRAPH", jetstream.OrderedConsumerConfig{})
 	if err != nil {
-		t.Error(err)
-		return nil
+		return nil, err
 	}
 	info, err := cons.Info(ctx)
 	if err != nil {
-		t.Error(err)
-		return nil
+		return nil, err
 	}
 	states := map[string]gtypes.EntityState{}
 	for remaining := int(info.NumPending); remaining > 0; {
 		batch, err := cons.Fetch(remaining, jetstream.FetchMaxWait(5*time.Second))
 		if err != nil {
-			t.Error(err)
-			return nil
+			return nil, err
 		}
 		got := 0
 		for msg := range batch.Messages() {
@@ -118,7 +131,7 @@ func StreamStates(ctx context.Context, t testing.TB, client *natsclient.Client) 
 		}
 		remaining -= got
 	}
-	return states
+	return states, nil
 }
 
 // unreachable is a graph whose every listing fails.

@@ -1371,7 +1371,9 @@ func (c *Component) awaitLinkVisibility(ctx context.Context) {
 		lister = c.natsClient
 	}
 	w := linkvis.Waiter{Facts: facts, Client: lister, Org: c.authority.Org, Send: send, Logger: c.logger,
-		Failing: &c.lifecycleFailing}
+		Failing: &c.lifecycleFailing,
+		// Report the links request's outcome at once (doc-links-status D2).
+		Changed: func() { c.publishStatusReport(ctx, c.currentPhase()) }}
 	if c.linkWait != nil {
 		c.linkWait(&w)
 	}
@@ -1458,6 +1460,9 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		InstanceName: c.config.InstanceName,
 		SourceType:   "ast",
 		Phase:        phase,
+		// doc-links-status D2: a source indexed once reports its links
+		// request; a watched source reports nothing.
+		DocLinks: c.linkFacts.State(),
 		// Distinct entities, invariant under periodic republication; raw
 		// delivery is the separately named delivery figures below
 		// (honest-readiness-and-errors D5).

@@ -38,6 +38,7 @@ func addMethod(g *fusiontest.MemGraph, id, title, path string, line int, marker 
 
 // spec: fusion-gateway / Code answers leave out symbols removed from a live file
 func TestImpactDependentsLeaveOutStaleCallers(t *testing.T) {
+	coverGoFunctions(t) // a removed caller must not make a covered seed incomplete
 	g := fusiontest.NewMemGraph()
 	g.AddEntity(depSeed, map[string]any{ast.DcTitle: "NewDecoder", ast.CodeType: "function", ast.CodePath: "message/decoder.go"})
 	g.SetResolve("NewDecoder", depSeed)

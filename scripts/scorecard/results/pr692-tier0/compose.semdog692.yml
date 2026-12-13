@@ -1,0 +1,17 @@
+# #640 task 2.1: core image built from PR #692's head (not a released digest),
+# the #230 dogfood corpus, project semdog692, loopback ports.
+services:
+  semsource:
+    image: semsource:pr692-5a16705
+    ports: !override
+      - "127.0.0.1:28080:8080"
+    volumes: !override
+      - ${DOG_CONFIGS:?set DOG_CONFIGS}:/etc/semsource:ro
+      - ${DOG_CORPUS:?set DOG_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+  nats:
+    ports: !override
+      - "127.0.0.1:25222:4222"
+      - "127.0.0.1:29222:8222"

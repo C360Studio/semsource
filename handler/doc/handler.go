@@ -186,13 +186,17 @@ func mimeForExt(ext string) string {
 	}
 }
 
+// openSpecChangesDir is the OpenSpec planning tree (proposals, deltas,
+// archives), relative to a docs root.
+const openSpecChangesDir = "openspec/changes"
+
 // isDefaultExcludedDocDir reports directories the docs corpus skips by
-// default: OpenSpec planning artifacts and node_modules. Planning docs
-// (proposals, deltas, archives — and the graded re-run showed even ACTIVE
-// change proposals) outrank canonical docs like the README for product
-// questions; they serve the dev loop, not the product doc corpus
-// (search-ranking-and-reach D3). docs/adr and docs/** stay indexed; a
-// deployment that wants specs indexed can add an explicit docs source.
+// default: OpenSpec changes and node_modules. Planning docs (proposals,
+// deltas, archives — and the graded re-run showed even ACTIVE change
+// proposals) outrank canonical docs like the README for product questions;
+// they serve the dev loop, not the product doc corpus (search-ranking-and-reach
+// D3). openspec/specs is current truth and stays indexed (#640), as do docs/adr
+// and docs/**.
 func isDefaultExcludedDocDir(root, path string) bool {
 	if handler.IsDefaultExcludedDir(filepath.Base(path)) {
 		return true
@@ -201,5 +205,16 @@ func isDefaultExcludedDocDir(root, path string) bool {
 	if err != nil {
 		return false
 	}
-	return filepath.ToSlash(rel) == "openspec"
+	return filepath.ToSlash(rel) == openSpecChangesDir
+}
+
+// inOpenSpecChanges reports whether path lies under root's OpenSpec changes
+// tree, so the watch keeps the corpus the walk built.
+func inOpenSpecChanges(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return false
+	}
+	rel = filepath.ToSlash(rel)
+	return rel == openSpecChangesDir || strings.HasPrefix(rel, openSpecChangesDir+"/")
 }

@@ -40,17 +40,26 @@ command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 # A composition without the semantic/word index reports embedding.state
 # "disabled" (structural-only, graph.lexical_search:false); waiting for
 # embedding.ready there would never end, so disabled counts as settled.
-echo "waiting for phase=ready + index.ready + embedding (ready or disabled) ..."
+# doc_links.state covers the doc-to-code links a source indexed once owes,
+# which land after the other three (doc-links-status): reconciled or
+# none_requested is settled, gave_up fails the run. An image older than that
+# field has no doc_links at all; it is let through as before, since it gives
+# nothing to wait on.
+echo "waiting for phase=ready + index.ready + embedding (ready or disabled) + doc_links ..."
 deadline=$(( $(date +%s) + ${SCORECARD_READY_TIMEOUT:-1800} ))
 while :; do
 	s=$(curl -sS --max-time 5 "$status_url" 2>/dev/null || echo '{}')
-	gate=$(printf '%s' "$s" | jq -r '[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled")] | all' 2>/dev/null || echo false)
+	gate=$(printf '%s' "$s" | jq -r '[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled"), (.doc_links == null or .doc_links.state == "reconciled" or .doc_links.state == "none_requested")] | all' 2>/dev/null || echo false)
 	[ "$gate" = "true" ] && break
+	if [ "$(printf '%s' "$s" | jq -r '.doc_links.state // empty' 2>/dev/null)" = "gave_up" ]; then
+		echo "doc links gave up: $(printf '%s' "$s" | jq -r '.doc_links.reason')" >&2
+		exit 1
+	fi
 	[ "$(date +%s)" -lt "$deadline" ] || {
-		echo "stack never became fully ready: $(printf '%s' "$s" | jq -c '{phase, index:.index.ready, embedding:.embedding.ready, total_entities}')" >&2
+		echo "stack never became fully ready: $(printf '%s' "$s" | jq -c '{phase, index:.index.ready, embedding:.embedding.ready, doc_links:.doc_links.state, total_entities}')" >&2
 		exit 1
 	}
-	printf '  %s\n' "$(printf '%s' "$s" | jq -c '{phase, index:.index.ready, embedding:.embedding.ready, total_entities}' 2>/dev/null || echo waiting)"
+	printf '  %s\n' "$(printf '%s' "$s" | jq -c '{phase, index:.index.ready, embedding:.embedding.ready, doc_links:.doc_links.state, total_entities}' 2>/dev/null || echo waiting)"
 	sleep 10
 done
 entities=$(curl -sS --max-time 5 "$status_url" | jq -r '.total_entities')

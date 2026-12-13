@@ -529,7 +529,9 @@ func (c *Component) awaitLinkVisibility(ctx context.Context) {
 		lister = c.natsClient
 	}
 	w := linkvis.Waiter{Facts: facts, Client: lister, Org: c.authority.Org, Send: send, Logger: c.logger,
-		Failing: &c.lifecycleFailing}
+		Failing: &c.lifecycleFailing,
+		// Report the links request's outcome at once (doc-links-status D2).
+		Changed: func() { c.publishStatusReport(ctx, c.currentPhase()) }}
 	if c.linkWait != nil {
 		c.linkWait(&w)
 	}
@@ -698,7 +700,10 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		InstanceName: c.config.InstanceName,
 		SourceType:   "docs",
 		Phase:        phase,
-		EntityCount:  c.distinct.Count(),
+		// doc-links-status D2: a source indexed once reports its links
+		// request; a watched source reports nothing.
+		DocLinks:    c.linkFacts.State(),
+		EntityCount: c.distinct.Count(),
 		// Delivery figures: acceptance is not arrival. OfferedTotal is what
 		// this source handed to the publisher; DeliveredTotal is what the
 		// publisher confirmed onto the stream; LostTotal is the difference

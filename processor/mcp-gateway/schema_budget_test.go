@@ -26,7 +26,15 @@ import (
 // With #534's code_impact page and #539's limit and bodies on code_search and
 // doc_context it measures 9,860 B (code_impact 1,271, code_search 1,050,
 // doc_context 978) under this ceiling.
-const toolsListBudgetBytes = 10240
+//
+// Raised 2026-12-13 from 10240 for #670 (openspec change
+// go-type-dependents-incomplete; the judge's option A on PR #690): after #673's
+// source_status description, the code_impact sentence saying complete false can
+// also mean note names uses the index does not link brought it to 10,285 B
+// (add_source 1,932, code_impact 1,447, graph_search 1,226, source_status
+// 1,186, doc_context 1,103, code_search 1,050, code_context 923, code_changes
+// 773, remove_source 625). The new ceiling restores about 1 KB of headroom.
+const toolsListBudgetBytes = 11264
 
 // TestToolsListSchemaBudget measures the serialized size of every registered
 // tool (as an MCP client receives it) and fails when the total exceeds the

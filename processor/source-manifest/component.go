@@ -74,6 +74,9 @@ type Component struct {
 	// reads GRAPH_STATUS through graphStatus instead.
 	readinessRequest readinessRequestFunc
 	readinessTimeout time.Duration
+	// linksRequest is a test seam for the staleness service's links status
+	// (graph.LinksStatusSubject); production leaves it nil and asks client.
+	linksRequest func(context.Context) ([]byte, error)
 	// graphStatus reads ADR-083 readiness envelopes from the GRAPH_STATUS KV
 	// bucket. It replaces the removed graph.index.query.status request/reply.
 	graphStatus *graphstatus.Reader
@@ -853,6 +856,8 @@ func (c *Component) handleStatus(w http.ResponseWriter, r *http.Request) {
 		} else {
 			payload["embedding"] = disabledIndexReadiness("Semantic index")
 		}
+		linksRaw, linksErr := c.requestLinksStatus(ctx)
+		payload["doc_links"] = DocLinksJSON(data, linksRaw, linksErr)
 		payload["note"] = ReadinessNote
 		if merged, mErr := json.Marshal(payload); mErr == nil {
 			data = merged
