@@ -409,3 +409,51 @@ func TestGraphProjectionShowsGoSignatureEdges(t *testing.T) {
 		}
 	}
 }
+
+// TestGoSignatureClientJudgesTheTripleSubject: the Go-source rule reads the
+// edge's source, the triple's subject: the queried ID on an outgoing read and
+// each edge's target on an incoming one, whatever the far end's language.
+// Synthetic IDs isolate the rule; every other predicate passes untouched.
+// spec: fusion-gateway / Impact walks Go signature and receiver edges
+func TestGoSignatureClientJudgesTheTripleSubject(t *testing.T) {
+	const (
+		goFn    = "acme.p.s.golang.function.F"
+		goType  = "acme.p.s.golang.struct.T"
+		javaFn  = "acme.p.s.java.method.m"
+		javaCls = "acme.p.s.java.class.C"
+	)
+	g := fusiontest.NewMemGraph()
+	for _, id := range []string{goFn, goType, javaFn, javaCls} {
+		g.AddEntity(id, map[string]any{ast.DcTitle: id})
+	}
+	g.AddEdge(goFn, ast.CodeParameter, javaCls)   // Go source, Java target: kept
+	g.AddEdge(javaFn, ast.CodeReturns, goType)    // Java source, Go target: dropped
+	g.AddEdge(javaFn, ast.CodeReferences, goType) // not governed: kept
+	c := goSignatureClient{g}
+	read := func(id string, dir fusion.Direction) []string {
+		nb, err := c.Neighbors(context.Background(), id, []string{ast.CodeParameter, ast.CodeReturns, ast.CodeReferences}, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range nb.Edges {
+			out = append(out, e.Predicate+" "+e.Target)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, tc := range []struct {
+		id   string
+		dir  fusion.Direction
+		want []string
+	}{
+		{javaCls, fusion.Incoming, []string{ast.CodeParameter + " " + goFn}},
+		{goType, fusion.Incoming, []string{ast.CodeReferences + " " + javaFn}},
+		{goFn, fusion.Outgoing, []string{ast.CodeParameter + " " + javaCls}},
+		{javaFn, fusion.Outgoing, []string{ast.CodeReferences + " " + goType}},
+	} {
+		if got := read(tc.id, tc.dir); !slices.Equal(got, tc.want) {
+			t.Errorf("Neighbors(%s, %v) = %v, want %v", tc.id, tc.dir, got, tc.want)
+		}
+	}
+}

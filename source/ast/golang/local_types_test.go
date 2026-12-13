@@ -24,14 +24,20 @@ func TestParseDirectory_LocalTypesBindWithinPackageAndVariant(t *testing.T) {
 	files := map[string]string{
 		"go.mod":               "module example.com/fix\n\ngo 1.22\n",
 		"fix.go":               "package fix\n\ntype T struct{}\n\nfunc (T) M() {}\n",
-		"fix_test.go":          "package fix_test\n\ntype T struct{}\n\nfunc (T) TestOnly() {}\n\nfunc UseT(t T) T { return t }\n",
+		"fix_test.go":          "package fix_test\n\ntype T struct{}\n\nfunc (T) TestOnly() {}\n\nfunc UseT(t T) T { return t }\n\nfunc UseHelper(h Helper) {}\n",
+		"helpers_test.go":      "package fix_test\n\ntype Helper struct{}\n",
 		"fix_internal_test.go": "package fix\n\nfunc helper(t T) {}\n",
 		"impl_darwin.go":       "package fix\n\ntype Platform struct{}\n\nfunc (Platform) Ondarwin() {}\n",
 		"impl_linux.go":        "package fix\n\ntype Platform struct{ c Conn }\n\nfunc (Platform) Onlinux() {}\n\nfunc Dial(c Conn) Conn { return c }\n",
 		"types_linux.go":       "package fix\n\ntype Conn struct{}\n",
-		"types.go":             "package fix\n\ntype Shared struct{}\n",
+		"types.go":             "package fix\n\ntype Shared struct{}\n\ntype Helper struct{}\n",
 		"methods.go":           "package fix\n\nfunc (s *Shared) Do() {}\n\nfunc Take(s Shared) Shared { return s }\n",
-		"common.go":            "package fix\n\nfunc Use(p Platform) {}\n",
+		"common.go":            "package fix\n\nfunc Use(p Platform) {}\n\nfunc Open(c Conn) {}\n",
+		// Conflicting input a compiler would reject (two declarations under one
+		// constraint): the guard binds neither.
+		"dup_a.go":   "//go:build tools\n\npackage fix\n\ntype Dup struct{}\n",
+		"dup_b.go":   "//go:build tools\n\npackage fix\n\ntype Dup struct{}\n",
+		"dup_use.go": "//go:build tools\n\npackage fix\n\nfunc UseDup(d Dup) {}\n",
 	}
 	for name, src := range files {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
@@ -77,6 +83,13 @@ func TestParseDirectory_LocalTypesBindWithinPackageAndVariant(t *testing.T) {
 		{key: "methods.go:Do", receiver: shared},
 		{key: "methods.go:Take", params: []string{shared}, rets: []string{shared}},
 		{key: "common.go:Use", params: none},
+		// An external test package's bare Helper is the one helpers_test.go
+		// declares, which the production scan never sees: no edge, never the
+		// production Helper of the same name.
+		{key: "fix_test.go:UseHelper", params: none},
+		// An unconstrained file's only candidate is Linux-only: no edge.
+		{key: "common.go:Open", params: none},
+		{key: "dup_use.go:UseDup", params: none},
 	}
 	for _, tc := range tests {
 		e := byFile[tc.key]
