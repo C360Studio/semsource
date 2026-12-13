@@ -6,16 +6,16 @@
 
 ## 1. Design read
 
-- [ ] 1.1 A Fable architect writes `design.md` answering the proposal's four questions with file:line evidence.
+- [x] 1.1 A Fable architect writes `design.md` answering the proposal's four questions with file:line evidence.
   - Premise: the lens walks five predicates (`source/fusion/lens/code/code.go:99-117`) and `complete` reports read
     health only (`processor/code-context/dependents.go:305-313`, `:357-358`).
   - Check: `design.md` § Context answers questions 1 and 3, § Decisions D2-D3 question 2; `scripts/ateam state
     spec-check` passes and `design.md` is at most 120 lines.
-- [ ] 1.2 `design.md` maps #655, #671 and #702-#708 to absorbed, reshaped or dropped.
+- [x] 1.2 `design.md` maps #655, #671 and #702-#708 to absorbed, reshaped or dropped.
   - Premise: each miss's mechanism in § Context (`source/ast/golang/parser.go:571-575`,
     `source/ast/golang/implements.go:382-384`, `source/ast/ts/imports.go:263-266`).
   - Check: § The issue map has a row for each of #655, #671, #702-#708 and #672's cutoff, under D2 A, B and D.
-- [ ] 1.3 The proposal's decisions section lists `design.md`'s open questions in plain words.
+- [x] 1.3 The proposal's decisions section lists `design.md`'s open questions in plain words.
   - Premise: `design.md` § Open Questions names D1-D6, each with a recommended option.
   - Check: `proposal.md` has one bullet per decision, six in all, and `scripts/ateam state spec-check` passes.
 
