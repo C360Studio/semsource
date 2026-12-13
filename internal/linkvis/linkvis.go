@@ -47,6 +47,34 @@ type Facts struct {
 	mu     sync.Mutex
 	sealed bool
 	want   map[string][]message.Triple
+	// state is the source's links request as its status reports it
+	// (doc-links-status D2); empty means awaiting.
+	state string
+}
+
+// State is the source's links request for its status report: awaiting until
+// the request is accepted, then requested, or gave_up once settlement failed
+// or the wait ran out. A nil *Facts (a watched source) reports "".
+func (f *Facts) State() string {
+	if f == nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.state == "" {
+		return graph.LinksAwaiting
+	}
+	return f.state
+}
+
+// settle records the request's outcome and reports the change.
+func (w Waiter) settle(state string) {
+	w.Facts.mu.Lock()
+	w.Facts.state = state
+	w.Facts.mu.Unlock()
+	if w.Changed != nil {
+		w.Changed()
+	}
 }
 
 // Record keeps id's link statements from triples, a payload being sent; a
@@ -161,6 +189,9 @@ type Waiter struct {
 	// time.After.
 	Now   func() time.Time
 	After func(time.Duration) <-chan time.Time
+	// Changed, when set, runs after Facts.State changes, so the source can
+	// publish its status at once rather than on its next tick.
+	Changed func()
 }
 
 // Run lists until every recorded fact is visible, then sends one links-only
@@ -169,8 +200,8 @@ type Waiter struct {
 // listing runs under the time left and one still paging at the deadline ends
 // there, a listing that ends past it sends nothing, and a send never outlives
 // it. At the deadline Run enters Failing, logging how many entities are still
-// unseen, and sends nothing. When ctx ends (Stop) it returns, reporting
-// nothing.
+// unseen, sends nothing, and reports gave_up. When ctx ends (Stop) it returns,
+// reporting nothing.
 func (w Waiter) Run(ctx context.Context) {
 	now, after := w.Now, w.After
 	if now == nil {
@@ -206,6 +237,7 @@ func (w Waiter) Run(ctx context.Context) {
 			if err == nil {
 				w.Logger.Info("seed visible in the graph; links-only lifecycle pass requested",
 					"entities", w.Facts.Len())
+				w.settle(graph.LinksRequested)
 				return
 			}
 			if ctx.Err() != nil {
@@ -226,13 +258,22 @@ func (w Waiter) Run(ctx context.Context) {
 		msg = "links-only lifecycle request not sent within its bound — doc-to-code links stay unwritten"
 	}
 	w.Failing.Enter(w.Logger, msg, "unseen", unseen, "entities", w.Facts.Len(), "bound", Bound, "error", err)
+	w.settle(graph.LinksGaveUp)
 }
 
 // AfterSettled runs w once settle (the publisher's WaitSettled) reports every
 // entity the seed handed it published or failed, unless ctx ends first. Seal
 // the facts before: the seed is over.
 func (w Waiter) AfterSettled(ctx context.Context, settle func(context.Context) error) {
-	if settle(ctx) != nil || ctx.Err() != nil {
+	err := settle(ctx)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		// The seed's writes are not known to be published, so no request can
+		// cover them: the source reports it gave up (doc-links-status D3).
+		w.Logger.Warn("seed did not settle — its doc-to-code links stay unwritten", "error", err)
+		w.settle(graph.LinksGaveUp)
 		return
 	}
 	w.Run(ctx)

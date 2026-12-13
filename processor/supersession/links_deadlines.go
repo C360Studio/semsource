@@ -2,6 +2,7 @@ package supersession
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -30,7 +31,40 @@ type linksOwed struct {
 	retryAt time.Time
 	// alarmed records that owedSince's alarm was raised.
 	alarmed bool
-	wake    chan struct{}
+	// idle is the outcome reported while nothing is owed (doc-links-status
+	// D3): none_requested from Start (empty means that), gave_up once the
+	// clock stops retrying, reconciled once a success leaves nothing owed. A
+	// new admission makes work owed, which takes precedence.
+	idle string
+	wake chan struct{}
+}
+
+// Fixed reasons on the status surface (doc-links-status D3); the log line
+// that settled each state carries its cause.
+const (
+	linksReasonPending  = "links-only pass owed, not yet run"
+	linksReasonRetrying = "links pass failed, waiting for retry"
+	linksReasonGaveUp   = "links-only retrying stopped at its bound; doc links stay unwritten until a new request"
+)
+
+// snapshot reports the links-only work for the status surface: retrying while
+// a failed pass waits for its retry, pending while other work is owed, else
+// the idle outcome.
+func (o *linksOwed) snapshot() graph.LinksStatus {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	switch {
+	case !o.owedSince.IsZero() && !o.retryAt.IsZero():
+		return graph.LinksStatus{State: graph.LinksRetrying, Reason: linksReasonRetrying}
+	case !o.owedSince.IsZero():
+		return graph.LinksStatus{State: graph.LinksPending, Reason: linksReasonPending}
+	case o.idle == graph.LinksGaveUp:
+		return graph.LinksStatus{State: graph.LinksGaveUp, Reason: linksReasonGaveUp}
+	case o.idle == graph.LinksReconciled:
+		return graph.LinksStatus{State: graph.LinksReconciled}
+	default:
+		return graph.LinksStatus{State: graph.LinksNoneRequested}
+	}
 }
 
 // wakeLocked returns the clock's wake-up channel; o.mu must be held.
@@ -94,6 +128,7 @@ func (o *linksOwed) covered(settled func()) {
 	o.owedSince, o.alarmed = o.sincePass, false
 	if o.owedSince.IsZero() {
 		o.lastAdmit, o.retryAt = time.Time{}, time.Time{}
+		o.idle = graph.LinksReconciled
 	}
 	settled()
 	o.pokeLocked()
@@ -134,6 +169,7 @@ func (o *linksOwed) tick(now time.Time, bound, retryWait time.Duration, ev links
 	if !now.Before(o.lastAdmit.Add(bound)) {
 		ev.stop()
 		o.clearLocked()
+		o.idle = graph.LinksGaveUp
 		return time.Time{}
 	}
 	if !o.alarmed && !now.Before(o.owedSince.Add(bound)) {
@@ -169,10 +205,11 @@ func (o *linksOwed) clearLocked() {
 	o.owedSince, o.sincePass, o.lastAdmit, o.retryAt, o.alarmed = time.Time{}, time.Time{}, time.Time{}, time.Time{}, false
 }
 
-// reset forgets the record, as Start discards the queue.
+// reset forgets the record and the idle outcome, as Start discards the queue.
 func (o *linksOwed) reset() {
 	o.mu.Lock()
 	o.clearLocked()
+	o.idle = ""
 	o.mu.Unlock()
 }
 
@@ -326,4 +363,10 @@ func (c *Component) clock() time.Time {
 		return c.now()
 	}
 	return time.Now()
+}
+
+// handleLinksStatus answers graph.LinksStatusSubject with the links-only work
+// owed (doc-links-status D1); the request body is ignored.
+func (c *Component) handleLinksStatus(_ context.Context, _ []byte) ([]byte, error) {
+	return json.Marshal(c.links.snapshot())
 }

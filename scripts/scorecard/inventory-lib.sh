@@ -6,8 +6,11 @@
 # same condition as run.sh's wait loop: seeded, the name index caught up, and
 # the semantic index caught up or disabled. doc_context reads the semantic
 # index, so a catching-up embedding would score a partial answer as a miss.
+# doc_links (doc-links-status) must be reconciled or none_requested, since
+# doc_context carries the links of sources indexed once; an image without it
+# is gated as before.
 stack_ready() {
-	jq -r '[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled")] | all' \
+	jq -r '[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled"), (.doc_links == null or .doc_links.state == "reconciled" or .doc_links.state == "none_requested")] | all' \
 		<<<"$1" 2>/dev/null || echo false
 }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/c360studio/semsource/config"
+	semsourcegraph "github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/graphstatus"
 	"github.com/c360studio/semsource/internal/sourceallow"
 	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
@@ -152,10 +153,13 @@ func (c *Component) sourceStatus(ctx context.Context, _ *mcp.CallToolRequest, _ 
 	} else {
 		embJSON = sourcemanifest.DisabledIndexReadinessJSON("semantic index")
 	}
+	// Doc-to-code links owed for sources indexed once (doc-links-status).
+	linksResp, linksErr := c.request(ctx, semsourcegraph.LinksStatusSubject, nil)
 	out := map[string]any{
 		"status":    json.RawMessage(statusResp),
 		"index":     sourcemanifest.IndexReadinessJSON(idxResp, idxErr, "structural index"),
 		"embedding": embJSON,
+		"doc_links": sourcemanifest.DocLinksJSON(statusResp, linksResp, linksErr),
 		"note":      sourcemanifest.ReadinessNote,
 	}
 	data, err := json.Marshal(out)

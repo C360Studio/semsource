@@ -18,6 +18,7 @@ import (
 	semgraph "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/graph/kvcatalog"
 	"github.com/c360studio/semengine/pkg/errs"
+	semsourcegraph "github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/graphstatus"
 	"github.com/c360studio/semsource/internal/natstest"
 
@@ -81,20 +82,30 @@ func TestIntegration_AddSourceTranslatesToNATS(t *testing.T) {
 // honest readiness signals (ADR-066) — the source-manifest ingest status
 // (graph.query.status request/reply), plus the graph-index structural and
 // graph-embedding semantic readiness, which since ADR-083 are KV envelopes under
-// GRAPH_STATUS rather than request/reply subjects — plus the note.
+// GRAPH_STATUS rather than request/reply subjects — plus the note, and the
+// doc_links fold: a source that gave up holds it at gave_up although the
+// staleness service reports reconciled.
 // spec: openspec/specs/ingestion-readiness/spec.md#Requirement: Readiness sub-signals are present and honest on every surface
+// spec: ingestion-readiness / Status reports whether doc-to-code links have landed
 func TestIntegration_SourceStatusMergesSignals(t *testing.T) {
 	ctx := context.Background()
 	tc := natstest.New(t, natstest.WithJetStream())
 
 	sub1, err := tc.Client.SubscribeForRequests(ctx, "graph.query.status",
 		func(_ context.Context, _ []byte) ([]byte, error) {
-			return []byte(`{"namespace":"ss","phase":"ready","total_entities":42}`), nil
+			return []byte(`{"namespace":"ss","phase":"ready","total_entities":42,` +
+				`"sources":[{"instance_name":"docs","doc_links":"gave_up"},{"instance_name":"code","doc_links":"requested"}]}`), nil
 		})
 	if err != nil {
 		t.Fatalf("subscribe status: %v", err)
 	}
 	t.Cleanup(func() { _ = sub1.Unsubscribe() })
+	linksSub, err := tc.Client.SubscribeForRequests(ctx, semsourcegraph.LinksStatusSubject,
+		func(_ context.Context, _ []byte) ([]byte, error) { return []byte(`{"state":"reconciled"}`), nil })
+	if err != nil {
+		t.Fatalf("subscribe links status: %v", err)
+	}
+	t.Cleanup(func() { _ = linksSub.Unsubscribe() })
 
 	// Seed the readiness producers' envelopes the way the producers would, so the
 	// two signals are deliberately DIFFERENT: a still-building structural index
@@ -131,10 +142,14 @@ func TestIntegration_SourceStatusMergesSignals(t *testing.T) {
 		Status    json.RawMessage `json:"status"`
 		Index     json.RawMessage `json:"index"`
 		Embedding json.RawMessage `json:"embedding"`
+		DocLinks  json.RawMessage `json:"doc_links"`
 		Note      string          `json:"note"`
 	}
 	if err := json.Unmarshal([]byte(body), &merged); err != nil {
 		t.Fatalf("decode merged status: %v; body=%s", err, body)
+	}
+	if !strings.Contains(string(merged.DocLinks), `"state":"gave_up"`) {
+		t.Errorf("doc_links = %s, want gave_up held by the source that gave up", merged.DocLinks)
 	}
 	if !strings.Contains(string(merged.Status), `"phase":"ready"`) {
 		t.Errorf("status signal missing: %s", merged.Status)
