@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -154,7 +155,11 @@ func (c *Component) sourceStatus(ctx context.Context, _ *mcp.CallToolRequest, _ 
 		embJSON = sourcemanifest.DisabledIndexReadinessJSON("semantic index")
 	}
 	// Doc-to-code links owed for sources indexed once (doc-links-status).
-	linksResp, linksErr := c.request(ctx, semsourcegraph.LinksStatusSubject, nil)
+	// Bounded like the HTTP surface's read, so a slow staleness service costs
+	// this extra field at most linksStatusTimeout.
+	linksCtx, cancelLinks := context.WithTimeout(ctx, linksStatusTimeout)
+	linksResp, linksErr := c.request(linksCtx, semsourcegraph.LinksStatusSubject, nil)
+	cancelLinks()
 	out := map[string]any{
 		"status":    json.RawMessage(statusResp),
 		"index":     sourcemanifest.IndexReadinessJSON(idxResp, idxErr, "structural index"),
@@ -168,6 +173,11 @@ func (c *Component) sourceStatus(ctx context.Context, _ *mcp.CallToolRequest, _ 
 	}
 	return textResult(data), nil, nil
 }
+
+// linksStatusTimeout bounds source_status's read of the staleness service's
+// links status, as /source-manifest/status bounds it with its readiness
+// timeout.
+const linksStatusTimeout = 500 * time.Millisecond
 
 // textResult wraps raw JSON bytes as the tool's text content.
 func textResult(raw []byte) *mcp.CallToolResult {

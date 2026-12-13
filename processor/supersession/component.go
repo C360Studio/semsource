@@ -458,12 +458,13 @@ func (c *Component) Stop(ctx context.Context) error {
 
 // InputPorts implements component.Discoverable.
 func (c *Component) InputPorts() []component.Port {
-	return []component.Port{{Name: "source.lifecycle", Direction: component.DirectionInput,
-		Config: component.NATSRequestPort{Subject: sourceProjectionSubject}, Required: true,
-		Description: "Retired source lifecycle API; requests are refused"},
-		{Name: "links.status", Direction: component.DirectionInput,
-			Config: component.NATSRequestPort{Subject: graph.LinksStatusSubject}, Required: true,
-			Description: "Reports the links-only work owed for sources indexed once"}}
+	defs := sourceProjectionPorts()
+	ports := make([]component.Port, len(defs))
+	for i, d := range defs {
+		ports[i] = component.Port{Name: d.Name, Direction: component.DirectionInput, Required: d.Required,
+			Description: d.Description, Config: d.Config}
+	}
+	return ports
 }
 
 // OutputPorts implements component.Discoverable.
