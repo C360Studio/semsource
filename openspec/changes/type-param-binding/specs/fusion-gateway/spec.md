@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
-### Requirement: Impact walks signature and receiver edges
+### Requirement: Impact walks Go signature and receiver edges
 
-The code lens SHALL walk `code.relationship.parameter`, `code.relationship.returns` and
+The code lens SHALL declare `code.relationship.parameter`, `code.relationship.returns` and
 `code.relationship.receiver` for impact, relations and paths, with incoming roles `parameter_of`, `returned_by` and
-`receiver_of`, in every code language. A function or method listed under one of these roles SHALL appear once per
-role however many of its parameters name the seed.
+`receiver_of`. Code-context SHALL walk an edge of these predicates only when its source is a Go entity. A function or
+method listed under one of these roles SHALL appear once per role however many of its parameters name the seed.
 
 #### Scenario: A Go function that returns a struct is its dependent
 
@@ -19,12 +19,6 @@ role however many of its parameters name the seed.
 - **WHEN** `code_impact` resolves `T`
 - **THEN** its dependents list `F` once under `parameter_of` and `M` under `receiver_of`, and the closure counts both
 
-#### Scenario: A Python class's methods
-
-- **GIVEN** a Python class `C` with method `m` and a function `build() -> C`
-- **WHEN** `code_impact` resolves `C`
-- **THEN** its dependents list `m` under `receiver_of` and `build` under `returned_by`
-
 #### Scenario: A shadowing type parameter adds nothing
 
 - **GIVEN** a Go struct `T` beside `func Identity[T any](v T) T` and `func (b Box[T]) Echo(v T) T`, parsed by the Go parser
@@ -34,22 +28,15 @@ role however many of its parameters name the seed.
 #### Scenario: A method of another build variant is not listed
 
 - **GIVEN** `impl_darwin.go` and `impl_linux.go` each declaring `Platform` with one method, parsed by the Go parser
-- **WHEN** `code_impact` resolves darwin's `Platform`
-- **THEN** its dependents list only `impl_darwin.go`'s method under `receiver_of`
+- **WHEN** `code_impact` resolves darwin's `Platform` and, separately, linux's
+- **THEN** each lists only its own file's method under `receiver_of`
 
-#### Scenario: A Java nested class's users go to the nested class
+#### Scenario: Java, TypeScript and Python signature edges are not walked
 
-- **GIVEN** the nested `Server.Config` fixture of code-reference-resolution, parsed by the Java parser
-- **WHEN** `code_impact` resolves `Server.Config` and, separately, the top-level `Config`
-- **THEN** `Server.Config`'s dependents list `copy` under `parameter_of` and `returned_by`, and the top-level
-  `Config`'s list neither
-
-#### Scenario: A Python adapter's users go to the adapter class
-
-- **GIVEN** the `base.py`/`adapter.py` fixture of code-reference-resolution, parsed by the Python parser
-- **WHEN** `code_impact` resolves `adapter.Client` and, separately, `base.Client`
-- **THEN** `adapter.Client`'s dependents list `wrap` under `parameter_of` and `returned_by`; `base.Client`'s list
-  `adapter.Client` under `extended_by` and not `wrap`
+- **GIVEN** a Python class `C` with method `m` and a function `build() -> C`, and a Java class `J` with method
+  `J copy(J j)`, each stored with its receiver, parameter and return triples
+- **WHEN** `code_impact` resolves `C` and, separately, `J`
+- **THEN** neither lists an entry under `receiver_of`, `parameter_of` or `returned_by`
 
 ## MODIFIED Requirements
 
