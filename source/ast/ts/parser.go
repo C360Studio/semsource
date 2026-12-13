@@ -1145,6 +1145,8 @@ func (p *Parser) walkImports(cursor *sitter.TreeCursor, source []byte, imports *
 
 // extractFunctionSignature extracts parameters and return type from function/method
 func (p *Parser) extractFunctionSignature(node *sitter.Node, source []byte, entity *ast.CodeEntity) {
+	bound := typeParamsInScope(node, source)
+
 	// Extract parameters
 	paramsNode := node.ChildByFieldName("parameters")
 	if paramsNode != nil {
@@ -1154,6 +1156,9 @@ func (p *Parser) extractFunctionSignature(node *sitter.Node, source []byte, enti
 				typeNode := child.ChildByFieldName("type")
 				if typeNode != nil {
 					paramType := nodeText(typeNode, source)
+					if bound[cleanTSTypeName(paramType)] {
+						continue
+					}
 					entity.Parameters = appendRef(entity.Parameters, p.typeRefID(paramType, entity.Path))
 				}
 			}
@@ -1166,8 +1171,37 @@ func (p *Parser) extractFunctionSignature(node *sitter.Node, source []byte, enti
 		returnType := nodeText(returnTypeNode, source)
 		// Remove leading colon if present
 		returnType = strings.TrimPrefix(strings.TrimSpace(returnType), ":")
-		entity.Returns = appendRef(entity.Returns, p.typeRefID(returnType, entity.Path))
+		if !bound[cleanTSTypeName(returnType)] {
+			entity.Returns = appendRef(entity.Returns, p.typeRefID(returnType, entity.Path))
+		}
 	}
+}
+
+// typeParamsInScope returns the type-parameter names node and its syntax
+// ancestors declare (a generic function, method, arrow function, class,
+// interface or type alias). A use of one names no declaration, so it gets no
+// edge (#718).
+func typeParamsInScope(node *sitter.Node, source []byte) map[string]bool {
+	var bound map[string]bool
+	for n := node; n != nil; n = n.Parent() {
+		tps := n.ChildByFieldName("type_parameters")
+		if tps == nil {
+			continue
+		}
+		for i := 0; i < int(tps.NamedChildCount()); i++ {
+			tp := tps.NamedChild(i)
+			if tp.Type() != "type_parameter" {
+				continue
+			}
+			if name := tp.ChildByFieldName("name"); name != nil {
+				if bound == nil {
+					bound = make(map[string]bool)
+				}
+				bound[nodeText(name, source)] = true
+			}
+		}
+	}
+	return bound
 }
 
 // docCommentFor merges the JSDoc preceding node (if any) with supplemental

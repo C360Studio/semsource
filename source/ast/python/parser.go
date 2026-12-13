@@ -42,6 +42,9 @@ type Parser struct {
 	parser     *sitter.Parser
 	imports    map[string]importBinding
 	localFuncs map[string]bool // module-level function names, for bare-call resolution (task #45)
+	// typeVars holds the module-level names bound to a typing TypeVar at the
+	// statement being extracted, in source order (#718).
+	typeVars map[string]bool
 
 	// Per-file resolution memos, reset each ParseFile. moduleRelPathMemo caches
 	// module→file lookups (a call-heavy file resolves the same import many times);
@@ -111,6 +114,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// only when it names a real local function (else builtin/instantiation → inert,
 	// task #45). Refreshed per file alongside the import bindings.
 	p.localFuncs = extractLocalFunctions(rootNode, content)
+	p.typeVars = map[string]bool{}
 	p.moduleRelPathMemo = make(map[string]moduleRelPath)
 	p.moduleFuncsMemo = make(map[string]map[string]bool)
 
@@ -273,6 +277,11 @@ func (p *Parser) extractModuleDocstring(node *sitter.Node, content []byte) strin
 // extractNode extracts entities from a top-level AST node.
 func (p *Parser) extractNode(node *sitter.Node, content []byte, _ /* parentID */, filePath string) []*ast.CodeEntity {
 	var entities []*ast.CodeEntity
+	// The statement is read under the bindings active before it, and rebinds
+	// its names after: `value: T` after `T = TypeVar("T")` names the TypeVar,
+	// and a class's own body still sees what its name meant before the class
+	// statement completes (review round 1, finding 2).
+	defer p.trackTypeVar(node, content)
 
 	switch node.Type() {
 	case "class_definition":
@@ -434,15 +443,19 @@ func (p *Parser) extractFunction(node *sitter.Node, content []byte, filePath str
 	entity.Visibility = p.determineVisibility(name)
 	entity.Signature = renderPythonSignature(node, content)
 
+	bound := p.typeParamsInScope(node, content)
+
 	// Extract parameters
 	if params := node.ChildByFieldName("parameters"); params != nil {
-		entity.Parameters = p.extractParameters(params, content, filePath)
+		entity.Parameters = p.extractParameters(params, content, filePath, bound)
 	}
 
 	// Extract return type annotation
 	if returnType := node.ChildByFieldName("return_type"); returnType != nil {
 		typeStr := string(content[returnType.StartByte():returnType.EndByte()])
-		entity.Returns = append(entity.Returns, p.typeNameToEntityID(typeStr, filePath))
+		if !bound[annotationName(typeStr)] {
+			entity.Returns = append(entity.Returns, p.typeNameToEntityID(typeStr, filePath))
+		}
 	}
 
 	// Extract docstring and call sites (task #45). The call walk covers the whole
@@ -469,8 +482,134 @@ func (p *Parser) extractFunction(node *sitter.Node, content []byte, filePath str
 	return entity
 }
 
-// extractParameters extracts parameter type annotations.
-func (p *Parser) extractParameters(node *sitter.Node, content []byte, filePath string) []string {
+// typeParamsInScope returns the names a type parameter binds at a function:
+// those PEP 695 `type_parameters` of the function and its enclosing classes and
+// functions declare, and the module-level typing TypeVars active at it. A use of
+// one names no declaration, so it gets no edge (#718).
+func (p *Parser) typeParamsInScope(node *sitter.Node, content []byte) map[string]bool {
+	bound := make(map[string]bool, len(p.typeVars))
+	for name := range p.typeVars {
+		bound[name] = true
+	}
+	for n := node; n != nil; n = n.Parent() {
+		tps := n.ChildByFieldName("type_parameters")
+		if tps == nil {
+			continue
+		}
+		for i := 0; i < int(tps.NamedChildCount()); i++ {
+			if id := firstIdentifier(tps.NamedChild(i)); id != nil {
+				bound[nodeText(id, content)] = true
+			}
+		}
+	}
+	return bound
+}
+
+// firstIdentifier returns the leftmost identifier at or under n: a type
+// parameter's name in `T`, `T: int`, `*Ts` or `**P`.
+func firstIdentifier(n *sitter.Node) *sitter.Node {
+	if n == nil || n.Type() == "identifier" {
+		return n
+	}
+	if n.NamedChildCount() == 0 {
+		return nil
+	}
+	return firstIdentifier(n.NamedChild(0))
+}
+
+// trackTypeVar keeps p.typeVars current at a module-level statement: `T =
+// TypeVar(...)`, with TypeVar imported from typing (or `typing.TypeVar`), binds
+// T as a type variable; any other assignment to T, or a class or def named T,
+// ends that binding.
+func (p *Parser) trackTypeVar(node *sitter.Node, content []byte) {
+	switch node.Type() {
+	case "decorated_definition":
+		if def := p.findDefinitionInDecorated(node); def != nil {
+			p.trackTypeVar(def, content)
+		}
+	case "class_definition", "function_definition":
+		if name := node.ChildByFieldName("name"); name != nil {
+			delete(p.typeVars, nodeText(name, content))
+		}
+	case "expression_statement":
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			asg := node.NamedChild(i)
+			if asg.Type() != "assignment" {
+				continue
+			}
+			left := unparenPy(asg.ChildByFieldName("left"))
+			right := unparenPy(asg.ChildByFieldName("right"))
+			// An annotation without a value (`T: TypeVar`) binds nothing.
+			if left == nil || left.Type() != "identifier" || right == nil {
+				continue
+			}
+			name := nodeText(left, content)
+			delete(p.typeVars, name)
+			if right.Type() != "call" {
+				continue
+			}
+			module, origin, level, ok := lookupBinding(dottedName(right.ChildByFieldName("function"), content), p.imports)
+			if ok && module == "typing" && origin == "TypeVar" && level == 0 {
+				p.typeVars[name] = true
+			}
+		}
+	}
+}
+
+// unparenPy returns the expression n's grouping parentheses wrap, skipping
+// comments inside them; n itself when it is not parenthesized (review round 2).
+// The grammar reads a parenthesized assignment target `(T)` as a tuple_pattern
+// of one element; unwrapping `(T,)` too only drops T's binding, which that
+// statement rebinds anyway.
+func unparenPy(n *sitter.Node) *sitter.Node {
+	for n != nil && (n.Type() == "parenthesized_expression" || n.Type() == "tuple_pattern") {
+		var inner *sitter.Node
+		elems := 0
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			if c := n.NamedChild(i); c.Type() != "comment" {
+				elems++
+				inner = c
+			}
+		}
+		if elems != 1 {
+			return n
+		}
+		n = inner
+	}
+	return n
+}
+
+// dottedName spells a callee from its identifier and attribute parts, through
+// grouping parentheses and whitespace (`(typing) . TypeVar` is
+// "typing.TypeVar"); "" for any other expression.
+func dottedName(n *sitter.Node, content []byte) string {
+	n = unparenPy(n)
+	if n == nil {
+		return ""
+	}
+	switch n.Type() {
+	case "identifier":
+		return nodeText(n, content)
+	case "attribute":
+		obj, attr := dottedName(n.ChildByFieldName("object"), content), n.ChildByFieldName("attribute")
+		if obj == "" || attr == nil {
+			return ""
+		}
+		return obj + "." + nodeText(attr, content)
+	}
+	return ""
+}
+
+// annotationName is the bare name an annotation writes, without whitespace or
+// the quotes of a forward reference; a subscripted or dotted annotation keeps
+// its full text, so it never equals a type parameter's name.
+func annotationName(typeStr string) string {
+	return strings.Trim(strings.TrimSpace(typeStr), `"'`)
+}
+
+// extractParameters extracts parameter type annotations, skipping a type
+// parameter in bound.
+func (p *Parser) extractParameters(node *sitter.Node, content []byte, filePath string, bound map[string]bool) []string {
 	var params []string
 	for i := 0; i < int(node.NamedChildCount()); i++ {
 		child := node.NamedChild(i)
@@ -480,6 +619,9 @@ func (p *Parser) extractParameters(node *sitter.Node, content []byte, filePath s
 			typeNode := child.ChildByFieldName("type")
 			if typeNode != nil {
 				typeStr := string(content[typeNode.StartByte():typeNode.EndByte()])
+				if bound[annotationName(typeStr)] {
+					continue
+				}
 				params = append(params, p.typeNameToEntityID(typeStr, filePath))
 			}
 		case "identifier":
@@ -527,10 +669,13 @@ func (p *Parser) extractAssignment(node *sitter.Node, content []byte, filePath s
 			entity.EndLine = int(node.EndPoint().Row) + 1
 			entity.Visibility = p.determineVisibility(name)
 
-			// Check for type annotation
+			// Check for type annotation; an active module-level TypeVar names
+			// no declaration, so it gives no edge (#718).
 			if typeNode := child.ChildByFieldName("type"); typeNode != nil {
 				typeStr := string(content[typeNode.StartByte():typeNode.EndByte()])
-				entity.References = append(entity.References, p.typeNameToEntityID(typeStr, filePath))
+				if !p.typeVars[annotationName(typeStr)] {
+					entity.References = append(entity.References, p.typeNameToEntityID(typeStr, filePath))
+				}
 			}
 
 			entities = append(entities, entity)

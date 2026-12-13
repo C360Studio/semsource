@@ -632,16 +632,16 @@ func TestTypeNameToEntityID_Builtin(t *testing.T) {
 	}
 }
 
+// A bare local name no declaration binds gives no target, not an inert
+// current-file ID that a later declaration of the name would make wrong
+// (type-param-binding D1 step 3).
+// spec: code-reference-resolution / Go local type names bind within the package and build variant
 func TestTypeNameToEntityID_LocalType(t *testing.T) {
 	p := NewParser(testAuthority("acme"), "myproject", "/tmp")
 	p.importMap = make(map[string]string)
 
-	result := p.typeNameToEntityID("User", "models/user.go")
-	if !strings.HasPrefix(result, "acme.test-platform.myproject.golang.type.") {
-		t.Errorf("typeNameToEntityID(User) = %q, want prefix 'acme.test-platform.myproject.golang.type.'", result)
-	}
-	if !strings.Contains(result, "User") {
-		t.Errorf("typeNameToEntityID(User) = %q, want to contain 'User'", result)
+	if result := p.typeNameToEntityID("User", "models/user.go"); result != "" {
+		t.Errorf("typeNameToEntityID(User) = %q, want \"\" (no declaration binds it)", result)
 	}
 }
 

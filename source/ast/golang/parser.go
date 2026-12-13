@@ -49,6 +49,12 @@ type Parser struct {
 	importSpecs []goImport
 	fileScope   *goast.Scope
 	filePkg     string
+	// fileRel, fileTypes and fileKey describe the file being parsed for bare
+	// local type references (localTypeTarget): its repo-relative path, its
+	// own top-level types by kind, and its build-constraint key.
+	fileRel   string
+	fileTypes map[string]ast.CodeEntityType
+	fileKey   string
 
 	// legacyImports is the same file's imports as base's fileImports keyed
 	// them, for function-kind calls (funcCallImport, #642).
@@ -167,8 +173,8 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.importMap, p.legacyImports = fileImports(file), legacyImports(file)
 	p.importSpecs = importSpecs(file)
 	p.memo.rel, p.memo.imports = relPath, p.importSpecs
-	p.fileScope = file.Scope
-	p.filePkg = file.Name.Name
+	p.fileScope, p.filePkg = file.Scope, file.Name.Name
+	p.fileRel, p.fileKey, p.fileTypes = relPath, buildConstraintKey(file, filepath.Base(filePath)), fileTypeKinds(file)
 	for _, imp := range file.Imports {
 		result.Imports = append(result.Imports, strings.Trim(imp.Path.Value, `"`))
 	}
@@ -375,12 +381,16 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 		entity.Receiver = p.typeNameToEntityID(receiverType, filePath)
 	}
 
+	// A name the function or its receiver binds as a type parameter is no
+	// declaration's: its use gets no edge (#718).
+	bound := typeParamNames(fn.Type.TypeParams, fn.Recv)
+
 	// Extract parameter types - resolve to entity IDs
 	// Note: Go AST groups parameters with same type, e.g., "a, b int" is one field with 2 names
 	if fn.Type.Params != nil {
 		for _, field := range fn.Type.Params.List {
 			typeName := p.extractTypeName(field.Type)
-			if typeName != "" {
+			if typeName != "" && !bound[typeName] {
 				typeID, fallback := p.typeRef(typeName, filePath)
 				// If field has no names (variadic or single anonymous), add once
 				// If field has names, add once per name
@@ -389,7 +399,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 					count = 1
 				}
 				for i := 0; i < count; i++ {
-					entity.AppendRef(ast.RefParameters, typeID, fallback)
+					appendTypeRef(entity, ast.RefParameters, typeID, fallback)
 				}
 			}
 		}
@@ -399,9 +409,9 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 	if fn.Type.Results != nil {
 		for _, field := range fn.Type.Results.List {
 			typeName := p.extractTypeName(field.Type)
-			if typeName != "" {
+			if typeName != "" && !bound[typeName] {
 				target, fallback := p.typeRef(typeName, filePath)
-				entity.AppendRef(ast.RefReturns, target, fallback)
+				appendTypeRef(entity, ast.RefReturns, target, fallback)
 			}
 		}
 	}
@@ -421,6 +431,8 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *goast.CommentGroup, filePath string) *ast.CodeEntity {
 	name := ts.Name.Name
 	var entityType ast.CodeEntityType
+	// A name the generic type binds is no declaration's (#718).
+	bound := typeParamNames(ts.TypeParams, nil)
 
 	switch t := ts.Type.(type) {
 	case *goast.StructType:
@@ -437,14 +449,17 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 		if t.Fields != nil {
 			for _, field := range t.Fields.List {
 				typeName := p.extractTypeName(field.Type)
+				if bound[typeName] {
+					continue
+				}
 				if len(field.Names) == 0 && typeName != "" {
 					// Embedded field - resolve to entity ID
 					target, fallback := p.typeRef(typeName, filePath)
-					entity.AppendRef(ast.RefEmbeds, target, fallback)
+					appendTypeRef(entity, ast.RefEmbeds, target, fallback)
 				} else if typeName != "" {
 					// Regular field - track type reference as entity ID
 					target, fallback := p.typeRef(typeName, filePath)
-					entity.AppendRef(ast.RefReferences, target, fallback)
+					appendTypeRef(entity, ast.RefReferences, target, fallback)
 				}
 			}
 		}
@@ -468,9 +483,9 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 				if len(method.Names) == 0 {
 					// Embedded interface - resolve to entity ID
 					typeName := p.extractTypeName(method.Type)
-					if typeName != "" {
+					if typeName != "" && !bound[typeName] {
 						target, fallback := p.typeRef(typeName, filePath)
-						entity.AppendRef(ast.RefEmbeds, target, fallback)
+						appendTypeRef(entity, ast.RefEmbeds, target, fallback)
 					}
 				}
 			}
@@ -491,14 +506,59 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 
 		// Track the underlying type as a reference - resolve to entity ID
 		typeName := p.extractTypeName(ts.Type)
-		if typeName != "" {
+		if typeName != "" && !bound[typeName] {
 			target, fallback := p.typeRef(typeName, filePath)
-			entity.AppendRef(ast.RefReferences, target, fallback)
+			appendTypeRef(entity, ast.RefReferences, target, fallback)
 		}
 		entity.Implements = p.implementsOf(ts, filePath)
 
 		return entity
 	}
+}
+
+// typeParamNames returns the names a declaration binds as type parameters:
+// those of tparams (a function's or a generic type's), and those a generic
+// receiver names (`func (b *Box[U, V])`, parentheses allowed). The result is
+// nil when none are bound.
+func typeParamNames(tparams, recv *goast.FieldList) map[string]bool {
+	var bound map[string]bool
+	add := func(name string) {
+		if name == "" || name == "_" {
+			return
+		}
+		if bound == nil {
+			bound = make(map[string]bool)
+		}
+		bound[name] = true
+	}
+	if tparams != nil {
+		for _, field := range tparams.List {
+			for _, n := range field.Names {
+				add(n.Name)
+			}
+		}
+	}
+	if recv != nil && len(recv.List) > 0 {
+		// Parentheses are legal around the receiver type, its star operand and
+		// each index (`(Box[T])`, `*(Box[T])`, `Box[(T)]`).
+		typ := goast.Unparen(recv.List[0].Type)
+		if star, ok := typ.(*goast.StarExpr); ok {
+			typ = goast.Unparen(star.X)
+		}
+		var indices []goast.Expr
+		switch t := typ.(type) {
+		case *goast.IndexExpr:
+			indices = []goast.Expr{t.Index}
+		case *goast.IndexListExpr:
+			indices = t.Indices
+		}
+		for _, idx := range indices {
+			if id, ok := goast.Unparen(idx).(*goast.Ident); ok {
+				add(id.Name)
+			}
+		}
+	}
+	return bound
 }
 
 // extractValueSpec extracts a const or var entity
@@ -518,7 +578,7 @@ func (p *Parser) extractValueSpec(fset *token.FileSet, name *goast.Ident, vs *go
 		typeName := p.extractTypeName(vs.Type)
 		if typeName != "" {
 			target, fallback := p.typeRef(typeName, filePath)
-			entity.AppendRef(ast.RefReferences, target, fallback)
+			appendTypeRef(entity, ast.RefReferences, target, fallback)
 		}
 	}
 
@@ -889,20 +949,87 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 		return typeName
 	}
 
-	// Local type (no package qualifier)
-	// Skip built-in types that don't need resolution
-	if isBuiltinType(typeName) {
+	// Local type (no package qualifier). A declared name wins over a
+	// predeclared one of the same spelling (`type error struct{}`), and a
+	// declaration the rule cannot pick gives no edge; only an undeclared
+	// predeclared name is a builtin (review round 1, finding 3). The kind
+	// words extractTypeName returns (map, chan, func, interface, struct) are
+	// keywords, never declared.
+	target, declared := p.localTypeTarget(typeName, filePath)
+	if !declared && isBuiltinType(typeName) {
 		return fmt.Sprintf("builtin:%s", typeName)
 	}
+	return target
+}
 
-	// Resolve within the package (same directory, possibly a sibling file) so the
-	// kind segment (struct/interface/type) and the defining file match the
-	// definition's own ID (D1/D4). Unresolved names fall back to the current file
-	// with a generic `type` kind — inert (dropped) if no such entity exists.
-	if lt, ok := p.packageTypes(filePath)[typeName]; ok {
-		return ast.NewCodeEntity(p.authority, "golang", p.project, lt.kind, typeName, lt.relPath).ID
+// localTypeTarget resolves a bare local type name to its definition's ID
+// (type-param-binding D1/D2): a top-level type of that name in the file being
+// parsed; else, when that file belongs to the scanned package, the one
+// declaration of that name in the package's own compiled files whose build
+// constraint is empty or equal to the file's; else "", which gives no edge. So
+// an external test package keeps its own types, a build variant never binds to
+// another variant's declaration, and an ambiguous name binds to nothing.
+//
+// declared reports that the file or its package declares the name at all, so
+// a predeclared spelling of it is shadowed even when no one declaration binds.
+func (p *Parser) localTypeTarget(typeName, filePath string) (target string, declared bool) {
+	if isTypeKindWord(typeName) {
+		return "", false
 	}
-	return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeType, typeName, filePath).ID
+	if filePath != p.fileRel {
+		return "", false
+	}
+	if kind, ok := p.fileTypes[typeName]; ok {
+		return ast.NewCodeEntity(p.authority, "golang", p.project, kind, typeName, filePath).ID, true
+	}
+	scan := p.packageScan(filepath.Dir(filePath))
+	if scan.pkgName == "" || p.filePkg != scan.pkgName {
+		return "", false
+	}
+	cands := scan.typeCands[typeName]
+	var pick *goTypeCand
+	for i, c := range cands {
+		if c.key != "" && c.key != p.fileKey {
+			continue
+		}
+		if pick != nil {
+			return "", true
+		}
+		pick = &cands[i]
+	}
+	if pick == nil {
+		return "", len(cands) > 0
+	}
+	return ast.NewCodeEntity(p.authority, "golang", p.project, pick.kind, typeName, pick.rel).ID, true
+}
+
+// isTypeKindWord reports the kind words extractTypeName returns for a type
+// literal: keywords no declaration can spell.
+func isTypeKindWord(name string) bool {
+	switch name {
+	case "map", "chan", "func", "interface", "struct":
+		return true
+	}
+	return false
+}
+
+// fileTypeKinds maps each top-level type a file declares to its kind.
+func fileTypeKinds(file *goast.File) map[string]ast.CodeEntityType {
+	kinds := make(map[string]ast.CodeEntityType)
+	for _, decl := range file.Decls {
+		gd, ok := decl.(*goast.GenDecl)
+		if !ok || gd.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			if ts, ok := spec.(*goast.TypeSpec); ok && ts.Name.Name != "_" {
+				if _, seen := kinds[ts.Name.Name]; !seen {
+					kinds[ts.Name.Name] = goTypeKind(ts.Type)
+				}
+			}
+		}
+	}
+	return kinds
 }
 
 // renderGoSignature formats a Go function or method declaration without its
@@ -938,4 +1065,14 @@ func isBuiltinType(name string) bool {
 		return true
 	}
 	return false
+}
+
+// appendTypeRef appends a type reference unless its target is "", which
+// localTypeTarget returns for a name it cannot bind to one declaration: such a
+// use gives no edge (type-param-binding D1).
+func appendTypeRef(entity *ast.CodeEntity, list ast.RefList, target, fallback string) {
+	if target == "" {
+		return
+	}
+	entity.AppendRef(list, target, fallback)
 }

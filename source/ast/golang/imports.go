@@ -67,6 +67,17 @@ type pkgTypesEntry struct {
 	// test-implementer path reads it, as competitor evidence
 	// (go-test-implementers D1, review round 1 finding 1).
 	methodSeen map[string]map[string]bool
+	// typeCands lists every top-level type declaration of the package's own
+	// compiled files by name, with its file's build-constraint key, for bare
+	// local type references (localTypeTarget, type-param-binding D1/D2).
+	typeCands map[string][]goTypeCand
+}
+
+// goTypeCand is one declaration of a type name in a package's own files.
+type goTypeCand struct {
+	rel  string
+	kind ast.CodeEntityType
+	key  string
 }
 
 // packageTypes returns the top-level type declarations of the package (= the
@@ -254,6 +265,7 @@ func newPkgTypesEntry(sig string) pkgTypesEntry {
 		methodDecls:    make(map[string]map[string]goMethodDecl),
 		importPaths:    make(map[string]bool),
 		methodSeen:     make(map[string]map[string]bool),
+		typeCands:      make(map[string][]goTypeCand),
 	}
 }
 
@@ -268,6 +280,29 @@ func (entry *pkgTypesEntry) harvestFiles(files []*goast.File, rels []string) {
 	entry.pkgName = packageName(files, rels, constrained)
 	for i, f := range files {
 		entry.harvest(f, rels[i], constrained[i])
+		entry.harvestTypeCands(f, rels[i])
+	}
+}
+
+// harvestTypeCands records f's top-level type declarations as candidates for
+// bare local type references, when f is one of the package's own compiled
+// files.
+func (entry *pkgTypesEntry) harvestTypeCands(f *goast.File, rel string) {
+	base := filepath.Base(rel)
+	if entry.pkgName == "" || f.Name.Name != entry.pkgName || goIgnoredName(base) {
+		return
+	}
+	key := buildConstraintKey(f, base)
+	for _, decl := range f.Decls {
+		gd, ok := decl.(*goast.GenDecl)
+		if !ok || gd.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			if ts, ok := spec.(*goast.TypeSpec); ok && ts.Name.Name != "_" {
+				entry.typeCands[ts.Name.Name] = append(entry.typeCands[ts.Name.Name], goTypeCand{rel: rel, kind: goTypeKind(ts.Type), key: key})
+			}
+		}
 	}
 }
 
