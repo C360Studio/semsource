@@ -375,12 +375,16 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 		entity.Receiver = p.typeNameToEntityID(receiverType, filePath)
 	}
 
+	// A name the function or its receiver binds as a type parameter is no
+	// declaration's: its use gets no edge (#718).
+	bound := typeParamNames(fn.Type.TypeParams, fn.Recv)
+
 	// Extract parameter types - resolve to entity IDs
 	// Note: Go AST groups parameters with same type, e.g., "a, b int" is one field with 2 names
 	if fn.Type.Params != nil {
 		for _, field := range fn.Type.Params.List {
 			typeName := p.extractTypeName(field.Type)
-			if typeName != "" {
+			if typeName != "" && !bound[typeName] {
 				typeID, fallback := p.typeRef(typeName, filePath)
 				// If field has no names (variadic or single anonymous), add once
 				// If field has names, add once per name
@@ -399,7 +403,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 	if fn.Type.Results != nil {
 		for _, field := range fn.Type.Results.List {
 			typeName := p.extractTypeName(field.Type)
-			if typeName != "" {
+			if typeName != "" && !bound[typeName] {
 				target, fallback := p.typeRef(typeName, filePath)
 				entity.AppendRef(ast.RefReturns, target, fallback)
 			}
@@ -421,6 +425,8 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *goast.CommentGroup, filePath string) *ast.CodeEntity {
 	name := ts.Name.Name
 	var entityType ast.CodeEntityType
+	// A name the generic type binds is no declaration's (#718).
+	bound := typeParamNames(ts.TypeParams, nil)
 
 	switch t := ts.Type.(type) {
 	case *goast.StructType:
@@ -437,6 +443,9 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 		if t.Fields != nil {
 			for _, field := range t.Fields.List {
 				typeName := p.extractTypeName(field.Type)
+				if bound[typeName] {
+					continue
+				}
 				if len(field.Names) == 0 && typeName != "" {
 					// Embedded field - resolve to entity ID
 					target, fallback := p.typeRef(typeName, filePath)
@@ -468,7 +477,7 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 				if len(method.Names) == 0 {
 					// Embedded interface - resolve to entity ID
 					typeName := p.extractTypeName(method.Type)
-					if typeName != "" {
+					if typeName != "" && !bound[typeName] {
 						target, fallback := p.typeRef(typeName, filePath)
 						entity.AppendRef(ast.RefEmbeds, target, fallback)
 					}
@@ -491,7 +500,7 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 
 		// Track the underlying type as a reference - resolve to entity ID
 		typeName := p.extractTypeName(ts.Type)
-		if typeName != "" {
+		if typeName != "" && !bound[typeName] {
 			target, fallback := p.typeRef(typeName, filePath)
 			entity.AppendRef(ast.RefReferences, target, fallback)
 		}
@@ -499,6 +508,48 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 
 		return entity
 	}
+}
+
+// typeParamNames returns the names a declaration binds as type parameters:
+// those of tparams (a function's or a generic type's), and those a generic
+// receiver names (`func (b *Box[U, V])`). The result is nil when none are bound.
+func typeParamNames(tparams, recv *goast.FieldList) map[string]bool {
+	var bound map[string]bool
+	add := func(name string) {
+		if name == "" || name == "_" {
+			return
+		}
+		if bound == nil {
+			bound = make(map[string]bool)
+		}
+		bound[name] = true
+	}
+	if tparams != nil {
+		for _, field := range tparams.List {
+			for _, n := range field.Names {
+				add(n.Name)
+			}
+		}
+	}
+	if recv != nil && len(recv.List) > 0 {
+		typ := recv.List[0].Type
+		if star, ok := typ.(*goast.StarExpr); ok {
+			typ = star.X
+		}
+		var indices []goast.Expr
+		switch t := typ.(type) {
+		case *goast.IndexExpr:
+			indices = []goast.Expr{t.Index}
+		case *goast.IndexListExpr:
+			indices = t.Indices
+		}
+		for _, idx := range indices {
+			if id, ok := idx.(*goast.Ident); ok {
+				add(id.Name)
+			}
+		}
+	}
+	return bound
 }
 
 // extractValueSpec extracts a const or var entity
