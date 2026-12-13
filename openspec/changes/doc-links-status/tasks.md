@@ -7,10 +7,12 @@
 
 ## 1. Staleness service (D1, D3)
 
-- [ ] 1.1 `linksOwed` keeps `gaveUp` (set where `tick` reports the stop, cleared by `admit`), `lastErr` (set by
-  `failed`, cleared by `covered`) and `everAdmitted`; a `snapshot` reads them under `mu`. Premise:
-  `processor/supersession/links_deadlines.go:17-34`, `:105`, `:128`. Check: fake-clock unit tests for each
-  transition, including a request accepted after the stop clearing `gaveUp`.
+- [ ] 1.1 Under the existing `linksOwed.mu`, a `snapshot` reports `retrying` (owed, `retryAt` set), `pending` (owed)
+  or the one retained idle outcome: `none_requested` on Start, `gave_up` where `tick` reports the stop, `reconciled`
+  where `covered` leaves nothing owed; a new admission takes precedence. Fixed reason strings; no stored error, no
+  extra flags. Premise: `processor/supersession/links_deadlines.go:17-34`, `:91`, `:128`, `:173`. Check: fake-clock
+  tests for each transition, including stop → `gave_up` → accepted request → `pending` (not `reconciled`) →
+  covered → `reconciled`.
 - [ ] 1.2 Serve `graph.lifecycle.links.status` (request/reply) from the snapshot; add it to `RequestSubjects` and the
   component's ports. Premise: `processor/supersession/component.go:250-275`, `:513`. Check: handler test; subject
   ownership guard passes.
@@ -25,8 +27,8 @@
 ## 3. Status fold (D3)
 
 - [ ] 3.1 `handleStatus` adds `doc_links` from the fold in design D3, with the readiness timeout. Premise:
-  `processor/source-manifest/component.go:830-862`. Check: table test over the fold's six rows, literal expected
-  states; HTTP and MCP parity test.
+  `processor/source-manifest/component.go:830-862`. Check: table test over the fold's five rows, literal expected
+  states, including a source's `gave_up` held while another source's pass succeeds; HTTP and MCP parity test.
 
 ## 4. Repro on the relationship corpus
 
@@ -39,7 +41,8 @@
 - [ ] 5.1 `scripts/scorecard/run.sh` also waits for `doc_links.state` in `reconciled`/`none_requested`, fails on
   `gave_up`. Premise: `scripts/scorecard/run.sh:43-57`. Check: `task ui:image:release:test`.
 - [ ] 5.2 The regrade recipe drops `linked` (scorecard README / next recipe); README readiness note, MCP quickstart,
-  and `ReadinessNote` name `doc_links`.
+  and `ReadinessNote` name `doc_links`, and say that `none_requested` says nothing about
+  ordinary (watched or swept) passes.
 - [ ] 5.3 R07 correct at the harness gate on the relationship corpus (owner-scheduled run on the mini; needs the
   measurement slot).
 

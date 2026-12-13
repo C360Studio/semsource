@@ -39,19 +39,21 @@ Approving accepts the recommended option of each decision unless you name anothe
   sources already use to request the pass, on each status read. Nothing is written to SemEngine's status bucket.
 - **Sources indexed once report the request they still owe (recommended).** Without it, status could say "nothing
   requested" for the minutes between ready and the request, which is the gap this fixes.
+- **A give-up stays visible (ruled by the judge on this PR).** When one source gives up on its links, status keeps
+  saying so even after another source's links land, because that source's passage may never have been seen. When the
+  service itself stops retrying, status says so until a new request arrives, and that request alone never counts as
+  done.
 - **Watched sources are not tracked (recommended).** Their doc links come from their ordinary passes, which later
   sweeps repeat; a deployment of only watched sources reads `none_requested`, and failing passes still degrade health
   as today.
-- **`phase` keeps its meaning (recommended).** Ready still means seeded; the new field is a separate signal beside
-  `index` and `embedding`, so no consumer that waits on ready waits longer.
+- **`phase` keeps its meaning (recommended).** The new field sits beside `index` and `embedding`; ready waits no longer.
 - **No revision number in the field (recommended).** `reconciled` means every links request the sources sent, each
   only after its own facts were visible, has been covered by a successful pass.
 
 ## Non-goals
 
 - Making links land sooner, or changing the links-only retry bounds.
-- Tracking ordinary (watched or swept) lifecycle passes' link outcome.
-- A per-passage or per-source links count; GraphQL or WebSocket changes.
+- Ordinary (watched or swept) passes' link outcome; a links count; GraphQL or WebSocket changes.
 
 ## Consumers
 

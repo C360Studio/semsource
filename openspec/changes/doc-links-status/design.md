@@ -51,25 +51,33 @@ composed, the object is `available: false` with a reason, the same contract `ind
 - **B.** Supersession alone. Before the request arrives it holds nothing and would read `none_requested` at ready;
   the regrade's request came 70 s before ready, but nothing orders the two. Rejected: it is the gap #673 names.
 
-### D3 The fold (recommended)
+### D3 The fold (ruled: judge on PR #693, 2026-12-13)
 
-source-manifest computes one `state`, first match wins:
+Supersession reports one of `pending`, `retrying`, or its idle outcome, under the existing `linksOwed` lock:
+
+- work owed (`owedSince` set): `retrying` when a failed pass waits for its retry (`retryAt` set), else `pending`;
+- nothing owed: the one retained idle outcome. It is `none_requested` on Start, `gave_up` when `tick` reports the
+  stop, and `reconciled` when `covered` leaves nothing owed. A new admission makes work owed again, so it takes
+  precedence over the prior outcome; it reopens work and does not itself establish reconciliation.
+
+No last error, no separate flags: the reason is fixed per state (for `retrying`, "links pass failed, waiting for
+retry"); the log already records the error.
+
+source-manifest folds that with the sources' reports, first match wins:
 
 1. supersession did not answer → `available: false`, `reason`.
-2. any source `gave_up`, or supersession reports the stop bound hit since its last accepted request → `gave_up`.
-3. any source `awaiting` → `pending`.
-4. supersession owes work: a failed pass waits for its retry → `retrying` (reason: the last error); otherwise
-   `pending`.
-5. supersession accepted a request since Start and a pass covered all of them → `reconciled`.
-6. otherwise → `none_requested`.
-
-`linksOwed` gains a sticky `gaveUp` (set where `tick` reports the stop, cleared by the next `admit`), a
-`lastErr` (set by `failed`, cleared by `covered`), and `everAdmitted`; nothing else in its timing changes.
+2. any source reports `gave_up` (settlement failed, or its visibility/send wait ran out) → `gave_up`. It holds while
+   that source reports it, even when another source's request is accepted and its pass succeeds: that pass cannot
+   cover a passage that was never visible.
+3. supersession reports `gave_up` → `gave_up`, until the next accepted request.
+4. any source reports `awaiting` → `pending`.
+5. otherwise supersession's state: `pending`, `retrying`, `reconciled`, or `none_requested`.
 
 ### D4 Watched sources are not tracked (recommended)
 
 - **A (recommended).** The field covers the links-only work only. Watched sources' ordinary passes link and their
-  sweeps repeat; a failure there already degrades health. The status note says so.
+  sweeps repeat; a failure there already degrades health. The status note says that `none_requested` says nothing about ordinary
+  passes.
 - **B.** Also fold the ordinary passes' link outcome. A watched deployment has no "done" moment (every edit owes a
   pass), so `reconciled` would flicker; more state for no measured consumer.
 
