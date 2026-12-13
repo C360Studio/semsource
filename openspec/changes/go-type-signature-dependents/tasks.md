@@ -37,7 +37,7 @@
 - [x] 3.3 Count check, no stack: parse semsource (Go, TS), one Java and one Python corpus from the scorecard
   corpora with the repository's parsers, and record per language the number of new resolved dependent edges by
   role and the largest per-seed increase in direct dependents; the command and table go in the PR.
-- [ ] 3.4 Run the existing ManifestPayload inventory (`scripts/scorecard/inventory.sh`) at the inventory pin
+- [x] 3.4 Run the existing ManifestPayload inventory (`scripts/scorecard/inventory.sh`) at the inventory pin
   against a build containing #655, once this machine's stack slot is free; record the build, command and the
   unchanged grader result (`scripts/scorecard/inventory-grade.jq`) showing K1 found by SemSource in the PR. #674
   stays the full release regrade.
