@@ -1,6 +1,7 @@
 # Go type dependents say complete: false beside the type-use note
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:eb089133df71
 
 Track: quick (modifies one existing `fusion-gateway` Requirement; no new Requirement, no boot path, durability or
 gate file; no `design_paths` are configured).
