@@ -2,6 +2,7 @@ package python
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -183,4 +184,67 @@ def foreign(x: W) -> W:
 		{key: "method:own", params: []string{"builtin:any"}, rs: none},
 		{key: "function:via_module", params: none, rs: none},
 	})
+}
+
+// TestParseFile_TypeVarSpellingsBind pins review round 2, finding 2: a typing
+// TypeVar binds however its assignment is grouped or spaced, and an annotation
+// without a value (`T: TypeVar`) leaves it bound. In each variant `value`,
+// `f`'s parameter and `f`'s return name the TypeVar (no edge) and `real`,
+// after `class T`, names the class. A TypeVar from another module binds
+// nothing, so its `value` and `f` name the later class (the control).
+// spec: code-reference-resolution / Unresolvable references never produce a wrong edge
+func TestParseFile_TypeVarSpellingsBind(t *testing.T) {
+	const tmpl = `import typing
+import mylib
+from typing import TypeVar
+%s
+value: T
+
+def f(x: T) -> T:
+    return x
+
+class T:
+    pass
+
+def real(x: T) -> T:
+    return x
+`
+	tests := []struct {
+		name, binding string
+		bound         bool
+	}{
+		{"annotation-only keeps the binding", "T = TypeVar(\"T\")\nT: TypeVar", true},
+		{"parenthesized call", "T = (TypeVar(\"T\"))", true},
+		{"parenthesized target", "(T) = TypeVar(\"T\")", true},
+		{"parenthesized callee", "T = (TypeVar)(\"T\")", true},
+		{"parenthesized module", "T = (typing).TypeVar(\"T\")", true},
+		{"comment inside the parentheses", "T = (  # a type variable\n    TypeVar(\"T\")\n)", true},
+		{"spaced attribute", "T = typing . TypeVar(\"T\")", true},
+		{"foreign factory", "T = mylib.TypeVar(\"T\")", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			byKey, tID := parseTypeParamFixture(t, fmt.Sprintf(tmpl, tc.binding))
+			var before []string
+			if !tc.bound {
+				before = []string{tID}
+			}
+			if e := byKey["var:value"]; e == nil {
+				t.Fatalf("var:value not emitted")
+			} else if !reflect.DeepEqual(e.References, before) {
+				t.Errorf("value references = %v, want %v", e.References, before)
+			}
+			f, after := byKey["function:f"], byKey["function:real"]
+			if f == nil || after == nil {
+				t.Fatalf("f or real not emitted")
+			}
+			if !reflect.DeepEqual(f.Parameters, before) || !reflect.DeepEqual(f.Returns, before) {
+				t.Errorf("f parameters/returns = %v / %v, want %v", f.Parameters, f.Returns, before)
+			}
+			want := []string{tID}
+			if !reflect.DeepEqual(after.Parameters, want) || !reflect.DeepEqual(after.Returns, want) {
+				t.Errorf("real parameters/returns = %v / %v, want %v", after.Parameters, after.Returns, want)
+			}
+		})
+	}
 }

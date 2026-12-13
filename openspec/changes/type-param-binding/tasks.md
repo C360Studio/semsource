@@ -72,6 +72,13 @@
   uses, same file or eligible sibling; an unpickable declaration gives no edge; undeclared names stay builtins.
 - [x] R1.4 Mutants for each (7 detection); `task lint`, `task verify`.
 
+## R2. Review round 2 (REQUEST CHANGES at 79fe886)
+
+- [x] R2.1 Python: an annotation-only statement (`T: TypeVar`) leaves an active TypeVar bound.
+- [x] R2.2 Python: a TypeVar binds through grouping parentheses around the target, call, callee or module (comments
+  inside skipped) and a spaced attribute (`typing . TypeVar`); the typing import check and foreign control stay.
+- [x] R2.3 Mutants for each (6 detection); `task lint`, `task verify`.
+
 ## 6. Land
 
 - [ ] 3.4 Archive this change after the approving review record.

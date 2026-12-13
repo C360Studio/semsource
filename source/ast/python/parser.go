@@ -534,24 +534,70 @@ func (p *Parser) trackTypeVar(node *sitter.Node, content []byte) {
 	case "expression_statement":
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			asg := node.NamedChild(i)
-			left := asg.ChildByFieldName("left")
-			if asg.Type() != "assignment" || left == nil || left.Type() != "identifier" {
+			if asg.Type() != "assignment" {
+				continue
+			}
+			left := unparenPy(asg.ChildByFieldName("left"))
+			right := unparenPy(asg.ChildByFieldName("right"))
+			// An annotation without a value (`T: TypeVar`) binds nothing.
+			if left == nil || left.Type() != "identifier" || right == nil {
 				continue
 			}
 			name := nodeText(left, content)
 			delete(p.typeVars, name)
-			right := asg.ChildByFieldName("right")
-			if right == nil || right.Type() != "call" {
+			if right.Type() != "call" {
 				continue
 			}
-			if fn := right.ChildByFieldName("function"); fn != nil {
-				module, origin, level, ok := lookupBinding(nodeText(fn, content), p.imports)
-				if ok && module == "typing" && origin == "TypeVar" && level == 0 {
-					p.typeVars[name] = true
-				}
+			module, origin, level, ok := lookupBinding(dottedName(right.ChildByFieldName("function"), content), p.imports)
+			if ok && module == "typing" && origin == "TypeVar" && level == 0 {
+				p.typeVars[name] = true
 			}
 		}
 	}
+}
+
+// unparenPy returns the expression n's grouping parentheses wrap, skipping
+// comments inside them; n itself when it is not parenthesized (review round 2).
+// The grammar reads a parenthesized assignment target `(T)` as a tuple_pattern
+// of one element; unwrapping `(T,)` too only drops T's binding, which that
+// statement rebinds anyway.
+func unparenPy(n *sitter.Node) *sitter.Node {
+	for n != nil && (n.Type() == "parenthesized_expression" || n.Type() == "tuple_pattern") {
+		var inner *sitter.Node
+		elems := 0
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			if c := n.NamedChild(i); c.Type() != "comment" {
+				elems++
+				inner = c
+			}
+		}
+		if elems != 1 {
+			return n
+		}
+		n = inner
+	}
+	return n
+}
+
+// dottedName spells a callee from its identifier and attribute parts, through
+// grouping parentheses and whitespace (`(typing) . TypeVar` is
+// "typing.TypeVar"); "" for any other expression.
+func dottedName(n *sitter.Node, content []byte) string {
+	n = unparenPy(n)
+	if n == nil {
+		return ""
+	}
+	switch n.Type() {
+	case "identifier":
+		return nodeText(n, content)
+	case "attribute":
+		obj, attr := dottedName(n.ChildByFieldName("object"), content), n.ChildByFieldName("attribute")
+		if obj == "" || attr == nil {
+			return ""
+		}
+		return obj + "." + nodeText(attr, content)
+	}
+	return ""
 }
 
 // annotationName is the bare name an annotation writes, without whitespace or
