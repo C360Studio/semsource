@@ -173,10 +173,8 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.importMap, p.legacyImports = fileImports(file), legacyImports(file)
 	p.importSpecs = importSpecs(file)
 	p.memo.rel, p.memo.imports = relPath, p.importSpecs
-	p.fileScope = file.Scope
-	p.filePkg = file.Name.Name
-	p.fileRel, p.fileKey = relPath, buildConstraintKey(file, filepath.Base(filePath))
-	p.fileTypes = fileTypeKinds(file)
+	p.fileScope, p.filePkg = file.Scope, file.Name.Name
+	p.fileRel, p.fileKey, p.fileTypes = relPath, buildConstraintKey(file, filepath.Base(filePath)), fileTypeKinds(file)
 	for _, imp := range file.Imports {
 		result.Imports = append(result.Imports, strings.Trim(imp.Path.Value, `"`))
 	}
