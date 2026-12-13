@@ -14,7 +14,11 @@ const ReadinessNote = "readiness is honest (semstreams ADR-066): index.ready mea
 	"is reliable (surfaced, not gated). A miss is a genuine absence only when status.phase is \"ready\" " +
 	"(every configured source has finished its initial seed) AND the relevant index signal is ready; " +
 	"while status.phase is \"seeding\" a miss may simply be not-yet-ingested. For exact read-your-write " +
-	"freshness, compare the numeric indexed_revision field against your write's revision."
+	"freshness, compare the numeric indexed_revision field against your write's revision. " +
+	"doc_links.state says whether the doc-to-code links owed for sources indexed once (watch off, no " +
+	"index_interval) have landed: reconciled, or pending/retrying (doc_context and mentioned_in may " +
+	"lack them), or gave_up; none_requested says no such source asked, and nothing about watched " +
+	"sources' ordinary passes."
 
 // indexReadinessFrom converts a raw graph index/embedding status reply (or the
 // error from fetching it) into the canonical readiness object. Failures yield

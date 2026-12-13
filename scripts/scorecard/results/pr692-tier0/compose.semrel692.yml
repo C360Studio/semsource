@@ -1,0 +1,17 @@
+# #640 task 2.1 inventory leg: core image built from PR #692's head 5a1670519e84,
+# the corpus-rel.sh trees, project semrel692, loopback ports.
+services:
+  semsource:
+    image: semsource:pr692-5a16705
+    ports: !override
+      - "127.0.0.1:38080:8080"
+    volumes: !override
+      - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
+      - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+  nats:
+    ports: !override
+      - "127.0.0.1:35222:4222"
+      - "127.0.0.1:39222:8222"
