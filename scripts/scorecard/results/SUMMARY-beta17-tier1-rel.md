@@ -61,7 +61,7 @@ Per key entry, SemSource way:
 | K5 (semteams `RegisterPayloads`) | missed | missed | unchanged; still the wrong assertion on semteams' copy |
 | D1 (spec `ingestion-readiness`) | missed | missed | no `openspec/specs/` passage is in either reply |
 | **D2** (ADR-0001, Negative / Consumer Impact) | missed | **missed** | ADR-0001 is in neither reply, in any section |
-| **D3** (ADR-0013, Consumer contracts: v1.0.0-beta.9) | missed | **found, rank 3** | an embedding hit; Tier 0's 20 passages do not include ADR-0013 |
+| **D3** (ADR-0013, Consumer contracts: v1.0.0-beta.9) | missed | **found, rank 3** | new in the merged answer; Tier 0's 20 passages do not include ADR-0013. The saved node carries no per-list rank, so whether the word or the vector list contributed it is not shown |
 | D4 (`AGENTS.md` § Architecture) | found (rank 15) | found (rank 4) | moved up |
 | D5 (spec `advertised-surface-coverage`) | missed | missed | no spec passage, as for D1 |
 | **D6** (ADR-0003, What is out of scope for v1) | missed | **missed** | ADR-0003 appears four times at Tier 1 (Context § Constraints at rank 1, Decision, Decision § Request shape, References) against two at Tier 0, but never in that section |
@@ -90,7 +90,10 @@ timeline in [`timeline.txt`](rel-v1-beta17-tier1/evidence/timeline.txt) and the 
 | 12:17:00 – 12:18:16 | gate band, gate inventory, settled band, settled inventory |
 
 - **Embedding.** The seed made 40,791 semembed requests (7,985,593 tokens), read from semembed's counters before `up` and
-  after the gate band. It ran at about 12–14 revisions a second, under semembed's 2-CPU cap.
+  after the gate band. It ran at about 12–14 revisions a second, under semembed's 2-CPU cap. The runner that took
+  this figure (at `27f9613`) did not check that both reads succeeded. The figure still holds: a lost second read gives
+  a negative or zero delta, not 40,791, and semembed was a fresh container that had served no request before `up`,
+  so a lost first read gives the same number.
 - **Doc-link errors.** The failing reconciles fail on a different error than Tier 0's (a mention confirmation, not the
   revision fence). The sixth succeeded. Cause not investigated.
 - **`_INBOX` slow consumer.** The log has 46 `nats: slow consumer, messages dropped` errors on `_INBOX` subjects between
@@ -116,7 +119,15 @@ scripts/scorecard/results/rel-v1-beta17-tier1/run-rel-tier1.sh $W/rel
   call sets `SEMSOURCE_HOST=127.0.0.1` and port 48080. `NATS_URL` and `SEMSOURCE_HOST` were also unset in the launching
   shell.
 - **Bounds.** It waits up to 2 hours for the gate (`SCORECARD_READY_TIMEOUT=7200`) and up to 40 minutes for the doc links.
-  It stops at the first failed step and always stops its project. Every step succeeded.
+- **Failure handling** (revised in review round 1, after the run; scores and evidence are from the `27f9613` runner, whose
+  every step succeeded). The first failure wins the exit status:
+  - a failed step exits with its own status and nothing after it is asked;
+  - 4 when either semembed counter read fails (the cost is reported `unavailable`, never computed);
+  - 5 when cleanup fails (sampler, final status, log or `stop`).
+
+  Cleanup runs on every path, including a failed first `up`, and the stop names the project.
+  [`test-run-rel-tier1.sh`](rel-v1-beta17-tier1/test-run-rel-tier1.sh) checks these paths with stubbed Docker, curl and
+  harness scripts, including the exact deltas and the project-scoped stop.
 - **Files.** `run.sh` and `inventory.sh` wrote to `scripts/scorecard/results/<label>.json`. The two settled files were
   then moved into `rel-v1-beta17-tier1/`. The full SemSource log (5.9 MB) was cut down to the records above.
 - **Cleanup.** The project was stopped, not removed, so its volume stays until the review is done.
