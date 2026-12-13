@@ -21,7 +21,7 @@
 
 ## 2. Archive
 
-- [ ] 2.1 File or re-scope the follow-on issues named by the approved design, then archive this change.
+- [x] 2.1 File or re-scope the follow-on issues named by the approved design, then archive this change.
   - Premise, under the options the owner approves: D1 reverses `openspec/specs/fusion-gateway/spec.md:452`; the Go
     trial of D2-D3 touches `processor/ast-source/component.go:1208-1245` and `Dockerfile:27-29`; #704 is
     `source/ast/ts/imports.go:263-266`; D5 is `cmd/semsource/run.go:810-818`; D6 is the inventory's doc step.
