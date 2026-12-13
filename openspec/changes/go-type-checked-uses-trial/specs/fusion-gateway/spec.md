@@ -123,9 +123,9 @@ after one space, the other-module text. `complete` SHALL be `false`; the note SH
 - **THEN** semengine's `(*Client).SubscribeForRequests` dependents carry `"complete": false`, a `note` holding that
   text, and the `caller` `(*Component).subscribeVerb` with `"linked_by": "import_path_and_symbol"`
 
-#### Scenario: A function with no caller carries the note
+#### Scenario: A function with no indexed dependents carries the note
 
-- **WHEN** `code_impact` resolves a Go function no indexed code calls
+- **WHEN** `code_impact` resolves a Go function with no incoming indexed impact edge
 - **THEN** its dependents carry no entries, `"complete": false` and a `note` holding that text
 
 #### Scenario: A failed read of a Go function keeps the note
