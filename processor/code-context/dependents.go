@@ -154,10 +154,11 @@ type reply struct {
 }
 
 // dependents is one seed's page of direct dependents. Complete is false when the
-// read may have left a dependent out: the neighbors read failed or reported
-// damaged entities, or a dependent did not hydrate. Note names the dependent
-// classes the index never records, or may withhold, for the seed's kind
-// (seedNote); it never changes Complete.
+// list may leave a dependent out: the neighbors read failed or reported damaged
+// entities, a dependent did not hydrate, or the seed is a Go struct or named
+// type, whose note always applies (#670). Note names the dependent classes the
+// index never records, or may withhold, for the seed's kind (seedNote); no
+// other kind's note changes Complete.
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
@@ -237,6 +238,13 @@ func seedNote(handle string) string {
 	return ""
 }
 
+// newDependents is a seed's empty page before any read: complete unless the
+// seed's note is goTypeUseNote, which names uses the index never links.
+func newDependents(handle string, offset int) *dependents {
+	note := seedNote(handle)
+	return &dependents{Entries: []dependent{}, Offset: offset, Complete: note != goTypeUseNote, Note: note}
+}
+
 // dependent is one entity with an incoming impact edge to the seed.
 type dependent struct {
 	Role       string `json:"role"`
@@ -290,7 +298,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		// list is an unfiltered read on the wire.
 		for _, n := range resp.Nodes {
 			if n.Handle != "" {
-				out[n.Handle] = &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true, Note: seedNote(n.Handle)}
+				out[n.Handle] = newDependents(n.Handle, page.Offset)
 			}
 		}
 		return out
@@ -302,7 +310,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		if n.Handle == "" || out[n.Handle] != nil {
 			continue
 		}
-		d := &dependents{Entries: []dependent{}, Offset: page.Offset, Complete: true, Note: seedNote(n.Handle)}
+		d := newDependents(n.Handle, page.Offset)
 		out[n.Handle] = d
 		nb, err := g.Neighbors(ctx, n.Handle, preds, fusion.Incoming)
 		if err != nil {
