@@ -1,6 +1,7 @@
 # Status reports whether doc-to-code links have landed
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:f8a3c4ef0830
 
 Track: design (adds a Requirement to `ingestion-readiness`, adds a field to the status contract that consumers read,
 and adds a request/reply subject to the supersession component).
