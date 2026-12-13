@@ -56,8 +56,10 @@ suffixes). Rejected: `taken_by`/`method` (do not say which edge it was).
 `goTypeUseNote`: "This index links a Go type from type declarations, package-level variable and constant types,
 and function signatures and receivers in the same module, so it can omit functions that build or convert it in
 their bodies, map, channel, function, generic and variadic types that use it, and references from another
-module." `goInterfaceNote`'s last clause becomes "and references in function bodies."
-`complete` keeps #670's rule.
+module." `complete` keeps #670's rule. `goInterfaceNote` is unchanged: "references in function signatures and
+bodies" stays true because `extractTypeName` has no ellipsis case and reduces a map to `map`, so `F(xs
+...Graphable)` and `F(m map[string]Graphable)` still give no edge. Rejected: narrowing it to "bodies" (a healthy
+interface page says `complete: true`, so the narrower note would hide those misses).
 
 ### Adopter seam
 
@@ -68,6 +70,8 @@ An MCP client that matches only known role names sees three new ones in `depende
 
 - Impact counts and scorecard impact answers change for every language; Java/Python classes with many methods
   grow most. Task 3.3 measures it before review.
+- The parser count cannot show what MCP returns, so K1 is checked by the existing inventory run against this
+  build (task 3.4), which needs this machine's single stack slot.
 - A parameter of an unresolved type (`builtin:`, `external:`, a TS type expression) is dropped by the engine, as
   today for `references`; nothing wrong appears, only nothing.
 - Closure walks are bounded by the engine's existing caps; a larger closure can hit `impact.truncated` sooner.

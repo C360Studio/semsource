@@ -17,13 +17,15 @@
   `func G(a, b T)` and `func (t *T) M()` parsed by the Go parser yields edges whose targets equal `T`'s entity ID,
   and `listDependents` lists F, G (once) and M with the new roles; a pre-existing `referenced_by` entry is
   unchanged.
-- [ ] 1.4 The type and interface note tests (`dependents_test.go:744` and the interface note test) assert the new
-  sentences; #670's `complete: false` assertions keep passing.
+- [ ] 1.4 The type note test (`dependents_test.go:744`) asserts the new sentence; the interface note test keeps the
+  current sentence; #670's `complete: false` assertions keep passing.
+- [ ] 1.5 Guard: `func F(xs ...I)` and `func G(m map[string]I)` give `I` no `parameter_of` dependent (the
+  interface note's signature clause stays true).
 
 ## 2. Implementation
 
 - [ ] 2.1 Three edge specs in `source/fusion/lens/code/code.go:99-117` and the `Edges` doc comment.
-- [ ] 2.2 `goTypeUseNote` and `goInterfaceNote` in `processor/code-context/dependents.go:178-189` (D4).
+- [ ] 2.2 `goTypeUseNote` in `processor/code-context/dependents.go:187-189` (D4); `goInterfaceNote` unchanged.
 - [ ] 2.3 Rebase the requirement text on #670 if it has merged first; otherwise merge `main` once it does.
 
 ## 3. Verification
@@ -34,9 +36,12 @@
 - [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) dropping each new edge spec are each caught.
 - [ ] 3.3 Count check, no stack: parse semsource (Go, TS), one Java and one Python corpus from the scorecard
   corpora with the repository's parsers, and record per language the number of new resolved dependent edges by
-  role and the largest per-seed increase in direct dependents; the command and table go in the PR. The inventory
-  check: `ManifestPayload`'s new dependents in semsource at the inventory pin include `marshalManifest` (K1).
-- [ ] 3.4 `ROADMAP.md:407`'s description of the type note is updated if it quotes the old sentence.
+  role and the largest per-seed increase in direct dependents; the command and table go in the PR.
+- [ ] 3.4 Run the existing ManifestPayload inventory (`scripts/scorecard/inventory.sh`) at the inventory pin
+  against a build containing #655, once this machine's stack slot is free; record the build, command and the
+  unchanged grader result (`scripts/scorecard/inventory-grade.jq`) showing K1 found by SemSource in the PR. #674
+  stays the full release regrade.
+- [ ] 3.5 `ROADMAP.md:407`'s description of the type note is updated if it quotes the old sentence.
 
 ## 4. Archive
 

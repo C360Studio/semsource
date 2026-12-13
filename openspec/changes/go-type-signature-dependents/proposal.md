@@ -22,7 +22,8 @@ returns `ManifestPayload`) is missing and Go methods are never dependents of the
 - The Go type note stops saying signatures and methods are omitted; it still names uses inside bodies, map,
   channel, function, generic and variadic uses, and references from another module (#671). #670's
   `complete: false` for Go types is kept, since that note still applies.
-- The Go interface note's "references in function signatures and bodies" becomes "references in function bodies".
+- The Go interface note is unchanged: it still says references in function signatures and bodies can be omitted,
+  since variadic and map parameters still give no edge; a plain parameter of the interface is now listed.
 - No parser change and no reseed: the edges are already stored.
 
 ## Decisions you are making by approving
@@ -39,11 +40,15 @@ Approving accepts the recommended option of each decision unless you name anothe
   dependents and relations; changing them later breaks anyone matching on them.
 - **This change follows #670.** Both edit the Go type requirement; this one is written on top of #670's and
   merges after it.
+- **This PR reruns the inventory against its own build.** Before #655 closes, the existing ManifestPayload
+  inventory runs at the inventory pin against a build containing this change, and its actual replies are graded
+  unchanged by the existing inventory grader; the build, command and result showing K1 found by SemSource go in
+  the PR. The run waits for this machine's stack slot. #674 stays the full release regrade.
 
 ## Non-goals
 
 - Uses inside bodies, map/channel/function types, generic and variadic signatures, cross-module references (#671).
-- Any grader or question-set change; the live inventory rerun is the next mini regrade after a release.
+- Any grader or question-set change; the full release regrade (#674).
 
 ## Consumers
 

@@ -67,8 +67,8 @@ function, generic and variadic types that use it, and references from another mo
 Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
 implementers declared in external test packages or build-constrained files, implementers outside the interface's
 own package and its importing packages, other interfaces with the same or a larger method set, and references in
-function bodies." `note` SHALL NOT change `complete`. Only Go interfaces, structs, named types, functions and
-methods carry a note.
+function signatures and bodies." `note` SHALL NOT change `complete`. Only Go interfaces, structs, named types,
+functions and methods carry a note.
 
 #### Scenario: A healthy read of a Go interface carries the note
 
