@@ -1,0 +1,81 @@
+{"time":"2026-12-13T11:11:43.740800923Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-13T11:11:43.741974017Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-13T11:11:43.744445987Z","level":"INFO","msg":"Starting initial code index","paths":1}
+{"time":"2026-12-13T11:11:53.143091036Z","level":"INFO","msg":"seed visible in the graph; links-only lifecycle pass requested","entities":1466}
+{"time":"2026-12-13T11:12:00.757639153Z","level":"INFO","msg":"seed visible in the graph; links-only lifecycle pass requested","entities":2216}
+{"time":"2026-12-13T11:12:01.911354364Z","level":"INFO","msg":"links-only lifecycle pass failed; retrying","org":"c360","retry_in":30000000000,"error":"the links-only listing is not shown complete (head 4674 before, 9220 after, <nil>)"}
+{"time":"2026-12-13T11:12:01.911413621Z","level":"WARN","msg":"links-only lifecycle pass is failing — doc links lag until it succeeds","org":"c360","error":"the links-only listing is not shown complete (head 4674 before, 9220 after, <nil>)"}
+{"time":"2026-12-13T11:12:04.738158554Z","level":"INFO","msg":"seed visible in the graph; links-only lifecycle pass requested","entities":2618}
+{"time":"2026-12-13T11:12:08.009256579Z","level":"INFO","msg":"Initial index complete","paths":1,"files":725,"entities":7043,"parse_failures":0}
+{"time":"2026-12-13T11:12:20.451073904Z","level":"INFO","msg":"Initial index complete","paths":1,"files":891,"entities":9029,"parse_failures":0}
+{"time":"2026-12-13T11:12:21.95018523Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":5}
+{"time":"2026-12-13T11:12:24.564576976Z","level":"INFO","msg":"links-only lifecycle pass failed; retrying","org":"c360","retry_in":30000000000,"error":"the links-only listing is not shown complete (head 9221 before, 21409 after, <nil>)"}
+{"time":"2026-12-13T11:12:26.955201228Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":1920}
+{"time":"2026-12-13T11:12:26.955367967Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":1939}
+{"time":"2026-12-13T11:12:31.963357331Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":3939}
+{"time":"2026-12-13T11:12:31.963428489Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":3939}
+{"time":"2026-12-13T11:12:34.474530308Z","level":"INFO","msg":"frozen path re-linked after another repository's first index","path":"/workspace/github-com-c360studio-semteams","files_republished":0}
+{"time":"2026-12-13T11:12:36.969799177Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":5939}
+{"time":"2026-12-13T11:12:36.969837272Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":5945}
+{"time":"2026-12-13T11:12:41.979172563Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":8175}
+{"time":"2026-12-13T11:12:41.979213881Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":8183}
+{"time":"2026-12-13T11:12:43.227530465Z","level":"INFO","msg":"frozen path re-linked after another repository's first index","path":"/workspace/github-com-c360studio-semsource","files_republished":0}
+{"time":"2026-12-13T11:12:50.653723494Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":10296}
+{"time":"2026-12-13T11:12:50.653787072Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq5Bu","dropped":10305}
+{"time":"2026-12-13T11:12:52.759121733Z","level":"INFO","msg":"seed visible in the graph; links-only lifecycle pass requested","entities":7043}
+{"time":"2026-12-13T11:13:08.890354827Z","level":"INFO","msg":"Initial index complete","paths":1,"files":1475,"entities":18135,"parse_failures":0}
+{"time":"2026-12-13T11:13:14.650076902Z","level":"INFO","msg":"seed visible in the graph; links-only lifecycle pass requested","entities":9029}
+{"time":"2026-12-13T11:13:15.940383234Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":12451}
+{"time":"2026-12-13T11:13:20.94142864Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":12824}
+{"time":"2026-12-13T11:13:20.941625409Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":12824}
+{"time":"2026-12-13T11:13:22.951022253Z","level":"INFO","msg":"frozen path re-linked after another repository's first index","path":"/workspace/github-com-c360studio-semteams","files_republished":0}
+{"time":"2026-12-13T11:13:25.957870705Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":14917}
+{"time":"2026-12-13T11:13:25.958094889Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":14917}
+{"time":"2026-12-13T11:13:30.982214595Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":17089}
+{"time":"2026-12-13T11:13:30.982261121Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":17099}
+{"time":"2026-12-13T11:13:32.594939345Z","level":"INFO","msg":"frozen path re-linked after another repository's first index","path":"/workspace/github-com-c360studio-semsource","files_republished":165}
+{"time":"2026-12-13T11:13:36.012108497Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":19189}
+{"time":"2026-12-13T11:13:36.012191801Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpZUH3W","dropped":19194}
+{"time":"2026-12-13T11:13:54.7396983Z","level":"INFO","msg":"links-only lifecycle pass failed; retrying","org":"c360","retry_in":30000000000,"error":"the links-only listing is not shown complete (head 21411 before, 45214 after, <nil>)"}
+{"time":"2026-12-13T11:13:58.880446185Z","level":"INFO","msg":"frozen path re-linked after another repository's first index","path":"/workspace/github-com-c360studio-semengine","files_republished":0}
+{"time":"2026-12-13T11:14:24.527337593Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpaoaNe","dropped":21152}
+{"time":"2026-12-13T11:14:29.532780556Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpaoaNe","dropped":21536}
+{"time":"2026-12-13T11:14:29.532829063Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpaoaNe","dropped":21536}
+{"time":"2026-12-13T11:14:34.574245705Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpaoaNe","dropped":23563}
+{"time":"2026-12-13T11:14:34.574592755Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpaoaNe","dropped":23563}
+{"time":"2026-12-13T11:15:09.673117186Z","level":"INFO","msg":"seed visible in the graph; links-only lifecycle pass requested","entities":18135}
+{"time":"2026-12-13T11:16:40.25161673Z","level":"INFO","msg":"doc links reconciled","passages_relinked":0,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 4112"}
+{"time":"2026-12-13T11:16:41.067555393Z","level":"INFO","msg":"links-only lifecycle pass complete","org":"c360","entities":42918,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 4112"}
+{"time":"2026-12-13T11:19:16.553831702Z","level":"INFO","msg":"doc links reconciled","passages_relinked":0,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:19:16.622032125Z","level":"INFO","msg":"links-only lifecycle pass complete","org":"c360","entities":42918,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:22:33.734175468Z","level":"INFO","msg":"doc links reconciled","passages_relinked":0,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:22:34.087901462Z","level":"INFO","msg":"links-only lifecycle pass complete","org":"c360","entities":42918,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:22:34.205663972Z","level":"INFO","msg":"links-only lifecycle pass failed; retrying","org":"c360","retry_in":30000000000,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:25:45.16046882Z","level":"INFO","msg":"doc links reconciled","passages_relinked":0,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:25:45.229672902Z","level":"INFO","msg":"links-only lifecycle pass complete","org":"c360","entities":42918,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:28:40.503750563Z","level":"INFO","msg":"doc links reconciled","passages_relinked":0,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:28:40.636113489Z","level":"INFO","msg":"links-only lifecycle pass complete","org":"c360","entities":42918,"error":"confirm mention \"id//opus\" of c360.semsource-bd02cc.github-com-c360studio-semengine.web.chunk.0_2eagents_2fREADME_2emd_230003: graph.query.byName: min_revision 45214 is above the indexed revision 22550"}
+{"time":"2026-12-13T11:33:15.497491758Z","level":"INFO","msg":"doc links reconciled","passages_relinked":1674,"error":null}
+{"time":"2026-12-13T11:33:15.497552204Z","level":"INFO","msg":"links-only lifecycle pass complete","org":"c360","entities":42918,"error":null}
+{"time":"2026-12-13T11:33:15.497618293Z","level":"INFO","msg":"staleness lifecycle pass recovered"}
+{"time":"2026-12-13T11:35:34.233253985Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":2}
+{"time":"2026-12-13T11:37:36.776070452Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":1428}
+{"time":"2026-12-13T11:37:36.776170144Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":1440}
+{"time":"2026-12-13T11:41:28.540690084Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":4583}
+{"time":"2026-12-13T11:41:28.540737242Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":4583}
+{"time":"2026-12-13T11:46:08.740204608Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":7759}
+{"time":"2026-12-13T11:46:08.740263619Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":7778}
+{"time":"2026-12-13T11:50:25.43631956Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":10946}
+{"time":"2026-12-13T11:50:25.436404059Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":10967}
+{"time":"2026-12-13T11:54:24.327890174Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":14140}
+{"time":"2026-12-13T11:54:24.327942938Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":14157}
+{"time":"2026-12-13T11:58:35.116394505Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":17257}
+{"time":"2026-12-13T11:58:35.116467068Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":17274}
+{"time":"2026-12-13T12:02:41.878746754Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":20451}
+{"time":"2026-12-13T12:02:41.878803363Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":20470}
+{"time":"2026-12-13T12:06:50.120354664Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":23592}
+{"time":"2026-12-13T12:06:50.120441472Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":23611}
+{"time":"2026-12-13T12:11:18.034076477Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":26780}
+{"time":"2026-12-13T12:11:18.034135221Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":26803}
+{"time":"2026-12-13T12:15:27.215570518Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":29912}
+{"time":"2026-12-13T12:15:27.215735922Z","level":"ERROR","msg":"NATS error","error":"nats: slow consumer, messages dropped","subject":"_INBOX.Y4nRNLw5hZo2XrwNpWq51G","dropped":29926}
