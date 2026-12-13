@@ -48,8 +48,9 @@
 - [x] 5.2 The regrade recipe drops `linked` (scorecard README / next recipe); README readiness note, MCP quickstart,
   and `ReadinessNote` name `doc_links`, and say that `none_requested` says nothing about
   ordinary (watched or swept) passes.
-- [ ] 5.3 R07 correct at the harness gate on the relationship corpus (owner-scheduled run on the mini; needs the
-  measurement slot).
+- [x] 5.3 R07 correct at the harness gate on the relationship corpus: a fresh store on an image built from 248d541,
+  this head's `run.sh`, and no log-based wait. The gate held on `doc_links: pending` for 50 s after `index.ready`,
+  then passed; relationship 4/7 with R07 `correct` (evidence comment on PR #693, 2026-12-13).
 
 ## 6. Archive
 
