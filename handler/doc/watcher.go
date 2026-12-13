@@ -83,6 +83,9 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 					if !ok {
 						return
 					}
+					if inOpenSpecChanges(root, ev.Path) {
+						continue
+					}
 					enriched := h.enrichEvent(ctx, ev, root, authority)
 					select {
 					case out <- enriched:

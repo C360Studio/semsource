@@ -64,6 +64,7 @@ type Component struct {
 	diffSub      *natsclient.Subscription
 	lifecycleSub *natsclient.Subscription
 	sourceSub    *natsclient.Subscription
+	linksSub     *natsclient.Subscription
 	bodyResolver *fusion.BodyResolver
 	cancel       context.CancelFunc
 	lastRun      time.Time
@@ -224,9 +225,9 @@ func (c *Component) Start(ctx context.Context) error {
 	return nil
 }
 
-// subscribeHandlers registers the four request/reply subscriptions Start
+// subscribeHandlers registers the five request/reply subscriptions Start
 // needs (the correspondence-pass trigger, the version-diff query, and the
-// staleness lifecycle-run and source projection triggers). Each acquired handle
+// staleness lifecycle-run and source projection triggers, and the links status). Each acquired handle
 // remains owned by the component if a later acquisition fails; the manager cancels failed Start and
 // calls Stop to drain those handles within its cleanup deadline. runCtx is the
 // component's run context, which a triggered pass publishes under.
@@ -276,6 +277,13 @@ func (c *Component) subscribeHandlers(ctx, runCtx context.Context) (sub, diffSub
 	}
 	c.mu.Lock()
 	c.sourceSub = sourceSub
+	c.mu.Unlock()
+	linksSub, linksErr := c.client.SubscribeForRequests(ctx, graph.LinksStatusSubject, c.handleLinksStatus)
+	if linksErr != nil {
+		return nil, nil, nil, fmt.Errorf("subscribe %s: %w", graph.LinksStatusSubject, linksErr)
+	}
+	c.mu.Lock()
+	c.linksSub = linksSub
 	c.mu.Unlock()
 	return sub, diffSub, lifecycleSub, nil
 }
@@ -400,7 +408,7 @@ func (c *Component) Stop(ctx context.Context) error {
 	c.mu.Lock()
 	c.stopping = true
 	cancel := c.cancel
-	subs := []*natsclient.Subscription{c.diffSub, c.lifecycleSub, c.sourceSub, c.triggerSub}
+	subs := []*natsclient.Subscription{c.diffSub, c.lifecycleSub, c.sourceSub, c.linksSub, c.triggerSub}
 	pub := c.publisher
 	c.mu.Unlock()
 	// Sealed before the worker is cancelled: from here a lifecycle request is
@@ -438,6 +446,7 @@ func (c *Component) Stop(ctx context.Context) error {
 	c.diffSub = nil
 	c.lifecycleSub = nil
 	c.sourceSub = nil
+	c.linksSub = nil
 	c.triggerSub = nil
 	c.publisher = nil
 	c.queryClient = nil
@@ -449,9 +458,13 @@ func (c *Component) Stop(ctx context.Context) error {
 
 // InputPorts implements component.Discoverable.
 func (c *Component) InputPorts() []component.Port {
-	return []component.Port{{Name: "source.lifecycle", Direction: component.DirectionInput,
-		Config: component.NATSRequestPort{Subject: sourceProjectionSubject}, Required: true,
-		Description: "Retired source lifecycle API; requests are refused"}}
+	defs := sourceProjectionPorts()
+	ports := make([]component.Port, len(defs))
+	for i, d := range defs {
+		ports[i] = component.Port{Name: d.Name, Direction: component.DirectionInput, Required: d.Required,
+			Description: d.Description, Config: d.Config}
+	}
+	return ports
 }
 
 // OutputPorts implements component.Discoverable.
@@ -511,5 +524,5 @@ func (c *Component) DataFlow() component.FlowMetrics {
 // RequestSubjects returns every NATS request/reply subject this component
 // serves, for the subject-ownership guard. See sourcemanifest.RequestSubjects.
 func RequestSubjects() []string {
-	return []string{versionDiffSubject, sourceProjectionSubject}
+	return []string{versionDiffSubject, sourceProjectionSubject, graph.LinksStatusSubject}
 }

@@ -386,7 +386,17 @@ v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":fa
 [ "$v" = true ] && ok "a disabled semantic index is settled" || fail "a disabled embedding read as not ready"
 v=$(stack_ready '{"phase":"ready","index":{"ready":false},"embedding":{"ready":true}}')
 [ "$v" = false ] && ok "a building name index is not ready" || fail "a building index read as ready"
-gate='[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled")] | all'
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"pending"}}')
+[ "$v" = false ] && ok "doc links still pending are not ready" || fail "pending doc links read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"gave_up"}}')
+[ "$v" = false ] && ok "doc links that gave up are not ready" || fail "gave_up doc links read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":false,"reason":"x"}}')
+[ "$v" = false ] && ok "an unanswered doc_links is not ready" || fail "unavailable doc links read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"reconciled"}}')
+[ "$v" = true ] && ok "reconciled doc links are settled" || fail "reconciled doc links read as not ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"none_requested"}}')
+[ "$v" = true ] && ok "none_requested doc links are settled" || fail "none_requested doc links read as not ready"
+gate='[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled"), (.doc_links == null or .doc_links.state == "reconciled" or .doc_links.state == "none_requested")] | all'
 grep -qF -- "$gate" "$here/run.sh" && grep -qF -- "$gate" "$here/inventory-lib.sh" \
 	&& ok "inventory.sh's readiness gate is run.sh's" || fail "the readiness gates of run.sh and inventory-lib.sh differ"
 rm -rf "$td"

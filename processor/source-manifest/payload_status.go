@@ -61,6 +61,9 @@ type SourceStatus struct {
 	// a refusing or saturated transport — no drops, no errors, functionally
 	// stalled. It separates "slow" from "stalled" without reading logs.
 	Backpressure bool `json:"backpressure,omitempty"`
+	// DocLinks is a source indexed once's links request: awaiting,
+	// requested or gave_up (doc-links-status D2); absent for watched sources.
+	DocLinks string `json:"doc_links,omitempty"`
 	// Submodules lists every submodule path a repo source declares and its
 	// state — never silently missing code (git-submodule-ingestion spec).
 	Submodules []SubmoduleStatus `json:"submodules,omitempty"`
