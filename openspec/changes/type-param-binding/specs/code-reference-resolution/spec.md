@@ -34,3 +34,32 @@ a name bound as a type parameter in scope SHALL give no edge.
 - **GIVEN** a Python file with `from typing import TypeVar`, `T = TypeVar("T")`, `def identity(x: T) -> T`, then `class T`, then `def real(x: T) -> T`
 - **WHEN** the file is parsed
 - **THEN** `identity` has no `parameter` or `returns` edge to the class `T`, and `real` has both
+
+## ADDED Requirements
+
+### Requirement: Go local type names bind within the package and build variant
+
+A bare Go type name SHALL resolve, for every edge kind including a method's receiver, to a top-level type of that
+name in the same file; else to the one declaration of that name in the package's own compiled files whose build
+constraint is empty or equal to the referring file's, only when the referring file belongs to that package and
+exactly one such declaration exists; else it SHALL give no edge.
+
+#### Scenario: An external test package's type keeps its methods
+- **GIVEN** `fix.go` (`package fix`) declaring `type T struct{}` with method `M`, and `fix_test.go` (`package fix_test`) declaring `type T struct{}` with method `TestOnly`
+- **WHEN** both files are parsed
+- **THEN** `M`'s receiver is `fix.go`'s `T` and `TestOnly`'s receiver is `fix_test.go`'s `T`
+
+#### Scenario: Build variants keep their own methods
+- **GIVEN** `impl_darwin.go` and `impl_linux.go` each declaring `type Platform struct{}` with a method, and `types_linux.go` declaring `type Conn struct{}` used as a parameter in `impl_linux.go`
+- **WHEN** the files are parsed
+- **THEN** each method's receiver is its own file's `Platform`, and the `impl_linux.go` parameter binds to `types_linux.go`'s `Conn`
+
+#### Scenario: An ordinary sibling still binds
+- **GIVEN** `types.go` declaring `type T struct{}` and `methods.go` in the same package declaring `func (t *T) M()` and `func F(t T)`
+- **WHEN** `methods.go` is parsed
+- **THEN** `M`'s receiver and `F`'s parameter are `types.go`'s `T`
+
+#### Scenario: An ambiguous name gives no edge
+- **GIVEN** `Platform` declared only in `impl_darwin.go` and `impl_linux.go`, and an unconstrained `common.go` with `func Use(p Platform)`
+- **WHEN** `common.go` is parsed
+- **THEN** `Use` has no `parameter` edge

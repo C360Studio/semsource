@@ -1,7 +1,8 @@
-# Code graph: a type-parameter name never binds to another declaration — tasks
+# Code graph: bind type parameters and Go receivers correctly, then walk receivers and signatures — tasks
 
 ## 0. Approval
 
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
@@ -31,4 +32,29 @@
 - [x] 3.2 `ateam mutate` on each changed parser file: report detection and survivors.
 - [x] 3.3 Post on #674 that beta.18 needs the beta.13 procedure (remove only `nats-data`, retained sources kept in
   the mounted config, saved handles re-resolved) for this fix to clear stored edges, and the mini moves that way.
+## 4. Go local-type binding (D1, D2)
+
+- [ ] 4.1 Repro (fails on main): a `ParseDirectory` table test over the round-2 fixture (`fix.go`, external
+  `fix_test.go`, `impl_darwin.go`, `impl_linux.go`) plus `types_linux.go`, an ordinary sibling and an
+  unconstrained `common.go`, per the code-reference-resolution scenarios; expected IDs from each definition's own
+  emitted entity; receivers, parameters, results and fields all checked.
+- [ ] 4.2 `localTypeTarget` in `source/ast/golang`: same file first; else the package's own compiled declarations
+  whose constraint key (new beside `buildConstrained`) is empty or equal to the referring file's, used only when
+  the referring file's package clause matches and exactly one remains; else `""`. Callers append no edge for `""`.
+- [ ] 4.3 Count check, no stack: rerun #691's per-language table (comment 7671449094) with these parsers and post
+  it on the PR.
+
+## 5. Lens and note (D3, D4, D5), reused from PR #691 `e0a951a`
+
+- [ ] 5.1 Repro: `TestCodeLens_ImpactWalksSignatureAndReceiverEdges` (engine closure and relations) and
+  `signature_dependents_test.go` (parser to `listDependents`) from #691, extended with the shadowing and
+  build-variant scenarios; the note test asserts D4's sentence.
+- [ ] 5.2 Add the three edge specs to `source/fusion/lens/code/code.go` and D4's `goTypeUseNote`.
+- [ ] 5.3 K1 parser-side: semsource's `ManifestPayload` gains `returned_by` `Component.marshalManifest` through
+  `listDependents` over the parsed tree at the inventory pin.
+- [ ] 5.4 `ateam mutate` on `localTypeTarget`, the constraint key and each edge spec; `task lint`, `task verify`,
+  `go test -race -tags=integration ./processor/code-context/... ./source/fusion/...`.
+
+## 6. Land
+
 - [ ] 3.4 Archive this change after the approving review record.
