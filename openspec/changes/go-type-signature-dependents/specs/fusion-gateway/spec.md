@@ -1,51 +1,47 @@
 ## ADDED Requirements
 
-### Requirement: Impact walks signature and receiver edges
+### Requirement: Impact walks receiver edges
 
-The code lens SHALL walk `code.relationship.parameter`, `code.relationship.returns` and
-`code.relationship.receiver` for impact, relations and paths, with incoming roles `parameter_of`, `returned_by` and
-`receiver_of`, in every code language. A function or method listed under one of these roles SHALL appear once per
-role however many of its parameters name the seed.
+The code lens SHALL walk `code.relationship.receiver` for impact, relations and paths, with incoming role
+`receiver_of`, in every code language. It SHALL NOT walk `code.relationship.parameter` or
+`code.relationship.returns`.
 
-#### Scenario: A Go function that returns a struct is its dependent
+#### Scenario: Methods of a Go type
 
-- **GIVEN** semsource indexed and healthy, where `marshalManifest` returns `ManifestPayload`
-- **WHEN** `code_impact` is called with `{"query": "ManifestPayload"}` and every page is followed
-- **THEN** semsource's `ManifestPayload` dependents list `marshalManifest` under `returned_by`
-
-#### Scenario: Parameters and methods of a Go type
-
-- **GIVEN** a Go struct `T`, a function `F(a, b T)` and a method `func (t *T) M()`
+- **GIVEN** a Go struct `T` with a method `func (t *T) M()`, a function `F(a T)` and a function `G() T`
 - **WHEN** `code_impact` resolves `T`
-- **THEN** its dependents list `F` once under `parameter_of` and `M` under `receiver_of`, and the closure counts both
+- **THEN** its dependents list `M` under `receiver_of`, the closure counts it, and neither `F` nor `G` is listed
 
 #### Scenario: A Python class's methods
 
-- **GIVEN** a Python class `C` with method `m` and a function `build() -> C`
+- **GIVEN** a Python class `C` with method `m`
 - **WHEN** `code_impact` resolves `C`
-- **THEN** its dependents list `m` under `receiver_of` and `build` under `returned_by`
+- **THEN** its dependents list `m` under `receiver_of`
 
-#### Scenario: A built-in parameter type adds nothing
+#### Scenario: A shadowing type parameter adds nothing
 
-- **WHEN** a function's only parameters are built-in types
-- **THEN** no seed gains it as a dependent and no dangling entry appears
+- **GIVEN** a Go struct `T` beside `func Identity[T any](v T) T` and `func (b Box[T]) Echo(v T) T`
+- **WHEN** `code_impact` resolves the struct `T`
+- **THEN** neither `Identity` nor `Echo` is listed
 
 ## MODIFIED Requirements
 
 ### Requirement: Go type dependents disclose that functions using the type are not indexed
 
 Each paged Go struct or named type seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This
-index links a Go type from type declarations, package-level variable and constant types, and function signatures
-and receivers in the same module, so it can omit functions that build or convert it in their bodies, map, channel,
-function, generic and variadic types that use it, and references from another module." Its `dependents.complete` SHALL be `false` on every read.
+index links a Go type from type declarations, package-level variable and constant types, and its methods'
+receivers in the same module, so it can omit functions and methods that take, return, build or convert it, map and
+function types that use it, and references from another module." Its `dependents.complete` SHALL be `false` on
+every read.
 
-#### Scenario: A struct returned by one function and built by another
+#### Scenario: A struct with methods, returned and built only by functions
 
-- **GIVEN** semsource indexed and healthy, where `ManifestPayload` is returned and built by `marshalManifest` and
-  built in a function literal inside `RegisterPayloads`, and no type declaration names it
+- **GIVEN** semsource indexed and healthy, where `ManifestPayload` has methods `Schema`, `Validate`, `MarshalJSON`
+  and `UnmarshalJSON`, is returned and built by `marshalManifest` and built by `RegisterPayloads`, and no type
+  declaration names it
 - **WHEN** `code_impact` is called with `{"query": "ManifestPayload"}`
-- **THEN** semsource's `ManifestPayload` dependents list `marshalManifest` under `returned_by`, do not list
-  `RegisterPayloads`, and carry `"complete": false` and that `note`
+- **THEN** semsource's `ManifestPayload` dependents list the four methods under `receiver_of`, do not list
+  `marshalManifest` or `RegisterPayloads`, and carry `"complete": false` and that `note`
 
 #### Scenario: A named type carries the note
 
@@ -61,35 +57,3 @@ function, generic and variadic types that use it, and references from another mo
 
 - **WHEN** `code_impact` resolves a Go function seed with more dependents than one page on a healthy read
 - **THEN** its dependents carry a `next_offset` and `"complete": false`
-
-### Requirement: Go interface dependents disclose what the index omits
-
-Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
-implementers declared in external test packages or build-constrained files, implementers outside the interface's
-own package and its importing packages, other interfaces with the same or a larger method set, and references in
-function signatures and bodies." `complete` SHALL be `false`. Only Go interfaces, structs, named types, functions
-and methods carry a note.
-
-#### Scenario: A healthy read of a Go interface carries the note
-
-- **GIVEN** `graph.Graphable` (a Go interface) with three indexed production and eight internal test implementers
-  and a healthy graph
-- **WHEN** `code_impact` is called with `{"query": "Graphable"}` and every page is followed
-- **THEN** its dependents carry `"complete": false` and that `note`, which no longer names test files in general,
-  and the eight test handles appear under the `implemented_by` role with `test: true`
-
-#### Scenario: A parameter of the interface type is listed
-
-- **GIVEN** a Go function `Publish(g Graphable)`
-- **WHEN** `code_impact` resolves `Graphable`
-- **THEN** its dependents list `Publish` under `parameter_of`
-
-#### Scenario: A failed read of a Go interface keeps the note
-
-- **WHEN** `code_impact` resolves a Go interface seed and its neighbors read fails
-- **THEN** its dependents carry `"complete": false` and the same `note`
-
-#### Scenario: Other seeds carry no note
-
-- **WHEN** `code_impact` resolves a Go constant or a Python class
-- **THEN** its dependents carry no `note`
