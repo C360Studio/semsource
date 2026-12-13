@@ -119,17 +119,8 @@ scripts/scorecard/results/rel-v1-beta17-tier1/run-rel-tier1.sh $W/rel
   call sets `SEMSOURCE_HOST=127.0.0.1` and port 48080. `NATS_URL` and `SEMSOURCE_HOST` were also unset in the launching
   shell.
 - **Bounds.** It waits up to 2 hours for the gate (`SCORECARD_READY_TIMEOUT=7200`) and up to 40 minutes for the doc links.
-- **Failure handling** (revised in review rounds 1 and 2, after the run; scores and evidence are from the `27f9613`
-  runner, whose every step succeeded). The chronologically first failure wins the exit status:
-  - a failed step, a timeline write included, exits with its own status, and nothing after it runs;
-  - 4 when either semembed counter read fails (the cost is reported `unavailable`, never computed; measuring goes on);
-  - 5 when cleanup fails (stopping the active step and the sampler, final status, log or `stop`);
-  - 143, 130 or 129 on TERM, INT or HUP.
-
-  Cleanup is a trap installed before the first `up` and runs exactly once, on a normal exit or a caught signal. Long
-  steps and the sampler run as their own process groups, so an interrupted wait ends them, and the stop names the
-  project. [`test-run-rel-tier1.sh`](rel-v1-beta17-tier1/test-run-rel-tier1.sh) checks these paths with stubbed Docker,
-  curl, `tee` and harness scripts: the exact deltas, the project-scoped stop, and TERM during a blocked gate.
+  Every step succeeded.
+- **Limits of the runner on a rerun.** This is the script as it ran; every step succeeded. It is a record, not a hardened tool: if a semembed counter read fails, the cost line in `timeline.txt` is wrong (check it against the embedding counts in `status-samples.jsonl`); if the first `up` fails or the script is interrupted, the project stays up, so stop it with `docker compose -p semrel17t1 stop`.
 - **Files.** `run.sh` and `inventory.sh` wrote to `scripts/scorecard/results/<label>.json`. The two settled files were
   then moved into `rel-v1-beta17-tier1/`. The full SemSource log (5.9 MB) was cut down to the records above.
 - **Cleanup.** The project was stopped, not removed, so its volume stays until the review is done.
