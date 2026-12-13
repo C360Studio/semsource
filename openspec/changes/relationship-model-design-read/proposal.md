@@ -41,8 +41,12 @@ Evidence (all on beta.17):
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **To be written by the architect in `design.md` § Open Questions**, each with a recommended option; this section
-  then lists them in plain words before the owner approves.
+- **When a list says it is whole.** When a code tool lists what depends on a symbol, it calls the list whole only if the read worked and the index is known to record every kind of use for that language and kind of symbol. Most lists will say they may be partial at first.
+- **Where code structure comes from.** For Go, SemSource builds its who-uses-what links with the language's own type checker while indexing and stores them beside today's links, which stay as the fallback. A trial measures seed time, image size and offline behaviour before any paused issue is closed into it.
+- **How the Go links are built.** The trial runs the checker inside SemSource, so the image gains the Go toolchain and indexing needs each repository's dependencies from the network or a cache. Without them, answers fall back to today's links and say they may be partial.
+- **What the v1 pass mark counts.** Key entries that neither SemSource nor search plus a language server can find are reported apart and leave the pass mark. Code structure inside one repository still counts.
+- **Text inside code.** Quoted strings and field tags in code become findable by exact match, so a message subject, a route or a config key leads to the code that holds it.
+- **The inventory's doc question.** The inventory asks the doc tool for a longer list of headings. The default size every other caller gets does not change.
 
 ## Non-goals
 
