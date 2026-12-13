@@ -28,11 +28,14 @@ RUN if [ "$VERSION" = "dev" ] && [ -d .git ]; then \
 # go command (go-type-checked-uses-trial D5). GOTOOLCHAIN=local keeps it from
 # downloading another toolchain; GOPROXY, GOPRIVATE, GONOSUMDB and GOMODCACHE
 # come from the environment. Without network or a module cache, a module that
-# needs an uncached dependency answers with hand-resolved edges.
+# needs an uncached dependency answers with hand-resolved edges. A package
+# with cgo files (tree-sitter's bindings) type-checks only with cgo on, so the
+# runtime carries the C toolchain the builder does; without it those packages
+# fall back to hand edges.
 FROM golang:1.26.11-alpine
 
-RUN apk add --no-cache ca-certificates git tzdata
-ENV GOTOOLCHAIN=local GOFLAGS=-mod=readonly
+RUN apk add --no-cache ca-certificates git tzdata gcc musl-dev
+ENV GOTOOLCHAIN=local GOFLAGS=-mod=readonly CGO_ENABLED=1
 
 COPY --from=builder /bin/semsource /usr/local/bin/semsource
 
