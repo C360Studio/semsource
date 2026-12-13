@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
-# The trial's inventory question, answered both ways on the relationship
-# corpus (#610):
+# The inventory questions, each answered both ways on the relationship corpus
+# (#610, #668). The questions come from a set file (default inventory-rel.json,
+# whose I01 is the trial's question: "What in semsource and semteams depends on
+# semsource's manifest payload, and which ADRs and specs govern it?").
 #
-#   "What in semsource and semteams depends on semsource's manifest payload,
-#    and which ADRs and specs govern it?"
-#
-#   scripts/scorecard/inventory.sh <corpus-dir> <label>
+#   scripts/scorecard/inventory.sh <corpus-dir> <label> [set-file]
 #
 # <corpus-dir> is a corpus-rel.sh tree; the stack must be serving that same
-# tree (README: The relationship corpus). Writes results/<label>.json.
+# tree (README: The relationship corpus). Writes results/<label>.json: a
+# headline (per way, entries found and wrong assertions over the whole set),
+# one result per question, and the total.
 #
-# Way 1 is a FIXED list of grep and gopls commands — what an agent with a
-# checkout and a language server runs, written down so it is the same every
-# time. Way 2 is a FIXED list of SemSource MCP calls. Neither list may consult
-# the answer key: results/rel-v1/inventory-key.json is read only after both
-# ways have run, to grade them.
+# Way 1 is each question's FIXED list of grep and gopls commands — what an agent
+# with a checkout and a language server runs, written down so it is the same
+# every time. Way 2 is its FIXED list of SemSource MCP calls. Neither list may
+# consult the answer key: a question's key is read only after both ways have
+# run, to grade them.
 #
 # Grading is inventory-grade.jq: an entry is credited only by evidence in its own
 # repository and file (README: The relationship corpus). Before measuring, the
-# corpus checkouts and the serving stack must be at the key's pins and ready
-# (else exit 2); a failed measurement writes an unscorable result (exit 3).
+# set must be well formed with every key at the same pins, and the corpus
+# checkouts and the serving stack must be at those pins and ready (else exit 2).
+# A failed measurement makes its question, and so the total, unscorable: the
+# result is still written, with the other questions graded (exit 3).
 #
 # Cost is the bytes each way puts in front of its caller: every command's
 # output, every call's decoded result. Tokens are bytes/4, an estimate, and
@@ -35,9 +38,10 @@ set -euo pipefail
 GOPLS_VERSION="v0.20.0"
 
 here="$(cd "$(dirname "$0")" && pwd)"
-corpus="$(cd "${1:?usage: inventory.sh <corpus-dir> <label>}" && pwd)"
-label="${2:?usage: inventory.sh <corpus-dir> <label>}"
-key="$here/results/rel-v1/inventory-key.json"
+usage="usage: inventory.sh <corpus-dir> <label> [set-file]"
+corpus_arg="${1:?$usage}"
+label="${2:?$usage}"
+set_file="${3:-$here/inventory-rel.json}"
 out="$here/results/$label.json"
 base="http://${SEMSOURCE_HOST:-127.0.0.1}:${SEMSOURCE_HTTP_PORT:-38080}"
 mcp_url="$base/mcp-gateway/mcp"
@@ -46,37 +50,40 @@ mcp_url="$base/mcp-gateway/mcp"
 # 3 = a measurement failed, the result is written as unscorable.
 refuse() { echo "refusing: $*" >&2; exit 2; }
 
-# --- the corpus and the stack are the ones the key is written against ---------
-# The key's pins are checked against what is actually measured, and the result
-# records the measured heads, never the key's.
+. "$here/inventory-lib.sh"
+
+# --- the set is measurable: well formed, every key at one set of pins ---------
+[ -f "$set_file" ] || refuse "no set file $set_file"
+pins=$(validate_set "$set_file" "$here") || refuse "set $set_file: $pins"
+corpus="$(cd "$corpus_arg" 2>/dev/null && pwd)" || refuse "no corpus directory $corpus_arg"
+
+# --- the corpus and the stack are the ones the keys are written against -------
+# The keys' pins are checked against what is actually measured, and the result
+# records the measured heads, never the keys'.
 local_heads="{}"
-for r in $(jq -r '.pins | keys[]' "$key"); do
-	pin=$(jq -r --arg r "$r" '.pins[$r]' "$key")
+for r in $(jq -r 'keys[]' <<<"$pins"); do
+	pin=$(jq -r --arg r "$r" '.[$r]' <<<"$pins")
 	[ -d "$corpus/$r/.git" ] || refuse "$corpus/$r is not a git checkout (build the corpus with corpus-rel.sh)"
 	head=$(git -C "$corpus/$r" rev-parse HEAD 2>/dev/null) || refuse "$corpus/$r has no HEAD"
-	[ "$head" = "$pin" ] || refuse "$r is at $head locally, the key is written against $pin"
+	[ "$head" = "$pin" ] || refuse "$r is at $head locally, the keys are written against $pin"
 	local_heads=$(jq -c --arg r "$r" --arg h "$head" '. + {($r): $h}' <<<"$local_heads")
 done
 
-. "$here/inventory-lib.sh"
 status=$(curl -sS --max-time 10 "$base/source-manifest/status") || refuse "no status from $base"
 [ "$(stack_ready "$status")" = true ] \
 	|| refuse "stack not ready: $(jq -c '{phase, index: .index.ready, embedding: (.embedding.state // .embedding.ready)}' <<<"$status")"
 served_heads=$(jq -c '[.sources[] | select(.source_type == "git")
 	| {key: (.instance_name | ascii_downcase | ltrimstr("git-source-")), value: .head_commit}] | from_entries' <<<"$status")
-for r in $(jq -r '.pins | keys[]' "$key"); do
-	pin=$(jq -r --arg r "$r" '.pins[$r]' "$key")
+for r in $(jq -r 'keys[]' <<<"$pins"); do
+	pin=$(jq -r --arg r "$r" '.[$r]' <<<"$pins")
 	served=$(jq -r --arg r "$r" '.[$r] // "none"' <<<"$served_heads")
-	[ "$served" = "$pin" ] || refuse "the stack serves $r at $served, the key is written against $pin"
+	[ "$served" = "$pin" ] || refuse "the stack serves $r at $served, the keys are written against $pin"
 done
 entities=$(jq -r '.total_entities' <<<"$status")
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . "$here/timing.sh"
-
-# The clone directories, named by URL slug (corpus-rel.sh).
-ss=github-com-c360studio-semsource se=github-com-c360studio-semengine st=github-com-c360studio-semteams
 
 gopls="${GOPLS:-}"
 if [ -z "$gopls" ]; then
@@ -86,7 +93,10 @@ fi
 gopls_version=$("$gopls" version | head -1)
 # The workspace file lives outside the corpus so the corpus stays exactly the
 # tree the stack ingested.
-(cd "$work" && go work init "$corpus/$ss" "$corpus/$se" "$corpus/$st")
+# The clone directories are named by URL slug (corpus-rel.sh), the keys' pins.
+mods=()
+while IFS= read -r r; do mods+=("$corpus/$r"); done < <(jq -r 'keys[]' <<<"$pins")
+(cd "$work" && go work init "${mods[@]}")
 export GOWORK="$work/go.work"
 
 steps="[]"
@@ -99,32 +109,21 @@ record() {
 }
 
 # --- way 1: grep + gopls ----------------------------------------------------
-# Paths in commands and outputs are relative to the corpus root. A step fails
-# when its exit status is not one it allows: gopls allows only 0; grep also
-# allows 1, which means "no line matched" — a genuine empty answer that scores.
+# Paths in commands and outputs are relative to the corpus root; a command reads
+# CORPUS and GOPLS from its environment. A step fails when its exit status is
+# not one it allows: gopls allows only 0; grep also allows 1, which means "no
+# line matched" — a genuine empty answer that scores.
 way1() {
 	local allowed="$1" cmd="$2" f="$work/out" e="$work/err" t0 t1 rc=0
 	t0=$(now_ms)
-	(cd "$corpus" && bash -o pipefail -c "$cmd") >"$f" 2>"$e" || rc=$?
+	(cd "$corpus" && CORPUS="$corpus" GOPLS="$gopls" bash -o pipefail -c "$cmd") </dev/null >"$f" 2>"$e" || rc=$?
 	t1=$(now_ms)
 	local ok=false
 	case " $allowed " in *" $rc "*) ok=true ;; esac
 	# The recorded command names no local path: results are committed.
-	local shown="${cmd//"$gopls"/gopls}"
-	record grep-gopls "${shown//"$corpus"/<corpus>}" "$f" $((t1 - t0)) "$ok" \
+	record grep-gopls "$(render_cmd "$cmd")" "$f" $((t1 - t0)) "$ok" \
 		"exit $rc: $(head -c 400 "$e" | sed "s|$corpus/||g")"
 }
-
-# The payload type and its wire-type value, by language server (semsource only:
-# gopls follows imports, and nothing imports these from another repository).
-way1 "0" '(cd '"$ss"' && "'"$gopls"'" references processor/source-manifest/payloads.go:15:6) | sed "s|^'"$corpus"'/||"'
-way1 "0" '(cd '"$ss"' && "'"$gopls"'" references processor/source-manifest/payloads.go:11:5) | sed "s|^'"$corpus"'/||"'
-# Copies and uses of the type by name in the other repositories, which gopls
-# cannot connect to semsource's.
-way1 "0 1" "grep -rnw --include='*.go' ManifestPayload $se $st"
-# The governing docs: every Markdown line naming a manifest in each
-# repository's ADRs, specs and agent/readme files (the ones that exist).
-way1 "0 1" "grep -rniE --include='*.md' 'manifest' $ss/docs/adr $ss/openspec/specs $ss/AGENTS.md $ss/README.md $se/docs/adr $se/openspec/specs $st/docs/adr $st/openspec/specs"
 
 # --- way 2: SemSource MCP ---------------------------------------------------
 # Session setup and decoding copied from run.sh (shortcut: duplicated rather
@@ -165,33 +164,48 @@ way2() {
 	rm -f "$raw"
 }
 
-way2 code_impact '{"query":"ManifestPayload"}'
-way2 code_context '{"query":"ManifestPayload"}'
-way2 doc_context '{"query":"which ADRs and specs govern the semsource manifest payload and its broadcast"}'
+# --- each question, both ways, graded against its own key (read only now) ---
+: >"$work/questions.jsonl"
+n=$(jq '.questions | length' "$set_file")
+for ((i = 0; i < n; i++)); do
+	q=$(jq -c --argjson i "$i" '.questions[$i] | del(.grep_gopls, .semsource)' "$set_file")
+	steps="[]"
+	m=$(jq --argjson i "$i" '.questions[$i].grep_gopls | length' "$set_file")
+	for ((j = 0; j < m; j++)); do
+		way1 "$(jq -r --argjson i "$i" --argjson j "$j" '.questions[$i].grep_gopls[$j].allow | map(tostring) | join(" ")' "$set_file")" \
+			"$(jq -r --argjson i "$i" --argjson j "$j" '.questions[$i].grep_gopls[$j].cmd' "$set_file")"
+	done
+	m=$(jq --argjson i "$i" '.questions[$i].semsource | length' "$set_file")
+	for ((j = 0; j < m; j++)); do
+		way2 "$(jq -r --argjson i "$i" --argjson j "$j" '.questions[$i].semsource[$j].tool' "$set_file")" \
+			"$(jq -c --argjson i "$i" --argjson j "$j" '.questions[$i].semsource[$j].args' "$set_file")"
+	done
+	grade_question "$q" "$steps" "$here/$(jq -r .key <<<"$q")" "$here/inventory-grade.jq" >>"$work/questions.jsonl"
+done
 
-# --- grade against the key (read only now) -----------------------------------
-failed=$(jq -c '[.[] | select(.ok | not) | {way, command, error}]' <<<"$steps")
-if [ "$failed" = "[]" ]; then
-	graded=$(jq -n --argjson steps "$steps" --slurpfile key "$key" -f "$here/inventory-grade.jq")
-	verdict=scored
-else
-	graded='{"ways": null}'
-	verdict=unscorable
-fi
-jq -n --arg label "$label" --arg gopls "$gopls_version" --argjson steps "$steps" \
-	--argjson graded "$graded" --arg status "$verdict" --argjson failed "$failed" \
+total=$(total_of <"$work/questions.jsonl")
+# The result is committed: a set outside the scorecard directory is named by
+# its file name alone.
+case "$set_file" in "$here"/*) set_shown="${set_file#"$here"/}" ;; *) set_shown="$(basename "$set_file")" ;; esac
+verdict=$(jq -r .status <<<"$total")
+jq -n --argjson headline "$(headline_of "$total")" --arg label "$label" --arg status "$verdict" \
+	--arg set "$set_shown" --slurpfile setdoc "$set_file" --arg gopls "$gopls_version" \
 	--argjson local_heads "$local_heads" --argjson served_heads "$served_heads" \
-	--argjson entities "$entities" --argjson host "$(host_json)" '
-	{label: $label, kind: "inventory-both-ways", questions_version: 2001, status: $status,
-	 key: "results/rel-v1/inventory-key.json", local_heads: $local_heads, served_heads: $served_heads,
+	--argjson entities "$entities" --argjson host "$(host_json)" --argjson total "$total" \
+	--slurpfile questions "$work/questions.jsonl" '
+	{headline: $headline, status: $status, label: $label, kind: "inventory-both-ways",
+	 set: $set, set_label: $setdoc[0].label, questions_version: $setdoc[0].version,
+	 local_heads: $local_heads, served_heads: $served_heads,
 	 total_entities: $entities, gopls: $gopls, host: $host,
 	 tokens_note: "tokens_estimate is bytes/4, an estimate",
-	 failures: $failed, ways: $graded.ways, steps: $steps}' >"$out"
+	 total: $total, questions: $questions}' >"$out"
 
+jq -r 'if .headline == null then "headline: none, the total is unscorable"
+	else .headline[] | "\(.way): \(.found)/\(.of) entries found, \(.wrong_assertions) wrong assertions" end' "$out"
+jq -r '.questions[] | if .status != "scored" then (.failures[] as $f | "\(.id) FAILED \($f.way): \($f.command[0:80]) — \($f.error)")
+	else .ways[] as $w | "\(.id) \($w.way): \($w.found)/\($w.of) entries, \($w.wrong_assertions | length) wrong assertions, \($w.bytes) bytes (~\($w.tokens_estimate) tokens est.), \($w.calls) calls, \($w.latency_ms) ms; missed: \($w.missed | join(" ")); files outside the key: \($w.files_outside_key)" end' "$out"
 if [ "$verdict" = unscorable ]; then
-	jq -r '.failures[] | "FAILED \(.way): \(.command[0:80]) — \(.error)"' "$out" >&2
-	echo "unscorable: a measurement failed, so no way is graded; wrote $out" >&2
+	echo "unscorable: a measurement failed, so the total is not graded; wrote $out" >&2
 	exit 3
 fi
-jq -r '.ways[] | "\(.way): \(.found)/\(.of) entries, \(.bytes) bytes (~\(.tokens_estimate) tokens est.), \(.calls) calls, \(.latency_ms) ms; missed: \(.missed | join(" ")); wrong assertions: \(.wrong_assertions | length); files outside the key: \(.files_outside_key)"' "$out"
 echo "wrote $out"

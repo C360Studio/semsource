@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared by inventory.sh and test-matcher.sh: when the stack may be measured,
-# and whether one MCP reply is a measurement at all (#610). Sourced, not run.
+# whether one MCP reply is a measurement at all (#610), and how a question set is
+# checked, graded and totalled (#668). Sourced, not run.
 
 # stack_ready <status-json>: prints true when the stack may be measured. The
 # same condition as run.sh's wait loop: seeded, the name index caught up, and
@@ -52,3 +53,74 @@ classify_reply() {
 		elif .deferred == true then "deferred: \(.defer_reason // "unspecified")"
 		else "ok" end' "$out"
 }
+
+# --- the question set (#668) -------------------------------------------------
+
+# validate_set <set-file> <scorecard-dir>: prints the pins every key shares, or
+# the reason the set cannot be measured and returns 1. One run measures one
+# corpus, so every key must carry the same pins.
+validate_set() {
+	local set="$1" dir="$2" why k p pins=""
+	why=$(jq -r '
+		if (.questions | type) != "array" or (.questions | length) == 0 then "the set has no questions"
+		elif ([.questions[] | (.id | type) == "string" and .id != ""] | all | not) then "a question has no id"
+		elif (.questions | map(.id) | length) != (.questions | map(.id) | unique | length)
+			then "duplicate question ids: \(.questions | group_by(.id) | map(select(length > 1) | .[0].id) | join(" "))"
+		elif ([.questions[] | (.key | type) == "string" and .key != ""] | all | not) then "a question names no key"
+		elif ([.questions[] | (.grep_gopls | type) == "array" and (.semsource | type) == "array"] | all | not)
+			then "a question lacks its grep_gopls or semsource list"
+		elif ([.questions[].grep_gopls[] | (.cmd | type) == "string" and (.allow | type) == "array"
+			and (.allow | length) > 0 and all(.allow[]; type == "number")] | all | not)
+			then "a grep_gopls step needs a cmd and a non-empty allow list"
+		elif ([.questions[].semsource[] | (.tool | type) == "string" and (.args | type) == "object"] | all | not)
+			then "a semsource call needs a tool and an args object"
+		else "ok" end' "$set" 2>/dev/null) || why="the set file is not JSON"
+	[ "$why" = ok ] || { echo "$why"; return 1; }
+	while IFS= read -r k; do
+		[ -f "$dir/$k" ] || { echo "key $k does not exist"; return 1; }
+		p=$(jq -cS '.pins // {}' "$dir/$k" 2>/dev/null) || { echo "key $k is not JSON"; return 1; }
+		[ "$p" != "{}" ] || { echo "key $k has no pins"; return 1; }
+		[ -z "$pins" ] || [ "$p" = "$pins" ] || { echo "key $k is written against other pins than the set's first key"; return 1; }
+		pins=$p
+	done < <(jq -r '.questions[].key' "$set")
+	echo "$pins"
+}
+
+# render_cmd <cmd>: the command as a result records it, naming no local path.
+render_cmd() { local c="${1//\$GOPLS/gopls}"; printf '%s' "${c//\$CORPUS/<corpus>}"; }
+
+# grade_question <question-json> <steps-json> <key-file> <grade-jq>: prints one
+# question's result. A question with a failed step is unscorable and ungraded.
+grade_question() {
+	local q="$1" steps="$2" key="$3" jqf="$4" failed graded status
+	failed=$(jq -c '[.[] | select(.ok | not) | {way, command, error}]' <<<"$steps")
+	if [ "$failed" = "[]" ]; then
+		graded=$(jq -n --argjson steps "$steps" --slurpfile key "$key" -f "$jqf") || return 1
+		status=scored
+	else
+		graded='{"ways": null}'
+		status=unscorable
+	fi
+	jq -cn --argjson q "$q" --arg status "$status" --argjson failed "$failed" --argjson graded "$graded" \
+		--argjson steps "$steps" \
+		'{id: $q.id, question: $q.question, key: $q.key, status: $status, failures: $failed, ways: $graded.ways, steps: $steps}'
+}
+
+# total_of: reads question results, one JSON object each, on stdin; prints the
+# total. Any unscorable question makes the total unscorable: a sum over part of
+# a set would compare with a sum over all of it. wrong_assertions is a count
+# here; each question keeps the details.
+total_of() {
+	jq -cs '
+	if length == 0 then {status: "unscorable", unscorable: [], ways: null}
+	elif any(.[]; .status != "scored") then {status: "unscorable", unscorable: [.[] | select(.status != "scored") | .id], ways: null}
+	else {status: "scored", ways: ([.[].ways[]] | group_by(.way) | map({
+		way: .[0].way, found: (map(.found) | add), of: (map(.of) | add),
+		wrong_assertions: (map(.wrong_assertions | length) | add),
+		calls: (map(.calls) | add), bytes: (map(.bytes) | add), tokens_estimate: ((map(.bytes) | add) / 4 | floor),
+		latency_ms: (map(.latency_ms) | add)}))}
+	end'
+}
+
+# headline_of <total-json>: the two numbers a result leads with, per way.
+headline_of() { jq -c 'if .ways == null then null else [.ways[] | {way, found, of, wrong_assertions}] end' <<<"$1"; }

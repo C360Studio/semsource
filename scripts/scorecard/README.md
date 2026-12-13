@@ -604,15 +604,20 @@ SEMSOURCE_HTTP_PORT=38080 SCORECARD_QUESTIONS=scripts/scorecard/questions-rel.js
 SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh "$W/corpus" <label>-inventory
 ```
 
-`inventory.sh` answers the trial's inventory question ("what in semsource and
-semteams depends on semsource's manifest payload, and which ADRs and specs govern
-it") **both ways**: a fixed list of `grep` and pinned-`gopls` commands over a
-`go.work` of the three modules, and a fixed list of SemSource MCP calls. It keeps
-every output and records bytes per way, with tokens as bytes/4, an estimate. The
+`inventory.sh` answers each question of an inventory **set** (default
+`inventory-rel.json`; a third argument names another) **both ways**: the question's
+fixed list of `grep` and pinned-`gopls` commands over a `go.work` of the corpus
+modules, and its fixed list of SemSource MCP calls. Its I01 is the trial's question
+("what in semsource and semteams depends on semsource's manifest payload, and which
+ADRs and specs govern it"). A question names its key, its commands (each with the
+exit statuses that count as an answer; they run from the corpus root and read
+`$CORPUS` and `$GOPLS`, which the result records as `<corpus>` and `gopls`) and its
+calls (tool and arguments). It keeps every output and records bytes per way, with
+tokens as bytes/4, an estimate. The
 grep way is a floor like arm A: it charges the lines grep prints, not the files an
 agent would then open.
 
-Grading (`inventory-grade.jq`, against `results/rel-v1/inventory-key.json`, read
+Grading (`inventory-grade.jq`, against each question's key, read
 only after both ways ran) never matches flattened text. Each output becomes
 evidence records naming a repository and a file, and an entry is found only by a
 record in its own repository and file: a code entry by a grep/gopls location
@@ -625,8 +630,10 @@ the whole list, `complete: true` and as many entries as its total, while a key
 entry is missing from it; a page of a longer list asserts nothing about the rest)
 apart from search hits in files outside the key, which assert nothing.
 
-Before measuring, `inventory.sh` refuses (exit 2) a corpus whose checkouts are not
-at the key's pins, or a stack that does not serve those heads or is not ready by
+Before measuring, `inventory.sh` refuses (exit 2) a malformed set (no questions, a
+missing or duplicate id, a missing key, a step without an allowed exit status), keys
+written against different pins (one run measures one corpus), a corpus whose
+checkouts are not at those pins, or a stack that does not serve those heads or is not ready by
 `run.sh`'s own condition (the semantic index caught up or disabled). A measurement
 that fails (a `gopls` or `grep` error, a transport failure, anything but one
 parseable data frame, a refused tool call, or a Fusion reply with `deferred: true`)
@@ -634,6 +641,36 @@ makes the result `unscorable`: it is written with its failures and no grade, and
 the script exits 3. A genuine empty answer (grep finds no line, a tool returns no
 nodes and does not defer) still scores. `inventory-lib.sh` holds the readiness gate
 and the reply classifier; `test-matcher.sh` section 13 exercises both.
+
+A measurement that fails makes **its question** `unscorable`; the other questions
+are still graded and written, but the total and the headline are not (a sum over
+part of a set would compare with a sum over all of it), and the script exits 3.
+`test-matcher.sh` section 14 covers the set path: its refusals, a partial run, and
+I01 regraded from beta.17's committed outputs to beta.17's numbers.
+
+The result, `results/<label>.json`, leads with `headline`: per way, entries found of
+keyed entries and the count of **wrong assertions**, over the whole set. Then come
+`status`, the set's file, label and version, the measured heads, `total` (adding
+calls, bytes, tokens and latency per way) and `questions`, each with its own status,
+failures, grade (with every wrong assertion's seed and missing entries) and steps.
+
+**Summary template.** An inventory summary leads with the same two numbers per way,
+for the set and then per question, before any other figure:
+
+```markdown
+| Inventory way | Found | Wrong assertions | Bytes | Calls |
+|---|---|---|---|---|
+| `grep` + `gopls` v0.20.0 | <found>/<of> | <n> | <bytes> | <calls> |
+| SemSource MCP | <found>/<of> | <n> | <bytes> | <calls> |
+
+| Question | Way | Found | Wrong assertions | Missed |
+|---|---|---|---|---|
+| I01 | `grep` + `gopls` | <found>/<of> | <n> | <ids> |
+| I01 | SemSource MCP | <found>/<of> | <n> | <ids> |
+```
+
+A run whose total is `unscorable` reports no headline; it names the failed question
+and its failure instead.
 
 The band's R03 is the same question in one `code_context` call. It needs every
 kind of evidence: a dependent named in each repository, the governing ADR and the
