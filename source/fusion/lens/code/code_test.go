@@ -316,3 +316,26 @@ func TestCodeLens_ImpactWalksReceiverEdgesOnly(t *testing.T) {
 		})
 	}
 }
+
+// TestCodeLensEdgesLeaveSignaturePredicatesUnwalked: the lens declares the
+// receiver edge and no parameter or returns edge, so no facet (impact,
+// relations or paths) can walk a stored parameter or returns triple, whose
+// target may be a type-parameter name bound to an unrelated declaration (#718).
+// spec: fusion-gateway / Impact walks receiver edges
+func TestCodeLensEdgesLeaveSignaturePredicatesUnwalked(t *testing.T) {
+	receiver := 0
+	for _, s := range New().Edges() {
+		switch s.Predicate {
+		case ast.CodeParameter, ast.CodeReturns:
+			t.Fatalf("lens walks %s; it must stay unwalked until #718", s.Predicate)
+		case ast.CodeReceiver:
+			receiver++
+			if s.IncomingRole != "receiver_of" || len(s.Facets) != 0 {
+				t.Fatalf("receiver spec = %+v; want incoming receiver_of in every facet", s)
+			}
+		}
+	}
+	if receiver != 1 {
+		t.Fatalf("lens declares %d receiver specs, want 1", receiver)
+	}
+}
