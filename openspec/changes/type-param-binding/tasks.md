@@ -33,32 +33,32 @@
   the mounted config, saved handles re-resolved) for this fix to clear stored edges, and the mini moves that way.
 ## 4. Go local-type binding (D1, D2)
 
-- [ ] 4.1 Repro (fails on main): a `ParseDirectory` table test over the round-2 fixture (`fix.go`, external
+- [x] 4.1 Repro (fails on main): a `ParseDirectory` table test over the round-2 fixture (`fix.go`, external
   `fix_test.go`, `impl_darwin.go`, `impl_linux.go`) plus `types_linux.go`, an ordinary sibling and an
   unconstrained `common.go`, per the code-reference-resolution scenarios; expected IDs from each definition's own
   emitted entity; receivers, parameters, results and fields all checked.
-- [ ] 4.2 `localTypeTarget` in `source/ast/golang`: same file first; else the package's own compiled declarations
+- [x] 4.2 `localTypeTarget` in `source/ast/golang`: same file first; else the package's own compiled declarations
   whose constraint key (new beside `buildConstrained`) is empty or equal to the referring file's, used only when
   the referring file's package clause matches and exactly one remains; else `""`. Callers append no edge for `""`.
-- [ ] 4.3 Count check, no stack: rerun #691's Go rows (comment 7671449094) with the fixed parser and post them on
+- [x] 4.3 Count check, no stack: rerun #691's Go rows (comment 7671449094) with the fixed parser and post them on
   the PR.
 
 ## 5. Lens, Go-only filter and note (D3, D4, D5), reused from PR #691 `e0a951a` (63e8078 holds only receiver)
 
-- [ ] 5.1 Repro: `TestCodeLens_ImpactWalksSignatureAndReceiverEdges` (engine closure and relations) and
+- [x] 5.1 Repro: `TestCodeLens_ImpactWalksSignatureAndReceiverEdges` (engine closure and relations) and
   `signature_dependents_test.go` (parser to `listDependents`) from `e0a951a`, extended with the type-parameter
   and build-variant scenarios (both seeds) and a guard that Java, TypeScript and Python receiver, parameter and
   return edges give no entry through the engine facets or `listDependents`; graph requests (`want: ["graph"]`) on
   both ends of the Java `Server.copy` fixture, a Python and a TypeScript pair, and a Go positive control `F`/`T`,
   asserting other edges, evidence and `truncated` unchanged; the note test asserts D4.
-- [ ] 5.2 Add the three edge specs to `source/fusion/lens/code/code.go` and D4's `goTypeUseNote`; add
+- [x] 5.2 Add the three edge specs to `source/fusion/lens/code/code.go` and D4's `goTypeUseNote`; add
   `goSignatureClient` in `processor/code-context`, wrapping `c.graph` under the engine chain and `listDependents`,
   and `filterGraph` over the response's graph edges by each edge's source, before it is returned.
-- [ ] 5.3 K1 parser-side: semsource's `ManifestPayload` gains `returned_by` `Component.marshalManifest` through
+- [x] 5.3 K1 parser-side: semsource's `ManifestPayload` gains `returned_by` `Component.marshalManifest` through
   `listDependents` over the parsed tree at the inventory pin.
-- [ ] 5.4 Post on #674 that the beta.18 reset also clears old receiver and signature triples (adds to comment
+- [x] 5.4 Post on #674 that the beta.18 reset also clears old receiver and signature triples (adds to comment
   7676565739).
-- [ ] 5.5 `ateam mutate` on `localTypeTarget`, the constraint key, `goSignatureClient` (both directions),
+- [x] 5.5 `ateam mutate` on `localTypeTarget`, the constraint key, `goSignatureClient` (both directions),
   `filterGraph` and each edge spec; `task lint`, `task verify`,
   `go test -race -tags=integration ./processor/code-context/... ./source/fusion/...`.
 
