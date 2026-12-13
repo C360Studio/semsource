@@ -1,0 +1,60 @@
+# Trial a type-checked Go uses index built at ingest, beside the hand resolver
+
+Approved-by:
+
+Track: design (adds `code-call-graph`, `fusion-gateway` and `compose-deployment` Requirements; changes the runtime
+image and ast-source's parse path). The direction is #709 D2 B and D3 A, approved by the owner at
+`sha256:cf544c819b09` (PR #710, archived `relationship-model-design-read/design.md`); `design.md` holds the trial's.
+
+## Why
+
+#712: the Go hand resolver drops every use it cannot prove, so a constant used in a body, a type built or returned
+in a body, and an implementer whose methods take an unaliased external type or a channel have no edge (#671, #703,
+#702, #655's K1). Those are 13 key entries of the set-2002 inventory (#669). #709 chose to let Go's own type checker
+answer them at ingest, as a trial whose report decides whether #671, #702 and #703 close into the index or resume.
+
+## What Changes
+
+- ast-source loads each Go module under a watch path with Go's package loader after the hand pass and, for every
+  package that type-checks, adds checked edges to the entities the hand pass already minted: `calls` at call
+  sites, `implements` from the checker's method sets, and a new `uses` edge for every other use of a declaration.
+- In a package that type-checks, a hand `calls`, `references`, `embeds` or `implements` edge the checker does not
+  confirm is dropped. A package that does not load or check keeps today's edges unchanged.
+- A watch edit re-checks the edited file's package. No entity ID changes; a reseed applies the new edges.
+- The code lens walks `uses` for impact, so `code_impact` lists those dependents with the role `used_by`.
+  `complete` stays `false` for every seed.
+- The runtime image carries the Go toolchain. With no network or module cache, loading fails, today's edges stay
+  and nothing fails.
+- A trial report in the PR gives the 13 entries, edges `gopls` does not report, seed time and image size before and
+  after, and offline behaviour, and says pass or fail.
+
+## Decisions you are making by approving
+
+Approving accepts the recommended option of each decision unless you name another.
+
+- **The checker runs inside the existing Go ingest pass, not as a separate writer.** Its edges are published with
+  the entities they belong to, so a republish never erases them.
+- **Checked uses get their own relationship, and call sites stay calls.** An agent asking what a symbol affects
+  sees each checked dependent once, labelled as a caller, an implementer or a user of it.
+- **Where the checker and the hand resolver disagree inside a checked package, the checker wins.** Hand edges it
+  does not confirm disappear there; packages that fail to check keep every hand edge.
+- **The trial never makes an answer say its list is whole.** Every `code_impact` answer keeps saying the list may be
+  partial; whether a checked kind earns "whole" is decided on the trial's report, in a follow-up.
+- **The one published image gains the Go toolchain; there is no second image.** It grows by the size the report
+  measures, and an adopter without network access gets today's answers.
+- **There is no switch to turn the checker off.** It runs wherever the `go` command is on the path.
+- **A watch edit re-checks only the edited package.** Its importers pick up a new or renamed declaration at their
+  next edit or reindex; until then an edge to a removed declaration simply goes unanswered.
+- **Measuring needs the stack slot.** Seed time, image size and the inventory rerun run only on your message, one
+  stack at a time; the gopls comparison and the 13-entry check run without a stack.
+
+## Non-goals
+
+- Other languages (#704's TypeScript aliases, Java, Python, Rust); field entities (#705); string literals (#706);
+  value tracing (#715); changing any coverage-table row to say the list is whole.
+- A gopls sidecar or SCIP reader (#709 D3 B, C); private-module credentials beyond documenting the Go variables.
+
+## Consumers
+
+SemTeams and SemDragon agents through `code_impact` (MCP) gain `used_by` dependents; `complete` is unchanged. A
+deployment needs network or a mounted module cache for the new edges; without one it serves today's edges.
