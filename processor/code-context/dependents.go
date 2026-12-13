@@ -185,13 +185,18 @@ const goInterfaceNote = "In hand-resolved packages, this index can omit implemen
 	"same or a larger method set, and references in function signatures and bodies."
 
 // goTypeUseNote is what a Go struct's or named type's dependents can leave out
-// by construction (go-type-uses-disclosed, #637): a type is referenced only by
-// struct fields, embedding, named types and package-level var/const types
-// within one module; parameter, result and receiver types are recorded but not
-// walked for impact (#655), and bodies record calls only.
-const goTypeUseNote = "In hand-resolved packages, this index links a Go type only from type declarations and package-level variable and " +
-	"constant types in the same module, so it can omit its methods, functions and methods that take, return, build " +
-	"or convert it, map and function types that use it, and references from another module."
+// by construction in a hand-resolved package (go-type-uses-disclosed, #637;
+// type-param-binding D4, #718; go-type-checked-uses-trial D4):
+// a type is linked by struct fields, embedding, named types, package-level
+// var/const types and plain parameter, result and receiver types within one
+// module; bodies record calls only, extractTypeName reduces map, chan and func
+// types to their kind and gives a generic instantiation or a variadic parameter
+// nothing, and a bare name that cannot bind to one declaration across build
+// variants or test packages gets no edge (localTypeTarget).
+const goTypeUseNote = "In hand-resolved packages, this index links a Go type from type declarations, package-level variable and constant " +
+	"types, and function signatures and receivers in the same module, so it can omit functions that build or " +
+	"convert it in their bodies, map, channel, function, generic and variadic types that use it, uses it cannot " +
+	"bind to one declaration across build variants or test packages, and references from another module."
 
 // goValueUseNote is what a Go function's or method's dependents can leave out
 // by construction (go-function-value-uses-disclosed, #605): calls are

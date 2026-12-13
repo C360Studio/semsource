@@ -163,10 +163,11 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 		{"ManifestPayload", "acme.semsource-1a2b3c.github-com-acme-engine.golang.struct.ManifestPayload",
 			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This symbol's package was not type-checked and uses the hand resolver. Dependents can come from either provider; ` +
 				`the limits below apply only to dependents in hand-resolved packages. An importer not re-checked since this symbol changed ` +
-				`can still point to the wrong live target until it is edited or reindexed. In hand-resolved packages, this index links a Go type only from type ` +
-				`declarations and package-level variable and constant types in the same module, so it can omit its methods, ` +
-				`functions and methods that take, return, build or convert it, map and function types that use it, and ` +
-				`references from another module."}`},
+				`can still point to the wrong live target until it is edited or reindexed. In hand-resolved packages, this index links a Go type from type ` +
+				`declarations, package-level variable and constant types, and function signatures and receivers in the same ` +
+				`module, so it can omit functions that build or convert it in their bodies, map, channel, function, generic ` +
+				`and variadic types that use it, uses it cannot bind to one declaration across build variants or test ` +
+				`packages, and references from another module."}`},
 		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
 			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This symbol's package was not type-checked and uses the hand resolver. Dependents can come from either provider; ` +
 				`the limits below apply only to dependents in hand-resolved packages. An importer not re-checked since this symbol changed ` +

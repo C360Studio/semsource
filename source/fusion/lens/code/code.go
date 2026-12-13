@@ -74,12 +74,14 @@ func IsPath(query string) bool {
 }
 
 // Edges are the code relationships to expand: calls, containment, and the type
-// dependency edges (extends/implements/references/embeds). The impact facet BFSes
+// dependency edges (extends/implements/references/embeds), and the Go signature and
+// receiver edges (parameter/returns/receiver). The impact facet BFSes
 // the incoming (reverse) direction of every impact-participating predicate, so the
 // dependency edges let code_impact and the relations facet surface a type's
 // dependents — subclasses (extended_by), implementers (implemented_by), referrers
-// (referenced_by), embedders (embedded_by) — instead of only its structural
-// container chain.
+// (referenced_by), embedders (embedded_by), Go functions taking or returning it
+// (parameter_of, returned_by) and its Go methods (receiver_of) — instead of only
+// its structural container chain.
 //
 // Containment is scoped to relations + paths only (Facets), NOT impact: a file/
 // folder/repo that *contains* an entity is structural ancestry, not a dependent,
@@ -107,6 +109,15 @@ func (*Lens) Edges() []fusion.EdgeSpec {
 		{Predicate: ast.CodeImplements, OutgoingRole: "implements", IncomingRole: "implemented_by"},
 		{Predicate: ast.CodeReferences, OutgoingRole: "references", IncomingRole: "referenced_by"},
 		{Predicate: ast.CodeEmbeds, OutgoingRole: "embeds", IncomingRole: "embedded_by"},
+		// Signature and receiver types (type-param-binding D3, #718; specs from
+		// #655): a function that takes or returns the seed, and a method of the
+		// seed, depend on it. Declared for every facet, but walked and projected
+		// only from Go sources: code-context's goSignatureClient and filterGraph
+		// drop these edges from any other language, whose parsers can still bind
+		// a signature type to the wrong declaration (#717).
+		{Predicate: ast.CodeParameter, OutgoingRole: "parameter", IncomingRole: "parameter_of"},
+		{Predicate: ast.CodeReturns, OutgoingRole: "returns", IncomingRole: "returned_by"},
+		{Predicate: ast.CodeReceiver, OutgoingRole: "receiver", IncomingRole: "receiver_of"},
 		// A use the Go type checker resolved that is not a call, reference or
 		// embedding (go-type-checked-uses-trial D2).
 		{Predicate: ast.CodeUses, OutgoingRole: "uses", IncomingRole: "used_by"},

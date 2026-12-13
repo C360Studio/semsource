@@ -148,18 +148,19 @@ sentence, scoped to hand-resolved packages. Its `dependents.complete` SHALL be `
 
 #### Scenario: The type sentence
 
-- **THEN** it reads "In hand-resolved packages, this index links a Go type only from type declarations and
-  package-level variable and constant types in the same module, so it can omit its methods, functions and methods
-  that take, return, build or convert it, map and function types that use it, and references from another module."
+- **THEN** it reads "In hand-resolved packages, this index links a Go type from type declarations, package-level
+  variable and constant types, and function signatures and receivers in the same module, so it can omit functions
+  that build or convert it in their bodies, map, channel, function, generic and variadic types that use it, uses it
+  cannot bind to one declaration across build variants or test packages, and references from another module."
 
 #### Scenario: A struct built and returned only by functions
 
 - **GIVEN** semsource indexed and healthy, where `ManifestPayload` is returned and built by `marshalManifest` and
-  built by `RegisterPayloads`, and no type declaration names it
+  built in a function literal inside `RegisterPayloads`, and no type declaration names it
 - **WHEN** `code_impact` is called with `{"query": "ManifestPayload"}`
-- **THEN** semsource's `ManifestPayload` dependents carry `"complete": false` and a `note` ending with that sentence;
-  with `processor/source-manifest` checked, both functions are listed with the role `used_by`, and with it on hand
-  fallback `"total": 0`
+- **THEN** semsource's `ManifestPayload` dependents list `marshalManifest` under `returned_by` and carry
+  `"complete": false` and a `note` ending with that sentence; with `processor/source-manifest` checked, both
+  functions are also listed under `used_by`, and with it on hand fallback `RegisterPayloads` is not listed
 
 #### Scenario: A named type carries the note
 

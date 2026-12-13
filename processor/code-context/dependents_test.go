@@ -778,10 +778,10 @@ func TestImpactDependentsGoCallablesCarryValueUseNote(t *testing.T) {
 }
 
 // wantTypeUseNote is the requirement's sentence, copied as a literal oracle.
-const wantTypeUseNote = wantHandOpening + "In hand-resolved packages, this index links a Go type only from type " +
-	"declarations and package-level variable and constant types in the same module, so it can omit its methods, " +
-	"functions and methods that take, return, build or convert it, map and function types that use it, and " +
-	"references from another module."
+const wantTypeUseNote = wantHandOpening + "In hand-resolved packages, this index links a Go type from type declarations, package-level variable and " +
+	"constant types, and function signatures and receivers in the same module, so it can omit functions that " +
+	"build or convert it in their bodies, map, channel, function, generic and variadic types that use it, uses " +
+	"it cannot bind to one declaration across build variants or test packages, and references from another module."
 
 // TestImpactDependentsGoTypesCarryTypeUseNote: a Go struct or named type
 // seed's dependents carry the type-use note with complete false, on a healthy

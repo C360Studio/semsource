@@ -244,8 +244,9 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 		fusion.WithMetrics(c.metrics),
 	}
 	// Both engines read relations through the link visibility filter, so a doc
-	// link with a stale end is hidden from every verb (doc-code-links D5).
-	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{c.graph}, lens: c.lensKind}
+	// link with a stale end is hidden from every verb (doc-code-links D5), and
+	// through the Go-source rule for signature and receiver edges (#718 D3).
+	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{goSignatureClient{c.graph}}, lens: c.lensKind}
 	search, exact := seedClients(scoped, c.lensKind)
 	engine, err := fusion.NewEngine(search, resolver, logger, opts...)
 	if err != nil {
@@ -379,9 +380,10 @@ func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, er
 	if c.lensKind == "docs" {
 		resp.Nodes = dropNavigationalNodes(resp.Nodes)
 	}
+	filterGraph(resp.Graph)
 	out := reply{Response: resp}
 	if r.page != nil {
-		out.Dependents = listDependents(ctx, c.graph, lens, resp, *r.page)
+		out.Dependents = listDependents(ctx, goSignatureClient{c.graph}, lens, resp, *r.page)
 	}
 	if c.lensKind == "docs" && (len(req.Want) == 0 || slices.Contains(req.Want, fusion.WantRelations)) {
 		if out.UnlinkedMentions, err = listUnlinkedMentions(ctx, linkVisibilityClient{c.graph}, c.nameIndex(), c.authorityPrefix(), resp); err != nil {
