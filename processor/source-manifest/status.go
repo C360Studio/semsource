@@ -117,6 +117,7 @@ func (a *statusAggregator) buildStatus(namespace string) *StatusPayload {
 			ErrorCount:        r.ErrorCount,
 			TypeCounts:        r.TypeCounts,
 			Backpressure:      r.Backpressure,
+			DocLinks:          r.DocLinks,
 			Submodules:        r.Submodules,
 			HeadCommit:        r.HeadCommit,
 			LastFetchAt:       r.LastFetchAt,

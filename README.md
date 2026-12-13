@@ -189,6 +189,9 @@ search, no external embedding service). The `semembed` service (`:8081`) is gate
 
 > **Readiness note:** Structural queries (`code_context`/`callers`/`impact`/`byName`) are ready once
 > `index.ready` is `true`; `code_search` tracks `embedding.ready`. Poll `source-manifest/status` for both.
+> For a source indexed once (`watch: false`, no `index_interval`), doc-to-code links land after those:
+> wait for `doc_links.state` to be `reconciled` (`none_requested` when no such source asked; it says
+> nothing about watched sources) before relying on `doc_context` links or `mentioned_in`.
 > See [`configs/tiers/README.md`](configs/tiers/README.md).
 
 ### UI profile — add the SemSource workbench
