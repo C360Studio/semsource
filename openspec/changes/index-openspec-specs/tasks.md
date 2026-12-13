@@ -2,11 +2,14 @@
 
 ## 1. Corpus
 
-- [ ] 1.1 `isDefaultExcludedDocDir` skips `openspec/changes` instead of `openspec`; the comment and the
+- [x] 1.1 `isDefaultExcludedDocDir` skips `openspec/changes` instead of `openspec`; the comment and the
   `retrieval-ranking` Purpose sentence say so. Test: `TestIngestEntityStates_DefaultExcludesPlanningDocs` expects
   `openspec/specs/cap/spec.md` in the corpus and both change paths out.
-- [ ] 1.2 The doc watcher drops events under `openspec/changes/` of a root. Test: a watch-enabled source sees an
-  edit to a spec and no event for an edit to a change proposal.
+- [x] 1.2 The doc watcher drops events under `openspec/changes/` of a root. Test: a watch-enabled source sees an
+  edit to a spec and no event for an edit to a change proposal (`TestWatch_DropsOpenSpecChanges`, edits the spec
+  twice so the proposal's flush cannot trail the last spec event); `TestInOpenSpecChanges` pins the path boundary.
+  Mutation (`go test -overlay`): the watcher filter removed, the walk restored to `openspec`, and the prefix
+  without its `/` are each detected.
 
 ## 2. Measurement
 

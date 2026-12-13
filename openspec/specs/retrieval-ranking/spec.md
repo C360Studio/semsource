@@ -4,7 +4,7 @@
 NL retrieval ranks what a developer means first: production code above its tests
 (the code.artifact.test presence marker at -2.0 salience, the demotion
 complement of the exported boost) and canonical documentation above planning
-artifacts (openspec/** and node_modules are excluded from the default docs
+artifacts (openspec/changes/** and node_modules are excluded from the default docs
 corpus), and a canonical value above the section that overrides it. All via
 governed salience, corpus scoping, and the passage text SemSource emits — no
 bespoke ranker (audit 2026-07-19).

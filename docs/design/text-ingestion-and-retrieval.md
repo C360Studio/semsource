@@ -76,7 +76,7 @@ sections. Passages left behind when a document shrinks are marked stale, not del
 
 Git commits, config manifests (go.mod, package.json, Dockerfile, POM, Gradle), URL fetches, and
 media metadata each emit entities with short bodies. They are indexed the same way; they are rarely
-what a natural-language query is looking for, and the default docs corpus excludes `openspec/**`
+what a natural-language query is looking for, and the default docs corpus excludes `openspec/changes/**`
 and `node_modules` so planning artifacts do not outrank canonical documentation.
 
 ## Indexing: what the substrate does with a body
