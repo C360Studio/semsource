@@ -384,6 +384,105 @@ grep -qF -- "$gate" "$here/run.sh" && grep -qF -- "$gate" "$here/inventory-lib.s
 	&& ok "inventory.sh's readiness gate is run.sh's" || fail "the readiness gates of run.sh and inventory-lib.sh differ"
 rm -rf "$td"
 
+echo "14. the inventory reads a question set, and the total is scored only whole (#668)"
+# Needs no stack: refusals happen before any network call (the port is closed),
+# and the beta.17 reproduction regrades that result's committed outputs.
+set14="$here/inventory-rel.json"
+b17="$here/results/rel-v1-beta17-inventory.json"
+td=$(mktemp -d)
+pins=$(validate_set "$set14" "$here")
+[ "$(jq -c 'keys' <<<"$pins" 2>/dev/null)" = '["github-com-c360studio-semengine","github-com-c360studio-semsource","github-com-c360studio-semteams"]' ] \
+	&& ok "the committed set is measurable and names the three corpus pins" || fail "the committed set did not validate: $pins"
+jq '.questions += [.questions[0]]' "$set14" >"$td/dup.json"
+why=$(validate_set "$td/dup.json" "$here"); [ "$why" = "duplicate question ids: I01" ] \
+	&& ok "a duplicate question id refuses" || fail "a duplicate id gave: $why"
+jq '.questions[0].key = "results/rel-v1/no-such-key.json"' "$set14" >"$td/nokey.json"
+why=$(validate_set "$td/nokey.json" "$here"); [ "$why" = "key results/rel-v1/no-such-key.json does not exist" ] \
+	&& ok "a missing key refuses" || fail "a missing key gave: $why"
+# A way with nothing to run would score a miss it never measured; a blank step
+# or tool measures nothing either. Each must refuse.
+for c in 'grep_gopls = []|no grep_gopls step' 'semsource = []|no semsource call' 'grep_gopls[0].cmd = "  "|non-blank cmd' \
+	'grep_gopls[0].allow = []|non-empty allow list' 'grep_gopls[0].allow = [1.5]|non-empty allow list' \
+	'semsource[0].tool = ""|tool name' 'semsource[0].tool = "a\"b"|tool name' 'semsource[0].args = "q"|args object' \
+	'id = " "|has no id' 'key = ""|names no key'; do
+	jq ".questions[0].${c%%|*}" "$set14" >"$td/bad.json"
+	why=$(validate_set "$td/bad.json" "$here")
+	case "$?:$why" in 1:*"${c#*|}"*) ok "a set with .${c%%|*} refuses ($why)" ;; *) fail "a set with .${c%%|*} gave: $why" ;; esac
+done
+# Malformed pins shared by every key (so the mixed-pins check cannot see them)
+# must refuse too: otherwise both head checks loop zero times.
+mkdir -p "$td/results"
+k1="$here/results/rel-v1/inventory-key.json"
+for c in 'empty file|:' 'two documents|cat "$k1" "$k1"' 'pins []|jq ".pins = []" "$k1"' 'pins {}|jq ".pins = {}" "$k1"' \
+	'pins "x"|jq ".pins = \"x\"" "$k1"' 'no pins|jq "del(.pins)" "$k1"' 'blank repository|jq ".pins |= with_entries(if .key == \"github-com-c360studio-semteams\" then .key = \"\" else . end)" "$k1"' \
+	'escaping repository|jq ".pins |= with_entries(if .key == \"github-com-c360studio-semteams\" then .key = \"..\" else . end)" "$k1"' 'short commit|jq ".pins |= map_values(.[0:7])" "$k1"' \
+	'numeric commit|jq ".pins |= map_values(1)" "$k1"'; do
+	eval "${c#*|}" >"$td/results/k.json"
+	jq '.questions[0].key = "results/k.json"' "$set14" >"$td/kset.json"
+	why=$(validate_set "$td/kset.json" "$td")
+	case "$?:$why" in 1:*"pins map repository directory names to full commits"*) ok "a key with ${c%%|*} refuses" ;; *) fail "a key with ${c%%|*} gave: $why" ;; esac
+done
+jq '.pins["github-com-c360studio-semteams"] = "0000000000000000000000000000000000000000"' "$here/results/rel-v1/inventory-key.json" >"$td/results/other-pins.json"
+cp "$here/results/rel-v1/inventory-key.json" "$td/results/key.json"
+jq '.questions[0].key = "results/key.json" | .questions += [.questions[0] | .id = "I02" | .key = "results/other-pins.json"]' "$set14" >"$td/pins.json"
+why=$(validate_set "$td/pins.json" "$td"); [ "$why" = "key results/other-pins.json is written against other pins than the set's first key" ] \
+	&& ok "keys written against different pins refuse" || fail "mixed pins gave: $why"
+# End-to-end refusals run a private copy of the runner, so nothing in the real
+# results directory is read, written or removed. The port is closed: a refusal
+# that names the set or the pins happened before the status request, which
+# would refuse with "no status" instead. A sentinel already at the output path
+# must survive unchanged, and a refused run must write no result.
+sc="$td/sc"; mkdir -p "$sc/results/rel-v1"
+cp "$here/inventory.sh" "$here/inventory-lib.sh" "$here/inventory-grade.jq" "$here/timing.sh" "$here/inventory-rel.json" "$sc/"
+cp "$here/results/rel-v1/inventory-key.json" "$sc/results/rel-v1/"
+echo sentinel >"$sc/results/kept.json"; kept=$(shasum -a 256 <"$sc/results/kept.json")
+inv() { SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT=1 "$sc/inventory.sh" "$@" >"$td/stdout" 2>"$td/stderr"; }
+written() { # $1 = label; ok when the refused run left no result and the sentinel intact
+	[ ! -e "$sc/results/$1.json" ] && [ "$(shasum -a 256 <"$sc/results/kept.json")" = "$kept" ]
+}
+inv "$td" kept "$td/dup.json"; st=$?
+[ "$st" = 2 ] && grep -qF "duplicate question ids" "$td/stderr" && ok "inventory.sh refuses a malformed set (exit 2)" || fail "malformed set: exit $st, $(cat "$td/stderr")"
+[ "$(shasum -a 256 <"$sc/results/kept.json")" = "$kept" ] && ok "a refused run leaves an existing result at its path unchanged" || fail "a refused run changed an existing result"
+jq '.questions[0].semsource = []' "$set14" >"$td/noway.json"
+inv "$td" t14-noway "$td/noway.json"; st=$?
+[ "$st" = 2 ] && grep -qF "no semsource call" "$td/stderr" && written t14-noway && ok "inventory.sh refuses a question missing a way (exit 2), writing nothing" || fail "missing way: exit $st, $(cat "$td/stderr")"
+jq '.questions[0].key = "results/k.json"' "$set14" >"$td/kset.json"
+jq '.pins = []' "$k1" >"$sc/results/k.json"
+inv "$td" t14-pins "$td/kset.json"; st=$?
+[ "$st" = 2 ] && grep -qF "full commits" "$td/stderr" && written t14-pins && ok "inventory.sh refuses array pins (exit 2) before the stack, writing nothing" || fail "array pins: exit $st, $(cat "$td/stderr")"
+# A corpus whose checkouts are real git repositories, but not at the keys' pins.
+for r in github-com-c360studio-semengine github-com-c360studio-semsource github-com-c360studio-semteams; do
+	git init -q "$td/corpus/$r" && git -C "$td/corpus/$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m t
+done
+inv "$td/corpus" t14-unpinned; st=$?
+[ "$st" = 2 ] && grep -qF "the keys are written against" "$td/stderr" && written t14-unpinned \
+	&& ok "inventory.sh refuses a corpus not at the keys' pins (exit 2), writing nothing" || fail "unpinned corpus: exit $st, $(cat "$td/stderr")"
+# The existing question, moved into the set, is the one beta.17 measured.
+got=$(jq -r '.questions[0] | (.grep_gopls[].cmd), (.semsource[] | "\(.tool) \(.args | tojson)")' "$set14" | while IFS= read -r c; do render_cmd "$c"; echo; done)
+[ "$got" = "$(jq -r '.steps[].command' "$b17")" ] && ok "I01's commands and calls, as recorded, are beta.17's" || fail "I01's steps differ from beta.17's"
+q1=$(jq -c '.questions[0] | del(.grep_gopls, .semsource)' "$set14")
+steps17=$(jq -c '.steps' "$b17")
+grade_question "$q1" "$steps17" "$here/$(jq -r .key <<<"$q1")" "$here/inventory-grade.jq" >"$td/q.jsonl"
+total=$(total_of <"$td/q.jsonl")
+[ "$(headline_of "$total")" = '[{"way":"grep-gopls","found":11,"of":11,"wrong_assertions":0},{"way":"semsource","found":2,"of":11,"wrong_assertions":2}]' ] \
+	&& ok "beta.17's outputs regraded through the set: grep-gopls 11/11, 0 wrong; semsource 2/11, 2 wrong" || fail "beta.17 regrade headline: $(headline_of "$total")"
+[ "$(jq -c '[.ways[] | {way, missed, wrong: (.wrong_assertions | map(.missing))}]' "$td/q.jsonl")" = "$(jq -c '[.ways[] | {way, missed, wrong: (.wrong_assertions | map(.missing))}]' "$b17")" ] \
+	&& ok "the regrade misses and asserts wrongly on beta.17's exact entries" || fail "the regrade's entries differ from beta.17's"
+# A failed step makes its question unscorable, and the total with it, while
+# another question in the run is still graded.
+bad=$(jq -c '.[0].ok = false | .[0].error = "exit 2: gopls failed"' <<<"$steps17")
+grade_question "$(jq -c '.id = "I02"' <<<"$q1")" "$bad" "$here/$(jq -r .key <<<"$q1")" "$here/inventory-grade.jq" >>"$td/q.jsonl"
+[ "$(jq -sc '[.[] | {id, status, graded: (.ways != null)}]' "$td/q.jsonl")" = '[{"id":"I01","status":"scored","graded":true},{"id":"I02","status":"unscorable","graded":false}]' ] \
+	&& ok "a question with a failed step is unscorable and ungraded; its neighbour is still graded" || fail "per-question status: $(jq -sc '[.[] | {id, status}]' "$td/q.jsonl")"
+total=$(total_of <"$td/q.jsonl")
+[ "$(jq -c '{status, unscorable, ways}' <<<"$total")" = '{"status":"unscorable","unscorable":["I02"],"ways":null}' ] && [ "$(headline_of "$total")" = null ] \
+	&& ok "one unscorable question makes the total and the headline unscorable" || fail "partial total: $total"
+# Two scored questions sum, with wrong assertions counted.
+head -1 "$td/q.jsonl" >"$td/q2.jsonl"; head -1 "$td/q.jsonl" | jq -c '.id = "I02"' >>"$td/q2.jsonl"
+[ "$(headline_of "$(total_of <"$td/q2.jsonl")")" = '[{"way":"grep-gopls","found":22,"of":22,"wrong_assertions":0},{"way":"semsource","found":4,"of":22,"wrong_assertions":4}]' ] \
+	&& ok "scored questions sum into the total" || fail "two-question total: $(headline_of "$(total_of <"$td/q2.jsonl")")"
+rm -rf "$td"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"
