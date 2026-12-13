@@ -1,6 +1,7 @@
 # Scorecard: the inventory takes a question set and headlines wrong assertions
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:cdd2fd31112c
 Track: quick (instrument-only, `skip_specs: true`: adds no Requirement, touches no capability, exported surface,
 boot or durability path, or gate file).
 

@@ -1,10 +1,5 @@
 # Scorecard: the inventory takes a question set and headlines wrong assertions — tasks
 
-## 0. Approval
-
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. Owner (or judge) approves `proposal.md` at the digest
-  `ateam state spec-queue` prints.
-
 ## 1. Set file and runner
 
 - [ ] 1.1 `scripts/scorecard/inventory-rel.json`: `label`, `version` 2001 (the rel-v1 domain), `questions[]` with
