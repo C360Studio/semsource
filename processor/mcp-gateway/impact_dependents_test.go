@@ -159,10 +159,11 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 				`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
 				`other interfaces with the same or a larger method set, and references in function signatures and bodies."}`},
 		{"ManifestPayload", "acme.semsource-1a2b3c.github-com-acme-engine.golang.struct.ManifestPayload",
-			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links a Go type only from type ` +
-				`declarations and package-level variable and constant types in the same module, so it can omit its methods, ` +
-				`functions and methods that take, return, build or convert it, map and function types that use it, and ` +
-				`references from another module."}`},
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links a Go type from type ` +
+				`declarations, package-level variable and constant types, and function signatures and receivers in the same ` +
+				`module, so it can omit functions that build or convert it in their bodies, map, channel, function, generic ` +
+				`and variadic types that use it, uses it cannot bind to one declaration across build variants or test ` +
+				`packages, and references from another module."}`},
 		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
 			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links only calls made inside function ` +
 				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +
