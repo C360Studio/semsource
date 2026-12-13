@@ -153,12 +153,12 @@ type reply struct {
 	UnlinkedMentions map[string]*unlinkedMentions `json:"unlinked_mentions,omitzero"`
 }
 
-// dependents is one seed's page of direct dependents. Complete is false when the
-// list may leave a dependent out: the neighbors read failed or reported damaged
-// entities, a dependent did not hydrate, or the seed is a Go struct or named
-// type, whose note always applies (#670). Note names the dependent classes the
-// index never records, or may withhold, for the seed's kind (seedNote); no
-// other kind's note changes Complete.
+// dependents is one seed's page of direct dependents. Complete is true only when
+// the seed's coverage row says the index records every use of its language and
+// kind and no read left a dependent out: the neighbors read failed or reported
+// damaged entities, or a dependent did not hydrate (#711, #709 D1). Note names
+// the dependent classes the index never records, or may withhold, for the
+// seed's kind; it comes from the same row.
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
@@ -217,32 +217,47 @@ const goCrossRepoNote = "Go callers in another module, including a module in the
 const goOneShotNote = "A caller indexed once may be missing if its walk began before the target repository’s " +
 	"declarations were available and its original checkout could not be verified for re-linking."
 
-// seedNote returns the note for a seed handle: goInterfaceNote for a Go
-// interface entity; goTypeUseNote for a Go struct or named type; for a Go
-// function or method, goValueUseNote, goCrossRepoNote and goOneShotNote, one
-// space apart (go-function-value-uses-disclosed D4, one-shot-relationship-links
-// D3); otherwise "".
-func seedNote(handle string) string {
-	eid, err := message.ParseEntityID(handle)
-	if err != nil || eid.Domain != "golang" {
-		return ""
-	}
-	switch eid.Type {
-	case string(ast.TypeInterface):
-		return goInterfaceNote
-	case string(ast.TypeStruct), string(ast.TypeType):
-		return goTypeUseNote
-	case string(ast.TypeFunction), string(ast.TypeMethod):
-		return goValueUseNote + " " + goCrossRepoNote + " " + goOneShotNote
-	}
-	return ""
+// coverageKey is a seed's language domain and symbol kind, the 4th and 5th
+// parts of its entity ID.
+type coverageKey struct{ domain, kind string }
+
+// coverageRow is what the index records for one language and kind.
+type coverageRow struct {
+	// note names the uses the index never records, or may withhold.
+	note string
+	// recordsEveryUse lets a healthy read say complete: true. Set it only
+	// with a test showing the index records every use of the kind.
+	recordsEveryUse bool
+	// test names the test showing the row's claim, in this package.
+	test string
 }
 
-// newDependents is a seed's empty page before any read: complete unless the
-// seed's note is goTypeUseNote, which names uses the index never links.
+// goCallableNote is a Go function's or method's note: goValueUseNote,
+// goCrossRepoNote and goOneShotNote, one space apart
+// (go-function-value-uses-disclosed D4, one-shot-relationship-links D3).
+const goCallableNote = goValueUseNote + " " + goCrossRepoNote + " " + goOneShotNote
+
+// coverage is the coverage table (#711, #709 D1 A). A seed whose language and
+// kind has no row, or a row without recordsEveryUse, is never complete. No row
+// records every use yet: every Go kind's note names uses the index skips, and
+// no other language stores uses inside bodies.
+var coverage = map[coverageKey]coverageRow{
+	{"golang", string(ast.TypeInterface)}: {note: goInterfaceNote, test: "TestImpactDependentsGoInterfaceCarriesNote"},
+	// #670, the table's first row.
+	{"golang", string(ast.TypeStruct)}:   {note: goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
+	{"golang", string(ast.TypeType)}:     {note: goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
+	{"golang", string(ast.TypeFunction)}: {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
+	{"golang", string(ast.TypeMethod)}:   {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
+}
+
+// newDependents is a seed's empty page before any read, carrying its coverage
+// row's note and complete only when that row records every use.
 func newDependents(handle string, offset int) *dependents {
-	note := seedNote(handle)
-	return &dependents{Entries: []dependent{}, Offset: offset, Complete: note != goTypeUseNote, Note: note}
+	var row coverageRow
+	if eid, err := message.ParseEntityID(handle); err == nil {
+		row = coverage[coverageKey{eid.Domain, eid.Type}]
+	}
+	return &dependents{Entries: []dependent{}, Offset: offset, Complete: row.recordsEveryUse, Note: row.note}
 }
 
 // dependent is one entity with an incoming impact edge to the seed.
