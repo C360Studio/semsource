@@ -29,3 +29,8 @@ a name bound as a type parameter in scope SHALL give no edge.
 - **GIVEN** a file declaring a type `T` and a generic function binding only `U` that takes a `T` (Go `func Real[U any](v T) U`, and the same shape in Java, TypeScript and Python), and a non-generic member returning `T` in a class that binds nothing
 - **WHEN** the file is parsed
 - **THEN** each has its `parameter` or `returns` edge to the declared `T`, and no edge for `U`
+
+#### Scenario: A module-level Python TypeVar binds until a class rebinds the name
+- **GIVEN** a Python file with `from typing import TypeVar`, `T = TypeVar("T")`, `def identity(x: T) -> T`, then `class T`, then `def real(x: T) -> T`
+- **WHEN** the file is parsed
+- **THEN** `identity` has no `parameter` or `returns` edge to the class `T`, and `real` has both
