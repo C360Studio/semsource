@@ -16,6 +16,14 @@
 - `buildConstrained` (`buildconstraint.go`) already recognizes `//go:build`, `// +build`, `import "C"` and
   `_GOOS`/`_GOARCH` file-name suffixes; the method and field tables already refuse constrained declarations.
 - Java and Python set `Receiver` to the enclosing class's own ID; TypeScript sets none. Only Go misbinds receivers.
+- Read paths for these predicates (audited at `39a503e`): the engine's relations, paths and closure facets and
+  incoming graph edges read `Neighbors` (SemEngine `b4def727267a` `engine_facets.go:255`, `engine_lens.go:466`,
+  `engine_graph.go:139-178`); outgoing graph edges come from the hydrated seed's triples (`graphNodeFor`,
+  `edgeTarget`, `engine_graph.go:264-280`), not `Neighbors`; the workbench sends `want: ["graph"]`
+  (`ui/src/lib/api/graph.ts:18-22`). MCP `code_context`, `code_impact`, `code_search` and `doc_context` go through
+  code-context. Ranking gives these predicates no salience weight (`source/ast/vocabulary.go:151-164`). Doc links
+  read a Go method's `receiver` for its scope (`source/doclink/doclink.go:202`). MCP `graph_search` (path hint) and
+  the UI profile's GraphQL are SemEngine's raw graph, which shows stored triples, these included, already on main.
 - Java nested and inherited member types and Python module rebinding, class-body names and postponed annotations
   also misbind signature types (judge rulings 7677006917 and 7677087210, reproduced); the owner's "#718: option A"
   moves them to #717, so their three roles stay unwalked here.
@@ -54,12 +62,14 @@ Rejected: refuse every constrained candidate (loses `impl_linux.go` → `types_l
 
 ### D3 Walk receiver and signature edges from Go sources only (recommended)
 
-The lens declares `receiver`, `parameter` and `returns` with nil `Facets` (#691 `e0a951a`). A `goSignatureClient`
-wraps `c.graph` once, under both the engine chain and `listDependents`; its `Neighbors` drops an edge of these
-three predicates whose source is not a `golang` ID: the queried ID for an outgoing read, the edge's target for an
-incoming one. The domain is the fourth of the ID's six segments, so no entity is read. Every other edge passes.
-Rejected: stop the Java, TypeScript and Python parsers storing the three predicates (loses data #717 restores; Java
-and Python receivers are correct today); a Go-only predicate (vocabulary change, and #717 would migrate it back).
+The lens declares `receiver`, `parameter` and `returns` with nil `Facets` (#691 `e0a951a`). Apply one Go-source rule
+to the three predicates. Filter Neighbors for both engines and listDependents as proposed. Before returning a graph
+projection, apply the same rule to its directed edges using each edge's source. Preserve other edges, evidence and
+truncation. The rule: an edge of these predicates is kept only when its source (the triple's subject: the queried ID
+of an outgoing `Neighbors` read, an incoming read's target, a projected `GraphEdge.Source`) is a `golang` ID, the fourth
+of its six segments; no entity is read. A `goSignatureClient` wraps `c.graph` once, under the engine chain and
+`listDependents`; `filterGraph` runs on the engine response in `component.go` before it is returned. Rejected: stop
+the other parsers storing the three predicates (loses data #717 restores); a Go-only predicate (vocabulary change).
 
 ### D4 Note text
 
@@ -85,8 +95,11 @@ that ignores unknown roles loses nothing. Go impact counts rise. A store not res
 - Go closures grow (semengine `Client` +381 direct dependents at #691) and can hit the engine's caps sooner
   (`impact.truncated`). The Go counts are rerun with the fixed parser (task 4.3).
 - Java and Python classes gain no methods until #717; the filter is the only seam that must change then.
-- A new code-lens consumer that skips `goSignatureClient` would walk misbound Java and Python edges; code-context
-  is the only one today (`component.go`), and the filter's doc says so.
+- A new code-lens consumer that skips the rule would walk misbound Java and Python edges; code-context is the only
+  one today (`component.go`). SemEngine's raw surfaces (`graph_search` paths, GraphQL) keep showing stored Java and
+  Python triples, as on main, until #717 fixes them; they assign no role.
+- D1 leaves an ambiguous Go method with no `receiver`: its doc-link scope falls back to `belongs_to`, as for a
+  function.
 - D1 step 2 drops edges a type in a sibling `_test.go` file would have given an external test package; inert today
   anyway unless names collide.
 - Without the reset, the new specs walk wrong stored edges: the release note on #674 makes the reset part of the

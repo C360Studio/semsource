@@ -48,16 +48,19 @@
 
 - [ ] 5.1 Repro: `TestCodeLens_ImpactWalksSignatureAndReceiverEdges` (engine closure and relations) and
   `signature_dependents_test.go` (parser to `listDependents`) from `e0a951a`, extended with the type-parameter
-  and build-variant scenarios (both seeds) and a guard that Java and Python receiver, parameter and return edges
-  give no entry through the engine or `listDependents`; the note test asserts D4.
+  and build-variant scenarios (both seeds) and a guard that Java, TypeScript and Python receiver, parameter and
+  return edges give no entry through the engine facets or `listDependents`; graph requests (`want: ["graph"]`) on
+  both ends of the Java `Server.copy` fixture, a Python and a TypeScript pair, and a Go positive control `F`/`T`,
+  asserting other edges, evidence and `truncated` unchanged; the note test asserts D4.
 - [ ] 5.2 Add the three edge specs to `source/fusion/lens/code/code.go` and D4's `goTypeUseNote`; add
-  `goSignatureClient` in `processor/code-context`, wrapping `c.graph` under the engine chain and `listDependents`.
+  `goSignatureClient` in `processor/code-context`, wrapping `c.graph` under the engine chain and `listDependents`,
+  and `filterGraph` over the response's graph edges by each edge's source, before it is returned.
 - [ ] 5.3 K1 parser-side: semsource's `ManifestPayload` gains `returned_by` `Component.marshalManifest` through
   `listDependents` over the parsed tree at the inventory pin.
 - [ ] 5.4 Post on #674 that the beta.18 reset also clears old receiver and signature triples (adds to comment
   7676565739).
-- [ ] 5.5 `ateam mutate` on `localTypeTarget`, the constraint key, `goSignatureClient` (both directions) and each
-  edge spec; `task lint`, `task verify`,
+- [ ] 5.5 `ateam mutate` on `localTypeTarget`, the constraint key, `goSignatureClient` (both directions),
+  `filterGraph` and each edge spec; `task lint`, `task verify`,
   `go test -race -tags=integration ./processor/code-context/... ./source/fusion/...`.
 
 ## 6. Land

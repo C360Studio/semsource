@@ -22,7 +22,7 @@ the type-parameter fix: Java and Python binding, with every shadowing case the j
 - Go resolves a bare local type name, for every edge kind, from the same file first; else from a sibling only when
   exactly one declaration of the package compiles under the referring file's build constraints; else no edge.
 - The code lens declares `receiver`, `parameter` and `returns` (roles `receiver_of`, `parameter_of`,
-  `returned_by`), from #691 `e0a951a`; code-context walks them only from Go sources. Go counts are rerun.
+  `returned_by`), from #691 `e0a951a`; code-context walks and projects them only from Go sources. Go counts rerun.
 - The Go type note says methods and signatures are linked; `complete` stays false. Interface note unchanged.
 
 ## Decisions you are making by approving
@@ -36,11 +36,11 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **A build-constrained declaration binds from a file with the same constraint.** `impl_linux.go` reaches
   `types_linux.go`'s `Platform` and never darwin's; an unconstrained file with only constrained candidates gets no
   edge. Recommended. The alternative, no edge to any constrained declaration, drops real same-variant edges.
-- **Go-only walk by a code-context client filter.** An `EdgeSpec` has no language filter, so code-context wraps
-  its graph client (as `linkVisibilityClient` does) and drops these three predicates' edges whose source ID is not
-  in the `golang` domain, for the engines and `listDependents`; no read is added. Go impact grows (#691: semengine
-  +6,360, semsource +2,902 entries). Recommended. The alternative stops the Java, TypeScript and Python parsers
-  storing the three predicates, losing data #717 would restore.
+- **Go-only walk: one Go-source rule in code-context.** An `EdgeSpec` has no language filter, so code-context
+  keeps an edge of these three predicates only when its source ID is in the `golang` domain: on `Neighbors` for
+  the engines and `listDependents`, and on the graph projection's edges before it returns (outgoing graph edges
+  come from seed triples, not `Neighbors`). No read is added. Go impact grows (#691: semengine +6,360, semsource
+  +2,902). Recommended. The alternative stops the other parsers storing the predicates, losing data #717 restores.
 - **The lens ships in this PR; the beta.18 reset (#674) clears old type-parameter, receiver and signature
   triples.** Recommended. The alternative is a later lens PR: a second review and release for no safety gain.
 - **K1 is checked parser-side here; the live inventory runs at #674's regrade.** No stack in this PR.
