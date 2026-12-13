@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/c360studio/semengine/component"
+
+	"github.com/c360studio/semsource/graph"
 )
 
 // Default subjects and bounds.
@@ -111,9 +113,13 @@ func DefaultConfig() Config {
 	}
 }
 
-// sourceProjectionPorts declares the owned exact request subject even with custom output configuration.
+// sourceProjectionPorts declares the owned exact request subjects even with
+// custom output configuration. InputPorts reports exactly these, so the
+// registry's declared and constructed ports agree.
 func sourceProjectionPorts() []component.PortDefinition {
 	return []component.PortDefinition{{
 		Name: "source.lifecycle", Config: component.NATSRequestPort{Subject: sourceProjectionSubject},
-		Required: true, Description: "Retired source lifecycle API; requests are refused"}}
+		Required: true, Description: "Retired source lifecycle API; requests are refused"}, {
+		Name: "links.status", Config: component.NATSRequestPort{Subject: graph.LinksStatusSubject},
+		Required: true, Description: "Reports the links-only work owed for sources indexed once"}}
 }

@@ -127,6 +127,7 @@ func TestImpactDependentsIncompleteRead(t *testing.T) {
 }
 
 // spec: fusion-gateway / Dependents are listed production first, in pages, with no cutoff
+// spec: fusion-gateway / Go type dependents disclose that functions using the type are not indexed
 func TestImpactDependentsPagesCoverEveryDependentOnce(t *testing.T) {
 	g := fusiontest.NewMemGraph()
 	for i := range 30 {
@@ -140,8 +141,10 @@ func TestImpactDependentsPagesCoverEveryDependentOnce(t *testing.T) {
 	page1 := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
 	page2 := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Offset: 25, Limit: 25})[depSeed]
 
-	if page1.Total != 30 || len(page1.Entries) != 25 || page1.NextOffset == nil || *page1.NextOffset != 25 {
-		t.Fatalf("page 1: total %d, %d entries, next %v; want 30, 25, 25", page1.Total, len(page1.Entries), page1.NextOffset)
+	// A Go function's healthy page with a successor stays complete (#670 makes
+	// only Go struct and named type seeds incomplete).
+	if page1.Total != 30 || len(page1.Entries) != 25 || page1.NextOffset == nil || *page1.NextOffset != 25 || !page1.Complete {
+		t.Fatalf("page 1: total %d, %d entries, next %v, complete %v; want 30, 25, 25, true", page1.Total, len(page1.Entries), page1.NextOffset, page1.Complete)
 	}
 	for i, e := range page1.Entries {
 		if wantTest := i >= 20; e.Test != wantTest {
@@ -746,10 +749,11 @@ const wantTypeUseNote = "This index links a Go type only from type declarations 
 	"build or convert it, map and function types that use it, and references from another module."
 
 // TestImpactDependentsGoTypesCarryTypeUseNote: a Go struct or named type
-// seed's dependents carry the type-use note beside complete and total, on a
-// healthy read with no dependent and on one with a referencing struct, and keep
-// it when the neighbors read fails (#637: ManifestPayload, returned and built by
-// marshalManifest, read total 0, complete true and no note).
+// seed's dependents carry the type-use note with complete false, on a healthy
+// read with no dependent and on one with a referencing struct, and keep both
+// when the neighbors read fails (#637: ManifestPayload, returned and built by
+// marshalManifest, read total 0, complete true and no note; #670: the note
+// beside complete true still told a flag-only reader the list was whole).
 // spec: fusion-gateway / Go type dependents disclose that functions using the type are not indexed
 func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 	const (
@@ -785,8 +789,8 @@ func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := got.Dependents[tc.seed]
-			if !d.Complete || d.Total != tc.total || d.Note == nil || *d.Note != wantTypeUseNote {
-				t.Fatalf("dependents = %+v, want complete true, total %d and the note", d, tc.total)
+			if d.Complete || d.Total != tc.total || d.Note == nil || *d.Note != wantTypeUseNote {
+				t.Fatalf("dependents = %+v, want complete false, total %d and the note", d, tc.total)
 			}
 		})
 	}

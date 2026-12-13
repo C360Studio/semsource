@@ -36,7 +36,7 @@ shared name `RegisterPayloads` cannot tell the repositories apart.
 | Id | Entry | Range | Section (as a passage heading path names it) |
 | --- | --- | --- | --- |
 | D1 | spec `ingestion-readiness`, Requirement: A full ingest transport stream SHALL NOT stop SemSource from starting (the manifest broadcast's background retry) | `openspec/specs/ingestion-readiness/spec.md:321-358` | the Requirement's title |
-| D2 | ADR-0001: `/ws` no longer exports raw `manifest` payloads (line 53) | `docs/adr/0001-websocket-exports-raw-entities.md:51-55` | Negative / Consumer Impact |
+| D2 | ADR-0001: `/ws` no longer exports raw `manifest` payloads (line 53) | `docs/adr/0001-websocket-exports-raw-entities.md:51-55` | Negative / Consumer Impact, or the passage that holds it, `… (Amended from Raw GRAPH Stream) § Consequences` (#672: the splitter keeps the two short subsections in their parent's passage) |
 | D3 | ADR-0013: the cutover table's `/ws` row lists the `manifest` payload (line 62) | `docs/adr/0013-substrate-cutover-to-semengine.md:52-76` | Consumer contracts: v1.0.0-beta.9 |
 | D4 | `AGENTS.md` Architecture: manifest broadcasts on `graph.ingest.*` (line 94); the payload pattern names `processor/source-manifest/payload_registry.go` as its reference (line 112) | `AGENTS.md:57-127` | SemSource § Architecture |
 | D5 | spec `advertised-surface-coverage`, Requirement: Published envelopes decode through the bootstrap registry; removing the manifest registration must fail a test | `openspec/specs/advertised-surface-coverage/spec.md:287-296` | the Requirement's title |

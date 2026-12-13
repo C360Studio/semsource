@@ -319,6 +319,13 @@ got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c36
 case "$got" in *D6*|GRADER-FAILED|"") fail "an unrelated section of ADR-0003 earned D6 ($got)" ;; *) ok "an unrelated section of the right ADR does not earn D6" ;; esac
 got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semsource","path":"docs/adr/0003-programmatic-source-add-api.md","name":"ADR-0003: Programmatic Source-Add API § Consequences § What is out of scope for v1"}]}')]" | grep '^semsource')
 case "$got" in *D6*) ok "the governing section of ADR-0003 earns D6" ;; *) fail "the governing section of ADR-0003 did not earn D6 ($got)" ;; esac
+# D2's lines 51-55 sit in ADR-0001's "Consequences" passage: the splitter keeps
+# its two short subsections in it, so no passage is named after them (#672).
+adr1="ADR-0001: WebSocket Output Exports ENTITY_STATES via KV Watch (Amended from Raw GRAPH Stream)"
+got=$(igrade "[$(mstep "$(jq -cn --arg n "$adr1 § Consequences" '{nodes:[{kind:"passage",repository:"github-com-c360studio-semsource",path:"docs/adr/0001-websocket-exports-raw-entities.md",name:$n}]}')")]" | grep '^semsource')
+case "$got" in *D2*) ok "the passage holding ADR-0001's consumer impact earns D2" ;; *) fail "ADR-0001's Consequences passage did not earn D2 ($got)" ;; esac
+got=$(igrade "[$(mstep "$(jq -cn --arg n "$adr1 § Related Files" '{nodes:[{kind:"passage",repository:"github-com-c360studio-semsource",path:"docs/adr/0001-websocket-exports-raw-entities.md",name:$n}]}')")]" | grep '^semsource')
+case "$got" in *D2*|GRADER-FAILED|"") fail "an unrelated section of ADR-0001 earned D2 ($got)" ;; *) ok "an unrelated section of ADR-0001 does not earn D2" ;; esac
 seed="c360.p.$ss.golang.struct.processor-source-manifest-payloads-go-ManifestPayload"
 node=$(jq -cn --arg h "$seed" --arg r "$ss" '{handle: $h, name: "ManifestPayload", repository: $r, path: "processor/source-manifest/payloads.go", lines: [15, 19]}')
 answer=$(jq -cn --argjson n "$node" --arg s "$seed" '{nodes: [$n], dependents: {($s): {entries: [], total: 0, complete: true}}}')
@@ -379,7 +386,17 @@ v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":fa
 [ "$v" = true ] && ok "a disabled semantic index is settled" || fail "a disabled embedding read as not ready"
 v=$(stack_ready '{"phase":"ready","index":{"ready":false},"embedding":{"ready":true}}')
 [ "$v" = false ] && ok "a building name index is not ready" || fail "a building index read as ready"
-gate='[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled")] | all'
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"pending"}}')
+[ "$v" = false ] && ok "doc links still pending are not ready" || fail "pending doc links read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"gave_up"}}')
+[ "$v" = false ] && ok "doc links that gave up are not ready" || fail "gave_up doc links read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":false,"reason":"x"}}')
+[ "$v" = false ] && ok "an unanswered doc_links is not ready" || fail "unavailable doc links read as ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"reconciled"}}')
+[ "$v" = true ] && ok "reconciled doc links are settled" || fail "reconciled doc links read as not ready"
+v=$(stack_ready '{"phase":"ready","index":{"ready":true},"embedding":{"ready":true},"doc_links":{"available":true,"state":"none_requested"}}')
+[ "$v" = true ] && ok "none_requested doc links are settled" || fail "none_requested doc links read as not ready"
+gate='[(.phase == "ready"), (.index.ready == true), (.embedding.ready == true or .embedding.state == "disabled"), (.doc_links == null or .doc_links.state == "reconciled" or .doc_links.state == "none_requested")] | all'
 grep -qF -- "$gate" "$here/run.sh" && grep -qF -- "$gate" "$here/inventory-lib.sh" \
 	&& ok "inventory.sh's readiness gate is run.sh's" || fail "the readiness gates of run.sh and inventory-lib.sh differ"
 rm -rf "$td"

@@ -28,6 +28,13 @@ curl -s http://localhost:8080/source-manifest/status | jq '{phase, index: .index
 will see `phase: "seeding"`); `index.ready` and `embedding.ready` are the structural and semantic
 catch-up signals described below.
 
+`doc_links` reports the doc-to-code links owed for sources indexed once (`watch: false`, no
+`index_interval`), which land after ready: `state` is `pending` or `retrying` until a links pass
+succeeds, then `reconciled`; `gave_up` means they stay unwritten until a new request; `none_requested`
+means no such source asked, and says nothing about watched sources' ordinary passes. Until it reads
+`reconciled`, `doc_context` links and `mentioned_in` may be missing. If the staleness service does
+not answer, `doc_links` is `{"available": false, "reason": ...}`.
+
 ## 2. Add the server to Claude Code
 
 Name first, URL second. Default scope is `local` (this project, not version-controlled):

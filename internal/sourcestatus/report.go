@@ -69,6 +69,11 @@ type Report struct {
 	// functionally stalled. The flag is what separates "slow" from
 	// "stalled" without reading logs.
 	Backpressure bool `json:"backpressure,omitempty"`
+	// DocLinks is a source indexed once's links request (doc-links-status
+	// D2): awaiting until the staleness service accepted it, then requested,
+	// or gave_up once its settlement failed or its wait ran out. Watched
+	// sources leave it empty.
+	DocLinks string `json:"doc_links,omitempty"`
 	// Submodules lists every submodule path a repo source declares and its
 	// state — missing code is never silent (git-submodule-ingestion spec).
 	Submodules []SubmoduleStatus `json:"submodules,omitempty"`
