@@ -49,6 +49,12 @@ type Parser struct {
 	importSpecs []goImport
 	fileScope   *goast.Scope
 	filePkg     string
+	// fileRel, fileTypes and fileKey describe the file being parsed for bare
+	// local type references (localTypeTarget): its repo-relative path, its
+	// own top-level types by kind, and its build-constraint key.
+	fileRel   string
+	fileTypes map[string]ast.CodeEntityType
+	fileKey   string
 
 	// legacyImports is the same file's imports as base's fileImports keyed
 	// them, for function-kind calls (funcCallImport, #642).
@@ -169,6 +175,8 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.memo.rel, p.memo.imports = relPath, p.importSpecs
 	p.fileScope = file.Scope
 	p.filePkg = file.Name.Name
+	p.fileRel, p.fileKey = relPath, buildConstraintKey(file, filepath.Base(filePath))
+	p.fileTypes = fileTypeKinds(file)
 	for _, imp := range file.Imports {
 		result.Imports = append(result.Imports, strings.Trim(imp.Path.Value, `"`))
 	}
@@ -393,7 +401,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 					count = 1
 				}
 				for i := 0; i < count; i++ {
-					entity.AppendRef(ast.RefParameters, typeID, fallback)
+					appendTypeRef(entity, ast.RefParameters, typeID, fallback)
 				}
 			}
 		}
@@ -405,7 +413,7 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 			typeName := p.extractTypeName(field.Type)
 			if typeName != "" && !bound[typeName] {
 				target, fallback := p.typeRef(typeName, filePath)
-				entity.AppendRef(ast.RefReturns, target, fallback)
+				appendTypeRef(entity, ast.RefReturns, target, fallback)
 			}
 		}
 	}
@@ -449,11 +457,11 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 				if len(field.Names) == 0 && typeName != "" {
 					// Embedded field - resolve to entity ID
 					target, fallback := p.typeRef(typeName, filePath)
-					entity.AppendRef(ast.RefEmbeds, target, fallback)
+					appendTypeRef(entity, ast.RefEmbeds, target, fallback)
 				} else if typeName != "" {
 					// Regular field - track type reference as entity ID
 					target, fallback := p.typeRef(typeName, filePath)
-					entity.AppendRef(ast.RefReferences, target, fallback)
+					appendTypeRef(entity, ast.RefReferences, target, fallback)
 				}
 			}
 		}
@@ -479,7 +487,7 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 					typeName := p.extractTypeName(method.Type)
 					if typeName != "" && !bound[typeName] {
 						target, fallback := p.typeRef(typeName, filePath)
-						entity.AppendRef(ast.RefEmbeds, target, fallback)
+						appendTypeRef(entity, ast.RefEmbeds, target, fallback)
 					}
 				}
 			}
@@ -502,7 +510,7 @@ func (p *Parser) extractTypeSpec(fset *token.FileSet, ts *goast.TypeSpec, doc *g
 		typeName := p.extractTypeName(ts.Type)
 		if typeName != "" && !bound[typeName] {
 			target, fallback := p.typeRef(typeName, filePath)
-			entity.AppendRef(ast.RefReferences, target, fallback)
+			appendTypeRef(entity, ast.RefReferences, target, fallback)
 		}
 		entity.Implements = p.implementsOf(ts, filePath)
 
@@ -569,7 +577,7 @@ func (p *Parser) extractValueSpec(fset *token.FileSet, name *goast.Ident, vs *go
 		typeName := p.extractTypeName(vs.Type)
 		if typeName != "" {
 			target, fallback := p.typeRef(typeName, filePath)
-			entity.AppendRef(ast.RefReferences, target, fallback)
+			appendTypeRef(entity, ast.RefReferences, target, fallback)
 		}
 	}
 
@@ -946,14 +954,59 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 		return fmt.Sprintf("builtin:%s", typeName)
 	}
 
-	// Resolve within the package (same directory, possibly a sibling file) so the
-	// kind segment (struct/interface/type) and the defining file match the
-	// definition's own ID (D1/D4). Unresolved names fall back to the current file
-	// with a generic `type` kind — inert (dropped) if no such entity exists.
-	if lt, ok := p.packageTypes(filePath)[typeName]; ok {
-		return ast.NewCodeEntity(p.authority, "golang", p.project, lt.kind, typeName, lt.relPath).ID
+	return p.localTypeTarget(typeName, filePath)
+}
+
+// localTypeTarget resolves a bare local type name to its definition's ID
+// (type-param-binding D1/D2): a top-level type of that name in the file being
+// parsed; else, when that file belongs to the scanned package, the one
+// declaration of that name in the package's own compiled files whose build
+// constraint is empty or equal to the file's; else "", which gives no edge. So
+// an external test package keeps its own types, a build variant never binds to
+// another variant's declaration, and an ambiguous name binds to nothing.
+func (p *Parser) localTypeTarget(typeName, filePath string) string {
+	if filePath == p.fileRel {
+		if kind, ok := p.fileTypes[typeName]; ok {
+			return ast.NewCodeEntity(p.authority, "golang", p.project, kind, typeName, filePath).ID
+		}
 	}
-	return ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeType, typeName, filePath).ID
+	scan := p.packageScan(filepath.Dir(filePath))
+	if filePath != p.fileRel || scan.pkgName == "" || p.filePkg != scan.pkgName {
+		return ""
+	}
+	var pick *goTypeCand
+	for i, c := range scan.typeCands[typeName] {
+		if c.key != "" && c.key != p.fileKey {
+			continue
+		}
+		if pick != nil {
+			return ""
+		}
+		pick = &scan.typeCands[typeName][i]
+	}
+	if pick == nil {
+		return ""
+	}
+	return ast.NewCodeEntity(p.authority, "golang", p.project, pick.kind, typeName, pick.rel).ID
+}
+
+// fileTypeKinds maps each top-level type a file declares to its kind.
+func fileTypeKinds(file *goast.File) map[string]ast.CodeEntityType {
+	kinds := make(map[string]ast.CodeEntityType)
+	for _, decl := range file.Decls {
+		gd, ok := decl.(*goast.GenDecl)
+		if !ok || gd.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			if ts, ok := spec.(*goast.TypeSpec); ok && ts.Name.Name != "_" {
+				if _, seen := kinds[ts.Name.Name]; !seen {
+					kinds[ts.Name.Name] = goTypeKind(ts.Type)
+				}
+			}
+		}
+	}
+	return kinds
 }
 
 // renderGoSignature formats a Go function or method declaration without its
@@ -989,4 +1042,14 @@ func isBuiltinType(name string) bool {
 		return true
 	}
 	return false
+}
+
+// appendTypeRef appends a type reference unless its target is "", which
+// localTypeTarget returns for a name it cannot bind to one declaration: such a
+// use gives no edge (type-param-binding D1).
+func appendTypeRef(entity *ast.CodeEntity, list ast.RefList, target, fallback string) {
+	if target == "" {
+		return
+	}
+	entity.AppendRef(list, target, fallback)
 }

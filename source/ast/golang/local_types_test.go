@@ -1,0 +1,137 @@
+package golang
+
+import (
+	"context"
+	goast "go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/c360studio/semsource/source/ast"
+)
+
+// TestParseDirectory_LocalTypesBindWithinPackageAndVariant pins #718 D1/D2 on
+// the #691 round-2 fixture: a bare local type binds to the same file's
+// declaration first, else to the one declaration of the package compiled
+// under the referring file's build constraint, else to nothing. The oracle is
+// each definition's own emitted entity ID, found by file and name.
+// spec: code-reference-resolution / Go local type names bind within the package and build variant
+func TestParseDirectory_LocalTypesBindWithinPackageAndVariant(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"go.mod":               "module example.com/fix\n\ngo 1.22\n",
+		"fix.go":               "package fix\n\ntype T struct{}\n\nfunc (T) M() {}\n",
+		"fix_test.go":          "package fix_test\n\ntype T struct{}\n\nfunc (T) TestOnly() {}\n\nfunc UseT(t T) T { return t }\n",
+		"fix_internal_test.go": "package fix\n\nfunc helper(t T) {}\n",
+		"impl_darwin.go":       "package fix\n\ntype Platform struct{}\n\nfunc (Platform) Ondarwin() {}\n",
+		"impl_linux.go":        "package fix\n\ntype Platform struct{ c Conn }\n\nfunc (Platform) Onlinux() {}\n\nfunc Dial(c Conn) Conn { return c }\n",
+		"types_linux.go":       "package fix\n\ntype Conn struct{}\n",
+		"types.go":             "package fix\n\ntype Shared struct{}\n",
+		"methods.go":           "package fix\n\nfunc (s *Shared) Do() {}\n\nfunc Take(s Shared) Shared { return s }\n",
+		"common.go":            "package fix\n\nfunc Use(p Platform) {}\n",
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := NewParser(testAuthority("acme"), "proj", root).ParseDirectory(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byFile := map[string]*ast.CodeEntity{}
+	for _, r := range results {
+		for _, e := range r.Entities {
+			byFile[r.Path+":"+e.Name] = e
+		}
+	}
+	def := func(key string) string {
+		t.Helper()
+		e := byFile[key]
+		if e == nil {
+			t.Fatalf("%s not emitted", key)
+		}
+		return e.ID
+	}
+	fixT, testT := def("fix.go:T"), def("fix_test.go:T")
+	darwin, linux := def("impl_darwin.go:Platform"), def("impl_linux.go:Platform")
+	conn, shared := def("types_linux.go:Conn"), def("types.go:Shared")
+	none := []string(nil)
+
+	tests := []struct {
+		key                  string
+		receiver             string
+		params, rets, refers []string
+	}{
+		{key: "fix.go:M", receiver: fixT},
+		{key: "fix_test.go:TestOnly", receiver: testT},
+		{key: "fix_test.go:UseT", params: []string{testT}, rets: []string{testT}},
+		{key: "fix_internal_test.go:helper", params: []string{fixT}},
+		{key: "impl_darwin.go:Ondarwin", receiver: darwin},
+		{key: "impl_linux.go:Onlinux", receiver: linux},
+		{key: "impl_linux.go:Platform", refers: []string{conn}},
+		{key: "impl_linux.go:Dial", params: []string{conn}, rets: []string{conn}},
+		{key: "methods.go:Do", receiver: shared},
+		{key: "methods.go:Take", params: []string{shared}, rets: []string{shared}},
+		{key: "common.go:Use", params: none},
+	}
+	for _, tc := range tests {
+		e := byFile[tc.key]
+		if e == nil {
+			t.Errorf("%s: not emitted", tc.key)
+			continue
+		}
+		if e.Receiver != tc.receiver {
+			t.Errorf("%s receiver = %q, want %q", tc.key, e.Receiver, tc.receiver)
+		}
+		if !reflect.DeepEqual(e.Parameters, tc.params) {
+			t.Errorf("%s parameters = %v, want %v", tc.key, e.Parameters, tc.params)
+		}
+		if !reflect.DeepEqual(e.Returns, tc.rets) {
+			t.Errorf("%s returns = %v, want %v", tc.key, e.Returns, tc.rets)
+		}
+		if !reflect.DeepEqual(e.References, tc.refers) {
+			t.Errorf("%s references = %v, want %v", tc.key, e.References, tc.refers)
+		}
+	}
+}
+
+// TestBuildConstraintKey_EqualKeysMeanTheSameBuilds pins D2's key: files that
+// compile in the same builds share a key, and a file every build compiles has
+// none. Expected keys are written out by hand from go/build's rules.
+// spec: code-reference-resolution / Go local type names bind within the package and build variant
+func TestBuildConstraintKey_EqualKeysMeanTheSameBuilds(t *testing.T) {
+	tests := []struct{ name, src, want string }{
+		{"types.go", "package p\n", ""},
+		{"impl_linux.go", "package p\n", "file:linux"},
+		{"impl_linux_amd64.go", "package p\n", "file:linux_amd64"},
+		{"impl_amd64_test.go", "package p\n", "file:amd64"},
+		{"tagged.go", "//go:build linux && !cgo\n\npackage p\n", "build:linux && !cgo"},
+		{"spaced.go", "//go:build   linux&&!cgo\n\npackage p\n", "build:linux && !cgo"},
+		{"plus.go", "// +build linux darwin\n\npackage p\n", "+build:// +build linux darwin"},
+		{"cgo.go", "package p\n\nimport \"C\"\n", "cgo"},
+		{"both_linux.go", "//go:build cgo\n\npackage p\n\nimport \"C\"\n", "cgo;build:cgo;file:linux"},
+	}
+	for _, tc := range tests {
+		f := mustParseGo(t, tc.name, tc.src)
+		if got := buildConstraintKey(f, tc.name); got != tc.want {
+			t.Errorf("buildConstraintKey(%s) = %q, want %q", tc.name, got, tc.want)
+		}
+		if got := buildConstrained(f, tc.name); got != (tc.want != "") {
+			t.Errorf("buildConstrained(%s) = %v, want %v", tc.name, got, tc.want != "")
+		}
+	}
+}
+
+// mustParseGo parses src as a Go file named name, with comments.
+func mustParseGo(t *testing.T, name, src string) *goast.File {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
