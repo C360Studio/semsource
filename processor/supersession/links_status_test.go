@@ -3,6 +3,7 @@ package supersession
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -172,4 +173,59 @@ func TestLinksStatusAfterTheStop(t *testing.T) {
 	if got := linksStateVia(t, r.c); got != "reconciled" {
 		t.Fatalf("covered after the stop: %q, want reconciled", got)
 	}
+}
+
+// TestALateSuccessDoesNotUndoTheStop: a links-only pass succeeds before the
+// bound but settles only after the clock has stopped retrying. The state stays
+// gave_up and health stays degraded until a new request is accepted; that
+// request reads pending until a pass covers it (#693 review round 1). The
+// wrong behaviour: the late settlement writing reconciled and clearing health
+// for work the stop had given up on.
+// spec: ingestion-readiness / Status reports whether doc-to-code links have landed
+func TestALateSuccessDoesNotUndoTheStop(t *testing.T) {
+	w, f, p := linkedWorld()
+	succeeded, release := make(chan struct{}), make(chan struct{})
+	var held atomic.Bool
+	r := newLinksRig(t, w, func(c *Component) {
+		prev := c.onLifecyclePass
+		c.onLifecyclePass = func(req graph.LifecycleRunRequest, resp graph.LifecycleRunResponse, err error) {
+			prev(req, resp, err)
+			if req.LinksOnly && err == nil && held.CompareAndSwap(false, true) {
+				close(succeeded)
+				<-release // returned successfully; not yet settled
+			}
+		}
+	})
+	sendLinksOnly(t, r.c)
+	<-succeeded
+	wantLink(t, w, p, f)
+	r.advance(bound) // the stop, while the pass waits to settle
+	if got := linksStateVia(t, r.c); got != "gave_up" {
+		t.Fatalf("at the stop: %q, want gave_up", got)
+	}
+	close(release)
+	if res := r.next(); res.err != nil {
+		t.Fatalf("held pass: %v, want success", res.err)
+	}
+	if got := linksStateVia(t, r.c); got != "gave_up" {
+		t.Fatalf("settled after the stop, no admission: %q, want gave_up", got)
+	}
+	r.health("degraded", 1)
+
+	gate, err := r.c.runGate.acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sendLinksOnly(t, r.c)
+	if got := linksStateVia(t, r.c); got != "pending" {
+		t.Fatalf("a new request: %q, want pending", got)
+	}
+	gate()
+	if res := r.next(); res.err != nil {
+		t.Fatalf("the new request's pass: %v, want success", res.err)
+	}
+	if got := linksStateVia(t, r.c); got != "reconciled" {
+		t.Fatalf("covered: %q, want reconciled", got)
+	}
+	r.health("running", 1)
 }

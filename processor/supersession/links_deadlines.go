@@ -120,11 +120,17 @@ func (o *linksOwed) take(bound time.Duration) (stop time.Time, ok bool) {
 
 // covered settles a successful links-only pass: what was accepted after its
 // dequeue stays owed from its own arrival, and settled (clearing health) runs
-// under o.mu. The clock is woken, since the oldest owed arrival, and so the
+// under o.mu. A pass settling after the clock stopped changes nothing. The clock is woken, since the oldest owed arrival, and so the
 // alarm, has moved.
 func (o *linksOwed) covered(settled func()) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	if o.owedSince.IsZero() {
+		// The clock stopped retrying while this pass was settling: the stop
+		// is reported and stays (gave_up, degraded health) until a new
+		// admission, as failed leaves it (doc-links-status D3, #693 review).
+		return
+	}
 	o.owedSince, o.alarmed = o.sincePass, false
 	if o.owedSince.IsZero() {
 		o.lastAdmit, o.retryAt = time.Time{}, time.Time{}
