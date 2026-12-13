@@ -23,7 +23,7 @@
 
 ## 3. Verification
 
-- [x] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/code-context/...
+- [ ] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/code-context/...
   ./processor/mcp-gateway/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new branch are each caught.
 - [ ] 3.3 On the owner's message, rerun the set-2002 inventory against a build containing this change and grade the
