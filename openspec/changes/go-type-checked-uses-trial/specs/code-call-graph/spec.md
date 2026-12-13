@@ -23,10 +23,9 @@ interface in the loaded packages, and `uses` from the innermost enclosing entity
   method returning a channel
 - **THEN** the struct has a `code.relationship.implements` edge to the interface
 
-#### Scenario: A watch edit re-checks its package
+#### Scenario: Each entity names its provider
 
-- **WHEN** a file in a checked package is edited to use another package-level declaration
-- **THEN** the file's republish carries the new `uses` edge from the edited function
+- **THEN** every Go entity of a checked package carries provider `checked`, and every other Go entity `hand`
 
 ### Requirement: Checked Go edges target only indexed declarations
 
@@ -56,12 +55,38 @@ edges SHALL stay. `receiver`, `parameter` and `returns` edges SHALL stay hand-bu
 A package, or a whole module, that fails to load, type-check or finish within its deadline SHALL keep every hand
 edge, gain no checked edge, and SHALL NOT fail the pass; the failure SHALL be logged once per pass with its reason.
 
-#### Scenario: No toolchain, no network
+#### Scenario: No network, an uncached external dependency
 
-- **GIVEN** a Go watch path whose module cannot be loaded (no `go` command, or no network and no module cache)
-- **THEN** the pass completes, every hand edge is published as before, and no checked edge is added
+- **GIVEN** no network route, an empty module cache, and a module requiring an external module not in the cache
+- **THEN** the pass completes, the packages that could not load publish their hand edges with provider `hand`, the
+  failure is logged once with its reason, and a package of that module that did check follows the checked rules
+
+#### Scenario: A self-contained module offline
+
+- **GIVEN** no network route, an empty module cache, and a module with no external dependency
+- **THEN** its packages are checked and follow the checked rules
 
 #### Scenario: A package with a type error
 
 - **GIVEN** a module in which one package has a type error
 - **THEN** that package publishes exactly its hand edges, and the module's other packages are checked
+
+### Requirement: A Go watch edit reconciles its whole package
+
+A watch edit to a Go file SHALL re-check the file's package and republish, through the existing publisher, every
+entity of that package whose edges or provider changed, unchanged sibling files included. When the re-check fails,
+every file of the package SHALL be republished with its hand edges and provider `hand`. Importers outside the
+package are not re-checked.
+
+#### Scenario: An alias retarget reaches an unchanged sibling
+
+- **GIVEN** a checked package where `a.go` declares `type Client = A`, both `A` and `B` define `Run`, and the
+  untouched `b.go` declares `func use(c Client) { c.Run() }`
+- **WHEN** `a.go` is edited to `type Client = B`
+- **THEN** `use` is republished with a `calls` edge to `B.Run` and no edge to `A.Run`
+
+#### Scenario: A re-check that fails restores hand edges across the package
+
+- **GIVEN** a checked package of two files
+- **WHEN** one file is edited to introduce a type error
+- **THEN** both files are republished with exactly their hand edges and provider `hand`, and no checked edge remains

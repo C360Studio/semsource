@@ -1,8 +1,7 @@
 # Design
 
-Drafted by the developer run for #712 at `8cf9331`: provider `claude`, model `claude-opus-5-5`, effort `medium`. The
-direction (#709 D2 B, D3 A) is approved; this design settles only how the trial is built and reported. What is said
-of `go/packages` and `go/types` comes from their public documentation; the trial's report is where it is measured.
+Drafted by the developer run for #712 at `8cf9331` (`claude`, `claude-opus-5-5`, `medium`). #709 D2 B and D3 A are
+approved; this settles how the trial is built and reported. `go/packages` claims come from its public documentation.
 
 ## Context
 
@@ -29,9 +28,8 @@ of `go/packages` and `go/types` comes from their public documentation; the trial
 
 ## Goals / Non-Goals
 
-Goal: a Go index from the type checker on the entities SemSource already mints, with the hand resolver as fallback,
-and a report that decides pass or fail. Non-goals: other languages, field entities, string literals, value tracing
-(#715), any coverage row saying "whole", a second image, SemEngine changes.
+Goal: a checked Go index on the entities SemSource already mints, hand resolver as fallback, and a pass/fail report.
+Non-goals: other languages, fields, string literals, #715, any row saying "whole", a second image, SemEngine changes.
 
 ## Decisions
 
@@ -41,8 +39,7 @@ and a report that decides pass or fail. Non-goals: other languages, field entiti
   then fold the checked edges into the same pass's `ParseResult`s before they publish. One writer per entity; a
   republish carries the edges, so reconcile never drops them. Cost: the pass waits for the load.
 - **B.** A separate component that reads entities back and adds edges. Second writer racing every republish and
-  reconcile (`component.go:1263-1272`, the reconcile rule); forecloses nothing but correctness.
-- Adopter seam: none: no new port, payload or setting.
+  reconcile (`component.go:1263-1272`). Adopter seam (both): no new port, payload or setting.
 
 ### D2 The shape of checked edges
 - **A (recommended).** For each identifier the checker resolves (`types.Info.Uses`, origin of an instantiation) to a
@@ -63,43 +60,59 @@ and a report that decides pass or fail. Non-goals: other languages, field entiti
 - **B.** Union both providers. Never drops a correct hand edge, but keeps the hand resolver's wrong ones, and the
   "zero edges gopls does not report" check then measures both.
 - `receiver`, `parameter`, `returns` stay hand-built: they are syntactic and the checker adds nothing.
+- The report lists the hand baseline beside the checked result for the corpus, so a correct hand edge the checker
+  dropped is visible next to the 13 entries and the gopls comparison (judge ruling 7675672925).
 
-### D4 What `complete` says during the trial
-- **A (recommended).** Unchanged: no row records every use. The report states, per Go kind, whether the checked
-  edges would support a row; flipping one is a follow-up decided on the report, with its freshness rule.
-- **B.** Stamp entities of a cleanly checked module and make Go rows true for stamped seeds. Needs a rule for a
-  later watch edit that breaks a sibling package (the stamp goes stale without republishing the module), which the
-  trial does not build. Forecloses nothing; costs a second design round.
+### D4 What `complete` and the notes say during the trial
+- **A (recommended).** No row gains completeness: every seed keeps `complete: false`. Each Go entity carries a
+  provider predicate from the ingest result, `checked` when its package type-checked in the pass that last published
+  it and `hand` otherwise; code-context reads the seed's provider in the dependents hydration batch it already makes
+  (`processor/code-context/dependents.go:351-359`) and picks the row's note for that provider. A `hand` seed keeps
+  today's note. A `checked` seed's note says its uses were type-checked in packages that checked, and that
+  dependents in packages that did not check, in importers not re-checked since the seed changed, or in another
+  repository may still be missing; the callable note no longer claims only calls are linked. Both answers tested.
+  A checked seed can still have unchecked dependents, so no stamp claims module-wide coverage.
+- **B.** Keep the notes as they are. Cheapest, but the callable note would contradict D2's value uses and nothing
+  would say which provider answered, as #712 requires.
 
 ### D5 Toolchain, network and failure
 - **A (recommended).** One image: the runtime stage starts from the builder's `golang:1.26.11-alpine` (toolchain plus
   `git`), with `GOTOOLCHAIN=local` and `GOFLAGS=-mod=readonly`; `GOPROXY`, `GOPRIVATE`, `GONOSUMDB` and `GOMODCACHE`
   pass through from the environment and are documented, with an optional module-cache volume. Each module load runs
   under a deadline (`// shortcut:` fixed at 10 minutes until a measured corpus needs a setting). No `go` on the path,
-  a failed or timed-out load: that module keeps hand edges, logged once per pass with the reason; the pass succeeds.
+  a failed or timed-out load: the packages it could not check keep hand edges, logged once per pass with the reason;
+  the pass succeeds. An empty cache alone does not force a failure: a module with no uncached external dependency
+  checks offline and follows D3; one that needs an uncached dependency falls back.
 - **B.** A second `-go` image beside the small one. Keeps the default small; doubles release and digest work.
-- Adopter seam: doing nothing on an offline deployment gives today's edges; private modules need the Go variables.
+  Adopter seam: an offline deployment gets today's edges where it cannot load; private modules need the Go variables.
 
 ### D6 Switch and watch edits
 - **No switch (recommended)**: the checker runs wherever `go` is on the path; before/after is measured against
   `main`'s image. Alternative: a per-path `type_check` field, a new setting to carry after the trial.
-- **Watch edit (recommended)**: re-check the edited file's package and fold its edges into that file's republish;
-  importers are not re-checked (`// shortcut:` until a question needs it): an edge to a removed declaration goes
-  unanswered, an edge to a new one appears at the importer's next edit or reindex. Alternative: re-check the reverse
-  dependencies inside the module on every edit, at a cost the report would have to measure.
+- **Watch edit (recommended)**: re-check the touched package and reconcile every entity of that package whose
+  edges changed through the existing publisher, unchanged sibling files included: with `type Client = A` changed to
+  `type Client = B` in one file, `use(c Client) { c.Run() }` in the untouched file loses its edge to `A.Run` and
+  gains `B.Run`. When the re-check fails, every file of the package is republished with its hand edges and provider
+  `hand`, so no sibling keeps checked edges from an earlier check. Importers outside the package are not re-checked
+  (`// shortcut:` no reverse-dependency scheduler until the report or a question needs one), so an importer can keep
+  a wrong live target until its next edit or reindex; the `checked` note discloses it (D4). Alternative: re-check
+  reverse dependencies in the module on every edit, at a cost the report would have to measure.
 
 ## Risks / Trade-offs
 
-- Seed time grows by the load (export data compiles dependencies once per build cache); the report measures it.
-- Image size grows by the toolchain (hundreds of MB); the report measures it and a fail resumes D2 A.
+- Seed time grows by the load (dependencies compile once per build cache) and the image by the toolchain (hundreds
+  of MB); the report measures both, and a fail resumes D2 A.
 - A position-to-entity mapping error would mint a wrong edge; mapping uses the hand pass's own declarations
   (file, start line, name), never a rebuilt ID, and the gopls comparison checks every emitted edge.
 
 ## Migration Plan
 
-Reseed after deploy; no ID changes. Trial report in the PR: the 13 entries; edges gopls v0.20.0 does not report at
-the `corpus-rel.sh` pins; seed time and image size before and after; offline behaviour. Pass: #671, #702, #703 close
-into the index. Fail: they resume as filed with #711's table in place.
+Reseed, no ID change. Report: the 13 entries, hand versus checked, edges gopls v0.20.0 does not report at the
+`corpus-rel.sh` pins, seed time, image size, offline. Pass closes #671, #702, #703 into the index; fail resumes them.
+
+## Judge round 1 (No at `sha256:0daa8bae0327`)
+
+Ruling PR #716 comment 7675672925 kept D1-D5 and no switch; its amendments are folded into D3, D4, D5 and D6.
 
 ## Open Questions
 

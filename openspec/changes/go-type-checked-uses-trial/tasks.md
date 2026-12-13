@@ -11,13 +11,17 @@
   channel (premises `golang/parser.go:566-578`, `golang/implements.go:382-403`); expected edges are hand-listed
   literals.
 - [ ] 1.2 A hand `calls` edge the checker resolves elsewhere is dropped in a checked package (D3).
-- [ ] 1.3 Guard: a package with a type error, and a module that cannot load (`GOFLAGS=-mod=mod`, `GOPROXY=off`, empty
-  `GOMODCACHE`), publish exactly today's edges and the pass succeeds.
+- [ ] 1.3 Guard: a package with a type error publishes exactly its hand edges with provider `hand` while its sibling
+  packages are checked; with `GOPROXY=off` and an empty `GOMODCACHE`, a module requiring an uncached external module
+  falls back, logs once and the pass succeeds, while a self-contained module still checks (D5).
 - [ ] 1.4 Guard: no checked edge targets a local, parameter, field, builtin or unindexed module; entity IDs equal the
   hand pass's.
-- [ ] 1.5 A watch edit adding a use republishes the file with the new `uses` edge (ast-source test).
+- [ ] 1.5 Watch (D6, ast-source test): the two-file `type Client = A` to `type Client = B` retarget republishes the
+  untouched `use` with `calls` to `B.Run` and asserts the `A.Run` edge is gone; a re-check that fails republishes
+  both files with hand edges and provider `hand`, asserting no checked edge remains.
 - [ ] 1.6 The code lens walks `uses` for impact with role `used_by`; a constant seed lists its user and stays
   `complete: false` (`processor/code-context`).
+- [ ] 1.7 A `checked` and a `hand` Go function seed each get their provider's note and `complete: false` (D4).
 
 ## 2. Implementation
 
@@ -25,7 +29,11 @@
   pass's declarations by file, start line and name (D2), never rebuilding IDs.
 - [ ] 2.2 Fold checked edges into the pass's `ParseResult`s before publish in `processor/ast-source/component.go`
   (`walkPass` `:1126`, `handleWatchEvent` `:751`), with the load deadline and once-per-pass failure log (D1, D5).
-- [ ] 2.3 `code.relationship.uses` in `source/ast/predicates.go`; lens edge in `source/fusion/lens/code/code.go`.
+- [ ] 2.3 `code.relationship.uses` and the provider predicate in `source/ast/predicates.go`; lens edge in
+  `source/fusion/lens/code/code.go`.
+- [ ] 2.5 Package-wide watch reconcile and failed-check restore through the existing publisher (D6).
+- [ ] 2.6 Provider-qualified notes in `processor/code-context/dependents.go`: seeds hydrated in the existing batch,
+  the checked note per Go kind, no row gaining completeness (D4).
 - [ ] 2.4 `Dockerfile` runtime stage on the builder's Go image with `GOTOOLCHAIN=local`; compose and deployment
   docs name the Go variables and the optional module-cache volume. No gate file is touched.
 
@@ -35,7 +43,8 @@
   ./processor/code-context/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
 - [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of the mapping and disagreement branches are each caught.
 - [ ] 3.3 Without a stack: run the checker over the `corpus-rel.sh` tree and report each of the 13 entries (I01 K1
-  K2 K3 K5, I02 H1-H7, I04 E8 E11) found or why not, and every emitted edge gopls v0.20.0 does not report.
+  K2 K3 K5, I02 H1-H7, I04 E8 E11) found or why not, every emitted edge gopls v0.20.0 does not report, and the hand
+  baseline beside the checked result with each correct hand edge the checker dropped (D3).
 - [ ] 3.4 On the owner's message (stack slot): seed time on the relationship corpus and image size, `main` against
   this build; offline boot; the set-2002 inventory regraded. Built images removed afterwards.
 - [ ] 3.5 The trial report in the PR says pass or fail, and what follows for #671, #702 and #703.
