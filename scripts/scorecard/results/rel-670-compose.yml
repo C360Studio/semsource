@@ -1,0 +1,17 @@
+# #670 task 3.3: core image built from PR #690 head f9d1629d76fec01c8d176e01791282b9e519b327, own project semrel670.
+services:
+  semsource:
+    image: semsource:pr690-f9d1629
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports: !override
+      - "127.0.0.1:38670:8080"
+    volumes: !override
+      - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
+      - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
+    restart: "no"
+  nats:
+    ports: !override
+      - "127.0.0.1:35670:4222"
+      - "127.0.0.1:39670:8222"
