@@ -1,6 +1,6 @@
 {
   "label": "inventory-rel-v1",
-  "version": 2001,
+  "version": 2002,
   "note": "Inventory questions over the corpus-rel.sh tree (#668). Each question names its key; every key must carry the same pins. Commands run from the corpus root under bash -o pipefail with CORPUS (the corpus root) and GOPLS (the pinned gopls) in the environment; allow lists the exit statuses that count as an answer (grep 1 = no line matched). Results record each command with $GOPLS shown as gopls and $CORPUS as <corpus>.",
   "questions": [
     {
@@ -52,6 +52,223 @@
           "tool": "doc_context",
           "args": {
             "query": "which ADRs and specs govern the semsource manifest payload and its broadcast"
+          }
+        }
+      ]
+    },
+    {
+      "id": "I02",
+      "question": "Which types implement semsource's SourceHandler interface (handler/handler.go), and which docs and specs describe it?",
+      "key": "results/rel-v1/inventory-key-I02.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semsource && \"$GOPLS\" implementation handler/handler.go:62:6) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw --include='*.md' SourceHandler github-com-c360studio-semsource/docs/adr github-com-c360studio-semsource/docs/spec github-com-c360studio-semsource/openspec/specs github-com-c360studio-semsource/AGENTS.md github-com-c360studio-semsource/README.md"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "SourceHandler"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "SourceHandler"
+          }
+        },
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "which docs and specs describe semsource's SourceHandler interface and the handlers that implement it"
+          }
+        }
+      ]
+    },
+    {
+      "id": "I03",
+      "question": "Where is semsource's source_roots config key read and enforced, and which ADRs and specs govern it?",
+      "key": "results/rel-v1/inventory-key-I03.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw --include='*.go' source_roots github-com-c360studio-semsource"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semsource && \"$GOPLS\" references config/config.go:135:2) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rn --include='*.go' 'sourceallow\\.Enforce' github-com-c360studio-semsource"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw --include='*.md' source_roots github-com-c360studio-semsource/docs/adr github-com-c360studio-semsource/openspec/specs github-com-c360studio-semsource/AGENTS.md github-com-c360studio-semsource/README.md"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "source_roots"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "SourceRoots"
+          }
+        },
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "which ADRs and specs govern the source_roots allowlist for path-based source registration"
+          }
+        }
+      ]
+    },
+    {
+      "id": "I04",
+      "question": "Which code in semengine, semsource and semteams declares, answers or sends requests on the graph.query.entity subject?",
+      "key": "results/rel-v1/inventory-key-I04.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.go' 'graph.query.entity' github-com-c360studio-semengine github-com-c360studio-semsource github-com-c360studio-semteams"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semteams && \"$GOPLS\" references cmd/semteams/chain/entity_reader.go:42:7) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semteams && \"$GOPLS\" references cmd/semteams/chainpause/decision_handler.go:369:7) | sed \"s|^$CORPUS/||\""
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "graph.query.entity"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "DefaultGraphQueryEntitySubject"
+          }
+        }
+      ]
+    },
+    {
+      "id": "I05",
+      "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+      "key": "results/rel-v1/inventory-key-I05.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semengine && \"$GOPLS\" references message/base_message.go:86:6) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw --include='*.go' NewBaseMessage github-com-c360studio-semsource github-com-c360studio-semteams"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "NewBaseMessage"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "NewBaseMessage"
+          }
+        }
+      ]
+    },
+    {
+      "id": "I06",
+      "question": "What in semsource calls the UI's parseSourceManifest (ui/src/lib/contracts/sourceManifest.ts), and which Go code advertises, builds and serves the JSON it parses?",
+      "key": "results/rel-v1/inventory-key-I06.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw parseSourceManifest github-com-c360studio-semsource/ui/src"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw --include='*.go' source_inventory github-com-c360studio-semsource"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.go' 'json:\"namespace\"' github-com-c360studio-semsource"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.go' 'json:\"index_interval' github-com-c360studio-semsource"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "parseSourceManifest"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "parseSourceManifest"
           }
         }
       ]

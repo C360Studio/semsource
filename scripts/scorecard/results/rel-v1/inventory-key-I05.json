@@ -1,0 +1,14 @@
+{
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file. A code entry needs a location inside its span (gopls, grep) or a node or dependent named as its symbol (SemSource). A doc entry needs a grep line inside one of its ranges, or a returned passage whose heading path contains one of its sections. See inventory-grade.jq",
+  "entries": [
+    {"id": "F1", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "internal/entitypub/publisher.go", "symbol": "publishOne", "lines": [[547, 635]], "dependent_of": "NewBaseMessage", "what": "wraps each entity payload for graph.ingest.entity (line 552)"},
+    {"id": "F2", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/component.go", "symbol": "publishPayload", "lines": [[643, 656]], "dependent_of": "NewBaseMessage", "what": "wraps the manifest, status and predicate broadcasts (line 647)"},
+    {"id": "F3", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "storage/objectstore/write.go", "symbol": "write", "lines": [[69, 98]], "dependent_of": "NewBaseMessage", "what": "the object store wraps its stored-message notice (line 85)"}
+  ]
+}

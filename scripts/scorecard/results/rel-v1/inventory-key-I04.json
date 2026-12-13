@@ -1,0 +1,23 @@
+{
+  "question": "Which code in semengine, semsource and semteams declares, answers or sends requests on the graph.query.entity subject?",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file. A code entry needs a location inside its span (gopls, grep) or a node or dependent named as its symbol (SemSource). A doc entry needs a grep line inside one of its ranges, or a returned passage whose heading path contains one of its sections. See inventory-grade.jq",
+  "entries": [
+    {"id": "E1", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "graph/query_verbs.go", "symbol": "QueryVerbs", "lines": [[115, 116]], "dependent_of": null, "what": "the verb table's row declaring graph.query.entity for graph-query"},
+    {"id": "E2", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "processor/graph-query/query.go", "symbol": "subscribeQueries", "lines": [[120, 140]], "dependent_of": "QueryVerbs", "what": "graph-query subscribes on every graph-query verb's subject"},
+    {"id": "E3", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "processor/graph-query/query.go", "symbol": "queryHandlers", "lines": [[26, 95]], "dependent_of": null, "what": "graph-query answers entity by forwarding to graph-ingest's entity verb (line 28)"},
+    {"id": "E4", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "processor/graph-ingest/query.go", "symbol": "handleQueryEntityNATS", "lines": [[67, 108]], "dependent_of": null, "what": "graph-ingest's entity handler, which the forward reaches"},
+    {"id": "E5", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "gateway/graph-gateway/resolve.go", "symbol": "rootResolvers", "lines": [[43, 61]], "dependent_of": "QueryVerbs", "what": "graph-gateway binds its entity root field to the graph-query entity row"},
+    {"id": "E6", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "gateway/graph-gateway/resolve.go", "symbol": "entity", "lines": [[99, 125]], "dependent_of": null, "what": "graph-gateway's entity resolver, which sends on the row's subject"},
+    {"id": "E7", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/chain/entity_reader.go", "symbol": "DefaultGraphQueryEntitySubject", "lines": [[42, 42]], "dependent_of": null, "what": "semteams chain's subject constant"},
+    {"id": "E8", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/chain/entity_reader.go", "symbol": "NewNATSEntityReader", "lines": [[85, 90]], "dependent_of": "DefaultGraphQueryEntitySubject", "what": "defaults the reader's subject to the constant"},
+    {"id": "E9", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/chain/entity_reader.go", "symbol": "requestEntity", "lines": [[130, 152]], "dependent_of": null, "what": "sends the request on the reader's subject (line 140)"},
+    {"id": "E10", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/chainpause/decision_handler.go", "symbol": "DefaultGraphQueryEntitySubject", "lines": [[369, 369]], "dependent_of": null, "what": "semteams chainpause's mirrored subject constant"},
+    {"id": "E11", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/chainpause/decision_handler.go", "symbol": "NewNATSPauseDataReader", "lines": [[375, 380]], "dependent_of": "DefaultGraphQueryEntitySubject", "what": "defaults the pause reader's subject to the constant"},
+    {"id": "E12", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/chainpause/decision_handler.go", "symbol": "ReadPauseData", "lines": [[402, 458]], "dependent_of": null, "what": "sends the request on the pause reader's subject (line 413)"}
+  ]
+}

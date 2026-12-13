@@ -609,7 +609,9 @@ SEMSOURCE_HTTP_PORT=38080 scripts/scorecard/inventory.sh "$W/corpus" <label>-inv
 fixed list of `grep` and pinned-`gopls` commands over a `go.work` of the corpus
 modules, and its fixed list of SemSource MCP calls. Its I01 is the trial's question
 ("what in semsource and semteams depends on semsource's manifest payload, and which
-ADRs and specs govern it"). A question names its key, its commands (each with the
+ADRs and specs govern it"). I02–I06 (set version 2002, #669) vary the seed: an interface,
+a config key, a wire subject, a function and a TypeScript function, three of them inside one repository across
+kinds of thing; their keys are in `results/rel-v1/inventory-keys-I02-I06.md`. A question names its key, its commands (each with the
 exit statuses that count as an answer; they run from the corpus root and read
 `$CORPUS` and `$GOPLS`, which the result records as `<corpus>` and `gopls`) and its
 calls (tool and arguments). It keeps every output and records bytes per way, with

@@ -424,7 +424,7 @@ for c in 'empty file|:' 'two documents|cat "$k1" "$k1"' 'pins []|jq ".pins = []"
 done
 jq '.pins["github-com-c360studio-semteams"] = "0000000000000000000000000000000000000000"' "$here/results/rel-v1/inventory-key.json" >"$td/results/other-pins.json"
 cp "$here/results/rel-v1/inventory-key.json" "$td/results/key.json"
-jq '.questions[0].key = "results/key.json" | .questions += [.questions[0] | .id = "I02" | .key = "results/other-pins.json"]' "$set14" >"$td/pins.json"
+jq '.questions = [.questions[0] | .key = "results/key.json"] | .questions += [.questions[0] | .id = "I99" | .key = "results/other-pins.json"]' "$set14" >"$td/pins.json"
 why=$(validate_set "$td/pins.json" "$td"); [ "$why" = "key results/other-pins.json is written against other pins than the set's first key" ] \
 	&& ok "keys written against different pins refuse" || fail "mixed pins gave: $why"
 # End-to-end refusals run a private copy of the runner, so nothing in the real
@@ -434,7 +434,7 @@ why=$(validate_set "$td/pins.json" "$td"); [ "$why" = "key results/other-pins.js
 # must survive unchanged, and a refused run must write no result.
 sc="$td/sc"; mkdir -p "$sc/results/rel-v1"
 cp "$here/inventory.sh" "$here/inventory-lib.sh" "$here/inventory-grade.jq" "$here/timing.sh" "$here/inventory-rel.json" "$sc/"
-cp "$here/results/rel-v1/inventory-key.json" "$sc/results/rel-v1/"
+cp "$here"/results/rel-v1/inventory-key*.json "$sc/results/rel-v1/"
 echo sentinel >"$sc/results/kept.json"; kept=$(shasum -a 256 <"$sc/results/kept.json")
 inv() { SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT=1 "$sc/inventory.sh" "$@" >"$td/stdout" 2>"$td/stderr"; }
 written() { # $1 = label; ok when the refused run left no result and the sentinel intact
