@@ -1,0 +1,17 @@
+# #711 task 3.3: core image built from PR #714 head e763b8f6de61988d4e1b1fbaad9c87ec18ec5984, own project semrel711.
+services:
+  semsource:
+    image: semsource:pr714-e763b8f
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports: !override
+      - "127.0.0.1:38711:8080"
+    volumes: !override
+      - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
+      - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
+    restart: "no"
+  nats:
+    ports: !override
+      - "127.0.0.1:35711:4222"
+      - "127.0.0.1:39711:8222"

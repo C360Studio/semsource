@@ -143,8 +143,9 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 	}
 }
 
-// TestCodeImpactDependentsNoteSurvivesProjection: a Go interface seed's note,
-// a Go function seed's and a Go struct seed's reach the agent byte for byte
+// TestCodeImpactDependentsNoteSurvivesProjection: a Go interface seed's note
+// and flag, a Go function seed's and a Go struct seed's (complete false, #711)
+// reach the agent byte for byte
 // through the repository projection, which rewrites a reply whose node has a
 // handle.
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
@@ -154,7 +155,7 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 	for _, tc := range []struct{ name, seed, page string }{
 		{"Graphable", "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable",
-			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index can omit implementers ` +
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index can omit implementers ` +
 				`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
 				`other interfaces with the same or a larger method set, and references in function signatures and bodies."}`},
 		{"ManifestPayload", "acme.semsource-1a2b3c.github-com-acme-engine.golang.struct.ManifestPayload",
@@ -163,7 +164,7 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 				`functions and methods that take, return, build or convert it, map and function types that use it, and ` +
 				`references from another module."}`},
 		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
-			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index links only calls made inside function ` +
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links only calls made inside function ` +
 				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +
 				`calls in package-level variable initializers. Go callers in another module, including a module in the same ` +
 				`repository, may be missing when the caller is in a Go workspace or its module has a replacement covering ` +

@@ -62,6 +62,7 @@ func TestListTools(t *testing.T) {
 // spec: mcp-gateway-contract / code_impact pages every direct dependent, production first
 // spec: code-call-graph / Caller-edge coverage is a per-language contract
 // spec: code-reference-resolution / Go types implement in-repo interfaces their declared methods satisfy
+// spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestCodeImpactDescriptionNamesDependents(t *testing.T) {
 	cs := connect(t, newTestComponent(nil))
 	res, err := cs.ListTools(context.Background(), nil)
@@ -73,7 +74,8 @@ func TestCodeImpactDescriptionNamesDependents(t *testing.T) {
 			continue
 		}
 		for _, want := range []string{"byte-exact", "direct dependents", "production before tests", "next_offset",
-			"complete false", "Go omits interface and promoted method calls and most local-receiver calls",
+			"complete true means the list is whole", "the index records every use of that language and kind",
+			"Go omits interface and promoted method calls and most local-receiver calls",
 			"locals from an in-repo function's result resolve", "in same-package tests also from typed parameter fields",
 			"Go implemented_by is partial too (declared methods only)"} {
 			if !strings.Contains(tool.Description, want) {
