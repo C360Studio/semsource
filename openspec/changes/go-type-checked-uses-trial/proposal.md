@@ -1,6 +1,6 @@
 # Trial a type-checked Go uses index built at ingest, beside the hand resolver
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-13) sha256:1bc56cad4720
 
 Track: design (adds `code-call-graph`, `fusion-gateway` and `compose-deployment` Requirements; changes the runtime
 image and ast-source's parse path). The direction is #709 D2 B and D3 A, approved by the owner at
