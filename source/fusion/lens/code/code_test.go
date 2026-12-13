@@ -252,14 +252,14 @@ func TestHandleSeedIsHandle(t *testing.T) {
 	}
 }
 
-// TestCodeLens_ImpactWalksSignatureAndReceiverEdges: a function taking the seed
-// (twice, as `a, b T` stores two identical triples), one returning it and a
-// method on it are the seed's dependents, each named once under its role, for a
-// Go struct and a Python class alike; a function whose only parameter is a
-// built-in adds nothing, and containment stays out of impact. Before #655 the
-// lens walked none of these predicates, so the Go closure was 0.
-// spec: fusion-gateway / Impact walks signature and receiver edges
-func TestCodeLens_ImpactWalksSignatureAndReceiverEdges(t *testing.T) {
+// TestCodeLens_ImpactWalksReceiverEdgesOnly: a method on the seed is its
+// dependent, named under receiver_of, for a Go struct and a Python class alike;
+// a function taking the seed (stored parameter edge) and one returning it
+// (stored returns edge) are not, because those stored targets can bind a
+// type-parameter name to an unrelated declaration (#718); containment stays out
+// of impact. Before #655 the lens walked no receiver edge, so the closure was 0.
+// spec: fusion-gateway / Impact walks receiver edges
+func TestCodeLens_ImpactWalksReceiverEdgesOnly(t *testing.T) {
 	cases := []struct {
 		lang, kind, seedName string
 	}{
@@ -274,10 +274,9 @@ func TestCodeLens_ImpactWalksSignatureAndReceiverEdges(t *testing.T) {
 			takes := p + "function.takes"
 			gives := p + "function.gives"
 			method := p + "method.m"
-			builtin := p + "function.counts"
 			file := p + "file.x"
 			for id, name := range map[string]string{
-				seed: tc.seedName, takes: "takes", gives: "gives", method: "m", builtin: "counts", file: "x",
+				seed: tc.seedName, takes: "takes", gives: "gives", method: "m", file: "x",
 			} {
 				g.AddEntity(id, map[string]any{
 					ast.DcTitle: name, ast.CodeType: "function", ast.CodePath: "x",
@@ -285,10 +284,8 @@ func TestCodeLens_ImpactWalksSignatureAndReceiverEdges(t *testing.T) {
 				})
 			}
 			g.AddEdge(takes, ast.CodeParameter, seed)
-			g.AddEdge(takes, ast.CodeParameter, seed)
 			g.AddEdge(gives, ast.CodeReturns, seed)
 			g.AddEdge(method, ast.CodeReceiver, seed)
-			g.AddEdge(builtin, ast.CodeParameter, "builtin:int") // no such entity
 			g.AddEdge(file, ast.CodeContains, seed)
 			g.SetResolve(tc.seedName, seed)
 
@@ -302,13 +299,18 @@ func TestCodeLens_ImpactWalksSignatureAndReceiverEdges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if resp.Impact == nil || resp.Impact.Nodes != 3 {
-				t.Fatalf("impact = %+v, want a closure of 3 (takes, gives, m; not the file, not counts)", resp.Impact)
+			if resp.Impact == nil || resp.Impact.Nodes != 1 {
+				t.Fatalf("impact = %+v, want a closure of 1 (the method m; not takes, gives or the file)", resp.Impact)
 			}
 			n := resp.Nodes[0]
-			for role, want := range map[string]string{"parameter_of": "takes", "returned_by": "gives", "receiver_of": "m"} {
-				if got := n.Relations[role]; len(got) != 1 || got[0].Name != want {
-					t.Fatalf("relation %q = %+v; want single %q", role, got, want)
+			if got := n.Relations["receiver_of"]; len(got) != 1 || got[0].Name != "m" {
+				t.Fatalf("relation receiver_of = %+v; want single m", got)
+			}
+			for role, rel := range n.Relations {
+				for _, r := range rel {
+					if r.Name == "takes" || r.Name == "gives" {
+						t.Fatalf("relation %q names %q; parameter and returns edges must stay unwalked", role, r.Name)
+					}
 				}
 			}
 		})

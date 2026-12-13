@@ -74,14 +74,13 @@ func IsPath(query string) bool {
 }
 
 // Edges are the code relationships to expand: calls, containment, the type
-// dependency edges (extends/implements/references/embeds), and the signature and
-// receiver edges (parameter/returns/receiver). The impact facet BFSes
+// dependency edges (extends/implements/references/embeds), and the receiver edge
+// (a method's receiver type). The impact facet BFSes
 // the incoming (reverse) direction of every impact-participating predicate, so the
 // dependency edges let code_impact and the relations facet surface a type's
 // dependents — subclasses (extended_by), implementers (implemented_by), referrers
-// (referenced_by), embedders (embedded_by), functions taking or returning it
-// (parameter_of, returned_by) and its methods (receiver_of) — instead of only its
-// structural container chain.
+// (referenced_by), embedders (embedded_by) and its methods (receiver_of) —
+// instead of only its structural container chain.
 //
 // Containment is scoped to relations + paths only (Facets), NOT impact: a file/
 // folder/repo that *contains* an entity is structural ancestry, not a dependent,
@@ -109,11 +108,11 @@ func (*Lens) Edges() []fusion.EdgeSpec {
 		{Predicate: ast.CodeImplements, OutgoingRole: "implements", IncomingRole: "implemented_by"},
 		{Predicate: ast.CodeReferences, OutgoingRole: "references", IncomingRole: "referenced_by"},
 		{Predicate: ast.CodeEmbeds, OutgoingRole: "embeds", IncomingRole: "embedded_by"},
-		// Signature and receiver types (go-type-signature-dependents D1-D3, #655):
-		// a function that takes or returns the seed, and a method of the seed,
-		// depend on it. Every language whose parser records them, for every facet.
-		{Predicate: ast.CodeParameter, OutgoingRole: "parameter", IncomingRole: "parameter_of"},
-		{Predicate: ast.CodeReturns, OutgoingRole: "returns", IncomingRole: "returned_by"},
+		// A method depends on its receiver type (go-type-signature-dependents
+		// D1-D3, #655), in every language that records it, for every facet.
+		// code.relationship.parameter and .returns stay unwalked: their stored
+		// targets can bind a type-parameter name to an unrelated declaration
+		// (#718); parameter_of and returned_by resume once that lands.
 		{Predicate: ast.CodeReceiver, OutgoingRole: "receiver", IncomingRole: "receiver_of"},
 		// A passage that names this symbol, file or folder (doc-code-links D6).
 		// Relations only: a passage is not a dependent, so code_impact neither

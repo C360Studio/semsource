@@ -183,14 +183,12 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 // goTypeUseNote is what a Go struct's or named type's dependents can leave out
 // by construction (go-type-uses-disclosed, #637; narrowed by
 // go-type-signature-dependents D4, #655): a type is linked by struct fields,
-// embedding, named types, package-level var/const types and plain parameter,
-// result and receiver types within one module; bodies record calls only, and
-// extractTypeName reduces map, chan and func types to their kind and gives a
-// generic instantiation or a variadic parameter nothing (#671).
+// embedding, named types, package-level var/const types and its methods'
+// receivers within one module; parameter and result types are stored but not
+// walked (#718), and bodies record calls only (#712).
 const goTypeUseNote = "This index links a Go type from type declarations, package-level variable and constant " +
-	"types, and function signatures and receivers in the same module, so it can omit functions that build or " +
-	"convert it in their bodies, map, channel, function, generic and variadic types that use it, and references " +
-	"from another module."
+	"types, and its methods' receivers in the same module, so it can omit functions and methods that take, " +
+	"return, build or convert it, map and function types that use it, and references from another module."
 
 // goValueUseNote is what a Go function's or method's dependents can leave out
 // by construction (go-function-value-uses-disclosed, #605): calls are
