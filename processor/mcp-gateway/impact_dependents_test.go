@@ -158,7 +158,7 @@ func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 				`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
 				`other interfaces with the same or a larger method set, and references in function signatures and bodies."}`},
 		{"ManifestPayload", "acme.semsource-1a2b3c.github-com-acme-engine.golang.struct.ManifestPayload",
-			`{"entries":[],"total":0,"offset":0,"complete":true,"note":"This index links a Go type only from type ` +
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links a Go type only from type ` +
 				`declarations and package-level variable and constant types in the same module, so it can omit its methods, ` +
 				`functions and methods that take, return, build or convert it, map and function types that use it, and ` +
 				`references from another module."}`},

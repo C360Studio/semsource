@@ -131,14 +131,29 @@ func TestLegacyLifecycleTruncationFailsBeforeMutation(t *testing.T) {
 		t.Fatalf("legacy truncated set committed: %+v %v %v", result, err, m.writes)
 	}
 }
+
+// spec: ingestion-readiness / Status reports whether doc-to-code links have landed
 func TestSourceProjectionPortsAreDeclaredWithCustomOutputs(t *testing.T) {
 	for _, raw := range []json.RawMessage{json.RawMessage(`{}`), json.RawMessage(`{"ports":{"outputs":[]}}`), json.RawMessage(`{"ports":null}`)} {
 		ports, err := DeclarePorts(raw, "supersession")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(ports.Inputs) != 1 || ports.Inputs[0].Config.ResourceID() != "nats-request:"+sourceProjectionSubject {
-			t.Fatalf("source projection input missing: %+v", ports)
+		if len(ports.Inputs) != 2 || ports.Inputs[0].Config.ResourceID() != "nats-request:"+sourceProjectionSubject ||
+			ports.Inputs[1].Config.ResourceID() != "nats-request:graph.lifecycle.links.status" {
+			t.Fatalf("source projection and links status inputs missing: %+v", ports)
+		}
+		// The registry refuses a component whose constructed ports differ
+		// from the declared ones (#673 review).
+		constructed := (&Component{}).InputPorts()
+		if len(constructed) != len(ports.Inputs) {
+			t.Fatalf("constructed %d inputs, declared %d", len(constructed), len(ports.Inputs))
+		}
+		for i, p := range constructed {
+			d := ports.Inputs[i]
+			if p.Name != d.Name || p.Required != d.Required || p.Config.ResourceID() != d.Config.ResourceID() {
+				t.Fatalf("input %d: constructed %+v, declared %+v", i, p, d)
+			}
 		}
 	}
 }

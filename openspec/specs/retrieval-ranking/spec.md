@@ -4,7 +4,7 @@
 NL retrieval ranks what a developer means first: production code above its tests
 (the code.artifact.test presence marker at -2.0 salience, the demotion
 complement of the exported boost) and canonical documentation above planning
-artifacts (openspec/** and node_modules are excluded from the default docs
+artifacts (openspec/changes/** and node_modules are excluded from the default docs
 corpus), and a canonical value above the section that overrides it. All via
 governed salience, corpus scoping, and the passage text SemSource emits — no
 bespoke ranker (audit 2026-07-19).
@@ -18,9 +18,7 @@ Retrieval claims here are measured against the graded interrogation set, so this
 capability also governs what makes a graded verdict trustworthy: it must reflect
 retrieval rather than grader error, and must not depend on a question's position
 in the run.
-
 ## Requirements
-
 ### Requirement: Production code outranks its tests
 
 NL code retrieval SHALL rank production symbols above test and generated symbols for equivalent
@@ -41,14 +39,25 @@ query for a behavior surfaces its implementation before its tests.
 ### Requirement: Canonical docs outrank archived planning artifacts
 
 Doc retrieval SHALL answer product questions from canonical documentation (README, docs/**) rather
-than archived planning artifacts; archived OpenSpec changes are excluded from the default docs
-corpus or demoted below canonical docs.
+than planning artifacts; OpenSpec changes (`openspec/changes/**`, active and archived) are excluded
+from the default docs corpus, by the initial walk and by the watch alike. OpenSpec capability specs
+(`openspec/specs/**`) are current truth and SHALL be in the default docs corpus.
 
 #### Scenario: Language-support question
 
 - **WHEN** doc_context is asked which languages the ast source supports
 - **THEN** the answer's cited passages come from canonical docs (README/ROADMAP), not from
   `openspec/changes/archive/**`
+
+#### Scenario: A capability spec Requirement is retrievable
+
+- **WHEN** doc_context is asked with the heading of a Requirement in `openspec/specs/<capability>/spec.md`
+- **THEN** a passage of that spec is among the cited passages
+
+#### Scenario: A watched change proposal stays out of the corpus
+
+- **WHEN** a file under `openspec/changes/` changes on a watch-enabled docs source
+- **THEN** no document entity is published for it
 
 ### Requirement: A body-less parent document does not become lexical noise
 
@@ -240,3 +249,4 @@ The instrument SHALL live in the repository rather than in a session workspace, 
 - **WHEN** the harness predicts an ordering that the live stack contradicts
 - **THEN** the live result stands and the harness is treated as incomplete
 - **AND** the disagreement is recorded rather than resolved in the harness's favour
+

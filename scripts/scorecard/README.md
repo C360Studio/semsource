@@ -115,6 +115,13 @@ SEMSOURCE_HTTP_PORT=28080 scripts/scorecard/run.sh <label>
 Results land in `results/<label>.json` with every answer retained, so a verdict can
 be re-examined without re-running the stack.
 
+`run.sh` waits for `phase: ready`, `index.ready`, `embedding` (ready or disabled)
+and `doc_links.state` (`reconciled` or `none_requested`; `gave_up` fails the run),
+so doc-to-code links of sources indexed once have landed before the first
+question. No log-based wait is needed for a settled score; the `linked` helper in
+the beta.16/beta.17 regrade recipes predates `doc_links`. An image without
+`doc_links` is gated as before.
+
 Knobs: `SEMSOURCE_HTTP_PORT` (default 28080), `SEMSOURCE_HOST`,
 `SCORECARD_READY_TIMEOUT`, `SCORECARD_CALL_TIMEOUT`,
 `SCORECARD_QUESTIONS`, `SCORECARD_REPEATS` (default 3 — see *Repeats* below).
