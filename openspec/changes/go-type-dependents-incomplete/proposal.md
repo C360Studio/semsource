@@ -35,9 +35,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   change shows the type note no longer applies.
 - **The tool description changes in the same PR.** Otherwise an agent reads `complete: false` on a healthy read as
   a failed read and may retry it. Cost: one sentence in the MCP description every client loads.
-- **The inventory rerun is #674's regrade, not this PR's.** SemSource is measured on the mini only, after a
-  release. This PR instead re-grades the recorded beta.17 inventory output, with the two type seeds' flag set as
-  this change sets it, through the unchanged `inventory-grade.jq`, and records 0 wrong assertions.
+- **This PR reruns the inventory against its own build.** Before #670 closes, the existing ManifestPayload
+  inventory runs against a build containing this change, and its actual replies are graded unchanged by the
+  existing inventory grader; the build, command and scored result (zero wrong assertions) go in the PR. #674 stays
+  the full release regrade.
 
 ## Non-goals
 

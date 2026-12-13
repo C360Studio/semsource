@@ -24,8 +24,9 @@
 - [ ] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/code-context/...
   ./processor/mcp-gateway/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
 - [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new branch are each caught.
-- [ ] 3.3 The recorded beta.17 inventory output, with the type seeds' `complete` set false, grades 0 wrong
-  assertions through the unchanged `scripts/scorecard/inventory-grade.jq`; the command and result go in the PR.
+- [ ] 3.3 Rerun the existing ManifestPayload inventory against a build containing this change and grade the
+  actual replies unchanged with the existing inventory grader; record the build, command and scored result (zero
+  wrong assertions) in the PR. #674 covers the full release regrade.
 
 ## 4. Archive
 
