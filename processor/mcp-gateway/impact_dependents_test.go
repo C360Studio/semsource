@@ -155,16 +155,22 @@ func TestCodeImpactDependentsRawNumbersAreExact(t *testing.T) {
 func TestCodeImpactDependentsNoteSurvivesProjection(t *testing.T) {
 	for _, tc := range []struct{ name, seed, page string }{
 		{"Graphable", "acme.semsource-1a2b3c.github-com-acme-engine.golang.interface.Graphable",
-			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index can omit implementers ` +
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This symbol's package was not type-checked and uses the hand resolver. Dependents can come from either provider; ` +
+				`the limits below apply only to dependents in hand-resolved packages. An importer not re-checked since this symbol changed ` +
+				`can still point to the wrong live target until it is edited or reindexed. In hand-resolved packages, this index can omit implementers ` +
 				`declared in external test packages or build-constrained files, implementers outside the interface's own package and its importing packages, ` +
 				`other interfaces with the same or a larger method set, and references in function signatures and bodies."}`},
 		{"ManifestPayload", "acme.semsource-1a2b3c.github-com-acme-engine.golang.struct.ManifestPayload",
-			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links a Go type only from type ` +
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This symbol's package was not type-checked and uses the hand resolver. Dependents can come from either provider; ` +
+				`the limits below apply only to dependents in hand-resolved packages. An importer not re-checked since this symbol changed ` +
+				`can still point to the wrong live target until it is edited or reindexed. In hand-resolved packages, this index links a Go type only from type ` +
 				`declarations and package-level variable and constant types in the same module, so it can omit its methods, ` +
 				`functions and methods that take, return, build or convert it, map and function types that use it, and ` +
 				`references from another module."}`},
 		{"CreateGraphIndexSpatial", "acme.semsource-1a2b3c.github-com-acme-engine.golang.function.CreateGraphIndexSpatial",
-			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This index links only calls made inside function ` +
+			`{"entries":[],"total":0,"offset":0,"complete":false,"note":"This symbol's package was not type-checked and uses the hand resolver. Dependents can come from either provider; ` +
+				`the limits below apply only to dependents in hand-resolved packages. An importer not re-checked since this symbol changed ` +
+				`can still point to the wrong live target until it is edited or reindexed. In hand-resolved packages, this index links only calls made inside function ` +
 				`and method bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and ` +
 				`calls in package-level variable initializers. Go callers in another module, including a module in the same ` +
 				`repository, may be missing when the caller is in a Go workspace or its module has a replacement covering ` +

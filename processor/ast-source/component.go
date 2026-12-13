@@ -624,6 +624,7 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 		pw.seedFailed = maps.Clone(pw.parseFailed)
 	}
 
+	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers.lookup)
 	pw.withholdFoldedTargets(results)
 	fps := fingerprints(results)
 
@@ -772,6 +773,9 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				})
 			}
 
+			// The edited file's package is re-checked as a whole, and every
+			// sibling whose edges changed republishes after it (D6).
+			siblings := c.recheckPackage(ctx, pw, event.Result)
 			pw.dropFoldedTargets(event.Result)
 			if err := c.publishAndRecord(ctx, pw, event.Result, parseFingerprint(event.Result), true); err != nil {
 				c.logger.Warn("Failed to publish parse result",
@@ -782,6 +786,7 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				// A symbol the edit removed or restored is judged by the
 				// file's new contains set, which no sweep may come to read
 				// (#458 D2).
+				c.publishSiblings(ctx, pw, siblings)
 				c.triggerLifecycleAfterSettle(ctx, pw)
 			}
 		}
@@ -903,6 +908,7 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 		}
 	}
 	failedChanged := !maps.Equal(prevFailed, pw.parseFailed)
+	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers.lookup)
 
 	// Decide what changed before deduplicating: the dedup needs it to
 	// know whose drops are already counted.

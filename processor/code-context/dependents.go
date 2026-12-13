@@ -166,6 +166,10 @@ type dependents struct {
 	NextOffset *int        `json:"next_offset,omitempty"`
 	Complete   bool        `json:"complete"`
 	Note       string      `json:"note,omitempty"`
+	// kindNote is the seed's coverage-row note, which a Go seed's Note
+	// follows its provider sentences with.
+	kindNote string
+	goSeed   bool
 }
 
 // goInterfaceNote is what a Go interface's dependents can leave out by
@@ -176,7 +180,7 @@ type dependents struct {
 // among interfaces, and references come from type and package-level variable
 // declarations, never from function signatures or bodies (go-type-uses-disclosed
 // D3, #637).
-const goInterfaceNote = "This index can omit implementers declared in external test packages or build-constrained " +
+const goInterfaceNote = "In hand-resolved packages, this index can omit implementers declared in external test packages or build-constrained " +
 	"files, implementers outside the interface's own package and its importing packages, other interfaces with the " +
 	"same or a larger method set, and references in function signatures and bodies."
 
@@ -185,7 +189,7 @@ const goInterfaceNote = "This index can omit implementers declared in external t
 // struct fields, embedding, named types and package-level var/const types
 // within one module; parameter, result and receiver types are recorded but not
 // walked for impact (#655), and bodies record calls only.
-const goTypeUseNote = "This index links a Go type only from type declarations and package-level variable and " +
+const goTypeUseNote = "In hand-resolved packages, this index links a Go type only from type declarations and package-level variable and " +
 	"constant types in the same module, so it can omit its methods, functions and methods that take, return, build " +
 	"or convert it, map and function types that use it, and references from another module."
 
@@ -194,7 +198,7 @@ const goTypeUseNote = "This index links a Go type only from type declarations an
 // extracted only from function and method bodies and only where the symbol is
 // the callee, so a use as a value (Factory: CreateX, a handler argument, a
 // table entry) and a call in a package-level var initializer have no edge.
-const goValueUseNote = "This index links only calls made inside function and method bodies, so it can omit " +
+const goValueUseNote = "In hand-resolved packages, this index links only calls made inside function and method bodies, so it can omit " +
 	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
 	"initializers."
 
@@ -216,6 +220,46 @@ const goCrossRepoNote = "Go callers in another module, including a module in the
 // sentence is the judge's ruling text, verbatim.
 const goOneShotNote = "A caller indexed once may be missing if its walk began before the target repository’s " +
 	"declarations were available and its original checkout could not be verified for re-linking."
+
+// goConstNote is what a Go constant's or variable's dependents can leave out
+// in hand-resolved packages: the hand resolver links no use of either
+// (go-type-checked-uses-trial D4, #703).
+const goConstNote = "In hand-resolved packages, this index links no use of a Go constant or variable."
+
+// The sentences every Go seed's note opens with (go-type-checked-uses-trial
+// D4): which provider resolved the seed's package, that dependents can come
+// from either, and that an importer not re-checked can keep a wrong target.
+const (
+	goCheckedLead = "This symbol's package was type-checked, so uses from type-checked packages, functions used as " +
+		"values included, are linked by the type checker."
+	goHandLead       = "This symbol's package was not type-checked and uses the hand resolver."
+	goEitherProvider = "Dependents can come from either provider; the limits below apply only to dependents in " +
+		"hand-resolved packages."
+	goStaleImporter = "An importer not re-checked since this symbol changed can still point to the wrong live target " +
+		"until it is edited or reindexed."
+)
+
+// goNote is a Go seed's note for its provider: the provider sentence, the
+// either-provider and stale-importer sentences, then its kind's sentences.
+// Any provider other than checked, none included, reads as hand.
+func goNote(provider, kindNote string) string {
+	lead := goHandLead
+	if provider == ast.ProviderChecked {
+		lead = goCheckedLead
+	}
+	note := lead + " " + goEitherProvider + " " + goStaleImporter
+	if kindNote != "" {
+		note += " " + kindNote
+	}
+	return note
+}
+
+// setProvider writes a Go seed's note for provider; other seeds keep theirs.
+func (d *dependents) setProvider(provider string) {
+	if d.goSeed {
+		d.Note = goNote(provider, d.kindNote)
+	}
+}
 
 // coverageKey is a seed's language domain and symbol kind, the 4th and 5th
 // parts of its entity ID.
@@ -248,16 +292,24 @@ var coverage = map[coverageKey]coverageRow{
 	{"golang", string(ast.TypeType)}:     {note: goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
 	{"golang", string(ast.TypeFunction)}: {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
 	{"golang", string(ast.TypeMethod)}:   {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
+	{"golang", string(ast.TypeConst)}:    {note: goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
+	{"golang", string(ast.TypeVar)}:      {note: goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
 }
 
 // newDependents is a seed's empty page before any read, carrying its coverage
 // row's note and complete only when that row records every use.
+// A Go seed's note reads as hand until its provider is read.
 func newDependents(handle string, offset int) *dependents {
 	var row coverageRow
+	goSeed := false
 	if eid, err := message.ParseEntityID(handle); err == nil {
 		row = coverage[coverageKey{eid.Domain, eid.Type}]
+		goSeed = eid.Domain == "golang"
 	}
-	return &dependents{Entries: []dependent{}, Offset: offset, Complete: row.recordsEveryUse, Note: row.note}
+	d := &dependents{Entries: []dependent{}, Offset: offset, Complete: row.recordsEveryUse, Note: row.note,
+		kindNote: row.note, goSeed: goSeed}
+	d.setProvider("")
+	return d
 }
 
 // dependent is one entity with an incoming impact edge to the seed.
@@ -319,7 +371,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		return out
 	}
 	edges := make(map[string][]dependentEdge)
-	var sources []string
+	var sources, goSeeds []string
 	seen := make(map[string]bool)
 	for _, n := range resp.Nodes {
 		if n.Handle == "" || out[n.Handle] != nil {
@@ -327,6 +379,9 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 		d := newDependents(n.Handle, page.Offset)
 		out[n.Handle] = d
+		if d.goSeed {
+			goSeeds = append(goSeeds, n.Handle)
+		}
 		nb, err := g.Neighbors(ctx, n.Handle, preds, fusion.Incoming)
 		if err != nil {
 			d.Complete = false
@@ -350,6 +405,14 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 	}
 
+	// Go seeds hydrate in the same batches, after every dependent, for their
+	// provider (go-type-checked-uses-trial D4).
+	for _, h := range goSeeds {
+		if !seen[h] {
+			seen[h] = true
+			sources = append(sources, h)
+		}
+	}
 	hydrated := make(map[string]*fusion.Entity, len(sources))
 	for chunk := range slices.Chunk(sources, hydrateBatchSize) {
 		h, err := g.Entities(ctx, chunk)
@@ -360,6 +423,9 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 	}
 	for handle, d := range out {
+		if seed := hydrated[handle]; seed != nil {
+			d.setProvider(seed.First(ast.CodeProvider))
+		}
 		d.page(lens, systemOf(handle), edges[handle], hydrated, page)
 	}
 	return out

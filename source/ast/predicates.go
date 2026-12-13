@@ -53,6 +53,15 @@ const (
 	CodeReturns    = "code.relationship.returns"    // function → return type
 	CodeReceiver   = "code.relationship.receiver"   // method → receiver type
 	CodeParameter  = "code.relationship.parameter"  // function → parameter type
+	// CodeUses is a Go use the type checker resolved that is not a call, a
+	// type reference or an embedding: a constant or function used as a value,
+	// a type built or converted in a body (go-type-checked-uses-trial D2).
+	CodeUses = "code.relationship.uses"
+
+	// CodeProvider names what resolved a Go entity's edges: ProviderChecked
+	// when its file type-checked in the pass that last published it,
+	// ProviderHand otherwise (go-type-checked-uses-trial D4).
+	CodeProvider = "code.index.provider"
 
 	// Version lineage (ADR-0008 #2). A distinct category from code.relationship.*
 	// (which is code-semantic) — lineage relates the SAME logical symbol across

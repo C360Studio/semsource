@@ -81,6 +81,11 @@ type CodeEntity struct {
 	Returns     []string // return type entity IDs
 	Receiver    string   // receiver type entity ID (for methods)
 	Parameters  []string // parameter type entity IDs
+	Uses        []string // checked use entity IDs (Go type checker only)
+
+	// Provider is ProviderChecked or ProviderHand for a Go entity, empty for
+	// other languages (go-type-checked-uses-trial D4).
+	Provider string
 
 	// RefFallbacks records what a parser emitted before upgrading a type
 	// reference to an in-repo definition ID, so a publisher that withholds
@@ -347,6 +352,12 @@ func (e *CodeEntity) relationshipTriples() []message.Triple {
 	for _, id := range e.Parameters {
 		triples = append(triples, message.Triple{Subject: e.ID, Predicate: CodeParameter, Object: id})
 	}
+	for _, id := range e.Uses {
+		triples = append(triples, message.Triple{Subject: e.ID, Predicate: CodeUses, Object: id})
+	}
+	if e.Provider != "" {
+		triples = append(triples, message.Triple{Subject: e.ID, Predicate: CodeProvider, Object: e.Provider})
+	}
 	return triples
 }
 
@@ -476,6 +487,41 @@ func (e *CodeEntity) AppendRef(l RefList, target, fallback string) {
 		*fb = append(*fb, fallback)
 	}
 	*refs = append(*refs, target)
+}
+
+// The values of CodeProvider.
+const (
+	ProviderChecked = "checked"
+	ProviderHand    = "hand"
+)
+
+// FilterRef keeps the entries of list l for which keep returns true, keeping
+// their fallbacks index-aligned.
+func (e *CodeEntity) FilterRef(l RefList, keep func(target string) bool) {
+	refs := e.refList(l)
+	var fb *[]string
+	if e.RefFallbacks != nil {
+		fb = e.RefFallbacks.list(l)
+	}
+	out := (*refs)[:0]
+	var outFB []string
+	for i, t := range *refs {
+		if !keep(t) {
+			continue
+		}
+		out = append(out, t)
+		if fb != nil {
+			v := ""
+			if i < len(*fb) {
+				v = (*fb)[i]
+			}
+			outFB = append(outFB, v)
+		}
+	}
+	*refs = out
+	if fb != nil {
+		*fb = outFB
+	}
 }
 
 // RestoreWithheld puts back the pre-upgrade value of every upgraded entry

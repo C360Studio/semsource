@@ -24,9 +24,15 @@ RUN if [ "$VERSION" = "dev" ] && [ -d .git ]; then \
     -o /bin/semsource ./cmd/semsource
 
 # --- Runtime ---
-FROM alpine:3.21
+# The builder's Go image: ast-source type-checks Go sources at ingest with the
+# go command (go-type-checked-uses-trial D5). GOTOOLCHAIN=local keeps it from
+# downloading another toolchain; GOPROXY, GOPRIVATE, GONOSUMDB and GOMODCACHE
+# come from the environment. Without network or a module cache, a module that
+# needs an uncached dependency answers with hand-resolved edges.
+FROM golang:1.26.11-alpine
 
 RUN apk add --no-cache ca-certificates git tzdata
+ENV GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 
 COPY --from=builder /bin/semsource /usr/local/bin/semsource
 

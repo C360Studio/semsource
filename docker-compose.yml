@@ -58,6 +58,14 @@ services:
       # The shared bearer token (#504): set it in your shell or .env and every
       # route but /health, /healthz and /readyz needs it; /ws is then off.
       - SEMSOURCE_API_TOKEN=${SEMSOURCE_API_TOKEN:-}
+      # The Go type checker's module settings, passed through when set in
+      # your shell or .env (go-type-checked-uses-trial). To keep downloaded
+      # modules across restarts, or to check offline, mount a module cache
+      # and point GOMODCACHE at it, e.g. `- gomodcache:/go/pkg/mod`.
+      - GOPROXY
+      - GOPRIVATE
+      - GONOSUMDB
+      - GOMODCACHE
     command:
       - run
       - --config

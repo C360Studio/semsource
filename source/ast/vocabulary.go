@@ -162,6 +162,16 @@ func registerRelationshipPredicates() {
 		vocabulary.WithDescription("Function parameter type"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(CodeNamespace+"parameter"))
+
+	vocabulary.Register(CodeUses,
+		vocabulary.WithDescription("Uses another code entity, as resolved by the Go type checker (not a call)"),
+		vocabulary.WithDataType("entity_id"),
+		vocabulary.WithIRI(CodeNamespace+"uses"))
+
+	vocabulary.Register(CodeProvider,
+		vocabulary.WithDescription("What resolved the entity's edges: checked (Go type checker) or hand"),
+		vocabulary.WithDataType("string"),
+		vocabulary.WithIRI(CodeNamespace+"provider"))
 }
 
 func registerLineagePredicates() {

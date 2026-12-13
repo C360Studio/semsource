@@ -66,7 +66,7 @@ func parseFingerprint(r *semsourceast.ParseResult) string {
 		// Every edge list a parser resolves against other files, so a
 		// sweep republishes a file whose targets moved without its bytes
 		// changing (go-interface-implementers D6).
-		for _, list := range [][]string{e.Calls, e.Implements, e.References, e.Embeds, e.Parameters, e.Returns} {
+		for _, list := range [][]string{e.Calls, e.Implements, e.References, e.Embeds, e.Parameters, e.Returns, e.Uses, {e.Provider}} {
 			for _, target := range list {
 				h.Write([]byte(target))
 				h.Write([]byte{0})

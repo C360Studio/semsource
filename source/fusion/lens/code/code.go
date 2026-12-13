@@ -107,6 +107,9 @@ func (*Lens) Edges() []fusion.EdgeSpec {
 		{Predicate: ast.CodeImplements, OutgoingRole: "implements", IncomingRole: "implemented_by"},
 		{Predicate: ast.CodeReferences, OutgoingRole: "references", IncomingRole: "referenced_by"},
 		{Predicate: ast.CodeEmbeds, OutgoingRole: "embeds", IncomingRole: "embedded_by"},
+		// A use the Go type checker resolved that is not a call, reference or
+		// embedding (go-type-checked-uses-trial D2).
+		{Predicate: ast.CodeUses, OutgoingRole: "uses", IncomingRole: "used_by"},
 		// A passage that names this symbol, file or folder (doc-code-links D6).
 		// Relations only: a passage is not a dependent, so code_impact neither
 		// walks nor counts it.
