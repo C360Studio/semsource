@@ -354,6 +354,26 @@ got=$(igrade "[$(mstep "$answer")]" | grep '^semsource')
 case "$got" in *K1*) ok "a dependent named as the symbol in its file earns the entry" ;; *) fail "a named dependent did not earn K1 ($got)" ;; esac
 got=$(igrade "[$(mstep '{"nodes":[{"kind":"passage","repository":"github-com-c360studio-semengine","path":"docs/adr/066-honest-graph-index-readiness.md","name":"ADR-066 § Open questions"}]}')]" | grep '^semsource')
 case "$got" in *wrong=0) ok "an unrelated search hit is not a wrong assertion" ;; *) fail "an unrelated hit counted as wrong ($got)" ;; esac
+# A seed binds by repository, path and name (#669): two same-named constants
+# in one repository, and a seed whose dependents live in other repositories.
+key="$here/results/rel-v1/inventory-key-I04.json"
+st=github-com-c360studio-semteams
+blk() { # $1 handle, $2 path, $3 seed name, $4 seed repo, $5 entries JSON
+	jq -cn --arg h "$1" --arg p "$2" --arg n "$3" --arg r "$4" --argjson e "$5" \
+		'{nodes: [{handle: $h, name: $n, repository: $r, path: $p}], dependents: {($h): {entries: $e, total: ($e | length), complete: true}}}'
+}
+c=$(blk chain cmd/semteams/chain/entity_reader.go DefaultGraphQueryEntitySubject $st \
+	"[{\"name\":\"NewNATSEntityReader\",\"path\":\"cmd/semteams/chain/entity_reader.go\",\"repository\":\"$st\"}]")
+p=$(blk pause cmd/semteams/chainpause/decision_handler.go DefaultGraphQueryEntitySubject $st \
+	"[{\"name\":\"NewNATSPauseDataReader\",\"path\":\"cmd/semteams/chainpause/decision_handler.go\",\"repository\":\"$st\"}]")
+got=$(igrade "[$(mstep "$c"),$(mstep "$p")]" | grep '^semsource')
+case "$got" in *E8*E11*wrong=0) ok "each of two same-named constants' whole lists, holding its own reader, asserts nothing wrong" ;; *) fail "same-named seeds charged each other's dependents ($got)" ;; esac
+key="$here/results/rel-v1/inventory-key-I05.json"
+w=$(blk nbm message/base_message.go NewBaseMessage github-com-c360studio-semengine \
+	'[{"name":"write","path":"storage/objectstore/write.go","repository":"github-com-c360studio-semengine"}]')
+got=$(igrade "[$(mstep "$w")]" | grep '^semsource')
+case "$got" in *wrong=1) ok "a whole list missing the seed's dependents in another repository is one wrong assertion" ;; *) fail "cross-repository dependents not checked ($got)" ;; esac
+key="$here/results/rel-v1/inventory-key.json"
 
 echo "13. an inventory measurement scores only a whole, ready, undeferred reply (#610)"
 . "$here/inventory-lib.sh"
@@ -441,7 +461,7 @@ for c in 'empty file|:' 'two documents|cat "$k1" "$k1"' 'pins []|jq ".pins = []"
 done
 jq '.pins["github-com-c360studio-semteams"] = "0000000000000000000000000000000000000000"' "$here/results/rel-v1/inventory-key.json" >"$td/results/other-pins.json"
 cp "$here/results/rel-v1/inventory-key.json" "$td/results/key.json"
-jq '.questions[0].key = "results/key.json" | .questions += [.questions[0] | .id = "I02" | .key = "results/other-pins.json"]' "$set14" >"$td/pins.json"
+jq '.questions = [.questions[0] | .key = "results/key.json"] | .questions += [.questions[0] | .id = "I99" | .key = "results/other-pins.json"]' "$set14" >"$td/pins.json"
 why=$(validate_set "$td/pins.json" "$td"); [ "$why" = "key results/other-pins.json is written against other pins than the set's first key" ] \
 	&& ok "keys written against different pins refuse" || fail "mixed pins gave: $why"
 # End-to-end refusals run a private copy of the runner, so nothing in the real
@@ -451,7 +471,7 @@ why=$(validate_set "$td/pins.json" "$td"); [ "$why" = "key results/other-pins.js
 # must survive unchanged, and a refused run must write no result.
 sc="$td/sc"; mkdir -p "$sc/results/rel-v1"
 cp "$here/inventory.sh" "$here/inventory-lib.sh" "$here/inventory-grade.jq" "$here/timing.sh" "$here/inventory-rel.json" "$sc/"
-cp "$here/results/rel-v1/inventory-key.json" "$sc/results/rel-v1/"
+cp "$here"/results/rel-v1/inventory-key*.json "$sc/results/rel-v1/"
 echo sentinel >"$sc/results/kept.json"; kept=$(shasum -a 256 <"$sc/results/kept.json")
 inv() { SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT=1 "$sc/inventory.sh" "$@" >"$td/stdout" 2>"$td/stderr"; }
 written() { # $1 = label; ok when the refused run left no result and the sentinel intact
