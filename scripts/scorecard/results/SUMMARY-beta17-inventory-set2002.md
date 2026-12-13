@@ -54,7 +54,7 @@ I01 reproduces beta.17's committed numbers (2/11, 2 wrong assertions), so the st
 |---|---|---|---|
 | A Go type's dependents miss functions that use it, while saying `complete: true` (semsource's struct misses K1 and K3, semteams' copy misses K5, as in [beta.17's regrade](SUMMARY-beta17-regrade.md)) | I01 K1–K3 K5 | I01 ×2 | #670, #655, #671 (open in L) |
 | An interface's dependents list none of its implementers, while saying `complete: true` | I02 H1–H7 | I02 ×1 | #702 |
-| A constant's dependents are empty, while saying `complete: true` | I04 E8 E11 | I04 ×2 | #703 |
+| A constant's dependents are empty, while saying `complete: true` (each of the two constants misses its own reader) | I04 E8 E11 | I04 ×2 | #703 |
 | A TypeScript function's callers in another file are absent, while saying `complete: true` | I06 U1 | I06 ×1 | #704 |
 | A struct field or config key has no node | I03 C1–C6 | — | #705 |
 | `code_search` does not match a string literal (a wire subject) | I04 E1 | — | #706 |
@@ -62,12 +62,14 @@ I01 reproduces beta.17's committed numbers (2/11, 2 wrong assertions), so the st
 | No link from a TypeScript consumer to the Go route and types that serve it | I06 U2–U6 | — | #708 |
 | OpenSpec capability specs are not ingested | I01 D1 D5, I03 D1 | — | #640 |
 | doc_context does not return the governing ADR section | I01 D2 D3 D6, I03 D3 | — | #672 |
+| Doc-to-code links land after ready on a one-shot store (at the gate only) | I02 D1 | — | #673 |
+| A value reached only through a table row, a struct field or stored bytes | I04 E2–E6 E9 E12, I06 U3 U4 | — | #715 |
 
-**No issue filed, needs an owner decision:** I04 E2–E6, E9 and E12, and I06 U3–U4, are reached only through a table
-row, a struct field or a stored byte slice: graph-query subscribes on every row of `QueryVerbs`, the gateway binds its
-fields from the same table, and the readers send on `r.subject`. Neither way finds them (grep and gopls miss the same
-entries), so they bound what a static index can answer rather than mark a SemSource defect. If the owner wants them
-pursued, the issue is "follow a value through a table or field to its use".
+**Reached only through a table row, a struct field or a stored byte slice:** I04 E2–E6, E9 and E12, and I06 U3–U4.
+graph-query subscribes on every row of `QueryVerbs`, the gateway binds its fields from the same table, the readers send
+on `r.subject`, and `handleSources` serves the bytes `marshalManifest` stored. The baseline misses E2–E6, E9, U3 and
+U4 too (it reaches E12 only through a subject comment at `chainpause/decision_handler.go:427`), so these entries bound
+what a static index can answer rather than mark a SemSource defect. Tracked as #715 (unplaced, for a judge).
 
 ## What this measures, and what it does not
 

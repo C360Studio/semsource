@@ -91,8 +91,8 @@ names `source_roots` only as a precondition of a git-URL requirement and is left
 semsource names the subject only in integration notes, so it has no entry. semteams builds on semstreams, not
 semengine, so nothing links its constants to semengine's row but the string itself. Only E1, E7 and E10 hold the
 literal: every other entry reaches the subject through a table row or a struct field, which grep and `gopls references`
-on the constants do not follow. One hop out and not graded: the eight call sites of the two reader constructors
-(`main.go`, `product_tools.go`, `commands/implementspec/command.go`), graph-ingest's own `queryHandlers` row, and the
+on the constants do not follow. One hop out and not graded: the nine call sites of the two reader constructors
+(eight of chain's in `main.go`, `product_tools.go` and `commands/implementspec/command.go`, and chainpause's in `main.go:365`), graph-ingest's own `queryHandlers` row, and the
 specs that use `graph.query.entity` as an example (semengine `composition-validation` and `graph-gateway`).
 
 ## I05 — `message.NewBaseMessage`

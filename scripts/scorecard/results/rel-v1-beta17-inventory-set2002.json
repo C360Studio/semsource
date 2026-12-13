@@ -839,8 +839,7 @@
               "repository": "github-com-c360studio-semteams",
               "total": 0,
               "missing": [
-                "E8",
-                "E11"
+                "E8"
               ]
             },
             {
@@ -848,7 +847,6 @@
               "repository": "github-com-c360studio-semteams",
               "total": 0,
               "missing": [
-                "E8",
                 "E11"
               ]
             }
