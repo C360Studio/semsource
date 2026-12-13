@@ -57,25 +57,25 @@ function, generic and variadic types that use it, and references from another mo
 - **WHEN** `code_impact` resolves a Go struct seed and its neighbors read fails
 - **THEN** its dependents carry `"complete": false` and that `note`
 
-#### Scenario: A healthy Go function read stays complete
+#### Scenario: A healthy Go function read pages unchanged
 
 - **WHEN** `code_impact` resolves a Go function seed with more dependents than one page on a healthy read
-- **THEN** its dependents carry `"complete": true` and a `next_offset`
+- **THEN** its dependents carry a `next_offset` and `"complete": false`
 
 ### Requirement: Go interface dependents disclose what the index omits
 
 Each paged Go interface seed SHALL carry a `dependents.note` on healthy and incomplete reads: "This index can omit
 implementers declared in external test packages or build-constrained files, implementers outside the interface's
 own package and its importing packages, other interfaces with the same or a larger method set, and references in
-function signatures and bodies." `note` SHALL NOT change `complete`. Only Go interfaces, structs, named types,
-functions and methods carry a note.
+function signatures and bodies." `complete` SHALL be `false`. Only Go interfaces, structs, named types, functions
+and methods carry a note.
 
 #### Scenario: A healthy read of a Go interface carries the note
 
 - **GIVEN** `graph.Graphable` (a Go interface) with three indexed production and eight internal test implementers
   and a healthy graph
 - **WHEN** `code_impact` is called with `{"query": "Graphable"}` and every page is followed
-- **THEN** its dependents carry `"complete": true` and that `note`, which no longer names test files in general,
+- **THEN** its dependents carry `"complete": false` and that `note`, which no longer names test files in general,
   and the eight test handles appear under the `implemented_by` role with `test: true`
 
 #### Scenario: A parameter of the interface type is listed

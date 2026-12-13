@@ -2,7 +2,8 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
+- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta, rebased on #670 and #711.
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Repro (each fails on main unless marked a guard)
 
@@ -16,7 +17,7 @@
   `func G(a, b T)` and `func (t *T) M()` parsed by the Go parser yields edges whose targets equal `T`'s entity ID,
   and `listDependents` lists F, G (once) and M with the new roles; a pre-existing `referenced_by` entry is
   unchanged.
-- [ ] 1.4 The type note test (`dependents_test.go:744`) asserts the new sentence; the interface note test keeps the
+- [x] 1.4 The type note test (`dependents_test.go:744`) asserts the new sentence; the interface note test keeps the
   current sentence; #670's `complete: false` assertions keep passing.
 - [x] 1.5 Guard: `func F(xs ...I)` and `func G(m map[string]I)` give `I` no `parameter_of` dependent (the
   interface note's signature clause stays true).
@@ -25,7 +26,8 @@
 
 - [x] 2.1 Three edge specs in `source/fusion/lens/code/code.go:99-117` and the `Edges` doc comment.
 - [x] 2.2 `goTypeUseNote` in `processor/code-context/dependents.go:187-189` (D4); `goInterfaceNote` unchanged.
-- [ ] 2.3 Rebase the requirement text on #670 if it has merged first; otherwise merge `main` once it does.
+- [x] 2.3 Rebase the requirement text on #670 if it has merged first; otherwise merge `main` once it does. (Merged
+  `main` at `8cf9331`, which carries #670 and #711.)
 
 ## 3. Verification
 

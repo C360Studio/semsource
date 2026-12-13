@@ -19,15 +19,19 @@
 - `listDependents` derives roles from the lens (`impactRoles`, `processor/code-context/dependents.go:266-275`) and
   keys entries by distinct (role, source) (`:317`), so duplicate triples list once and new specs need no
   gateway code. `seedNote` (`:224`) holds `goInterfaceNote` (`:178`) and `goTypeUseNote` (`:187`).
-- #670 (PR #690, `go-type-dependents-incomplete`) sets `complete: false` on every Go struct or named type seed
-  because the type note applies; it modifies the same Requirement this change does.
+- #670 (merged) and #711 (merged as `8cf9331`) moved each Go note into the coverage table
+  (`processor/code-context/dependents.go:247-253`), whose rows set `complete: false` for every Go kind; a row's note
+  and test name are what this change edits. The #709 design read (archived
+  `2026-12-13-relationship-model-design-read`, issue map) keeps #655 lens-only; #712's Go type-checked index
+  takes over Go uses, with these roles as its signature roles.
 - `TestCodeLens_ImpactWalksTypeDependencies` (`source/fusion/lens/code/code_test.go:135`) is the engine-level
   pattern for asserting closure counts and reverse roles.
 
 ## Goals / Non-Goals
 
 Goal: K1 appears as a dependent of `ManifestPayload`, and a Go type's methods and signature users are listed.
-Non-goals: see the proposal (#671 owns body uses, map/channel/function, generic, variadic, cross-module).
+Non-goals: see the proposal (#712, absorbing #671, owns body uses, map/channel/function, generic, variadic,
+cross-module).
 
 ## Decisions
 
@@ -56,8 +60,8 @@ suffixes). Rejected: `taken_by`/`method` (do not say which edge it was).
 `goTypeUseNote`: "This index links a Go type from type declarations, package-level variable and constant types,
 and function signatures and receivers in the same module, so it can omit functions that build or convert it in
 their bodies, map, channel, function, generic and variadic types that use it, and references from another
-module." `complete` keeps #670's rule. `goInterfaceNote` is unchanged: "references in function signatures and
-bodies" stays true because `extractTypeName` has no ellipsis case and reduces a map to `map`, so `F(xs
+module." `complete` keeps #711's table row (false). `goInterfaceNote` is unchanged: "references in function
+signatures and bodies" stays true because `extractTypeName` has no ellipsis case and reduces a map to `map`, so `F(xs
 ...Graphable)` and `F(m map[string]Graphable)` still give no edge. Rejected: narrowing it to "bodies" (a healthy
 interface page says `complete: true`, so the narrower note would hide those misses).
 
@@ -78,8 +82,9 @@ An MCP client that matches only known role names sees three new ones in `depende
 
 ## Migration Plan
 
-Lens-only change; stored triples are walked on the next query, no reseed. Merges after #670: if #670's delta is not
-yet archived, this change's requirement text is rebased on it before review. Rollback is a revert.
+Lens-only change; stored triples are walked on the next query, no reseed. The requirement text is rebased on #670
+and #711 (both merged). When #712 lands, its checked edges carry these roles for Go; the lens specs stay as the
+fallback for every language. Rollback is a revert.
 
 ## Open Questions
 
