@@ -501,16 +501,17 @@ func (p *Parser) extractMethod(node *sitter.Node, content []byte, filePath strin
 			p.extractAnnotations(node, content),
 			p.extractModifiers(node, content)))
 	entity.Signature = renderMethodSignature(node, content)
+	bound := p.typeVarsAt(node, content, scope)
 
 	// Extract parameters
 	if params := node.ChildByFieldName("parameters"); params != nil {
-		entity.Parameters = p.extractParameters(params, content, filePath)
+		entity.Parameters = p.extractParameters(params, content, filePath, bound)
 	}
 
 	// Extract return type
 	if returnType := node.ChildByFieldName("type"); returnType != nil {
 		typeName := p.extractTypeReference(returnType, content)
-		if typeName != "" && typeName != "void" {
+		if _, isVar := bound[typeName]; typeName != "" && typeName != "void" && !isVar {
 			entity.Returns = append(entity.Returns, p.typeRefID(typeName, filePath))
 		}
 	}
@@ -534,6 +535,9 @@ func (p *Parser) extractFieldDeclaration(node *sitter.Node, content []byte, file
 		return nil
 	}
 	typeName := p.extractTypeReference(typeNode, content)
+	if _, isVar := p.typeVarsAt(nil, content, scope)[typeName]; isVar {
+		typeName = "" // an enclosing type's type variable: no edge (#718)
+	}
 
 	// Extract visibility and modifiers
 	visibility := p.extractVisibility(node, content)
@@ -672,7 +676,7 @@ func (p *Parser) extractConstructor(node *sitter.Node, content []byte, filePath 
 
 	// Extract parameters
 	if params := node.ChildByFieldName("parameters"); params != nil {
-		entity.Parameters = p.extractParameters(params, content, filePath)
+		entity.Parameters = p.extractParameters(params, content, filePath, p.typeVarsAt(node, content, scope))
 	}
 
 	if body := node.ChildByFieldName("body"); body != nil {
@@ -693,8 +697,24 @@ func (p *Parser) signatureIn(node *sitter.Node, content []byte, ctor bool, scope
 	return callableSignature(node, content, ctor, typeVars)
 }
 
-// extractParameters extracts parameter type entity IDs.
-func (p *Parser) extractParameters(params *sitter.Node, content []byte, filePath string) []string {
+// typeVarsAt returns the type variables in scope at a member of the type
+// declared at scope: every enclosing type's (collectTypeMembers' view) plus,
+// when decl is a generic method or constructor, its own. A use of one names no
+// declaration, so it gets no edge (#718).
+func (p *Parser) typeVarsAt(decl *sitter.Node, content []byte, scope []string) map[string]string {
+	var outer map[string]string
+	if cm := p.selfByScope[strings.Join(scope, ".")]; cm != nil {
+		outer = cm.typeVars
+	}
+	if decl == nil {
+		return outer
+	}
+	return typeVarBounds(decl.ChildByFieldName("type_parameters"), content, outer)
+}
+
+// extractParameters extracts parameter type entity IDs, skipping a type
+// variable in bound.
+func (p *Parser) extractParameters(params *sitter.Node, content []byte, filePath string, bound map[string]string) []string {
 	var paramTypes []string
 
 	for i := 0; i < int(params.NamedChildCount()); i++ {
@@ -702,7 +722,7 @@ func (p *Parser) extractParameters(params *sitter.Node, content []byte, filePath
 		if child.Type() == "formal_parameter" || child.Type() == "spread_parameter" {
 			if typeNode := child.ChildByFieldName("type"); typeNode != nil {
 				typeName := p.extractTypeReference(typeNode, content)
-				if typeName != "" {
+				if _, isVar := bound[typeName]; typeName != "" && !isVar {
 					paramTypes = append(paramTypes, p.typeRefID(typeName, filePath))
 				}
 			}
