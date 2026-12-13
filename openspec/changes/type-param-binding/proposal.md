@@ -1,6 +1,7 @@
 # Code graph: a type-parameter name never binds to another declaration
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:cdd9d86b60d9
 Track: quick (fixes four parsers to meet an existing Requirement of one capability, `code-reference-resolution`;
 adds no Requirement, exported surface, boot or durability path, or gate file).
 
