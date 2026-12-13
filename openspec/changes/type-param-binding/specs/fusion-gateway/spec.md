@@ -37,6 +37,20 @@ role however many of its parameters name the seed.
 - **WHEN** `code_impact` resolves darwin's `Platform`
 - **THEN** its dependents list only `impl_darwin.go`'s method under `receiver_of`
 
+#### Scenario: A Java nested class's users go to the nested class
+
+- **GIVEN** the nested `Server.Config` fixture of code-reference-resolution, parsed by the Java parser
+- **WHEN** `code_impact` resolves `Server.Config` and, separately, the top-level `Config`
+- **THEN** `Server.Config`'s dependents list `copy` under `parameter_of` and `returned_by`, and the top-level
+  `Config`'s list neither
+
+#### Scenario: A Python adapter's users go to the adapter class
+
+- **GIVEN** the `base.py`/`adapter.py` fixture of code-reference-resolution, parsed by the Python parser
+- **WHEN** `code_impact` resolves `adapter.Client` and, separately, `base.Client`
+- **THEN** `adapter.Client`'s dependents list `wrap` under `parameter_of` and `returned_by`; `base.Client`'s list
+  `adapter.Client` under `extended_by` and not `wrap`
+
 ## MODIFIED Requirements
 
 ### Requirement: Go type dependents disclose that functions using the type are not indexed

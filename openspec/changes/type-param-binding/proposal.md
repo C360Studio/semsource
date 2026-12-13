@@ -21,8 +21,12 @@ return it become its dependents.
   declaration or a syntax ancestor; a Python module-level `typing` TypeVar until a later class rebinds the name.
 - Go resolves a bare local type name, for every edge kind, from the same file first; else from a sibling only when
   exactly one declaration of the package compiles under the referring file's build constraints; else no edge.
+- Java resolves a bare type, after type variables, to the nearest enclosing (or same-file supertype's) member type
+  before the top-level fallback. Python follows module rebinding in source order (a local `class Client(Client)`
+  keeps its imported base, later signatures get the local class; `Other = int` ends `Other`'s import binding), and
+  a name bound in an enclosing class body gives no edge (nested classes are not entities).
 - The code lens walks `receiver`, `parameter` and `returns` for impact, relations and paths (roles `receiver_of`,
-  `parameter_of`, `returned_by`), reusing #655's specs, tests and per-language count table (PR #691).
+  `parameter_of`, `returned_by`), reusing #691 `e0a951a`'s three specs and tests; counts are rerun.
 - The Go type note says methods and signatures are linked; `complete` stays false. Interface note unchanged.
 
 ## Decisions you are making by approving
@@ -36,20 +40,19 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **A build-constrained declaration binds from a file with the same constraint.** `impl_linux.go` reaches
   `types_linux.go`'s `Platform` and never darwin's; an unconstrained file with only constrained candidates gets no
   edge. Recommended. The alternative, no edge to any constrained declaration, drops real same-variant edges.
-- **Methods, parameter users and returners count as a type's dependents in every language.** Impact counts grow:
-  #691 measured osh-core +18,458 entries (mostly `receiver_of`), semengine +6,360, httpx +541. Role names
-  `receiver_of`, `parameter_of`, `returned_by` are new to agents and costly to rename. Recommended.
-- **The lens change ships in this PR, with the beta.18 reset.** Stores corrected only by the reset (posted on
-  #674) walk the three predicates from the first release that has both. Recommended. The alternative splits the
-  lens into a later PR, a second review and release for no safety gain, since the mini runs released images.
+- **Walk the three predicates for all facets together with the parser fixes** (judge's wording), in every
+  language: methods, parameter users and returners become a type's dependents; impact counts grow (#691: osh-core
+  +18,458, semengine +6,360, httpx +541). The role names are new to agents and costly to rename. Recommended.
+- **The lens ships in this PR; the beta.18 reset (#674) clears old type-parameter, receiver and signature
+  triples.** Recommended. The alternative is a later lens PR: a second review and release for no safety gain.
 - **K1 is checked parser-side here; the live inventory runs at #674's regrade.** No stack in this PR.
   Recommended. The alternative takes the stack slot for an extra live run before the release.
 
 ## Non-goals
 
 Bodies, map/channel/function/variadic/generic-instance types and cross-module uses (#712); a bare name an external
-test package declares in another `_test.go` file (no edge); TypeVar re-exports or `typing_extensions`; Go call
-edges; coverage-table rows (#711); grader or question changes; the release, reset and regrade (#674).
+test package declares in another `_test.go` file (no edge); a Java member type inherited from another file's
+supertype; TypeVar re-exports or `typing_extensions`; Go call edges; coverage rows (#711); the release (#674).
 
 ## Consumers
 

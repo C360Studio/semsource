@@ -63,3 +63,41 @@ exactly one such declaration exists; else it SHALL give no edge.
 - **GIVEN** `Platform` declared only in `impl_darwin.go` and `impl_linux.go`, and an unconstrained `common.go` with `func Use(p Platform)`
 - **WHEN** `common.go` is parsed
 - **THEN** `Use` has no `parameter` edge
+
+### Requirement: Java bare types prefer the nearest enclosing member type
+
+After excluding type variables, a bare Java field, parameter or return type SHALL resolve to the member type of
+that name declared in the nearest enclosing type, or in a same-file supertype of an enclosing type, before any
+top-level or imported type of that name.
+
+#### Scenario: A nested class shadows a top-level class
+- **GIVEN** `Server.java` declaring top-level `class Config {}` and `class Server { static class Config {} Config cfg; Config copy(Config c) { return c; } class Inner { Config deep(Config c) { return c; } } }`
+- **WHEN** the file is parsed
+- **THEN** `cfg`'s reference, and `copy`'s and `deep`'s parameter and return, are `Server.Config`'s scoped ID, never the top-level `Config`
+
+#### Scenario: An inherited member type shadows a top-level class
+- **GIVEN** one file declaring `class Base { static class Node {} }`, top-level `class Node {}` and `class Sub extends Base { Node get() { return null; } }`
+- **WHEN** the file is parsed
+- **THEN** `get`'s return is `Base.Node`'s scoped ID
+
+### Requirement: Python bare names follow module bindings in source order
+
+A bare Python annotation or base name SHALL resolve by the module binding of that name in effect at its
+statement: an import's resolution, a local class's ID, or no edge for a `typing` TypeVar, a `def` or another
+assignment; a name not yet bound keeps the file-wide lookup. A class statement rebinds its name after its bases
+and body are extracted. In a method, a name bound in an enclosing class body SHALL give no edge.
+
+#### Scenario: An adapter subclass keeps its imported base
+- **GIVEN** `base.py` declaring `class Client`, and `adapter.py` with `from .base import Client`, `class Client(Client): pass` and `def wrap(x: Client) -> Client`
+- **WHEN** `adapter.py` is parsed
+- **THEN** `adapter.Client` extends `base.Client`, and `wrap`'s parameter and return are `adapter.Client`
+
+#### Scenario: An assignment ends an import binding
+- **GIVEN** `from .base import Other`, then `Other = int`, then `def alias(x: Other) -> Other`
+- **WHEN** the file is parsed
+- **THEN** `alias` has no `parameter` or `returns` edge
+
+#### Scenario: A class-body name gives no edge
+- **GIVEN** a module-level `class Config` and `class Server:` whose body declares `class Config` and `def copy(self, c: Config) -> Config`
+- **WHEN** the file is parsed
+- **THEN** `copy` has no edge to the module-level `Config`

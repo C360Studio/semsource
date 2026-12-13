@@ -44,15 +44,30 @@
 - [ ] 4.3 Count check, no stack: rerun #691's per-language table (comment 7671449094) with these parsers and post
   it on the PR.
 
-## 5. Lens and note (D3, D4, D5), reused from PR #691 `e0a951a`
+## 4b. Java and Python shadowing (D6, D7)
+
+- [ ] 4b.1 Repro (fails on main): Java `Server.Config` and `Base.Node` fixtures and Python `base.py`/`adapter.py`,
+  `Other = int` and class-body `Config` fixtures, per the code-reference-resolution scenarios, through parsed IDs;
+  both the right and the wrong seed checked, and the Python base edge kept.
+- [ ] 4b.2 Java: in `typeRefID`'s callers, after `typeVarsAt`, walk the scope chain outward through `selfByScope`
+  (and each level's same-file `supers`) before `localKinds`; build the scoped ID as the definition does. Mark the
+  cross-file supertype limit `// shortcut:`.
+- [ ] 4b.3 Python: the source-order walk records each module name's latest binding (import, local class, other)
+  after each top-level statement, a class after its extraction; bare-name lookup consults it before the file-wide
+  import map; a method's names bound in enclosing class bodies give no edge. The TypeVar tracking folds into it.
+
+## 5. Lens and note (D3, D4, D5), reused from PR #691 `e0a951a` (63e8078 holds only receiver)
 
 - [ ] 5.1 Repro: `TestCodeLens_ImpactWalksSignatureAndReceiverEdges` (engine closure and relations) and
-  `signature_dependents_test.go` (parser to `listDependents`) from #691, extended with the shadowing and
-  build-variant scenarios; the note test asserts D4's sentence.
+  `signature_dependents_test.go` (parser to `listDependents`) from `e0a951a`, extended with the type-parameter,
+  build-variant, Java nested and Python adapter scenarios (right and wrong seeds); the note test asserts D4.
 - [ ] 5.2 Add the three edge specs to `source/fusion/lens/code/code.go` and D4's `goTypeUseNote`.
 - [ ] 5.3 K1 parser-side: semsource's `ManifestPayload` gains `returned_by` `Component.marshalManifest` through
   `listDependents` over the parsed tree at the inventory pin.
-- [ ] 5.4 `ateam mutate` on `localTypeTarget`, the constraint key and each edge spec; `task lint`, `task verify`,
+- [ ] 5.4 Post on #674 that the beta.18 reset also clears old receiver and signature triples (adds to comment
+  7676565739).
+- [ ] 5.5 `ateam mutate` on `localTypeTarget`, the constraint key, the Java scope walk, the Python bindings and each
+  edge spec; `task lint`, `task verify`,
   `go test -race -tags=integration ./processor/code-context/... ./source/fusion/...`.
 
 ## 6. Land
