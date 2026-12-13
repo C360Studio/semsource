@@ -1,6 +1,6 @@
 # Design read: SemSource's code-graph relationship model
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-13) sha256:cf544c819b09
 
 Track: design (a design read across `code-call-graph`, `code-reference-resolution` and `fusion-gateway`; its
 recommendation may add Requirements or a language-server boot dependency). Scope set by the owner's decision of
