@@ -6,11 +6,13 @@
 # names. Asked at the harness's gate, then settled after the doc-link reconcile.
 #   run-rel-tier1.sh <corpus-rel.sh tree>      (bash, from the repository root)
 #
-# Exit status: the first failure wins. A failed measuring step exits with its
-# own status; then 4 when the semembed counters could not be read (the seed's
-# provider cost is reported "unavailable", never computed from a missing
-# sample); then 5 when cleanup (final status, log, sampler or stop) failed.
-# The project is stopped on every path, including a failed first startup.
+# Exit status: the chronologically first failure wins. A failed step (a timeline
+# write included) exits with its own status and nothing after it runs; 4 when a
+# semembed counter read failed (the seed's provider cost is reported
+# "unavailable", never computed from a missing sample; measuring goes on); 5
+# when cleanup (stopping the active step and sampler, final status, log, stop)
+# failed; 143/130/129 on TERM/INT/HUP. Cleanup is a trap installed before the
+# first startup and runs exactly once, so the project is stopped on every path.
 # test-run-rel-tier1.sh exercises these paths with stubs.
 set -uo pipefail
 corpus=$(cd "${1:?usage: run-rel-tier1.sh <corpus-dir>}" && pwd) || exit 2
@@ -59,41 +61,59 @@ sample() {
 	done
 }
 
-sampler="" counters_ok=true
+# Long steps run as their own process group (set -m), so an interrupted wait
+# can end the step and everything it started; the sampler likewise.
+set -m
+sampler="" active="" rc=0 cleaned=false
+fail_with() { [ "$rc" -ne 0 ] || rc=$1; } # the chronologically first failure wins
+step() { # step <cmd...>: run in the background and wait, so a signal interrupts the wait
+	"$@" &
+	active=$!
+	wait "$active"
+	local s=$?
+	active=""
+	return $s
+}
+gate_band() { ask rel-v1-beta17-tier1-B 2>&1 | ts >"$E/run-gate-timestamped.txt"; }
+settled_band() { ask rel-v1-beta17-tier1-B-linked 2>&1 | ts >"$E/run-settled-timestamped.txt"; }
 measure() {
-	local c0 c1
+	local c0="" c1="" ok=true
 	: >"$E/timeline.txt" || return 1
-	dc up -d --wait semembed || return
-	c0=$(counters) || { counters_ok=false; echo "semembed counters unreadable before the seed" >&2; }
-	note "up nats semsource"
-	dc up -d nats semsource || return
+	step dc up -d --wait semembed || return
+	c0=$(counters) || { ok=false; fail_with 4; echo "semembed counters unreadable before the seed" >&2; }
+	note "up nats semsource" || return
+	step dc up -d nats semsource || return
 	sample &
 	sampler=$!
-	ask rel-v1-beta17-tier1-B 2>&1 | ts >"$E/run-gate-timestamped.txt" || return
-	c1=$(counters) || { counters_ok=false; echo "semembed counters unreadable after the gate band" >&2; }
-	if $counters_ok; then
+	step gate_band || return
+	c1=$(counters) || { ok=false; fail_with 4; echo "semembed counters unreadable after the gate band" >&2; }
+	if $ok; then
 		read -r r0 k0 <<<"$c0"
 		read -r r1 k1 <<<"$c1"
-		note "gate band done; seed provider requests=$((r1 - r0)) tokens=$((k1 - k0))"
+		note "gate band done; seed provider requests=$((r1 - r0)) tokens=$((k1 - k0))" || return
 	else
-		note "gate band done; seed provider requests=unavailable tokens=unavailable"
+		note "gate band done; seed provider requests=unavailable tokens=unavailable" || return
 	fi
-	inv rel-v1-beta17-tier1-inventory || return
-	note "gate inventory done"
-	linked || return
-	note "doc links reconciled"
-	ask rel-v1-beta17-tier1-B-linked 2>&1 | ts >"$E/run-settled-timestamped.txt" || return
-	inv rel-v1-beta17-tier1-inventory-linked || return
-	note "settled band + inventory done"
+	step inv rel-v1-beta17-tier1-inventory || return
+	note "gate inventory done" || return
+	step linked || return
+	note "doc links reconciled" || return
+	step settled_band || return
+	step inv rel-v1-beta17-tier1-inventory-linked || return
+	note "settled band + inventory done" || return
 }
-# cleanup: always runs; reports each failure and returns non-zero if any step failed.
+# cleanup: runs once; reports each failure and returns non-zero if any step failed.
 cleanup() {
 	local bad=0
-	if [ -n "$sampler" ]; then
-		kill "$sampler" 2>/dev/null
-		wait "$sampler" 2>/dev/null
-		kill -0 "$sampler" 2>/dev/null && { echo "status sampler did not stop" >&2; bad=1; }
-	fi
+	$cleaned && return 0
+	cleaned=true
+	for g in $active $sampler; do
+		kill -TERM -- "-$g" 2>/dev/null
+		wait "$g" 2>/dev/null
+		local n=0
+		while kill -0 -- "-$g" 2>/dev/null && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+		kill -0 -- "-$g" 2>/dev/null && { echo "process group $g did not stop" >&2; bad=1; }
+	done
 	curl -sf --max-time 5 127.0.0.1:48080/source-manifest/status >"$E/status-final.json" \
 		|| { echo "final status not captured" >&2; bad=1; }
 	docker logs $P-semsource-1 >"$E/semsource.log" 2>&1 || { echo "semsource log not captured" >&2; bad=1; }
@@ -101,12 +121,15 @@ cleanup() {
 	rm -rf "$C"
 	return $bad
 }
+finish() {
+	trap - EXIT TERM INT HUP
+	cleanup || fail_with 5
+	[ "$rc" -eq 0 ] || echo "relationship Tier 1 leg failed (exit $rc); see $E" >&2
+	exit "$rc"
+}
+trap finish EXIT
+trap 'fail_with 143; finish' TERM
+trap 'fail_with 130; finish' INT
+trap 'fail_with 129; finish' HUP
 
-measure
-rc=$?
-cleanup
-crc=$?
-[ $rc -ne 0 ] || $counters_ok || rc=4
-[ $rc -ne 0 ] || [ $crc -eq 0 ] || rc=5
-[ $rc -eq 0 ] || echo "relationship Tier 1 leg failed (exit $rc); see $E" >&2
-exit $rc
+measure || fail_with $?

@@ -41,6 +41,8 @@ EOF
 #!/usr/bin/env bash
 echo "run $1 $SEMSOURCE_HOST:$SEMSOURCE_HTTP_PORT" >>"$STUB/calls"
 [ "$1" = rel-v1-beta17-tier1-B ] && cp "$STUB/metrics.after" "$STUB/metrics"
+# BLOCK_GATE: the gate band blocks until killed, as a slow seed would.
+[ "$1" = rel-v1-beta17-tier1-B ] && [ -n "${BLOCK_GATE:-}" ] && { touch "$STUB/gate-blocked"; sleep 299; }
 exit "${RUN_RC:-0}"
 EOF
 	cat >"$T/scripts/scorecard/inventory.sh" <<'EOF'
@@ -99,5 +101,37 @@ setup; export RUN_RC=3 STOP_RC=1; run; unset RUN_RC STOP_RC
 check "earlier failure is not masked" [ "$got" -eq 3 ]
 check "failed band still stops the project" stopped_project
 check "failed band asks nothing more" [ "$(grep -cE '^(run|inventory) ' "$STUB/calls")" -eq 1 ]
+
+# 4c. A counter read fails, then a band fails: the earlier failure (4) wins.
+setup; export METRICS_RC=7 RUN_RC=3; run; unset METRICS_RC RUN_RC
+check "first failure wins over a later one" [ "$got" -eq 4 ]
+check "failed band after lost counters still stops" stopped_project
+
+# 5. A timeline write fails (tee exits 1 on the cost line only): nonzero, nothing after it, one stop.
+setup
+cat >"$T/bin/tee" <<'EOF'
+#!/usr/bin/env bash
+l=$(cat)
+case $l in *requests=*) exit 1 ;; esac
+printf '%s\n' "$l" | /usr/bin/tee "$@"
+EOF
+chmod +x "$T/bin/tee"; run
+check "failed timeline write exits nonzero" [ "$got" -ne 0 ]
+check "failed timeline write runs no inventory" bash -c '! grep -q "^inventory " "$1"' _ "$STUB/calls"
+check "failed timeline write stops the project once" [ "$(stops)" -eq 1 ]
+check "failed timeline write stop names the project" stopped_project
+
+# 6. TERM while the gate band is blocked: exit 143, one scoped stop, nothing of the run survives.
+setup
+(cd "$T" && BLOCK_GATE=1 PATH="$T/bin:$PATH" exec scripts/scorecard/results/rel-v1-beta17-tier1/run-rel-tier1.sh "$T/corpus") >"$T/out" 2>&1 &
+pid=$!
+n=0; until [ -e "$STUB/gate-blocked" ] || [ $n -ge 100 ]; do sleep 0.1; n=$((n + 1)); done
+check "gate band reached the block" [ -e "$STUB/gate-blocked" ]
+kill -TERM "$pid"; wait "$pid"; got=$?
+check "TERM exits 143" [ "$got" -eq 143 ]
+check "TERM stops the project once" [ "$(stops)" -eq 1 ]
+check "TERM stop names the project" stopped_project
+check "TERM leaves no runner, sampler or step process" bash -c '! pgrep -f "$1" >/dev/null && ! pgrep -fx "sleep 299" >/dev/null' _ "$T/corpus"
+pkill -f "$T/corpus"; pkill -fx "sleep 299" # reap anything a failing runner leaked (only this test's processes)
 
 [ "$fails" -eq 0 ] && echo "run-rel-tier1.sh tests passed" || { echo "$fails failed"; exit 1; }
