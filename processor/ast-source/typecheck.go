@@ -149,23 +149,45 @@ func checkInputs(root string, results []*semsourceast.ParseResult) map[string]st
 
 // moduleLoads is one "./..." load per Go module holding a parsed Go file:
 // the nearest directory at or above the file, within the root, with a go.mod.
+// Beside "./..." each loads every package of its module that declares a field
+// entity, as a watch re-check does (recheckLoad), so a seed, a re-check and a
+// sweep read the same field owners from source, including a package "./..."
+// skips (go-field-entities D3; #722 judge ruling on review 3).
 func moduleLoads(root string, results []*semsourceast.ParseResult) []golang.CheckLoad {
 	seen := map[string]string{} // directory → module directory ("" when none)
-	mods := map[string]bool{}
+	mods := map[string]map[string]bool{}
 	for _, r := range results {
 		if r == nil || !strings.EqualFold(filepath.Ext(r.Path), ".go") {
 			continue
 		}
-		if mod := moduleDirOf(root, filepath.Dir(filepath.Join(root, r.Path)), seen); mod != "" {
-			mods[mod] = true
+		dir := filepath.Dir(filepath.Join(root, r.Path))
+		mod := moduleDirOf(root, dir, seen)
+		if mod == "" {
+			continue
+		}
+		if mods[mod] == nil {
+			mods[mod] = map[string]bool{}
+		}
+		if slices.ContainsFunc(r.Entities, func(e *semsourceast.CodeEntity) bool { return e.Type == semsourceast.TypeField }) {
+			mods[mod][modulePattern(mod, dir)] = true
 		}
 	}
 	loads := make([]golang.CheckLoad, 0, len(mods))
-	for mod := range mods {
-		loads = append(loads, golang.CheckLoad{Dir: mod, Pattern: "./..."})
+	for mod, owners := range mods {
+		loads = append(loads, golang.CheckLoad{Dir: mod, Pattern: "./...", Also: slices.Sorted(maps.Keys(owners))})
 	}
 	slices.SortFunc(loads, func(a, b golang.CheckLoad) int { return strings.Compare(a.Dir, b.Dir) })
 	return loads
+}
+
+// modulePattern is the go command pattern naming directory d from its
+// module directory mod ("." or "./rel").
+func modulePattern(mod, d string) string {
+	rel, err := filepath.Rel(mod, d)
+	if err != nil || rel == "." {
+		return "."
+	}
+	return "./" + filepath.ToSlash(rel)
 }
 
 func moduleDirOf(root, dir string, seen map[string]string) string {
@@ -276,13 +298,7 @@ func recheckLoad(root, dir string, decls golang.DeclIndex) golang.CheckLoad {
 	if mod == "" {
 		return golang.CheckLoad{Dir: abs, Pattern: "."}
 	}
-	pattern := func(d string) string {
-		rel, err := filepath.Rel(mod, d)
-		if err != nil || rel == "." {
-			return "."
-		}
-		return "./" + filepath.ToSlash(rel)
-	}
+	pattern := func(d string) string { return modulePattern(mod, d) }
 	also := map[string]bool{}
 	for rel, ds := range decls {
 		d := filepath.Join(root, filepath.Dir(rel))

@@ -61,9 +61,14 @@
 - [x] 5.1 Finding 2: a field matches only when its file type-checked in every package holding it (`c.checked`),
   test variants included. Test: `TestCheckFieldOfAFailedPackageHasNoIncomingEdge` (no edge on a seed or a re-check,
   restored once the error is fixed).
-- [x] 5.2 Finding 1: a field in a directory `./...` skips (testdata/, `_` or `.` prefixed) is never matched, so a
-  seed, an importer's re-check and a sweep agree; contested as a recall gain under the realism bar (PR reply). Test:
-  `TestCheckFieldUsesAgreeBetweenSeedAndRecheck`.
+- [x] 5.2 Finding 1, as the judge ruled on review 3 (PR #722): Match an admitted field by its exact physical origin
+  when its owner was loaded from source and its file checked successfully. Give seed and sweep the same admitted
+  same-module field owners as watch through the existing CheckLoad.Also mechanism. Keep watch-relative identity.
+  (`moduleLoads` names every same-module directory holding a field entity beside `./...`, deduplicated per load;
+  round 2's directory veto is removed.) Tests: `TestCheckFieldUsesAgreeBetweenSeedAndRecheck` (skipped-child owners:
+  an edge on seed, edit and sweep when loaded and checked, none when export-only),
+  `TestCheckFieldUsesInAModuleBelowASkippedLookingDirectory` (`_services/api` with its own go.mod and an ordinary
+  control: the exact field ID on seed, edit and sweep), `TestModuleLoadsReadFieldOwnersBesideTheWildcard`.
 - [x] 5.3 Each guard reverted as an overlay mutant is caught by its test.
 
 - [ ] 3.5 Archive this change.

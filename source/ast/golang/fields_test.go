@@ -452,25 +452,58 @@ func fieldUses(e *ast.CodeEntity) []string {
 	return out
 }
 
-// checkUse runs one load over a fresh parse of root, as a seed (./...) or as
-// a watch re-check of ./use with the owner beside it, and returns use.Read's
-// field uses.
-func checkUse(t *testing.T, root, owner string, recheck bool) []string {
+// checkUse runs one load over a fresh parse of root, as ast-source's loads
+// give it: a seed or sweep ("./..." with the field owner beside it, as
+// moduleLoads gives) or a watch re-check of ./use with the owner beside it
+// (recheckLoad), and returns use.Read's field uses. mod is the module
+// directory under root ("" for root), owner the owner's directory in it.
+// exportOnly leaves the owner out of Also.
+func checkUse(t *testing.T, root, mod, owner string, recheck, exportOnly bool) []string {
 	t.Helper()
 	results := parseModule(t, root)
-	cfg := CheckConfig{Root: root, Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}
+	dir := filepath.Join(root, mod)
+	also := []string{"./" + owner}
+	if exportOnly {
+		also = nil
+	}
+	cfg := CheckConfig{Root: root, Loads: []CheckLoad{{Dir: dir, Pattern: "./...", Also: also}}}
 	checked := results
+	useRel := filepath.ToSlash(filepath.Join(mod, "use/use.go"))
 	if recheck {
-		use, others := splitResults(results, "use/use.go")
-		cfg.Loads = []CheckLoad{{Dir: root, Pattern: "./use", Also: []string{"./" + owner}}}
+		use, others := splitResults(results, useRel)
+		cfg.Loads = []CheckLoad{{Dir: dir, Pattern: "./use", Also: also}}
 		cfg.Decls, checked = DeclsOf(others), use
 	}
 	Check(context.Background(), cfg, checked)
-	e := entityByID(results, "acme.test-platform.proj.golang.function.use-use-go-Read")
-	if e == nil {
-		t.Fatal("no Read entity")
+	for _, r := range results {
+		if r.Path != useRel {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e.Name == "Read" {
+				return fieldUses(e)
+			}
+		}
 	}
-	return fieldUses(e)
+	t.Fatal("no Read entity")
+	return nil
+}
+
+// fieldIDOf is the ID the parser minted for the field name in the file rel.
+func fieldIDOf(t *testing.T, root, rel, name string) string {
+	t.Helper()
+	for _, r := range parseModule(t, root) {
+		if r.Path != rel {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e.Type == ast.TypeField && e.Name == name {
+				return e.ID
+			}
+		}
+	}
+	t.Fatalf("no field %s in %s", name, rel)
+	return ""
 }
 
 // A field of a package that failed type checking, in its own files or only in
@@ -492,7 +525,7 @@ func TestCheckFieldOfAFailedPackageHasNoIncomingEdge(t *testing.T) {
 			"use/use.go":       "package use\n\nimport \"example.com/fe/config\"\n\nfunc Read(c config.Config) []string { return c.SourceRoots }\n",
 		})
 		for _, recheck := range []bool{false, true} {
-			if got := checkUse(t, root, "config", recheck); len(got) != 0 {
+			if got := checkUse(t, root, "", "config", recheck, false); len(got) != 0 {
 				t.Errorf("%s, recheck %v: field uses %v, want none", tc.name, recheck, got)
 			}
 		}
@@ -500,36 +533,70 @@ func TestCheckFieldOfAFailedPackageHasNoIncomingEdge(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, recheck := range []bool{false, true} {
-			if got := checkUse(t, root, "config", recheck); !slices.Equal(got, []string{field}) {
+			if got := checkUse(t, root, "", "config", recheck, false); !slices.Equal(got, []string{field}) {
 				t.Errorf("%s fixed, recheck %v: field uses %v, want %s", tc.name, recheck, got, field)
 			}
 		}
 	}
 }
 
-// A field owner the go command's ./... skips (testdata/, a _ directory) gets
-// the same answer on a seed and on an importer's re-check, so a sweep never
-// flips it (#722 review 2, finding 1). A normal owner links in both.
+// A field owner the go command's ./... skips (testdata/, a _ directory) is
+// loaded from source beside ./... on a seed and a sweep as on an importer's
+// re-check, so all three give the same edge; left out of the load (export data
+// only), it gives none on any (#722 review 2, finding 1; judge ruling on review
+// 3). A normal owner behaves the same.
 // spec: code-call-graph / Checked Go edges target only indexed declarations
 func TestCheckFieldUsesAgreeBetweenSeedAndRecheck(t *testing.T) {
 	needGo(t)
-	for _, tc := range []struct {
-		owner string
-		want  []string
-	}{
-		{"config", []string{fieldIDPrefix + "config-config-go-Config-SourceRoots"}},
-		{"testdata/config", nil},
-		{"_config", nil},
-	} {
+	for _, owner := range []string{"config", "testdata/config", "_config"} {
 		root := writeModule(t, map[string]string{
-			"go.mod":                "module example.com/sw\n\ngo 1.22\n",
-			tc.owner + "/config.go": "package config\n\ntype Config struct{ SourceRoots []string }\n",
-			"use/use.go": "package use\n\nimport \"example.com/sw/" + tc.owner + "\"\n\n" +
+			"go.mod":             "module example.com/sw\n\ngo 1.22\n",
+			owner + "/config.go": "package config\n\ntype Config struct{ SourceRoots []string }\n",
+			"use/use.go": "package use\n\nimport \"example.com/sw/" + owner + "\"\n\n" +
 				"func Read(c config.Config) []string { return c.SourceRoots }\n",
 		})
+		want := []string{fieldIDOf(t, root, owner+"/config.go", "SourceRoots")}
+		for _, exportOnly := range []bool{false, true} {
+			if exportOnly && owner == "config" {
+				continue // ./... itself loads an ordinary owner from source
+			}
+			w := want
+			if exportOnly {
+				w = nil
+			}
+			for i, recheck := range []bool{false, true, false} { // seed, importer edit, sweep
+				if got := checkUse(t, root, "", owner, recheck, exportOnly); !slices.Equal(got, w) {
+					t.Errorf("%s export-only %v step %d: field uses %v, want %v", owner, exportOnly, i, got, w)
+				}
+			}
+		}
+	}
+}
+
+// A module whose go.mod sits below a directory ./... would skip from the watch
+// root (_services/api) is an ordinary module to the go command: its field uses
+// link on a seed, an importer's re-check and a sweep, as an ordinary control's
+// do (judge ruling on #722 review 3). The IDs keep the watch-relative path (the
+// leading _ is sanitized with its hash suffix, as for every entity).
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckFieldUsesInAModuleBelowASkippedLookingDirectory(t *testing.T) {
+	needGo(t)
+	for _, tc := range []struct{ mod, want string }{
+		{"_services/api", fieldIDPrefix + "services-api-config-config-go-f8e3475b-Config-SourceRoots"},
+		{"services/api", fieldIDPrefix + "services-api-config-config-go-Config-SourceRoots"},
+	} {
+		root := writeModule(t, map[string]string{
+			tc.mod + "/go.mod":           "module example.com/api\n\ngo 1.22\n",
+			tc.mod + "/config/config.go": "package config\n\ntype Config struct{ SourceRoots []string }\n",
+			tc.mod + "/use/use.go": "package use\n\nimport \"example.com/api/config\"\n\n" +
+				"func Read(c config.Config) []string { return c.SourceRoots }\n",
+		})
+		if got := fieldIDOf(t, root, tc.mod+"/config/config.go", "SourceRoots"); got != tc.want {
+			t.Fatalf("%s: field ID %s, want %s", tc.mod, got, tc.want)
+		}
 		for i, recheck := range []bool{false, true, false} { // seed, importer edit, sweep
-			if got := checkUse(t, root, tc.owner, recheck); !slices.Equal(got, tc.want) {
-				t.Errorf("%s step %d: field uses %v, want %v", tc.owner, i, got, tc.want)
+			if got := checkUse(t, root, tc.mod, "config", recheck, false); !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("%s step %d: field uses %v, want %s", tc.mod, i, got, tc.want)
 			}
 		}
 	}

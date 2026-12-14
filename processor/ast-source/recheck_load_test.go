@@ -33,3 +33,43 @@ func TestRecheckLoadReadsFieldOwnersFromSource(t *testing.T) {
 		t.Errorf("load = %+v, want ./use with Also [./api ./config]", l)
 	}
 }
+
+// TestModuleLoadsReadFieldOwnersBesideTheWildcard: a seed's load for each
+// module names, beside "./...", every directory of that module whose parse
+// holds a field entity, once, including one "./..." skips, so a seed and a
+// watch re-check read the same field owners from source (judge ruling on #722
+// review 3). A nested module's owners go to its own load.
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestModuleLoadsReadFieldOwnersBesideTheWildcard(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{".", "_services/api"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "go.mod"), []byte("module example.com/x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	field := func(path string) *semsourceast.ParseResult {
+		return &semsourceast.ParseResult{Path: path, Entities: []*semsourceast.CodeEntity{{Type: semsourceast.TypeField}}}
+	}
+	plain := func(path string) *semsourceast.ParseResult {
+		return &semsourceast.ParseResult{Path: path, Entities: []*semsourceast.CodeEntity{{Type: semsourceast.TypeFunction}}}
+	}
+	loads := moduleLoads(root, []*semsourceast.ParseResult{
+		field("config/a.go"), field("config/b.go"), field("testdata/fx/fx.go"), plain("util/u.go"),
+		field("_services/api/config/c.go"), plain("_services/api/use/use.go"),
+	})
+	want := []golang.CheckLoad{
+		{Dir: root, Pattern: "./...", Also: []string{"./config", "./testdata/fx"}},
+		{Dir: filepath.Join(root, "_services/api"), Pattern: "./...", Also: []string{"./config"}},
+	}
+	if len(loads) != len(want) {
+		t.Fatalf("loads = %+v, want %+v", loads, want)
+	}
+	for i := range want {
+		if loads[i].Dir != want[i].Dir || loads[i].Pattern != want[i].Pattern || !slices.Equal(loads[i].Also, want[i].Also) {
+			t.Errorf("load %d = %+v, want %+v", i, loads[i], want[i])
+		}
+	}
+}
