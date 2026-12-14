@@ -1,6 +1,7 @@
 # Go string literals and struct tags are findable by exact match
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:084f57f64681
 
 Track: design (adds a Requirement to `fusion-gateway` and one to `code-reference-resolution`; adds Go predicates and
 a search seed route). The direction is #709 D5 A, approved by the owner at `sha256:cf544c819b09` (PR #710, archived
