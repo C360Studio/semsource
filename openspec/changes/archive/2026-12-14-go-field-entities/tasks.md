@@ -80,4 +80,4 @@
 - [x] 6.2 A judge re-approves the changed digest against the owner's words (sha256:e6278839857b, after a wording-only cut
   of the Requirement to 500 characters).
 
-- [ ] 3.5 Archive this change.
+- [x] 3.5 Archive this change.
