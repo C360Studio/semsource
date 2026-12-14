@@ -1,0 +1,4 @@
+# #712 task 3.4 offline boot: no route out (internal network), empty module/build cache.
+networks:
+  c360:
+    internal: true

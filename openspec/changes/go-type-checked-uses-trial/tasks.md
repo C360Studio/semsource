@@ -43,10 +43,10 @@
 - [ ] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration ./processor/ast-source/...
   ./processor/code-context/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the mapping and disagreement branches are each caught.
-- [ ] 3.3 Without a stack: run the checker over the `corpus-rel.sh` tree and report each of the 13 entries (I01 K1
+- [x] 3.3 Without a stack: run the checker over the `corpus-rel.sh` tree and report each of the 13 entries (I01 K1
   K2 K3 K5, I02 H1-H7, I04 E8 E11) found or why not, every emitted edge gopls v0.20.0 does not report, and the hand
   baseline beside the checked result with each correct hand edge the checker dropped (D3).
-- [ ] 3.4 On the owner's message (stack slot): seed time on the relationship corpus and image size, `main` against
+- [x] 3.4 On the owner's message (stack slot): seed time on the relationship corpus and image size, `main` against
   this build; offline boot; the set-2002 inventory regraded. Built images removed afterwards.
-- [ ] 3.5 The trial report in the PR says pass or fail, and what follows for #671, #702 and #703.
+- [x] 3.5 The trial report in the PR says pass or fail, and what follows for #671, #702 and #703.
 - [ ] 3.6 Archive this change.

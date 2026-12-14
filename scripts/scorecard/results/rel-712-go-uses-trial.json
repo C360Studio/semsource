@@ -1,0 +1,4136 @@
+{
+  "entries": [
+    {
+      "ID": "E11",
+      "Repo": "github-com-c360studio-semteams",
+      "Path": "cmd/semteams/chainpause/decision_handler.go",
+      "Symbol": "NewNATSPauseDataReader",
+      "TgtRepo": "github-com-c360studio-semteams",
+      "TgtPath": "cmd/semteams/chainpause/decision_handler.go",
+      "Tgt": "DefaultGraphQueryEntitySubject",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "E8",
+      "Repo": "github-com-c360studio-semteams",
+      "Path": "cmd/semteams/chain/entity_reader.go",
+      "Symbol": "NewNATSEntityReader",
+      "TgtRepo": "github-com-c360studio-semteams",
+      "TgtPath": "cmd/semteams/chain/entity_reader.go",
+      "Tgt": "DefaultGraphQueryEntitySubject",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "H1",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/ast/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H2",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/audio/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H3",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/cfgfile/handler.go",
+      "Symbol": "ConfigHandler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H4",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/git/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H5",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/image/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H6",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/url/handler.go",
+      "Symbol": "URLHandler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H7",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/video/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "K1",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "processor/source-manifest/component.go",
+      "Symbol": "marshalManifest",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestPayload",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "K2",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "processor/source-manifest/component.go",
+      "Symbol": "publishManifest",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestType",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "K3",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "processor/source-manifest/payload_registry.go",
+      "Symbol": "RegisterPayloads",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestPayload",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "K5",
+      "Repo": "github-com-c360studio-semteams",
+      "Path": "cmd/semteams/semsource/payload.go",
+      "Symbol": "RegisterPayloads",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestPayload",
+      "Hand": null,
+      "Checked": null,
+      "Why": "target in another repository: no in-pass edge; the trial maps only peer functions and methods"
+    }
+  ],
+  "repos": [
+    {
+      "check_seconds": 18.349997421,
+      "dropped_hand_retyped": 0,
+      "edges_after": {
+        "code.relationship.calls": 27489,
+        "code.relationship.embeds": 66,
+        "code.relationship.implements": 526,
+        "code.relationship.references": 1394,
+        "code.relationship.uses": 24620
+      },
+      "failures": null,
+      "files": 1460,
+      "files_checked": 1223,
+      "gopls_checked": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 49340,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager-go-ComponentManager-createComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateCreated"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager-go-ComponentManager-createComponent",
+              "Path": "service/component_manager.go",
+              "Name": "createComponent",
+              "Start": 429,
+              "End": 468,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateCreated",
+              "Path": "component/lifecycle.go",
+              "Name": "StateCreated",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateCreated"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Path": "component/lifecycle.go",
+              "Name": "String",
+              "Start": 26,
+              "End": 41,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateCreated",
+              "Path": "component/lifecycle.go",
+              "Name": "StateCreated",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_prop_test-go-newCMPropHistory",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_prop_test-go-newCMPropHistory",
+              "Path": "service/component_manager_prop_test.go",
+              "Name": "newCMPropHistory",
+              "Start": 236,
+              "End": 290,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized",
+              "Path": "component/lifecycle.go",
+              "Name": "StateInitialized",
+              "Start": 16,
+              "End": 16,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Path": "component/lifecycle.go",
+              "Name": "String",
+              "Start": 26,
+              "End": 41,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized",
+              "Path": "component/lifecycle.go",
+              "Name": "StateInitialized",
+              "Start": 16,
+              "End": 16,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_start_barrier_test-go-TestComponentManagerStart_ProviderFailurePreventsConsumerPhase",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_start_barrier_test-go-TestComponentManagerStart_ProviderFailurePreventsConsumerPhase",
+              "Path": "service/component_manager_start_barrier_test.go",
+              "Name": "TestComponentManagerStart_ProviderFailurePreventsConsumerPhase",
+              "Start": 154,
+              "End": 179,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized",
+              "Path": "component/lifecycle.go",
+              "Name": "StateInitialized",
+              "Start": 16,
+              "End": 16,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager-go-ComponentManager-createComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager-go-ComponentManager-createComponent",
+              "Path": "service/component_manager.go",
+              "Name": "createComponent",
+              "Start": 429,
+              "End": 468,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateInitialized",
+              "Path": "component/lifecycle.go",
+              "Name": "StateInitialized",
+              "Start": 16,
+              "End": 16,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.processor-rule-deadline_sweep_test-go-TestDeadlineSweeperStall",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.processor-rule-deadline_sweep_test-go-TestDeadlineSweeperStall",
+              "Path": "processor/rule/deadline_sweep_test.go",
+              "Name": "TestDeadlineSweeperStall",
+              "Start": 368,
+              "End": 417,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded",
+              "Path": "component/discovery.go",
+              "Name": "HealthDegraded",
+              "Start": 73,
+              "End": 73,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle_type-go-Lifecycle-Health",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle_type-go-Lifecycle-Health",
+              "Path": "component/lifecycle_type.go",
+              "Name": "Health",
+              "Start": 102,
+              "End": 123,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded",
+              "Path": "component/discovery.go",
+              "Name": "HealthDegraded",
+              "Start": 73,
+              "End": 73,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-lifecycle_type_test-go-wantHealth",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-lifecycle_type_test-go-wantHealth",
+              "Path": "component/lifecycle_type_test.go",
+              "Name": "wantHealth",
+              "Start": 126,
+              "End": 136,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded",
+              "Path": "component/discovery.go",
+              "Name": "HealthDegraded",
+              "Start": 73,
+              "End": 73,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.processor-graph-ingest-poison_scoping_test-go-TestPoisonRepairRecoveryWithoutRestart",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.processor-graph-ingest-poison_scoping_test-go-TestPoisonRepairRecoveryWithoutRestart",
+              "Path": "processor/graph-ingest/poison_scoping_test.go",
+              "Name": "TestPoisonRepairRecoveryWithoutRestart",
+              "Start": 70,
+              "End": 117,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded",
+              "Path": "component/discovery.go",
+              "Name": "HealthDegraded",
+              "Start": 73,
+              "End": 73,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-discovery_status_test-go-TestHealthStatesOnTheWire",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-discovery_status_test-go-TestHealthStatesOnTheWire",
+              "Path": "component/discovery_status_test.go",
+              "Name": "TestHealthStatesOnTheWire",
+              "Start": 14,
+              "End": 44,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded",
+              "Path": "component/discovery.go",
+              "Name": "HealthDegraded",
+              "Start": 73,
+              "End": 73,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.processor-graph-ingest-poison_scoping_test-go-assertNewerPoisonKept",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.processor-graph-ingest-poison_scoping_test-go-assertNewerPoisonKept",
+              "Path": "processor/graph-ingest/poison_scoping_test.go",
+              "Name": "assertNewerPoisonKept",
+              "Start": 722,
+              "End": 731,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthDegraded",
+              "Path": "component/discovery.go",
+              "Name": "HealthDegraded",
+              "Start": 73,
+              "End": 73,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle_type-go-Lifecycle-Health",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle_type-go-Lifecycle-Health",
+              "Path": "component/lifecycle_type.go",
+              "Name": "Health",
+              "Start": 102,
+              "End": 123,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.processor-graph-ingest-readiness-go-Component-running",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.processor-graph-ingest-readiness-go-Component-running",
+              "Path": "processor/graph-ingest/readiness.go",
+              "Name": "running",
+              "Start": 119,
+              "End": 121,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-discovery_status_test-go-TestHealthStatesOnTheWire",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-discovery_status_test-go-TestHealthStatesOnTheWire",
+              "Path": "component/discovery_status_test.go",
+              "Name": "TestHealthStatesOnTheWire",
+              "Start": 14,
+              "End": 44,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.storage-objectstore-input_check-go-Component-running",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.storage-objectstore-input_check-go-Component-running",
+              "Path": "storage/objectstore/input_check.go",
+              "Name": "running",
+              "Start": 107,
+              "End": 109,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestComponentManagerStopTimeoutStillStopsRemainingComponents",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestComponentManagerStopTimeoutStillStopsRemainingComponents",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "TestComponentManagerStopTimeoutStillStopsRemainingComponents",
+              "Start": 578,
+              "End": 659,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.processor-rule-processor_lifecycle_test-go-TestProcessorLifecycleWithoutServer",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.processor-rule-processor_lifecycle_test-go-TestProcessorLifecycleWithoutServer",
+              "Path": "processor/rule/processor_lifecycle_test.go",
+              "Name": "TestProcessorLifecycleWithoutServer",
+              "Start": 110,
+              "End": 130,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-lifecycle_type_test-go-wantHealth",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-lifecycle_type_test-go-wantHealth",
+              "Path": "component/lifecycle_type_test.go",
+              "Name": "wantHealth",
+              "Start": 126,
+              "End": 136,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthStopped",
+              "Path": "component/discovery.go",
+              "Name": "HealthStopped",
+              "Start": 75,
+              "End": 75,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-lifecycle_type_test-go-wantHealth",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthRunning"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-lifecycle_type_test-go-wantHealth",
+              "Path": "component/lifecycle_type_test.go",
+              "Name": "wantHealth",
+              "Start": 126,
+              "End": 136,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthRunning",
+              "Path": "component/discovery.go",
+              "Name": "HealthRunning",
+              "Start": 71,
+              "End": 71,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-discovery_status_test-go-TestHealthStatesOnTheWire",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthRunning"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-discovery_status_test-go-TestHealthStatesOnTheWire",
+              "Path": "component/discovery_status_test.go",
+              "Name": "TestHealthStatesOnTheWire",
+              "Start": 14,
+              "End": 44,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthRunning",
+              "Path": "component/discovery.go",
+              "Name": "HealthRunning",
+              "Start": 71,
+              "End": 71,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle_type-go-Lifecycle-Health",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthRunning"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle_type-go-Lifecycle-Health",
+              "Path": "component/lifecycle_type.go",
+              "Name": "Health",
+              "Start": 102,
+              "End": 123,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-discovery-go-HealthRunning",
+              "Path": "component/discovery.go",
+              "Name": "HealthRunning",
+              "Start": 71,
+              "End": 71,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestStopRetriesOnlyComponentsThatDidNotStop",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestStopRetriesOnlyComponentsThatDidNotStop",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "TestStopRetriesOnlyComponentsThatDidNotStop",
+              "Start": 344,
+              "End": 391,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-applyStops",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-applyStops",
+              "Path": "service/component_manager_prop_test.go",
+              "Name": "applyStops",
+              "Start": 355,
+              "End": 364,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-start",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-start",
+              "Path": "service/component_manager_prop_test.go",
+              "Name": "start",
+              "Start": 380,
+              "End": 458,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-check",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-check",
+              "Path": "service/component_manager_prop_test.go",
+              "Name": "check",
+              "Start": 543,
+              "End": 610,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager-go-ComponentManager-healthCheck",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager-go-ComponentManager-healthCheck",
+              "Path": "service/component_manager.go",
+              "Name": "healthCheck",
+              "Start": 474,
+              "End": 488,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_lifecycle-go-ComponentManager-stopComponents",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_lifecycle-go-ComponentManager-stopComponents",
+              "Path": "service/component_manager_lifecycle.go",
+              "Name": "stopComponents",
+              "Start": 179,
+              "End": 202,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_lifecycle-go-ComponentManager-startComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_lifecycle-go-ComponentManager-startComponent",
+              "Path": "service/component_manager_lifecycle.go",
+              "Name": "startComponent",
+              "Start": 90,
+              "End": 105,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentManagerHealthNamesAComponentLeftFailedByARollback",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentManagerHealthNamesAComponentLeftFailedByARollback",
+              "Path": "service/component_manager_state_test.go",
+              "Name": "TestComponentManagerHealthNamesAComponentLeftFailedByARollback",
+              "Start": 326,
+              "End": 350,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestComponentManagerFailedStartCleanupFailureRetainsAuthorityForLaterStop",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestComponentManagerFailedStartCleanupFailureRetainsAuthorityForLaterStop",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "TestComponentManagerFailedStartCleanupFailureRetainsAuthorityForLaterStop",
+              "Start": 439,
+              "End": 465,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Path": "component/lifecycle.go",
+              "Name": "String",
+              "Start": 26,
+              "End": 41,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentListIsFixedAtConstruction",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentListIsFixedAtConstruction",
+              "Path": "service/component_manager_state_test.go",
+              "Name": "TestComponentListIsFixedAtConstruction",
+              "Start": 119,
+              "End": 173,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateFailed",
+              "Path": "component/lifecycle.go",
+              "Name": "StateFailed",
+              "Start": 22,
+              "End": 22,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_start_barrier_test-go-TestComponentManagerStart_WaitsForAllComponentStarts",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_start_barrier_test-go-TestComponentManagerStart_WaitsForAllComponentStarts",
+              "Path": "service/component_manager_start_barrier_test.go",
+              "Name": "TestComponentManagerStart_WaitsForAllComponentStarts",
+              "Start": 279,
+              "End": 305,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_lifecycle-go-ComponentManager-startComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_lifecycle-go-ComponentManager-startComponent",
+              "Path": "service/component_manager_lifecycle.go",
+              "Name": "startComponent",
+              "Start": 90,
+              "End": 105,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentListIsFixedAtConstruction",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentListIsFixedAtConstruction",
+              "Path": "service/component_manager_state_test.go",
+              "Name": "TestComponentListIsFixedAtConstruction",
+              "Start": 119,
+              "End": 173,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentReadsReturnWhileAComponentStartIsBlocked",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_state_test-go-TestComponentReadsReturnWhileAComponentStartIsBlocked",
+              "Path": "service/component_manager_state_test.go",
+              "Name": "TestComponentReadsReturnWhileAComponentStartIsBlocked",
+              "Start": 182,
+              "End": 217,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.component-lifecycle-go-State-String",
+              "Path": "component/lifecycle.go",
+              "Name": "String",
+              "Start": 26,
+              "End": 41,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-start",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.method.service-component_manager_prop_test-go-cmPropHistory-start",
+              "Path": "service/component_manager_prop_test.go",
+              "Name": "start",
+              "Start": 380,
+              "End": 458,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestComponentStartContextIsTheManagersStartContext",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_lifecycle_test-go-TestComponentStartContextIsTheManagersStartContext",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "TestComponentStartContextIsTheManagersStartContext",
+              "Start": 198,
+              "End": 237,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-lifecycle-go-StateStarted",
+              "Path": "component/lifecycle.go",
+              "Name": "StateStarted",
+              "Start": 18,
+              "End": 18,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_boot_admission_test-go-TestRegistryRefusesASecondComponentOnATakenAddress",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_boot_admission_test-go-TestRegistryRefusesASecondComponentOnATakenAddress",
+              "Path": "component/registry_boot_admission_test.go",
+              "Name": "TestRegistryRefusesASecondComponentOnATakenAddress",
+              "Start": 192,
+              "End": 210,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.internal-flowgraph-declarations_test-go-TestRefusalsNameNoInternalFunction",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.internal-flowgraph-declarations_test-go-TestRefusalsNameNoInternalFunction",
+              "Path": "internal/flowgraph/declarations_test.go",
+              "Name": "TestRefusalsNameNoInternalFunction",
+              "Start": 319,
+              "End": 405,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.processor-graph-clustering-component-go-resolveConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.processor-graph-clustering-component-go-resolveConfig",
+              "Path": "processor/graph-clustering/component.go",
+              "Name": "resolveConfig",
+              "Start": 86,
+              "End": 113,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_boot_admission_test-go-TestRegistryAdmitsComponentsOnDistinctOrSharedResources",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_boot_admission_test-go-TestRegistryAdmitsComponentsOnDistinctOrSharedResources",
+              "Path": "component/registry_boot_admission_test.go",
+              "Name": "TestRegistryAdmitsComponentsOnDistinctOrSharedResources",
+              "Start": 214,
+              "End": 246,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_paths_test-go-TestFlowPathsRouteServesTheLibraryAnswer",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.service-component_manager_paths_test-go-TestFlowPathsRouteServesTheLibraryAnswer",
+              "Path": "service/component_manager_paths_test.go",
+              "Name": "TestFlowPathsRouteServesTheLibraryAnswer",
+              "Start": 109,
+              "End": 171,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.internal-flowgraph-flowgraph_validation_test-go-TestRequestPortWildcardMatching",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.internal-flowgraph-flowgraph_validation_test-go-TestRequestPortWildcardMatching",
+              "Path": "internal/flowgraph/flowgraph_validation_test.go",
+              "Name": "TestRequestPortWildcardMatching",
+              "Start": 511,
+              "End": 667,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_test_helpers_test-go-declarationTestPort",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_test_helpers_test-go-declarationTestPort",
+              "Path": "component/registry_test_helpers_test.go",
+              "Name": "declarationTestPort",
+              "Start": 29,
+              "End": 34,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.internal-flowgraph-declarations_test-go-TestRequestEdgesKeepSameNamedLanesApart",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.internal-flowgraph-declarations_test-go-TestRequestEdgesKeepSameNamedLanesApart",
+              "Path": "internal/flowgraph/declarations_test.go",
+              "Name": "TestRequestEdgesKeepSameNamedLanesApart",
+              "Start": 412,
+              "End": 437,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_test-go-TestAdmissionRefusesPortDeclarationMismatch",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.component-registry_test-go-TestAdmissionRefusesPortDeclarationMismatch",
+              "Path": "component/registry_test.go",
+              "Name": "TestAdmissionRefusesPortDeclarationMismatch",
+              "Start": 253,
+              "End": 316,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.function.gateway-graph-gateway-config-go-resolveConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.function.gateway-graph-gateway-config-go-resolveConfig",
+              "Path": "gateway/graph-gateway/config.go",
+              "Name": "resolveConfig",
+              "Start": 111,
+              "End": 135,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.const.component-port-go-DirectionOutput",
+              "Path": "component/port.go",
+              "Name": "DirectionOutput",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 49340,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "gopls_dropped_hand": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 8,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.gateway-graph-gateway-projection_prop_test-go-selected",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.struct.gateway-graph-gateway-projection_prop_test-go-selected"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.gateway-graph-gateway-projection_prop_test-go-selected",
+              "Path": "gateway/graph-gateway/projection_prop_test.go",
+              "Name": "selected",
+              "Start": 19,
+              "End": 22,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.gateway-graph-gateway-projection_prop_test-go-selected",
+              "Path": "gateway/graph-gateway/projection_prop_test.go",
+              "Name": "selected",
+              "Start": 19,
+              "End": 22,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.message-storable_test-go-TestStoredEntity",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.graph-graphable-go-Graphable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.message-storable_test-go-TestStoredEntity",
+              "Path": "message/storable_test.go",
+              "Name": "TestStoredEntity",
+              "Start": 9,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.graph-graphable-go-Graphable",
+              "Path": "graph/graphable.go",
+              "Name": "Graphable",
+              "Start": 59,
+              "End": 65,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.health-status-go-Status",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.struct.health-status-go-Status"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.health-status-go-Status",
+              "Path": "health/status.go",
+              "Name": "Status",
+              "Start": 24,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.health-status-go-Status",
+              "Path": "health/status.go",
+              "Name": "Status",
+              "Start": 24,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-schema_tags-go-PortFieldInfo",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.struct.component-schema_tags-go-PortFieldInfo"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-schema_tags-go-PortFieldInfo",
+              "Path": "component/schema_tags.go",
+              "Name": "PortFieldInfo",
+              "Start": 87,
+              "End": 105,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-schema_tags-go-PortFieldInfo",
+              "Path": "component/schema_tags.go",
+              "Name": "PortFieldInfo",
+              "Start": 87,
+              "End": 105,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.embeds",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.message-generic_json_shape_test-go-embeddedCycle",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.struct.message-generic_json_shape_test-go-embeddedCycle"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.message-generic_json_shape_test-go-embeddedCycle",
+              "Path": "message/generic_json_shape_test.go",
+              "Name": "embeddedCycle",
+              "Start": 87,
+              "End": 87,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.message-generic_json_shape_test-go-embeddedCycle",
+              "Path": "message/generic_json_shape_test.go",
+              "Name": "embeddedCycle",
+              "Start": 87,
+              "End": 87,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery-go-PropertySchema",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery-go-PropertySchema"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery-go-PropertySchema",
+              "Path": "component/discovery.go",
+              "Name": "PropertySchema",
+              "Start": 38,
+              "End": 62,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery-go-PropertySchema",
+              "Path": "component/discovery.go",
+              "Name": "PropertySchema",
+              "Start": 38,
+              "End": 62,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-openapi-go-openAPISchema",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.struct.service-openapi-go-openAPISchema"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-openapi-go-openAPISchema",
+              "Path": "service/openapi.go",
+              "Name": "openAPISchema",
+              "Start": 93,
+              "End": 97,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-openapi-go-openAPISchema",
+              "Path": "service/openapi.go",
+              "Name": "openAPISchema",
+              "Start": 93,
+              "End": 97,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.payloadregistry-registry_test-go-TestPayload",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-validation-go-Validatable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.payloadregistry-registry_test-go-TestPayload",
+              "Path": "payloadregistry/registry_test.go",
+              "Name": "TestPayload",
+              "Start": 14,
+              "End": 17,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-validation-go-Validatable",
+              "Path": "component/validation.go",
+              "Name": "Validatable",
+              "Start": 267,
+              "End": 269,
+              "Kind": "interface"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 8,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "hand_edges": {
+        "code.relationship.calls": 20666,
+        "code.relationship.embeds": 67,
+        "code.relationship.implements": 116,
+        "code.relationship.references": 1399
+      },
+      "repo": "github-com-c360studio-semengine"
+    },
+    {
+      "check_seconds": 1.182879132,
+      "dropped_hand_retyped": 0,
+      "edges_after": {
+        "code.relationship.calls": 11931,
+        "code.relationship.embeds": 28,
+        "code.relationship.implements": 155,
+        "code.relationship.references": 439,
+        "code.relationship.uses": 9562
+      },
+      "failures": null,
+      "files": 824,
+      "files_checked": 726,
+      "gopls_checked": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 21097,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Header",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiBold"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Header",
+              "Path": "cli/term.go",
+              "Name": "Header",
+              "Start": 123,
+              "End": 125,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiBold",
+              "Path": "cli/term.go",
+              "Name": "ansiBold",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Select",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiBold"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Select",
+              "Path": "cli/term.go",
+              "Name": "Select",
+              "Start": 82,
+              "End": 104,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiBold",
+              "Path": "cli/term.go",
+              "Name": "ansiBold",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Success",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Success",
+              "Path": "cli/term.go",
+              "Name": "Success",
+              "Start": 128,
+              "End": 130,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset",
+              "Path": "cli/term.go",
+              "Name": "ansiReset",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Prompt",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Prompt",
+              "Path": "cli/term.go",
+              "Name": "Prompt",
+              "Start": 45,
+              "End": 56,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset",
+              "Path": "cli/term.go",
+              "Name": "ansiReset",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Select",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Select",
+              "Path": "cli/term.go",
+              "Name": "Select",
+              "Start": 82,
+              "End": 104,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset",
+              "Path": "cli/term.go",
+              "Name": "ansiReset",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Header",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Header",
+              "Path": "cli/term.go",
+              "Name": "Header",
+              "Start": 123,
+              "End": 125,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiReset",
+              "Path": "cli/term.go",
+              "Name": "ansiReset",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-init_git_test-go-TestInitQuick_WritesNothingForARefusedOrigin",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-init_git_test-go-priorConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-init_git_test-go-TestInitQuick_WritesNothingForARefusedOrigin",
+              "Path": "cli/init_git_test.go",
+              "Name": "TestInitQuick_WritesNothingForARefusedOrigin",
+              "Start": 237,
+              "End": 270,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-init_git_test-go-priorConfig",
+              "Path": "cli/init_git_test.go",
+              "Name": "priorConfig",
+              "Start": 208,
+              "End": 214,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-init_git_test-go-TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-init_git_test-go-priorConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-init_git_test-go-TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL",
+              "Path": "cli/init_git_test.go",
+              "Name": "TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL",
+              "Start": 278,
+              "End": 304,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-init_git_test-go-priorConfig",
+              "Path": "cli/init_git_test.go",
+              "Name": "priorConfig",
+              "Start": 208,
+              "End": 214,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-init_git_test-go-assertPriorConfigKept",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-init_git_test-go-priorConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-init_git_test-go-assertPriorConfigKept",
+              "Path": "cli/init_git_test.go",
+              "Name": "assertPriorConfigKept",
+              "Start": 218,
+              "End": 227,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-init_git_test-go-priorConfig",
+              "Path": "cli/init_git_test.go",
+              "Name": "priorConfig",
+              "Start": 208,
+              "End": 214,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Success",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiGreen"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Success",
+              "Path": "cli/term.go",
+              "Name": "Success",
+              "Start": 128,
+              "End": 130,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiGreen",
+              "Path": "cli/term.go",
+              "Name": "ansiGreen",
+              "Start": 17,
+              "End": 17,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Prompt",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiDim"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cli-term-go-Term-Prompt",
+              "Path": "cli/term.go",
+              "Name": "Prompt",
+              "Start": 45,
+              "End": 56,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-term-go-ansiDim",
+              "Path": "cli/term.go",
+              "Name": "ansiDim",
+              "Start": 16,
+              "End": 16,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-add-go-verifyObjectStore",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-add-go-objectStoreProbeTimeout"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-add-go-verifyObjectStore",
+              "Path": "cli/add.go",
+              "Name": "verifyObjectStore",
+              "Start": 112,
+              "End": 136,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-add-go-objectStoreProbeTimeout",
+              "Path": "cli/add.go",
+              "Name": "objectStoreProbeTimeout",
+              "Start": 141,
+              "End": 141,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-add-go-Add",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-add-go-Add",
+              "Path": "cli/add.go",
+              "Name": "Add",
+              "Start": 19,
+              "End": 88,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath",
+              "Path": "cli/wizard.go",
+              "Name": "defaultConfigPath",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-wizard-go-InitQuick",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-wizard-go-InitQuick",
+              "Path": "cli/wizard.go",
+              "Name": "InitQuick",
+              "Start": 80,
+              "End": 120,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath",
+              "Path": "cli/wizard.go",
+              "Name": "defaultConfigPath",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-sources-go-Sources",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-sources-go-Sources",
+              "Path": "cli/sources.go",
+              "Name": "Sources",
+              "Start": 11,
+              "End": 44,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath",
+              "Path": "cli/wizard.go",
+              "Name": "defaultConfigPath",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-wizard-go-Init",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-wizard-go-Init",
+              "Path": "cli/wizard.go",
+              "Name": "Init",
+              "Start": 20,
+              "End": 75,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath",
+              "Path": "cli/wizard.go",
+              "Name": "defaultConfigPath",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-validate-go-Validate",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-validate-go-Validate",
+              "Path": "cli/validate.go",
+              "Name": "Validate",
+              "Start": 14,
+              "End": 35,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath",
+              "Path": "cli/wizard.go",
+              "Name": "defaultConfigPath",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cli-remove-go-Remove",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cli-remove-go-Remove",
+              "Path": "cli/remove.go",
+              "Name": "Remove",
+              "Start": 13,
+              "End": 59,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cli-wizard-go-defaultConfigPath",
+              "Path": "cli/wizard.go",
+              "Name": "defaultConfigPath",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-apitoken-go-heldWebSocket-Start",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-heldWebSocketMessage"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-apitoken-go-heldWebSocket-Start",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "Start",
+              "Start": 98,
+              "End": 101,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-heldWebSocketMessage",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "heldWebSocketMessage",
+              "Start": 54,
+              "End": 54,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-desired_config-go-prepareComponentRegistry",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-desired_config-go-prepareComponentRegistry",
+              "Path": "cmd/semsource/desired_config.go",
+              "Name": "prepareComponentRegistry",
+              "Start": 19,
+              "End": 42,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "apiTokenEnv",
+              "Start": 21,
+              "End": 21,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-apitoken-go-heldWebSocket-Start",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-apitoken-go-heldWebSocket-Start",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "Start",
+              "Start": 98,
+              "End": 101,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "apiTokenEnv",
+              "Start": 21,
+              "End": 21,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-apitoken-go-heldWebSocket-Health",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-apitoken-go-heldWebSocket-Health",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "Health",
+              "Start": 105,
+              "End": 107,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "apiTokenEnv",
+              "Start": 21,
+              "End": 21,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-createServiceManager",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-createServiceManager",
+              "Path": "cmd/semsource/run.go",
+              "Name": "createServiceManager",
+              "Start": 422,
+              "End": 459,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-apitoken-go-apiTokenEnv",
+              "Path": "cmd/semsource/apitoken.go",
+              "Name": "apiTokenEnv",
+              "Start": 21,
+              "End": 21,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-startConfigManager",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-pruneFailedMessage"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-startConfigManager",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "startConfigManager",
+              "Start": 28,
+              "End": 49,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-pruneFailedMessage",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "pruneFailedMessage",
+              "Start": 109,
+              "End": 110,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-pruneRetainedComponents",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-prunedComponentsMessage"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-pruneRetainedComponents",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "pruneRetainedComponents",
+              "Start": 65,
+              "End": 99,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-prunedComponentsMessage",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "prunedComponentsMessage",
+              "Start": 106,
+              "End": 106,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedHint"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "warnRetainedConfigDrift",
+              "Start": 135,
+              "End": 156,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedHint",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedHint",
+              "Start": 122,
+              "End": 123,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift_test-go-TestWarnRetainedConfigDrift",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedHint"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift_test-go-TestWarnRetainedConfigDrift",
+              "Path": "cmd/semsource/config_drift_test.go",
+              "Name": "TestWarnRetainedConfigDrift",
+              "Start": 175,
+              "End": 286,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedHint",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedHint",
+              "Start": 122,
+              "End": 123,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-capNames",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-maxDriftNames"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-capNames",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "capNames",
+              "Start": 169,
+              "End": 174,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-maxDriftNames",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "maxDriftNames",
+              "Start": 20,
+              "End": 20,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedOnlyHint"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "warnRetainedConfigDrift",
+              "Start": 135,
+              "End": 156,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedOnlyHint",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedOnlyHint",
+              "Start": 126,
+              "End": 126,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedDisabledHint"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "warnRetainedConfigDrift",
+              "Start": 135,
+              "End": 156,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedDisabledHint",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedDisabledHint",
+              "Start": 129,
+              "End": 129,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift_test-go-TestWarnRetainedConfigDrift",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedConfigDriftMessage"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift_test-go-TestWarnRetainedConfigDrift",
+              "Path": "cmd/semsource/config_drift_test.go",
+              "Name": "TestWarnRetainedConfigDrift",
+              "Start": 175,
+              "End": 286,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedConfigDriftMessage",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedConfigDriftMessage",
+              "Start": 113,
+              "End": 114,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift_test-go-oneDriftWarning",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedConfigDriftMessage"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift_test-go-oneDriftWarning",
+              "Path": "cmd/semsource/config_drift_test.go",
+              "Name": "oneDriftWarning",
+              "Start": 288,
+              "End": 300,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedConfigDriftMessage",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedConfigDriftMessage",
+              "Start": 113,
+              "End": 114,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedConfigDriftMessage"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-config_drift-go-warnRetainedConfigDrift",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "warnRetainedConfigDrift",
+              "Start": 135,
+              "End": 156,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-config_drift-go-retainedConfigDriftMessage",
+              "Path": "cmd/semsource/config_drift.go",
+              "Name": "retainedConfigDriftMessage",
+              "Start": 113,
+              "End": 114,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-legacy_lifecycle-go-checkLegacyLifecycle",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-legacy_lifecycle-go-legacyLifecycleBucket"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-legacy_lifecycle-go-checkLegacyLifecycle",
+              "Path": "cmd/semsource/legacy_lifecycle.go",
+              "Name": "checkLegacyLifecycle",
+              "Start": 22,
+              "End": 49,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-legacy_lifecycle-go-legacyLifecycleBucket",
+              "Path": "cmd/semsource/legacy_lifecycle.go",
+              "Name": "legacyLifecycleBucket",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-legacy_lifecycle_test-go-legacyReaderStub-GetKeyValueBucket",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-legacy_lifecycle-go-legacyLifecycleBucket"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.cmd-semsource-legacy_lifecycle_test-go-legacyReaderStub-GetKeyValueBucket",
+              "Path": "cmd/semsource/legacy_lifecycle_test.go",
+              "Name": "GetKeyValueBucket",
+              "Start": 19,
+              "End": 25,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-legacy_lifecycle-go-legacyLifecycleBucket",
+              "Path": "cmd/semsource/legacy_lifecycle.go",
+              "Name": "legacyLifecycleBucket",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-embedder-go-registerGraphEmbedding",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-embedder-go-embedderType"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-embedder-go-registerGraphEmbedding",
+              "Path": "cmd/semsource/embedder.go",
+              "Name": "registerGraphEmbedding",
+              "Start": 22,
+              "End": 24,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-embedder-go-embedderType",
+              "Path": "cmd/semsource/embedder.go",
+              "Name": "embedderType",
+              "Start": 16,
+              "End": 16,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-composition_fingerprint_test-go-TestCompositionFingerprintMatchesGeneration",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-compositionGeneration"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-composition_fingerprint_test-go-TestCompositionFingerprintMatchesGeneration",
+              "Path": "cmd/semsource/composition_fingerprint_test.go",
+              "Name": "TestCompositionFingerprintMatchesGeneration",
+              "Start": 120,
+              "End": 150,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-compositionGeneration",
+              "Path": "cmd/semsource/run.go",
+              "Name": "compositionGeneration",
+              "Start": 572,
+              "End": 572,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-buildSemstreamsConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-compositionGeneration"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-buildSemstreamsConfig",
+              "Path": "cmd/semsource/run.go",
+              "Name": "buildSemstreamsConfig",
+              "Start": 577,
+              "End": 666,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-compositionGeneration",
+              "Path": "cmd/semsource/run.go",
+              "Name": "compositionGeneration",
+              "Start": 572,
+              "End": 572,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-resolveNATSDisconnectGrace",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-defaultNATSDisconnectGrace"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-resolveNATSDisconnectGrace",
+              "Path": "cmd/semsource/run.go",
+              "Name": "resolveNATSDisconnectGrace",
+              "Start": 470,
+              "End": 477,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-defaultNATSDisconnectGrace",
+              "Path": "cmd/semsource/run.go",
+              "Name": "defaultNATSDisconnectGrace",
+              "Start": 465,
+              "End": 465,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-serveUntilSignal",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-stopFlushCutoff"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-serveUntilSignal",
+              "Path": "cmd/semsource/run.go",
+              "Name": "serveUntilSignal",
+              "Start": 216,
+              "End": 240,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.cmd-semsource-run-go-stopFlushCutoff",
+              "Path": "cmd/semsource/run.go",
+              "Name": "stopFlushCutoff",
+              "Start": 209,
+              "End": 209,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.config-loader_test-go-TestLoadConfigFromReader_GraphStream",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamDurable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.config-loader_test-go-TestLoadConfigFromReader_GraphStream",
+              "Path": "config/loader_test.go",
+              "Name": "TestLoadConfigFromReader_GraphStream",
+              "Start": 805,
+              "End": 852,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamDurable",
+              "Path": "config/config.go",
+              "Name": "GraphStreamDurable",
+              "Start": 77,
+              "End": 77,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run_test-go-TestGraphStreamConfig_PostureAndFixedShape",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamDurable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run_test-go-TestGraphStreamConfig_PostureAndFixedShape",
+              "Path": "cmd/semsource/run_test.go",
+              "Name": "TestGraphStreamConfig_PostureAndFixedShape",
+              "Start": 239,
+              "End": 284,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamDurable",
+              "Path": "config/config.go",
+              "Name": "GraphStreamDurable",
+              "Start": 77,
+              "End": 77,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.config-config-go-GraphStreamConfig-validate",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamDurable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.config-config-go-GraphStreamConfig-validate",
+              "Path": "config/config.go",
+              "Name": "validate",
+              "Start": 401,
+              "End": 411,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamDurable",
+              "Path": "config/config.go",
+              "Name": "GraphStreamDurable",
+              "Start": 77,
+              "End": 77,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-graphStreamConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run-go-graphStreamConfig",
+              "Path": "cmd/semsource/run.go",
+              "Name": "graphStreamConfig",
+              "Start": 990,
+              "End": 1045,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral",
+              "Path": "config/config.go",
+              "Name": "GraphStreamEphemeral",
+              "Start": 80,
+              "End": 80,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run_test-go-TestGraphStreamConfig_PostureAndFixedShape",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.cmd-semsource-run_test-go-TestGraphStreamConfig_PostureAndFixedShape",
+              "Path": "cmd/semsource/run_test.go",
+              "Name": "TestGraphStreamConfig_PostureAndFixedShape",
+              "Start": 239,
+              "End": 284,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral",
+              "Path": "config/config.go",
+              "Name": "GraphStreamEphemeral",
+              "Start": 80,
+              "End": 80,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.method.config-config-go-GraphStreamConfig-validate",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.method.config-config-go-GraphStreamConfig-validate",
+              "Path": "config/config.go",
+              "Name": "validate",
+              "Start": 401,
+              "End": 411,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral",
+              "Path": "config/config.go",
+              "Name": "GraphStreamEphemeral",
+              "Start": 80,
+              "End": 80,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.config-loader_test-go-TestLoadConfigFromReader_GraphStream",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.config-loader_test-go-TestLoadConfigFromReader_GraphStream",
+              "Path": "config/loader_test.go",
+              "Name": "TestLoadConfigFromReader_GraphStream",
+              "Start": 805,
+              "End": 852,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-GraphStreamEphemeral",
+              "Path": "config/config.go",
+              "Name": "GraphStreamEphemeral",
+              "Start": 80,
+              "End": 80,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.workspace-token_scope_test-go-TestTokenReachesOnlyListedHosts",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-EnvGitTokenHosts"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.workspace-token_scope_test-go-TestTokenReachesOnlyListedHosts",
+              "Path": "workspace/token_scope_test.go",
+              "Name": "TestTokenReachesOnlyListedHosts",
+              "Start": 79,
+              "End": 149,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-EnvGitTokenHosts",
+              "Path": "config/config.go",
+              "Name": "EnvGitTokenHosts",
+              "Start": 175,
+              "End": 175,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.config-config-go-GitTokenHosts",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-EnvGitTokenHosts"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.config-config-go-GitTokenHosts",
+              "Path": "config/config.go",
+              "Name": "GitTokenHosts",
+              "Start": 194,
+              "End": 205,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-EnvGitTokenHosts",
+              "Path": "config/config.go",
+              "Name": "EnvGitTokenHosts",
+              "Start": 175,
+              "End": 175,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.function.config-gittoken_test-go-TestGitTokenHosts",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-EnvGitTokenHosts"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.function.config-gittoken_test-go-TestGitTokenHosts",
+              "Path": "config/gittoken_test.go",
+              "Name": "TestGitTokenHosts",
+              "Start": 16,
+              "End": 43,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.const.config-config-go-EnvGitTokenHosts",
+              "Path": "config/config.go",
+              "Name": "EnvGitTokenHosts",
+              "Start": 175,
+              "End": 175,
+              "Kind": "const"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 21097,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "gopls_dropped_hand": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 0,
+        "reported_sample": null,
+        "total": 0,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "hand_edges": {
+        "code.relationship.calls": 9409,
+        "code.relationship.embeds": 28,
+        "code.relationship.implements": 19,
+        "code.relationship.references": 439
+      },
+      "repo": "github-com-c360studio-semsource"
+    },
+    {
+      "check_seconds": 1.39655151,
+      "dropped_hand_retyped": 0,
+      "edges_after": {
+        "code.relationship.calls": 3672,
+        "code.relationship.embeds": 9,
+        "code.relationship.implements": 74,
+        "code.relationship.references": 280,
+        "code.relationship.uses": 3561
+      },
+      "failures": null,
+      "files": 265,
+      "files_checked": 239,
+      "gopls_checked": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 7250,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser-go-resolveRunAnchor",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-lineageRunAnchor"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser-go-resolveRunAnchor",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "resolveRunAnchor",
+              "Start": 160,
+              "End": 168,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-lineageRunAnchor",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "lineageRunAnchor",
+              "Start": 32,
+              "End": 32,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_NilEvent",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_NilEvent",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_NilEvent",
+              "Start": 258,
+              "End": 263,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesFailedPendingThenAnswerDoesNotBlockNextGate",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesFailedPendingThenAnswerDoesNotBlockNextGate",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesFailedPendingThenAnswerDoesNotBlockNextGate",
+              "Start": 145,
+              "End": 160,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesNextGateDuringSelectedResumeSurvives",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesNextGateDuringSelectedResumeSurvives",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesNextGateDuringSelectedResumeSurvives",
+              "Start": 201,
+              "End": 222,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReceiptReadFailureDoesNotRePauseOrResume",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReceiptReadFailureDoesNotRePauseOrResume",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalReceiptReadFailureDoesNotRePauseOrResume",
+              "Start": 144,
+              "End": 156,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_InheritAnchor",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_InheritAnchor",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_InheritAnchor",
+              "Start": 67,
+              "End": 104,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-projection_test-go-testProjection",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-projection_test-go-testProjection",
+              "Path": "cmd/semteams/approvalpause/projection_test.go",
+              "Name": "testProjection",
+              "Start": 21,
+              "End": 29,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReceiptWriteFailureDoesNotClaimResume",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReceiptWriteFailureDoesNotClaimResume",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalReceiptWriteFailureDoesNotClaimResume",
+              "Start": 158,
+              "End": 167,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-subscriber_test-go-newSubscriber",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-subscriber_test-go-newSubscriber",
+              "Path": "cmd/semteams/approvalpause/subscriber_test.go",
+              "Name": "newSubscriber",
+              "Start": 25,
+              "End": 27,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReplayKeepsEveryAnsweredExecution",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReplayKeepsEveryAnsweredExecution",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalReplayKeepsEveryAnsweredExecution",
+              "Start": 102,
+              "End": 142,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalWithoutExecutionIdentityIsRefused",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalWithoutExecutionIdentityIsRefused",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalWithoutExecutionIdentityIsRefused",
+              "Start": 169,
+              "End": 181,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_MalformedLoopID",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_MalformedLoopID",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_MalformedLoopID",
+              "Start": 178,
+              "End": 194,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_AnchorPrecedence",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_AnchorPrecedence",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_AnchorPrecedence",
+              "Start": 126,
+              "End": 143,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_PublisherError",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_PublisherError",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_PublisherError",
+              "Start": 304,
+              "End": 316,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_ReaderError",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_ReaderError",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_ReaderError",
+              "Start": 288,
+              "End": 300,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_LineageFallback",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_LineageFallback",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_LineageFallback",
+              "Start": 109,
+              "End": 122,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_EmptyLoopID",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_EmptyLoopID",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_EmptyLoopID",
+              "Start": 165,
+              "End": 173,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_RunlessLoop",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_RunlessLoop",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_RunlessLoop",
+              "Start": 147,
+              "End": 162,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_ReaderError",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_ReaderError",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_ReaderError",
+              "Start": 198,
+              "End": 210,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesDuplicateFactsAndOtherPauseCauses",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesDuplicateFactsAndOtherPauseCauses",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesDuplicateFactsAndOtherPauseCauses",
+              "Start": 223,
+              "End": 259,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesLateFirstAnswerDoesNotResumeDifferentGate",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesLateFirstAnswerDoesNotResumeDifferentGate",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesLateFirstAnswerDoesNotResumeDifferentGate",
+              "Start": 161,
+              "End": 180,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesTerminalHistoryNeverResumes",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesTerminalHistoryNeverResumes",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesTerminalHistoryNeverResumes",
+              "Start": 261,
+              "End": 279,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_RunlessLoop",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_RunlessLoop",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_RunlessLoop",
+              "Start": 243,
+              "End": 255,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_MalformedLoopID",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_MalformedLoopID",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_MalformedLoopID",
+              "Start": 269,
+              "End": 284,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_StampsAnsweredPair",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_StampsAnsweredPair",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_StampsAnsweredPair",
+              "Start": 215,
+              "End": 239,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReplayAfterSubscriberReplacementDoesNotRePause",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReplayAfterSubscriberReplacementDoesNotRePause",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalReplayAfterSubscriberReplacementDoesNotRePause",
+              "Start": 81,
+              "End": 100,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesAnswerBeforePauseTransitionDoesNotStrandRun",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesAnswerBeforePauseTransitionDoesNotStrandRun",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesAnswerBeforePauseTransitionDoesNotStrandRun",
+              "Start": 181,
+              "End": 200,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalSeparatePausersPreserveAnswerReceipt",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalSeparatePausersPreserveAnswerReceipt",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalSeparatePausersPreserveAnswerReceipt",
+              "Start": 183,
+              "End": 202,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.method.cmd-semteams-approvalpause-replay_test-go-durableGraph-RecordApproval",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.method.cmd-semteams-approvalpause-replay_test-go-durableGraph-RecordApproval",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "RecordApproval",
+              "Start": 204,
+              "End": 207,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesAnswerBeforePendingDoesNotBlockNextGate",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesAnswerBeforePendingDoesNotBlockNextGate",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesAnswerBeforePendingDoesNotBlockNextGate",
+              "Start": 128,
+              "End": 144,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testPlatform",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testPlatform",
+              "Start": 15,
+              "End": 15,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.method.cmd-semteams-approvalpause-pauser_test-go-fakePublisher-RecordApproval",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-pauserSource"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.method.cmd-semteams-approvalpause-pauser_test-go-fakePublisher-RecordApproval",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "RecordApproval",
+              "Start": 44,
+              "End": 53,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-pauserSource",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "pauserSource",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_InheritAnchor",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-pauserSource"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_InheritAnchor",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_InheritAnchor",
+              "Start": 67,
+              "End": 104,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-pauserSource",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "pauserSource",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-projection-go-approvalFacts",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-pauserSource"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-projection-go-approvalFacts",
+              "Path": "cmd/semteams/approvalpause/projection.go",
+              "Name": "approvalFacts",
+              "Start": 194,
+              "End": 267,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser-go-pauserSource",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "pauserSource",
+              "Start": 13,
+              "End": 13,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_RunlessLoop",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_RunlessLoop",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_RunlessLoop",
+              "Start": 243,
+              "End": 255,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.method.cmd-semteams-approvalpause-replay_test-go-durableGraph-RecordApproval",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.method.cmd-semteams-approvalpause-replay_test-go-durableGraph-RecordApproval",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "RecordApproval",
+              "Start": 204,
+              "End": 207,
+              "Kind": "method"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesDuplicateFactsAndOtherPauseCauses",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesDuplicateFactsAndOtherPauseCauses",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesDuplicateFactsAndOtherPauseCauses",
+              "Start": 223,
+              "End": 259,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesNextGateDuringSelectedResumeSurvives",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesNextGateDuringSelectedResumeSurvives",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesNextGateDuringSelectedResumeSurvives",
+              "Start": 201,
+              "End": 222,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_NilEvent",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_NilEvent",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_NilEvent",
+              "Start": 258,
+              "End": 263,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-projection_test-go-testProjection",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-projection_test-go-testProjection",
+              "Path": "cmd/semteams/approvalpause/projection_test.go",
+              "Name": "testProjection",
+              "Start": 21,
+              "End": 29,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReceiptWriteFailureDoesNotClaimResume",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReceiptWriteFailureDoesNotClaimResume",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalReceiptWriteFailureDoesNotClaimResume",
+              "Start": 158,
+              "End": 167,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesAnswerBeforePendingDoesNotBlockNextGate",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesAnswerBeforePendingDoesNotBlockNextGate",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesAnswerBeforePendingDoesNotBlockNextGate",
+              "Start": 128,
+              "End": 144,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_ReaderError",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_ReaderError",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_ReaderError",
+              "Start": 198,
+              "End": 210,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-subscriber_test-go-newSubscriber",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-subscriber_test-go-newSubscriber",
+              "Path": "cmd/semteams/approvalpause/subscriber_test.go",
+              "Name": "newSubscriber",
+              "Start": 25,
+              "End": 27,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesFailedPendingThenAnswerDoesNotBlockNextGate",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-rule_order_test-go-TestApprovalRulesFailedPendingThenAnswerDoesNotBlockNextGate",
+              "Path": "cmd/semteams/approvalpause/rule_order_test.go",
+              "Name": "TestApprovalRulesFailedPendingThenAnswerDoesNotBlockNextGate",
+              "Start": 145,
+              "End": 160,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_LineageFallback",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_LineageFallback",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_LineageFallback",
+              "Start": 109,
+              "End": 122,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReplayAfterSubscriberReplacementDoesNotRePause",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalReplayAfterSubscriberReplacementDoesNotRePause",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalReplayAfterSubscriberReplacementDoesNotRePause",
+              "Start": 81,
+              "End": 100,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_StampsAnsweredPair",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandleResponse_StampsAnsweredPair",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandleResponse_StampsAnsweredPair",
+              "Start": 215,
+              "End": 239,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalWithoutExecutionIdentityIsRefused",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-replay_test-go-TestApprovalWithoutExecutionIdentityIsRefused",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "TestApprovalWithoutExecutionIdentityIsRefused",
+              "Start": 169,
+              "End": 181,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_MalformedLoopID",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_MalformedLoopID",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_MalformedLoopID",
+              "Start": 178,
+              "End": 194,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.uses",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_InheritAnchor",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.function.cmd-semteams-approvalpause-pauser_test-go-TestHandlePending_InheritAnchor",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "TestHandlePending_InheritAnchor",
+              "Start": 67,
+              "End": 104,
+              "Kind": "function"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.const.cmd-semteams-approvalpause-pauser_test-go-testOrg",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "testOrg",
+              "Start": 14,
+              "End": 14,
+              "Kind": "const"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 7250,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "gopls_dropped_hand": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 2,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-openapi_operations-go-SchemaRef",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-openapi_operations-go-SchemaRef"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-openapi_operations-go-SchemaRef",
+              "Path": "cmd/openapi-generator/openapi_operations.go",
+              "Name": "SchemaRef",
+              "Start": 41,
+              "End": 46,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-openapi_operations-go-SchemaRef",
+              "Path": "cmd/openapi-generator/openapi_operations.go",
+              "Name": "SchemaRef",
+              "Start": 41,
+              "End": 46,
+              "Kind": "struct"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.references",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-main-go-PropertySchema",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-main-go-PropertySchema"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-main-go-PropertySchema",
+              "Path": "cmd/openapi-generator/main.go",
+              "Name": "PropertySchema",
+              "Start": 113,
+              "End": 124,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-openapi-generator-main-go-PropertySchema",
+              "Path": "cmd/openapi-generator/main.go",
+              "Name": "PropertySchema",
+              "Start": 113,
+              "End": 124,
+              "Kind": "struct"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 2,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "hand_edges": {
+        "code.relationship.calls": 3233,
+        "code.relationship.embeds": 9,
+        "code.relationship.implements": 2,
+        "code.relationship.references": 282
+      },
+      "repo": "github-com-c360studio-semteams"
+    }
+  ]
+}
