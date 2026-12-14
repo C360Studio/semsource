@@ -338,8 +338,8 @@ func (c *checker) holdsResult(pkg *packages.Package) bool {
 // command runs (asset-ingestion-guards: a source never reads a file that
 // resolves outside its root).
 func (c *checker) load(ctx context.Context, l CheckLoad) ([]*packages.Package, []CheckFailure) {
-	if f := c.escapingInput(l); f != "" {
-		return nil, []CheckFailure{{Dir: l.Dir, Reason: f + " resolves outside the root"}}
+	if reason := c.escapingInput(l); reason != "" {
+		return nil, []CheckFailure{{Dir: l.Dir, Reason: reason}}
 	}
 	timeout := c.cfg.Timeout
 	if timeout <= 0 {
@@ -414,47 +414,42 @@ var moduleFiles = map[string]bool{"go.mod": true, "go.sum": true, "go.work": tru
 var packageInputExts = map[string]bool{".go": true, ".s": true, ".S": true, ".c": true, ".h": true,
 	".cc": true, ".cpp": true, ".cxx": true, ".hh": true, ".hpp": true, ".hxx": true, ".m": true, ".syso": true}
 
-// escapingInput is the first local input the go command could read for l
-// that resolves outside the root, or "": a module or workspace file from l's
+// escapingInput is why the go command could read a local input for l that
+// resolves outside the root, or "": a module or workspace file from l's
 // directory up to the root, and anything in every module l can reach (its
 // own, its local replacements' and its workspace's), walked whole, since any
-// directory of a module is importable: a package input or a directory that is
-// a link resolving outside the root. A directory link resolving inside the
-// root is walked where it leads. A module outside the root by path (a
-// replacement directory, the module cache) is a dependency, not the root's
-// content, and is not walked.
+// directory of a module is importable: a package input or a directory that
+// resolves outside the root, as a link or through a linked parent. A
+// directory link resolving inside the root is walked where it leads. A module
+// outside the root by path (a replacement directory, the module cache) is a
+// dependency, not the root's content, and is not walked. Every check runs
+// before the file it guards is read.
 func (c *checker) escapingInput(l CheckLoad) string {
-	escapes := func(path string) bool {
-		info, err := os.Lstat(path)
-		return err == nil && info.Mode()&os.ModeSymlink != 0 && inroot.Escapes(c.cfg.Root, path)
-	}
+	outside := func(p string) string { return p + " resolves outside the root" }
 	for up := filepath.Join(l.Dir, strings.TrimSuffix(l.Pattern, "/...")); ; up = filepath.Dir(up) {
 		if _, in := c.rel(up); !in {
 			break
 		}
 		for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum", filepath.Join("vendor", "modules.txt")} {
-			if p := filepath.Join(up, name); escapes(p) {
-				return p
+			if p := filepath.Join(up, name); inroot.Escapes(c.cfg.Root, p) {
+				return outside(p)
 			}
 		}
 		if filepath.Dir(up) == up {
 			break
 		}
 	}
-	mods, bad := c.reachableModules(l.Dir)
-	if bad != "" {
-		return bad
+	mods, reason := c.reachableModules(l.Dir)
+	if reason != "" {
+		return reason
 	}
 	visited := map[string]bool{}
 	for _, mod := range mods {
 		if _, in := c.rel(mod); !in {
 			continue
 		}
-		if escapes(mod) {
-			return mod
-		}
 		if f := c.walkInputs(mod, visited); f != "" {
-			return f
+			return outside(f)
 		}
 	}
 	return ""
@@ -463,15 +458,18 @@ func (c *checker) escapingInput(l CheckLoad) string {
 // reachableModules is the directories of the modules a load from dir can
 // read source from: its own module (the nearest go.mod at or above dir in
 // the root, else dir), every local replacement directory their go.mod files
-// name, and, under a workspace, its use and replacement directories. A
-// module file linked outside the root is returned as bad, unread.
-func (c *checker) reachableModules(dir string) (mods []string, bad string) {
+// name, and, under a workspace, its use and replacement directories. Before
+// a module directory inside the root by path, or its go.mod, or the
+// workspace file is read, it must resolve inside the root; a file that does
+// not, or that does not parse (so its replacements are unknown), is the
+// reason returned, unread or unused.
+func (c *checker) reachableModules(dir string) (mods []string, reason string) {
 	own := dir
 	for d := dir; ; d = filepath.Dir(d) {
 		if _, in := c.rel(d); !in {
 			break
 		}
-		if _, err := os.Stat(filepath.Join(d, "go.mod")); err == nil {
+		if _, err := os.Lstat(filepath.Join(d, "go.mod")); err == nil {
 			own = d
 			break
 		}
@@ -482,16 +480,23 @@ func (c *checker) reachableModules(dir string) (mods []string, bad string) {
 	seen := map[string]bool{}
 	queue := []string{own}
 	if w := c.workspace(dir); w != "off" {
-		if data, err := os.ReadFile(w); err == nil {
-			if wf, err := modfile.ParseWork(w, data, nil); err == nil {
-				for _, u := range wf.Use {
-					queue = append(queue, localDir(filepath.Dir(w), u.Path))
-				}
-				for _, r := range wf.Replace {
-					if modfile.IsDirectoryPath(r.New.Path) {
-						queue = append(queue, localDir(filepath.Dir(w), r.New.Path))
-					}
-				}
+		if inroot.Escapes(c.cfg.Root, w) {
+			return nil, w + " resolves outside the root"
+		}
+		data, err := os.ReadFile(w)
+		if err != nil {
+			return nil, w + ": " + err.Error()
+		}
+		wf, err := modfile.ParseWork(w, data, nil)
+		if err != nil {
+			return nil, err.Error()
+		}
+		for _, u := range wf.Use {
+			queue = append(queue, localDir(filepath.Dir(w), u.Path))
+		}
+		for _, r := range wf.Replace {
+			if modfile.IsDirectoryPath(r.New.Path) {
+				queue = append(queue, localDir(filepath.Dir(w), r.New.Path))
 			}
 		}
 	}
@@ -507,16 +512,22 @@ func (c *checker) reachableModules(dir string) (mods []string, bad string) {
 			continue
 		}
 		gomod := filepath.Join(mod, "go.mod")
-		if info, err := os.Lstat(gomod); err == nil && info.Mode()&os.ModeSymlink != 0 && inroot.Escapes(c.cfg.Root, gomod) {
-			return nil, gomod
+		for _, p := range []string{mod, gomod} {
+			if inroot.Escapes(c.cfg.Root, p) {
+				return nil, p + " resolves outside the root"
+			}
 		}
 		data, err := os.ReadFile(gomod)
 		if err != nil {
-			continue
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, gomod + ": " + err.Error()
 		}
-		mf, err := modfile.ParseLax(gomod, data, nil)
+		// Parse, not ParseLax: ParseLax drops replace directives.
+		mf, err := modfile.Parse(gomod, data, nil)
 		if err != nil {
-			continue
+			return nil, err.Error()
 		}
 		for _, r := range mf.Replace {
 			if modfile.IsDirectoryPath(r.New.Path) {

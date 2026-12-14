@@ -378,11 +378,21 @@ func TestWatchRecheckSkipsASiblingThatEscapesTheRoot(t *testing.T) {
 // one imports, whether one file of it or its whole directory is a link
 // resolving outside the root, is never read by the go command on seed or
 // watch: what T implements is the same whichever alias the outside file
-// declares (#716 review 3, finding 1).
+// declares (#716 review 3, finding 1). When the package is a nested module
+// the root's go.mod selects with a replace line, and a file of it links
+// outside the root or the module sits under a linked parent directory, the
+// load falls back to the hand resolver before the go command runs (#716
+// review 4, finding 1).
 // spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
 func TestImportedPackageLinkedOutsideTheRootIsNeverRead(t *testing.T) {
 	const cSrc = "package c\n\nimport \"example.com/tc/dep\"\n\ntype I interface{ Run(int) }\n\ntype T struct{}\n\nfunc (T) Run(dep.Arg) {}\n"
-	run := func(dirLink bool, alias string) [2][]string {
+	const (
+		linkedFile = iota
+		linkedDir
+		replacedLinkedFile
+		replacedUnderLinkedParent
+	)
+	run := func(form int, alias string) [2][]string {
 		f := newGoWatchFixture(t)
 		f.write("c/c.go", cSrc)
 		outside := t.TempDir()
@@ -390,12 +400,25 @@ func TestImportedPackageLinkedOutsideTheRootIsNeverRead(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(outside, "arg.go"), []byte(arg), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		const replaced = "module example.com/tc\n\ngo 1.22\n\nrequire example.com/tc/dep v0.0.0\n\nreplace example.com/tc/dep => ./%s\n"
 		var err error
-		if dirLink {
+		switch form {
+		case linkedDir:
 			err = os.Symlink(outside, filepath.Join(f.root, "dep"))
-		} else {
+		case linkedFile, replacedLinkedFile:
+			if form == replacedLinkedFile {
+				f.write("go.mod", fmt.Sprintf(replaced, "dep"))
+				f.write("dep/go.mod", "module example.com/tc/dep\n\ngo 1.22\n")
+			}
 			f.write("dep/dep.go", "package dep\n")
 			err = os.Symlink(filepath.Join(outside, "arg.go"), filepath.Join(f.root, "dep", "arg.go"))
+		case replacedUnderLinkedParent:
+			// The link sits in a nested module the root's walk skips, so
+			// only the check on the replaced module's own path sees it.
+			f.write("go.mod", fmt.Sprintf(replaced, "sub/ext/dep"))
+			f.write("sub/go.mod", "module example.com/tc/sub\n\ngo 1.22\n")
+			writeFiles(t, outside, map[string]string{"dep/go.mod": "module example.com/tc/dep\n\ngo 1.22\n", "dep/arg.go": arg})
+			err = os.Symlink(outside, filepath.Join(f.root, "sub", "ext"))
 		}
 		if err != nil {
 			t.Skipf("symlink: %v", err)
@@ -411,13 +434,26 @@ func TestImportedPackageLinkedOutsideTheRootIsNeverRead(t *testing.T) {
 		return [2][]string{seeded, watched}
 	}
 	for _, form := range []struct {
-		name    string
-		dirLink bool
-	}{{"a linked file", false}, {"a linked directory", true}} {
-		asInt, asString := run(form.dirLink, "int"), run(form.dirLink, "string")
+		name string
+		form int
+	}{
+		{"a linked file", linkedFile},
+		{"a linked directory", linkedDir},
+		{"a linked file in a replaced nested module", replacedLinkedFile},
+		{"a replaced nested module under a linked parent", replacedUnderLinkedParent},
+	} {
+		asInt, asString := run(form.form, "int"), run(form.form, "string")
 		for i, when := range []string{"seed", "watch edit"} {
 			if !slices.Equal(asInt[i], asString[i]) {
 				t.Errorf("%s, %s: the outside alias changed T: %v as int, %v as string", form.name, when, asInt[i], asString[i])
+			}
+			if form.form < replacedLinkedFile {
+				continue
+			}
+			for _, got := range [][]string{asInt[i], asString[i]} {
+				if !slices.Contains(got, semsourceast.ProviderHand) || slices.Contains(got, semsourceast.ProviderChecked) {
+					t.Errorf("%s, %s: T is %v, want the hand fallback", form.name, when, got)
+				}
 			}
 		}
 	}
