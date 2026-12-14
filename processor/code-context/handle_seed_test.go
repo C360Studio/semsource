@@ -20,20 +20,12 @@ import (
 func newSeededComponent(t *testing.T, lensKind string, g fusion.RetrievalClient, store *fusiontest.MemStore) *Component {
 	t.Helper()
 	resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: store})
-	search, exact := seedClients(g, lensKind, nil)
-	eng, err := fusion.NewEngine(search, resolver, slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
 	c := &Component{
 		name: "code-context", lensKind: lensKind, subjectRoot: lensKind + ".v1.",
-		graph: g, engine: eng, exactEngine: eng,
-		logger: slog.Default(), running: true, startTime: time.Now(),
+		graph: g, logger: slog.Default(), running: true, startTime: time.Now(),
 	}
-	if exact != nil {
-		if c.exactEngine, err = fusion.NewEngine(exact, resolver, slog.Default()); err != nil {
-			t.Fatal(err)
-		}
+	if err := c.setEngines(seedClients(g, lensKind, nil), resolver, slog.Default()); err != nil {
+		t.Fatal(err)
 	}
 	return c
 }

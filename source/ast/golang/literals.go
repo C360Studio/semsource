@@ -24,15 +24,18 @@ func typeLiterals(ts *goast.TypeSpec) []string {
 	return stringLiterals(ts, true)
 }
 
-// valueLiterals returns the literals of the i-th name of a var or const spec.
-// With as many values as names each name takes only its own initializer; with
-// one multi-value initializer every name takes it. A declared type's literals
-// are not values the name holds and are left out.
+// valueLiterals returns the literals of the i-th name of a var or const spec:
+// the declared type's (shared by every name, field tags excluded), then the
+// initializer's. With as many values as names each name takes only its own
+// initializer; with one multi-value initializer every name takes it.
 func valueLiterals(vs *goast.ValueSpec, i int) []string {
-	if len(vs.Values) == len(vs.Names) {
-		return stringLiterals(vs.Values[i], false)
-	}
 	var values []string
+	if vs.Type != nil {
+		values = stringLiterals(vs.Type, false)
+	}
+	if len(vs.Values) == len(vs.Names) {
+		return append(values, stringLiterals(vs.Values[i], false)...)
+	}
 	for _, v := range vs.Values {
 		values = append(values, stringLiterals(v, false)...)
 	}
@@ -69,7 +72,8 @@ func stringLiterals(n goast.Node, tags bool) []string {
 }
 
 // tagKeyValues returns key:"name" for every key of a field tag, with options
-// after the first comma cut; an empty name or "-" adds nothing.
+// after the first comma cut and the name quoted as Go source spells it; an
+// empty name or "-" adds nothing.
 func tagKeyValues(lit *goast.BasicLit) []string {
 	raw, err := strconv.Unquote(lit.Value)
 	if err != nil {
@@ -82,7 +86,7 @@ func tagKeyValues(lit *goast.BasicLit) []string {
 		if name == "" || name == "-" {
 			continue
 		}
-		out = append(out, key+`:"`+name+`"`)
+		out = append(out, key+":"+strconv.Quote(name))
 	}
 	return out
 }

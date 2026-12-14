@@ -3,6 +3,7 @@ package ast
 import (
 	"fmt"
 	"hash/fnv"
+	"unicode/utf8"
 )
 
 // LiteralPartitions is how many predicates literals are spread over by an FNV-1a
@@ -29,9 +30,11 @@ const (
 	MaxLiteralsPerSymbol = 64
 )
 
-// BoundLiterals deduplicates values, keeps those of 1 to MaxLiteralBytes bytes
-// and returns at most MaxLiteralsPerSymbol of them, all in source order, with
-// the number of distinct values it left out for their size or the cap.
+// BoundLiterals deduplicates values, keeps valid UTF-8 values of 1 to
+// MaxLiteralBytes bytes and returns at most MaxLiteralsPerSymbol of them, all in
+// source order, with the number of distinct values it left out for their size,
+// encoding or the cap. Invalid UTF-8 (binary bytes such as "\x81") would reach
+// the graph as replacement characters through JSON and match unequal text.
 //
 // shortcut: values past the bounds are only counted in a debug log (a huge
 // table or embedded SQL is partly searchable); upgrade if a missed literal shows
@@ -43,7 +46,7 @@ func BoundLiterals(values []string) (kept []string, dropped int) {
 			continue
 		}
 		seen[v] = true
-		if len(v) == 0 || len(v) > MaxLiteralBytes || len(kept) == MaxLiteralsPerSymbol {
+		if len(v) == 0 || len(v) > MaxLiteralBytes || !utf8.ValidString(v) || len(kept) == MaxLiteralsPerSymbol {
 			dropped++
 			continue
 		}

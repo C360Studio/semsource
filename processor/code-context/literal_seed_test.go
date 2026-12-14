@@ -205,31 +205,37 @@ func TestLiteralSeedsFailure(t *testing.T) {
 // the holder, while context and impact keep their exact miss.
 // spec: fusion-gateway / Code search finds Go symbols by the string literals and struct tags they hold
 func TestLiteralSeedsOnlyOnSearch(t *testing.T) {
-	g, _, lookup, _ := literalFixture(t, literalCode)
-	search, exact := seedClients(g, "code", lookup)
+	g, ids, lookup, calls := literalFixture(t, literalCode)
 	resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: fusiontest.NewMemStore()})
-	eng, err := fusion.NewEngine(search, resolver, slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
-	exactEng, err := fusion.NewEngine(exact, resolver, slog.Default())
-	if err != nil {
-		t.Fatal(err)
-	}
 	c := &Component{
 		name: "code-context", lensKind: "code", subjectRoot: "code.v1.",
-		graph: g, engine: eng, exactEngine: exactEng,
-		logger: slog.Default(), running: true, startTime: time.Now(),
+		graph: g, logger: slog.Default(), running: true, startTime: time.Now(),
+	}
+	if err := c.setEngines(seedClients(g, "code", lookup), resolver, slog.Default()); err != nil {
+		t.Fatal(err)
 	}
 	body, _ := json.Marshal(fusion.Request{Query: "graph.query.entity"})
 	got := decodeResp(t, mustServe(t, c, "search", body))
 	if len(got.Nodes) != 1 || got.Nodes[0].Name != "QueryVerbs" {
 		t.Errorf("search nodes = %+v, want QueryVerbs", got.Nodes)
 	}
-	for _, verb := range []string{"context", "impact"} {
-		if got := decodeResp(t, mustServe(t, c, verb, body)); len(got.Nodes) != 0 {
-			t.Errorf("%s nodes = %+v, want the exact miss", verb, got.Nodes)
+	if *calls != 1 {
+		t.Fatalf("search sent %d lookups, want 1", *calls)
+	}
+	// A folded name hit leaves room for more seeds, so a decorated file verb
+	// would look the literal up here too.
+	g.SetResolve("graph.query.entity", ids["a"])
+	for _, verb := range []string{"file", "context", "callers", "callees", "impact"} {
+		*calls = 0
+		mustServe(t, c, verb, body)
+		if *calls != 0 {
+			t.Errorf("%s sent %d literal lookups, want none", verb, *calls)
 		}
+	}
+	if got := decodeResp(t, mustServe(t, c, "file", body)); len(got.Nodes) == 0 || got.Nodes[0].Name != "a" {
+		t.Errorf("file nodes = %+v, want the folded hit a alone", got.Nodes)
+	} else if len(got.Nodes) != 1 {
+		t.Errorf("file nodes = %+v, want no literal holder", got.Nodes)
 	}
 }
 

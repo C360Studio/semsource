@@ -89,7 +89,12 @@ type Component struct {
 	// lens it aliases engine (doc titles are prose — byte-exact filtering is a
 	// code-symbol policy). Same write-once publication contract as engine.
 	exactEngine *fusion.Engine
-	client      *natsclient.Client
+	// searchEngine fuses the search verb of the code lens: the folded engine
+	// plus Go literal seeds (go-literal-search D3), so no other verb, file
+	// included, looks a literal up. Nil means engine serves search. Same
+	// write-once publication contract as engine.
+	searchEngine *fusion.Engine
+	client       *natsclient.Client
 	// index answers the unlinked-mentions check's byName lookups (the NATS
 	// client in production); entityHead replaces its ENTITY_STATES head read
 	// in tests.
@@ -247,19 +252,26 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 	// link with a stale end is hidden from every verb (doc-code-links D5), and
 	// through the Go-source rule for signature and receiver edges (#718 D3).
 	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{goSignatureClient{c.graph}}, lens: c.lensKind}
-	search, exact := seedClients(scoped, c.lensKind, indexLiteralLookup(c.index))
-	engine, err := fusion.NewEngine(search, resolver, logger, opts...)
+	return c.setEngines(seedClients(scoped, c.lensKind, indexLiteralLookup(c.index)), resolver, logger, opts...)
+}
+
+// setEngines builds one engine per seed client; a nil search or exact client
+// leaves that verb set on the folded engine.
+func (c *Component) setEngines(s seeds, resolver *fusion.BodyResolver, logger *slog.Logger, opts ...fusion.Option) error {
+	engine, err := fusion.NewEngine(s.folded, resolver, logger, opts...)
 	if err != nil {
 		return fmt.Errorf("create fusion engine: %w", err)
 	}
-	c.engine = engine
-	c.exactEngine = c.engine
-	if exact != nil {
-		exactEngine, err := fusion.NewEngine(exact, resolver, logger, opts...)
-		if err != nil {
+	c.engine, c.searchEngine, c.exactEngine = engine, engine, engine
+	if s.search != nil {
+		if c.searchEngine, err = fusion.NewEngine(s.search, resolver, logger, opts...); err != nil {
+			return fmt.Errorf("create search fusion engine: %w", err)
+		}
+	}
+	if s.exact != nil {
+		if c.exactEngine, err = fusion.NewEngine(s.exact, resolver, logger, opts...); err != nil {
 			return fmt.Errorf("create exact fusion engine: %w", err)
 		}
-		c.exactEngine = exactEngine
 	}
 	return nil
 }
@@ -270,15 +282,23 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 // recall of the shared engine — discovery is where case-insensitivity is a
 // feature, not a leak. Both follow a full handle to its one entity (D5).
 //
-// Code search also seeds Go symbols by the literals they hold (go-literal-search
-// D3); the exact engine never does, so a literal is no context or impact seed.
-func seedClients(g fusion.RetrievalClient, lensKind string, literals literalLookup) (search, exact fusion.RetrievalClient) {
+// Only code search also seeds Go symbols by the literals they hold
+// (go-literal-search D3): file keeps the folded client without them, and the
+// exact client never has them, so a literal is no file, context or impact seed.
+func seedClients(g fusion.RetrievalClient, lensKind string, literals literalLookup) seeds {
 	if lensKind == "docs" {
-		return handleSeedClient{g, docs.IsHandle}, nil
+		return seeds{folded: handleSeedClient{g, docs.IsHandle}}
 	}
-	return handleSeedClient{literalSeedClient{RetrievalClient: g, lookup: literals}, code.IsHandle},
-		handleSeedClient{exactSeedClient{RetrievalClient: g}, code.IsHandle}
+	return seeds{
+		folded: handleSeedClient{g, code.IsHandle},
+		search: handleSeedClient{literalSeedClient{RetrievalClient: g, lookup: literals}, code.IsHandle},
+		exact:  handleSeedClient{exactSeedClient{RetrievalClient: g}, code.IsHandle},
+	}
 }
+
+// seeds holds the retrieval client behind each engine; search and exact are
+// nil for the docs lens, whose folded engine serves every verb.
+type seeds struct{ folded, search, exact fusion.RetrievalClient }
 
 // bodyResolver builds the verbatim-body resolver for hydration. It prefers the
 // shared StoreRegistry (ADR-063), resolved lazily per query, so it dereferences
@@ -454,13 +474,17 @@ func dropNavigationalNodes(nodes []fusion.Node) []fusion.Node {
 
 // engineFor selects the engine per verb (D4): the answer verbs — context,
 // callers, callees, impact — go through exact symbol seeding; search and file
-// keep folded recall. The nil fallback covers directly-constructed test
+// keep folded recall, and search alone adds Go literal seeds. The nil fallback covers directly-constructed test
 // components that inject engine without exactEngine.
 func (c *Component) engineFor(verb string) *fusion.Engine {
 	switch verb {
 	case "context", "callers", "callees", "impact":
 		if c.exactEngine != nil {
 			return c.exactEngine
+		}
+	case "search":
+		if c.searchEngine != nil {
+			return c.searchEngine
 		}
 	}
 	return c.engine

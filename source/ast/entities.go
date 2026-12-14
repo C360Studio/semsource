@@ -300,8 +300,9 @@ func (e *CodeEntity) identityTriples() []message.Triple {
 	if e.Signature != "" {
 		triples = append(triples, message.Triple{Subject: e.ID, Predicate: CodeSignature, Object: e.Signature})
 	}
+	// xsd:string: a literal shaped like an entity ID is text, never an edge.
 	for _, v := range e.Literals {
-		triples = append(triples, message.Triple{Subject: e.ID, Predicate: LiteralPredicate(v), Object: v})
+		triples = append(triples, message.Triple{Subject: e.ID, Predicate: LiteralPredicate(v), Object: v, Datatype: "xsd:string"})
 	}
 	return triples
 }
