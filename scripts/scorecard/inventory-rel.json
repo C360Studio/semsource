@@ -1,6 +1,6 @@
 {
   "label": "inventory-rel-v1",
-  "version": 2003,
+  "version": 2004,
   "note": "Inventory questions over the corpus-rel.sh tree (#668). Each question names its key; every key must carry the same pins. Commands run from the corpus root under bash -o pipefail with CORPUS (the corpus root) and GOPLS (the pinned gopls) in the environment; allow lists the exit statuses that count as an answer (grep 1 = no line matched). Results record each command with $GOPLS shown as gopls and $CORPUS as <corpus>.",
   "questions": [
     {
@@ -150,6 +150,12 @@
             "query": "which ADRs and specs govern the source_roots allowlist for path-based source registration",
             "limit": 40
           }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "Enforce"
+          }
         }
       ]
     },
@@ -272,6 +278,25 @@
           "tool": "code_context",
           "args": {
             "query": "parseSourceManifest"
+          }
+        },
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "source_inventory"
+          }
+        },
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "json:\"namespace\"",
+            "limit": 50
+          }
+        },
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "json:\"index_interval\""
           }
         }
       ]

@@ -79,6 +79,26 @@ func Holders(ctx context.Context, r Requester, predicate string, minRevision uin
 	return resp.Data.Entities, nil
 }
 
+// Holding lists every entity whose current state holds predicate with exactly
+// value, as graph-index's predicate value filter answers it: it lists the
+// predicate's holders from its keys, then reads each one's state to compare.
+// A refusal, a malformed reply or a row left out is an error, never a shorter
+// list.
+func Holding(ctx context.Context, r Requester, predicate, value string) ([]string, error) {
+	req := gtypes.PredicateRequest{Predicate: predicate, Value: &value}
+	var resp gtypes.QueryResponse[gtypes.PredicateData]
+	if err := request(ctx, r, predicateSubject, req, &resp, "entities"); err != nil {
+		return nil, err
+	}
+	if err := completeReply(resp.IndexedRevision, 0, resp.Data.UnreadableRecords, resp.DamagedEntities); err != nil {
+		return nil, err
+	}
+	if slices.Contains(resp.Data.Entities, "") {
+		return nil, errors.New("predicate reply holds an empty entity ID")
+	}
+	return resp.Data.Entities, nil
+}
+
 // request sends one enveloped query and decodes its reply, refusing a reply
 // that names no producer or whose data lacks the result array the verb always
 // sends (a null is no answer).

@@ -243,6 +243,15 @@ func registerDocPredicates() {
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(CodeNamespace+"signature"),
 		vocabulary.WithWeight(1.5))
+
+	// No weight, label or alias: a literal is looked up by exact value only and
+	// must never enter ranking or name text (go-literal-search D4).
+	for p := range LiteralPartitions {
+		vocabulary.Register(literalPartition(p),
+			vocabulary.WithDescription("A string literal or normalized struct tag key the symbol's declaration holds, in one hash partition"),
+			vocabulary.WithDataType("string"),
+			vocabulary.WithIRI(CodeNamespace+"literal"))
+	}
 }
 
 func registerCapabilityPredicates() {

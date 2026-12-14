@@ -620,7 +620,9 @@ ADRs and specs govern it"). I02–I06 (set version 2002, #669) vary the seed: an
 a config key, a wire subject, a function and a TypeScript function, three of them inside one repository across
 kinds of thing; their keys are in `results/rel-v1/inventory-keys-I02-I06.md`. Set version 2003 (#713, #709 design § D6 A) asks each
 `doc_context` step for 40 headings instead of the tool's default 20, which every other caller keeps;
-it does not compare to 2002. A question names its key, its commands (each with the
+it does not compare to 2002. Set version 2004 (#706, #709 design § D5 A) adds
+I03's `code_impact Enforce` step and I06's exact literal and struct-tag `code_search` steps; it does not compare to
+2003. A question names its key, its commands (each with the
 exit statuses that count as an answer; they run from the corpus root and read
 `$CORPUS` and `$GOPLS`, which the result records as `<corpus>` and `gopls`) and its
 calls (tool and arguments). It keeps every output and records bytes per way, with

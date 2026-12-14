@@ -90,6 +90,13 @@ const (
 	CodeDocComment = "code.doc.comment"   // documentation comment
 	CodeSignature  = "code.doc.signature" // rendered signature, e.g. "submit(item: Job): Promise<string>"
 
+	// CodeLiteralPrefix begins each of the LiteralPartitions predicates
+	// (code.literal.p000 to code.literal.p255) holding a Go symbol's string
+	// literals and normalized struct tag keys, matched only byte-exactly by
+	// code_search; LiteralPredicate names a value's partition. The suffix matches
+	// no text suffix and none is a label, so no ranking text reads them.
+	CodeLiteralPrefix = "code.literal.p"
+
 	// Capability predicates (for agentic vocabulary integration)
 	CodeCapabilityName        = "agentic.capability.name"        // capability identifier
 	CodeCapabilityDescription = "agentic.capability.description" // human-readable description
