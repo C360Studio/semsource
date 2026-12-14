@@ -56,11 +56,17 @@ var defaultBounds = passageBounds{ceiling: 2000, floor: 400, hardMax: 6000}
 // it below the floor. Without them a listing names only the first section, so
 // nothing reading it can tell a merged subsection is inside (#707). They feed
 // only the title; Heading and HeadingPath stay the first section's.
+//
+// mergedLead says Merged[0] is the document's first heading. That happens only
+// when a headingless preamble (a blank line, frontmatter, a short intro) merged
+// with it, and the title collapse must still see it: an H1 repeating the
+// document title is not a section of its own (#721 round 1).
 type passage struct {
 	Ordinal     int
 	Heading     string
 	HeadingPath []string
 	Merged      []string
+	mergedLead  bool
 	Start       int
 	End         int
 	Body        string
@@ -108,6 +114,14 @@ func splitPassagesBounded(content []byte, b passageBounds, f docFormat) []passag
 	raw := sectionsOf(lines, len(content), f)
 	sections := mergeSmallSections(raw, b)
 
+	lead := -1 // start of the document's first heading
+	for _, r := range raw {
+		if r.heading != "" {
+			lead = r.start
+			break
+		}
+	}
+
 	var out []passage
 	next := 0 // index into raw; merged sections are contiguous runs of it
 	for _, s := range sections {
@@ -118,11 +132,13 @@ func splitPassagesBounded(content []byte, b passageBounds, f docFormat) []passag
 			}
 		}
 		for _, span := range subdivide(content, lines, s, b) {
+			merged, withLead := headingsWithin(inner, span, lead)
 			out = append(out, passage{
 				Ordinal:     len(out),
 				Heading:     s.heading,
 				HeadingPath: s.path,
-				Merged:      headingsWithin(inner, span),
+				Merged:      merged,
+				mergedLead:  withLead,
 				Start:       span[0],
 				End:         span[1],
 				Body:        string(content[span[0]:span[1]]),
@@ -354,15 +370,31 @@ func setextHeading(lines []line, i int) (string, int, bool) {
 }
 
 // headingsWithin returns the headings of the sections whose heading line
-// begins inside span, in order.
-func headingsWithin(secs []section, span [2]int) []string {
+// begins inside span, in order, and whether the first of them is the
+// document's first heading (the section starting at lead).
+func headingsWithin(secs []section, span [2]int, lead int) ([]string, bool) {
 	var out []string
+	withLead := false
 	for _, s := range secs {
 		if s.start >= span[0] && s.start < span[1] {
+			if len(out) == 0 && s.start == lead {
+				withLead = true
+			}
 			out = append(out, s.heading)
 		}
 	}
-	return out
+	return out, withLead
+}
+
+// mergedHeadings is Merged as the title names it: the document's first
+// heading is dropped when it repeats the parent title, with the same trimmed,
+// case-insensitive test the ancestry collapse uses. A later section that
+// shares the name is a section of its own and stays.
+func (p passage) mergedHeadings(parentTitle string) []string {
+	if p.mergedLead && len(p.Merged) > 0 && sameHeading(p.Merged[0], parentTitle) {
+		return p.Merged[1:]
+	}
+	return p.Merged
 }
 
 // mergeSmallSections folds consecutive below-floor sections together so a run of

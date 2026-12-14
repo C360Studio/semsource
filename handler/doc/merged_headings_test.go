@@ -11,7 +11,7 @@ import (
 func titlesOf(parentTitle, content string) []string {
 	var out []string
 	for _, p := range splitPassages([]byte(content), formatMarkdown) {
-		out = append(out, passageTitle(parentTitle, p.headingPath(), p.Merged, p.Ordinal))
+		out = append(out, passageTitle(parentTitle, p.headingPath(), p.mergedHeadings(parentTitle), p.Ordinal))
 	}
 	return out
 }
@@ -56,7 +56,7 @@ func TestPassageTitle_SubdividedMergeNamesOnlyItsOwnHeadings(t *testing.T) {
 	ps := splitPassages([]byte(doc), formatMarkdown)
 	var got []string
 	for _, p := range ps {
-		got = append(got, passageTitle("Doc", p.headingPath(), p.Merged, p.Ordinal))
+		got = append(got, passageTitle("Doc", p.headingPath(), p.mergedHeadings("Doc"), p.Ordinal))
 	}
 	want := []string{"Doc § A", "Doc § A", "Doc § A · B"}
 	if !reflect.DeepEqual(got, want) {
@@ -79,6 +79,92 @@ func TestPassageTitle_UnmergedTitlesUnchanged(t *testing.T) {
 
 	got := titlesOf("Guide", doc)
 	want := []string{"Guide § Install", "Guide § Usage"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("titles = %q, want %q", got, want)
+	}
+}
+
+// titleThrough builds each passage's title the way production does: the parent
+// title from extractTitle, then splitPassages, then the passage's own title.
+func titleThrough(content, filename string, f docFormat) []string {
+	parent := extractTitle([]byte(content), filename, f)
+	var out []string
+	for _, p := range splitPassages([]byte(content), f) {
+		out = append(out, passageTitle(parent, p.headingPath(), p.mergedHeadings(parent), p.Ordinal))
+	}
+	return out
+}
+
+// TestPassageTitle_PreambleDoesNotRepeatTheDocumentTitle is round 1's
+// blocker on PR #721. A preamble (a blank line, frontmatter, a short intro)
+// before the first heading makes a headingless first section, so after the
+// merge the document's own H1 is a MERGED heading, not the ancestry the
+// collapse trims: the title read "Guide § passage 1 · Guide · Install". The
+// H1 is the document's lead heading and collapses when it repeats the title;
+// the expected title is a hand-written literal for each input.
+//
+// spec: doc-passage-chunking / Passages are named and citable
+func TestPassageTitle_PreambleDoesNotRepeatTheDocumentTitle(t *testing.T) {
+	cases := []struct {
+		name, content, filename string
+		f                       docFormat
+	}{
+		{"markdown blank line", "\n# Guide\n## Install\n", "guide.md", formatMarkdown},
+		{"markdown frontmatter", "---\ntitle: Guide\n---\n# Guide\n## Install\n", "guide.md", formatMarkdown},
+		{"asciidoc blank line", "\n= Guide\n== Install\n", "guide.adoc", formatASCIIDoc},
+	}
+	for _, c := range cases {
+		got := titleThrough(c.content, c.filename, c.f)
+		want := []string{"Guide § passage 1 · Install"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: titles = %q, want %q", c.name, got, want)
+		}
+	}
+}
+
+// TestPassageTitle_LaterSectionRepeatingTheTitleIsKept guards the other
+// side: only the document's lead heading collapses. A LATER section that
+// happens to share the document's name is a genuine section of its own, and a
+// merged passage holding it still names it.
+//
+// spec: doc-passage-chunking / Passages are named and citable
+func TestPassageTitle_LaterSectionRepeatingTheTitleIsKept(t *testing.T) {
+	got := titleThrough("\n# Guide\n## Install\n## Guide\n", "guide.md", formatMarkdown)
+	want := []string{"Guide § passage 1 · Install · Guide"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("titles = %q, want %q", got, want)
+	}
+
+	// The same holds without a preamble: the H1 is the passage's own
+	// (collapsed) heading and the later "Guide" is merged and named.
+	got = titleThrough("# Guide\n## Install\n## Guide\n", "guide.md", formatMarkdown)
+	want = []string{"Guide · Install · Guide"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("no preamble: titles = %q, want %q", got, want)
+	}
+
+	// A non-lead "Guide" as the FIRST merged heading: the H1's section is
+	// above the floor and stands alone, "## Setup" absorbs "## Guide".
+	body := strings.Repeat("Enough words to clear the merge floor here. ", 10) // 440 bytes
+	got = titleThrough("# Guide\n\n"+body+"\n\n## Setup\n\nshort\n\n## Guide\n\nshort\n", "guide.md", formatMarkdown)
+	want = []string{"Guide", "Guide § Setup · Guide"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("non-lead first merged: titles = %q, want %q", got, want)
+	}
+}
+
+// TestPassageTitle_LeadHeadingCollapsesInALaterPiece pins that the lead
+// heading keeps its identity across subdivision: the preamble's fenced block
+// is isolated (enough prose follows), so "# Guide" begins the third piece,
+// not the first, and still collapses there.
+//
+// spec: doc-passage-chunking / Passages are named and citable
+func TestPassageTitle_LeadHeadingCollapsesInALaterPiece(t *testing.T) {
+	prose := strings.Repeat("The guide explains the handler in plain words. ", 10) // 470 bytes
+	doc := "Intro.\n\n```go\nfunc main() {}\n```\n\n# Guide\n\n" + prose + "\n"
+
+	got := titleThrough(doc, "guide.md", formatMarkdown)
+	want := []string{"Guide § passage 1", "Guide § passage 2", "Guide § passage 3"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("titles = %q, want %q", got, want)
 	}

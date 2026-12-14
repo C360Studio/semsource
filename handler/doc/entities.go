@@ -182,10 +182,16 @@ func passageTitle(parentTitle string, path, merged []string, ordinal int) string
 	return title
 }
 
+// sameHeading reports whether a heading repeats a title, ignoring case and
+// surrounding space.
+func sameHeading(heading, title string) bool {
+	return strings.EqualFold(strings.TrimSpace(heading), strings.TrimSpace(title))
+}
+
 // ancestryTitle is the title from the parent title and the heading path alone.
 func ancestryTitle(parentTitle string, path []string, ordinal int) string {
 	trimmed := path
-	for len(trimmed) > 0 && strings.EqualFold(strings.TrimSpace(trimmed[0]), strings.TrimSpace(parentTitle)) {
+	for len(trimmed) > 0 && sameHeading(trimmed[0], parentTitle) {
 		trimmed = trimmed[1:]
 	}
 	if len(trimmed) > 0 {
@@ -208,7 +214,7 @@ func newPassageEntity(authority entityid.Authority, system, parentID, parentTitl
 	return &PassageEntity{
 		ID:        id,
 		ParentID:  parentID,
-		Title:     passageTitle(parentTitle, p.headingPath(), p.Merged, p.Ordinal),
+		Title:     passageTitle(parentTitle, p.headingPath(), p.mergedHeadings(parentTitle), p.Ordinal),
 		Section:   p.Heading,
 		Ordinal:   p.Ordinal,
 		FilePath:  filePath,

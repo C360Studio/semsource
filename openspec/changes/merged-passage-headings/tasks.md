@@ -26,6 +26,13 @@
   lost; result JSON and a SUMMARY recorded on the PR (not under `scripts/scorecard/`, which #713 owns).
 - [x] 3.2 rel question set doc questions: no previously passing doc answer regresses.
 
-## 4. Archive
+## 4. Review round 1 (REQUEST CHANGES at 1a37730)
 
-- [ ] 4.1 Archive the change after the approving review record.
+- [x] 4.1 A preamble before the first heading put the document's H1 into `Merged`, outside the title collapse
+  (`Guide § passage 1 · Guide · Install`). The H1 is marked as the document's lead heading across subdivision and
+  collapses when it repeats the parent title; a later same-named section stays. Literal tests: Markdown blank line,
+  Markdown frontmatter, AsciiDoc; the lead in a later piece; a later genuine repeat, first-merged included.
+
+## 5. Archive
+
+- [ ] 5.1 Archive the change after the approving review record.
