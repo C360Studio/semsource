@@ -71,4 +71,12 @@
   control: the exact field ID on seed, edit and sweep), `TestModuleLoadsReadFieldOwnersBesideTheWildcard`.
 - [x] 5.3 Each guard reverted as an overlay mutant is caught by its test.
 
+## 6. Review round 4 (REQUEST CHANGES at 0bb83b0; owner: "#722: allow the extra correct links")
+
+- [x] 6.1 The code-call-graph delta's preservation clause is narrowed: parsed edges stay unchanged, and a package
+  loaded only to find field owners gets normal checked edges (new scenario). Test:
+  `TestFieldOwnerLoadedBesideTheWildcardGetsCheckedEdges` (the reviewer's fixture: `Impl` implements `Doer`, `Read`
+  checked with uses `K`, `Roots` uses `SourceRoots`).
+- [ ] 6.2 A judge re-approves the changed digest against the owner's words.
+
 - [ ] 3.5 Archive this change.

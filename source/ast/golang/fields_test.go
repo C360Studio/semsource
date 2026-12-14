@@ -601,3 +601,52 @@ func TestCheckFieldUsesInAModuleBelowASkippedLookingDirectory(t *testing.T) {
 		}
 	}
 }
+
+// entityNamed is the entity named name in the file rel.
+func entityNamed(t *testing.T, results []*ast.ParseResult, rel, name string) *ast.CodeEntity {
+	t.Helper()
+	for _, r := range results {
+		if r.Path != rel {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e.Name == name && e.Type != ast.TypeFile {
+				return e
+			}
+		}
+	}
+	t.Fatalf("no %s in %s", name, rel)
+	return nil
+}
+
+// A package loaded beside ./... only to find field owners gets normal checked
+// edges: an implementer elsewhere links its interface, and its own functions
+// are checked (owner ruling on #722 review 4: "#722: allow the extra correct
+// links"). The field use stays.
+// spec: code-call-graph / Exported Go struct fields are entities
+func TestFieldOwnerLoadedBesideTheWildcardGetsCheckedEdges(t *testing.T) {
+	needGo(t)
+	root := writeModule(t, map[string]string{
+		"go.mod": "module example.com/demo\n\ngo 1.22\n",
+		"testdata/config/config.go": "package config\n\ntype Config struct{ SourceRoots []string }\n\n" +
+			"type Doer interface{ Do() }\n\nconst K = 42\n\nfunc Read() int { return K }\n",
+		"use/use.go": "package use\n\nimport \"example.com/demo/testdata/config\"\n\ntype Impl struct{}\n\n" +
+			"func (Impl) Do() {}\n\nfunc Roots(c config.Config) []string { return c.SourceRoots }\n",
+	})
+	results := parseModule(t, root)
+	Check(context.Background(), CheckConfig{Root: root, Loads: []CheckLoad{
+		{Dir: root, Pattern: "./...", Also: []string{"./testdata/config"}}}}, results)
+
+	const cfg = "testdata/config/config.go"
+	doer, k := entityNamed(t, results, cfg, "Doer").ID, entityNamed(t, results, cfg, "K").ID
+	if impl := entityNamed(t, results, "use/use.go", "Impl"); !slices.Contains(impl.Implements, doer) {
+		t.Errorf("Impl implements %v, want %s", impl.Implements, doer)
+	}
+	if read := entityNamed(t, results, cfg, "Read"); read.Provider != ast.ProviderChecked || !slices.Contains(read.Uses, k) {
+		t.Errorf("Read provider %q uses %v, want checked with %s", read.Provider, read.Uses, k)
+	}
+	want := []string{fieldIDPrefix + "testdata-config-config-go-Config-SourceRoots"}
+	if got := fieldUses(entityNamed(t, results, "use/use.go", "Roots")); !slices.Equal(got, want) {
+		t.Errorf("Roots field uses %v, want %v", got, want)
+	}
+}

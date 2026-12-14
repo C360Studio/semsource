@@ -5,7 +5,8 @@
 The Go parser SHALL mint one `field` entity for each exported, named field of a top-level struct type declaration:
 title the field's name, signature `Name Type`, its doc or line comment, its file as container, and the ID
 `<authority>.<system>.golang.field.<path>-<Struct>-<Field>`. Blank, embedded and unexported fields, and fields of a
-nested anonymous struct type, SHALL get none. Other entities' IDs and edges SHALL be unchanged.
+nested anonymous struct type, SHALL get none. Other entities' IDs and parsed edges SHALL be unchanged; a package
+loaded only to find field owners (one `./...` skips) SHALL get normal checked edges.
 
 #### Scenario: A config field
 
@@ -16,7 +17,15 @@ nested anonymous struct type, SHALL get none. Other entities' IDs and edges SHAL
 
 #### Scenario: Existing IDs and edges are unchanged
 
-- **THEN** every entity the file yielded before this change has the same ID and the same edges
+- **THEN** every entity the file yielded before this change has the same ID and the same parsed edges
+
+#### Scenario: A field owner loaded beside ./... gets normal checked edges
+
+- **GIVEN** a module whose `use` package imports `testdata/config`, which declares `type Config struct{ SourceRoots
+  []string }`, `type Doer interface{ Do() }`, `const K = 42` and `func Read() int { return K }`, and whose `use`
+  declares `type Impl struct{}` with `func (Impl) Do() {}` and `func Roots(c config.Config) []string`
+- **THEN** a seed gives `Roots` a `uses` edge to `SourceRoots`, `Impl` an `implements` edge to `Doer`, and `Read`
+  provider `checked` with a `uses` edge to `K`
 
 ## MODIFIED Requirements
 
