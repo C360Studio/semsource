@@ -32,10 +32,10 @@
   in the busiest partition, adopt the fewest that fit (recorded on the PR before committing the vocabulary), and add
   a collision-exactness test. Done: the single predicate timed out; 256 partitions (`code.literal.p000`-`p255`)
   adopted, busiest 0.92 s (`scripts/scorecard/results/SUMMARY-706-literal-lookup.md`).
-- [ ] 3.1 New inventory set on a fresh store: the targeted entries found, 0 wrong, no entry lost; added
+- [x] 3.1 New inventory set on a fresh store: the targeted entries found, 0 wrong, no entry lost; added
   `code_search` latency and any timeouts; ENTITY_STATES bytes and seed time against set 2003's stack; result JSON
   and SUMMARY on the PR.
-- [ ] 3.2 rel band: no previously passing answer regresses.
+- [x] 3.2 rel band: no previously passing answer regresses. Done: set 2004 39/52, 0 wrong, none lost; band 4/7 as #713.
 
 ## 4. Archive
 

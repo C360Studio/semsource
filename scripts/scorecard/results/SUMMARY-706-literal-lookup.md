@@ -1,4 +1,56 @@
-# #706 task 3.0: literal lookup timing (one predicate, then hash partitions)
+# #706: Go string literals and struct tag keys searchable
+
+**Verdict (tasks 3.1, 3.2):** with inventory set 2004, SemSource finds **39/52 with 0 wrong assertions**, up from
+#705's 30/52 on set 2003. No entry #705 found is lost. The relationship band holds at 4/7, with the same verdict on
+every question as #713. Every `code_search` answered (no timeouts) and added 0.42-0.52 s, or about 0.9 s for the
+common value `acme`.
+
+| Inventory way | Set | Found | Wrong assertions |
+| --- | --- | --- | --- |
+| `grep` + `gopls` v0.20.0 | 2004 | 43/52 | 0 |
+| SemSource MCP, this branch | 2004 | 39/52 | 0 |
+| SemSource MCP, #705 (`SUMMARY-705-field-entities.md`) | 2003 | 30/52 | 0 |
+
+Results: [`rel-706-inventory-set2004.json`](rel-706-inventory-set2004.json), [`rel-706-band.json`](rel-706-band.json).
+
+| Question | #705 (set 2003) | This branch (set 2004) |
+| --- | --- | --- |
+| I01 | 9/11 | 9/11, missed K2 D6 |
+| I02 | 8/10 | 9/10, missed D2 (gained D3) |
+| I03 | 6/10 | 10/10 (gained C4 C5 C6 through `code_impact Enforce`, and D3) |
+| I04 | 4/12 | 5/12, missed E2-E6 E9 E12 (gained E1, `QueryVerbs`) |
+| I05 | 3/3 | 3/3 |
+| I06 | 0/6 | 3/6, missed U1 U3 U4 (gained U2 U5 U6) |
+
+The #709 ladder also expected I04's E12. That entry is `ReadPauseData`, which sends on the field `r.subject`; only
+the constant `DefaultGraphQueryEntitySubject` holds the string, and search does find the constant. Reaching E12 needs
+the constant's flow into the field, not a literal.
+
+**Stack:** this branch merged with `main` after #722 (1e3d905), built locally and run on the mini (EvilLabMini) as
+compose project `semrel706` with [`rel-706-compose.yml`](rel-706-compose.yml) and `rel-v1/rel.json` on a fresh
+`corpus-rel.sh` tree. `phase: ready` came at 155 s (#705: 160 s) and the full gate (`stack_ready`, doc links
+reconciled) at 1,034 s (#705: 1,055 s). Single runs each, so variance is unmeasured. `KV_ENTITY_STATES` held
+431,515,274 bytes in 50,713 messages. No set 2003 stack recorded its byte count, so there is no size baseline. The
+stack, volume, image and corpus were removed afterwards.
+
+`code_search` on this stack (`POST /code-context/search`, five runs each, seconds; all 200):
+
+| Query | Times |
+| --- | --- |
+| `graph.query.entity` | 0.645 0.473 0.463 0.462 0.463 |
+| `source_inventory` | 0.463 0.422 0.421 0.421 0.420 |
+| `json:"namespace"` | 0.503 0.522 0.497 0.493 0.491 |
+| `json:"index_interval"` | 0.477 0.521 0.470 0.473 0.475 |
+| `acme` | 0.912 0.915 0.942 1.064 0.897 |
+| `NoSuchSymbolXyz706` | 0.494 0.513 0.482 0.486 0.486 |
+| `Enforce` | 0.446 0.449 0.442 0.436 0.445 |
+| a 201-byte query (no lookup) | 0.006 0.006 0.006 |
+
+**Skipped and residual risk.** Seed and gate times are single runs. The ENTITY_STATES growth from literal triples is
+not measured against a baseline. Concurrent searches were not timed: each one holds a graph-index query for its serial
+read. The dogfood band was not run.
+
+# Task 3.0: literal lookup timing (one predicate, then hash partitions)
 
 **Outcome:** 256 hash partitions (`code.literal.p000`-`p255`, FNV-1a of the value) ship. That is the fewest layout
 whose busiest lookup (1,145 holders: `acme` and a name miss hashed into the same partition) takes 0.92 s, well inside
