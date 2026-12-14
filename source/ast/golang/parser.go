@@ -302,6 +302,7 @@ func (p *Parser) extractDeclaration(fset *token.FileSet, decl goast.Decl, _ /* p
 					if entity != nil {
 						entity.SetLiterals(typeLiterals(ts))
 						entities = append(entities, entity)
+						entities = append(entities, p.extractFields(fset, ts, filePath)...)
 					}
 				}
 			}
@@ -429,6 +430,71 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 	}
 
 	return entity
+}
+
+// extractFields mints a field entity for each exported, named field of the
+// struct type ts declares (go-field-entities D1, D2): scoped by the struct's
+// name, titled by the field's, with signature "Name Type". Blank, embedded and
+// unexported fields, and the fields of a nested anonymous struct, get none.
+// The struct keeps its own edges (D5); a field's uses come only from the type
+// checker (D3).
+func (p *Parser) extractFields(fset *token.FileSet, ts *goast.TypeSpec, filePath string) []*ast.CodeEntity {
+	var out []*ast.CodeEntity
+	for _, f := range entityFields(ts) {
+		e := ast.NewScopedCodeEntity(p.authority, "golang", p.project, ast.TypeField,
+			[]string{ts.Name.Name}, f.name.Name, filePath)
+		e.StartLine = fset.Position(f.name.Pos()).Line
+		e.EndLine = fset.Position(f.field.End()).Line
+		// The checker matches a use by the name's physical position, which a
+		// //line directive cannot move or repeat (#722 review 1, finding 2).
+		phys := fset.PositionFor(f.name.Pos(), false)
+		e.NameLine, e.NameColumn = phys.Line, phys.Column
+		e.Signature = renderGoField(fset, f.name, f.field.Type)
+		switch {
+		case f.field.Doc != nil:
+			e.DocComment = f.field.Doc.Text()
+		case f.field.Comment != nil:
+			e.DocComment = f.field.Comment.Text()
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// entityField is one field name extractFields mints an entity for.
+type entityField struct {
+	field *goast.Field
+	name  *goast.Ident
+}
+
+// entityFields are the exported, named fields of the struct type ts declares,
+// through any parentheses (type P (struct{ ... })); symbolCount counts the
+// same list.
+func entityFields(ts *goast.TypeSpec) []entityField {
+	st, ok := goast.Unparen(ts.Type).(*goast.StructType)
+	if !ok || st.Fields == nil {
+		return nil
+	}
+	var out []entityField
+	for _, field := range st.Fields.List {
+		for _, name := range field.Names {
+			if name.IsExported() { // a blank "_" is not exported
+				out = append(out, entityField{field, name})
+			}
+		}
+	}
+	return out
+}
+
+// renderGoField is a field's "Name Type" as go/printer writes the type,
+// unchanged (literal whitespace in it is part of the type), without its tag
+// (a tag's text is #706's).
+func renderGoField(fset *token.FileSet, name *goast.Ident, typ goast.Expr) string {
+	var buf strings.Builder
+	if err := printer.Fprint(&buf, fset, typ); err != nil {
+		return name.Name
+	}
+	return name.Name + " " + buf.String()
 }
 
 // extractTypeSpec extracts a type (struct, interface, alias) entity

@@ -52,6 +52,11 @@ type CodeEntity struct {
 	// Location in source
 	StartLine int
 	EndLine   int
+	// NameLine and NameColumn are the physical position of a Go field's name
+	// (no //line adjustment), which the type checker matches a field use to
+	// (go-field-entities D3). Never published.
+	NameLine   int `json:"-"`
+	NameColumn int `json:"-"`
 
 	// Content hash for change detection
 	Hash string
@@ -228,7 +233,7 @@ func (e *CodeEntity) Triples() []message.Triple {
 func (e *CodeEntity) IndexingProfile() string {
 	switch e.Type {
 	case TypeFunction, TypeMethod, TypeStruct, TypeInterface, TypeClass,
-		TypeEnum, TypeComponent, TypeConst, TypeVar, TypeType:
+		TypeEnum, TypeComponent, TypeConst, TypeVar, TypeType, TypeField:
 		return semvocab.IndexingProfileContent
 	default:
 		return semvocab.IndexingProfileControl

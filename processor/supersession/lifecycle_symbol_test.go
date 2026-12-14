@@ -105,6 +105,26 @@ func TestDecideLifecycleActions_SymbolRemoved(t *testing.T) {
 	}
 }
 
+// A Go struct field removed from a live file goes stale through the same
+// containment evidence as any symbol (go-field-entities task 1.5).
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestDecideLifecycleActions_RemovedGoFieldMarked(t *testing.T) {
+	const (
+		fieldA = "acme.semsource.sys.golang.field.q-go-Config-A"
+		fieldB = "acme.semsource.sys.golang.field.q-go-Config-B"
+	)
+	entities := []gtypes.EntityState{
+		codeNode(symFile, semsourceast.TypeFile, "q.go", symFolder, "", fieldA),
+		codeNode(fieldA, semsourceast.TypeField, "q.go", symFile, ""),
+		codeNode(fieldB, semsourceast.TypeField, "q.go", symFile, ""),
+	}
+	toMark, toClear, _ := decideLifecycleActions(entities, graph.LifecycleReasonPathMissing, statPresent)
+	assertMarkedExactly(t, toMark, graph.LifecycleReasonSymbolRemoved, fieldB)
+	if len(toClear) != 0 {
+		t.Errorf("cleared %v, want none", toClear)
+	}
+}
+
 // spec: entity-staleness / A symbol removed from a file that still exists goes stale
 func TestDecideLifecycleActions_SymbolContainment(t *testing.T) {
 	marked := graph.LifecycleReasonSymbolRemoved

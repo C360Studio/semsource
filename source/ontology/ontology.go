@@ -70,6 +70,7 @@ var codeTypeClasses = map[ast.CodeEntityType]string{
 	ast.TypeType:      cco.PrescriptiveInformationContentEntity,
 	ast.TypeConst:     cco.PrescriptiveInformationContentEntity,
 	ast.TypeVar:       cco.PrescriptiveInformationContentEntity,
+	ast.TypeField:     cco.PrescriptiveInformationContentEntity,
 	ast.TypeComponent: cco.PrescriptiveInformationContentEntity,
 	ast.TypePackage:   cco.PrescriptiveInformationContentEntity,
 	ast.TypeFile:      cco.InformationBearingArtifact,
