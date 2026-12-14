@@ -35,4 +35,4 @@
 
 ## 5. Archive
 
-- [ ] 5.1 Archive the change after the approving review record.
+- [x] 5.1 Archive the change after the approving review record.
