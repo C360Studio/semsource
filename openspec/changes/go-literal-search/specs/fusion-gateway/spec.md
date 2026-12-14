@@ -25,6 +25,24 @@ ranking text, and a failed lookup SHALL fail the search.
 - **WHEN** an agent calls `code_search` with query `json:"index_interval"`
 - **THEN** the reply's nodes include `ManifestSource`
 
+#### Scenario: Searching a value finds only its holder
+
+- **GIVEN** `var a, b = "x", "y"` and no other holder of `x`
+- **WHEN** an agent calls `code_search` with query `x`
+- **THEN** `a` is seeded by a literal and `b` is not
+
+#### Scenario: Raw and ignored tags do not match
+
+- **GIVEN** a struct field tagged `json:"index_interval,omitempty"` and another tagged `json:"-"`
+- **WHEN** an agent searches `json:"index_interval,omitempty"` or `json:"-"`
+- **THEN** the struct is not seeded by a literal
+
+#### Scenario: A query no value can equal skips the lookup
+
+- **GIVEN** a query empty after trimming or longer than 200 bytes
+- **WHEN** an agent calls `code_search`
+- **THEN** no literal lookup is sent and the answer is the normal resolve's
+
 #### Scenario: Exact verbs ignore literals
 
 - **GIVEN** only literals hold `graph.query.entity`
@@ -36,3 +54,9 @@ ranking text, and a failed lookup SHALL fail the search.
 - **GIVEN** the text suffixes graph-lexical, graph-embedding and graph-clustering are configured with
 - **WHEN** any literal predicate is matched against them
 - **THEN** none selects it, and no literal predicate is a label or alias predicate
+
+#### Scenario: A failed lookup fails the search
+
+- **GIVEN** the literal lookup times out
+- **WHEN** an agent calls `code_search`
+- **THEN** the search fails with a classified dependency error, not the name hits alone

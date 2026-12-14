@@ -2,11 +2,11 @@
 
 ### Requirement: Go symbols record their string literals and struct tags
 
-The Go parser SHALL record on each function, method, type, `var` and `const` entity the distinct string literals
-inside its own declaration, unquoted, each of 1-200 bytes, at most 64 per symbol in source order; and on a struct
-type, per field tag key, `key:"name"` with tag options cut, skipping the name `-`. Each value SHALL be stored under
-the literal predicate of its hash bucket. A literal inside a method SHALL belong to the method, not its receiver.
-No entity ID SHALL change.
+The Go parser SHALL record on each function, method, type, `var` and `const` entity the string literals of its own
+declaration, field tags excluded, and on a struct type each field tag key as `key:"name"` with options cut, skipping
+`-` and empty names. Values SHALL be deduplicated after normalization, then bounded once in source order to 1-200
+bytes and 64 per symbol, outside every text suffix. A multi-name `var` or `const` name SHALL take only its own
+initializer. No entity ID SHALL change.
 
 #### Scenario: A function's literals are recorded once each
 
@@ -20,8 +20,21 @@ No entity ID SHALL change.
 - **WHEN** the file is parsed
 - **THEN** it records the first 64 short literals in source order and not the 201-byte one
 
-#### Scenario: Struct tags are recorded per key without options
+#### Scenario: Struct tags are recorded per key, never raw
 
 - **GIVEN** a struct field tagged `json:"index_interval,omitempty" schema:"type:string"` and another tagged `json:"-"`
 - **WHEN** the file is parsed
-- **THEN** the struct records `json:"index_interval"` and `schema:"type:string"` and nothing for `json:"-"`
+- **THEN** the struct records exactly `json:"index_interval"` and `schema:"type:string"`
+- **AND** neither the raw composite tag nor `json:"-"` is recorded
+
+#### Scenario: Each name keeps its own initializer
+
+- **GIVEN** `var a, b = "x", "y"`
+- **WHEN** the file is parsed
+- **THEN** `a` records `x` only and `b` records `y` only
+
+#### Scenario: A method's literals stay on the method
+
+- **GIVEN** method `(T) M` using `"m"` and type `T` holding no literal
+- **WHEN** the file is parsed
+- **THEN** `M` records `m` and `T` records nothing
