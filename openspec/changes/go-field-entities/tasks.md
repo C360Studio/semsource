@@ -1,0 +1,40 @@
+# Go struct fields become code entities whose uses the type checker supplies — tasks
+
+## 0. Approval
+
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+
+## 1. Repro (each fails on main unless marked a guard)
+
+- [ ] 1.1 `source/ast/golang` parser test: the spec's config fixture yields field entities `SourceRoots` and `Inner`
+  only, with the literal ID, title, signature, comment, line and container; `secret`, `Base`, `_` and `X` yield none
+  (D1, D2).
+- [ ] 1.2 Guard: for that fixture, every non-field entity's ID and edges equal a hand-listed literal set taken from
+  main before the change (D5).
+- [ ] 1.3 `source/ast/golang` checker test: selector, composite-literal key, promoted selector and generic-instance
+  reads give `uses` edges to the field entities, hand-listed; an unexported field and a field of a package with a
+  type error get none (D3).
+- [ ] 1.4 `processor/code-context` test: a `golang/field` seed lists its users as `used_by`, `complete: false`, with
+  the literal note for `checked` and `hand` providers (D4).
+- [ ] 1.5 Guard: removing a field from a live file marks its entity `symbol_removed` through the existing containment
+  path (`processor/supersession`), with no new code.
+
+## 2. Implementation
+
+- [ ] 2.1 `ast.TypeField` in `source/ast/predicates.go`; content indexing profile (`source/ast/entities.go`);
+  ontology class (`source/ontology/ontology.go`).
+- [ ] 2.2 Field entities in `extractTypeSpec` (`source/ast/golang/parser.go`), returned beside the struct.
+- [ ] 2.3 `checker.target` maps an exported field's origin to its entity by `declKey`
+  (`source/ast/golang/typecheck.go`); `outsideRef` stays functions and methods only.
+- [ ] 2.4 Coverage row and note for `golang/field` (`processor/code-context/dependents.go`).
+
+## 3. Verification
+
+- [ ] 3.1 `task lint` (exit code checked), `go test ./...`, `go test -race ./source/ast/... ./processor/code-context/...`,
+  `go test -tags=integration ./processor/ast-source/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
+- [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of the field filter and the field branch of `target` are caught.
+- [ ] 3.3 Without a stack: the checker over the `corpus-rel.sh` semsource tree gives `mcpGatewayComponentConfig` and
+  `ingestHandlerConfig` a `uses` edge to `SourceRoots`; report field counts per repository.
+- [ ] 3.4 On the coordinator's message (stack slot): seed time against `main`, the set-2002 inventory regraded; I03
+  C1-C3 found, no wrong assertion, no other entry lost. Built images removed afterwards.
+- [ ] 3.5 Archive this change.
