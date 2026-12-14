@@ -1,6 +1,7 @@
 # Doc passages: a merged passage's title names every heading it holds
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:469474624bcc
 
 Track: quick (modifies one Requirement of one capability, `doc-passage-chunking`; no new Requirement, no exported
 surface, no boot path, no durability change). Step "merged headings (#707)" of the #709 design's ladder (D5 A, D6 A).
