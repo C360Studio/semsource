@@ -1,38 +1,45 @@
 # #712 trial: a type-checked Go uses index beside the hand resolver
 
-**Verdict: pass.** Every edge the checker emitted is one gopls v0.20.0 reports (77,687 of 77,687, zero unreported,
+**Verdict: pass.** Every edge the checker emitted is one gopls v0.20.0 reports (78,544 of 78,544, zero unreported,
 zero query errors), the pass condition of `go-type-checked-uses-trial` (design.md, Migration Plan). 12 of the 13
 target entries now have an edge; the 13th (K5) has none by design. The costs are seed time, a heavier image and a
 growing container, measured below.
 
 **Corpus:** a `corpus-rel.sh` tree (semsource `6698e9a071a9`, semengine `08a477cdd891`, semteams `508a215872c5`).
-**Build:** PR #716 at 66f2e3a (main 4e1a7dc merged); `main` is 8cf9331.
+**Build:** the checker table is PR #716 at 42de719 (review round 1 fixed); the stack numbers and the set-2002 regrade
+below were measured at 66f2e3a, before those fixes (main 4e1a7dc merged); `main` is 8cf9331.
 
 ## Checker against gopls (task 3.3, no stack)
 
-`go-uses-trial/` runs the hand parser, then `golang.Check`, over each repository, and asks gopls (`references`, or
-`implementation` for `implements`, one query per target, through one shared `-remote` daemon) whether each edge's
-target is used inside its source's lines. Result: [`rel-712-go-uses-trial.json`](rel-712-go-uses-trial.json).
+`go-uses-trial/` builds every repository's peer view first, then runs the hand parser (with peers and the walk scope,
+as the component does) and `golang.Check` with the parser's admission over each repository. It asks gopls
+(`references`, or `implementation` for `implements`, one query per target, from the caller's module for a peer
+target, through one shared `-remote` daemon) whether each edge's target is used inside the source's own declaration in
+the edge's role: a `calls` edge needs a call of a function or method (not a conversion or an index), a `uses` edge a
+use inside the source's own span (its own value for one name of a `var a, b = x, y`), as `judge.go` decides
+(`judge_test.go` pins 12 wrong owner and role cases). Result: [`rel-712-go-uses-trial.json`](rel-712-go-uses-trial.json).
 
 | Repository | Go files (type-checked) | Check | Hand edges | After the check | gopls reports |
 |---|---|---|---|---|---|
-| semengine | 1,460 (1,223) | 18 s | calls 20,666, refs 1,399, impl 116, embeds 67 | calls 27,489, uses 24,620, impl 526, refs 1,394, embeds 66 | 49,340 / 49,340 |
-| semsource | 824 (726) | 1 s | calls 9,409, refs 439, impl 19, embeds 28 | calls 11,931, uses 9,562, impl 155, refs 439, embeds 28 | 21,097 / 21,097 |
-| semteams | 265 (239) | 1 s | calls 3,233, refs 282, impl 2, embeds 9 | calls 3,672, uses 3,561, impl 74, refs 280, embeds 9 | 7,250 / 7,250 |
+| semengine | 1,460 (1,223) | 2.4 s | calls 20,666, refs 1,399, impl 116, embeds 67 | calls 27,430, uses 24,679, impl 753, refs 1,394, embeds 66 | 49,567 / 49,567 |
+| semsource | 824 (726) | 1.6 s | calls 10,106, refs 439, impl 19, embeds 28 | calls 12,676, uses 9,577, impl 189, refs 439, embeds 28 | 21,566 / 21,566 |
+| semteams | 265 (239) | 1.1 s | calls 3,233, refs 282, impl 2, embeds 9 | calls 3,665, uses 3,568, impl 235, refs 280, embeds 9 | 7,411 / 7,411 |
 
 Files not type-checked are those no `./...` load builds (other build tags, `testdata`); they keep hand edges. Check
-seconds are with a warm build cache; the first run took 19, 7 and 16 s.
+seconds are with a warm build cache. `implements` now compares every named type with every interface across a load's
+packages, imported or not; semsource's hand calls include its peer calls into semengine. The v1 run (66f2e3a, a
+line-span judge, no peers) reported 77,687 of 77,687.
 
-**Hand edges the checker dropped (D3) that were correct:** 10 of 10 dropped, none retyped, all reported by gopls.
+**Hand edges the checker dropped (D3) that were correct:** 9 of 9 dropped, none retyped, all reported by gopls.
 
 - 8 self-edges (semengine 6, semteams 2): a recursive type referring to itself (`health.Status`,
   `component.PropertySchema`, `openAPISchema`, ...) and one self-embedding test type. The checker records no `uses`
   edge from an entity to itself (a recursive call still records `calls`); such an edge adds no dependent to an
   impact answer.
-- 2 `implements` in semengine from test types to interfaces their package does not import
-  (`message.TestStoredEntity` → `graph.Graphable`, `payloadregistry.TestPayload` → `component.Validatable`). The
-  checker looks for interfaces in a package's own and imported scopes (D2); gopls matches method sets across the
-  workspace.
+- 1 `implements` in semengine, `message.TestStoredEntity` → `graph.Graphable`: the type exists only in
+  `message`'s test variant, whose `Triple` is a different `go/types` type from the `message.Triple` that
+  `Graphable.Triples()` returns through `graph`'s import, so `types.Implements` says no; gopls matches method names
+  across package variants.
 
 **The 13 entries.** K1, K2, K3, E8 and E11 are linked by `uses`, H1–H7 by `implements`; no hand edge linked any.
 K5 has no in-pass edge: its target is in another repository, and the trial maps only peer functions and methods.
@@ -73,5 +80,6 @@ A pass closes #671 (body uses: `uses`), #702 (implementers: `implements` via `ty
 
 **Skipped and residual risk.** Importers are not re-checked after a watch edit (`// shortcut:` in
 `processor/ast-source/typecheck.go`), so an importer can point to a wrong live target until its next edit; the note
-says so. The type check runs twice per seed (seed pass and re-link pass). Seed timings come from one run each on a
+says so. The stack and set-2002 numbers predate the round-1 fixes (42de719 adds the admission cache and cross-load
+`implements`, which can only add `implements` edges and checks in about the same time); they were not re-measured. The type check runs twice per seed (seed pass and re-link pass). Seed timings come from one run each on a
 laptop under disk pressure, not the mini.
