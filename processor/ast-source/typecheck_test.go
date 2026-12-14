@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -205,6 +207,59 @@ func TestWatchEditKeepsCrossPackageUses(t *testing.T) {
 	}
 }
 
+// TestWatchEditKeepsImplementsAcrossTheModule: a watch re-check of one
+// package compares its types with the module's interfaces, imported or not,
+// as a full pass does, so a comment edit keeps a type's implements edges, a
+// method change drops them, and a sweep after either finds nothing to
+// republish (#716 review 2, findings 3 and 8).
+// spec: code-call-graph / A Go watch edit reconciles its whole package
+func TestWatchEditKeepsImplementsAcrossTheModule(t *testing.T) {
+	f := newGoWatchFixture(t)
+	f.write("api/k.go", "package api\n\nconst K = 1\n\ntype I interface{ Run() }\n")
+	f.write("d/j.go", "package d\n\ntype J interface{ Run() }\n")
+	const cSrc = "package c\n\nimport \"example.com/tc/api\"\n\ntype T struct{}\n\nfunc (T) %s() {}\n\nfunc useK() int { return api.K }\n"
+	f.write("c/c.go", fmt.Sprintf(cSrc, "Run"))
+	tt := goID(semsourceast.TypeStruct, "T", "c/c.go")
+	want := []string{goID(semsourceast.TypeInterface, "I", "api/k.go"), goID(semsourceast.TypeInterface, "J", "d/j.go")}
+	slices.Sort(want)
+	implements := func() []string {
+		got := f.objects(tt, semsourceast.CodeImplements)
+		slices.Sort(got)
+		return got
+	}
+	f.seed()
+	if got := implements(); !slices.Equal(got, want) {
+		t.Fatalf("seed: T implements %v, want %v", got, want)
+	}
+
+	for _, step := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"comment edit", "// edited\n" + fmt.Sprintf(cSrc, "Run"), want},
+		{"method change", fmt.Sprintf(cSrc, "Go"), nil},
+	} {
+		f.reset()
+		f.write("c/c.go", step.src)
+		f.watchModify("c/c.go")
+		f.settle()
+		if !slices.Contains(f.payloadIDs(), tt) {
+			t.Fatalf("%s: T was not republished", step.name)
+		}
+		if got := implements(); !slices.Equal(got, step.want) {
+			t.Errorf("%s: T implements %v, want %v", step.name, got, step.want)
+		}
+		if got := f.objects(tt, semsourceast.CodeProvider); !slices.Equal(got, []string{semsourceast.ProviderChecked}) {
+			t.Errorf("%s: T provider %v, want checked", step.name, got)
+		}
+		f.reset()
+		f.reindex()
+		if slices.Contains(f.payloadIDs(), tt) {
+			t.Errorf("%s: the sweep republished T, so the watch check disagreed with a full pass", step.name)
+		}
+	}
+}
+
 // watchBreak delivers what the watcher sends for a Go file that no longer
 // parses: its path and the parse error, no result.
 func (f *foldFixture) watchBreak(rel string) {
@@ -275,27 +330,68 @@ func TestWatchSyntaxErrorAndRemovalRecheckSiblings(t *testing.T) {
 // declared there is published (#716 review 1, finding 1).
 // spec: code-call-graph / A Go watch edit reconciles its whole package
 func TestWatchRecheckSkipsASiblingThatEscapesTheRoot(t *testing.T) {
-	f := newGoWatchFixture(t)
-	f.write("s.go", "package tc\n\nfunc Inside() {}\n")
-	f.seed()
+	// run links s.go to a file outside the root holding src, edits a.go, and
+	// returns what the re-check published for b.go's use.
+	run := func(src string) map[string][]string {
+		f := newGoWatchFixture(t)
+		f.write("s.go", "package tc\n\nfunc Inside() {}\n")
+		f.seed()
 
-	outside := filepath.Join(t.TempDir(), "outside.go")
-	if err := os.WriteFile(outside, []byte("package tc\n\nfunc Outside() {}\n"), 0o644); err != nil {
-		t.Fatal(err)
+		outside := filepath.Join(t.TempDir(), "outside.go")
+		if err := os.WriteFile(outside, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(f.root, "s.go")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(f.root, "s.go")); err != nil {
+			t.Skipf("symlink: %v", err)
+		}
+		f.reset()
+		f.write("a.go", aliasA+"\n// edited\n")
+		f.watchModify("a.go")
+		f.settle()
+
+		if slices.Contains(f.payloadIDs(), goID(semsourceast.TypeFunction, "Outside", "s.go")) {
+			t.Fatal("a re-check published a declaration from outside the root")
+		}
+		use := goID(semsourceast.TypeFunction, "use", "b.go")
+		out := map[string][]string{}
+		for _, p := range []string{semsourceast.CodeCalls, semsourceast.CodeUses, semsourceast.CodeProvider} {
+			out[p] = f.objects(use, p)
+		}
+		return out
 	}
-	if err := os.Remove(filepath.Join(f.root, "s.go")); err != nil {
-		t.Fatal(err)
+	// The outside bytes, well-formed or not, never reach the check (#716
+	// review 2, finding 1): the load falls back before the go command runs.
+	good := run("package tc\n\nfunc Outside() {}\n")
+	bad := run("package tc\n\nfunc Outside( {\n")
+	if !maps.EqualFunc(good, bad, slices.Equal[[]string]) {
+		t.Errorf("the outside file's bytes changed the graph: %v, then %v", good, bad)
 	}
-	if err := os.Symlink(outside, filepath.Join(f.root, "s.go")); err != nil {
+}
+
+// TestCheckInputsNeverReadALinkOutsideTheRoot: a module file linked outside
+// the root hashes to the same marker whatever it holds (#716 review 2,
+// finding 1).
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestCheckInputsNeverReadALinkOutsideTheRoot(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"go.mod": "module example.com/x\n", "x.go": "package x\n"})
+	outside := filepath.Join(t.TempDir(), "go.sum")
+	if err := os.Symlink(outside, filepath.Join(root, "go.sum")); err != nil {
 		t.Skipf("symlink: %v", err)
 	}
-	f.reset()
-	f.write("a.go", aliasA+"\n// edited\n")
-	f.watchModify("a.go")
-	f.settle()
-
-	if slices.Contains(f.payloadIDs(), goID(semsourceast.TypeFunction, "Outside", "s.go")) {
-		t.Fatal("a re-check published a declaration from outside the root")
+	results := []*semsourceast.ParseResult{{Path: "x.go"}}
+	var seen []string
+	for _, b := range []string{"one\n", "two\n"} {
+		if err := os.WriteFile(outside, []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		seen = append(seen, checkInputs(root, results)["go.sum"])
+	}
+	if seen[0] != seen[1] || seen[0] == "" {
+		t.Errorf("go.sum linked outside the root hashed to %q then %q, want one unread marker", seen[0], seen[1])
 	}
 }
 

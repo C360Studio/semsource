@@ -623,6 +623,7 @@ func main() {
 	workers := flag.Int("workers", 4, "parallel gopls queries")
 	flag.StringVar(&goplsRemote, "remote", goplsRemote, "gopls -remote daemon for every query")
 	only := flag.String("only", "", "ask gopls about this repository's edges only (the others still serve as peers)")
+	flag.StringVar(&goplsPred, "pred", "", "ask gopls about edges of this predicate only (code.relationship.implements)")
 	flag.Parse()
 	if *corpus == "" {
 		log.Fatal("-corpus is required")
@@ -720,17 +721,21 @@ func tally(vs []verdict) map[string]any {
 
 // compareGopls asks gopls about every checked edge and every hand edge the
 // check dropped, and records the tallies in rep.
+// goplsPred limits the gopls comparison to one predicate's edges ("" asks
+// about all of them).
+var goplsPred string
+
 func compareGopls(rep map[string]any, r *repoRun, corpus string, ents map[string]entity, gopls string, workers int) {
 	root := filepath.Join(corpus, r.Repo)
 	var checkedEdges, dropped []edge
 	for e := range r.after {
-		if r.checkedID[e.Src] {
+		if r.checkedID[e.Src] && (goplsPred == "" || e.Pred == goplsPred) {
 			checkedEdges = append(checkedEdges, e)
 		}
 	}
 	retyped := 0
 	for e := range r.hand {
-		if !r.checkedID[e.Src] || r.after[e] {
+		if !r.checkedID[e.Src] || r.after[e] || goplsPred != "" && e.Pred != goplsPred {
 			continue
 		}
 		// A hand edge whose pair the checker keeps under another

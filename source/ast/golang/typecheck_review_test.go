@@ -12,8 +12,9 @@ import (
 
 // TestCheckAttributesEachUseToItsDeclarationAndRole: in a var spec naming two,
 // each value belongs to its own name; a conversion and an indexed call are
-// uses, not calls; a generic instantiation is a call (#716 review 1,
-// finding 7).
+// uses, not calls; a generic instantiation is a call; a use belongs to the
+// declaration whose syntax holds it, not a shorter one on its line (#716
+// review 1 and 2, finding 7).
 // spec: code-call-graph / Go uses are type-checked at ingest where the toolchain can load the package
 func TestCheckAttributesEachUseToItsDeclarationAndRole(t *testing.T) {
 	needGo(t)
@@ -36,6 +37,9 @@ func gen() int { return G[int](1) }
 var M = map[string]func(){}
 
 func idx() { M["k"]() }
+
+func AA() {}; func BB() int { return X +
+	1 }
 `,
 	})
 	results := parseModule(t, root)
@@ -67,6 +71,11 @@ func idx() { M["k"]() }
 	}
 	if c := get(ast.TypeFunction, "idx"); slices.Contains(c.Calls, m) || !slices.Contains(c.Uses, m) {
 		t.Errorf("idx calls %v, uses %v; want M as a use, not a call", c.Calls, c.Uses)
+	}
+	// A shorter declaration sharing the use's line does not take it from the
+	// declaration the use sits in (#716 review 2, finding 7).
+	if aa, bb := get(ast.TypeFunction, "AA"), get(ast.TypeFunction, "BB"); len(aa.Uses) != 0 || !slices.Equal(bb.Uses, []string{x}) {
+		t.Errorf("AA uses %v, BB uses %v; want none, then [X]", aa.Uses, bb.Uses)
 	}
 }
 

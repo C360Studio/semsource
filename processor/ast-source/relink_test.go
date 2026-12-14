@@ -384,11 +384,17 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 	target := engineMethodID(peerAuth, "engine", "SubscribeForRequests", "natsclient/client.go")
 	caller := subscribeVerbID(peerAuth)
 	const replaced = "module example.org/app\n\nreplace example.org/engine => ../engine\n"
+	// notes type-checks on its own, so a lost input shows as a provider change.
+	notes := map[string]string{
+		"notes/e.go":     "package notes\n\nimport _ \"embed\"\n\n//go:embed note.txt\nvar note string\n",
+		"notes/note.txt": "note\n",
+	}
 	extra := map[string]string{"component/a.go": "package component\n\nfunc a() {}\n", "component/b.go": "package component\n\nfunc b() {}\n"}
 
 	cases := []struct {
 		name    string
 		gomod   string
+		files   map[string]string
 		change  func(t *testing.T, root string, app *pathWatcher)
 		refuses bool
 	}{
@@ -448,6 +454,19 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, refuses: true},
+		{name: "only an embedded file deleted", files: notes, change: func(t *testing.T, root string, _ *pathWatcher) {
+			// Only the go command reads note.txt; without it the package no
+			// longer type-checks (#716 review 2, finding 6).
+			if err := os.Remove(filepath.Join(root, "notes/note.txt")); err != nil {
+				t.Fatal(err)
+			}
+		}, refuses: true},
+		{name: "a GOWORK file outside the root edited", files: notes, change: func(t *testing.T, _ string, _ *pathWatcher) {
+			// The loader pins GOWORK to the root's own go.work (none here), so
+			// a workspace file the environment names is never read and its
+			// edit changes nothing (#716 review 2, findings 1 and 6).
+			writeFiles(t, filepath.Dir(os.Getenv("GOWORK")), map[string]string{"go.work": "go 1.22\n"})
+		}},
 		{name: "an excluded nested checkout edited", change: func(t *testing.T, root string, _ *pathWatcher) {
 			writeFiles(t, root, map[string]string{".worktrees/other/x.go": "package x\n\nfunc Y() {}\n"})
 		}},
@@ -464,7 +483,13 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 			for k, v := range extra {
 				files[k] = v
 			}
+			for k, v := range tc.files {
+				files[k] = v
+			}
 			writeFiles(t, root, files)
+			work := filepath.Join(t.TempDir(), "go.work")
+			writeFiles(t, filepath.Dir(work), map[string]string{"go.work": "go 1.22\n\nuse " + root + "\n"})
+			t.Setenv("GOWORK", work)
 			app := newPeerPath(t, peerAuth, "app", root)
 			ca, client := f.component(app)
 			seed(t, ca, app)

@@ -28,13 +28,20 @@ var M = map[string]func(){}
 func idx() { M["k"]() }
 
 func two() { gen(); idx() }
+
+type I interface{ Run() }
+
+type A struct{}; type B struct{}
+
+func (B) Run() {}
 `
 
 // TestJudgeRejectsWrongOwnersAndRoles: the oracle credits an edge only for a
 // reference inside its source's own declaration with the edge's role, so the
 // wrong edges review round 1 named (finding 7: L to Y, a conversion as a
 // call) and their role and owner twins are rejected, and the right ones pass
-// (finding 9).
+// (finding 9), and implements needs the implementing type's own name.
+// spec: code-call-graph / Go uses are type-checked at ingest where the toolchain can load the package
 func TestJudgeRejectsWrongOwnersAndRoles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "p.go")
 	if err := os.WriteFile(path, []byte(judgeSrc), 0o644); err != nil {
@@ -64,6 +71,20 @@ func TestJudgeRejectsWrongOwnersAndRoles(t *testing.T) {
 	n, g, m := ent("N", ast.TypeType, 7), ent("G", ast.TypeFunction, 11), ent("M", ast.TypeVar, 15)
 	conv, gen, idx := ent("conv", ast.TypeFunction, 9), ent("gen", ast.TypeFunction, 13), ent("idx", ast.TypeFunction, 17)
 	two := ent("two", ast.TypeFunction, 19)
+	ta, tb := ent("A", ast.TypeStruct, 23), ent("B", ast.TypeStruct, 23)
+	iface := ent("I", ast.TypeInterface, 21)
+	// impls is where gopls lists I's implementations: B's name.
+	impls := func() []loc {
+		var out []loc
+		goast.Inspect(sf.file, func(n goast.Node) bool {
+			if ts, ok := n.(*goast.TypeSpec); ok && ts.Name.Name == "B" {
+				p := sf.pos(ts.Name.Pos())
+				out = append(out, loc{path, p.Line, p.Column})
+			}
+			return true
+		})
+		return out
+	}
 
 	for _, tc := range []struct {
 		name     string
@@ -87,5 +108,13 @@ func TestJudgeRejectsWrongOwnersAndRoles(t *testing.T) {
 		if got := judge(sf, path, tc.src, tc.tgt, tc.pred, refs(tc.tgt.Name)); got != tc.want {
 			t.Errorf("%s: judge = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+	// Implements is credited to the implementing type's own name, not to
+	// another type declared on its line (#716 review 2, finding 9).
+	if !judge(sf, path, tb, iface, ast.CodeImplements, impls()) {
+		t.Error("B implements I: judge = false, want true")
+	}
+	if judge(sf, path, ta, iface, ast.CodeImplements, impls()) {
+		t.Error("A implements I (B's location on A's line): judge = true, want false")
 	}
 }

@@ -148,6 +148,10 @@ type pathWatcher struct {
 	// seedCheckInputs are the module files the seed's type check loaded with
 	// (checkInputs), which a re-link must also find unchanged.
 	seedCheckInputs map[string]string
+	// seedProviders is each file's provider after the seed's type check: a
+	// re-link whose check gives any file another provider read an input that
+	// changed (a workspace, an embedded file) and refuses.
+	seedProviders map[string]string
 
 	// goDecls is the root's Go declarations as the last full pass and the
 	// watch parses since left them, so a watch re-check of one package can
@@ -635,6 +639,9 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 	}
 
 	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
+	if c.frozen() {
+		pw.seedProviders = providers(results)
+	}
 	pw.setGoDecls(results)
 	pw.withholdFoldedTargets(results)
 	fps := fingerprints(results)
@@ -922,6 +929,8 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 	if err != nil {
 		return 0, 0, err
 	}
+	// The check runs before the guard, which compares its outcome too.
+	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
 	if guard != nil {
 		if err := guard(results, peers); err != nil {
 			pw.parseFailed = prevFailed
@@ -929,7 +938,6 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 		}
 	}
 	failedChanged := !maps.Equal(prevFailed, pw.parseFailed)
-	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
 	pw.setGoDecls(results)
 
 	// Decide what changed before deduplicating: the dedup needs it to

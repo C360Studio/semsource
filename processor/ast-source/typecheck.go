@@ -97,6 +97,10 @@ func checkInputs(root string, results []*semsourceast.ParseResult) map[string]st
 		if err != nil {
 			return
 		}
+		if inroot.Escapes(root, abs) {
+			out[filepath.ToSlash(rel)] = "escapes the root" // never read
+			return
+		}
 		b, err := os.ReadFile(abs)
 		if err != nil {
 			out[filepath.ToSlash(rel)] = ""
@@ -214,9 +218,42 @@ func (c *Component) recheckDir(ctx context.Context, pw *pathWatcher, dir string,
 	if len(all) == 0 {
 		return nil
 	}
-	c.typeCheck(ctx, pw, all, []golang.CheckLoad{{Dir: filepath.Join(pw.root, dir), Pattern: "."}}, peers, pw.goDeclsSnapshot())
+	decls := pw.goDeclsSnapshot()
+	c.typeCheck(ctx, pw, all, []golang.CheckLoad{recheckLoad(pw.root, dir, decls)}, peers, decls)
 	pw.updateGoDecls(all)
 	return siblings
+}
+
+// recheckLoad is the load of the package in the root-relative dir, run from
+// its module's directory with every other package of that module that
+// declares an interface beside it, so the package's types are compared with
+// the same interfaces a full pass compares them with (D2), while only the
+// package itself is applied.
+func recheckLoad(root, dir string, decls golang.DeclIndex) golang.CheckLoad {
+	abs := filepath.Join(root, dir)
+	seen := map[string]string{}
+	mod := moduleDirOf(root, abs, seen)
+	if mod == "" {
+		return golang.CheckLoad{Dir: abs, Pattern: "."}
+	}
+	pattern := func(d string) string {
+		rel, err := filepath.Rel(mod, d)
+		if err != nil || rel == "." {
+			return "."
+		}
+		return "./" + filepath.ToSlash(rel)
+	}
+	also := map[string]bool{}
+	for rel, ds := range decls {
+		d := filepath.Join(root, filepath.Dir(rel))
+		if d == abs || !slices.ContainsFunc(ds, func(x golang.Decl) bool { return x.Type == semsourceast.TypeInterface }) {
+			continue
+		}
+		if moduleDirOf(root, d, seen) == mod {
+			also[pattern(d)] = true
+		}
+	}
+	return golang.CheckLoad{Dir: mod, Pattern: pattern(abs), Also: slices.Sorted(maps.Keys(also))}
 }
 
 // publishSiblings republishes each sibling whose fingerprint differs from the

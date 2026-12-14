@@ -114,6 +114,18 @@ func (sf *srcFile) owned(src entity) []span {
 }
 
 // identAt is the identifier starting at line and column.
+// namesType reports whether the identifier at line and col is the name of
+// a type declaration called name: gopls's implementation location for that
+// type, and not another type declared on the same line.
+func (sf *srcFile) namesType(line, col int, name string) bool {
+	id := sf.identAt(line, col)
+	if id == nil || id.Name != name {
+		return false
+	}
+	ts, ok := sf.parents[id].(*goast.TypeSpec)
+	return ok && ts.Name == id
+}
+
 func (sf *srcFile) identAt(line, col int) *goast.Ident {
 	var found *goast.Ident
 	goast.Inspect(sf.file, func(n goast.Node) bool {
@@ -169,7 +181,7 @@ func (sf *srcFile) callRole(id *goast.Ident, tgtKind string) bool {
 
 // judge reports whether one of locs, gopls's references to tgt (or, for
 // implements, its implementations), witnesses edge from src declared in
-// srcPath: for implements, src's own declaration line; otherwise an
+// srcPath: for implements, the name of src's own type declaration; otherwise an
 // identifier naming tgt inside src's own declaration, a call's callee for
 // calls and anything else for uses (references and embeds take either).
 func judge(sf *srcFile, srcPath string, src, tgt entity, pred string, locs []loc) bool {
@@ -182,7 +194,7 @@ func judge(sf *srcFile, srcPath string, src, tgt entity, pred string, locs []loc
 			continue
 		}
 		if pred == ast.CodeImplements {
-			if l.line == src.Start {
+			if l.line == src.Start && sf.namesType(l.line, l.col, src.Name) {
 				return true
 			}
 			continue

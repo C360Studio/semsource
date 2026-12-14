@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -27,6 +28,10 @@ const CheckTimeout = 10 * time.Minute
 type CheckLoad struct {
 	Dir     string
 	Pattern string
+	// Also are directory patterns ("./api") loaded beside Pattern in the same
+	// type universe, only for the interfaces they declare: a watch re-check
+	// of one package compares its types with the module's interfaces.
+	Also []string
 }
 
 // CheckFailure is a load, or a package of it, the type checker could not use.
@@ -73,11 +78,13 @@ func (p *Parser) Admission() Admission {
 	}
 }
 
-// Decl is one declaration a check may target: its name's line, name and ID.
+// Decl is one declaration a check may target: its name's line, name, ID and
+// entity type.
 type Decl struct {
 	Line int
 	Name string
 	ID   string
+	Type ast.CodeEntityType
 }
 
 // DeclIndex is declarations by root-relative file.
@@ -96,7 +103,7 @@ func DeclsOf(results []*ast.ParseResult) DeclIndex {
 			if e.Type == ast.TypeFile || e.Type == ast.TypePackage || e.StartLine <= 0 {
 				continue
 			}
-			decls = append(decls, Decl{Line: e.StartLine, Name: e.Name, ID: e.ID})
+			decls = append(decls, Decl{Line: e.StartLine, Name: e.Name, ID: e.ID, Type: e.Type})
 		}
 		out[rel] = decls
 	}
@@ -120,13 +127,10 @@ type declKey struct {
 type checkIndex struct {
 	byDecl map[declKey]string
 	byFile map[string][]*ast.CodeEntity
-	byID   map[string]*ast.CodeEntity
-	ids    map[string]bool
 }
 
 func newCheckIndex(results []*ast.ParseResult, extra DeclIndex) *checkIndex {
-	ix := &checkIndex{byDecl: map[declKey]string{}, byFile: map[string][]*ast.CodeEntity{},
-		byID: map[string]*ast.CodeEntity{}, ids: map[string]bool{}}
+	ix := &checkIndex{byDecl: map[declKey]string{}, byFile: map[string][]*ast.CodeEntity{}}
 	for _, r := range results {
 		if !isGoResult(r) {
 			continue
@@ -138,8 +142,6 @@ func newCheckIndex(results []*ast.ParseResult, extra DeclIndex) *checkIndex {
 			}
 			ix.byDecl[declKey{rel, e.StartLine, e.Name}] = e.ID
 			ix.byFile[rel] = append(ix.byFile[rel], e)
-			ix.byID[e.ID] = e
-			ix.ids[e.ID] = true
 		}
 	}
 	for rel, decls := range extra {
@@ -149,17 +151,15 @@ func newCheckIndex(results []*ast.ParseResult, extra DeclIndex) *checkIndex {
 		for _, d := range decls {
 			if _, taken := ix.byDecl[declKey{rel, d.Line, d.Name}]; !taken {
 				ix.byDecl[declKey{rel, d.Line, d.Name}] = d.ID
-				ix.ids[d.ID] = true
 			}
 		}
 	}
 	return ix
 }
 
-// enclosing is the innermost entity of file rel whose lines hold line. When
-// entities tie on lines (declarations sharing a line), prefer, the entity
-// whose declaration the use sits in, wins.
-func (ix *checkIndex) enclosing(rel string, line int, prefer string) *ast.CodeEntity {
+// enclosing is the innermost entity of file rel whose lines hold line, for
+// a use outside any declaration the hand pass made an entity of.
+func (ix *checkIndex) enclosing(rel string, line int) *ast.CodeEntity {
 	var best *ast.CodeEntity
 	for _, e := range ix.byFile[rel] {
 		if line < e.StartLine || line > e.EndLine {
@@ -168,9 +168,6 @@ func (ix *checkIndex) enclosing(rel string, line int, prefer string) *ast.CodeEn
 		if best == nil || e.EndLine-e.StartLine < best.EndLine-best.StartLine {
 			best = e
 		}
-	}
-	if p := ix.byID[prefer]; p != nil && best != nil && p.StartLine == best.StartLine && p.EndLine == best.EndLine {
-		return p
 	}
 	return best
 }
@@ -258,7 +255,9 @@ func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []C
 		pkgs, fails := c.load(ctx, l)
 		failures = append(failures, fails...)
 		for _, pkg := range pkgs {
-			c.collect(pkg)
+			if c.holdsResult(pkg) {
+				c.collect(pkg)
+			}
 		}
 		c.collectImplements(pkgs)
 	}
@@ -266,8 +265,26 @@ func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []C
 	return failures
 }
 
-// load runs one package load and sorts its files into good and bad.
+// holdsResult reports whether one of pkg's files is one of the pass's
+// results, whose uses Check applies; a package loaded only for its
+// interfaces has none.
+func (c *checker) holdsResult(pkg *packages.Package) bool {
+	for _, f := range pkg.CompiledGoFiles {
+		if rel, in := c.rel(f); in && c.ix.byFile[rel] != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// load runs one package load and sorts its files into good and bad. A load
+// that would read a link resolving outside the root fails before the go
+// command runs (asset-ingestion-guards: a source never reads a file that
+// resolves outside its root).
 func (c *checker) load(ctx context.Context, l CheckLoad) ([]*packages.Package, []CheckFailure) {
+	if f := c.escapingInput(l); f != "" {
+		return nil, []CheckFailure{{Dir: l.Dir, Reason: f + " resolves outside the root"}}
+	}
 	timeout := c.cfg.Timeout
 	if timeout <= 0 {
 		timeout = CheckTimeout
@@ -275,8 +292,9 @@ func (c *checker) load(ctx context.Context, l CheckLoad) ([]*packages.Package, [
 	lctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	pkgs, err := packages.Load(&packages.Config{
-		Context: lctx, Mode: checkMode, Dir: l.Dir, Tests: true, Env: os.Environ(),
-	}, l.Pattern)
+		Context: lctx, Mode: checkMode, Dir: l.Dir, Tests: true,
+		Env: append(os.Environ(), "GOWORK="+c.workspace(l.Dir)),
+	}, append([]string{l.Pattern}, l.Also...)...)
 	if err != nil {
 		return nil, []CheckFailure{{Dir: l.Dir, Reason: err.Error()}}
 	}
@@ -308,6 +326,106 @@ func (c *checker) load(ctx context.Context, l CheckLoad) ([]*packages.Package, [
 		failures = append(failures, CheckFailure{Dir: l.Dir, Reason: fmt.Sprintf("%s: %s", pkg.ID, reason)})
 	}
 	return clean, failures
+}
+
+// workspace is the go.work a load from dir uses: the nearest at or above
+// dir within the root, or "off", so the go command never reads a workspace
+// file outside the root (or one GOWORK names), as the hand resolver reads
+// only the root's.
+func (c *checker) workspace(dir string) string {
+	for {
+		if _, in := c.rel(dir); !in {
+			return "off"
+		}
+		w := filepath.Join(dir, "go.work")
+		if _, err := os.Stat(w); err == nil {
+			return w
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "off"
+		}
+		dir = parent
+	}
+}
+
+// moduleFiles are the files beside or above a package that decide how the
+// go command loads it.
+var moduleFiles = map[string]bool{"go.mod": true, "go.sum": true, "go.work": true, "go.work.sum": true}
+
+// packageInputExts are the extensions of the files the go command reads to
+// build a package's type information (Go, assembly, cgo sources and objects).
+var packageInputExts = map[string]bool{".go": true, ".s": true, ".S": true, ".c": true, ".h": true,
+	".cc": true, ".cpp": true, ".cxx": true, ".hh": true, ".hpp": true, ".hxx": true, ".m": true, ".syso": true}
+
+// escapingInput is the first file l would have the go command read that is
+// a link resolving outside the root, or "": a package input in the loaded
+// directories (all of them under l.Dir for "./...", skipping those the go
+// command skips; a linked directory is never descended, by either), a module
+// or workspace file in any directory from them up to the root, and a vendor
+// manifest.
+func (c *checker) escapingInput(l CheckLoad) string {
+	escapes := func(path string) bool {
+		info, err := os.Lstat(path)
+		return err == nil && info.Mode()&os.ModeSymlink != 0 && inroot.Escapes(c.cfg.Root, path)
+	}
+	dirs := map[string]bool{}
+	add := func(pattern string) {
+		dirs[filepath.Join(l.Dir, strings.TrimSuffix(pattern, "/..."))] = true
+	}
+	add(l.Pattern)
+	for _, p := range l.Also {
+		add(p)
+	}
+	found := ""
+	check := func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			name := e.Name()
+			if e.Type()&os.ModeSymlink == 0 || !packageInputExts[filepath.Ext(name)] && !moduleFiles[name] {
+				continue
+			}
+			if p := filepath.Join(dir, name); found == "" && escapes(p) {
+				found = p
+			}
+		}
+	}
+	for dir := range dirs {
+		if strings.HasSuffix(l.Pattern, "/...") && dir == filepath.Join(l.Dir, strings.TrimSuffix(l.Pattern, "/...")) {
+			_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+				if err != nil || !d.IsDir() {
+					return nil
+				}
+				if n := d.Name(); p != dir && (n == "testdata" || strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_")) {
+					return filepath.SkipDir
+				}
+				check(p)
+				return nil
+			})
+		} else {
+			check(dir)
+		}
+		for up := dir; ; up = filepath.Dir(up) {
+			if _, in := c.rel(up); !in {
+				break
+			}
+			for name := range moduleFiles {
+				if p := filepath.Join(up, name); found == "" && escapes(p) {
+					found = p
+				}
+			}
+			if p := filepath.Join(up, "vendor", "modules.txt"); found == "" && escapes(p) {
+				found = p
+			}
+			if filepath.Dir(up) == up {
+				break
+			}
+		}
+	}
+	return found
 }
 
 // rel is file relative to the root, and whether it is under it. The go
@@ -357,26 +475,38 @@ func (fc *fileCollect) owner(id *goast.Ident) string {
 }
 
 // decl walks one top-level declaration, attributing each use to the entity
-// of the declaration it sits in: a function's or type's own entity, and in a
-// var or const spec naming several, the name its value initializes.
+// of the declaration it sits in, by the syntax tree rather than by lines: a
+// function's or type's own entity (the hand pass makes entities of top-level
+// declarations only, so none nests inside), and in a var or const spec naming
+// several, the name its value initializes.
 func (fc *fileCollect) decl(d goast.Decl) {
 	switch d := d.(type) {
 	case *goast.FuncDecl:
-		fc.walk(d, fc.owner(d.Name))
+		fc.walkOwned(d, d.Name)
 	case *goast.GenDecl:
 		for _, spec := range d.Specs {
 			switch sp := spec.(type) {
 			case *goast.TypeSpec:
-				fc.walk(sp, fc.owner(sp.Name))
+				fc.walkOwned(sp, sp.Name)
 			case *goast.ValueSpec:
 				fc.valueSpec(sp)
 			default:
-				fc.walk(sp, "")
+				fc.walk(sp)
 			}
 		}
 	default:
-		fc.walk(d, "")
+		fc.walk(d)
 	}
+}
+
+// walkOwned records n's uses from the entity the declaration named name is,
+// or by lines when the hand pass has no entity for it.
+func (fc *fileCollect) walkOwned(n goast.Node, name *goast.Ident) {
+	if own := fc.owner(name); own != "" {
+		fc.walkAs(n, own)
+		return
+	}
+	fc.walk(n)
 }
 
 // valueSpec attributes a var or const spec's type to every name and, when
@@ -402,12 +532,11 @@ func (fc *fileCollect) valueSpec(sp *goast.ValueSpec) {
 	}
 }
 
-// walk records n's uses, each from the innermost entity enclosing it, ties
-// going to prefer.
-func (fc *fileCollect) walk(n goast.Node, prefer string) {
+// walk records n's uses, each from the innermost entity enclosing it.
+func (fc *fileCollect) walk(n goast.Node) {
 	goast.Inspect(n, func(n goast.Node) bool {
 		if id, ok := n.(*goast.Ident); ok {
-			if src := fc.c.ix.enclosing(fc.rel, fc.pkg.Fset.Position(id.Pos()).Line, prefer); src != nil {
+			if src := fc.c.ix.enclosing(fc.rel, fc.pkg.Fset.Position(id.Pos()).Line); src != nil {
 				fc.record(id, src.ID)
 			}
 		}
