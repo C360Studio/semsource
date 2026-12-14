@@ -52,8 +52,10 @@ type CodeEntity struct {
 	// Location in source
 	StartLine int
 	EndLine   int
-	// NameColumn is the column of a Go field's name, which the type checker
-	// matches a field use to (go-field-entities D3). Never published.
+	// NameLine and NameColumn are the physical position of a Go field's name
+	// (no //line adjustment), which the type checker matches a field use to
+	// (go-field-entities D3). Never published.
+	NameLine   int `json:"-"`
 	NameColumn int `json:"-"`
 
 	// Content hash for change detection

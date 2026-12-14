@@ -87,9 +87,10 @@ type Decl struct {
 	Name string
 	ID   string
 	Type ast.CodeEntityType
-	// Column is a field's name column, which a field use matches
-	// (go-field-entities D3); zero for every other declaration.
-	Column int
+	// NameLine and Column are a field's physical name position, which a
+	// field use matches (go-field-entities D3); zero for every other
+	// declaration.
+	NameLine, Column int
 }
 
 // DeclIndex is declarations by root-relative file.
@@ -108,7 +109,7 @@ func DeclsOf(results []*ast.ParseResult) DeclIndex {
 			if e.Type == ast.TypeFile || e.Type == ast.TypePackage || e.StartLine <= 0 {
 				continue
 			}
-			decls = append(decls, Decl{Line: e.StartLine, Name: e.Name, ID: e.ID, Type: e.Type, Column: e.NameColumn})
+			decls = append(decls, Decl{Line: e.StartLine, Name: e.Name, ID: e.ID, Type: e.Type, NameLine: e.NameLine, Column: e.NameColumn})
 		}
 		out[rel] = decls
 	}
@@ -158,7 +159,7 @@ func newCheckIndex(results []*ast.ParseResult, extra DeclIndex) *checkIndex {
 				continue
 			}
 			if e.Type == ast.TypeField {
-				ix.byField[fieldKey{rel, e.StartLine, e.NameColumn, e.Name}] = e.ID
+				ix.byField[fieldKey{rel, e.NameLine, e.NameColumn, e.Name}] = e.ID
 				continue
 			}
 			ix.byDecl[declKey{rel, e.StartLine, e.Name}] = e.ID
@@ -171,7 +172,7 @@ func newCheckIndex(results []*ast.ParseResult, extra DeclIndex) *checkIndex {
 		}
 		for _, d := range decls {
 			if d.Type == ast.TypeField {
-				ix.byField[fieldKey{rel, d.Line, d.Column, d.Name}] = d.ID
+				ix.byField[fieldKey{rel, d.NameLine, d.Column, d.Name}] = d.ID
 				continue
 			}
 			if _, taken := ix.byDecl[declKey{rel, d.Line, d.Name}]; !taken {
@@ -238,6 +239,10 @@ type checker struct {
 	peer  map[[2]string]*PeerPackage
 	// refs are the uses of functions and methods outside the root.
 	refs map[peerRef]bool
+	// fromSyntax are the packages a load type-checked from source, whose
+	// objects carry real positions; a dependency read from export data may
+	// not (#722 review 1, finding 1).
+	fromSyntax map[*types.Package]bool
 }
 
 // admitsLocal is Admission.Local, cached.
@@ -299,7 +304,7 @@ func Resolve(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) (
 		calls: pairs{}, uses: pairs{}, impls: pairs{},
 		good: map[string]bool{}, bad: map[string]bool{},
 		local: map[[2]string]bool{}, peer: map[[2]string]*PeerPackage{},
-		refs:  map[peerRef]bool{},
+		refs: map[peerRef]bool{}, fromSyntax: map[*types.Package]bool{},
 		roots: []string{cfg.Root},
 	}
 	if resolved, err := filepath.EvalSymlinks(cfg.Root); err == nil && resolved != cfg.Root {
@@ -380,6 +385,9 @@ func (c *checker) load(ctx context.Context, l CheckLoad) ([]*packages.Package, [
 	var failures []CheckFailure
 	var clean []*packages.Package
 	for _, pkg := range pkgs {
+		if pkg.Types != nil && len(pkg.Syntax) > 0 {
+			c.fromSyntax[pkg.Types] = true
+		}
 		ok := len(pkg.Errors) == 0 && len(pkg.TypeErrors) == 0 && pkg.TypesInfo != nil && pkg.Types != nil
 		for _, f := range pkg.CompiledGoFiles {
 			rel, in := c.rel(f)
@@ -844,16 +852,21 @@ func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object
 	return "", outsideRef(path, fromRel, obj)
 }
 
-// fieldTarget is the field entity whose name sits at field's exact position
-// under the root, or "" (go-field-entities D3): an unmatched field, such as an
-// unexported one or a nested anonymous struct's, and a field outside the root
-// yield no edge. A field of another package passes the same local admission as
-// every other target.
+// fieldTarget is the field entity whose name sits at field's exact physical
+// position under the root, or "" (go-field-entities D3): an unmatched field,
+// such as an unexported one or a nested anonymous struct's, and a field outside
+// the root yield no edge. Only a field of a package this load checked from
+// source is matched: export data's positions can be synthetic. A field of
+// another package passes the same local admission as every other target.
+//
+// shortcut: a field declared in a cgo file is never matched (its physical
+// file is the go command's generated copy, outside the root); upgrade if cgo
+// structs show up in a question.
 func (c *checker) fieldTarget(pkg *packages.Package, fromRel string, field *types.Var) string {
-	if field.Pkg() == nil {
+	if field.Pkg() == nil || !c.fromSyntax[field.Pkg()] {
 		return ""
 	}
-	pos := pkg.Fset.Position(field.Pos())
+	pos := pkg.Fset.PositionFor(field.Pos(), false)
 	rel, in := c.rel(pos.Filename)
 	if !pos.IsValid() || !in {
 		return ""

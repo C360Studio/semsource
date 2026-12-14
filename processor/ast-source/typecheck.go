@@ -255,11 +255,20 @@ func mayBeInterface(d golang.Decl) bool {
 	return d.Type == semsourceast.TypeInterface || d.Type == semsourceast.TypeType
 }
 
+// loadedBeside reports whether a re-check loads d's package from source beside
+// the edited one: it may declare an interface, or it declares a field entity,
+// whose uses match only by a position export data may not carry
+// (go-field-entities D3; #722 review 1, finding 1).
+func loadedBeside(d golang.Decl) bool {
+	return mayBeInterface(d) || d.Type == semsourceast.TypeField
+}
+
 // recheckLoad is the load of the package in the root-relative dir, run from
 // its module's directory with every other package of that module that
-// may declare an interface beside it, so the package's types are compared with
-// the same interfaces a full pass compares them with (D2), while only the
-// package itself is applied.
+// may declare an interface or declares a field entity beside it, so the
+// package's types are compared with the same interfaces a full pass compares
+// them with (D2) and its field uses match from source, while only the package
+// itself is applied.
 func recheckLoad(root, dir string, decls golang.DeclIndex) golang.CheckLoad {
 	abs := filepath.Join(root, dir)
 	seen := map[string]string{}
@@ -277,7 +286,7 @@ func recheckLoad(root, dir string, decls golang.DeclIndex) golang.CheckLoad {
 	also := map[string]bool{}
 	for rel, ds := range decls {
 		d := filepath.Join(root, filepath.Dir(rel))
-		if d == abs || !slices.ContainsFunc(ds, mayBeInterface) {
+		if d == abs || !slices.ContainsFunc(ds, loadedBeside) {
 			continue
 		}
 		if moduleDirOf(root, d, seen) == mod {

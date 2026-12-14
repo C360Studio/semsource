@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -280,6 +281,160 @@ func TestCheckLinksFieldUsesThroughDeclIndex(t *testing.T) {
 		}
 		if src == "getInner" && slices.Contains(e.Uses, fieldIDPrefix+"config-config-go-Outer-X") {
 			t.Errorf("getInner links the outer X: %v", e.Uses)
+		}
+	}
+}
+
+// fieldOwnerFixture puts the field owners in their own package, with X at
+// column 1, so a load that reads config from export data would see synthetic
+// columns (#722 review 1, finding 1).
+var fieldOwnerFixture = map[string]string{
+	"go.mod": "module example.com/fo\n\ngo 1.22\n",
+	"config/config.go": `package config
+
+type Config struct{ SourceRoots []string }
+
+type Outer struct {
+X int; Inner struct{ X int }
+}
+`,
+	"use/use.go": `package use
+
+import "example.com/fo/config"
+
+func roots(c config.Config) []string { return c.SourceRoots }
+
+func outer(o config.Outer) int { return o.X }
+
+func inner(o config.Outer) int { return o.Inner.X }
+`,
+}
+
+// splitResults is results split into the file rel and the rest.
+func splitResults(results []*ast.ParseResult, rel string) (picked, rest []*ast.ParseResult) {
+	for _, r := range results {
+		if r.Path == rel {
+			picked = append(picked, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+	return picked, rest
+}
+
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckFieldUsesMatchOnlyOwnersLoadedFromSource(t *testing.T) {
+	needGo(t)
+	const p = "acme.test-platform.proj.golang."
+	fd := func(s, f string) string { return fieldIDPrefix + "config-config-go-" + s + "-" + f }
+	fn := func(name string) string { return p + "function.use-use-go-" + name }
+	for _, tc := range []struct {
+		name string
+		load CheckLoad
+		want map[string][]string
+	}{
+		// The watch re-check before the fix: config only from export data.
+		// No field matches, and none is mis-targeted.
+		{"owner from export data", CheckLoad{Pattern: "./use"}, map[string][]string{
+			"roots": nil, "outer": nil, "inner": nil}},
+		// recheckLoad's load: the owner's package loaded from source beside it.
+		{"owner from source", CheckLoad{Pattern: "./use", Also: []string{"./config"}}, map[string][]string{
+			"roots": {fd("Config", "SourceRoots")}, "outer": {fd("Outer", "X")}, "inner": {fd("Outer", "Inner")}}},
+	} {
+		root := writeModule(t, fieldOwnerFixture)
+		use, others := splitResults(parseModule(t, root), "use/use.go")
+		tc.load.Dir = root
+		Check(context.Background(), CheckConfig{Root: root, Loads: []CheckLoad{tc.load}, Decls: DeclsOf(others)}, use)
+		for src, want := range tc.want {
+			e := entityByID(use, fn(src))
+			var got []string
+			for _, u := range e.Uses {
+				if strings.HasPrefix(u, fieldIDPrefix) {
+					got = append(got, u)
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %s field uses = %v, want %v", tc.name, src, got, want)
+			}
+		}
+	}
+}
+
+// lineDirectiveFixture moves Outer's line with a //line directive, so the
+// adjusted positions of the outer and inner X are the same 40:1 (#722 review
+// 1, finding 2); the readers sit in their own file, so the DeclIndex path is
+// exercised too.
+var lineDirectiveFixture = map[string]string{
+	"go.mod":       "module example.com/ld\n\ngo 1.22\n",
+	"demo/demo.go": "package demo\n\n//line demo.go:40\ntype Outer struct{ X int; Inner struct{ X int } }\n",
+	"demo/read.go": `package demo
+
+func outer(o Outer) int { return o.X }
+
+func inner(o Outer) int { return o.Inner.X }
+`,
+}
+
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckFieldUsesIgnoreLineDirectives(t *testing.T) {
+	needGo(t)
+	const p = "acme.test-platform.proj.golang."
+	ox, oi := fieldIDPrefix+"demo-demo-go-Outer-X", fieldIDPrefix+"demo-demo-go-Outer-Inner"
+	want := map[string][]string{"outer": {ox}, "inner": {oi}}
+	for _, path := range []string{"whole pass", "decl index"} {
+		root := writeModule(t, lineDirectiveFixture)
+		results := parseModule(t, root)
+		cfg := CheckConfig{Root: root, Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}
+		checked := results
+		if path == "decl index" {
+			read, others := splitResults(results, "demo/read.go")
+			cfg.Decls, checked = DeclsOf(others), read
+		}
+		Check(context.Background(), cfg, checked)
+		for src, w := range want {
+			e := entityByID(results, p+"function.demo-read-go-"+src)
+			var got []string
+			for _, u := range e.Uses {
+				if strings.HasPrefix(u, fieldIDPrefix) {
+					got = append(got, u)
+				}
+			}
+			if !slices.Equal(got, w) {
+				t.Errorf("%s: %s field uses = %v, want %v", path, src, got, w)
+			}
+		}
+	}
+}
+
+// spec: code-call-graph / Exported Go struct fields are entities
+func TestFieldEntitiesThroughParenthesesKeepLiteralSignatures(t *testing.T) {
+	needGo(t)
+	root := writeModule(t, map[string]string{
+		"go.mod": "module example.com/pp\n\ngo 1.22\n",
+		"pp/pp.go": "package pp\n\ntype P (struct{ Value int })\n\ntype Q = (struct{ W int })\n\n" +
+			"type S struct {\n\tF [len(\"a  b\")]int\n\tG [len(`x  y`)]int\n}\n\n" +
+			"func pv(p P) int { return p.Value }\n\nfunc qw(q Q) int { return q.W }\n",
+	})
+	results := parseModule(t, root)
+	fields := fieldsOf(results)
+	for id, sig := range map[string]string{
+		"pp-pp-go-P-Value": "Value int",
+		"pp-pp-go-Q-W":     "W int",
+		"pp-pp-go-S-F":     `F [len("a  b")]int`,
+		"pp-pp-go-S-G":     "G [len(`x  y`)]int",
+	} {
+		e := fields[fieldIDPrefix+id]
+		if e == nil || e.Signature != sig {
+			t.Errorf("%s: entity %v, want signature %q", id, e, sig)
+		}
+	}
+	if f := checkModule(t, root, results); len(f) != 0 {
+		t.Fatalf("failures = %v", f)
+	}
+	const p = "acme.test-platform.proj.golang.function.pp-pp-go-"
+	for src, want := range map[string]string{"pv": fieldIDPrefix + "pp-pp-go-P-Value", "qw": fieldIDPrefix + "pp-pp-go-Q-W"} {
+		if e := entityByID(results, p+src); e == nil || !slices.Contains(e.Uses, want) {
+			t.Errorf("%s: Uses = %v, want %s", src, e.Uses, want)
 		}
 	}
 }

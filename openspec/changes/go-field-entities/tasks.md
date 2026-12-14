@@ -42,4 +42,18 @@
 - [x] 3.4 On the coordinator's message (stack slot): seed time against `main`, the set-2002 inventory regraded; I03
   C1-C3 found, no wrong assertion, no other entry lost. Built images removed afterwards. Done, on set 2003 (the coordinator's message: main's set moved to 2003 in #713): 30/52
   against main's 27/52, 0 wrong (`results/SUMMARY-705-field-entities.md`).
+## 4. Review round 1 (REQUEST CHANGES at 1c71bd8)
+
+- [x] 4.1 Finding 1: a field matches only when its package was type-checked from source in the load
+  (`checker.fromSyntax`); a watch re-check loads every same-module package declaring a field entity beside the
+  edited one (`recheckLoad`). Tests: `TestCheckFieldUsesMatchOnlyOwnersLoadedFromSource`,
+  `TestRecheckLoadReadsFieldOwnersFromSource`.
+- [x] 4.2 Finding 2: field matching uses physical positions (`PositionFor(pos, false)`) on both sides, carried
+  through `DeclIndex`. Test: `TestCheckFieldUsesIgnoreLineDirectives` (whole pass and DeclIndex path).
+- [x] 4.3 Finding 3: the scan's `symbolCount` counts field entities through the same `entityFields` list the parser
+  mints from. Test: `TestGoParser_FileAdmissionGatesMethodTargets` (a field crossing the cap).
+- [x] 4.4 Findings 4 and 5: fields through parentheses; the signature keeps go/printer's output unchanged. Test:
+  `TestFieldEntitiesThroughParenthesesKeepLiteralSignatures`.
+- [x] 4.5 Each fix reverted as an overlay mutant (`scripts/ateam mutate`) is caught by its test.
+
 - [ ] 3.5 Archive this change.
