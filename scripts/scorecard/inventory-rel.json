@@ -1,6 +1,6 @@
 {
   "label": "inventory-rel-v1",
-  "version": 2002,
+  "version": 2003,
   "note": "Inventory questions over the corpus-rel.sh tree (#668). Each question names its key; every key must carry the same pins. Commands run from the corpus root under bash -o pipefail with CORPUS (the corpus root) and GOPLS (the pinned gopls) in the environment; allow lists the exit statuses that count as an answer (grep 1 = no line matched). Results record each command with $GOPLS shown as gopls and $CORPUS as <corpus>.",
   "questions": [
     {
@@ -51,7 +51,8 @@
         {
           "tool": "doc_context",
           "args": {
-            "query": "which ADRs and specs govern the semsource manifest payload and its broadcast"
+            "query": "which ADRs and specs govern the semsource manifest payload and its broadcast",
+            "limit": 40
           }
         }
       ]
@@ -91,7 +92,8 @@
         {
           "tool": "doc_context",
           "args": {
-            "query": "which docs and specs describe semsource's SourceHandler interface and the handlers that implement it"
+            "query": "which docs and specs describe semsource's SourceHandler interface and the handlers that implement it",
+            "limit": 40
           }
         }
       ]
@@ -145,7 +147,8 @@
         {
           "tool": "doc_context",
           "args": {
-            "query": "which ADRs and specs govern the source_roots allowlist for path-based source registration"
+            "query": "which ADRs and specs govern the source_roots allowlist for path-based source registration",
+            "limit": 40
           }
         }
       ]
