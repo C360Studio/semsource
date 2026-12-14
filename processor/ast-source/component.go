@@ -1288,6 +1288,9 @@ func (c *Component) parseFile(ctx context.Context, pw *pathWatcher, filePath str
 	if err == nil && res != nil {
 		// The loud backstop behind detection: strip symbols past the cap.
 		res = c.enforceSymbolCap(res)
+		if dropped := res.LiteralsDropped(); dropped > 0 {
+			c.logger.Debug("literals left out for size or the per-symbol cap", "file", filePath, "dropped", dropped)
+		}
 		// Liveness during the pre-publish parse window: the publish count is
 		// flat while a watch path parses, and this is what proves the seed is
 		// working rather than wedged (async-source-seed 5.7).

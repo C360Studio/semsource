@@ -20,7 +20,7 @@ import (
 func newSeededComponent(t *testing.T, lensKind string, g fusion.RetrievalClient, store *fusiontest.MemStore) *Component {
 	t.Helper()
 	resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: store})
-	search, exact := seedClients(g, lensKind)
+	search, exact := seedClients(g, lensKind, nil)
 	eng, err := fusion.NewEngine(search, resolver, slog.Default())
 	if err != nil {
 		t.Fatal(err)

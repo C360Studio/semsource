@@ -90,6 +90,11 @@ const (
 	CodeDocComment = "code.doc.comment"   // documentation comment
 	CodeSignature  = "code.doc.signature" // rendered signature, e.g. "submit(item: Job): Promise<string>"
 
+	// CodeLiteral holds one string literal or normalized struct tag key a Go
+	// symbol's declaration holds, matched only byte-exactly by code_search. Its
+	// suffix matches no text suffix and it is no label, so no ranking text reads it.
+	CodeLiteral = "code.literal.value"
+
 	// Capability predicates (for agentic vocabulary integration)
 	CodeCapabilityName        = "agentic.capability.name"        // capability identifier
 	CodeCapabilityDescription = "agentic.capability.description" // human-readable description

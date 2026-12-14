@@ -289,6 +289,7 @@ func (p *Parser) extractDeclaration(fset *token.FileSet, decl goast.Decl, _ /* p
 		}
 		entity := p.extractFunction(fset, d, filePath)
 		if entity != nil {
+			entity.SetLiterals(funcLiterals(d))
 			entities = append(entities, entity)
 		}
 
@@ -299,6 +300,7 @@ func (p *Parser) extractDeclaration(fset *token.FileSet, decl goast.Decl, _ /* p
 				if ts, ok := spec.(*goast.TypeSpec); ok && ts.Name.Name != "_" {
 					entity := p.extractTypeSpec(fset, ts, d.Doc, filePath)
 					if entity != nil {
+						entity.SetLiterals(typeLiterals(ts))
 						entities = append(entities, entity)
 					}
 				}
@@ -306,12 +308,13 @@ func (p *Parser) extractDeclaration(fset *token.FileSet, decl goast.Decl, _ /* p
 		case token.CONST:
 			for _, spec := range d.Specs {
 				if vs, ok := spec.(*goast.ValueSpec); ok {
-					for _, name := range vs.Names {
+					for i, name := range vs.Names {
 						if name.Name == "_" {
 							continue // a blank binds nothing anyone can look up (#332)
 						}
 						entity := p.extractValueSpec(fset, name, vs, d.Doc, ast.TypeConst, filePath)
 						if entity != nil {
+							entity.SetLiterals(valueLiterals(vs, i))
 							entities = append(entities, entity)
 						}
 					}
@@ -320,12 +323,13 @@ func (p *Parser) extractDeclaration(fset *token.FileSet, decl goast.Decl, _ /* p
 		case token.VAR:
 			for _, spec := range d.Specs {
 				if vs, ok := spec.(*goast.ValueSpec); ok {
-					for _, name := range vs.Names {
+					for i, name := range vs.Names {
 						if name.Name == "_" {
 							continue // a blank binds nothing anyone can look up (#332)
 						}
 						entity := p.extractValueSpec(fset, name, vs, d.Doc, ast.TypeVar, filePath)
 						if entity != nil {
+							entity.SetLiterals(valueLiterals(vs, i))
 							entities = append(entities, entity)
 						}
 					}

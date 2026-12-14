@@ -247,7 +247,7 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 	// link with a stale end is hidden from every verb (doc-code-links D5), and
 	// through the Go-source rule for signature and receiver edges (#718 D3).
 	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{goSignatureClient{c.graph}}, lens: c.lensKind}
-	search, exact := seedClients(scoped, c.lensKind)
+	search, exact := seedClients(scoped, c.lensKind, indexLiteralLookup(c.index))
 	engine, err := fusion.NewEngine(search, resolver, logger, opts...)
 	if err != nil {
 		return fmt.Errorf("create fusion engine: %w", err)
@@ -269,11 +269,15 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 // Code answers demand byte-exact symbol seeds (D4); search keeps the folded
 // recall of the shared engine — discovery is where case-insensitivity is a
 // feature, not a leak. Both follow a full handle to its one entity (D5).
-func seedClients(g fusion.RetrievalClient, lensKind string) (search, exact fusion.RetrievalClient) {
+//
+// Code search also seeds Go symbols by the literals they hold (go-literal-search
+// D3); the exact engine never does, so a literal is no context or impact seed.
+func seedClients(g fusion.RetrievalClient, lensKind string, literals literalLookup) (search, exact fusion.RetrievalClient) {
 	if lensKind == "docs" {
 		return handleSeedClient{g, docs.IsHandle}, nil
 	}
-	return handleSeedClient{g, code.IsHandle}, handleSeedClient{exactSeedClient{RetrievalClient: g}, code.IsHandle}
+	return handleSeedClient{literalSeedClient{RetrievalClient: g, lookup: literals}, code.IsHandle},
+		handleSeedClient{exactSeedClient{RetrievalClient: g}, code.IsHandle}
 }
 
 // bodyResolver builds the verbatim-body resolver for hydration. It prefers the

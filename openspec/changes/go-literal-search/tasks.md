@@ -5,23 +5,23 @@
 
 ## 1. Repro (each fails on main unless marked a guard)
 
-- [ ] 1.1 `source/ast/golang` test: literals, raw strings, dedupe after normalization, 200-byte and 64-per-symbol
+- [x] 1.1 `source/ast/golang` test: literals, raw strings, dedupe after normalization, 200-byte and 64-per-symbol
   bounds applied once in source order, method vs receiver, `var a, b = "x", "y"` per name, struct tag keys with
   options cut, `json:"-"` and the raw composite tag absent; expected values are hand-written literals.
-- [ ] 1.2 `processor/code-context` test: a search for a held literal seeds its holder after name hits; `x` seeds `a`
+- [x] 1.2 `processor/code-context` test: a search for a held literal seeds its holder after name hits; `x` seeds `a`
   alone; a prefix, case variant, raw tag or ignored tag does not; a removed or out-of-scope holder is dropped; an
   empty or 201-byte query sends no lookup; a failed lookup fails the search; context and impact unchanged (guard).
-- [ ] 1.3 Guard: `graphTextSuffixes()` selects no literal predicate, and none is a label or alias.
+- [x] 1.3 Guard: `graphTextSuffixes()` selects no literal predicate, and none is a label or alias.
 
 ## 2. Implementation (single predicate; partitions only if task 3.0 requires them)
 
-- [ ] 2.1 `source/ast/golang/literals.go` collects literals and tags; one call per entity kind in `parser.go`;
+- [x] 2.1 `source/ast/golang/literals.go` collects literals and tags; one call per entity kind in `parser.go`;
   `CodeEntity.Literals` and its triples in `entities.go`; `code.literal.value` registered in `source/ast/vocabulary.go`.
-- [ ] 2.2 `indexlookup` value lookup; a search-engine decorator in `processor/code-context`; `code_search` tool
+- [x] 2.2 `indexlookup` value lookup; a search-engine decorator in `processor/code-context`; `code_search` tool
   text says Go literals and tags are matched exactly.
-- [ ] 2.3 File the SemEngine value-index issue (D6) and name it in the `// shortcut:`.
-- [ ] 2.4 Inventory set: I04 and I06 literal steps, I03 `code_impact Enforce`; new set number.
-- [ ] 2.5 Spec deltas applied; `openspec validate --all --strict`, `task lint`, `go test ./...`.
+- [x] 2.3 File the SemEngine value-index issue (D6) and name it in the `// shortcut:`.
+- [x] 2.4 Inventory set: I04 and I06 literal steps, I03 `code_impact Enforce`; new set number.
+- [x] 2.5 Spec deltas applied; `openspec validate --all --strict`, `task lint`, `go test ./...`.
 
 ## 3. Measurement (mini, on the coordinator's message; needs the stack slot)
 
