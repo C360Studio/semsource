@@ -2,18 +2,18 @@
 
 ### Requirement: Exported Go struct fields are entities
 
-The Go parser SHALL mint one `field` entity for each exported, named field of a top-level struct type declaration:
-title the field's name, signature `Name Type`, its doc or line comment, its file as container, and the ID
-`<authority>.<system>.golang.field.<path>-<Struct>-<Field>`. Blank, embedded and unexported fields, and fields of a
-nested anonymous struct type, SHALL get none. Other entities' IDs and parsed edges SHALL be unchanged; a package
-loaded only to find field owners (one `./...` skips) SHALL get normal checked edges.
+The Go parser SHALL mint one `field` entity for each exported, named field of a top-level struct type declaration,
+with the ID `<authority>.<system>.golang.field.<path>-<Struct>-<Field>`. Blank, embedded and unexported fields, and
+fields of a nested anonymous struct type, SHALL get none. Other entities' IDs and parsed edges SHALL be unchanged; a
+package loaded only to find field owners (one `./...` skips) SHALL get normal checked edges.
 
 #### Scenario: A config field
 
 - **GIVEN** `config/config.go` declaring `type Config` with the fields `SourceRoots []string` (tagged
   `json:"source_roots"`), `secret string`, an embedded `Base`, `_ int`, and `Inner struct{ X int }`
 - **THEN** the file yields field entities `SourceRoots` and `Inner` and no other; `SourceRoots` has an ID ending
-  `golang.field.config-config-go-Config-SourceRoots` and signature `SourceRoots []string`
+  `golang.field.config-config-go-Config-SourceRoots`, title `SourceRoots`, signature `SourceRoots []string`, its
+  doc or line comment as its comment, and its file as container
 
 #### Scenario: Existing IDs and edges are unchanged
 
