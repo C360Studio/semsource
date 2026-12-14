@@ -410,20 +410,23 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		}
 	}
 
-	// Go seeds hydrate in the same batches, after every dependent, for their
-	// provider (go-type-checked-uses-trial D4).
+	// Go seeds hydrate for their provider (go-type-checked-uses-trial D4) in
+	// batches of their own, after the dependents, so a seed that fails to
+	// hydrate never costs a dependent.
+	var seeds []string
 	for _, h := range goSeeds {
 		if !seen[h] {
-			seen[h] = true
-			sources = append(sources, h)
+			seeds = append(seeds, h)
 		}
 	}
-	hydrated := make(map[string]*fusion.Entity, len(sources))
-	for chunk := range slices.Chunk(sources, hydrateBatchSize) {
-		h, err := g.Entities(ctx, chunk)
-		if err == nil {
-			for _, e := range h.Entities {
-				hydrated[e.ID] = e
+	hydrated := make(map[string]*fusion.Entity, len(sources)+len(seeds))
+	for _, ids := range [][]string{sources, seeds} {
+		for chunk := range slices.Chunk(ids, hydrateBatchSize) {
+			h, err := g.Entities(ctx, chunk)
+			if err == nil {
+				for _, e := range h.Entities {
+					hydrated[e.ID] = e
+				}
 			}
 		}
 	}

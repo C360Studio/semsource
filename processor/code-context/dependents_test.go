@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -383,6 +384,31 @@ func (g *batchGraph) Entities(ctx context.Context, ids []string) (fusion.Hydrati
 	return g.MemGraph.Entities(ctx, ids)
 }
 
+// TestImpactDependentsSeedHydrationFailureKeepsDependents: a Go seed hydrates
+// for its provider apart from its dependents, so a seed that fails to hydrate
+// still lists every dependent and keeps the hand note (#712: a seed in its dependents' last batch took
+// that batch down with it).
+// spec: fusion-gateway / A Go seed's note says which provider answered
+func TestImpactDependentsSeedHydrationFailureKeepsDependents(t *testing.T) {
+	coverGoFunctions(t)
+	const sys = "github-com-acme-engine"
+	seed := depPrefix + sys + ".golang.function.S"
+	mem := fusiontest.NewMemGraph()
+	g := &batchGraph{MemGraph: mem, incoming: map[string][]fusion.Edge{}}
+	for _, name := range []string{"p0", "p1"} {
+		g.incoming[seed] = append(g.incoming[seed], fusion.Edge{Predicate: ast.CodeCalls,
+			Target: addFunc(mem, sys, name, "p/"+name+".go", 1, false)})
+	}
+	g.failID = seed
+
+	d := listDependents(context.Background(), g, code.New(), fusion.Response{Nodes: []fusion.Node{{Handle: seed}}},
+		dependentsPage{Limit: 25})[seed]
+
+	if d.Total != 2 || len(d.Entries) != 2 || !strings.HasPrefix(d.Note, wantHandOpening) {
+		t.Fatalf("total %d, entries %+v, note %q; want both dependents and the hand note", d.Total, d.Entries, d.Note)
+	}
+}
+
 // spec: fusion-gateway / An impact request can page its seeds' direct dependents
 // spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
@@ -403,9 +429,9 @@ func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
 	call(seed("B"), addFunc(mem, sys, "b0", "b/b0.go", 1, false))
 	call(seed("C"), a[1])
 	call(seed("D"), addFunc(mem, sys, "d0", "d/d0.go", 1, false))
-	// Distinct sources in read order: a00..a59, b0, d0 = 62, then the four Go
-	// seeds for their providers, so batches of 50 and 16. The first batch
-	// (a00..a49) fails; the second must still be read.
+	// Distinct sources in read order: a00..a59, b0, d0 = 62, so batches of 50
+	// and 12, then the four Go seeds for their providers in a batch of their
+	// own. The first batch (a00..a49) fails; the others must still be read.
 	g.failID = a[5]
 	resp := fusion.Response{Nodes: []fusion.Node{
 		{Handle: seed("A")}, {Handle: seed("B")}, {Handle: seed("C")}, {Handle: seed("D")},
@@ -413,8 +439,8 @@ func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
 
 	got := listDependents(context.Background(), g, code.New(), resp, dependentsPage{Limit: 100})
 
-	if len(g.batches) != 2 || g.batches[0] != 50 || g.batches[1] != 16 {
-		t.Fatalf("batch sizes = %v, want [50 16]", g.batches)
+	if !slices.Equal(g.batches, []int{50, 12, 4}) {
+		t.Fatalf("batch sizes = %v, want [50 12 4]", g.batches)
 	}
 	if d := got[seed("A")]; d.Complete || d.Total != 10 || d.Entries[0].Name != "a50" {
 		t.Fatalf("A: complete %v, total %d; want incomplete with a50..a59 kept", d.Complete, d.Total)
