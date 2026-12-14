@@ -1,6 +1,7 @@
 package ts
 
 import (
+	"bytes"
 	"encoding/json"
 	"path"
 	"path/filepath"
@@ -14,8 +15,9 @@ import (
 // `$lib`. Every directory below is repo-root-relative in slash form, and the
 // lookups never climb above the source root.
 
-// tsPathRule is one `compilerOptions.paths` entry. A pattern holds at most one
-// `*`; targets are already joined onto the config's base directory.
+// tsPathRule is one `compilerOptions.paths` entry, in declaration order. A
+// pattern holds at most one `*`; targets are kept as written, relative to the
+// config's base directory.
 type tsPathRule struct {
 	prefix, suffix string
 	wildcard       bool
@@ -24,6 +26,7 @@ type tsPathRule struct {
 
 // tsAliasConfig is what the alias lookup needs for one importing directory.
 type tsAliasConfig struct {
+	base   string // directory `paths` targets are relative to (baseUrl or the config's own)
 	paths  []tsPathRule
 	libDir string // `$lib`'s directory; "" when no svelte.config.* is found
 }
@@ -31,12 +34,13 @@ type tsAliasConfig struct {
 var svelteConfigNames = []string{"svelte.config.js", "svelte.config.ts", "svelte.config.mjs", "svelte.config.cjs"}
 
 // resolveTSAlias resolves a non-relative specifier written in fromRelPath to
-// the slash-form path to probe, without extension. Matched `paths` targets are
-// tried in order, then `$lib`.
+// an in-tree file. Matched `paths` targets are tried in order, then `$lib`.
 func (p *Parser) resolveTSAlias(spec, fromRelPath string) (relPath string, ok bool) {
 	cfg := p.aliasConfig(path.Dir(filepath.ToSlash(fromRelPath)))
 	for _, target := range matchTSPaths(cfg.paths, spec) {
-		if rel, ok := p.probeTSModule(target); ok {
+		// Substitute first, then normalize the whole path once, so the
+		// probed file and the ID built from it are the same path.
+		if rel, ok := p.probeTSAliasTarget(path.Join(cfg.base, target)); ok {
 			return rel, true
 		}
 	}
@@ -47,6 +51,21 @@ func (p *Parser) resolveTSAlias(spec, fromRelPath string) (relPath string, ok bo
 		return p.probeTSModule(path.Join(cfg.libDir, strings.TrimPrefix(spec, "$lib")))
 	}
 	return "", false
+}
+
+// probeTSAliasTarget resolves a normalized `paths` target. A target that
+// already names a source file is that file or nothing, as in TypeScript;
+// otherwise it is probed like a relative specifier.
+func (p *Parser) probeTSAliasTarget(joined string) (relPath string, ok bool) {
+	for _, ext := range tsExtensions {
+		if strings.HasSuffix(joined, ext) {
+			if joined == ".." || strings.HasPrefix(joined, "../") || !p.fileInRoot(joined) {
+				return "", false
+			}
+			return filepath.FromSlash(joined), true
+		}
+	}
+	return p.probeTSModule(joined)
 }
 
 // aliasConfig finds, for dir, the nearest tsconfig/jsconfig and the nearest
@@ -61,7 +80,7 @@ func (p *Parser) aliasConfig(dir string) tsAliasConfig {
 		if !foundTS {
 			for _, name := range []string{"tsconfig.json", "jsconfig.json"} {
 				if p.fileInRoot(path.Join(d, name)) {
-					cfg.paths = p.readTSPaths(d, name)
+					cfg.base, cfg.paths = p.readTSPaths(d, name)
 					foundTS = true
 					break
 				}
@@ -87,47 +106,89 @@ func (p *Parser) aliasConfig(dir string) tsAliasConfig {
 	return cfg
 }
 
-// readTSPaths reads compilerOptions.paths from the config at dir/name, joining
-// each target onto baseUrl (or the config's own directory). An unreadable or
-// unparsable config gives no rules.
+// readTSPaths reads compilerOptions.paths from the config at dir/name, in
+// declaration order, with the directory its targets are relative to (baseUrl,
+// or the config's own). An unreadable or unparsable config gives no rules.
 //
 // shortcut: `extends` is not followed, so an inherited `paths` stays
 // unresolved; upgrade when a corpus keeps its paths in a base config.
-func (p *Parser) readTSPaths(dir, name string) []tsPathRule {
+// shortcut: an absolute baseUrl or target is dropped (it names a place outside
+// this checkout's layout); upgrade when a corpus writes absolute paths that
+// point inside its own root.
+func (p *Parser) readTSPaths(dir, name string) (base string, rules []tsPathRule) {
 	content, err := ast.ReadInRoot(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(path.Join(dir, name))))
 	if err != nil {
-		return nil
+		return "", nil
 	}
 	var doc struct {
 		CompilerOptions struct {
-			BaseURL string              `json:"baseUrl"`
-			Paths   map[string][]string `json:"paths"`
+			BaseURL string          `json:"baseUrl"`
+			Paths   json.RawMessage `json:"paths"`
 		} `json:"compilerOptions"`
 	}
-	if json.Unmarshal(stripJSONC(content), &doc) != nil {
-		return nil
+	if json.Unmarshal(stripJSONC(content), &doc) != nil || isAbsPath(doc.CompilerOptions.BaseURL) {
+		return "", nil
 	}
-	base := path.Join(dir, filepath.ToSlash(doc.CompilerOptions.BaseURL))
-	var rules []tsPathRule
-	for pattern, targets := range doc.CompilerOptions.Paths {
-		rule := tsPathRule{prefix: pattern}
-		if i := strings.IndexByte(pattern, '*'); i >= 0 {
-			if strings.Count(pattern, "*") > 1 {
+	entries, ok := decodeOrderedPaths(doc.CompilerOptions.Paths)
+	if !ok {
+		return "", nil
+	}
+	for _, e := range entries {
+		rule := tsPathRule{prefix: e.pattern}
+		if i := strings.IndexByte(e.pattern, '*'); i >= 0 {
+			if strings.Count(e.pattern, "*") > 1 {
 				continue // TypeScript rejects such a pattern too
 			}
-			rule.prefix, rule.suffix, rule.wildcard = pattern[:i], pattern[i+1:], true
+			rule.prefix, rule.suffix, rule.wildcard = e.pattern[:i], e.pattern[i+1:], true
 		}
-		for _, t := range targets {
-			rule.targets = append(rule.targets, path.Join(base, filepath.ToSlash(t)))
+		for _, t := range e.targets {
+			if !isAbsPath(t) {
+				rule.targets = append(rule.targets, filepath.ToSlash(t))
+			}
 		}
 		rules = append(rules, rule)
 	}
-	return rules
+	return path.Join(dir, filepath.ToSlash(doc.CompilerOptions.BaseURL)), rules
+}
+
+type pathsEntry struct {
+	pattern string
+	targets []string
+}
+
+// decodeOrderedPaths decodes a `paths` object keeping declaration order, which
+// breaks a tie between equally long wildcard prefixes. Absent paths is ok.
+func decodeOrderedPaths(raw json.RawMessage) ([]pathsEntry, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, true
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, false
+	}
+	var out []pathsEntry
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		var e pathsEntry
+		e.pattern, _ = tok.(string)
+		if dec.Decode(&e.targets) != nil {
+			return nil, false
+		}
+		out = append(out, e)
+	}
+	return out, true
+}
+
+func isAbsPath(p string) bool {
+	return path.IsAbs(filepath.ToSlash(p)) || filepath.IsAbs(p) || filepath.VolumeName(p) != ""
 }
 
 // matchTSPaths returns the targets spec maps to, as TypeScript picks them: an
-// exact pattern first, else the wildcard pattern with the longest prefix, its
-// `*` replaced by what it matched.
+// exact pattern first, else the wildcard pattern with the longest prefix (the
+// first declared on a tie), its `*` replaced by what it matched.
 func matchTSPaths(rules []tsPathRule, spec string) []string {
 	var best *tsPathRule
 	for i := range rules {

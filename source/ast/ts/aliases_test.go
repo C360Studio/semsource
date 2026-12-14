@@ -218,3 +218,94 @@ func TestStripJSONC(t *testing.T) {
 		}
 	}
 }
+
+// Review finding 1 (PR #726): an absolute baseUrl or target names a place
+// outside this checkout, so an in-repo decoy at the same relative path must
+// not be bound.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSConfigPathsAbsoluteStaysExternal(t *testing.T) {
+	app := "import { helper } from '@/m';\nfunction run() { helper(); }\n"
+	for name, cfg := range map[string]string{
+		"absolute target":  `{"compilerOptions": {"paths": {"@/*": ["/outside/*"]}}}`,
+		"absolute baseUrl": `{"compilerOptions": {"baseUrl": "/outside", "paths": {"@/*": ["*"]}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ents := parseTree(t, map[string]string{
+				"tsconfig.json": cfg,
+				"outside/m.ts":  "export function helper() {}\n",
+				"src/app.ts":    app,
+			})
+			assertCallsExactly(t, ents, "run", "external:@/m.helper")
+		})
+	}
+}
+
+// Review finding 2 (PR #726): equally long wildcard prefixes tie, and the first
+// declared wins (TypeScript 5.9 resolveModuleName picks a/m-end.ts here, and
+// b/m.ts with the order reversed). Repeated fresh parses catch map-order
+// randomness.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSConfigPathsTieKeepsDeclarationOrder(t *testing.T) {
+	cases := []struct{ cfg, want string }{
+		{`{"compilerOptions": {"paths": {"@/*": ["./a/*"], "@/*-end": ["./b/*"]}}}`, "a/m-end.ts"},
+		{`{"compilerOptions": {"paths": {"@/*-end": ["./b/*"], "@/*": ["./a/*"]}}}`, "b/m.ts"},
+	}
+	for _, tc := range cases {
+		for i := 0; i < 20; i++ {
+			ents := parseTree(t, map[string]string{
+				"tsconfig.json": tc.cfg,
+				"a/m-end.ts":    "export function helper() {}\n",
+				"b/m.ts":        "export function helper() {}\n",
+				"app.ts":        "import { helper } from '@/m-end';\nfunction run() { helper(); }\n",
+			})
+			assertCallsExactly(t, ents, "run", helperID(tc.want))
+		}
+	}
+}
+
+// Review finding 3 (PR #726): `*` is substituted before the path is
+// normalized, and the ID is built from the same normalized path that was
+// probed.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSConfigPathsSubstituteBeforeNormalizing(t *testing.T) {
+	files := map[string]string{
+		"a/m.ts":     "export function helper() {}\n",
+		"a/dir/m.ts": "export function helper() {}\n",
+	}
+	cases := []struct{ cfg, spec, want string }{
+		{`{"compilerOptions": {"paths": {"@/*": ["./a/*/../m"]}}}`, "@/dir/sub", "a/dir/m.ts"},
+		{`{"compilerOptions": {"paths": {"@/*": ["./a/*"]}}}`, "@/dir/../m", "a/m.ts"},
+	}
+	for _, tc := range cases {
+		tree := map[string]string{
+			"tsconfig.json": tc.cfg,
+			"app.ts":        "import { helper } from '" + tc.spec + "';\nfunction run() { helper(); }\n",
+		}
+		for k, v := range files {
+			tree[k] = v
+		}
+		assertCallsExactly(t, parseTree(t, tree), "run", helperID(tc.want))
+	}
+}
+
+// Review finding 4 (PR #726): a target that names a source file is that file;
+// a competing double-extension file is never bound.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSConfigPathsExplicitFileTarget(t *testing.T) {
+	for _, cfg := range []string{
+		`{"compilerOptions": {"paths": {"@/*": ["./a/*.ts"]}}}`,
+		`{"compilerOptions": {"paths": {"@/m": ["./a/m.ts"]}}}`,
+	} {
+		ents := parseTree(t, map[string]string{
+			"tsconfig.json": cfg,
+			"a/m.ts":        "export function helper() {}\n",
+			"a/m.ts.ts":     "export function helper() {}\n",
+			"app.ts":        "import { helper } from '@/m';\nfunction run() { helper(); }\n",
+		})
+		assertCallsExactly(t, ents, "run", helperID("a/m.ts"))
+	}
+}

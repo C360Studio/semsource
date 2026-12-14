@@ -25,6 +25,13 @@
 - [x] 3.3 A mini run of inventory set 2005 on a build of this change: I06 U1 found, wrong assertions unchanged;
   the PR records the build, command and result; the stack is torn down after.
 
-## 4. Archive
+## 4. Review round 1 (REQUEST CHANGES at efccde7)
 
-- [ ] 4.1 Archive this change after the approving review record.
+- [x] 4.1 An absolute `baseUrl` or `paths` target is dropped, never rebased into the root.
+- [x] 4.2 `paths` decode in declaration order; the first equally long wildcard prefix wins.
+- [x] 4.3 `*` is substituted before the target is normalized; the probed path builds the ID.
+- [x] 4.4 A target naming a source file is that file or nothing (no extension probing).
+
+## 5. Archive
+
+- [ ] 5.1 Archive this change after the approving review record.
