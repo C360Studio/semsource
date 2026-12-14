@@ -300,6 +300,7 @@ func (p *Parser) extractDeclaration(fset *token.FileSet, decl goast.Decl, _ /* p
 					entity := p.extractTypeSpec(fset, ts, d.Doc, filePath)
 					if entity != nil {
 						entities = append(entities, entity)
+						entities = append(entities, p.extractFields(fset, ts, filePath)...)
 					}
 				}
 			}
@@ -425,6 +426,51 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 	}
 
 	return entity
+}
+
+// extractFields mints a field entity for each exported, named field of the
+// struct type ts declares (go-field-entities D1, D2): scoped by the struct's
+// name, titled by the field's, with signature "Name Type". Blank, embedded and
+// unexported fields, and the fields of a nested anonymous struct, get none.
+// The struct keeps its own edges (D5); a field's uses come only from the type
+// checker (D3).
+func (p *Parser) extractFields(fset *token.FileSet, ts *goast.TypeSpec, filePath string) []*ast.CodeEntity {
+	st, ok := ts.Type.(*goast.StructType)
+	if !ok || st.Fields == nil {
+		return nil
+	}
+	var out []*ast.CodeEntity
+	for _, field := range st.Fields.List {
+		for _, name := range field.Names {
+			if !name.IsExported() {
+				continue // also blank: "_" is not exported
+			}
+			e := ast.NewScopedCodeEntity(p.authority, "golang", p.project, ast.TypeField,
+				[]string{ts.Name.Name}, name.Name, filePath)
+			pos := fset.Position(name.Pos())
+			e.StartLine, e.NameColumn = pos.Line, pos.Column
+			e.EndLine = fset.Position(field.End()).Line
+			e.Signature = renderGoField(fset, name, field.Type)
+			switch {
+			case field.Doc != nil:
+				e.DocComment = field.Doc.Text()
+			case field.Comment != nil:
+				e.DocComment = field.Comment.Text()
+			}
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// renderGoField is a field's "Name Type", whitespace collapsed, without its
+// tag (a tag's text is #706's).
+func renderGoField(fset *token.FileSet, name *goast.Ident, typ goast.Expr) string {
+	var buf strings.Builder
+	if err := printer.Fprint(&buf, fset, typ); err != nil {
+		return name.Name
+	}
+	return name.Name + " " + strings.Join(strings.Fields(buf.String()), " ")
 }
 
 // extractTypeSpec extracts a type (struct, interface, alias) entity

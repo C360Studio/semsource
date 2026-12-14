@@ -927,8 +927,8 @@ func TestImpactDependentsCoverageRowsNameTheirTests(t *testing.T) {
 		}
 		src.Write(b)
 	}
-	if len(coverage) != 7 {
-		t.Fatalf("coverage has %d rows, want the 7 Go rows", len(coverage))
+	if len(coverage) != 8 {
+		t.Fatalf("coverage has %d rows, want the 8 Go rows", len(coverage))
 	}
 	for k, row := range coverage {
 		if row.test == "" || !strings.Contains(src.String(), "\nfunc "+row.test+"(t *testing.T) {") {

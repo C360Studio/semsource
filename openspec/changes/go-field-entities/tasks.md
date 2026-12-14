@@ -5,38 +5,39 @@
 
 ## 1. Repro (each fails on main unless marked a guard)
 
-- [ ] 1.1 `source/ast/golang` parser test: the spec's config fixture yields field entities `SourceRoots` and `Inner`
+- [x] 1.1 `source/ast/golang` parser test: the spec's config fixture yields field entities `SourceRoots` and `Inner`
   only, with the literal ID, title, signature, comment, line and container; `secret`, `Base`, `_` and `X` yield none
   (D1, D2).
-- [ ] 1.2 Guard: for that fixture, every non-field entity's ID and edges equal a hand-listed literal set taken from
+- [x] 1.2 Guard: for that fixture, every non-field entity's ID and edges equal a hand-listed literal set taken from
   main before the change (D5); `type T struct{ T int }` yields the struct `T` and the field `T.T` with distinct IDs,
   and the one-line `type Outer struct{ X int; Inner struct{ X int } }` yields `Outer.X` and `Outer.Inner` only.
-- [ ] 1.3 `source/ast/golang` checker test: selector, composite-literal key, promoted selector and generic-instance
+- [x] 1.3 `source/ast/golang` checker test: selector, composite-literal key, promoted selector and generic-instance
   reads give `uses` edges to the field entities, hand-listed; an unexported field and a field of a package with a
   type error get none; `read(x T)` keeps its edge to the type `T` and gains one to the field `T.T`, and `o.Inner.X`
   links nothing while `o.X` links `Outer.X` (D3).
-- [ ] 1.4 `processor/code-context` test: a `golang/field` seed lists its users as `used_by`, `complete: false`, with
+- [x] 1.4 `processor/code-context` test: a `golang/field` seed lists its users as `used_by`, `complete: false`, with
   the literal note for `checked` and `hand` providers (D4).
-- [ ] 1.5 Guard: removing a field from a live file marks its entity `symbol_removed` through the existing containment
+- [x] 1.5 Guard: removing a field from a live file marks its entity `symbol_removed` through the existing containment
   path (`processor/supersession`), with no new code.
 
 ## 2. Implementation
 
-- [ ] 2.1 `ast.TypeField` in `source/ast/predicates.go`; content indexing profile (`source/ast/entities.go`);
+- [x] 2.1 `ast.TypeField` in `source/ast/predicates.go`; content indexing profile (`source/ast/entities.go`);
   ontology class (`source/ontology/ontology.go`).
-- [ ] 2.2 Field entities in `extractTypeSpec` (`source/ast/golang/parser.go`), returned beside the struct.
-- [ ] 2.3 Keep existing declaration lookups (`declKey`, `byDecl`) unchanged, with no field in them. For fields only,
+- [x] 2.2 Field entities in `extractTypeSpec` (`source/ast/golang/parser.go`), returned beside the struct.
+- [x] 2.3 Keep existing declaration lookups (`declKey`, `byDecl`) unchanged, with no field in them. For fields only,
   `checker.target` matches the origin identifier's exact file, line and column to an admitted named field entity
   (`source/ast/golang/typecheck.go`); an unmatched field yields no edge; `outsideRef` stays functions and methods only.
-- [ ] 2.4 Coverage row and note for `golang/field` (`processor/code-context/dependents.go`).
+- [x] 2.4 Coverage row and note for `golang/field` (`processor/code-context/dependents.go`).
 
 ## 3. Verification
 
 - [ ] 3.1 `task lint` (exit code checked), `go test ./...`, `go test -race ./source/ast/... ./processor/code-context/...`,
   `go test -tags=integration ./processor/ast-source/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
-- [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of the field filter and the field branch of `target` are caught.
-- [ ] 3.3 Without a stack: the checker over the `corpus-rel.sh` semsource tree gives `mcpGatewayComponentConfig` and
-  `ingestHandlerConfig` a `uses` edge to `SourceRoots`; report field counts per repository.
+- [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the field filter and the field branch of `target` are caught.
+- [x] 3.3 Without a stack: the checker over the `corpus-rel.sh` semsource tree gives `mcpGatewayComponentConfig` and
+  `ingestHandlerConfig` a `uses` edge to `SourceRoots`; report field counts per repository. Run on the semsource pin
+  alone (`go-uses-trial -entries`); semengine and semteams were not cloned, so their field counts are not reported.
 - [ ] 3.4 On the coordinator's message (stack slot): seed time against `main`, the set-2002 inventory regraded; I03
   C1-C3 found, no wrong assertion, no other entry lost. Built images removed afterwards.
 - [ ] 3.5 Archive this change.

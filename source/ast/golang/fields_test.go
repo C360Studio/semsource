@@ -1,0 +1,285 @@
+package golang
+
+import (
+	"context"
+	"slices"
+	"sort"
+	"testing"
+
+	"github.com/c360studio/semsource/source/ast"
+)
+
+// fieldFixture holds the shapes go-field-entities D1-D3 judge: an exported
+// tagged field, unexported, embedded, blank and nested anonymous fields, two
+// names on one line, a field sharing its line and name with its struct, and an
+// outer and an inner field sharing a line and a name.
+var fieldFixture = map[string]string{
+	"go.mod": "module example.com/fc\n\ngo 1.22\n",
+	"config/config.go": `package config
+
+// Base is embedded.
+type Base struct{ B int }
+
+// Config is the config.
+type Config struct {
+	// SourceRoots is the allowlist.
+	SourceRoots []string ` + "`json:\"source_roots\"`" + `
+	secret      string
+	Base
+	_     int
+	Inner struct{ X int }
+	A, b  int // a pair
+}
+
+type T struct{ T int }
+
+type Outer struct{ X int; Inner struct{ X int } }
+
+type W struct{ Config }
+
+type Box[V any] struct{ Val V }
+
+type H struct{ Run func() int }
+`,
+	"config/use.go": `package config
+
+func mcpConfig(cfg Config) []string { return cfg.SourceRoots }
+
+func newConfig(r []string) Config { return Config{SourceRoots: r} }
+
+func wrap(w W) []string { return w.SourceRoots }
+
+func box(b Box[string]) string { return b.Val }
+
+func read(x T) int { return x.T }
+
+func getOuter(o Outer) int { return o.X }
+
+func getInner(o Outer) int { return o.Inner.X }
+
+func private(c Config) string { return c.secret }
+
+func call(h H) int { return h.Run() }
+`,
+	"broken/broken.go": `package broken
+
+type S struct{ F int }
+
+func get(s S) int { return s.F + undefined }
+`,
+}
+
+// The oracle: field IDs written out by hand from the documented shape
+// <org>.<platform>.<system>.golang.field.<path>-<Struct>-<Field>.
+const fieldIDPrefix = "acme.test-platform.proj.golang.field."
+
+func fieldsOf(results []*ast.ParseResult) map[string]*ast.CodeEntity {
+	out := map[string]*ast.CodeEntity{}
+	for _, r := range results {
+		for _, e := range r.Entities {
+			if e.Type == ast.TypeField {
+				out[e.ID] = e
+			}
+		}
+	}
+	return out
+}
+
+// spec: code-call-graph / Exported Go struct fields are entities
+func TestFieldEntitiesForExportedNamedFields(t *testing.T) {
+	root := writeModule(t, fieldFixture)
+	results := parseModule(t, root)
+	fields := fieldsOf(results)
+
+	want := []string{
+		"config-config-go-Base-B",
+		"config-config-go-Config-SourceRoots",
+		"config-config-go-Config-Inner",
+		"config-config-go-Config-A",
+		"config-config-go-T-T",
+		"config-config-go-Outer-X",
+		"config-config-go-Outer-Inner",
+		"config-config-go-Box-Val",
+		"config-config-go-H-Run",
+		"broken-broken-go-S-F",
+	}
+	var got []string
+	for id := range fields {
+		got = append(got, id)
+	}
+	for i := range want {
+		want[i] = fieldIDPrefix + want[i]
+	}
+	sort.Strings(got)
+	sort.Strings(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("field entities =\n%v\nwant\n%v", got, want)
+	}
+
+	sr := fields[fieldIDPrefix+"config-config-go-Config-SourceRoots"]
+	if sr.Name != "SourceRoots" || sr.Signature != "SourceRoots []string" || sr.DocComment != "SourceRoots is the allowlist.\n" ||
+		sr.StartLine != 9 || sr.NameColumn != 2 || sr.Path != "config/config.go" {
+		t.Errorf("SourceRoots = name %q sig %q doc %q line %d col %d path %q", sr.Name, sr.Signature, sr.DocComment,
+			sr.StartLine, sr.NameColumn, sr.Path)
+	}
+	if a := fields[fieldIDPrefix+"config-config-go-Config-A"]; a.DocComment != "a pair\n" || a.Signature != "A int" {
+		t.Errorf("A = doc %q sig %q, want the line comment and \"A int\"", a.DocComment, a.Signature)
+	}
+	// Outer.X and the inner X share line 19; only the outer one has a node,
+	// and Outer.Inner sits on the same line at its own column.
+	ox, oi := fields[fieldIDPrefix+"config-config-go-Outer-X"], fields[fieldIDPrefix+"config-config-go-Outer-Inner"]
+	if ox.StartLine != 19 || ox.NameColumn != 20 || oi.StartLine != 19 || oi.NameColumn != 27 {
+		t.Errorf("Outer fields at %d:%d and %d:%d, want 19:20 and 19:27", ox.StartLine, ox.NameColumn, oi.StartLine, oi.NameColumn)
+	}
+	for _, r := range results {
+		if r.Path != "config/config.go" {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e.Type == ast.TypeField && e.ContainedBy != r.FileEntity.ID {
+				t.Errorf("%s contained by %q, want its file", e.ID, e.ContainedBy)
+			}
+		}
+	}
+}
+
+// spec: code-call-graph / Exported Go struct fields are entities
+func TestFieldEntitiesLeaveOtherEntitiesUnchanged(t *testing.T) {
+	root := writeModule(t, fieldFixture)
+	results := parseModule(t, root)
+
+	// Hand-listed from main before go-field-entities: every non-field entity
+	// of config/config.go and its references and embeds.
+	const p = "acme.test-platform.proj.golang."
+	want := map[string][2][]string{
+		p + "file.config-config-go":          {nil, nil},
+		p + "struct.config-config-go-Base":   {{"builtin:int"}, nil},
+		p + "struct.config-config-go-Config": {{"builtin:string", "builtin:string", "builtin:int", "builtin:struct", "builtin:int"}, {p + "struct.config-config-go-Base"}},
+		p + "struct.config-config-go-T":      {{"builtin:int"}, nil},
+		p + "struct.config-config-go-Outer":  {{"builtin:int", "builtin:struct"}, nil},
+		p + "struct.config-config-go-W":      {nil, {p + "struct.config-config-go-Config"}},
+		p + "struct.config-config-go-Box":    {nil, nil},
+		p + "struct.config-config-go-H":      {{"builtin:func"}, nil},
+	}
+	got := map[string][2][]string{}
+	for _, r := range results {
+		if r.Path != "config/config.go" {
+			continue
+		}
+		for _, e := range r.Entities {
+			if e.Type != ast.TypeField {
+				got[e.ID] = [2][]string{e.References, e.Embeds}
+			}
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("non-field entities = %v, want %v", got, want)
+	}
+	for id, w := range want {
+		g, ok := got[id]
+		if !ok || !slices.Equal(g[0], w[0]) || !slices.Equal(g[1], w[1]) {
+			t.Errorf("%s: references, embeds = %v, want %v", id, g, w)
+		}
+	}
+}
+
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckLinksFieldUsesByExactPosition(t *testing.T) {
+	needGo(t)
+	root := writeModule(t, fieldFixture)
+	results := parseModule(t, root)
+	if f := checkModule(t, root, results); len(f) != 1 || f[0].Reason == "" {
+		t.Fatalf("failures = %v, want broken's only", f)
+	}
+
+	const p = "acme.test-platform.proj.golang."
+	fn := func(name string) string { return p + "function.config-use-go-" + name }
+	st := func(name string) string { return p + "struct.config-config-go-" + name }
+	fd := func(s, f string) string { return fieldIDPrefix + "config-config-go-" + s + "-" + f }
+	cases := []struct {
+		src  string
+		want []string
+	}{
+		{fn("mcpConfig"), []string{st("Config"), fd("Config", "SourceRoots")}},
+		{fn("newConfig"), []string{st("Config"), fd("Config", "SourceRoots")}},
+		{fn("wrap"), []string{st("W"), fd("Config", "SourceRoots")}},
+		{fn("box"), []string{st("Box"), fd("Box", "Val")}},
+		// The field T.T shares file, line and name with the type T: both link.
+		{fn("read"), []string{st("T"), fd("T", "T")}},
+		// The outer X links; the inner X, on the same line, links nothing, and
+		// the Inner selector links Outer.Inner.
+		{fn("getOuter"), []string{st("Outer"), fd("Outer", "X")}},
+		{fn("getInner"), []string{st("Outer"), fd("Outer", "Inner")}},
+		{fn("private"), []string{st("Config")}},
+		// A call through a func-typed field uses the field; it calls nothing.
+		{fn("call"), []string{st("H"), fd("H", "Run")}},
+	}
+	for _, tc := range cases {
+		e := entityByID(results, tc.src)
+		if e == nil {
+			t.Fatalf("no entity %s", tc.src)
+		}
+		got := slices.Clone(e.Uses)
+		slices.Sort(got)
+		want := slices.Clone(tc.want)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: Uses = %v, want %v", tc.src, got, want)
+		}
+		if len(e.Calls) != 0 {
+			t.Errorf("%s: Calls = %v, want none", tc.src, e.Calls)
+		}
+	}
+
+	// A field of a package that does not type-check keeps its node and gains
+	// no dependent.
+	f := fieldIDPrefix + "broken-broken-go-S-F"
+	if entityByID(results, f) == nil {
+		t.Fatalf("no field entity %s", f)
+	}
+	for _, r := range results {
+		for _, e := range r.Entities {
+			if slices.Contains(e.Uses, f) || slices.Contains(e.Calls, f) {
+				t.Errorf("%s links the unchecked field %s", e.ID, f)
+			}
+			if e.Type == ast.TypeField && len(e.Uses)+len(e.Calls)+len(e.References)+len(e.Embeds) != 0 {
+				t.Errorf("field %s has outgoing edges", e.ID)
+			}
+		}
+	}
+}
+
+// A watch re-check holds only the edited package's results; fields of other
+// files reach it through CheckConfig.Decls with their name columns, so a use
+// still matches by exact position (go-field-entities D3).
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckLinksFieldUsesThroughDeclIndex(t *testing.T) {
+	needGo(t)
+	root := writeModule(t, fieldFixture)
+	results := parseModule(t, root)
+	var use, others []*ast.ParseResult
+	for _, r := range results {
+		if r.Path == "config/use.go" {
+			use = append(use, r)
+		} else {
+			others = append(others, r)
+		}
+	}
+	Check(context.Background(), CheckConfig{Root: root, Loads: []CheckLoad{{Dir: root, Pattern: "./config"}},
+		Decls: DeclsOf(others)}, use)
+
+	const p = "acme.test-platform.proj.golang."
+	for src, want := range map[string]string{
+		"read":     fieldIDPrefix + "config-config-go-T-T",
+		"getOuter": fieldIDPrefix + "config-config-go-Outer-X",
+		"getInner": fieldIDPrefix + "config-config-go-Outer-Inner",
+	} {
+		e := entityByID(use, p+"function.config-use-go-"+src)
+		if e == nil || !slices.Contains(e.Uses, want) {
+			t.Errorf("%s: Uses = %v, want %s", src, e.Uses, want)
+		}
+		if src == "getInner" && slices.Contains(e.Uses, fieldIDPrefix+"config-config-go-Outer-X") {
+			t.Errorf("getInner links the outer X: %v", e.Uses)
+		}
+	}
+}

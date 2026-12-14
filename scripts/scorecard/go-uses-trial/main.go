@@ -624,6 +624,7 @@ func main() {
 	flag.StringVar(&goplsRemote, "remote", goplsRemote, "gopls -remote daemon for every query")
 	only := flag.String("only", "", "ask gopls about this repository's edges only (the others still serve as peers)")
 	flag.StringVar(&goplsPred, "pred", "", "ask gopls about edges of this predicate only (code.relationship.implements)")
+	entries := flag.String("entries", strings.Join(the13, ","), "inventory entries to report, as key-file:ID, comma-separated")
 	flag.Parse()
 	if *corpus == "" {
 		log.Fatal("-corpus is required")
@@ -662,7 +663,7 @@ func main() {
 		log.Printf("%s: %d files, %d checked, %.1fs, %d failures", r.Repo, r.Files, r.Checked, r.Seconds, len(r.Failures))
 	}
 	report["repos"] = repos
-	if ks, err := readKeys(*keys, the13); err == nil {
+	if ks, err := readKeys(*keys, strings.Split(*entries, ",")); err == nil {
 		report["entries"] = findEntries(runs, ks)
 	} else {
 		report["entries_error"] = err.Error()

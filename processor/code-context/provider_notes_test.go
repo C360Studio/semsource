@@ -67,3 +67,38 @@ func TestImpactDependentsListCheckedUsers(t *testing.T) {
 		t.Fatalf("dependents = %+v, want NewNATSEntityReader as used_by and complete false", d)
 	}
 }
+
+// TestImpactDependentsGoFieldListsCheckedUsers: a Go struct field's readers are
+// its used_by dependents; the page stays incomplete, and its note is the
+// provider sentences then the field sentence, for either provider
+// (go-field-entities D4, task 1.4).
+// spec: fusion-gateway / A Go seed's note says which provider answered
+func TestImpactDependentsGoFieldListsCheckedUsers(t *testing.T) {
+	sys := "github-com-c360studio-semsource"
+	field := depPrefix + sys + ".golang.field.config-config-go-Config-SourceRoots"
+	const fieldNote = "In hand-resolved packages, this index links no use of a Go struct field, and it links no use " +
+		"from another repository."
+	for _, tc := range []struct{ provider, want string }{
+		{ast.ProviderChecked, wantCheckedLead + " " + wantEither + " " + wantStale + " " + fieldNote},
+		{ast.ProviderHand, wantHandOpening + fieldNote},
+	} {
+		mem := fusiontest.NewMemGraph()
+		mem.AddEntity(field, map[string]any{ast.DcTitle: "SourceRoots", ast.CodeProvider: tc.provider})
+		a := addFunc(mem, sys, "mcpGatewayComponentConfig", "cmd/semsource/run.go", 735, false)
+		b := addFunc(mem, sys, "ingestHandlerConfig", "cmd/semsource/run.go", 1140, false)
+		mem.AddEdge(a, ast.CodeUses, field)
+		mem.AddEdge(b, ast.CodeUses, field)
+		resp := fusion.Response{Nodes: []fusion.Node{{Name: "SourceRoots", Handle: field}}}
+		d := listDependents(context.Background(), mem, code.New(), resp, dependentsPage{Limit: 25})[field]
+		if d.Complete || d.Total != 2 || d.Note != tc.want {
+			t.Fatalf("%s: complete %v total %d note\n%q\nwant\n%q", tc.provider, d.Complete, d.Total, d.Note, tc.want)
+		}
+		got := map[string]string{}
+		for _, e := range d.Entries {
+			got[e.Handle] = e.Role
+		}
+		if got[a] != "used_by" || got[b] != "used_by" {
+			t.Errorf("%s: entries = %v, want both readers as used_by", tc.provider, got)
+		}
+	}
+}
