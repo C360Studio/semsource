@@ -22,11 +22,11 @@ nested anonymous struct type, SHALL get none. Other entities' IDs and edges SHAL
 
 ### Requirement: Checked Go edges target only indexed declarations
 
-A checked edge SHALL target only a package-level declaration, method or field that maps to an entity the hand pass
-minted, by file, start line and name (a generic instance's field by its declaration); another indexed repository's
-declaration SHALL map as calls do, except a field, which gets no edge. No checked edge SHALL target a local,
-parameter, field without an entity, builtin or unindexed module; a pair linked by `references` or `embeds` SHALL get
-no `uses` edge; entity IDs SHALL NOT change.
+A checked edge SHALL target only a package-level declaration or method mapping to a minted entity by file, start
+line and name, or a field whose origin name's file, line and column match a field entity; an unmatched field gets no
+edge. Another indexed repository's declaration SHALL map as calls do, except a field. No checked edge SHALL target
+a local, parameter, builtin or unindexed module; a pair linked by `references` or `embeds` SHALL get no `uses`
+edge; IDs SHALL NOT change.
 
 #### Scenario: Nothing outside the index
 
@@ -41,6 +41,13 @@ no `uses` edge; entity IDs SHALL NOT change.
   `Box[string]` whose generic declaration has the exported field `Val`
 - **THEN** `mcpConfig`, `newConfig` and `wrap` each have a `code.relationship.uses` edge to the `SourceRoots` field
   entity, and `box` to the `Val` field entity
+
+#### Scenario: A field sharing a line and name with another declaration
+
+- **GIVEN** a checked package declaring `type T struct{ T int }`, `func read(x T) int { return x.T }`, and on one
+  line `type Outer struct{ X int; Inner struct{ X int } }` with `func get(o Outer) int { return o.X + o.Inner.X }`
+- **THEN** `read` has a `uses` edge to the field `T.T` and still references the type `T`, and `get` has a `uses`
+  edge to the field `Outer.X` and none for the inner `X`
 
 #### Scenario: A field in a package that does not type-check
 

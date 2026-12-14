@@ -48,9 +48,14 @@ Non-goals: unexported fields, other languages, tag or literal search (#706), cro
   searchable; ontology class `PrescriptiveInformationContentEntity` (`source/ontology/ontology.go:62-77`).
 
 ### D3 Where a field's uses come from
-- **A (recommended).** Only the checker: `target` maps a field `*types.Var` through `Origin()` (a generic
-  instance's field to its declaration) to the field entity by `declKey`, under the same local admission as every
-  other target. Every resolved identifier counts: a selector, a promoted selector (the checker resolves it to the
+- **A (recommended).** Only the checker. Existing declaration lookups (`declKey`, used by `owner` and `target`)
+  stay unchanged, and field entities never enter `byDecl`: a field and a declaration can share file, line and name
+  (`type T struct{ T int }`), and so can an outer and an inner field on one line
+  (`type Outer struct{ X int; Inner struct{ X int } }`). For fields only, `target` maps a field `*types.Var`
+  through `Origin()` (a generic instance's field to its declaration) and matches the origin identifier's exact
+  source position (file, line and column) to an admitted named field entity, whose name column the pass keeps
+  beside its declarations without publishing it; an unmatched field (the inner `X`) yields no edge. The same local
+  admission applies as for every other target. Every resolved identifier counts: a selector, a promoted selector (the checker resolves it to the
   declaring field), a composite-literal key, an assignment target. The source is the enclosing entity, as today;
   a field's own declaration is a definition, not a use, and records nothing. A field outside the root gets no edge.
 - **B.** Also teach the hand resolver selector reads on typed receivers. It needs type inference by hand (#709's

@@ -10,10 +10,12 @@
   only, with the literal ID, title, signature, comment, line and container; `secret`, `Base`, `_` and `X` yield none
   (D1, D2).
 - [ ] 1.2 Guard: for that fixture, every non-field entity's ID and edges equal a hand-listed literal set taken from
-  main before the change (D5).
+  main before the change (D5); `type T struct{ T int }` yields the struct `T` and the field `T.T` with distinct IDs,
+  and the one-line `type Outer struct{ X int; Inner struct{ X int } }` yields `Outer.X` and `Outer.Inner` only.
 - [ ] 1.3 `source/ast/golang` checker test: selector, composite-literal key, promoted selector and generic-instance
   reads give `uses` edges to the field entities, hand-listed; an unexported field and a field of a package with a
-  type error get none (D3).
+  type error get none; `read(x T)` keeps its edge to the type `T` and gains one to the field `T.T`, and `o.Inner.X`
+  links nothing while `o.X` links `Outer.X` (D3).
 - [ ] 1.4 `processor/code-context` test: a `golang/field` seed lists its users as `used_by`, `complete: false`, with
   the literal note for `checked` and `hand` providers (D4).
 - [ ] 1.5 Guard: removing a field from a live file marks its entity `symbol_removed` through the existing containment
@@ -24,8 +26,9 @@
 - [ ] 2.1 `ast.TypeField` in `source/ast/predicates.go`; content indexing profile (`source/ast/entities.go`);
   ontology class (`source/ontology/ontology.go`).
 - [ ] 2.2 Field entities in `extractTypeSpec` (`source/ast/golang/parser.go`), returned beside the struct.
-- [ ] 2.3 `checker.target` maps an exported field's origin to its entity by `declKey`
-  (`source/ast/golang/typecheck.go`); `outsideRef` stays functions and methods only.
+- [ ] 2.3 Keep existing declaration lookups (`declKey`, `byDecl`) unchanged, with no field in them. For fields only,
+  `checker.target` matches the origin identifier's exact file, line and column to an admitted named field entity
+  (`source/ast/golang/typecheck.go`); an unmatched field yields no edge; `outsideRef` stays functions and methods only.
 - [ ] 2.4 Coverage row and note for `golang/field` (`processor/code-context/dependents.go`).
 
 ## 3. Verification
