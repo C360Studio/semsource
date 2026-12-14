@@ -124,9 +124,9 @@ cross-file reference of unknown kind SHALL stay inert rather than guess.
 The AST layer SHALL resolve a cross-file type reference — in Java, TypeScript/
 JavaScript, and Go — against the **defining file's** repo-root-relative path using a
 language-appropriate resolver, so the edge target byte-matches that definition.
-Resolution stays
-per-file / per-directory and filesystem-driven (no whole-project index), and is
-order-independent because entity IDs are intrinsic and deterministic.
+Resolution stays per-file and filesystem-driven (no whole-project index) and
+order-independent. TS/JS imports also resolve through the nearest tsconfig `paths`
+and SvelteKit's `$lib`, for references and calls alike.
 
 #### Scenario: Java import resolves to the package file
 - **GIVEN** `a/b/Animal.java` defines `class Animal`
@@ -145,6 +145,18 @@ order-independent because entity IDs are intrinsic and deterministic.
 - **WHEN** `client.ts` is parsed
 - **THEN** `Derived`'s `extends` target equals `Base`'s entity ID (built against `base.ts`)
 
+#### Scenario: TS `$lib` import resolves under a SvelteKit project
+- **GIVEN** `ui/svelte.config.js` exists and `ui/src/lib/contracts/m.ts` exports `function parse()`
+- **AND** `ui/src/lib/api/w.ts` imports `parse` from `$lib/contracts/m` and calls it
+- **WHEN** `ui/src/lib/api/w.ts` is parsed
+- **THEN** the caller's call target equals `parse`'s entity ID built against `ui/src/lib/contracts/m.ts`
+
+#### Scenario: TS tsconfig `paths` import resolves
+- **GIVEN** `tsconfig.json` sets `baseUrl` `.` and `paths` `{"@app/*": ["src/app/*"]}`, and `src/app/base.ts` exports `class Base`
+- **AND** `src/x/client.ts` contains `import { Base } from '@app/base'` and `class Derived extends Base`
+- **WHEN** `src/x/client.ts` is parsed
+- **THEN** `Derived`'s `extends` target equals `Base`'s entity ID (built against `src/app/base.ts`)
+
 #### Scenario: Go same-package cross-file embed
 - **GIVEN** `a.go` defines `type Base struct{}` and `b.go` (same directory/package)
   defines `type Derived struct{ Base }`
@@ -154,7 +166,9 @@ order-independent because entity IDs are intrinsic and deterministic.
 #### Scenario: Out-of-tree and out-of-scope references stay inert
 - **WHEN** a reference resolves only via a bare/`node_modules` specifier, a
   fully-qualified stdlib/third-party name, a wildcard/star import, a re-export
-  through a barrel/package, a namespace package, or a tsconfig path alias
+  through a barrel/package, a namespace package, a `paths` entry inherited
+  through tsconfig `extends`, or an alias whose target is missing or outside the
+  source root
 - **THEN** the reference is left `external:`/`builtin:`/inert — never mapped to a wrong in-tree entity
 
 ### Requirement: Java type resolution spans a repo's module source roots
