@@ -22,7 +22,7 @@
 
 - [x] 3.1 `task lint`, `go test ./...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new branches are each caught.
-- [ ] 3.3 A mini run of inventory set 2005 on a build of this change: I06 U1 found, wrong assertions unchanged;
+- [x] 3.3 A mini run of inventory set 2005 on a build of this change: I06 U1 found, wrong assertions unchanged;
   the PR records the build, command and result; the stack is torn down after.
 
 ## 4. Archive
