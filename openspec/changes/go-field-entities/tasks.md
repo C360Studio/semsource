@@ -32,8 +32,9 @@
 
 ## 3. Verification
 
-- [ ] 3.1 `task lint` (exit code checked), `go test ./...`, `go test -race ./source/ast/... ./processor/code-context/...`,
+- [x] 3.1 `task lint` (exit code checked), `go test ./...`, `go test -race ./source/ast/... ./processor/code-context/...`,
   `go test -tags=integration ./processor/ast-source/...`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
+  The integration tests ran in CI's `test-integration` at effcf97 (not locally); `-race` ran locally on the unit tests.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the field filter and the field branch of `target` are caught.
 - [x] 3.3 Without a stack: the checker over the `corpus-rel.sh` semsource tree gives `mcpGatewayComponentConfig` and
   `ingestHandlerConfig` a `uses` edge to `SourceRoots`; report field counts per repository. Run on the semsource pin
