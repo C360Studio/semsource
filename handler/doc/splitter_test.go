@@ -230,7 +230,7 @@ func TestPassageTitle_AncestryAndCollapse(t *testing.T) {
 		{"no heading", "README", nil, "README § passage 1"},
 	}
 	for _, c := range cases {
-		if got := passageTitle(c.parent, c.path, 0); got != c.want {
+		if got := passageTitle(c.parent, c.path, nil, 0); got != c.want {
 			t.Errorf("%s: passageTitle(%q, %v) = %q, want %q", c.name, c.parent, c.path, got, c.want)
 		}
 	}

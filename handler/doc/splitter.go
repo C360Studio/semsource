@@ -50,10 +50,17 @@ var defaultBounds = passageBounds{ceiling: 2000, floor: 400, hardMax: 6000}
 // under "SemSource § Docker Compose § Configuration", flipping a −0.0009 loss
 // to the workaround passage into a +0.0209 win. The ancestry was always in the
 // document; discarding it made two same-named facts indistinguishable.
+//
+// Merged names, in document order, every heading after the passage's own whose
+// line begins inside the passage: the sections mergeSmallSections folded into
+// it below the floor. Without them a listing names only the first section, so
+// nothing reading it can tell a merged subsection is inside (#707). They feed
+// only the title; Heading and HeadingPath stay the first section's.
 type passage struct {
 	Ordinal     int
 	Heading     string
 	HeadingPath []string
+	Merged      []string
 	Start       int
 	End         int
 	Body        string
@@ -98,16 +105,24 @@ func splitPassagesBounded(content []byte, b passageBounds, f docFormat) []passag
 	}
 
 	lines := scanLines(content)
-	sections := sectionsOf(lines, len(content), f)
-	sections = mergeSmallSections(sections, b)
+	raw := sectionsOf(lines, len(content), f)
+	sections := mergeSmallSections(raw, b)
 
 	var out []passage
+	next := 0 // index into raw; merged sections are contiguous runs of it
 	for _, s := range sections {
+		var inner []section
+		for ; next < len(raw) && raw[next].start < s.end; next++ {
+			if raw[next].start != s.start {
+				inner = append(inner, raw[next])
+			}
+		}
 		for _, span := range subdivide(content, lines, s, b) {
 			out = append(out, passage{
 				Ordinal:     len(out),
 				Heading:     s.heading,
 				HeadingPath: s.path,
+				Merged:      headingsWithin(inner, span),
 				Start:       span[0],
 				End:         span[1],
 				Body:        string(content[span[0]:span[1]]),
@@ -338,9 +353,22 @@ func setextHeading(lines []line, i int) (string, int, bool) {
 	return text, level, true
 }
 
+// headingsWithin returns the headings of the sections whose heading line
+// begins inside span, in order.
+func headingsWithin(secs []section, span [2]int) []string {
+	var out []string
+	for _, s := range secs {
+		if s.start >= span[0] && s.start < span[1] {
+			out = append(out, s.heading)
+		}
+	}
+	return out
+}
+
 // mergeSmallSections folds consecutive below-floor sections together so a run of
 // terse headings does not mint a passage each. The merged span keeps the first
-// section's heading, and a merge never pushes a passage past the ceiling.
+// section's heading (the passage's title still names the others, see
+// passage.Merged), and a merge never pushes a passage past the ceiling.
 func mergeSmallSections(in []section, b passageBounds) []section {
 	if len(in) == 0 {
 		return in

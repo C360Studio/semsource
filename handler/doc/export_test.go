@@ -28,5 +28,5 @@ type Passage = passage
 // dilution harness embeds the EXACT identity text production emits instead of a
 // reimplementation that would drift the day title construction changes.
 func PassageTitle(parentTitle string, p Passage) string {
-	return passageTitle(parentTitle, p.headingPath(), p.Ordinal)
+	return passageTitle(parentTitle, p.headingPath(), p.Merged, p.Ordinal)
 }
