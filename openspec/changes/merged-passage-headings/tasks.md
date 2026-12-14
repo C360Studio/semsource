@@ -22,9 +22,9 @@
 
 ## 3. Measurement (mini, on the coordinator's message; needs the stack slot)
 
-- [ ] 3.1 set-2002 inventory rerun on a fresh store: I02 D3 found, 0 wrong assertions, no previously found doc entry
+- [x] 3.1 set-2002 inventory rerun on a fresh store: I02 D3 found, 0 wrong assertions, no previously found doc entry
   lost; result JSON and a SUMMARY recorded on the PR (not under `scripts/scorecard/`, which #713 owns).
-- [ ] 3.2 rel question set doc questions: no previously passing doc answer regresses.
+- [x] 3.2 rel question set doc questions: no previously passing doc answer regresses.
 
 ## 4. Archive
 
