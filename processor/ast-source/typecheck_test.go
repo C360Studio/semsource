@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -176,4 +178,158 @@ func TestWatchFailedRecheckRestoresHandEdgesAcrossPackage(t *testing.T) {
 	if got := f.objects(use, semsourceast.CodeUses); len(got) != 0 {
 		t.Errorf("b.go's use kept checked uses %v", got)
 	}
+}
+
+// TestWatchEditKeepsCrossPackageUses: a watch edit re-checks one package, but
+// its uses of another package's declarations stay (#716 review 1, finding 3).
+// spec: code-call-graph / A Go watch edit reconciles its whole package
+func TestWatchEditKeepsCrossPackageUses(t *testing.T) {
+	f := newGoWatchFixture(t)
+	f.write("api/k.go", "package api\n\nconst K = 1\n\ntype T struct{}\n")
+	f.write("c.go", "package tc\n\nimport \"example.com/tc/api\"\n\nfunc useK() int { return api.K }\n")
+	useK, k := goID(semsourceast.TypeFunction, "useK", "c.go"), goID(semsourceast.TypeConst, "K", "api/k.go")
+	f.seed()
+	if got := f.objects(useK, semsourceast.CodeUses); !slices.Contains(got, k) {
+		t.Fatalf("seed: useK uses %v, want api.K", got)
+	}
+
+	f.reset()
+	f.write("c.go", "package tc\n\nimport \"example.com/tc/api\"\n\n// edited\nfunc useK() int { return api.K }\n")
+	f.watchModify("c.go")
+	f.settle()
+	if got := f.objects(useK, semsourceast.CodeUses); !slices.Contains(got, k) {
+		t.Errorf("after an edit: useK uses %v, want api.K kept", got)
+	}
+	if got := f.objects(useK, semsourceast.CodeProvider); !slices.Equal(got, []string{semsourceast.ProviderChecked}) {
+		t.Errorf("after an edit: useK provider %v, want checked", got)
+	}
+}
+
+// watchBreak delivers what the watcher sends for a Go file that no longer
+// parses: its path and the parse error, no result.
+func (f *foldFixture) watchBreak(rel string) {
+	f.t.Helper()
+	_, err := f.c.parseFileWithWatcher(f.ctx, f.pw, f.root+"/"+rel)
+	if err == nil {
+		f.t.Fatalf("%s still parses", rel)
+	}
+	f.c.handleWatchEvent(f.ctx, f.pw, semsourceast.WatchEvent{Path: rel, Error: err})
+}
+
+// TestWatchSyntaxErrorAndRemovalRecheckSiblings: a sibling that stops parsing,
+// or is removed, leaves the package uncheckable, so the unchanged file falls
+// back to hand; restoring the bytes that parsed checks it again (#716 review 1,
+// finding 4).
+// spec: code-call-graph / A Go watch edit reconciles its whole package
+func TestWatchSyntaxErrorAndRemovalRecheckSiblings(t *testing.T) {
+	use := goID(semsourceast.TypeFunction, "use", "b.go")
+	aRun := goMethodID("A", "Run", "a.go")
+	provider := func(f *foldFixture) []string { return f.objects(use, semsourceast.CodeProvider) }
+
+	t.Run("syntax error then restore", func(t *testing.T) {
+		f := newGoWatchFixture(t)
+		f.seed()
+		f.reset()
+		f.write("a.go", "package tc\n\nfunc (\n")
+		f.watchBreak("a.go")
+		f.settle()
+		if got := provider(f); !slices.Equal(got, []string{semsourceast.ProviderHand}) {
+			t.Fatalf("broken a.go: b.go's use provider %v, want hand", got)
+		}
+		if got := f.objects(use, semsourceast.CodeCalls); slices.Contains(got, aRun) {
+			t.Errorf("broken a.go: b.go's use still calls the checked A.Run: %v", got)
+		}
+
+		f.reset()
+		f.write("a.go", aliasA)
+		f.watchModify("a.go")
+		f.settle()
+		if got := provider(f); !slices.Equal(got, []string{semsourceast.ProviderChecked}) {
+			t.Errorf("restored a.go: b.go's use provider %v, want checked", got)
+		}
+		if got := f.objects(use, semsourceast.CodeCalls); !slices.Contains(got, aRun) {
+			t.Errorf("restored a.go: b.go's use calls %v, want A.Run", got)
+		}
+	})
+
+	t.Run("removal", func(t *testing.T) {
+		f := newGoWatchFixture(t)
+		f.seed()
+		f.reset()
+		if err := os.Remove(f.root + "/a.go"); err != nil {
+			t.Fatal(err)
+		}
+		f.c.handleWatchEvent(f.ctx, f.pw, semsourceast.WatchEvent{Operation: semsourceast.OpDelete, Path: "a.go"})
+		f.settle()
+		if got := provider(f); !slices.Equal(got, []string{semsourceast.ProviderHand}) {
+			t.Errorf("a.go removed: b.go's use provider %v, want hand", got)
+		}
+		if got := f.objects(use, semsourceast.CodeCalls); slices.Contains(got, aRun) {
+			t.Errorf("a.go removed: b.go's use still calls A.Run: %v", got)
+		}
+	})
+}
+
+// TestWatchRecheckSkipsASiblingThatEscapesTheRoot: a sibling replaced by a
+// link to a file outside the root is never re-read by a re-check, so nothing
+// declared there is published (#716 review 1, finding 1).
+// spec: code-call-graph / A Go watch edit reconciles its whole package
+func TestWatchRecheckSkipsASiblingThatEscapesTheRoot(t *testing.T) {
+	f := newGoWatchFixture(t)
+	f.write("s.go", "package tc\n\nfunc Inside() {}\n")
+	f.seed()
+
+	outside := filepath.Join(t.TempDir(), "outside.go")
+	if err := os.WriteFile(outside, []byte("package tc\n\nfunc Outside() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(f.root, "s.go")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(f.root, "s.go")); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	f.reset()
+	f.write("a.go", aliasA+"\n// edited\n")
+	f.watchModify("a.go")
+	f.settle()
+
+	if slices.Contains(f.payloadIDs(), goID(semsourceast.TypeFunction, "Outside", "s.go")) {
+		t.Fatal("a re-check published a declaration from outside the root")
+	}
+}
+
+// TestCheckedEdgesKeepTheNestedModuleMarkerOnSeedAndWatch: a nested module
+// the root replaces with its own directory stays the external marker under
+// the checker too, on the seed and on a watch edit (code-call-graph: A nested
+// module the caller replaces with its own directory stays unresolved; #716
+// review 1, finding 2).
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckedEdgesKeepTheNestedModuleMarkerOnSeedAndWatch(t *testing.T) {
+	f := newGoWatchFixture(t)
+	f.write("go.mod", "module example.com/tc\n\ngo 1.22\n\nrequire example.com/tc/api v0.0.0\n\nreplace example.com/tc/api => ./api\n")
+	f.write("api/go.mod", "module example.com/tc/api\n\ngo 1.22\n")
+	f.write("api/api.go", "package api\n\nfunc Run() {}\n")
+	f.write("c.go", "package tc\n\nimport \"example.com/tc/api\"\n\nfunc callRun() { api.Run() }\n")
+	callRun, apiRun := goID(semsourceast.TypeFunction, "callRun", "c.go"), goID(semsourceast.TypeFunction, "Run", "api/api.go")
+	check := func(when string) {
+		t.Helper()
+		calls := f.objects(callRun, semsourceast.CodeCalls)
+		if slices.Contains(calls, apiRun) || !slices.Contains(calls, "external:example.com/tc/api.Run") {
+			t.Errorf("%s: callRun calls %v, want the marker and no api/api.go Run", when, calls)
+		}
+		if got := f.objects(callRun, semsourceast.CodeUses); slices.Contains(got, apiRun) {
+			t.Errorf("%s: callRun uses %v", when, got)
+		}
+		if got := f.objects(callRun, semsourceast.CodeProvider); !slices.Contains(got, semsourceast.ProviderChecked) {
+			t.Errorf("%s: callRun provider %v, want checked", when, got)
+		}
+	}
+	f.seed()
+	check("seed")
+	f.reset()
+	f.write("c.go", "package tc\n\nimport \"example.com/tc/api\"\n\n// edited\nfunc callRun() { api.Run() }\n")
+	f.watchModify("c.go")
+	f.settle()
+	check("watch")
 }

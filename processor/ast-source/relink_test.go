@@ -433,6 +433,21 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 				}
 			}
 		}, refuses: true},
+		{name: "only go.mod: the go version changed", gomod: "module example.org/app\n\ngo 1.22\n", change: func(t *testing.T, root string, _ *pathWatcher) {
+			// The hand pass reads no go version; the type checker does (a
+			// range over an int stops checking under 1.21: #716 review 1,
+			// finding 6). Size and modification time are kept, so only the
+			// type-check inputs see the edit.
+			path := filepath.Join(root, "go.mod")
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFiles(t, root, map[string]string{"go.mod": "module example.org/app\n\ngo 1.21\n"})
+			if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+		}, refuses: true},
 		{name: "an excluded nested checkout edited", change: func(t *testing.T, root string, _ *pathWatcher) {
 			writeFiles(t, root, map[string]string{".worktrees/other/x.go": "package x\n\nfunc Y() {}\n"})
 		}},

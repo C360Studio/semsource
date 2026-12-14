@@ -447,15 +447,17 @@ func TestSweep_BodyFaultKeepsTheReconcileOwed(t *testing.T) {
 func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 	f := newGoFixture(t)
 	f.write("a/b.go", "package a\nfunc B() {}\n")
-	f.write("a-b.go", "package app\ntype T struct{}\nfunc (T) Unique() {}\ntype UniqueI interface { Unique() }\n")
+	f.write("a-b.go", "package app\ntype T struct{}\nfunc (T) Unique() {}\ntype UniqueI interface { Unique() }\nconst K = 1\n")
 	f.write("caller/use.go", "package caller\nimport root \"example.com/app\"\nfunc UseRoot(x root.T) { x.Unique() }\n"+
-		"type Impl struct{ t root.T }\nfunc (Impl) Unique() {}\n")
+		"type Impl struct{ t root.T }\nfunc (Impl) Unique() {}\nfunc UseK() int { return root.K }\n")
 	auth := entityid.Authority{Org: "acme", Platform: "test"}
 	unique := semsourceast.NewScopedCodeEntity(auth, "golang", "proj", semsourceast.TypeMethod, []string{"T"}, "Unique", "a-b.go").ID
 	useRoot := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "UseRoot", "caller/use.go").ID
 	impl := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeStruct, "Impl", "caller/use.go").ID
 	uniqueI := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeInterface, "UniqueI", "a-b.go").ID
 	rootT := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeStruct, "T", "a-b.go").ID
+	useK := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeFunction, "UseK", "caller/use.go").ID
+	k := semsourceast.NewCodeEntity(auth, "golang", "proj", semsourceast.TypeConst, "K", "a-b.go").ID
 
 	f.seed()
 	f.settle()
@@ -477,6 +479,10 @@ func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 		// base's exact value for the withheld definition (review round 1, finding 1)
 		if got := f.payloadTargets(impl, semsourceast.CodeReferences); !slices.Equal(got, []string{"external:example.com/app.T"}) {
 			t.Errorf("%s: Impl references %v, want base's [external:example.com/app.T]", when, got)
+		}
+		// a checked use of a withheld definition is withheld too (#716 review 1, finding 5)
+		if got := f.payloadTargets(useK, semsourceast.CodeUses); slices.Contains(got, k) {
+			t.Errorf("%s: UseK uses a definition the fold never published: %v", when, got)
 		}
 	}
 	noFolded("seed")
@@ -503,6 +509,9 @@ func TestFold_CallerTargetsOnlySurvivingDefinitions(t *testing.T) {
 	}
 	if got := f.payloadTargets(impl, semsourceast.CodeReferences); !slices.Contains(got, rootT) {
 		t.Errorf("after the release Impl references %v, want %s", got, rootT)
+	}
+	if got := f.payloadTargets(useK, semsourceast.CodeUses); !slices.Contains(got, k) {
+		t.Errorf("after the release UseK uses %v, want %s", got, k)
 	}
 }
 

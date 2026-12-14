@@ -411,25 +411,17 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 	}
 
 	// Go seeds hydrate for their provider (go-type-checked-uses-trial D4) in
-	// batches of their own, after the dependents, so a seed that fails to
-	// hydrate never costs a dependent.
-	var seeds []string
+	// the same batches, after every dependent, so a healthy read costs no
+	// extra query. A batch holding a seed that fails is read again without
+	// its seeds, so a seed that cannot hydrate never costs a dependent.
+	isSeed := map[string]bool{}
 	for _, h := range goSeeds {
 		if !seen[h] {
-			seeds = append(seeds, h)
+			isSeed[h] = true
+			sources = append(sources, h)
 		}
 	}
-	hydrated := make(map[string]*fusion.Entity, len(sources)+len(seeds))
-	for _, ids := range [][]string{sources, seeds} {
-		for chunk := range slices.Chunk(ids, hydrateBatchSize) {
-			h, err := g.Entities(ctx, chunk)
-			if err == nil {
-				for _, e := range h.Entities {
-					hydrated[e.ID] = e
-				}
-			}
-		}
-	}
+	hydrated := hydrate(ctx, g, sources, isSeed)
 	for handle, d := range out {
 		if seed := hydrated[handle]; seed != nil {
 			d.setProvider(seed.First(ast.CodeProvider))
@@ -437,6 +429,33 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		d.page(lens, systemOf(handle), edges[handle], hydrated, page)
 	}
 	return out
+}
+
+// hydrate reads sources in batches of at most hydrateBatchSize, continuing
+// past a failed batch; a failed batch holding a seed (isSeed) is read again
+// without its seeds, so a seed that cannot hydrate never costs a dependent.
+func hydrate(ctx context.Context, g fusion.RetrievalClient, sources []string, isSeed map[string]bool) map[string]*fusion.Entity {
+	hydrated := make(map[string]*fusion.Entity, len(sources))
+	read := func(ids []string) bool {
+		h, err := g.Entities(ctx, ids)
+		if err != nil {
+			return false
+		}
+		for _, e := range h.Entities {
+			hydrated[e.ID] = e
+		}
+		return true
+	}
+	for chunk := range slices.Chunk(sources, hydrateBatchSize) {
+		if read(chunk) {
+			continue
+		}
+		deps := slices.DeleteFunc(slices.Clone(chunk), func(id string) bool { return isSeed[id] })
+		if len(deps) > 0 && len(deps) < len(chunk) {
+			read(deps)
+		}
+	}
+	return hydrated
 }
 
 // dependentEdge is one distinct (role, source) incoming edge of a seed.

@@ -41,11 +41,66 @@ type CheckConfig struct {
 	Root string
 	// Loads are the package loads to run.
 	Loads []CheckLoad
-	// Peers maps a declaration in another indexed repository to its admitted
-	// ID, as call resolution does (nil disables it).
-	Peers PeerLookup
+	// Admission is the hand resolver's import admission, which every checked
+	// target passes too (the zero value admits every local target and no peer).
+	Admission Admission
+	// Decls are declarations of files outside results that the check may
+	// target (a watch re-check holds only the edited package's results).
+	Decls DeclIndex
 	// Timeout bounds each load; zero means CheckTimeout.
 	Timeout time.Duration
+}
+
+// Admission is how the hand resolver decides, for an import seen from a file,
+// whether a declaration under the root may be targeted and which other
+// repository's package it names; Check applies the same answers.
+type Admission struct {
+	// Local reports whether a declaration under the root, in the package at
+	// importPath, may be targeted from the file fromRel (nil admits all).
+	Local func(importPath, fromRel string) bool
+	// Peer is the other repository's package importPath names from fromRel,
+	// or nil (nil maps no peer).
+	Peer func(importPath, fromRel string) *PeerPackage
+}
+
+// Admission is p's import admission, for Check. Peer reads the lookup
+// SetPeers installed, so the caller sets it, and holds whatever lock
+// serializes p's parses, for the duration of the check.
+func (p *Parser) Admission() Admission {
+	return Admission{
+		Local: func(importPath, fromRel string) bool { return !p.importUnresolved(importPath, fromRel) },
+		Peer:  p.peerPackageFor,
+	}
+}
+
+// Decl is one declaration a check may target: its name's line, name and ID.
+type Decl struct {
+	Line int
+	Name string
+	ID   string
+}
+
+// DeclIndex is declarations by root-relative file.
+type DeclIndex map[string][]Decl
+
+// DeclsOf is the Go declarations results hold, for CheckConfig.Decls.
+func DeclsOf(results []*ast.ParseResult) DeclIndex {
+	out := DeclIndex{}
+	for _, r := range results {
+		if !isGoResult(r) {
+			continue
+		}
+		rel := filepath.ToSlash(r.Path)
+		decls := []Decl{}
+		for _, e := range r.Entities {
+			if e.Type == ast.TypeFile || e.Type == ast.TypePackage || e.StartLine <= 0 {
+				continue
+			}
+			decls = append(decls, Decl{Line: e.StartLine, Name: e.Name, ID: e.ID})
+		}
+		out[rel] = decls
+	}
+	return out
 }
 
 // checkMode is what a load reads: syntax and type information for the
@@ -65,11 +120,13 @@ type declKey struct {
 type checkIndex struct {
 	byDecl map[declKey]string
 	byFile map[string][]*ast.CodeEntity
+	byID   map[string]*ast.CodeEntity
 	ids    map[string]bool
 }
 
-func newCheckIndex(results []*ast.ParseResult) *checkIndex {
-	ix := &checkIndex{byDecl: map[declKey]string{}, byFile: map[string][]*ast.CodeEntity{}, ids: map[string]bool{}}
+func newCheckIndex(results []*ast.ParseResult, extra DeclIndex) *checkIndex {
+	ix := &checkIndex{byDecl: map[declKey]string{}, byFile: map[string][]*ast.CodeEntity{},
+		byID: map[string]*ast.CodeEntity{}, ids: map[string]bool{}}
 	for _, r := range results {
 		if !isGoResult(r) {
 			continue
@@ -81,14 +138,28 @@ func newCheckIndex(results []*ast.ParseResult) *checkIndex {
 			}
 			ix.byDecl[declKey{rel, e.StartLine, e.Name}] = e.ID
 			ix.byFile[rel] = append(ix.byFile[rel], e)
+			ix.byID[e.ID] = e
 			ix.ids[e.ID] = true
+		}
+	}
+	for rel, decls := range extra {
+		if _, own := ix.byFile[rel]; own {
+			continue
+		}
+		for _, d := range decls {
+			if _, taken := ix.byDecl[declKey{rel, d.Line, d.Name}]; !taken {
+				ix.byDecl[declKey{rel, d.Line, d.Name}] = d.ID
+				ix.ids[d.ID] = true
+			}
 		}
 	}
 	return ix
 }
 
-// enclosing is the innermost entity of file rel whose lines hold line.
-func (ix *checkIndex) enclosing(rel string, line int) *ast.CodeEntity {
+// enclosing is the innermost entity of file rel whose lines hold line. When
+// entities tie on lines (declarations sharing a line), prefer, the entity
+// whose declaration the use sits in, wins.
+func (ix *checkIndex) enclosing(rel string, line int, prefer string) *ast.CodeEntity {
 	var best *ast.CodeEntity
 	for _, e := range ix.byFile[rel] {
 		if line < e.StartLine || line > e.EndLine {
@@ -97,6 +168,9 @@ func (ix *checkIndex) enclosing(rel string, line int) *ast.CodeEntity {
 		if best == nil || e.EndLine-e.StartLine < best.EndLine-best.StartLine {
 			best = e
 		}
+	}
+	if p := ix.byID[prefer]; p != nil && best != nil && p.StartLine == best.StartLine && p.EndLine == best.EndLine {
+		return p
 	}
 	return best
 }
@@ -138,7 +212,7 @@ type checker struct {
 // fails the pass.
 func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []CheckFailure {
 	c := &checker{
-		cfg: cfg, ix: newCheckIndex(results),
+		cfg: cfg, ix: newCheckIndex(results, cfg.Decls),
 		calls: pairs{}, uses: pairs{}, impls: pairs{},
 		good: map[string]bool{}, bad: map[string]bool{},
 		roots: []string{cfg.Root},
@@ -147,14 +221,13 @@ func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []C
 		c.roots = append(c.roots, resolved)
 	}
 	var failures []CheckFailure
-	var loaded []*packages.Package
 	for _, l := range cfg.Loads {
 		pkgs, fails := c.load(ctx, l)
 		failures = append(failures, fails...)
-		loaded = append(loaded, pkgs...)
-	}
-	for _, pkg := range loaded {
-		c.collect(pkg)
+		for _, pkg := range pkgs {
+			c.collect(pkg)
+		}
+		c.collectImplements(pkgs)
 	}
 	c.apply(results)
 	return failures
@@ -222,7 +295,6 @@ func (c *checker) checked(rel string) bool { return c.good[rel] && !c.bad[rel] }
 
 // collect records the edges one clean package's files show.
 func (c *checker) collect(pkg *packages.Package) {
-	info := pkg.TypesInfo
 	for i, file := range pkg.Syntax {
 		if i >= len(pkg.CompiledGoFiles) {
 			break
@@ -231,59 +303,148 @@ func (c *checker) collect(pkg *packages.Package) {
 		if !in {
 			continue
 		}
-		callees := calleeIdents(file)
-		goast.Inspect(file, func(n goast.Node) bool {
-			id, ok := n.(*goast.Ident)
-			if !ok {
-				return true
-			}
-			obj := info.Uses[id]
-			if obj == nil {
-				return true
-			}
-			tgt := c.target(pkg, obj)
-			if tgt == "" {
-				return true
-			}
-			src := c.ix.enclosing(rel, pkg.Fset.Position(id.Pos()).Line)
-			if src == nil {
-				return true
-			}
-			if callees[id] {
-				c.calls.add(src.ID, tgt)
-			} else if src.ID != tgt {
-				c.uses.add(src.ID, tgt)
-			}
-			return true
-		})
+		fc := &fileCollect{c: c, pkg: pkg, rel: rel, callees: calleeIdents(file, pkg.TypesInfo)}
+		for _, d := range file.Decls {
+			fc.decl(d)
+		}
 	}
-	c.collectImplements(pkg)
 }
 
-// calleeIdents is every identifier that names the function a call calls.
-func calleeIdents(file *goast.File) map[*goast.Ident]bool {
+// fileCollect is collect over one file.
+type fileCollect struct {
+	c       *checker
+	pkg     *packages.Package
+	rel     string
+	callees map[*goast.Ident]bool
+}
+
+// owner is the entity the declaration named id is, or "".
+func (fc *fileCollect) owner(id *goast.Ident) string {
+	return fc.c.ix.byDecl[declKey{fc.rel, fc.pkg.Fset.Position(id.Pos()).Line, id.Name}]
+}
+
+// decl walks one top-level declaration, attributing each use to the entity
+// of the declaration it sits in: a function's or type's own entity, and in a
+// var or const spec naming several, the name its value initializes.
+func (fc *fileCollect) decl(d goast.Decl) {
+	switch d := d.(type) {
+	case *goast.FuncDecl:
+		fc.walk(d, fc.owner(d.Name))
+	case *goast.GenDecl:
+		for _, spec := range d.Specs {
+			switch sp := spec.(type) {
+			case *goast.TypeSpec:
+				fc.walk(sp, fc.owner(sp.Name))
+			case *goast.ValueSpec:
+				fc.valueSpec(sp)
+			default:
+				fc.walk(sp, "")
+			}
+		}
+	default:
+		fc.walk(d, "")
+	}
+}
+
+// valueSpec attributes a var or const spec's type to every name and, when
+// names and values pair up, each value to its own name; otherwise (one call
+// initializing several names) every value to every name.
+func (fc *fileCollect) valueSpec(sp *goast.ValueSpec) {
+	for i, name := range sp.Names {
+		own := fc.owner(name)
+		if own == "" {
+			continue
+		}
+		if sp.Type != nil {
+			fc.walkAs(sp.Type, own)
+		}
+		switch {
+		case len(sp.Values) == len(sp.Names):
+			fc.walkAs(sp.Values[i], own)
+		default:
+			for _, v := range sp.Values {
+				fc.walkAs(v, own)
+			}
+		}
+	}
+}
+
+// walk records n's uses, each from the innermost entity enclosing it, ties
+// going to prefer.
+func (fc *fileCollect) walk(n goast.Node, prefer string) {
+	goast.Inspect(n, func(n goast.Node) bool {
+		if id, ok := n.(*goast.Ident); ok {
+			if src := fc.c.ix.enclosing(fc.rel, fc.pkg.Fset.Position(id.Pos()).Line, prefer); src != nil {
+				fc.record(id, src.ID)
+			}
+		}
+		return true
+	})
+}
+
+// walkAs records n's uses all from src.
+func (fc *fileCollect) walkAs(n goast.Node, src string) {
+	goast.Inspect(n, func(n goast.Node) bool {
+		if id, ok := n.(*goast.Ident); ok {
+			fc.record(id, src)
+		}
+		return true
+	})
+}
+
+// record adds id's use from src: calls when id is a call's callee, uses
+// otherwise.
+func (fc *fileCollect) record(id *goast.Ident, src string) {
+	obj := fc.pkg.TypesInfo.Uses[id]
+	if obj == nil {
+		return
+	}
+	tgt := fc.c.target(fc.pkg, fc.rel, obj)
+	if tgt == "" {
+		return
+	}
+	if fc.callees[id] {
+		fc.c.calls.add(src, tgt)
+	} else if src != tgt {
+		fc.c.uses.add(src, tgt)
+	}
+}
+
+// calleeIdents is every identifier that names the function a call calls. A
+// conversion (T(x)) calls no function, and an index expression is unwrapped
+// only for a generic instantiation (F[int](x)), never for indexing (m[k]()).
+func calleeIdents(file *goast.File, info *types.Info) map[*goast.Ident]bool {
 	out := map[*goast.Ident]bool{}
 	goast.Inspect(file, func(n goast.Node) bool {
 		call, ok := n.(*goast.CallExpr)
 		if !ok {
 			return true
 		}
-		fun := goast.Unparen(call.Fun)
-		for {
-			switch f := fun.(type) {
-			case *goast.IndexExpr:
-				fun = goast.Unparen(f.X)
-				continue
-			case *goast.IndexListExpr:
-				fun = goast.Unparen(f.X)
-				continue
-			case *goast.Ident:
-				out[f] = true
-			case *goast.SelectorExpr:
-				out[f.Sel] = true
-			}
-			break
+		if tv, ok := info.Types[call.Fun]; ok && tv.IsType() {
+			return true
 		}
+		fun := goast.Unparen(call.Fun)
+		instantiated := false
+		switch f := fun.(type) {
+		case *goast.IndexExpr:
+			fun, instantiated = goast.Unparen(f.X), true
+		case *goast.IndexListExpr:
+			fun, instantiated = goast.Unparen(f.X), true
+		}
+		var id *goast.Ident
+		switch f := fun.(type) {
+		case *goast.Ident:
+			id = f
+		case *goast.SelectorExpr:
+			id = f.Sel
+		}
+		if id == nil {
+			return true
+		}
+		if _, generic := info.Instances[id]; instantiated && !generic {
+			return true
+		}
+		out[id] = true
 		return true
 	})
 	return out
@@ -291,7 +452,7 @@ func calleeIdents(file *goast.File) map[*goast.Ident]bool {
 
 // target is the entity ID of the declaration obj names, or "" when it is not
 // a package-level declaration or method the index or a peer holds.
-func (c *checker) target(pkg *packages.Package, obj types.Object) string {
+func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object) string {
 	switch o := obj.(type) {
 	case *types.Func:
 		obj = o.Origin()
@@ -307,23 +468,30 @@ func (c *checker) target(pkg *packages.Package, obj types.Object) string {
 		return ""
 	}
 	pos := pkg.Fset.Position(obj.Pos())
-	if !pos.IsValid() {
+	if !pos.IsValid() || obj.Pkg() == nil {
 		return ""
 	}
+	path := obj.Pkg().Path()
 	if rel, in := c.rel(pos.Filename); in {
+		// The source's own package needs no admission; any other passes the
+		// hand resolver's (a nested or replaced module stays unresolved).
+		if path != pkg.Types.Path() && c.cfg.Admission.Local != nil && !c.cfg.Admission.Local(path, fromRel) {
+			return ""
+		}
 		return c.ix.byDecl[declKey{rel, pos.Line, obj.Name()}]
 	}
-	return c.peerTarget(obj)
+	return c.peerTarget(path, fromRel, obj)
 }
 
 // peerTarget maps a function or method of another indexed repository through
-// its admitted declaration, by import path and name, as call resolution does.
-func (c *checker) peerTarget(obj types.Object) string {
+// its admitted declaration, by import path and name, as call resolution does:
+// only a package the hand resolver's admission names from fromRel.
+func (c *checker) peerTarget(path, fromRel string, obj types.Object) string {
 	fn, ok := obj.(*types.Func)
-	if !ok || c.cfg.Peers == nil || fn.Pkg() == nil {
+	if !ok || c.cfg.Admission.Peer == nil {
 		return ""
 	}
-	pp := c.cfg.Peers(fn.Pkg().Path())
+	pp := c.cfg.Admission.Peer(path, fromRel)
 	if pp == nil {
 		return ""
 	}
@@ -345,22 +513,21 @@ func (c *checker) peerTarget(obj types.Object) string {
 	return ""
 }
 
-// collectImplements records, for every non-interface named type of pkg or
-// one it imports, each interface it implements (value or pointer method set)
-// among pkg's own and imported interfaces, when one side is pkg's own. Generic
-// types and interfaces, empty interfaces and constraint interfaces are left
-// out; interfaces are never implementers.
-func (c *checker) collectImplements(pkg *packages.Package) {
+// collectImplements records, for every non-interface named type of one
+// load's clean packages, each interface of those packages it implements
+// (value or pointer method set; D2: every interface in the loaded packages).
+// Generic types and interfaces, empty interfaces and constraint interfaces
+// are left out; interfaces are never implementers. Test variants repeat a
+// package's types; the edge set absorbs the repeats.
+func (c *checker) collectImplements(pkgs []*packages.Package) {
 	type named struct {
 		obj *types.TypeName
-		own bool
+		pkg *packages.Package
+		id  string
 	}
 	var impls, ifaces []named
-	scan := func(p *types.Package, own bool) {
-		if p == nil {
-			return
-		}
-		scope := p.Scope()
+	for _, pkg := range pkgs {
+		scope := pkg.Types.Scope()
 		for _, name := range scope.Names() {
 			tn, ok := scope.Lookup(name).(*types.TypeName)
 			if !ok || tn.IsAlias() {
@@ -370,35 +537,35 @@ func (c *checker) collectImplements(pkg *packages.Package) {
 			if !ok || t.TypeParams().Len() > 0 {
 				continue
 			}
+			rel, in := c.rel(pkg.Fset.Position(tn.Pos()).Filename)
+			if !in {
+				continue
+			}
+			id := c.ix.byDecl[declKey{rel, pkg.Fset.Position(tn.Pos()).Line, tn.Name()}]
+			if id == "" {
+				continue
+			}
 			if it, ok := t.Underlying().(*types.Interface); ok {
 				if it.NumMethods() > 0 && it.IsMethodSet() {
-					ifaces = append(ifaces, named{tn, own})
+					ifaces = append(ifaces, named{tn, pkg, id})
 				}
 				continue
 			}
-			impls = append(impls, named{tn, own})
+			impls = append(impls, named{tn, pkg, id})
 		}
-	}
-	scan(pkg.Types, true)
-	for _, imp := range pkg.Imports {
-		scan(imp.Types, false)
 	}
 	for _, t := range impls {
-		tid := c.target(pkg, t.obj)
-		if tid == "" {
-			continue
-		}
+		fromRel, _ := c.rel(t.pkg.Fset.Position(t.obj.Pos()).Filename)
 		for _, i := range ifaces {
-			if !t.own && !i.own {
+			if i.id == t.id || c.impls.has(t.id, i.id) {
 				continue
 			}
-			iid := c.target(pkg, i.obj)
-			if iid == "" || iid == tid {
-				continue
+			if c.target(t.pkg, fromRel, i.obj) != i.id {
+				continue // the hand resolver's admission withholds it
 			}
 			it := i.obj.Type().Underlying().(*types.Interface)
 			if types.Implements(t.obj.Type(), it) || types.Implements(types.NewPointer(t.obj.Type()), it) {
-				c.impls.add(tid, iid)
+				c.impls.add(t.id, i.id)
 			}
 		}
 	}
@@ -407,8 +574,8 @@ func (c *checker) collectImplements(pkg *packages.Package) {
 // apply sets every Go entity's Provider and, in checked files, replaces the
 // hand edges the checker is authoritative for (D3): a hand calls, references,
 // embeds or implements edge to an entity of this pass stays only when the
-// checker confirms it; an edge to anything else (a marker, a peer, an ID this
-// pass did not mint) is not the checker's to judge and stays.
+// checker confirms it, whether it targets this pass or an admitted peer; a
+// marker (external:, builtin:) is not the checker's to judge and stays.
 func (c *checker) apply(results []*ast.ParseResult) {
 	for _, r := range results {
 		if !isGoResult(r) {
@@ -434,7 +601,9 @@ func (c *checker) apply(results []*ast.ParseResult) {
 
 func (c *checker) applyEntity(e *ast.CodeEntity) {
 	src := e.ID
-	ours := func(t string) bool { return c.ix.ids[t] }
+	// Every ID is the checker's to judge (a pass entity or an admitted
+	// peer's); a marker (external:, builtin:) is not.
+	ours := func(t string) bool { return !strings.Contains(t, ":") }
 	anyUse := func(t string) bool { return c.calls.has(src, t) || c.uses.has(src, t) }
 
 	e.Calls = mergeChecked(slices.DeleteFunc(e.Calls, func(t string) bool {

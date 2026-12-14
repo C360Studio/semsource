@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	semsourceast "github.com/c360studio/semsource/source/ast"
 )
@@ -114,6 +115,17 @@ func (c *Component) relinkGuard(pw *pathWatcher) func([]*semsourceast.ParseResul
 		}
 		if ok, key := peers.inputs.CoveredBy(pw.seedInputs); !ok {
 			return fmt.Errorf("%w: resolution input %q", errRelinkRefused, key)
+		}
+		if pw.routes[".go"] == "go" {
+			now := checkInputs(pw.root, results)
+			for _, k := range slices.Sorted(maps.Keys(now)) {
+				if was, ok := pw.seedCheckInputs[k]; !ok || was != now[k] {
+					return fmt.Errorf("%w: type-check input %q", errRelinkRefused, k)
+				}
+			}
+			if len(now) != len(pw.seedCheckInputs) {
+				return fmt.Errorf("%w: the type-check inputs changed", errRelinkRefused)
+			}
 		}
 		return nil
 	}
