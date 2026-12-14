@@ -171,9 +171,27 @@ func passageEntityID(authority entityid.Authority, system, filePath string, ordi
 // subject) otherwise yields "CLAUDE.md § CLAUDE.md § …". Qualification exists
 // to disambiguate; repeating a name against itself disambiguates nothing and
 // reads as a defect wherever the passage is listed.
-func passageTitle(parentTitle string, path []string, ordinal int) string {
+//
+// Headings merged into the passage below the floor follow, joined by " · ", so
+// a listing names every section the passage holds (#707).
+func passageTitle(parentTitle string, path, merged []string, ordinal int) string {
+	title := ancestryTitle(parentTitle, path, ordinal)
+	if len(merged) > 0 {
+		title += " · " + strings.Join(merged, " · ")
+	}
+	return title
+}
+
+// sameHeading reports whether a heading repeats a title, ignoring case and
+// surrounding space.
+func sameHeading(heading, title string) bool {
+	return strings.EqualFold(strings.TrimSpace(heading), strings.TrimSpace(title))
+}
+
+// ancestryTitle is the title from the parent title and the heading path alone.
+func ancestryTitle(parentTitle string, path []string, ordinal int) string {
 	trimmed := path
-	for len(trimmed) > 0 && strings.EqualFold(strings.TrimSpace(trimmed[0]), strings.TrimSpace(parentTitle)) {
+	for len(trimmed) > 0 && sameHeading(trimmed[0], parentTitle) {
 		trimmed = trimmed[1:]
 	}
 	if len(trimmed) > 0 {
@@ -196,7 +214,7 @@ func newPassageEntity(authority entityid.Authority, system, parentID, parentTitl
 	return &PassageEntity{
 		ID:        id,
 		ParentID:  parentID,
-		Title:     passageTitle(parentTitle, p.headingPath(), p.Ordinal),
+		Title:     passageTitle(parentTitle, p.headingPath(), p.mergedHeadings(parentTitle), p.Ordinal),
 		Section:   p.Heading,
 		Ordinal:   p.Ordinal,
 		FilePath:  filePath,

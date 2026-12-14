@@ -280,15 +280,11 @@ facts. Passages SHALL NOT be deleted; the graph is retention-first.
 
 ### Requirement: Passages are named and citable
 
-Every passage entity SHALL carry `dc.terms.title` qualified by its parent document's title and by
-the passage's full heading ancestry — every heading level enclosing the passage's section, outermost
-first — because the title is the identity text retrieval ranks by, and the ancestry is what keeps
-two same-named facts under different parent sections distinguishable to the embedding. Leading
-ancestry components that repeat the document title SHALL be dropped rather than stuttered. Every
-passage SHALL carry `DocChunkIndex` with its ordinal. A passage under a heading SHALL additionally
-carry `DocSection` with the immediate heading text — not the ancestry — because the section anchor
-the docs lens exposes as the passage's locator fragment derives from it and must match the document
-verbatim.
+Every passage entity SHALL carry `dc.terms.title` qualified by its parent document's title, its full
+heading ancestry outermost first, and the heading of each section merged into it below the chunk size
+floor, because the title is the identity text retrieval ranks by and what a listing shows. Every
+passage SHALL carry `DocChunkIndex` with its ordinal, and a passage under a heading SHALL carry
+`DocSection` with its first section's immediate heading text, from which its anchor derives.
 
 #### Scenario: A passage under a heading is labelled
 
@@ -300,6 +296,23 @@ verbatim.
 - **WHEN** a passage derives from a section nested under a higher-level heading
 - **THEN** its `dc.terms.title` names the enclosing heading or headings ahead of the section's own,
   outermost first
+
+#### Scenario: A passage holding merged sections names each of them
+
+- **WHEN** consecutive sections below the chunk size floor merge into one passage
+- **THEN** its `dc.terms.title` names the first section's ancestry followed by each merged section's
+  heading, in document order, joined by ` · `
+- **AND** its `DocSection` is the first section's heading alone
+
+#### Scenario: A piece of a subdivided merged section names only its own headings
+
+- **WHEN** a passage holding merged sections is divided into more than one passage
+- **THEN** each piece's title names only the merged headings whose line begins inside that piece
+
+#### Scenario: A heading outside the passage is not named
+
+- **WHEN** a merged heading's line begins outside a passage's bytes
+- **THEN** that passage's title does not name it
 
 #### Scenario: A section that repeats the document title is not stuttered
 
@@ -321,4 +334,6 @@ verbatim.
 
 - **WHEN** a passage derived from a headed section is cited in a fusion answer
 - **THEN** its locator carries the section anchor as the fragment
-- **AND** the anchor derives from the immediate heading text, unaffected by the title's ancestry
+- **AND** the anchor derives from the immediate heading text, unaffected by the title's ancestry or
+  merged headings
+
