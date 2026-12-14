@@ -38,6 +38,7 @@
 - [x] 3.3 Without a stack: the checker over the `corpus-rel.sh` semsource tree gives `mcpGatewayComponentConfig` and
   `ingestHandlerConfig` a `uses` edge to `SourceRoots`; report field counts per repository. Run on the semsource pin
   alone (`go-uses-trial -entries`); semengine and semteams were not cloned, so their field counts are not reported.
-- [ ] 3.4 On the coordinator's message (stack slot): seed time against `main`, the set-2002 inventory regraded; I03
-  C1-C3 found, no wrong assertion, no other entry lost. Built images removed afterwards.
+- [x] 3.4 On the coordinator's message (stack slot): seed time against `main`, the set-2002 inventory regraded; I03
+  C1-C3 found, no wrong assertion, no other entry lost. Built images removed afterwards. Done, on set 2003 (the coordinator's message: main's set moved to 2003 in #713): 30/52
+  against main's 27/52, 0 wrong (`results/SUMMARY-705-field-entities.md`).
 - [ ] 3.5 Archive this change.
