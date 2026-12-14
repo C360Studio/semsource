@@ -751,7 +751,7 @@ gain completeness.
 
 ### Requirement: A Go seed's note says which provider answered
 
-Every paged Go seed, constants and variables included, SHALL stay `complete: false` and carry a note naming its
+Every paged Go seed, constants, variables and struct fields included, SHALL stay `complete: false` and carry a note naming its
 package's provider, read from the seed's published provider in the existing hydration batch (none reads as hand):
 the provider sentence, the either-provider sentence, the stale-importer sentence, then its kind's sentences, one
 space apart. Hand limitations SHALL be scoped to hand-resolved packages.
@@ -779,4 +779,12 @@ space apart. Hand limitations SHALL be scoped to hand-resolved packages.
 - **WHEN** `code_impact` resolves a Go constant whose provider is `checked`
 - **THEN** its dependents carry `"complete": false` and a note of its provider sentence, the either-provider and
   stale-importer sentences, and "In hand-resolved packages, this index links no use of a Go constant or variable."
+
+#### Scenario: A Go struct field
+
+- **WHEN** `code_impact` resolves the Go field `SourceRoots` whose provider is `checked`, read by
+  `mcpGatewayComponentConfig` and `ingestHandlerConfig` in a checked package
+- **THEN** both are listed as `used_by` dependents, the page carries `"complete": false`, and its note is the
+  provider sentence, the either-provider and stale-importer sentences, and "In hand-resolved packages, this index
+  links no use of a Go struct field, and it links no use from another repository."
 

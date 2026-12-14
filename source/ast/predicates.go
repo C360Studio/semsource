@@ -123,6 +123,9 @@ const (
 	TypeConst     CodeEntityType = "const"
 	TypeVar       CodeEntityType = "var"
 	TypeType      CodeEntityType = "type" // type alias or definition
+	// TypeField is an exported, named field of a top-level Go struct type
+	// (go-field-entities D1).
+	TypeField CodeEntityType = "field"
 )
 
 // Visibility indicates whether a symbol is exported

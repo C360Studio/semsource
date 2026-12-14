@@ -231,6 +231,12 @@ const goOneShotNote = "A caller indexed once may be missing if its walk began be
 // (go-type-checked-uses-trial D4, #703).
 const goConstNote = "In hand-resolved packages, this index links no use of a Go constant or variable."
 
+// goFieldNote is what a Go struct field's dependents leave out: only the type
+// checker links a field's uses, and only from the field's own repository
+// (go-field-entities D3, D4).
+const goFieldNote = "In hand-resolved packages, this index links no use of a Go struct field, and it links no use " +
+	"from another repository."
+
 // The sentences every Go seed's note opens with (go-type-checked-uses-trial
 // D4): which provider resolved the seed's package, that dependents can come
 // from either, and that an importer not re-checked can keep a wrong target.
@@ -299,6 +305,7 @@ var coverage = map[coverageKey]coverageRow{
 	{"golang", string(ast.TypeMethod)}:   {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
 	{"golang", string(ast.TypeConst)}:    {note: goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
 	{"golang", string(ast.TypeVar)}:      {note: goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
+	{"golang", string(ast.TypeField)}:    {note: goFieldNote, test: "TestImpactDependentsGoFieldListsCheckedUsers"},
 }
 
 // newDependents is a seed's empty page before any read, carrying its coverage

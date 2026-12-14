@@ -185,10 +185,13 @@ func TestGoParser_FileAdmissionGatesMethodTargets(t *testing.T) {
 		"go.mod":       "module example.com/app\n",
 		"dep/big.go":   "package dep\ntype Big struct{}\nfunc (Big) Run() {}\nconst _, k = 1, 2\nvar v int\nfunc init() {}\n",
 		"dep/small.go": "package dep\ntype Small struct{}\nfunc (Small) Run() {}\n",
-		"app/app.go":   "package app\nimport \"example.com/app/dep\"\nfunc Use(b dep.Big, s dep.Small) { b.Run(); s.Run() }\n",
+		// A field entity counts toward the cap like any symbol (#722 review
+		// 1, finding 3): T, T.A and T.Run are three.
+		"dep/fields.go": "package dep\ntype T struct{ A int }\nfunc (T) Run() {}\n",
+		"app/app.go":    "package app\nimport \"example.com/app/dep\"\nfunc Use(b dep.Big, s dep.Small, t dep.T) { b.Run(); s.Run(); t.Run() }\n",
 	})
 	p := NewParser(testAuthority("acme"), "proj", root)
-	for rel, want := range map[string]int{"dep/big.go": 4, "dep/small.go": 2} {
+	for rel, want := range map[string]int{"dep/big.go": 4, "dep/small.go": 2, "dep/fields.go": 3} {
 		minted := 0
 		for _, e := range parseNamed(t, p, filepath.Join(root, rel)) {
 			if e.Type != ast.TypeFile {
@@ -201,7 +204,7 @@ func TestGoParser_FileAdmissionGatesMethodTargets(t *testing.T) {
 	}
 	p.SetFileAdmission(func(_ string, symbols int) bool { return symbols <= 2 })
 	calls := callsOf(t, parseNamed(t, p, filepath.Join(root, "app/app.go")), "Use")
-	if slices.Contains(calls, methodID("Big", "Run", "dep/big.go")) {
+	if slices.Contains(calls, methodID("Big", "Run", "dep/big.go")) || slices.Contains(calls, methodID("T", "Run", "dep/fields.go")) {
 		t.Errorf("capped file supplied a target: %v", calls)
 	}
 	if !slices.Contains(calls, methodID("Small", "Run", "dep/small.go")) {

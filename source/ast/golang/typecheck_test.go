@@ -194,9 +194,11 @@ func TestCheckAddsUsesTheHandResolverMisses(t *testing.T) {
 		{"constant in a body", tcID(ast.TypeFunction, "NewReader", "reader.go"),
 			[]string{tcID(ast.TypeConst, "DefaultSubject", "reader.go"), tcID(ast.TypeStruct, "Reader", "reader.go")}, nil},
 		{"function as a value", tcID(ast.TypeFunction, "Register", "registry.go"),
-			[]string{tcID(ast.TypeFunction, "CreateX", "registry.go"), tcID(ast.TypeStruct, "Registration", "registry.go")}, nil},
+			[]string{tcID(ast.TypeFunction, "CreateX", "registry.go"), tcID(ast.TypeStruct, "Registration", "registry.go"),
+				"acme.test-platform.proj.golang.field.registry-go-Registration-Factory"}, nil},
 		{"type built in a body", tcID(ast.TypeFunction, "marshal", "payload.go"),
-			[]string{tcID(ast.TypeStruct, "Payload", "payload.go")}, nil},
+			[]string{tcID(ast.TypeStruct, "Payload", "payload.go"),
+				"acme.test-platform.proj.golang.field.payload-go-Payload-N"}, nil},
 		{"locals, params, fields, builtins, stdlib", tcID(ast.TypeFunction, "reads", "locals.go"),
 			[]string{tcID(ast.TypeStruct, "Reader", "reader.go")}, nil},
 	}

@@ -533,7 +533,7 @@ func symbolCount(f *goast.File) int {
 				switch sp := spec.(type) {
 				case *goast.TypeSpec:
 					if sp.Name.Name != "_" {
-						n++
+						n += 1 + len(entityFields(sp))
 					}
 				case *goast.ValueSpec:
 					if d.Tok != token.CONST && d.Tok != token.VAR {
