@@ -224,3 +224,18 @@ func TestSvelteScriptParamShadowsScriptFunctionStaysInert(t *testing.T) {
 	})
 	assertNoCalls(t, ents, "run")
 }
+
+// #704: a script block's `$lib` import resolves through the shared ts
+// resolver to src/lib beside svelte.config.js.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+// spec: code-call-graph / TypeScript and Svelte emit deterministic call edges
+func TestSvelteScriptLibAliasCallResolves(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"ui/svelte.config.js":    "export default {};\n",
+		"ui/src/lib/util.ts":     "export function helper() {}\n",
+		"ui/src/routes/A.svelte": "<script>\nimport { helper } from '$lib/util';\nfunction run() { helper(); }\n</script>\n",
+	})
+	want := ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "helper", "ui/src/lib/util.ts")
+	assertCallsExactly(t, ents, "run", want.ID)
+}

@@ -729,6 +729,7 @@ func (p *Parser) PrepareCallResolution(root *sitter.Node, content []byte) {
 	p.namespaceImports = extractNamespaceImports(root, content)
 	p.defaultImports = extractDefaultImports(root, content)
 	p.moduleInfoMemo = make(map[string]moduleCallInfo)
+	p.aliasMemo = nil
 	p.nsScope, p.nsFrames = nil, nil
 	p.nsExported, p.nsDecls = collectNamespaceExports(root, content)
 }

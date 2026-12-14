@@ -53,6 +53,7 @@ type Parser struct {
 	namespaceImports map[string]string // local namespace name -> module specifier
 	defaultImports   map[string]string // local default-import name -> module specifier
 	moduleInfoMemo   map[string]moduleCallInfo
+	aliasMemo        map[string]tsAliasConfig // importing dir -> path-alias config (aliases.go)
 
 	// Walk state: the namespace chain enclosing the node being walked, and the
 	// namespace bodies being walked. Pushed and popped by EnterNamespace; empty
@@ -235,6 +236,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.namespaceImports = extractNamespaceImports(rootNode, content)
 	p.defaultImports = extractDefaultImports(rootNode, content)
 	p.moduleInfoMemo = make(map[string]moduleCallInfo)
+	p.aliasMemo = nil
 	p.nsScope, p.nsFrames = nil, nil
 	p.nsExported, p.nsDecls = collectNamespaceExports(rootNode, content)
 

@@ -260,12 +260,22 @@ func (p *Parser) resolveTSImport(name, fromRelPath string) (relPath, origin stri
 // forbids. path.Join already fully normalizes `spec` against `dir`, so a
 // single post-join prefix check catches every escaping form regardless of how
 // many intermediate ".." segments were written or how deep `dir` is.
+//
+// A non-relative specifier resolves only through a path alias (aliases.go):
+// tsconfig/jsconfig `paths`, then SvelteKit's `$lib`; a bare package stays
+// unresolved.
 func (p *Parser) resolveTSModulePath(spec, fromRelPath string) (relPath string, ok bool) {
 	if !strings.HasPrefix(spec, ".") {
-		return "", false
+		return p.resolveTSAlias(spec, fromRelPath)
 	}
 	dir := path.Dir(filepath.ToSlash(fromRelPath))
-	joined := path.Join(dir, spec)
+	return p.probeTSModule(path.Join(dir, spec))
+}
+
+// probeTSModule resolves joined, a normalized repo-root-relative module path
+// without extension, to an in-tree file: a same-named source file first, then
+// a directory index. A path above the root never resolves.
+func (p *Parser) probeTSModule(joined string) (relPath string, ok bool) {
 	if joined == ".." || strings.HasPrefix(joined, "../") {
 		return "", false
 	}
