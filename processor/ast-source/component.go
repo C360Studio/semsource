@@ -148,10 +148,9 @@ type pathWatcher struct {
 	// seedCheckInputs are the module files the seed's type check loaded with
 	// (checkInputs), which a re-link must also find unchanged.
 	seedCheckInputs map[string]string
-	// seedProviders is each file's provider after the seed's type check: a
-	// re-link whose check gives any file another provider read an input that
-	// changed (a workspace, an embedded file) and refuses.
-	seedProviders map[string]string
+	// seedResolution is the seed's type check, which a guarded re-link
+	// applies again with its own peers instead of running the go command.
+	seedResolution *golang.Resolution
 
 	// goDecls is the root's Go declarations as the last full pass and the
 	// watch parses since left them, so a watch re-check of one package can
@@ -638,9 +637,9 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 		pw.seedCheckInputs = checkInputs(pw.root, results)
 	}
 
-	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
+	res := c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
 	if c.frozen() {
-		pw.seedProviders = providers(results)
+		pw.seedResolution = res
 	}
 	pw.setGoDecls(results)
 	pw.withholdFoldedTargets(results)
@@ -929,13 +928,16 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 	if err != nil {
 		return 0, 0, err
 	}
-	// The check runs before the guard, which compares its outcome too.
-	c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
 	if guard != nil {
 		if err := guard(results, peers); err != nil {
 			pw.parseFailed = prevFailed
 			return 0, 0, err
 		}
+	}
+	if guard != nil && pw.seedResolution != nil {
+		c.reapplySeedCheck(pw, results, peers)
+	} else {
+		c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
 	}
 	failedChanged := !maps.Equal(prevFailed, pw.parseFailed)
 	pw.setGoDecls(results)

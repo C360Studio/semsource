@@ -24,24 +24,20 @@ import (
 // root's declarations outside results that a target may name. Loads that fail
 // are logged once per pass; the pass goes on with hand edges for their files
 // (D5).
-func (c *Component) typeCheck(ctx context.Context, pw *pathWatcher, results []*semsourceast.ParseResult, loads []golang.CheckLoad, peers passPeers, decls golang.DeclIndex) {
+func (c *Component) typeCheck(ctx context.Context, pw *pathWatcher, results []*semsourceast.ParseResult, loads []golang.CheckLoad, peers passPeers, decls golang.DeclIndex) *golang.Resolution {
 	if pw.routes[".go"] != "go" {
-		return
+		return nil
 	}
 	cfg := golang.CheckConfig{Root: pw.root, Loads: loads, Decls: decls}
-	pw.parseMu.Lock()
-	gp, ok := pw.parsers["go"].(*golang.Parser)
-	if ok {
-		gp.SetPeers(peers.lookup, peers.root)
-		cfg.Admission = gp.Admission()
-	}
-	failures := golang.Check(ctx, cfg, results)
-	if ok {
-		gp.SetPeers(nil, "")
-	}
-	pw.parseMu.Unlock()
+	var res *golang.Resolution
+	var failures []golang.CheckFailure
+	c.withAdmission(pw, peers, func(adm golang.Admission) {
+		cfg.Admission = adm
+		res, failures = golang.Resolve(ctx, cfg, results)
+		res.Apply(results, adm)
+	})
 	if len(failures) == 0 {
-		return
+		return res
 	}
 	reasons := make([]string, 0, len(failures))
 	for _, f := range failures {
@@ -49,6 +45,34 @@ func (c *Component) typeCheck(ctx context.Context, pw *pathWatcher, results []*s
 	}
 	c.logger.Warn("Go type check fell back to hand-resolved edges",
 		"path", pw.root, "failures", len(failures), "first", reasons[0])
+	return res
+}
+
+// withAdmission runs fn with the Go parser's import admission for peers,
+// under parseMu, which serializes the parser (the zero Admission when the
+// path has no Go parser).
+func (c *Component) withAdmission(pw *pathWatcher, peers passPeers, fn func(golang.Admission)) {
+	pw.parseMu.Lock()
+	defer pw.parseMu.Unlock()
+	gp, ok := pw.parsers["go"].(*golang.Parser)
+	if !ok {
+		fn(golang.Admission{})
+		return
+	}
+	gp.SetPeers(peers.lookup, peers.root)
+	defer gp.SetPeers(nil, "")
+	fn(gp.Admission())
+}
+
+// reapplySeedCheck gives a frozen re-link's results the seed's type check,
+// with outside uses mapped through this pass's peers, without running the go
+// command: the re-link's guard established the same parse and module files,
+// and every package input the go command read stays as the seed read it
+// (one-shot-relationship-links D2; #716 review 3, finding 6).
+func (c *Component) reapplySeedCheck(pw *pathWatcher, results []*semsourceast.ParseResult, peers passPeers) {
+	c.withAdmission(pw, peers, func(adm golang.Admission) {
+		pw.seedResolution.Apply(results, adm)
+	})
 }
 
 // setGoDecls replaces pw's Go declaration table after a full pass.
@@ -224,9 +248,16 @@ func (c *Component) recheckDir(ctx context.Context, pw *pathWatcher, dir string,
 	return siblings
 }
 
+// mayBeInterface reports whether d can declare an interface: an interface,
+// or a defined type, whose underlying type the go command decides (type J
+// api.I).
+func mayBeInterface(d golang.Decl) bool {
+	return d.Type == semsourceast.TypeInterface || d.Type == semsourceast.TypeType
+}
+
 // recheckLoad is the load of the package in the root-relative dir, run from
 // its module's directory with every other package of that module that
-// declares an interface beside it, so the package's types are compared with
+// may declare an interface beside it, so the package's types are compared with
 // the same interfaces a full pass compares them with (D2), while only the
 // package itself is applied.
 func recheckLoad(root, dir string, decls golang.DeclIndex) golang.CheckLoad {
@@ -246,7 +277,7 @@ func recheckLoad(root, dir string, decls golang.DeclIndex) golang.CheckLoad {
 	also := map[string]bool{}
 	for rel, ds := range decls {
 		d := filepath.Join(root, filepath.Dir(rel))
-		if d == abs || !slices.ContainsFunc(ds, func(x golang.Decl) bool { return x.Type == semsourceast.TypeInterface }) {
+		if d == abs || !slices.ContainsFunc(ds, mayBeInterface) {
 			continue
 		}
 		if moduleDirOf(root, d, seen) == mod {

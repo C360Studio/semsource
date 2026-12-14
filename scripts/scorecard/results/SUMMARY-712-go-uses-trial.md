@@ -37,7 +37,9 @@ declarations sharing a line, which gofmt never writes. Rerun of the edge build p
 hand and checked edge counts per predicate equal the table above; 1,177 of 1,177 checked `implements` edges reported
 (semengine 753, semsource 189, semteams 235) and the 1 dropped hand `implements` too, 0 query errors, 0 load
 failures (none of the three trees holds a package input linked outside its root). `calls` and `uses` were not asked
-of gopls again; their judge is unchanged. Check seconds on this run were 20, 7 and 22 with a cold build cache.
+of gopls again; their judge is unchanged. Check seconds on this run were 20, 7 and 22 with a cold build cache. After review round 3 (the judge's ruling: whole reachable modules guarded, defined
+interfaces on watch, a frozen re-link reusing the seed's check), a rerun without gopls gave the same per-predicate
+counts, 12 of 13 entries, 0 load failures and 2.3, 1.5 and 1.1 s warm.
 
 **Hand edges the checker dropped (D3) that were correct:** 9 of 9 dropped, none retyped, all reported by gopls.
 

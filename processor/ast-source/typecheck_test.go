@@ -208,19 +208,22 @@ func TestWatchEditKeepsCrossPackageUses(t *testing.T) {
 }
 
 // TestWatchEditKeepsImplementsAcrossTheModule: a watch re-check of one
-// package compares its types with the module's interfaces, imported or not,
-// as a full pass does, so a comment edit keeps a type's implements edges, a
+// package compares its types with the module's interfaces, imported or not
+// and defined from another (type L api.I), as a full pass does, so a comment edit keeps a type's implements edges, a
 // method change drops them, and a sweep after either finds nothing to
-// republish (#716 review 2, findings 3 and 8).
+// republish (#716 review 2 and 3, findings 3 and 8).
 // spec: code-call-graph / A Go watch edit reconciles its whole package
 func TestWatchEditKeepsImplementsAcrossTheModule(t *testing.T) {
 	f := newGoWatchFixture(t)
 	f.write("api/k.go", "package api\n\nconst K = 1\n\ntype I interface{ Run() }\n")
 	f.write("d/j.go", "package d\n\ntype J interface{ Run() }\n")
+	// A defined interface the hand pass labels a type (#716 review 3).
+	f.write("e/l.go", "package e\n\nimport \"example.com/tc/api\"\n\ntype L api.I\n")
 	const cSrc = "package c\n\nimport \"example.com/tc/api\"\n\ntype T struct{}\n\nfunc (T) %s() {}\n\nfunc useK() int { return api.K }\n"
 	f.write("c/c.go", fmt.Sprintf(cSrc, "Run"))
 	tt := goID(semsourceast.TypeStruct, "T", "c/c.go")
-	want := []string{goID(semsourceast.TypeInterface, "I", "api/k.go"), goID(semsourceast.TypeInterface, "J", "d/j.go")}
+	want := []string{goID(semsourceast.TypeInterface, "I", "api/k.go"), goID(semsourceast.TypeInterface, "J", "d/j.go"),
+		goID(semsourceast.TypeType, "L", "e/l.go")}
 	slices.Sort(want)
 	implements := func() []string {
 		got := f.objects(tt, semsourceast.CodeImplements)
@@ -368,6 +371,55 @@ func TestWatchRecheckSkipsASiblingThatEscapesTheRoot(t *testing.T) {
 	bad := run("package tc\n\nfunc Outside( {\n")
 	if !maps.EqualFunc(good, bad, slices.Equal[[]string]) {
 		t.Errorf("the outside file's bytes changed the graph: %v, then %v", good, bad)
+	}
+}
+
+// TestImportedPackageLinkedOutsideTheRootIsNeverRead: a package the edited
+// one imports, whether one file of it or its whole directory is a link
+// resolving outside the root, is never read by the go command on seed or
+// watch: what T implements is the same whichever alias the outside file
+// declares (#716 review 3, finding 1).
+// spec: asset-ingestion-guards / A source never reads a file that resolves outside its root
+func TestImportedPackageLinkedOutsideTheRootIsNeverRead(t *testing.T) {
+	const cSrc = "package c\n\nimport \"example.com/tc/dep\"\n\ntype I interface{ Run(int) }\n\ntype T struct{}\n\nfunc (T) Run(dep.Arg) {}\n"
+	run := func(dirLink bool, alias string) [2][]string {
+		f := newGoWatchFixture(t)
+		f.write("c/c.go", cSrc)
+		outside := t.TempDir()
+		arg := "package dep\n\ntype Arg = " + alias + "\n"
+		if err := os.WriteFile(filepath.Join(outside, "arg.go"), []byte(arg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if dirLink {
+			err = os.Symlink(outside, filepath.Join(f.root, "dep"))
+		} else {
+			f.write("dep/dep.go", "package dep\n")
+			err = os.Symlink(filepath.Join(outside, "arg.go"), filepath.Join(f.root, "dep", "arg.go"))
+		}
+		if err != nil {
+			t.Skipf("symlink: %v", err)
+		}
+		tt := goID(semsourceast.TypeStruct, "T", "c/c.go")
+		f.seed()
+		seeded := append(f.objects(tt, semsourceast.CodeImplements), f.objects(tt, semsourceast.CodeProvider)...)
+		f.reset()
+		f.write("c/c.go", "// edited\n"+cSrc)
+		f.watchModify("c/c.go")
+		f.settle()
+		watched := append(f.objects(tt, semsourceast.CodeImplements), f.objects(tt, semsourceast.CodeProvider)...)
+		return [2][]string{seeded, watched}
+	}
+	for _, form := range []struct {
+		name    string
+		dirLink bool
+	}{{"a linked file", false}, {"a linked directory", true}} {
+		asInt, asString := run(form.dirLink, "int"), run(form.dirLink, "string")
+		for i, when := range []string{"seed", "watch edit"} {
+			if !slices.Equal(asInt[i], asString[i]) {
+				t.Errorf("%s, %s: the outside alias changed T: %v as int, %v as string", form.name, when, asInt[i], asString[i])
+			}
+		}
 	}
 }
 

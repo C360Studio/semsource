@@ -5,12 +5,14 @@ import (
 	"fmt"
 	goast "go/ast"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"golang.org/x/mod/modfile"
 	"golang.org/x/tools/go/packages"
 
 	"github.com/c360studio/semsource/internal/inroot"
@@ -188,6 +190,14 @@ func (p pairs) add(src, tgt string) {
 
 func (p pairs) has(src, tgt string) bool { return p[src][tgt] }
 
+func (p pairs) clone() pairs {
+	out := make(pairs, len(p))
+	for src, tgts := range p {
+		out[src] = maps.Clone(tgts)
+	}
+	return out
+}
+
 // checker is one Check run.
 type checker struct {
 	cfg   CheckConfig
@@ -203,6 +213,8 @@ type checker struct {
 	// importing directory, which is all they read.
 	local map[[2]string]bool
 	peer  map[[2]string]*PeerPackage
+	// refs are the uses of functions and methods outside the root.
+	refs map[peerRef]bool
 }
 
 // admitsLocal is Admission.Local, cached.
@@ -240,11 +252,31 @@ func (c *checker) peerPackage(path, fromRel string) *PeerPackage {
 // files' hand edges untouched and is reported as a failure; Check never
 // fails the pass.
 func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []CheckFailure {
+	res, failures := Resolve(ctx, cfg, results)
+	res.Apply(results, cfg.Admission)
+	return failures
+}
+
+// Resolution is what a check found, before peer mapping: which files
+// type-checked, the edges among the root's declarations, and the uses of
+// functions and methods outside the root. Applying it again to the same
+// parse, with other peers, reproduces the check without running the go
+// command, as a frozen re-link needs (one-shot-relationship-links D2).
+type Resolution struct {
+	good, bad          map[string]bool
+	calls, uses, impls pairs
+	refs               []peerRef
+}
+
+// Resolve runs Check's loads and collection, leaving the results untouched.
+// cfg.Admission's local answers apply here; its peers apply in Apply.
+func Resolve(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) (*Resolution, []CheckFailure) {
 	c := &checker{
 		cfg: cfg, ix: newCheckIndex(results, cfg.Decls),
 		calls: pairs{}, uses: pairs{}, impls: pairs{},
 		good: map[string]bool{}, bad: map[string]bool{},
 		local: map[[2]string]bool{}, peer: map[[2]string]*PeerPackage{},
+		refs:  map[peerRef]bool{},
 		roots: []string{cfg.Root},
 	}
 	if resolved, err := filepath.EvalSymlinks(cfg.Root); err == nil && resolved != cfg.Root {
@@ -261,8 +293,32 @@ func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []C
 		}
 		c.collectImplements(pkgs)
 	}
+	res := &Resolution{good: c.good, bad: c.bad, calls: c.calls, uses: c.uses, impls: c.impls}
+	for ref := range c.refs {
+		res.refs = append(res.refs, ref)
+	}
+	return res, failures
+}
+
+// Apply sets every Go entity's provider and checked edges from r (Check's
+// D3 rules), mapping r's outside uses through adm's peers. r is not changed.
+func (r *Resolution) Apply(results []*ast.ParseResult, adm Admission) {
+	c := &checker{
+		cfg: CheckConfig{Admission: adm}, good: r.good, bad: r.bad,
+		calls: r.calls.clone(), uses: r.uses.clone(), impls: r.impls,
+		peer: map[[2]string]*PeerPackage{},
+	}
+	for _, ref := range r.refs {
+		id := c.peerID(ref)
+		switch {
+		case id == "":
+		case ref.Call:
+			c.calls.add(ref.Src, id)
+		case id != ref.Src:
+			c.uses.add(ref.Src, id)
+		}
+	}
 	c.apply(results)
-	return failures
 }
 
 // holdsResult reports whether one of pkg's files is one of the pass's
@@ -358,74 +414,173 @@ var moduleFiles = map[string]bool{"go.mod": true, "go.sum": true, "go.work": tru
 var packageInputExts = map[string]bool{".go": true, ".s": true, ".S": true, ".c": true, ".h": true,
 	".cc": true, ".cpp": true, ".cxx": true, ".hh": true, ".hpp": true, ".hxx": true, ".m": true, ".syso": true}
 
-// escapingInput is the first file l would have the go command read that is
-// a link resolving outside the root, or "": a package input in the loaded
-// directories (all of them under l.Dir for "./...", skipping those the go
-// command skips; a linked directory is never descended, by either), a module
-// or workspace file in any directory from them up to the root, and a vendor
-// manifest.
+// escapingInput is the first local input the go command could read for l
+// that resolves outside the root, or "": a module or workspace file from l's
+// directory up to the root, and anything in every module l can reach (its
+// own, its local replacements' and its workspace's), walked whole, since any
+// directory of a module is importable: a package input or a directory that is
+// a link resolving outside the root. A directory link resolving inside the
+// root is walked where it leads. A module outside the root by path (a
+// replacement directory, the module cache) is a dependency, not the root's
+// content, and is not walked.
 func (c *checker) escapingInput(l CheckLoad) string {
 	escapes := func(path string) bool {
 		info, err := os.Lstat(path)
 		return err == nil && info.Mode()&os.ModeSymlink != 0 && inroot.Escapes(c.cfg.Root, path)
 	}
-	dirs := map[string]bool{}
-	add := func(pattern string) {
-		dirs[filepath.Join(l.Dir, strings.TrimSuffix(pattern, "/..."))] = true
-	}
-	add(l.Pattern)
-	for _, p := range l.Also {
-		add(p)
-	}
-	found := ""
-	check := func(dir string) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
+	for up := filepath.Join(l.Dir, strings.TrimSuffix(l.Pattern, "/...")); ; up = filepath.Dir(up) {
+		if _, in := c.rel(up); !in {
+			break
 		}
-		for _, e := range entries {
-			name := e.Name()
-			if e.Type()&os.ModeSymlink == 0 || !packageInputExts[filepath.Ext(name)] && !moduleFiles[name] {
+		for _, name := range []string{"go.mod", "go.sum", "go.work", "go.work.sum", filepath.Join("vendor", "modules.txt")} {
+			if p := filepath.Join(up, name); escapes(p) {
+				return p
+			}
+		}
+		if filepath.Dir(up) == up {
+			break
+		}
+	}
+	mods, bad := c.reachableModules(l.Dir)
+	if bad != "" {
+		return bad
+	}
+	visited := map[string]bool{}
+	for _, mod := range mods {
+		if _, in := c.rel(mod); !in {
+			continue
+		}
+		if escapes(mod) {
+			return mod
+		}
+		if f := c.walkInputs(mod, visited); f != "" {
+			return f
+		}
+	}
+	return ""
+}
+
+// reachableModules is the directories of the modules a load from dir can
+// read source from: its own module (the nearest go.mod at or above dir in
+// the root, else dir), every local replacement directory their go.mod files
+// name, and, under a workspace, its use and replacement directories. A
+// module file linked outside the root is returned as bad, unread.
+func (c *checker) reachableModules(dir string) (mods []string, bad string) {
+	own := dir
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, in := c.rel(d); !in {
+			break
+		}
+		if _, err := os.Stat(filepath.Join(d, "go.mod")); err == nil {
+			own = d
+			break
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	seen := map[string]bool{}
+	queue := []string{own}
+	if w := c.workspace(dir); w != "off" {
+		if data, err := os.ReadFile(w); err == nil {
+			if wf, err := modfile.ParseWork(w, data, nil); err == nil {
+				for _, u := range wf.Use {
+					queue = append(queue, localDir(filepath.Dir(w), u.Path))
+				}
+				for _, r := range wf.Replace {
+					if modfile.IsDirectoryPath(r.New.Path) {
+						queue = append(queue, localDir(filepath.Dir(w), r.New.Path))
+					}
+				}
+			}
+		}
+	}
+	for len(queue) > 0 {
+		mod := filepath.Clean(queue[0])
+		queue = queue[1:]
+		if seen[mod] {
+			continue
+		}
+		seen[mod] = true
+		mods = append(mods, mod)
+		if _, in := c.rel(mod); !in {
+			continue
+		}
+		gomod := filepath.Join(mod, "go.mod")
+		if info, err := os.Lstat(gomod); err == nil && info.Mode()&os.ModeSymlink != 0 && inroot.Escapes(c.cfg.Root, gomod) {
+			return nil, gomod
+		}
+		data, err := os.ReadFile(gomod)
+		if err != nil {
+			continue
+		}
+		mf, err := modfile.ParseLax(gomod, data, nil)
+		if err != nil {
+			continue
+		}
+		for _, r := range mf.Replace {
+			if modfile.IsDirectoryPath(r.New.Path) {
+				queue = append(queue, localDir(mod, r.New.Path))
+			}
+		}
+	}
+	return mods, ""
+}
+
+// localDir is path, a module file's directory path, from base.
+func localDir(base, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(base, filepath.FromSlash(path))
+}
+
+// walkInputs walks dir, part of one module, for a package input or a
+// directory that is a link resolving outside the root, returning the first.
+// A nested module (another go.mod) is not this one's and is left to its own walk;
+// .git holds no package.
+func (c *checker) walkInputs(dir string, visited map[string]bool) string {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil || visited[resolved] {
+		return ""
+	}
+	visited[resolved] = true
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		name, p := e.Name(), filepath.Join(dir, e.Name())
+		switch {
+		case e.Type()&os.ModeSymlink != 0:
+			info, err := os.Stat(p)
+			if err != nil {
+				continue // a link that resolves nowhere: the go command cannot read it either
+			}
+			if inroot.Escapes(c.cfg.Root, p) {
+				if info.IsDir() || packageInputExts[filepath.Ext(name)] || moduleFiles[name] {
+					return p
+				}
 				continue
 			}
-			if p := filepath.Join(dir, name); found == "" && escapes(p) {
-				found = p
+			if info.IsDir() {
+				if f := c.walkInputs(p, visited); f != "" {
+					return f
+				}
+			}
+		case e.IsDir():
+			if name == ".git" {
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+				continue
+			}
+			if f := c.walkInputs(p, visited); f != "" {
+				return f
 			}
 		}
 	}
-	for dir := range dirs {
-		if strings.HasSuffix(l.Pattern, "/...") && dir == filepath.Join(l.Dir, strings.TrimSuffix(l.Pattern, "/...")) {
-			_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-				if err != nil || !d.IsDir() {
-					return nil
-				}
-				if n := d.Name(); p != dir && (n == "testdata" || strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_")) {
-					return filepath.SkipDir
-				}
-				check(p)
-				return nil
-			})
-		} else {
-			check(dir)
-		}
-		for up := dir; ; up = filepath.Dir(up) {
-			if _, in := c.rel(up); !in {
-				break
-			}
-			for name := range moduleFiles {
-				if p := filepath.Join(up, name); found == "" && escapes(p) {
-					found = p
-				}
-			}
-			if p := filepath.Join(up, "vendor", "modules.txt"); found == "" && escapes(p) {
-				found = p
-			}
-			if filepath.Dir(up) == up {
-				break
-			}
-		}
-	}
-	return found
+	return ""
 }
 
 // rel is file relative to the root, and whether it is under it. The go
@@ -561,7 +716,12 @@ func (fc *fileCollect) record(id *goast.Ident, src string) {
 	if obj == nil {
 		return
 	}
-	tgt := fc.c.target(fc.pkg, fc.rel, obj)
+	tgt, ref := fc.c.target(fc.pkg, fc.rel, obj)
+	if ref != nil {
+		ref.Src, ref.Call = src, fc.callees[id]
+		fc.c.refs[*ref] = true
+		return
+	}
 	if tgt == "" {
 		return
 	}
@@ -612,54 +772,60 @@ func calleeIdents(file *goast.File, info *types.Info) map[*goast.Ident]bool {
 	return out
 }
 
-// target is the entity ID of the declaration obj names, or "" when it is not
-// a package-level declaration or method the index or a peer holds.
-func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object) string {
+// target is the entity ID of the declaration obj names under the root, or
+// "" when it is not a package-level declaration or method the index holds.
+// A function or method outside the root comes back as a peerRef instead, for
+// Apply to map through the peers of the moment.
+func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object) (string, *peerRef) {
 	switch o := obj.(type) {
 	case *types.Func:
 		obj = o.Origin()
 	case *types.Var:
 		if o.IsField() || o.Pkg() == nil || o.Parent() != o.Pkg().Scope() {
-			return ""
+			return "", nil
 		}
 	case *types.Const, *types.TypeName:
 		if o.Pkg() == nil || o.Parent() != o.Pkg().Scope() {
-			return ""
+			return "", nil
 		}
 	default:
-		return ""
+		return "", nil
 	}
 	pos := pkg.Fset.Position(obj.Pos())
 	if !pos.IsValid() || obj.Pkg() == nil {
-		return ""
+		return "", nil
 	}
 	path := obj.Pkg().Path()
 	if rel, in := c.rel(pos.Filename); in {
 		// The source's own package needs no admission; any other passes the
 		// hand resolver's (a nested or replaced module stays unresolved).
 		if path != pkg.Types.Path() && !c.admitsLocal(path, fromRel) {
-			return ""
+			return "", nil
 		}
-		return c.ix.byDecl[declKey{rel, pos.Line, obj.Name()}]
+		return c.ix.byDecl[declKey{rel, pos.Line, obj.Name()}], nil
 	}
-	return c.peerTarget(path, fromRel, obj)
+	return "", outsideRef(path, fromRel, obj)
 }
 
-// peerTarget maps a function or method of another indexed repository through
-// its admitted declaration, by import path and name, as call resolution does:
-// only a package the hand resolver's admission names from fromRel.
-func (c *checker) peerTarget(path, fromRel string, obj types.Object) string {
+// peerRef is a checked use of a function or method outside the root, by
+// import path, receiver type name ("" for a function) and name, from the
+// entity Src in file FromRel: what peer mapping needs, without the load.
+type peerRef struct {
+	Src, Path, FromRel, Recv, Name string
+	Call                           bool
+}
+
+// outsideRef is obj's peerRef, or nil when obj is not a function or a
+// method of a named type.
+func outsideRef(path, fromRel string, obj types.Object) *peerRef {
 	fn, ok := obj.(*types.Func)
 	if !ok {
-		return ""
+		return nil
 	}
-	pp := c.peerPackage(path, fromRel)
-	if pp == nil {
-		return ""
-	}
+	ref := &peerRef{Path: path, FromRel: fromRel, Name: fn.Name()}
 	sig, _ := fn.Type().(*types.Signature)
 	if sig == nil || sig.Recv() == nil {
-		return pp.Funcs[fn.Name()].ID
+		return ref
 	}
 	recv := sig.Recv().Type()
 	if p, ok := recv.(*types.Pointer); ok {
@@ -667,10 +833,25 @@ func (c *checker) peerTarget(path, fromRel string, obj types.Object) string {
 	}
 	named, ok := recv.(*types.Named)
 	if !ok {
+		return nil
+	}
+	ref.Recv = named.Obj().Name()
+	return ref
+}
+
+// peerID maps ref through its admitted declaration in another indexed
+// repository, by import path and name, as call resolution does: only a
+// package the hand resolver's admission names from ref.FromRel.
+func (c *checker) peerID(ref peerRef) string {
+	pp := c.peerPackage(ref.Path, ref.FromRel)
+	if pp == nil {
 		return ""
 	}
-	if t := pp.Types[named.Obj().Name()]; t != nil {
-		return t.Methods[fn.Name()]
+	if ref.Recv == "" {
+		return pp.Funcs[ref.Name].ID
+	}
+	if t := pp.Types[ref.Recv]; t != nil {
+		return t.Methods[ref.Name]
 	}
 	return ""
 }
@@ -726,7 +907,7 @@ func (c *checker) collectImplements(pkgs []*packages.Package) {
 			if !types.Implements(t.obj.Type(), it) && !types.Implements(types.NewPointer(t.obj.Type()), it) {
 				continue
 			}
-			if c.target(t.pkg, fromRel, i.obj) == i.id { // the hand resolver's admission may withhold it
+			if id, _ := c.target(t.pkg, fromRel, i.obj); id == i.id { // the hand resolver's admission may withhold it
 				c.impls.add(t.id, i.id)
 			}
 		}

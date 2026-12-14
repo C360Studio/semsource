@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sync/atomic"
@@ -455,12 +456,13 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 			}
 		}, refuses: true},
 		{name: "only an embedded file deleted", files: notes, change: func(t *testing.T, root string, _ *pathWatcher) {
-			// Only the go command reads note.txt; without it the package no
-			// longer type-checks (#716 review 2, finding 6).
+			// Only the go command reads note.txt, and an accepted re-link
+			// reuses the seed's type check instead of running it, so the
+			// deletion changes nothing (#716 review 2 and 3, finding 6).
 			if err := os.Remove(filepath.Join(root, "notes/note.txt")); err != nil {
 				t.Fatal(err)
 			}
-		}, refuses: true},
+		}},
 		{name: "a GOWORK file outside the root edited", files: notes, change: func(t *testing.T, _ string, _ *pathWatcher) {
 			// The loader pins GOWORK to the root's own go.work (none here), so
 			// a workspace file the environment names is never read and its
@@ -516,6 +518,85 @@ func TestFrozenRelinkRefusesChangedInputs(t *testing.T) {
 				t.Fatal("an edit the resolver never reads refused the re-link")
 			}
 		})
+	}
+}
+
+// TestFrozenRelinkReusesTheSeedCheck: a guarded re-link applies the seed's
+// type check rather than running the go command again, so a replacement
+// module's source, which neither the hand pass nor the module files show,
+// cannot change what it publishes: zero publications whether or not it
+// changed, and T keeps implementing I (#716 review 3, finding 6).
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestFrozenRelinkReusesTheSeedCheck(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go command on PATH")
+	}
+	f := newRelinkFixture(t)
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"go.mod":        "module example.org/app\n\ngo 1.22\n\nrequire example.com/dep v0.0.0\n\nreplace example.com/dep => ../dep\n",
+		"c/c.go":        "package c\n\nimport \"example.com/dep\"\n\ntype I interface{ Run(int) }\n\ntype T struct{}\n\nfunc (T) Run(dep.Arg) {}\n",
+		"../dep/go.mod": "module example.com/dep\n\ngo 1.22\n",
+		"../dep/arg.go": "package dep\n\ntype Arg = int\n",
+	})
+	app := newPeerPath(t, peerAuth, "app", root)
+	ca, client := f.component(app)
+	seed(t, ca, app)
+	f.wait(ca)
+	if err := ca.publisher.WaitSettled(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	tt := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeStruct, "T", "c/c.go").ID
+	ii := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeInterface, "I", "c/c.go").ID
+	// seen reports whether T was published, and with I among its implements.
+	seen := func() (published, implements bool) {
+		client.mu.Lock()
+		defer client.mu.Unlock()
+		for _, m := range client.msgs {
+			var v any
+			if err := json.Unmarshal(m, &v); err != nil {
+				t.Fatal(err)
+			}
+			walkTriples(v, func(s, p string, o any) {
+				published = published || s == tt
+				implements = implements || s == tt && p == semsourceast.CodeImplements && o == ii
+			})
+		}
+		return published, implements
+	}
+	if _, ok := seen(); !ok {
+		t.Fatal("seed: T does not implement I")
+	}
+
+	relink := func(step string) {
+		t.Helper()
+		before := msgCount(client)
+		_, n, err := ca.reindexPathGuarded(f.ctx, app, ca.relinkGuard(app))
+		if err != nil {
+			t.Fatalf("%s: re-link: %v", step, err)
+		}
+		if err := ca.publisher.WaitSettled(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 || msgCount(client) != before {
+			t.Errorf("%s: the re-link published %d files, %d messages; want none", step, n, msgCount(client)-before)
+		}
+	}
+	relink("unchanged")
+	writeFiles(t, root, map[string]string{"../dep/arg.go": "package dep\n\ntype Arg = string\n"})
+	relink("replacement module changed")
+	client.mu.Lock()
+	client.msgs = nil
+	client.mu.Unlock()
+	if _, _, err := ca.reindexPathGuarded(f.ctx, app, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := ca.publisher.WaitSettled(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Control: a pass that does run the go command sees the change.
+	if pub, impl := seen(); !pub || impl {
+		t.Errorf("an unguarded reindex: T published %v, implements I %v; want published without I", pub, impl)
 	}
 }
 

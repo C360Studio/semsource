@@ -96,10 +96,11 @@ func (c *Component) relinkPath(ctx context.Context, pw *pathWatcher) {
 // seed's inputs: the same parsed files with the same content, the same files
 // failing to parse, a readable root go.mod, every module, workspace and
 // package input its parses read also read by the seed's with the same value,
-// the same type-check module files, and every file type-checked or not as
-// the seed's was (an input only the go command reads, such as an embedded
-// file, changes that). Anything else, a key the seed never read included,
-// refuses. It runs after the pass's type check.
+// and the same type-check module files. Anything else, a key the seed never
+// read included, refuses. An accepted re-link reuses the seed's type check
+// rather than running the go command again, so a package input only the go
+// command reads (an embedded file, a replacement module's source) cannot
+// change what it publishes.
 func (c *Component) relinkGuard(pw *pathWatcher) func([]*semsourceast.ParseResult, passPeers) error {
 	return func(results []*semsourceast.ParseResult, peers passPeers) error {
 		if peers.err != nil {
@@ -129,22 +130,7 @@ func (c *Component) relinkGuard(pw *pathWatcher) func([]*semsourceast.ParseResul
 			if len(now) != len(pw.seedCheckInputs) {
 				return fmt.Errorf("%w: the type-check inputs changed", errRelinkRefused)
 			}
-			if !maps.Equal(providers(results), pw.seedProviders) {
-				return fmt.Errorf("%w: a file's type-check outcome changed", errRelinkRefused)
-			}
 		}
 		return nil
 	}
-}
-
-// providers is each result's file provider (checked or hand; "" for a file
-// the type checker does not cover).
-func providers(results []*semsourceast.ParseResult) map[string]string {
-	out := make(map[string]string, len(results))
-	for _, r := range results {
-		if r.FileEntity != nil {
-			out[r.Path] = r.FileEntity.Provider
-		}
-	}
-	return out
 }
