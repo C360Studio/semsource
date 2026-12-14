@@ -1,6 +1,7 @@
 # TypeScript imports through `$lib` and tsconfig `paths` resolve to the module file
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:44634d2f6964
 
 Track: quick (modifies one existing `code-reference-resolution` Requirement; no new Requirement, no boot path,
 durability or gate file; no `design_paths` are configured). Scope is #709's reshape of #704 (row #704, approved by
