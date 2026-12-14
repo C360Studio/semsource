@@ -513,34 +513,41 @@ func (w *Watcher) flushPending(ctx context.Context) {
 			continue
 		}
 
-		// Parse the file
-		result, err := w.parser.ParseFile(ctx, path)
-		if err != nil {
-			event.Error = err
-			w.sendEvent(event)
-			continue
-		}
-
-		// Check if content actually changed
-		oldHash, hadHash := w.GetHash(relPath)
-		if hadHash && oldHash == result.Hash {
-			// Content unchanged, skip
-			continue
-		}
-
-		// Update hash cache
-		w.SetHash(relPath, result.Hash)
-
-		if op.Has(fsnotify.Create) || !hadHash {
-			event.Operation = OpCreate
-		} else {
-			event.Operation = OpModify
-		}
-		event.Result = result
-
-		w.sendEvent(event)
+		w.parseAndSend(ctx, path, relPath, op, event)
 	}
 	inroot.Report(w.logger, w.config.RepoRoot, skipped)
+}
+
+// parseAndSend parses the changed file at path and sends its event: the parse
+// error, or the result when its content hash changed.
+func (w *Watcher) parseAndSend(ctx context.Context, path, relPath string, op fsnotify.Op, event WatchEvent) {
+	result, err := w.parser.ParseFile(ctx, path)
+	if err != nil {
+		// The cached hash is dropped, so restoring the bytes that last
+		// parsed is an event again: consumers that reacted to the
+		// failure (a Go package's re-check) see the recovery.
+		w.hashMu.Lock()
+		delete(w.hashes, relPath)
+		w.hashMu.Unlock()
+		event.Error = err
+		w.sendEvent(event)
+		return
+	}
+
+	// Check if content actually changed
+	oldHash, hadHash := w.GetHash(relPath)
+	if hadHash && oldHash == result.Hash {
+		return // content unchanged
+	}
+	w.SetHash(relPath, result.Hash)
+
+	if op.Has(fsnotify.Create) || !hadHash {
+		event.Operation = OpCreate
+	} else {
+		event.Operation = OpModify
+	}
+	event.Result = result
+	w.sendEvent(event)
 }
 
 // sendEvent sends an event to the output channel

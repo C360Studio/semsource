@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -383,6 +384,44 @@ func (g *batchGraph) Entities(ctx context.Context, ids []string) (fusion.Hydrati
 	return g.MemGraph.Entities(ctx, ids)
 }
 
+// TestImpactDependentsSeedHydratesInTheDependentsBatch: a Go seed hydrates
+// for its provider in its dependents' batch, so a healthy read of one seed and
+// two dependents is one batch of three (D4: no second query). When that batch
+// fails because of the seed, the dependents are read again alone: every
+// dependent is listed and the seed keeps the hand note (#712: the seed took
+// its dependents' last batch down with it).
+// spec: fusion-gateway / A Go seed's note says which provider answered
+func TestImpactDependentsSeedHydratesInTheDependentsBatch(t *testing.T) {
+	coverGoFunctions(t)
+	const sys = "github-com-acme-engine"
+	seed := depPrefix + sys + ".golang.function.S"
+	read := func(failSeed bool) (dependents, []int) {
+		mem := fusiontest.NewMemGraph()
+		g := &batchGraph{MemGraph: mem, incoming: map[string][]fusion.Edge{}}
+		for _, name := range []string{"p0", "p1"} {
+			g.incoming[seed] = append(g.incoming[seed], fusion.Edge{Predicate: ast.CodeCalls,
+				Target: addFunc(mem, sys, name, "p/"+name+".go", 1, false)})
+		}
+		if failSeed {
+			g.failID = seed
+		} else {
+			addFunc(mem, sys, "S", "s/s.go", 1, false)
+		}
+		d := listDependents(context.Background(), g, code.New(), fusion.Response{Nodes: []fusion.Node{{Handle: seed}}},
+			dependentsPage{Limit: 25})[seed]
+		return *d, g.batches
+	}
+
+	if d, batches := read(false); !slices.Equal(batches, []int{3}) || d.Total != 2 {
+		t.Fatalf("healthy: batches %v, total %d; want one batch of 3 and both dependents", batches, d.Total)
+	}
+	d, batches := read(true)
+	if !slices.Equal(batches, []int{3, 2}) || d.Total != 2 || len(d.Entries) != 2 || !strings.HasPrefix(d.Note, wantHandOpening) {
+		t.Fatalf("seed fails: batches %v, total %d, entries %+v, note %q; want [3 2], both dependents and the hand note",
+			batches, d.Total, d.Entries, d.Note)
+	}
+}
+
 // spec: fusion-gateway / An impact request can page its seeds' direct dependents
 // spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
@@ -403,8 +442,9 @@ func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
 	call(seed("B"), addFunc(mem, sys, "b0", "b/b0.go", 1, false))
 	call(seed("C"), a[1])
 	call(seed("D"), addFunc(mem, sys, "d0", "d/d0.go", 1, false))
-	// Distinct sources in read order: a00..a59, b0, d0 = 62, so batches of 50
-	// and 12. The first batch (a00..a49) fails; the second must still be read.
+	// Distinct sources in read order: a00..a59, b0, d0 = 62, then the four Go
+	// seeds for their providers, so batches of 50 and 16. The first batch
+	// (a00..a49) fails; the second must still be read.
 	g.failID = a[5]
 	resp := fusion.Response{Nodes: []fusion.Node{
 		{Handle: seed("A")}, {Handle: seed("B")}, {Handle: seed("C")}, {Handle: seed("D")},
@@ -412,8 +452,8 @@ func TestImpactDependentsHydrateInBatchesOfAtMost50(t *testing.T) {
 
 	got := listDependents(context.Background(), g, code.New(), resp, dependentsPage{Limit: 100})
 
-	if len(g.batches) != 2 || g.batches[0] != 50 || g.batches[1] != 12 {
-		t.Fatalf("batch sizes = %v, want [50 12]", g.batches)
+	if !slices.Equal(g.batches, []int{50, 16}) {
+		t.Fatalf("batch sizes = %v, want [50 16]", g.batches)
 	}
 	if d := got[seed("A")]; d.Complete || d.Total != 10 || d.Entries[0].Name != "a50" {
 		t.Fatalf("A: complete %v, total %d; want incomplete with a50..a59 kept", d.Complete, d.Total)
@@ -641,9 +681,25 @@ func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
 }
 
 // wantInterfaceNote is the requirement's sentence, copied as a literal oracle.
-const wantInterfaceNote = "This index can omit implementers declared in external test packages or " +
-	"build-constrained files, implementers outside the interface's own package and its importing packages, " +
-	"other interfaces with the same or a larger method set, and references in function signatures and bodies."
+const wantInterfaceNote = wantHandOpening + "In hand-resolved packages, this index can omit implementers declared " +
+	"in external test packages or build-constrained files, implementers outside the interface's own package and " +
+	"its importing packages, other interfaces with the same or a larger method set, and references in function " +
+	"signatures and bodies."
+
+// The sentences every Go seed's note opens with, copied from the
+// fusion-gateway delta as literal oracles (go-type-checked-uses-trial D4).
+const (
+	wantCheckedLead = "This symbol's package was type-checked, so uses from type-checked packages, functions used " +
+		"as values included, are linked by the type checker."
+	wantHandLead     = "This symbol's package was not type-checked and uses the hand resolver."
+	wantEither       = "Dependents can come from either provider; the limits below apply only to dependents in hand-resolved packages."
+	wantStale        = "An importer not re-checked since this symbol changed can still point to the wrong live target until it is edited or reindexed."
+	wantHandOpening  = wantHandLead + " " + wantEither + " " + wantStale + " "
+	wantConstNote    = "In hand-resolved packages, this index links no use of a Go constant or variable."
+	wantValueUseText = "In hand-resolved packages, this index links only calls made inside function and method " +
+		"bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and calls in " +
+		"package-level variable initializers."
+)
 
 // TestImpactDependentsGoInterfaceCarriesNote: a Go interface seed's dependents
 // carry the note beside complete and total on a healthy read, and keep it when
@@ -701,9 +757,7 @@ func TestImpactDependentsGoInterfaceCarriesNote(t *testing.T) {
 }
 
 // wantValueUseNote is the requirement's sentence, copied as a literal oracle.
-const wantValueUseNote = "This index links only calls made inside function and method bodies, so it can omit " +
-	"uses as a value (a struct field, an argument, a map or slice entry) and calls in package-level variable " +
-	"initializers."
+const wantValueUseNote = wantHandOpening + wantValueUseText
 
 // TestImpactDependentsGoCallablesCarryValueUseNote: a Go function or method
 // seed's dependents begin their note with the value-use sentence beside
@@ -763,7 +817,7 @@ func TestImpactDependentsGoCallablesCarryValueUseNote(t *testing.T) {
 }
 
 // wantTypeUseNote is the requirement's sentence, copied as a literal oracle.
-const wantTypeUseNote = "This index links a Go type from type declarations, package-level variable and " +
+const wantTypeUseNote = wantHandOpening + "In hand-resolved packages, this index links a Go type from type declarations, package-level variable and " +
 	"constant types, and function signatures and receivers in the same module, so it can omit functions that " +
 	"build or convert it in their bodies, map, channel, function, generic and variadic types that use it, uses " +
 	"it cannot bind to one declaration across build variants or test packages, and references from another module."
@@ -826,9 +880,8 @@ func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 	})
 }
 
-// TestImpactDependentsOtherSeedsCarryNoNote: only Go interfaces, structs, named
-// types, functions and methods get a note. A Go constant and variable (same
-// language) kill a check of the language alone; a TypeScript interface,
+// TestImpactDependentsOtherSeedsCarryNoNote: only Go seeds get a note (Go
+// constants and variables too, since go-type-checked-uses-trial D4); a TypeScript interface,
 // function, method and class and a Python class (other languages, kinds a Go
 // note covers or neighbours) each kill a check of the kind alone; a handle that
 // is not an entity ID carries none either.
@@ -836,8 +889,6 @@ func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 // spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 	for _, seed := range []string{
-		depPrefix + "github-com-acme-engine.golang.const.DefaultLimit",
-		depPrefix + "github-com-acme-engine.golang.var.ErrClosed",
 		depPrefix + "github-com-acme-web.typescript.class.Widget",
 		depPrefix + "github-com-acme-web.typescript.type.Props",
 		depPrefix + "github-com-acme-web.typescript.function.render",
@@ -876,8 +927,8 @@ func TestImpactDependentsCoverageRowsNameTheirTests(t *testing.T) {
 		}
 		src.Write(b)
 	}
-	if len(coverage) != 5 {
-		t.Fatalf("coverage has %d rows, want the 5 Go rows", len(coverage))
+	if len(coverage) != 7 {
+		t.Fatalf("coverage has %d rows, want the 7 Go rows", len(coverage))
 	}
 	for k, row := range coverage {
 		if row.test == "" || !strings.Contains(src.String(), "\nfunc "+row.test+"(t *testing.T) {") {

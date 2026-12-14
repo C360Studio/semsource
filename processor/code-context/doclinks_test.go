@@ -670,7 +670,7 @@ type blockedDependentReads struct {
 }
 
 func (g blockedDependentReads) Entities(ctx context.Context, ids []string) (fusion.Hydration, error) {
-	if slices.Equal(ids, []string{linkCaller}) {
+	if slices.Contains(ids, linkCaller) {
 		<-ctx.Done()
 		return fusion.Hydration{}, ctx.Err()
 	}

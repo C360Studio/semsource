@@ -1,0 +1,4221 @@
+{
+  "entries": [
+    {
+      "ID": "E11",
+      "Repo": "github-com-c360studio-semteams",
+      "Path": "cmd/semteams/chainpause/decision_handler.go",
+      "Symbol": "NewNATSPauseDataReader",
+      "TgtRepo": "github-com-c360studio-semteams",
+      "TgtPath": "cmd/semteams/chainpause/decision_handler.go",
+      "Tgt": "DefaultGraphQueryEntitySubject",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "E8",
+      "Repo": "github-com-c360studio-semteams",
+      "Path": "cmd/semteams/chain/entity_reader.go",
+      "Symbol": "NewNATSEntityReader",
+      "TgtRepo": "github-com-c360studio-semteams",
+      "TgtPath": "cmd/semteams/chain/entity_reader.go",
+      "Tgt": "DefaultGraphQueryEntitySubject",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "H1",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/ast/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H2",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/audio/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H3",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/cfgfile/handler.go",
+      "Symbol": "ConfigHandler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H4",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/git/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H5",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/image/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H6",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/url/handler.go",
+      "Symbol": "URLHandler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "H7",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "handler/video/handler.go",
+      "Symbol": "Handler",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "handler/handler.go",
+      "Tgt": "SourceHandler",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.implements"
+      ]
+    },
+    {
+      "ID": "K1",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "processor/source-manifest/component.go",
+      "Symbol": "marshalManifest",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestPayload",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "K2",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "processor/source-manifest/component.go",
+      "Symbol": "publishManifest",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestType",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "K3",
+      "Repo": "github-com-c360studio-semsource",
+      "Path": "processor/source-manifest/payload_registry.go",
+      "Symbol": "RegisterPayloads",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestPayload",
+      "Hand": null,
+      "Checked": [
+        "code.relationship.uses"
+      ]
+    },
+    {
+      "ID": "K5",
+      "Repo": "github-com-c360studio-semteams",
+      "Path": "cmd/semteams/semsource/payload.go",
+      "Symbol": "RegisterPayloads",
+      "TgtRepo": "github-com-c360studio-semsource",
+      "TgtPath": "processor/source-manifest/payloads.go",
+      "Tgt": "ManifestPayload",
+      "Hand": null,
+      "Checked": null,
+      "Why": "target in another repository: peers map only functions and methods"
+    }
+  ],
+  "repos": [
+    {
+      "check_seconds": 19.911128228,
+      "dropped_hand_retyped": 0,
+      "edges_after": {
+        "code.relationship.calls": 27430,
+        "code.relationship.embeds": 66,
+        "code.relationship.implements": 753,
+        "code.relationship.references": 1394,
+        "code.relationship.uses": 24679
+      },
+      "failures": null,
+      "files": 1460,
+      "files_checked": 1223,
+      "gopls_checked": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 753,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_http_test-go-mockComponentWithDebug",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_http_test-go-mockComponentWithDebug",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_http_test.go",
+              "Name": "mockComponentWithDebug",
+              "Start": 462,
+              "End": 465,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-ingest-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-ingest-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-ingest/component.go",
+              "Name": "Component",
+              "Start": 53,
+              "End": 194,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentWithDebug",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentWithDebug",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/attack_test.go",
+              "Name": "attackMockComponentWithDebug",
+              "Start": 244,
+              "End": 246,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentMassiveDebug",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentMassiveDebug",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/attack_test.go",
+              "Name": "attackMockComponentMassiveDebug",
+              "Start": 219,
+              "End": 221,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery_test-go-mockDebugProvider",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery_test-go-mockDebugProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery_test.go",
+              "Name": "mockDebugProvider",
+              "Start": 230,
+              "End": 232,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_state_test-go-stateHealthComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_state_test-go-stateHealthComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_state_test.go",
+              "Name": "stateHealthComponent",
+              "Start": 28,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-rule-processor-go-Processor",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-rule-processor-go-Processor",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/rule/processor.go",
+              "Name": "Processor",
+              "Start": 36,
+              "End": 111,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-DebugStatusProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "DebugStatusProvider",
+              "Start": 90,
+              "End": 94,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-index-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-index-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-index/component.go",
+              "Name": "Component",
+              "Start": 32,
+              "End": 92,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery_test-go-portsHealthFlowComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-discovery_test-go-portsHealthFlowComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery_test.go",
+              "Name": "portsHealthFlowComponent",
+              "Start": 245,
+              "End": 245,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_storeregistry_test-go-stopObservingProvider",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_storeregistry_test-go-stopObservingProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_storeregistry_test.go",
+              "Name": "stopObservingProvider",
+              "Start": 41,
+              "End": 45,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-components_implementing_test-go-plainComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-components_implementing_test-go-plainComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/components_implementing_test.go",
+              "Name": "plainComponent",
+              "Start": 32,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_start_barrier_test-go-stopOrderProvider",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_start_barrier_test-go-stopOrderProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_start_barrier_test.go",
+              "Name": "stopOrderProvider",
+              "Start": 341,
+              "End": 343,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.gateway-graph-gateway-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.gateway-graph-gateway-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "gateway/graph-gateway/component.go",
+              "Name": "Component",
+              "Start": 29,
+              "End": 41,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_rulepack_init_test-go-rulePackInitProbe",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_rulepack_init_test-go-rulePackInitProbe",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_rulepack_init_test.go",
+              "Name": "rulePackInitProbe",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.pkg-security-product_test-go-product",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.pkg-security-product_test-go-product",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "pkg/security/product_test.go",
+              "Name": "product",
+              "Start": 36,
+              "End": 39,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-index-temporal-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-index-temporal-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-index-temporal/component.go",
+              "Name": "Component",
+              "Start": 28,
+              "End": 52,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_suite_test-go-suiteComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_suite_test-go-suiteComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_suite_test.go",
+              "Name": "suiteComponent",
+              "Start": 25,
+              "End": 37,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.composition-clash_test-go-portsComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.composition-clash_test-go-portsComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "composition/clash_test.go",
+              "Name": "portsComponent",
+              "Start": 21,
+              "End": 21,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.output-websocket-websocket-go-output",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.output-websocket-websocket-go-output",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "output/websocket/websocket.go",
+              "Name": "output",
+              "Start": 36,
+              "End": 77,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_lifecycle_test-go-lifecycleTestComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_lifecycle_test-go-lifecycleTestComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "lifecycleTestComponent",
+              "Start": 52,
+              "End": 69,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-rule_pack_bind_test-go-rulePackBinder",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-rule_pack_bind_test-go-rulePackBinder",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/rule_pack_bind_test.go",
+              "Name": "rulePackBinder",
+              "Start": 33,
+              "End": 42,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_http_test-go-mockComponentWithDebug",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_http_test-go-mockComponentWithDebug",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_http_test.go",
+              "Name": "mockComponentWithDebug",
+              "Start": 462,
+              "End": 465,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-embedding-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-embedding-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-embedding/component.go",
+              "Name": "Component",
+              "Start": 41,
+              "End": 110,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_helpers_test-go-baseDiscoverable",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_helpers_test-go-baseDiscoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_helpers_test.go",
+              "Name": "baseDiscoverable",
+              "Start": 21,
+              "End": 21,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_start_barrier_test-go-stopOrderComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_start_barrier_test-go-stopOrderComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_start_barrier_test.go",
+              "Name": "stopOrderComponent",
+              "Start": 326,
+              "End": 330,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentMassiveDebug",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentMassiveDebug",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/attack_test.go",
+              "Name": "attackMockComponentMassiveDebug",
+              "Start": 219,
+              "End": 221,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-query-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-query-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-query/component.go",
+              "Name": "Component",
+              "Start": 25,
+              "End": 54,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-registry_test_helpers_test-go-declarationTestComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-registry_test_helpers_test-go-declarationTestComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/registry_test_helpers_test.go",
+              "Name": "declarationTestComponent",
+              "Start": 11,
+              "End": 16,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_lifecycle_test-go-lifecycleStoreProvider",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_lifecycle_test-go-lifecycleStoreProvider",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "lifecycleStoreProvider",
+              "Start": 151,
+              "End": 154,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentWithDebug",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-attack_test-go-attackMockComponentWithDebug",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/attack_test.go",
+              "Name": "attackMockComponentWithDebug",
+              "Start": 244,
+              "End": 246,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_startup_test-go-gatewayComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_startup_test-go-gatewayComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_startup_test.go",
+              "Name": "gatewayComponent",
+              "Start": 19,
+              "End": 19,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_lifecycle_test-go-shellLifecycleComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_lifecycle_test-go-shellLifecycleComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_lifecycle_test.go",
+              "Name": "shellLifecycleComponent",
+              "Start": 499,
+              "End": 512,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-test_helpers_test-go-SimpleMockComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-test_helpers_test-go-SimpleMockComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/test_helpers_test.go",
+              "Name": "SimpleMockComponent",
+              "Start": 5,
+              "End": 7,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.storage-objectstore-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.storage-objectstore-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "storage/objectstore/component.go",
+              "Name": "Component",
+              "Start": 79,
+              "End": 112,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_state_test-go-stateHealthComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_state_test-go-stateHealthComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_state_test.go",
+              "Name": "stateHealthComponent",
+              "Start": 28,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-ingest-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-ingest-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-ingest/component.go",
+              "Name": "Component",
+              "Start": 53,
+              "End": 194,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-heartbeat_test-go-healthComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-heartbeat_test-go-healthComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/heartbeat_test.go",
+              "Name": "healthComponent",
+              "Start": 73,
+              "End": 76,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.component-lifecycle_example_test-go-sensor",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.component-lifecycle_example_test-go-sensor",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/lifecycle_example_test.go",
+              "Name": "sensor",
+              "Start": 16,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_helpers_test-go-mockDiscoverableComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_helpers_test-go-mockDiscoverableComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_helpers_test.go",
+              "Name": "mockDiscoverableComponent",
+              "Start": 31,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.internal-flowgraph-flowgraph_test-go-mockFlowGraphComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.internal-flowgraph-flowgraph_test-go-mockFlowGraphComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "internal/flowgraph/flowgraph_test.go",
+              "Name": "mockFlowGraphComponent",
+              "Start": 469,
+              "End": 472,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_port_facts_test-go-portFactsDiscoverable",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_port_facts_test-go-portFactsDiscoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_port_facts_test.go",
+              "Name": "portFactsDiscoverable",
+              "Start": 21,
+              "End": 25,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-clustering-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-clustering-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-clustering/component.go",
+              "Name": "Component",
+              "Start": 39,
+              "End": 71,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_supervisor_test-go-blockingHealthComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_supervisor_test-go-blockingHealthComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_supervisor_test.go",
+              "Name": "blockingHealthComponent",
+              "Start": 109,
+              "End": 115,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_storeregistry_test-go-storeProviderComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_storeregistry_test-go-storeProviderComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_storeregistry_test.go",
+              "Name": "storeProviderComponent",
+              "Start": 29,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-rule-processor-go-Processor",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-rule-processor-go-Processor",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/rule/processor.go",
+              "Name": "Processor",
+              "Start": 36,
+              "End": 111,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-components_implementing_test-go-seamComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-components_implementing_test-go-seamComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/components_implementing_test.go",
+              "Name": "seamComponent",
+              "Start": 22,
+              "End": 25,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-lexical-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-lexical-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-lexical/component.go",
+              "Name": "Component",
+              "Start": 29,
+              "End": 61,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_start_barrier_test-go-barrierTestComponent",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-component_manager_start_barrier_test-go-barrierTestComponent",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/component_manager_start_barrier_test.go",
+              "Name": "barrierTestComponent",
+              "Start": 24,
+              "End": 35,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.service-startup_observability_test-go-startupDiscoverable",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.service-startup_observability_test-go-startupDiscoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "service/startup_observability_test.go",
+              "Name": "startupDiscoverable",
+              "Start": 546,
+              "End": 549,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-index-spatial-component-go-Component",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.processor-graph-index-spatial-component-go-Component",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "processor/graph-index-spatial/component.go",
+              "Name": "Component",
+              "Start": 28,
+              "End": 52,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.component-discovery-go-Discoverable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "component/discovery.go",
+              "Name": "Discoverable",
+              "Start": 17,
+              "End": 29,
+              "Kind": "interface"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 753,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "gopls_dropped_hand": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 1,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semengine.golang.struct.message-storable_test-go-TestStoredEntity",
+              "Tgt": "acme.trial.github-com-c360studio-semengine.golang.interface.graph-graphable-go-Graphable"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.struct.message-storable_test-go-TestStoredEntity",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "message/storable_test.go",
+              "Name": "TestStoredEntity",
+              "Start": 9,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semengine.golang.interface.graph-graphable-go-Graphable",
+              "Repo": "github-com-c360studio-semengine",
+              "Path": "graph/graphable.go",
+              "Name": "Graphable",
+              "Start": 59,
+              "End": 65,
+              "Kind": "interface"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 1,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "hand_edges": {
+        "code.relationship.calls": 20666,
+        "code.relationship.embeds": 67,
+        "code.relationship.implements": 116,
+        "code.relationship.references": 1399
+      },
+      "repo": "github-com-c360studio-semengine"
+    },
+    {
+      "check_seconds": 7.338732631,
+      "dropped_hand_retyped": 0,
+      "edges_after": {
+        "code.relationship.calls": 12676,
+        "code.relationship.embeds": 28,
+        "code.relationship.implements": 189,
+        "code.relationship.references": 439,
+        "code.relationship.uses": 9577
+      },
+      "failures": null,
+      "files": 824,
+      "files_checked": 726,
+      "gopls_checked": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 189,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-image-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-image-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/image-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 39,
+              "End": 43,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "CoalesceProvider",
+              "Start": 53,
+              "End": 55,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-cfgfile-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-cfgfile-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/cfgfile-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 44,
+              "End": 48,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "CoalesceProvider",
+              "Start": 53,
+              "End": 55,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-doc-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-doc-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/doc-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 49,
+              "End": 53,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "CoalesceProvider",
+              "Start": 53,
+              "End": 55,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-video-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-video-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/video-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 39,
+              "End": 46,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "CoalesceProvider",
+              "Start": 53,
+              "End": 55,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-audio-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-audio-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/audio-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 39,
+              "End": 43,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-CoalesceProvider",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "CoalesceProvider",
+              "Start": 53,
+              "End": 55,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-handler-go-Handler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-handler-go-Handler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/handler.go",
+              "Name": "Handler",
+              "Start": 48,
+              "End": 51,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-git-handler-go-Handler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-git-handler-go-Handler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/git/handler.go",
+              "Name": "Handler",
+              "Start": 81,
+              "End": 104,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-handler_test-go-mockHandler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-handler_test-go-mockHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler_test.go",
+              "Name": "mockHandler",
+              "Start": 30,
+              "End": 37,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-image-handler-go-Handler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-image-handler-go-Handler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/image/handler.go",
+              "Name": "Handler",
+              "Start": 59,
+              "End": 70,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-audio-handler-go-Handler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-audio-handler-go-Handler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/audio/handler.go",
+              "Name": "Handler",
+              "Start": 61,
+              "End": 71,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-handler-go-ConfigHandler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-handler-go-ConfigHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/cfgfile/handler.go",
+              "Name": "ConfigHandler",
+              "Start": 54,
+              "End": 57,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-video-handler-go-Handler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-video-handler-go-Handler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/video/handler.go",
+              "Name": "Handler",
+              "Start": 59,
+              "End": 71,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-handler-go-URLHandler",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-handler-go-URLHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/url/handler.go",
+              "Name": "URLHandler",
+              "Start": 36,
+              "End": 43,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceHandler",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceHandler",
+              "Start": 62,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cmd-semsource-legacy_lifecycle_test-go-legacyNamedReaderStub",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cmd-semsource-legacy_lifecycle-go-legacyBucketReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cmd-semsource-legacy_lifecycle_test-go-legacyNamedReaderStub",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cmd/semsource/legacy_lifecycle_test.go",
+              "Name": "legacyNamedReaderStub",
+              "Start": 80,
+              "End": 85,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cmd-semsource-legacy_lifecycle-go-legacyBucketReader",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cmd/semsource/legacy_lifecycle.go",
+              "Name": "legacyBucketReader",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cmd-semsource-legacy_lifecycle_test-go-legacyReaderStub",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cmd-semsource-legacy_lifecycle-go-legacyBucketReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cmd-semsource-legacy_lifecycle_test-go-legacyReaderStub",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cmd/semsource/legacy_lifecycle_test.go",
+              "Name": "legacyReaderStub",
+              "Start": 13,
+              "End": 17,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cmd-semsource-legacy_lifecycle-go-legacyBucketReader",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cmd/semsource/legacy_lifecycle.go",
+              "Name": "legacyBucketReader",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_doc-go-docWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_doc-go-docWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_doc.go",
+              "Name": "docWizard",
+              "Start": 13,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_video-go-videoWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_video-go-videoWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_video.go",
+              "Name": "videoWizard",
+              "Start": 13,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_url-go-urlWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_url-go-urlWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_url.go",
+              "Name": "urlWizard",
+              "Start": 9,
+              "End": 9,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_repo-go-repoWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_repo-go-repoWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_repo.go",
+              "Name": "repoWizard",
+              "Start": 11,
+              "End": 11,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_ast-go-astWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_ast-go-astWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_ast.go",
+              "Name": "astWizard",
+              "Start": 13,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_audio-go-audioWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_audio-go-audioWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_audio.go",
+              "Name": "audioWizard",
+              "Start": 11,
+              "End": 11,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_image-go-imageWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_image-go-imageWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_image.go",
+              "Name": "imageWizard",
+              "Start": 13,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_cfg-go-cfgWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_cfg-go-cfgWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_cfg.go",
+              "Name": "cfgWizard",
+              "Start": 13,
+              "End": 13,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_git-go-gitWizard",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.cli-wizard_git-go-gitWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/wizard_git.go",
+              "Name": "gitWizard",
+              "Start": 16,
+              "End": 16,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.cli-registry-go-SourceWizard",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "cli/registry.go",
+              "Name": "SourceWizard",
+              "Start": 6,
+              "End": 22,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-languages_test-go-langConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-ast-handler-go-Config"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-languages_test-go-langConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/languages_test.go",
+              "Name": "langConfig",
+              "Start": 83,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-ast-handler-go-Config",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/handler.go",
+              "Name": "Config",
+              "Start": 35,
+              "End": 44,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-handler_test-go-stubConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-ast-handler-go-Config"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-handler_test-go-stubConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/handler_test.go",
+              "Name": "stubConfig",
+              "Start": 15,
+              "End": 23,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-ast-handler-go-Config",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/handler.go",
+              "Name": "Config",
+              "Start": 35,
+              "End": 44,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-objectstore-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-objectstore-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/objectstore-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 46,
+              "End": 49,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-handler_test-go-stubConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-handler_test-go-stubConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/handler_test.go",
+              "Name": "stubConfig",
+              "Start": 15,
+              "End": 23,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-handler_test-go-stubMultiPathSourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-handler_test-go-stubMultiPathSourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/cfgfile/handler_test.go",
+              "Name": "stubMultiPathSourceConfig",
+              "Start": 32,
+              "End": 36,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-handler_test-go-stubSourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-handler_test-go-stubSourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/url/handler_test.go",
+              "Name": "stubSourceConfig",
+              "Start": 18,
+              "End": 23,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-languages_test-go-langConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-ast-languages_test-go-langConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/ast/languages_test.go",
+              "Name": "langConfig",
+              "Start": 83,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-git-handler-go-localCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-git-handler-go-localCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/git/handler.go",
+              "Name": "localCfg",
+              "Start": 569,
+              "End": 569,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-ast-source-determinism_repo_test-go-detSourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-ast-source-determinism_repo_test-go-detSourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/ast-source/determinism_repo_test.go",
+              "Name": "detSourceConfig",
+              "Start": 59,
+              "End": 62,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-git-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-git-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/git-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 40,
+              "End": 45,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-handler_test-go-stubURLSourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-handler_test-go-stubURLSourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/url/handler_test.go",
+              "Name": "stubURLSourceConfig",
+              "Start": 350,
+              "End": 353,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-handler_test-go-mockConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-handler_test-go-mockConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler_test.go",
+              "Name": "mockConfig",
+              "Start": 12,
+              "End": 17,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-handler_test-go-stubSourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-handler_test-go-stubSourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/cfgfile/handler_test.go",
+              "Name": "stubSourceConfig",
+              "Start": 14,
+              "End": 18,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-watcher_contract_test-go-watchSourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-url-watcher_contract_test-go-watchSourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/url/watcher_contract_test.go",
+              "Name": "watchSourceConfig",
+              "Start": 13,
+              "End": 15,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-video-handler_test-go-sourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-video-handler_test-go-sourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/video/handler_test.go",
+              "Name": "sourceConfig",
+              "Start": 72,
+              "End": 81,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-video-watch_symlink_internal_test-go-stubConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-video-watch_symlink_internal_test-go-stubConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/video/watch_symlink_internal_test.go",
+              "Name": "stubConfig",
+              "Start": 39,
+              "End": 39,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-cfgfile-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-cfgfile-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/cfgfile-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 44,
+              "End": 48,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-image-handler_test-go-sourceConfig",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-image-handler_test-go-sourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/image/handler_test.go",
+              "Name": "sourceConfig",
+              "Start": 81,
+              "End": 87,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-fanout_test-go-stubCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-cfgfile-fanout_test-go-stubCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/cfgfile/fanout_test.go",
+              "Name": "stubCfg",
+              "Start": 80,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-supersession-lifecycle_keyframe_test-go-kfSource",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-supersession-lifecycle_keyframe_test-go-kfSource",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/supersession/lifecycle_keyframe_test.go",
+              "Name": "kfSource",
+              "Start": 145,
+              "End": 147,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-doc-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-doc-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/doc-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 49,
+              "End": 53,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-image-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-image-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/image-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 39,
+              "End": 43,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-objectstore-handler_test-go-mismatchedCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-objectstore-handler_test-go-mismatchedCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/objectstore/handler_test.go",
+              "Name": "mismatchedCfg",
+              "Start": 190,
+              "End": 190,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-git-handler_test-go-srcCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-git-handler_test-go-srcCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/git/handler_test.go",
+              "Name": "srcCfg",
+              "Start": 55,
+              "End": 61,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-objectstore-handler_test-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.handler-objectstore-handler_test-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/objectstore/handler_test.go",
+              "Name": "sourceCfg",
+              "Start": 149,
+              "End": 152,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-audio-source-component-go-sourceCfg",
+              "Tgt": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.struct.processor-audio-source-component-go-sourceCfg",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "processor/audio-source/component.go",
+              "Name": "sourceCfg",
+              "Start": 39,
+              "End": 43,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semsource.golang.interface.handler-handler-go-SourceConfig",
+              "Repo": "github-com-c360studio-semsource",
+              "Path": "handler/handler.go",
+              "Name": "SourceConfig",
+              "Start": 14,
+              "End": 48,
+              "Kind": "interface"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 189,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "gopls_dropped_hand": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 0,
+        "reported_sample": null,
+        "total": 0,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "hand_edges": {
+        "code.relationship.calls": 10106,
+        "code.relationship.embeds": 28,
+        "code.relationship.implements": 19,
+        "code.relationship.references": 439
+      },
+      "repo": "github-com-c360studio-semsource"
+    },
+    {
+      "check_seconds": 21.63044259,
+      "dropped_hand_retyped": 0,
+      "edges_after": {
+        "code.relationship.calls": 3665,
+        "code.relationship.embeds": 9,
+        "code.relationship.implements": 235,
+        "code.relationship.references": 280,
+        "code.relationship.uses": 3568
+      },
+      "failures": null,
+      "files": 265,
+      "files_checked": 239,
+      "gopls_checked": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 235,
+        "reported_sample": [
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "NATSEntityReader",
+              "Start": 75,
+              "End": 78,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/commands/implementspec/command_test.go",
+              "Name": "recordingReader",
+              "Start": 307,
+              "End": 310,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-projectspecplan-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-projectspecplan-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/projectspecplan/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-renderopenspec-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-renderopenspec-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/renderopenspec/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 20,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitartifact/derivation_test.go",
+              "Name": "fakeEntityTripleReader",
+              "Start": 79,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "durableGraph",
+              "Start": 21,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/analyzeproof/analyzer_test.go",
+              "Name": "fakeReader",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxruntime-attestation_runner_test-go-fakeEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxruntime-attestation_runner_test-go-fakeEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/sandboxruntime/attestation_runner_test.go",
+              "Name": "fakeEntityReader",
+              "Start": 45,
+              "End": 49,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-fakeEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-fakeEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler_test.go",
+              "Name": "fakeEntityReader",
+              "Start": 43,
+              "End": 46,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "fakeReader",
+              "Start": 20,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-querysandboxattestation-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-querysandboxattestation-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/querysandboxattestation/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 17,
+              "End": 21,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-EntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "EntityReader",
+              "Start": 107,
+              "End": 109,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-MultiEntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "NATSEntityReader",
+              "Start": 75,
+              "End": 78,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-MultiEntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "MultiEntityTripleReader",
+              "Start": 60,
+              "End": 63,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-MultiEntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitartifact/derivation_test.go",
+              "Name": "fakeEntityTripleReader",
+              "Start": 79,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-MultiEntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "MultiEntityTripleReader",
+              "Start": 60,
+              "End": 63,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitartifact/derivation_test.go",
+              "Name": "fakeEntityTripleReader",
+              "Start": 79,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-fakeEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-fakeEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler_test.go",
+              "Name": "fakeEntityReader",
+              "Start": 43,
+              "End": 46,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "durableGraph",
+              "Start": 21,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "NATSEntityReader",
+              "Start": 75,
+              "End": 78,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-renderopenspec-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-renderopenspec-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/renderopenspec/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 20,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "fakeReader",
+              "Start": 20,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-querysandboxattestation-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-querysandboxattestation-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/querysandboxattestation/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 17,
+              "End": 21,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxruntime-attestation_runner_test-go-fakeEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxruntime-attestation_runner_test-go-fakeEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/sandboxruntime/attestation_runner_test.go",
+              "Name": "fakeEntityReader",
+              "Start": 45,
+              "End": 49,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-projectspecplan-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-projectspecplan-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/projectspecplan/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/commands/implementspec/command_test.go",
+              "Name": "recordingReader",
+              "Start": 307,
+              "End": 310,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/analyzeproof/analyzer_test.go",
+              "Name": "fakeReader",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chain-entity_reader-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "EntityTripleReader",
+              "Start": 52,
+              "End": 54,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-GateProjection"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "durableGraph",
+              "Start": 21,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-GateProjection",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "GateProjection",
+              "Start": 41,
+              "End": 43,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakePublisher",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-GateProjection"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "fakePublisher",
+              "Start": 39,
+              "End": 42,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-GateProjection",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "GateProjection",
+              "Start": 41,
+              "End": 43,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-projection-go-NATSProjection",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-GateProjection"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-projection-go-NATSProjection",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/projection.go",
+              "Name": "NATSProjection",
+              "Start": 37,
+              "End": 41,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-GateProjection",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "GateProjection",
+              "Start": 41,
+              "End": 43,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-projection-go-approvalRequester"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "durableGraph",
+              "Start": 21,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-projection-go-approvalRequester",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/projection.go",
+              "Name": "approvalRequester",
+              "Start": 31,
+              "End": 33,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler-go-NATSPauseDataReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-PauseDataReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler-go-NATSPauseDataReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "NATSPauseDataReader",
+              "Start": 358,
+              "End": 361,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-PauseDataReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "PauseDataReader",
+              "Start": 80,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-staticPauseDataReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-PauseDataReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-staticPauseDataReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler_test.go",
+              "Name": "staticPauseDataReader",
+              "Start": 28,
+              "End": 32,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-decision_handler-go-PauseDataReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler.go",
+              "Name": "PauseDataReader",
+              "Start": 80,
+              "End": 82,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-renderopenspec-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-renderopenspec-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/renderopenspec/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 20,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chain-entity_reader-go-NATSEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chain/entity_reader.go",
+              "Name": "NATSEntityReader",
+              "Start": 75,
+              "End": 78,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "durableGraph",
+              "Start": 21,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-pauser_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser_test.go",
+              "Name": "fakeReader",
+              "Start": 20,
+              "End": 24,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxruntime-attestation_runner_test-go-fakeEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxruntime-attestation_runner_test-go-fakeEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/sandboxruntime/attestation_runner_test.go",
+              "Name": "fakeEntityReader",
+              "Start": 45,
+              "End": 49,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-derivation_test-go-fakeEntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitartifact/derivation_test.go",
+              "Name": "fakeEntityTripleReader",
+              "Start": 79,
+              "End": 83,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/commands/implementspec/command_test.go",
+              "Name": "recordingReader",
+              "Start": 307,
+              "End": 310,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-fakeEntityReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-chainpause-decision_handler_test-go-fakeEntityReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/decision_handler_test.go",
+              "Name": "fakeEntityReader",
+              "Start": 43,
+              "End": 46,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/analyzeproof/analyzer_test.go",
+              "Name": "fakeReader",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-querysandboxattestation-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-querysandboxattestation-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/querysandboxattestation/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 17,
+              "End": 21,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-projectspecplan-executor_test-go-fakeReader",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-projectspecplan-executor_test-go-fakeReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/projectspecplan/executor_test.go",
+              "Name": "fakeReader",
+              "Start": 22,
+              "End": 26,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-approvalpause-pauser-go-EntityTripleReader",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/pauser.go",
+              "Name": "EntityTripleReader",
+              "Start": 36,
+              "End": 38,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxmanager-runner_mock_test-go-noopPublisher",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxmanager-runner_mock_test-go-noopPublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/sandboxmanager/runner_mock_test.go",
+              "Name": "noopPublisher",
+              "Start": 69,
+              "End": 69,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingPublisher",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-commands-implementspec-command_test-go-recordingPublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/commands/implementspec/command_test.go",
+              "Name": "recordingPublisher",
+              "Start": 317,
+              "End": 319,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitautoresearchbaseline-executor_test-go-fakePub",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitautoresearchbaseline-executor_test-go-fakePub",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitautoresearchbaseline/executor_test.go",
+              "Name": "fakePub",
+              "Start": 18,
+              "End": 21,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-approvalpause-replay_test-go-durableGraph",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/approvalpause/replay_test.go",
+              "Name": "durableGraph",
+              "Start": 21,
+              "End": 34,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxmanager-manager_test-go-fakePublisher",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-sandboxmanager-manager_test-go-fakePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/sandboxmanager/manager_test.go",
+              "Name": "fakePublisher",
+              "Start": 32,
+              "End": 36,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitdevviatestmeasurement-executor_test-go-fakePub",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitdevviatestmeasurement-executor_test-go-fakePub",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitdevviatestmeasurement/executor_test.go",
+              "Name": "fakePub",
+              "Start": 15,
+              "End": 18,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakePub",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-analyzeproof-analyzer_test-go-fakePub",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/analyzeproof/analyzer_test.go",
+              "Name": "fakePub",
+              "Start": 38,
+              "End": 41,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-executor_test-go-fakeTriplePublisher",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-emitartifact-executor_test-go-fakeTriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/emitartifact/executor_test.go",
+              "Name": "fakeTriplePublisher",
+              "Start": 24,
+              "End": 28,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          },
+          {
+            "Edge": {
+              "Pred": "code.relationship.implements",
+              "Src": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-researchdecide-executor_test-go-fakeTriplePublisher",
+              "Tgt": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher"
+            },
+            "Src": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.struct.cmd-semteams-tools-researchdecide-executor_test-go-fakeTriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/tools/researchdecide/executor_test.go",
+              "Name": "fakeTriplePublisher",
+              "Start": 16,
+              "End": 19,
+              "Kind": "struct"
+            },
+            "Tgt": {
+              "ID": "acme.trial.github-com-c360studio-semteams.golang.interface.cmd-semteams-chainpause-pauser-go-TriplePublisher",
+              "Repo": "github-com-c360studio-semteams",
+              "Path": "cmd/semteams/chainpause/pauser.go",
+              "Name": "TriplePublisher",
+              "Start": 16,
+              "End": 18,
+              "Kind": "interface"
+            },
+            "Reported": true
+          }
+        ],
+        "total": 235,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "gopls_dropped_hand": {
+        "errors_sample": null,
+        "query_errors": 0,
+        "reported": 0,
+        "reported_sample": null,
+        "total": 0,
+        "unreported": null,
+        "unreported_count": 0
+      },
+      "hand_edges": {
+        "code.relationship.calls": 3233,
+        "code.relationship.embeds": 9,
+        "code.relationship.implements": 2,
+        "code.relationship.references": 282
+      },
+      "repo": "github-com-c360studio-semteams"
+    }
+  ]
+}

@@ -194,6 +194,12 @@ search, no external embedding service). The `semembed` service (`:8081`) is gate
 > nothing about watched sources) before relying on `doc_context` links or `mentioned_in`.
 > See [`configs/tiers/README.md`](configs/tiers/README.md).
 
+> **Go type checking:** the image carries the Go toolchain, and ast-source loads each Go module it
+> indexes with the `go` command, which downloads the module's dependencies. `GOPROXY`, `GOPRIVATE`,
+> `GONOSUMDB` and `GOMODCACHE` pass through from your shell; private modules also need git
+> credentials in the container. Offline, or without a mounted module cache, a module whose
+> dependencies are not cached keeps hand-resolved edges, and every Go answer's note says which.
+
 ### UI profile — add the SemSource workbench
 
 ```bash

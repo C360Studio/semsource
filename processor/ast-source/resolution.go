@@ -66,7 +66,7 @@ func parseFingerprint(r *semsourceast.ParseResult) string {
 		// Every edge list a parser resolves against other files, so a
 		// sweep republishes a file whose targets moved without its bytes
 		// changing (go-interface-implementers D6).
-		for _, list := range [][]string{e.Calls, e.Implements, e.References, e.Embeds, e.Parameters, e.Returns} {
+		for _, list := range [][]string{e.Calls, e.Implements, e.References, e.Embeds, e.Parameters, e.Returns, e.Uses, {e.Provider}} {
 			for _, target := range list {
 				h.Write([]byte(target))
 				h.Write([]byte{0})
@@ -194,7 +194,7 @@ func (pw *pathWatcher) withholdFoldedTargets(results []*semsourceast.ParseResult
 	}
 }
 
-// dropFoldedTargets removes from r's call and implements targets every ID
+// dropFoldedTargets removes from r's call, implements and uses targets every ID
 // the last seed or sweep's fold withheld, and puts back the parser's
 // pre-upgrade value for every upgraded type reference whose definition is
 // withheld, so those entries are exactly what base published
@@ -213,6 +213,7 @@ func (pw *pathWatcher) dropFoldedTargets(r *semsourceast.ParseResult) {
 		}
 		e.Calls = withoutWithheld(e.Calls, withheld)
 		e.Implements = withoutWithheld(e.Implements, withheld)
+		e.Uses = withoutWithheld(e.Uses, withheld)
 		e.RestoreWithheld(withheld)
 	}
 }

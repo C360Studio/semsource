@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	semsourceast "github.com/c360studio/semsource/source/ast"
 )
@@ -93,9 +94,13 @@ func (c *Component) relinkPath(ctx context.Context, pw *pathWatcher) {
 
 // relinkGuard accepts a re-link walk only when it resolved against its
 // seed's inputs: the same parsed files with the same content, the same files
-// failing to parse, a readable root go.mod, and every module, workspace and
-// package input its parses read also read by the seed's with the same value.
-// Anything else, a key the seed never read included, refuses.
+// failing to parse, a readable root go.mod, every module, workspace and
+// package input its parses read also read by the seed's with the same value,
+// and the same type-check module files. Anything else, a key the seed never
+// read included, refuses. An accepted re-link reuses the seed's type check
+// rather than running the go command again, so a package input only the go
+// command reads (an embedded file, a replacement module's source) cannot
+// change what it publishes.
 func (c *Component) relinkGuard(pw *pathWatcher) func([]*semsourceast.ParseResult, passPeers) error {
 	return func(results []*semsourceast.ParseResult, peers passPeers) error {
 		if peers.err != nil {
@@ -114,6 +119,17 @@ func (c *Component) relinkGuard(pw *pathWatcher) func([]*semsourceast.ParseResul
 		}
 		if ok, key := peers.inputs.CoveredBy(pw.seedInputs); !ok {
 			return fmt.Errorf("%w: resolution input %q", errRelinkRefused, key)
+		}
+		if pw.routes[".go"] == "go" {
+			now := checkInputs(pw.root, results)
+			for _, k := range slices.Sorted(maps.Keys(now)) {
+				if was, ok := pw.seedCheckInputs[k]; !ok || was != now[k] {
+					return fmt.Errorf("%w: type-check input %q", errRelinkRefused, k)
+				}
+			}
+			if len(now) != len(pw.seedCheckInputs) {
+				return fmt.Errorf("%w: the type-check inputs changed", errRelinkRefused)
+			}
 		}
 		return nil
 	}

@@ -145,6 +145,18 @@ type pathWatcher struct {
 	seedInputs *golang.InputRecord
 	seedHashes map[string]string
 	seedFailed map[string]bool
+	// seedCheckInputs are the module files the seed's type check loaded with
+	// (checkInputs), which a re-link must also find unchanged.
+	seedCheckInputs map[string]string
+	// seedResolution is the seed's type check, which a guarded re-link
+	// applies again with its own peers instead of running the go command.
+	seedResolution *golang.Resolution
+
+	// goDecls is the root's Go declarations as the last full pass and the
+	// watch parses since left them, so a watch re-check of one package can
+	// still target the rest of the root (go-type-checked-uses-trial D6).
+	goDeclsMu sync.Mutex
+	goDecls   golang.DeclIndex
 }
 
 // Component implements the ast-source processor.
@@ -622,8 +634,14 @@ func (c *Component) seedPath(ctx context.Context, pw *pathWatcher) (int, error) 
 			pw.seedHashes[r.Path] = r.Hash
 		}
 		pw.seedFailed = maps.Clone(pw.parseFailed)
+		pw.seedCheckInputs = checkInputs(pw.root, results)
 	}
 
+	res := c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
+	if c.frozen() {
+		pw.seedResolution = res
+	}
+	pw.setGoDecls(results)
 	pw.withholdFoldedTargets(results)
 	fps := fingerprints(results)
 
@@ -772,6 +790,9 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				})
 			}
 
+			// The edited file's package is re-checked as a whole, and every
+			// sibling whose edges changed republishes after it (D6).
+			siblings := c.recheckPackage(ctx, pw, event.Result)
 			pw.dropFoldedTargets(event.Result)
 			if err := c.publishAndRecord(ctx, pw, event.Result, parseFingerprint(event.Result), true); err != nil {
 				c.logger.Warn("Failed to publish parse result",
@@ -782,12 +803,18 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 				// A symbol the edit removed or restored is judged by the
 				// file's new contains set, which no sweep may come to read
 				// (#458 D2).
+				c.publishSiblings(ctx, pw, siblings)
 				c.triggerLifecycleAfterSettle(ctx, pw)
 			}
 		}
 	case semsourceast.OpDelete:
 		c.logger.Debug("File deleted", "path", event.Path)
 		c.watchContainers(ctx, pw, func() []string { return pw.removeFiles(event.Path) })
+		// The package loses the file: its siblings re-check without it (D6).
+		if strings.EqualFold(filepath.Ext(event.Path), ".go") {
+			pw.updateGoDecls(nil, event.Path)
+			c.publishSiblings(ctx, pw, c.recheckDir(ctx, pw, filepath.Dir(filepath.ToSlash(event.Path)), nil, event.Path))
+		}
 		if c.deleteTriggersLifecycleRun() {
 			req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
 			req.Deleted = []string{filepath.ToSlash(event.Path)}
@@ -800,6 +827,11 @@ func (c *Component) handleWatchEvent(ctx context.Context, pw *pathWatcher, event
 			"path", event.Path,
 			"error", event.Error)
 		c.incrementErrors()
+		// A Go file that no longer parses leaves its package uncheckable:
+		// the siblings re-check, without it, and fall back to hand (D6).
+		if event.Result == nil && strings.EqualFold(filepath.Ext(event.Path), ".go") {
+			c.publishSiblings(ctx, pw, c.recheckDir(ctx, pw, filepath.Dir(filepath.ToSlash(event.Path)), nil, event.Path))
+		}
 	}
 }
 
@@ -902,7 +934,13 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 			return 0, 0, err
 		}
 	}
+	if guard != nil && pw.seedResolution != nil {
+		c.reapplySeedCheck(pw, results, peers)
+	} else {
+		c.typeCheck(ctx, pw, results, moduleLoads(pw.root, results), peers, nil)
+	}
 	failedChanged := !maps.Equal(prevFailed, pw.parseFailed)
+	pw.setGoDecls(results)
 
 	// Decide what changed before deduplicating: the dedup needs it to
 	// know whose drops are already counted.
