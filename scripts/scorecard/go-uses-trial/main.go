@@ -1,8 +1,11 @@
 // Command go-uses-trial measures #712's Go type-checked uses trial without a
 // stack (go-type-checked-uses-trial task 3.3): it runs the hand parser and
-// then the type checker over each repository of a corpus-rel.sh tree, and
-// reports the hand baseline beside the checked result, the 13 inventory
-// entries, and every checked edge gopls does not report.
+// then the type checker over each repository of a corpus-rel.sh tree, with
+// the other repositories as peers and the parser's import admission, as a
+// deployment indexing the tree does, and reports the hand baseline beside the
+// checked result, the 13 inventory entries, and every checked edge gopls
+// does not witness: a reference to the target inside the source's own
+// declaration, in the edge's role (judge.go).
 //
 //	go run ./scripts/scorecard/go-uses-trial -corpus <corpus-rel tree> -gopls <gopls> -keys scripts/scorecard/results/rel-v1 -out report.json
 package main
@@ -17,6 +20,7 @@ import (
 	goparser "go/parser"
 	"go/token"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,9 +40,9 @@ import (
 var skipDirs = map[string]bool{"vendor": true, "testdata": true, "node_modules": true, ".git": true}
 
 type entity struct {
-	ID, Path, Name string
-	Start, End     int
-	Kind           string
+	ID, Repo, Path, Name string
+	Start, End           int
+	Kind                 string
 }
 
 type edge struct {
@@ -76,13 +80,23 @@ func edgesOf(e *ast.CodeEntity, ids map[string]bool) []edge {
 	return out
 }
 
-func run(ctx context.Context, corpus, repo string) (*repoRun, error) {
+// parseRepo runs the hand parser over repo's Go files, with peers when
+// lookup is set, and returns the parser, the results and the module roots.
+func parseRepo(ctx context.Context, corpus, repo string, lookup golang.PeerLookup) (*golang.Parser, []*ast.ParseResult, []string, error) {
 	root := filepath.Join(corpus, repo)
 	auth := entityid.Authority{Org: "acme", Platform: "trial"}
 	p := golang.NewParser(auth, repo, root)
+	// The root module claim always rides along, as a deployment's pass gives
+	// it: without it a parse records no declarations for a view.
+	mod, err := golang.ReadRootModule(root)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	p.SetPeers(lookup, mod)
 	var results []*ast.ParseResult
-	mods := map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	var mods []string
+	ctx = ast.WithWalkScope(ctx) // what a full pass parses in; BuildView reads it
+	err = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -91,7 +105,7 @@ func run(ctx context.Context, corpus, repo string) (*repoRun, error) {
 				return filepath.SkipDir
 			}
 			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
-				mods[path] = true
+				mods = append(mods, path)
 			}
 			return nil
 		}
@@ -104,19 +118,75 @@ func run(ctx context.Context, corpus, repo string) (*repoRun, error) {
 		}
 		return nil
 	})
+	return p, results, mods, err
+}
+
+// peerLookup is what a deployment indexing every repository gives repo: the
+// other repositories' views, a package owned by the one module path that
+// claims it (as ast-source's registry answers).
+func peerLookup(views map[string]*golang.View, repo string) golang.PeerLookup {
+	return func(importPath string) *golang.PeerPackage {
+		var owner *golang.View
+		for r, v := range views {
+			if r == repo || v == nil || importPath != v.ModulePath && !strings.HasPrefix(importPath, v.ModulePath+"/") {
+				continue
+			}
+			if owner != nil {
+				return nil
+			}
+			owner = v
+		}
+		if owner == nil {
+			return nil
+		}
+		return owner.Packages[importPath]
+	}
+}
+
+// buildViews parses every repository once without peers, as each one's
+// first pass does, and returns each one's view and every entity ID of the
+// tree.
+func buildViews(ctx context.Context, corpus string, repos []string) (map[string]*golang.View, map[string]bool) {
+	views := map[string]*golang.View{}
+	ids := map[string]bool{}
+	for _, repo := range repos {
+		p, results, _, err := parseRepo(ctx, corpus, repo, nil)
+		if err != nil {
+			log.Fatalf("%s: %v", repo, err)
+		}
+		for _, res := range results {
+			for _, e := range res.Entities {
+				if e.Type != ast.TypeFile && e.Type != ast.TypePackage {
+					ids[e.ID] = true
+				}
+			}
+		}
+		mod, err := golang.ReadRootModule(filepath.Join(corpus, repo))
+		if err != nil {
+			continue
+		}
+		views[repo] = p.BuildView(results, mod)
+	}
+	return views, ids
+}
+
+// run parses repo with its peers, records the hand edges to any entity of
+// the tree (ids), type-checks it through the parser's admission and records
+// the edges after.
+func run(ctx context.Context, corpus, repo string, lookup golang.PeerLookup, ids map[string]bool) (*repoRun, error) {
+	root := filepath.Join(corpus, repo)
+	p, results, mods, err := parseRepo(ctx, corpus, repo, lookup)
 	if err != nil {
 		return nil, err
 	}
 	r := &repoRun{Repo: repo, Files: len(results), entities: map[string]entity{},
 		hand: map[edge]bool{}, after: map[edge]bool{}, checkedID: map[string]bool{}}
-	ids := map[string]bool{}
 	for _, res := range results {
 		for _, e := range res.Entities {
 			if e.Type == ast.TypeFile || e.Type == ast.TypePackage {
 				continue
 			}
-			ids[e.ID] = true
-			r.entities[e.ID] = entity{e.ID, filepath.ToSlash(res.Path), e.Name, e.StartLine, e.EndLine, string(e.Type)}
+			r.entities[e.ID] = entity{e.ID, repo, filepath.ToSlash(res.Path), e.Name, e.StartLine, e.EndLine, string(e.Type)}
 		}
 	}
 	for _, res := range results {
@@ -127,12 +197,12 @@ func run(ctx context.Context, corpus, repo string) (*repoRun, error) {
 		}
 	}
 	var loads []golang.CheckLoad
-	for m := range mods {
+	for _, m := range mods {
 		loads = append(loads, golang.CheckLoad{Dir: m, Pattern: "./..."})
 	}
 	sort.Slice(loads, func(i, j int) bool { return loads[i].Dir < loads[j].Dir })
 	start := time.Now()
-	r.Failures = golang.Check(ctx, golang.CheckConfig{Root: root, Loads: loads}, results)
+	r.Failures = golang.Check(ctx, golang.CheckConfig{Root: root, Loads: loads, Admission: p.Admission()}, results)
 	r.Seconds = time.Since(start).Seconds()
 	for _, res := range results {
 		checked := false
@@ -192,8 +262,8 @@ func isDecl(f *goast.File, id *goast.Ident) bool {
 
 // loc is one gopls location.
 type loc struct {
-	file string
-	line int
+	file      string
+	line, col int
 }
 
 // goplsQuery runs gopls references or implementation at pos from the
@@ -220,11 +290,12 @@ func goplsQuery(gopls, verb, dir string, file string, line, col int) ([]loc, err
 		if err != nil {
 			continue
 		}
+		c, _ := strconv.Atoi(strings.SplitN(parts[2], "-", 2)[0])
 		f := parts[0]
 		if r, err := filepath.EvalSymlinks(f); err == nil {
 			f = r
 		}
-		locs = append(locs, loc{f, n})
+		locs = append(locs, loc{f, n, c})
 	}
 	return locs, nil
 }
@@ -249,70 +320,186 @@ type verdict struct {
 	Err      string `json:",omitempty"`
 }
 
-// verify asks gopls about every edge in edges, one query per target.
-func verify(gopls, root string, ents map[string]entity, edges []edge, workers int) []verdict {
-	byTgt := map[string][]edge{}
+// verify asks gopls about every edge in edges, one query per target and
+// querying module: a target of root's repository from its own declaration in
+// its module; a peer's from the caller's module, at the declaration in the
+// caller's own copy of the peer's module (what the caller compiles against).
+// Each edge is then judged against the reported locations (judge).
+func verify(gopls, corpus, root string, ents map[string]entity, edges []edge, workers int) []verdict {
+	repo := filepath.Base(root)
+	type job struct{ tgt, verb, modDir string }
+	groups := map[job][]edge{}
 	for _, e := range edges {
-		byTgt[e.Tgt+"|"+queryVerb(e.Pred)] = append(byTgt[e.Tgt+"|"+queryVerb(e.Pred)], e)
+		j := job{tgt: e.Tgt, verb: queryVerb(e.Pred)}
+		if ents[e.Tgt].Repo != repo {
+			j.modDir = moduleDir(root, filepath.Join(root, ents[e.Src].Path))
+		}
+		groups[j] = append(groups[j], e)
 	}
-	keys := make([]string, 0, len(byTgt))
-	for k := range byTgt {
-		keys = append(keys, k)
+	jobs := make([]job, 0, len(groups))
+	for j := range groups {
+		jobs = append(jobs, j)
 	}
-	sort.Strings(keys)
-	realRoot, _ := filepath.EvalSymlinks(root)
+	sort.Slice(jobs, func(i, k int) bool { return fmt.Sprint(jobs[i]) < fmt.Sprint(jobs[k]) })
+	v := &verifier{gopls: gopls, corpus: corpus, root: root, ents: ents, srcs: &files{}, deps: &depDirs{}}
+	v.realRoot, _ = filepath.EvalSymlinks(root)
 	var mu sync.Mutex
 	var out []verdict
-	jobs := make(chan string)
+	ch := make(chan job)
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for k := range jobs {
-				group := byTgt[k]
-				tgt := ents[group[0].Tgt]
-				file, line, col, ok := position(root, tgt)
-				var locs []loc
-				var qerr error
-				if !ok {
-					qerr = fmt.Errorf("no declaration position for %s", tgt.ID)
-				} else {
-					locs, qerr = goplsQuery(gopls, queryVerb(group[0].Pred), moduleDir(root, file), file, line, col)
-				}
-				var vs []verdict
-				for _, e := range group {
-					src := ents[e.Src]
-					v := verdict{Edge: e, Src: src, Tgt: tgt}
-					if qerr != nil {
-						v.Err = qerr.Error()
-					} else {
-						srcFile := filepath.Join(realRoot, src.Path)
-						for _, l := range locs {
-							if l.file != srcFile {
-								continue
-							}
-							if e.Pred == ast.CodeImplements && l.line == src.Start ||
-								e.Pred != ast.CodeImplements && l.line >= src.Start && l.line <= src.End {
-								v.Reported = true
-								break
-							}
-						}
-					}
-					vs = append(vs, v)
-				}
+			for j := range ch {
+				vs := v.answer(j.tgt, j.verb, j.modDir, groups[j])
 				mu.Lock()
 				out = append(out, vs...)
 				mu.Unlock()
 			}
 		}()
 	}
-	for _, k := range keys {
-		jobs <- k
+	for _, j := range jobs {
+		ch <- j
 	}
-	close(jobs)
+	close(ch)
 	wg.Wait()
 	return out
+}
+
+// verifier is what verify's workers share.
+type verifier struct {
+	gopls, corpus, root, realRoot string
+	ents                          map[string]entity
+	srcs                          *files
+	deps                          *depDirs
+}
+
+// answer runs one gopls query for target tgtID (from its own module, or
+// from modDir for a peer) and judges every edge of group against it.
+func (v *verifier) answer(tgtID, verb, modDir string, group []edge) []verdict {
+	tgt := v.ents[tgtID]
+	var file, dir string
+	var line, col int
+	var ok bool
+	if modDir == "" {
+		file, line, col, ok = position(filepath.Join(v.corpus, tgt.Repo), tgt)
+		dir = moduleDir(filepath.Join(v.corpus, tgt.Repo), file)
+	} else {
+		file, line, col, ok = v.deps.position(v.corpus, modDir, tgt)
+		dir = modDir
+	}
+	var locs []loc
+	var qerr error
+	if !ok {
+		qerr = fmt.Errorf("no declaration position for %s", tgt.ID)
+	} else {
+		locs, qerr = goplsQuery(v.gopls, verb, dir, file, line, col)
+	}
+	vs := make([]verdict, 0, len(group))
+	for _, e := range group {
+		src := v.ents[e.Src]
+		vd := verdict{Edge: e, Src: src, Tgt: tgt}
+		if qerr != nil {
+			vd.Err = qerr.Error()
+		} else {
+			srcFile := filepath.Join(v.realRoot, src.Path)
+			vd.Reported = judge(v.srcs.get(srcFile), srcFile, src, tgt, e.Pred, locs)
+		}
+		vs = append(vs, vd)
+	}
+	return vs
+}
+
+// depDirs finds a peer's declaration in a caller module's copy of the peer.
+type depDirs struct {
+	mu   sync.Mutex
+	dirs map[[2]string]string // (caller module dir, module path) -> its directory
+}
+
+// position is tgt's declaration in modDir's copy of tgt's repository module:
+// the file at tgt's path under the directory the go command selects for the
+// module, and the declaration of tgt's name (and receiver) there, which may
+// sit on another line than in the corpus checkout.
+func (d *depDirs) position(corpus, modDir string, tgt entity) (string, int, int, bool) {
+	modPath, err := golang.ReadRootModule(filepath.Join(corpus, tgt.Repo))
+	if err != nil {
+		return "", 0, 0, false
+	}
+	key := [2]string{modDir, modPath}
+	d.mu.Lock()
+	dir, known := d.dirs[key]
+	d.mu.Unlock()
+	if !known {
+		cmd := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", modPath)
+		cmd.Dir = modDir
+		if b, err := cmd.Output(); err == nil {
+			dir = strings.TrimSpace(string(b))
+		}
+		d.mu.Lock()
+		if d.dirs == nil {
+			d.dirs = map[[2]string]string{}
+		}
+		d.dirs[key] = dir
+		d.mu.Unlock()
+	}
+	if dir == "" {
+		return "", 0, 0, false
+	}
+	recv := receiverOf(filepath.Join(corpus, tgt.Repo, tgt.Path), tgt)
+	file := filepath.Join(dir, tgt.Path)
+	fset := token.NewFileSet()
+	f, err := goparser.ParseFile(fset, file, nil, goparser.SkipObjectResolution)
+	if err != nil {
+		return "", 0, 0, false
+	}
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*goast.FuncDecl)
+		if ok && fn.Name.Name == tgt.Name && recvName(fn) == recv {
+			p := fset.Position(fn.Name.Pos())
+			return file, p.Line, p.Column, true
+		}
+	}
+	return "", 0, 0, false
+}
+
+// receiverOf is the receiver type name of the function tgt declares at its
+// line in file, or "" for a function.
+func receiverOf(file string, tgt entity) string {
+	fset := token.NewFileSet()
+	f, err := goparser.ParseFile(fset, file, nil, goparser.SkipObjectResolution)
+	if err != nil {
+		return ""
+	}
+	for _, decl := range f.Decls {
+		if fn, ok := decl.(*goast.FuncDecl); ok && fn.Name.Name == tgt.Name && fset.Position(fn.Pos()).Line == tgt.Start {
+			return recvName(fn)
+		}
+	}
+	return ""
+}
+
+func recvName(fn *goast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return ""
+	}
+	t := fn.Recv.List[0].Type
+	for {
+		switch x := t.(type) {
+		case *goast.StarExpr:
+			t = x.X
+			continue
+		case *goast.IndexExpr:
+			t = x.X
+			continue
+		case *goast.IndexListExpr:
+			t = x.X
+			continue
+		case *goast.Ident:
+			return x.Name
+		}
+		return ""
+	}
 }
 
 func queryVerb(pred string) string {
@@ -418,8 +605,8 @@ func findEntries(runs map[string]*repoRun, keys []keyEntry) []entryResult {
 		switch {
 		case len(srcs) == 0 || len(tgts) == 0:
 			res.Why = fmt.Sprintf("entity not found (sources %d, targets %d)", len(srcs), len(tgts))
-		case k.Repo != k.TgtRepo:
-			res.Why = "target in another repository: no in-pass edge; the trial maps only peer functions and methods"
+		case len(res.Checked) == 0 && k.Repo != k.TgtRepo:
+			res.Why = "target in another repository: peers map only functions and methods"
 		case len(res.Checked) == 0 && !r.checkedID[srcs[0]]:
 			res.Why = "source file did not type-check"
 		}
@@ -435,6 +622,7 @@ func main() {
 	out := flag.String("out", "go-uses-trial.json", "report path")
 	workers := flag.Int("workers", 4, "parallel gopls queries")
 	flag.StringVar(&goplsRemote, "remote", goplsRemote, "gopls -remote daemon for every query")
+	only := flag.String("only", "", "ask gopls about this repository's edges only (the others still serve as peers)")
 	flag.Parse()
 	if *corpus == "" {
 		log.Fatal("-corpus is required")
@@ -444,21 +632,30 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	var names []string
+	for _, d := range dirs {
+		if d.IsDir() {
+			names = append(names, d.Name())
+		}
+	}
+	views, ids := buildViews(ctx, *corpus, names)
 	runs := map[string]*repoRun{}
+	ents := map[string]entity{}
+	for _, name := range names {
+		r, err := run(ctx, *corpus, name, peerLookup(views, name), ids)
+		if err != nil {
+			log.Fatalf("%s: %v", name, err)
+		}
+		runs[name] = r
+		maps.Copy(ents, r.entities)
+	}
 	report := map[string]any{}
 	var repos []map[string]any
-	for _, d := range dirs {
-		if !d.IsDir() {
-			continue
-		}
-		r, err := run(ctx, *corpus, d.Name())
-		if err != nil {
-			log.Fatalf("%s: %v", d.Name(), err)
-		}
-		runs[d.Name()] = r
+	for _, name := range names {
+		r := runs[name]
 		rep := summarize(r)
-		if *gopls != "" {
-			compareGopls(rep, r, filepath.Join(*corpus, r.Repo), *gopls, *workers)
+		if *gopls != "" && (*only == "" || *only == name) {
+			compareGopls(rep, r, *corpus, ents, *gopls, *workers)
 		}
 		repos = append(repos, rep)
 		log.Printf("%s: %d files, %d checked, %.1fs, %d failures", r.Repo, r.Files, r.Checked, r.Seconds, len(r.Failures))
@@ -523,7 +720,8 @@ func tally(vs []verdict) map[string]any {
 
 // compareGopls asks gopls about every checked edge and every hand edge the
 // check dropped, and records the tallies in rep.
-func compareGopls(rep map[string]any, r *repoRun, root, gopls string, workers int) {
+func compareGopls(rep map[string]any, r *repoRun, corpus string, ents map[string]entity, gopls string, workers int) {
+	root := filepath.Join(corpus, r.Repo)
 	var checkedEdges, dropped []edge
 	for e := range r.after {
 		if r.checkedID[e.Src] {
@@ -551,7 +749,7 @@ func compareGopls(rep map[string]any, r *repoRun, root, gopls string, workers in
 		if k == "gopls_dropped_hand" {
 			es = dropped
 		}
-		t := tally(verify(gopls, root, r.entities, es, workers))
+		t := tally(verify(gopls, corpus, root, ents, es, workers))
 		log.Printf("%s %s: %d edges, %d reported, %d unreported, %d query errors",
 			r.Repo, k, t["total"], t["reported"], t["unreported_count"], t["query_errors"])
 		if n := t["query_errors"].(int); n > 0 && n == t["total"].(int) {

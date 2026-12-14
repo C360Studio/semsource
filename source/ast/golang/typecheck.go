@@ -202,6 +202,38 @@ type checker struct {
 	// good holds the root-relative files every loaded package containing them
 	// type-checked cleanly; bad those in a package that did not.
 	good, bad map[string]bool
+	// local and peer cache the admission's answers by import path and the
+	// importing directory, which is all they read.
+	local map[[2]string]bool
+	peer  map[[2]string]*PeerPackage
+}
+
+// admitsLocal is Admission.Local, cached.
+func (c *checker) admitsLocal(path, fromRel string) bool {
+	if c.cfg.Admission.Local == nil {
+		return true
+	}
+	k := [2]string{path, filepath.Dir(fromRel)}
+	ok, known := c.local[k]
+	if !known {
+		ok = c.cfg.Admission.Local(path, fromRel)
+		c.local[k] = ok
+	}
+	return ok
+}
+
+// peerPackage is Admission.Peer, cached.
+func (c *checker) peerPackage(path, fromRel string) *PeerPackage {
+	if c.cfg.Admission.Peer == nil {
+		return nil
+	}
+	k := [2]string{path, filepath.Dir(fromRel)}
+	pp, known := c.peer[k]
+	if !known {
+		pp = c.cfg.Admission.Peer(path, fromRel)
+		c.peer[k] = pp
+	}
+	return pp
 }
 
 // Check loads the Go packages a pass parsed with Go's package loader and,
@@ -215,6 +247,7 @@ func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []C
 		cfg: cfg, ix: newCheckIndex(results, cfg.Decls),
 		calls: pairs{}, uses: pairs{}, impls: pairs{},
 		good: map[string]bool{}, bad: map[string]bool{},
+		local: map[[2]string]bool{}, peer: map[[2]string]*PeerPackage{},
 		roots: []string{cfg.Root},
 	}
 	if resolved, err := filepath.EvalSymlinks(cfg.Root); err == nil && resolved != cfg.Root {
@@ -475,7 +508,7 @@ func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object
 	if rel, in := c.rel(pos.Filename); in {
 		// The source's own package needs no admission; any other passes the
 		// hand resolver's (a nested or replaced module stays unresolved).
-		if path != pkg.Types.Path() && c.cfg.Admission.Local != nil && !c.cfg.Admission.Local(path, fromRel) {
+		if path != pkg.Types.Path() && !c.admitsLocal(path, fromRel) {
 			return ""
 		}
 		return c.ix.byDecl[declKey{rel, pos.Line, obj.Name()}]
@@ -488,10 +521,10 @@ func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object
 // only a package the hand resolver's admission names from fromRel.
 func (c *checker) peerTarget(path, fromRel string, obj types.Object) string {
 	fn, ok := obj.(*types.Func)
-	if !ok || c.cfg.Admission.Peer == nil {
+	if !ok {
 		return ""
 	}
-	pp := c.cfg.Admission.Peer(path, fromRel)
+	pp := c.peerPackage(path, fromRel)
 	if pp == nil {
 		return ""
 	}
@@ -560,11 +593,11 @@ func (c *checker) collectImplements(pkgs []*packages.Package) {
 			if i.id == t.id || c.impls.has(t.id, i.id) {
 				continue
 			}
-			if c.target(t.pkg, fromRel, i.obj) != i.id {
-				continue // the hand resolver's admission withholds it
-			}
 			it := i.obj.Type().Underlying().(*types.Interface)
-			if types.Implements(t.obj.Type(), it) || types.Implements(types.NewPointer(t.obj.Type()), it) {
+			if !types.Implements(t.obj.Type(), it) && !types.Implements(types.NewPointer(t.obj.Type()), it) {
+				continue
+			}
+			if c.target(t.pkg, fromRel, i.obj) == i.id { // the hand resolver's admission may withhold it
 				c.impls.add(t.id, i.id)
 			}
 		}
