@@ -859,22 +859,45 @@ func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object
 // source is matched: export data's positions can be synthetic. A field of
 // another package passes the same local admission as every other target.
 //
+// The field's file must also have type-checked in every package holding it
+// (a field of a package with errors, or whose test variant has errors, is the
+// hand resolver's, which links none; #722 review 2, finding 2), and must sit
+// in a directory the go command's ./... matches: a package under testdata/ or
+// a directory starting with _ or . loads only from export data in a full
+// pass, so matching it in a re-check would make the two disagree (#722
+// review 2, finding 1).
+//
 // shortcut: a field declared in a cgo file is never matched (its physical
 // file is the go command's generated copy, outside the root); upgrade if cgo
 // structs show up in a question.
+// shortcut: a field under testdata/ or a _ or . directory gets no uses;
+// upgrade if code outside tests imports such a package in a measured corpus.
 func (c *checker) fieldTarget(pkg *packages.Package, fromRel string, field *types.Var) string {
 	if field.Pkg() == nil || !c.fromSyntax[field.Pkg()] {
 		return ""
 	}
 	pos := pkg.Fset.PositionFor(field.Pos(), false)
 	rel, in := c.rel(pos.Filename)
-	if !pos.IsValid() || !in {
+	if !pos.IsValid() || !in || !c.checked(rel) || !wildcardMatches(rel) {
 		return ""
 	}
 	if path := field.Pkg().Path(); path != pkg.Types.Path() && !c.admitsLocal(path, fromRel) {
 		return ""
 	}
 	return c.ix.byField[fieldKey{rel, pos.Line, pos.Column, field.Name()}]
+}
+
+// wildcardMatches reports whether the go command's ./... from the root would
+// match the package of the root-relative file rel: no directory of it is
+// testdata or starts with _ or . (go help packages).
+func wildcardMatches(rel string) bool {
+	dirs := strings.Split(filepath.ToSlash(filepath.Dir(rel)), "/")
+	for _, d := range dirs {
+		if d == "testdata" || strings.HasPrefix(d, "_") || (strings.HasPrefix(d, ".") && d != ".") {
+			return false
+		}
+	}
+	return true
 }
 
 // isField reports whether obj is a struct field.

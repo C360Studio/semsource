@@ -2,6 +2,8 @@ package golang
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -435,6 +437,100 @@ func TestFieldEntitiesThroughParenthesesKeepLiteralSignatures(t *testing.T) {
 	for src, want := range map[string]string{"pv": fieldIDPrefix + "pp-pp-go-P-Value", "qw": fieldIDPrefix + "pp-pp-go-Q-W"} {
 		if e := entityByID(results, p+src); e == nil || !slices.Contains(e.Uses, want) {
 			t.Errorf("%s: Uses = %v, want %s", src, e.Uses, want)
+		}
+	}
+}
+
+// fieldUses is e's uses that name a field entity.
+func fieldUses(e *ast.CodeEntity) []string {
+	var out []string
+	for _, u := range e.Uses {
+		if strings.HasPrefix(u, fieldIDPrefix) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// checkUse runs one load over a fresh parse of root, as a seed (./...) or as
+// a watch re-check of ./use with the owner beside it, and returns use.Read's
+// field uses.
+func checkUse(t *testing.T, root, owner string, recheck bool) []string {
+	t.Helper()
+	results := parseModule(t, root)
+	cfg := CheckConfig{Root: root, Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}
+	checked := results
+	if recheck {
+		use, others := splitResults(results, "use/use.go")
+		cfg.Loads = []CheckLoad{{Dir: root, Pattern: "./use", Also: []string{"./" + owner}}}
+		cfg.Decls, checked = DeclsOf(others), use
+	}
+	Check(context.Background(), cfg, checked)
+	e := entityByID(results, "acme.test-platform.proj.golang.function.use-use-go-Read")
+	if e == nil {
+		t.Fatal("no Read entity")
+	}
+	return fieldUses(e)
+}
+
+// A field of a package that failed type checking, in its own files or only in
+// its test variant, has no incoming checked edge on a seed or a re-check, and
+// gains it once the error is fixed (#722 review 2, finding 2).
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckFieldOfAFailedPackageHasNoIncomingEdge(t *testing.T) {
+	needGo(t)
+	const good = "package config\n\ntype Config struct{ SourceRoots []string }\n"
+	field := fieldIDPrefix + "config-config-go-Config-SourceRoots"
+	for _, tc := range []struct{ name, file, src string }{
+		{"error in the package", "config/bad.go", "package config\n\nfunc Bad(c Config) int { return len(c.SourceRoots) + missing }\n"},
+		{"error in its test variant", "config/config_test.go", "package config\n\nvar _ = missing\n"},
+	} {
+		root := writeModule(t, map[string]string{
+			"go.mod":           "module example.com/fe\n\ngo 1.22\n",
+			"config/config.go": good,
+			tc.file:            tc.src,
+			"use/use.go":       "package use\n\nimport \"example.com/fe/config\"\n\nfunc Read(c config.Config) []string { return c.SourceRoots }\n",
+		})
+		for _, recheck := range []bool{false, true} {
+			if got := checkUse(t, root, "config", recheck); len(got) != 0 {
+				t.Errorf("%s, recheck %v: field uses %v, want none", tc.name, recheck, got)
+			}
+		}
+		if err := os.Remove(filepath.Join(root, tc.file)); err != nil {
+			t.Fatal(err)
+		}
+		for _, recheck := range []bool{false, true} {
+			if got := checkUse(t, root, "config", recheck); !slices.Equal(got, []string{field}) {
+				t.Errorf("%s fixed, recheck %v: field uses %v, want %s", tc.name, recheck, got, field)
+			}
+		}
+	}
+}
+
+// A field owner the go command's ./... skips (testdata/, a _ directory) gets
+// the same answer on a seed and on an importer's re-check, so a sweep never
+// flips it (#722 review 2, finding 1). A normal owner links in both.
+// spec: code-call-graph / Checked Go edges target only indexed declarations
+func TestCheckFieldUsesAgreeBetweenSeedAndRecheck(t *testing.T) {
+	needGo(t)
+	for _, tc := range []struct {
+		owner string
+		want  []string
+	}{
+		{"config", []string{fieldIDPrefix + "config-config-go-Config-SourceRoots"}},
+		{"testdata/config", nil},
+		{"_config", nil},
+	} {
+		root := writeModule(t, map[string]string{
+			"go.mod":                "module example.com/sw\n\ngo 1.22\n",
+			tc.owner + "/config.go": "package config\n\ntype Config struct{ SourceRoots []string }\n",
+			"use/use.go": "package use\n\nimport \"example.com/sw/" + tc.owner + "\"\n\n" +
+				"func Read(c config.Config) []string { return c.SourceRoots }\n",
+		})
+		for i, recheck := range []bool{false, true, false} { // seed, importer edit, sweep
+			if got := checkUse(t, root, tc.owner, recheck); !slices.Equal(got, tc.want) {
+				t.Errorf("%s step %d: field uses %v, want %v", tc.owner, i, got, tc.want)
+			}
 		}
 	}
 }

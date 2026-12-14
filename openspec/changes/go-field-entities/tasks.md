@@ -56,4 +56,14 @@
   `TestFieldEntitiesThroughParenthesesKeepLiteralSignatures`.
 - [x] 4.5 Each fix reverted as an overlay mutant (`scripts/ateam mutate`) is caught by its test.
 
+## 5. Review round 2 (REQUEST CHANGES at 002273d)
+
+- [x] 5.1 Finding 2: a field matches only when its file type-checked in every package holding it (`c.checked`),
+  test variants included. Test: `TestCheckFieldOfAFailedPackageHasNoIncomingEdge` (no edge on a seed or a re-check,
+  restored once the error is fixed).
+- [x] 5.2 Finding 1: a field in a directory `./...` skips (testdata/, `_` or `.` prefixed) is never matched, so a
+  seed, an importer's re-check and a sweep agree; contested as a recall gain under the realism bar (PR reply). Test:
+  `TestCheckFieldUsesAgreeBetweenSeedAndRecheck`.
+- [x] 5.3 Each guard reverted as an overlay mutant is caught by its test.
+
 - [ ] 3.5 Archive this change.
