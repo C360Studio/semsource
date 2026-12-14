@@ -6,7 +6,7 @@ target entries now have an edge; the 13th (K5) has none by design. The costs are
 growing container, measured below.
 
 **Corpus:** a `corpus-rel.sh` tree (semsource `6698e9a071a9`, semengine `08a477cdd891`, semteams `508a215872c5`).
-**Build:** the checker table is PR #716 at 42de719 (review round 1 fixed); the stack numbers and the set-2002 regrade
+**Build:** the checker table is PR #716 at 42de719 (review round 1 fixed; round 2 rerun below); the stack numbers and the set-2002 regrade
 below were measured at 66f2e3a, before those fixes (main 4e1a7dc merged); `main` is 8cf9331.
 
 ## Checker against gopls (task 3.3, no stack)
@@ -29,6 +29,15 @@ Files not type-checked are those no `./...` load builds (other build tags, `test
 seconds are with a warm build cache. `implements` now compares every named type with every interface across a load's
 packages, imported or not; semsource's hand calls include its peer calls into semengine. The v1 run (66f2e3a, a
 line-span judge, no peers) reported 77,687 of 77,687.
+
+**Rerun after review round 2 (0139e4a).** The judge now credits `implements` only at the implementing type's own
+name, not anywhere on its line. The round-2 checker fixes change the watch path and attribution only inside
+declarations sharing a line, which gofmt never writes. Rerun of the edge build plus gopls over `implements` only
+(`-pred`; [`rel-712-go-uses-trial-implements.json`](rel-712-go-uses-trial-implements.json)): every repository's
+hand and checked edge counts per predicate equal the table above; 1,177 of 1,177 checked `implements` edges reported
+(semengine 753, semsource 189, semteams 235) and the 1 dropped hand `implements` too, 0 query errors, 0 load
+failures (none of the three trees holds a package input linked outside its root). `calls` and `uses` were not asked
+of gopls again; their judge is unchanged. Check seconds on this run were 20, 7 and 22 with a cold build cache.
 
 **Hand edges the checker dropped (D3) that were correct:** 9 of 9 dropped, none retyped, all reported by gopls.
 
