@@ -494,8 +494,9 @@ done
 inv "$td/corpus" t14-unpinned; st=$?
 [ "$st" = 2 ] && grep -qF "the keys are written against" "$td/stderr" && written t14-unpinned \
 	&& ok "inventory.sh refuses a corpus not at the keys' pins (exit 2), writing nothing" || fail "unpinned corpus: exit $st, $(cat "$td/stderr")"
-# The existing question, moved into the set, is the one beta.17 measured.
-got=$(jq -r '.questions[0] | (.grep_gopls[].cmd), (.semsource[] | "\(.tool) \(.args | tojson)")' "$set14" | while IFS= read -r c; do render_cmd "$c"; echo; done)
+# The existing question, moved into the set, is the one beta.17 measured, apart
+# from set 2003's doc step asking for 40 headings (#713), which beta.17 did not.
+got=$(jq -r '.questions[0] | (.grep_gopls[].cmd), (.semsource[] | "\(.tool) \(.args | if .limit == 40 then del(.limit) else . end | tojson)")' "$set14" | while IFS= read -r c; do render_cmd "$c"; echo; done)
 [ "$got" = "$(jq -r '.steps[].command' "$b17")" ] && ok "I01's commands and calls, as recorded, are beta.17's" || fail "I01's steps differ from beta.17's"
 q1=$(jq -c '.questions[0] | del(.grep_gopls, .semsource)' "$set14")
 steps17=$(jq -c '.steps' "$b17")
