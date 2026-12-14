@@ -32,6 +32,11 @@
 - [x] 4.3 `*` is substituted before the target is normalized; the probed path builds the ID.
 - [x] 4.4 A target naming a source file is that file or nothing (no extension probing).
 
-## 5. Archive
+## 5. Review round 2 (REQUEST CHANGES at 1449fee)
 
-- [ ] 5.1 Archive this change after the approving review record.
+- [x] 5.1 A `paths` target that is absolute after `*` substitution is skipped.
+- [x] 5.2 `$lib` targets go through the same explicit-file check as `paths` targets.
+
+## 6. Archive
+
+- [ ] 6.1 Archive this change after the approving review record.

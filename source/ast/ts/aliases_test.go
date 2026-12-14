@@ -309,3 +309,43 @@ func TestTSConfigPathsExplicitFileTarget(t *testing.T) {
 		assertCallsExactly(t, ents, "run", helperID("a/m.ts"))
 	}
 }
+
+// Review round 2, finding 1 (PR #726): a substitution that yields an absolute
+// path names a file outside this checkout; the in-repo decoy is not bound.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSConfigPathsAbsoluteAfterSubstitutionStaysExternal(t *testing.T) {
+	cases := []struct{ cfg, spec string }{
+		{`{"compilerOptions": {"baseUrl": ".", "paths": {"*": ["*"]}}}`, "/outside/m"},
+		{`{"compilerOptions": {"paths": {"@/*": ["*"]}}}`, "@//outside/m"},
+	}
+	for _, tc := range cases {
+		ents := parseTree(t, map[string]string{
+			"tsconfig.json": tc.cfg,
+			"outside/m.ts":  "export function helper() {}\n",
+			"src/app.ts":    "import { helper } from '" + tc.spec + "';\nfunction run() { helper(); }\n",
+		})
+		assertCallsExactly(t, ents, "run", "external:"+tc.spec+".helper")
+	}
+}
+
+// Review round 2, finding 4 (PR #726): `$lib/m.ts` names src/lib/m.ts or
+// nothing; a competing src/lib/m.ts.ts is never bound.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestLibAliasExplicitFile(t *testing.T) {
+	app := "import { helper } from '$lib/m.ts';\nfunction run() { helper(); }\n"
+	ents := parseTree(t, map[string]string{
+		"svelte.config.js": "export default {};\n",
+		"src/lib/m.ts":     "export function helper() {}\n",
+		"src/lib/m.ts.ts":  "export function helper() {}\n",
+		"src/app.ts":       app,
+	})
+	assertCallsExactly(t, ents, "run", helperID("src/lib/m.ts"))
+	ents = parseTree(t, map[string]string{
+		"svelte.config.js": "export default {};\n",
+		"src/lib/m.ts.ts":  "export function helper() {}\n",
+		"src/app.ts":       app,
+	})
+	assertCallsExactly(t, ents, "run", "external:$lib/m.ts.helper")
+}

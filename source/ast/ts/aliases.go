@@ -38,6 +38,11 @@ var svelteConfigNames = []string{"svelte.config.js", "svelte.config.ts", "svelte
 func (p *Parser) resolveTSAlias(spec, fromRelPath string) (relPath string, ok bool) {
 	cfg := p.aliasConfig(path.Dir(filepath.ToSlash(fromRelPath)))
 	for _, target := range matchTSPaths(cfg.paths, spec) {
+		// A substitution can make the target absolute (`*` -> `*` with
+		// "/outside/m"): it names a file outside this checkout.
+		if isAbsPath(target) {
+			continue
+		}
 		// Substitute first, then normalize the whole path once, so the
 		// probed file and the ID built from it are the same path.
 		if rel, ok := p.probeTSAliasTarget(path.Join(cfg.base, target)); ok {
@@ -48,12 +53,12 @@ func (p *Parser) resolveTSAlias(spec, fromRelPath string) (relPath string, ok bo
 	// kit.alias are not read (they need JavaScript evaluated), upgrade when a
 	// corpus moves its lib directory.
 	if cfg.libDir != "" && (spec == "$lib" || strings.HasPrefix(spec, "$lib/")) {
-		return p.probeTSModule(path.Join(cfg.libDir, strings.TrimPrefix(spec, "$lib")))
+		return p.probeTSAliasTarget(path.Join(cfg.libDir, strings.TrimPrefix(spec, "$lib")))
 	}
 	return "", false
 }
 
-// probeTSAliasTarget resolves a normalized `paths` target. A target that
+// probeTSAliasTarget resolves a normalized alias target (`paths` or `$lib`). A target that
 // already names a source file is that file or nothing, as in TypeScript;
 // otherwise it is probed like a relative specifier.
 func (p *Parser) probeTSAliasTarget(joined string) (relPath string, ok bool) {
