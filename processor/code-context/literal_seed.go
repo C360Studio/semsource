@@ -15,18 +15,19 @@ import (
 // the composition has no NATS client, which turns the decorator off.
 type literalLookup func(ctx context.Context, value string) ([]string, error)
 
-// indexLiteralLookup asks graph-index's predicate value filter.
+// indexLiteralLookup asks graph-index's predicate value filter on the value's
+// partition predicate.
 //
-// shortcut: graph-index reads every holder of the literal predicate in turn
-// to compare values, under its fixed 5 s query budget (go-literal-search D1);
-// upgrade to an indexed value lookup once SemEngine offers one
-// (C360Studio/semengine#1001).
+// shortcut: graph-index reads every holder of the partition in turn to compare
+// values (about 0.6 ms each on the mini, 0.9 s for the busiest partition of
+// semsource plus semengine; go-literal-search D1); upgrade to an indexed value
+// lookup once SemEngine offers one (C360Studio/semengine#1001).
 func indexLiteralLookup(r indexlookup.Requester) literalLookup {
 	if r == nil {
 		return nil
 	}
 	return func(ctx context.Context, value string) ([]string, error) {
-		return indexlookup.Holding(ctx, r, ast.CodeLiteral, value)
+		return indexlookup.Holding(ctx, r, ast.LiteralPredicate(value), value)
 	}
 }
 

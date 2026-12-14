@@ -1,5 +1,26 @@
 package ast
 
+import (
+	"fmt"
+	"hash/fnv"
+)
+
+// LiteralPartitions is how many predicates literals are spread over by an FNV-1a
+// hash of the value (go-literal-search D1, task 3.0): graph-index's value filter
+// reads every holder of one predicate, and 256 is the fewest partitions whose
+// busiest lookup (about 1,150 holders, 0.9 s) stays well inside its 5 s budget.
+const LiteralPartitions = 256
+
+// LiteralPredicate names the partition predicate holding value v. Values that
+// collide share a predicate; the lookup's value filter keeps it exact.
+func LiteralPredicate(v string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(v))
+	return literalPartition(int(h.Sum32() % LiteralPartitions))
+}
+
+func literalPartition(p int) string { return fmt.Sprintf("%s%03d", CodeLiteralPrefix, p) }
+
 // MaxLiteralBytes and MaxLiteralsPerSymbol bound what a symbol records
 // (go-literal-search D2). A query longer than MaxLiteralBytes can equal no
 // stored value, so search skips the lookup for it.

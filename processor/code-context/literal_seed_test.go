@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -24,8 +25,8 @@ import (
 
 // literalFixture parses Go source with the real parser and loads every
 // entity's triples into a MemGraph. The lookup is the requirement's reference:
-// an entity is a holder when one of its code.literal.value triples equals the
-// value byte for byte, which is graph-index's value filter.
+// graph-index lists the holders of the value's partition predicate, then keeps
+// those holding a triple on it equal to the value byte for byte.
 func literalFixture(t *testing.T, code string) (*fusiontest.MemGraph, map[string]string, literalLookup, *int) {
 	t.Helper()
 	dir := t.TempDir()
@@ -55,7 +56,7 @@ func literalFixture(t *testing.T, code string) (*fusiontest.MemGraph, map[string
 		var out []string
 		for _, e := range res.Entities {
 			for _, tr := range e.Triples() {
-				if tr.Predicate == ast.CodeLiteral && tr.Object == value {
+				if tr.Predicate == ast.LiteralPredicate(value) && tr.Object == value {
 					out = append(out, e.ID)
 					break
 				}
@@ -128,6 +129,28 @@ func TestLiteralSeeds(t *testing.T) {
 	g.SetResolve("x", ids["a"])
 	if got := seedNames(t, c, ids, sym("x")); !slices.Equal(got, []string{"a"}) {
 		t.Errorf("already seeded holder repeated: %v", got)
+	}
+}
+
+// TestLiteralPartitionCollision pins go-literal-search D1's exactness: two
+// values hashed to one partition predicate share it, and searching one finds
+// only its own holder.
+// spec: fusion-gateway / Code search finds Go symbols by the string literals and struct tags they hold
+func TestLiteralPartitionCollision(t *testing.T) {
+	a, b := "collide-0", ""
+	for i := 1; b == ""; i++ {
+		if v := fmt.Sprintf("collide-%d", i); ast.LiteralPredicate(v) == ast.LiteralPredicate(a) {
+			b = v
+		}
+	}
+	code := fmt.Sprintf("package p\n\nfunc A() string { return %q }\n\nfunc B() string { return %q }\n", a, b)
+	g, ids, lookup, _ := literalFixture(t, code)
+	c := literalSeedClient{RetrievalClient: g, lookup: lookup}
+	for q, want := range map[string]string{a: "A", b: "B"} {
+		got := seedNames(t, c, ids, fusion.ResolveQuery{Query: q, Mode: fusion.ResolveModeSymbol})
+		if !slices.Equal(got, []string{want}) {
+			t.Errorf("search %q (partition %s) seeds %v, want [%s]", q, ast.LiteralPredicate(q), got, want)
+		}
 	}
 }
 

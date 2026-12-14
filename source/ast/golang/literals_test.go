@@ -32,7 +32,7 @@ func parseLiterals(t *testing.T, code string) map[string][]string {
 		}
 		var vals []string
 		for _, tr := range e.Triples() {
-			if tr.Predicate == ast.CodeLiteral {
+			if strings.HasPrefix(tr.Predicate, ast.CodeLiteralPrefix) {
 				vals = append(vals, tr.Object.(string))
 			}
 		}

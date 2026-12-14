@@ -1,4 +1,58 @@
-# #706 task 3.0: literal lookup timing on one predicate (partial, stopped at the disk floor)
+# #706 task 3.0: literal lookup timing (one predicate, then hash partitions)
+
+**Outcome:** 256 hash partitions (`code.literal.p000`-`p255`, FNV-1a of the value) ship. That is the fewest layout
+whose busiest lookup (1,145 holders: `acme` and a name miss hashed into the same partition) takes 0.92 s, well inside
+graph-index's 5 s budget. No lookup or search timed out. The single predicate, run first, timed out on every lookup
+(part 1). Part 2 below has the timings.
+
+## Part 2: hash partitions on a finished index
+
+**Stack:** a scratch build (local commit 155c161, never pushed) of this branch at 96c5820 that wrote every literal
+under three layouts side by side, `code.literal.s64pN`, `s256pN` and `s1024pN`, with search routed through the
+256 layout. It ran on the mini (EvilLabMini) as compose project `semrel706` with the same compose file. To finish an
+index inside the disk headroom, the corpus was the Go code only (`ast` sources, `language: go`) of semsource and
+semengine at the rel pins, without semteams, git history or docs. Literals exist only for Go, and these two trees are
+the design's scratch count. Phase ready came at 108 s (26,727 entities), and the index and embeddings were ready at
+460 s. Free disk went from 16 to 13 GiB. The stack, volume, image and corpus were removed afterwards (15 GiB free).
+
+Lookups are `graph.query.predicate` with `value` on the value's partition; times are min / median / max ms over five
+runs. "Holders" is that partition's holder count. The name miss is a fresh string hashed into the busiest partition
+of each layout.
+
+| Query | 64: holders, lookup | 256: holders, lookup | 1024: holders, lookup |
+|---|---|---|---|
+| `graph.query.entity` (12 matches) | 1,412: 1,104 / 1,130 / 1,383 | 396: 454 / 468 / 509 | 134: 252 / 254 / 312 |
+| `source_inventory` (4) | 1,275: 1,012 / 1,021 / 1,049 | 308: 385 / 390 / 433 | 76: 215 / 215 / 228 |
+| `json:"namespace"` (14) | 1,424: 1,104 / 1,129 / 1,263 | 438: 457 / 475 / 480 | 144: 260 / 262 / 271 |
+| `json:"index_interval"` (3) | 1,557: 1,170 / 1,189 / 1,207 | 424: 450 / 469 / 656 | 81: 221 / 222 / 225 |
+| `acme` (794) | 2,029: 1,473 / 1,493 / 2,012 | 1,145: 892 / 919 / 941 | 850: 690 / 693 / 722 |
+| name miss, busiest partition | 2,330: 1,923 / 2,205 / 2,335 | 1,145: 896 / 912 / 914 | 850: 688 / 696 / 707 |
+
+The 256-layout searches went through `POST /code-context/search`, five runs each, min / median / max ms. A query
+over 200 bytes skips the lookup and took 6 ms; that is the baseline.
+
+| Query | Search |
+|---|---|
+| `graph.query.entity` | 463 / 470 / 499 |
+| `source_inventory` | 383 / 385 / 389 |
+| `json:"namespace"` | 468 / 471 / 475 |
+| `json:"index_interval"` | 459 / 478 / 479 (top node `SourceEntry`, which holds the tag) |
+| `acme` | 938 / 952 / 1,076 |
+| `NoSuchSymbolXyz706` | 457 / 460 / 467 |
+| `NewController handler` | 51-60: 20 name hits fill the limit, so no lookup runs |
+
+**Reading.** Each lookup costs about 170-200 ms plus about 0.63 ms per holder read, in every layout. So a search
+whose name hits do not fill its limit gains about 0.4-0.5 s in the 256 layout, and up to about 0.95 s in the busiest
+partition. The 64 layout's busiest partition reached 2.3 s. Adding semteams would grow it further, so it is not well
+inside the budget. 1024 would save about 0.2 s typical and 0.2 s worst for four times the predicates; the design asks
+for the fewest that fit.
+
+**Skipped and residual risk.** semteams, git history and docs were not in this corpus. On the full rel store the
+partitions hold more holders (about +30% if semteams' Go is similar), so the worst 256 lookup would be about 1.2 s.
+Concurrent searches were not timed, and each holds a graph-index query for the whole serial read. Tasks 3.1 and 3.2
+still measure the shipped build on the full rel corpus.
+
+## Part 1: one predicate (stopped at the disk floor)
 
 **Verdict:** the single-predicate layout (design § D1) misses graph-index's fixed 5 s query budget. Every value lookup
 timed out at 5.0 s, so every `code_search` failed with 503. That includes the ordinary name miss, because a failed
