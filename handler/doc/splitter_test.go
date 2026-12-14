@@ -218,6 +218,8 @@ func TestSplitPassages_MergedSectionsKeepFirstPath(t *testing.T) {
 // TestPassageTitle_AncestryAndCollapse pins title construction over heading
 // paths: ancestry is spelled out, and leading components that repeat the
 // document title are dropped rather than stuttered.
+//
+// spec: doc-passage-chunking / Passages are named and citable
 func TestPassageTitle_AncestryAndCollapse(t *testing.T) {
 	cases := []struct {
 		name, parent string
