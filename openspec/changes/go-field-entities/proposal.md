@@ -1,6 +1,7 @@
 # Go struct fields become code entities whose uses the type checker supplies
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:c4437c655495
 
 Track: design (adds a `code-call-graph` Requirement, modifies one there and one in `fusion-gateway`; a new code
 entity kind). Row #705 of the #709 design's issue map under D2 B: "field entities (new IDs only) whose uses the
