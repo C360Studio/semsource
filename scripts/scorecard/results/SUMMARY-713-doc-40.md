@@ -20,11 +20,11 @@ Results: [`rel-713-inventory-set2003.json`](rel-713-inventory-set2003.json) and
 [`rel-713-inventory-set2002.json`](rel-713-inventory-set2002.json). Set 2002 is `main`'s `inventory-rel.json`. It
 reproduces #712's 25/52 (`rel-712-inventory-set2002.json`).
 
-| Question | SemSource, set 2002 | SemSource, set 2003 | Doc step bytes, 2002 → 2003 |
+| Question | SemSource, set 2002 | SemSource, set 2003 | Doc step bytes (`.bytes`), 2002 → 2003 |
 |---|---|---|---|
-| I01 | 7/11, missed K2 D2 D3 D6 | 9/11, missed K2 D6 | 8,225 → 15,409 |
-| I02 | 8/10, missed D2 D3 | 8/10, missed D2 D3 | 7,604 → 14,938 |
-| I03 | 3/10 | 3/10 (D3 still missed) | 9,467 → 17,892 |
+| I01 | 7/11, missed K2 D2 D3 D6 | 9/11, missed K2 D6 | 8,272 → 15,489 |
+| I02 | 8/10, missed D2 D3 | 8/10, missed D2 D3 | 7,632 → 14,999 |
+| I03 | 3/10 | 3/10 (D3 still missed) | 9,556 → 18,045 |
 | I04, I05, I06 | 4/12, 3/3, 0/6 | unchanged | no doc step |
 
 ## Why the misses stay missed

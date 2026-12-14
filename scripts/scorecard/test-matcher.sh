@@ -495,9 +495,15 @@ inv "$td/corpus" t14-unpinned; st=$?
 [ "$st" = 2 ] && grep -qF "the keys are written against" "$td/stderr" && written t14-unpinned \
 	&& ok "inventory.sh refuses a corpus not at the keys' pins (exit 2), writing nothing" || fail "unpinned corpus: exit $st, $(cat "$td/stderr")"
 # The existing question, moved into the set, is the one beta.17 measured, apart
-# from set 2003's doc step asking for 40 headings (#713), which beta.17 did not.
-got=$(jq -r '.questions[0] | (.grep_gopls[].cmd), (.semsource[] | "\(.tool) \(.args | if .limit == 40 then del(.limit) else . end | tojson)")' "$set14" | while IFS= read -r c; do render_cmd "$c"; echo; done)
-[ "$got" = "$(jq -r '.steps[].command' "$b17")" ] && ok "I01's commands and calls, as recorded, are beta.17's" || fail "I01's steps differ from beta.17's"
+# from set 2003's doc step asking for 40 headings (#713), which beta.17 did not:
+# the expectation adds that limit to beta.17's doc_context call alone, so any
+# other changed call still fails.
+got=$(jq -r '.questions[0] | (.grep_gopls[].cmd), (.semsource[] | "\(.tool) \(.args | tojson)")' "$set14" | while IFS= read -r c; do render_cmd "$c"; echo; done)
+want=$(jq -r '.steps[].command | if startswith("doc_context ") then "doc_context " + (.[12:] | fromjson | .limit = 40 | tojson) else . end' "$b17")
+[ "$got" = "$want" ] && ok "I01's commands and calls, as recorded, are beta.17's plus the doc step's limit 40" || fail "I01's steps differ from beta.17's"
+# Every doc step of I01-I03 asks for 40 headings (#713, design D6 A).
+jq -e '[.questions[] | select(.id == "I01" or .id == "I02" or .id == "I03") | .semsource[] | select(.tool == "doc_context") | .args.limit] == [40, 40, 40]' "$set14" >/dev/null \
+	&& ok "I01-I03's doc steps each ask for limit 40" || fail "I01-I03's doc steps do not each ask for limit 40"
 q1=$(jq -c '.questions[0] | del(.grep_gopls, .semsource)' "$set14")
 steps17=$(jq -c '.steps' "$b17")
 grade_question "$q1" "$steps17" "$here/$(jq -r .key <<<"$q1")" "$here/inventory-grade.jq" >"$td/q.jsonl"
