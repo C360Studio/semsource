@@ -110,3 +110,58 @@ func TestPeerUsesFollowTheOtherRepositorysIndex(t *testing.T) {
 		}
 	})
 }
+
+// TestFrozenRelinkLinksAVendoredDependency: a source indexed once, whose
+// dependency is vendored, links its type, constant and call to the repository
+// that dependency comes from once it is indexed, with the vendored copy in or
+// out of the index.
+// spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestFrozenRelinkLinksAVendoredDependency(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go command on PATH")
+	}
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOFLAGS", "")
+	const msg = "package msg\n\ntype Triple struct{}\n\nconst Invalid = 3\n\nfunc Plain() {}\n"
+	entity := func(system string, typ semsourceast.CodeEntityType, name, rel string) string {
+		return semsourceast.NewCodeEntity(peerAuth, "golang", system, typ, name, rel).ID
+	}
+	user := entity("app", semsourceast.TypeFunction, "Use", "use/use.go")
+	wantUses := []string{entity("engine", semsourceast.TypeStruct, "Triple", "msg/msg.go"), entity("engine", semsourceast.TypeConst, "Invalid", "msg/msg.go")}
+	slices.Sort(wantUses)
+	plain := entity("engine", semsourceast.TypeFunction, "Plain", "msg/msg.go")
+	for name, excludes := range map[string]map[string]bool{"copy indexed": {}, "copy excluded": {"vendor": true}} {
+		t.Run(name, func(t *testing.T) {
+			f := newRelinkFixture(t)
+			appDir, engDir := t.TempDir(), t.TempDir()
+			writeFiles(t, engDir, map[string]string{"go.mod": "module example.org/engine\n\ngo 1.22\n", "msg/msg.go": msg})
+			writeFiles(t, appDir, map[string]string{
+				"go.mod":                               "module example.org/app\n\ngo 1.22\n\nrequire example.org/engine v1.0.0\n",
+				"vendor/modules.txt":                   "# example.org/engine v1.0.0\n## explicit; go 1.22\nexample.org/engine/msg\n",
+				"vendor/example.org/engine/msg/msg.go": msg,
+				"use/use.go": "package use\n\nimport \"example.org/engine/msg\"\n\n" +
+					"func Use() int { _ = msg.Triple{}; msg.Plain(); return msg.Invalid }\n",
+			})
+			app := newPeerPath(t, peerAuth, "app", appDir)
+			app.excludes = excludes
+			eng := newPeerPath(t, peerAuth, "engine", engDir)
+			ca, client := f.component(app)
+			ce, _ := f.component(eng)
+			seed(t, ca, app)
+			seed(t, ce, eng)
+			f.finishSeed(ce)
+			f.wait(ca)
+			if got := lastUses(t, client, user); slices.Contains(got, wantUses[0]) {
+				t.Fatalf("fixture: the seed already linked to the engine: %v", got)
+			}
+			f.finishSeed(ca)
+			if got := lastUses(t, client, user); !slices.Equal(got, wantUses) {
+				t.Errorf("after the re-link Use uses %v, want %v", got, wantUses)
+			}
+			if got := lastCalls(t, client, user); !slices.Equal(got, []any{plain}) {
+				t.Errorf("after the re-link Use calls %v, want [%s]", got, plain)
+			}
+		})
+	}
+}

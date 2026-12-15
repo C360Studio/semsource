@@ -91,6 +91,8 @@ and test files, and the using module must not be under a `go.work` or replace th
   check. The result of a generic call types no local.
 - Types, interfaces, constants, variables and functions used as values link as `uses` only from a file that was
   type-checked (`link-cross-repo-go-uses`, #731). A file under a build tag the check does not load is hand-resolved.
+- A vendored dependency links to the repository indexed under its import path. The copy under `vendor/`, where a source
+  indexes it, is the target of checked uses only while no indexed repository serves that import.
 - Struct fields, methods of generic types, and types that implement the interface without naming it (#740) do not link.
 
 ## How Go finds interface implementers, and what it drops

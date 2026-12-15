@@ -291,3 +291,111 @@ func TestHandGenericCallLinksAndTypesNoLocal(t *testing.T) {
 		t.Fatalf("F calls %v, want %v", got, want)
 	}
 }
+
+// vendoredEngine is an app whose engine dependency is vendored, as go mod
+// vendor lays it out.
+func vendoredEngine(goMod, modulesTxt string) map[string]string {
+	return map[string]string{
+		"go.mod":             goMod,
+		"vendor/modules.txt": modulesTxt,
+		"vendor/example.org/engine/msg/msg.go": "package msg\n\ntype Triple struct{ Subject string }\n\nconst Invalid = 3\n\n" +
+			"const Gone = 1\n\nfunc Plain() {}\n",
+		"a.go": "package app\n\nimport \"example.org/engine/msg\"\n\nfunc F() int { _ = msg.Triple{}; msg.Plain(); return msg.Invalid }\n\n" +
+			"func G() int { return msg.Gone }\n",
+	}
+}
+
+const engineModulesTxt = "# example.org/engine v1.0.0\n## explicit; go 1.22\nexample.org/engine/msg\n"
+
+// TestVendoredDependencyLinksToItsRepository: a checked use or call of a
+// vendored package targets the repository indexed under its import path,
+// whether or not the vendored copy is indexed, on the first check and when a
+// check made before that repository was indexed is applied again. The copy is
+// the target only while no repository serves the import, and neither is under
+// a covering replace.
+// spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
+// spec: code-call-graph / Go calls into another indexed repository resolve to that repository's admitted entity
+func TestVendoredDependencyLinksToItsRepository(t *testing.T) {
+	needGo(t)
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOFLAGS", "")
+	checkout := t.TempDir()
+	writePeerTree(t, checkout, usesEngine)
+	if err := os.Remove(filepath.Join(checkout, "msg/gone.go")); err != nil {
+		t.Fatal(err)
+	}
+	engine, view := indexPeer(t, "engine", checkout)
+	peers := servedBy(view)
+	const copyRel = "vendor/example.org/engine/msg/msg.go"
+	local := func(typ ast.CodeEntityType, name string) string {
+		return ast.NewCodeEntity(crossAuth, "golang", "app", typ, name, copyRel).ID
+	}
+	type edges struct{ calls, uses []string }
+	sorted := func(ids ...string) []string { slices.Sort(ids); return ids }
+	peerF := edges{[]string{publishedID(t, engine, ast.TypeFunction, "Plain")},
+		sorted(publishedID(t, engine, ast.TypeStruct, "Triple"), publishedID(t, engine, ast.TypeConst, "Invalid"))}
+	localF := edges{[]string{local(ast.TypeFunction, "Plain")}, sorted(local(ast.TypeStruct, "Triple"), local(ast.TypeConst, "Invalid"))}
+	localG := edges{uses: []string{local(ast.TypeConst, "Gone")}}
+	replaced := vendoredEngine(usesGoMod+"\nreplace example.org/engine => ../engine\n",
+		"# example.org/engine v1.0.0 => ../engine\n## explicit; go 1.22\nexample.org/engine/msg\n# example.org/engine => ../engine\n")
+
+	for _, tc := range []struct {
+		name           string
+		files          map[string]string
+		vendor         bool // the copy is indexed
+		checked, again PeerLookup
+		f, g           edges // after the check
+		againF, againG edges // after applying it again
+	}{
+		{"copy not indexed", vendoredEngine(usesGoMod, engineModulesTxt), false, peers, peers, peerF, edges{}, peerF, edges{}},
+		{"copy indexed", vendoredEngine(usesGoMod, engineModulesTxt), true, peers, peers, peerF, edges{}, peerF, edges{}},
+		{"copy not indexed, repository later", vendoredEngine(usesGoMod, engineModulesTxt), false, nil, peers, edges{}, edges{}, peerF, edges{}},
+		{"copy indexed, repository later", vendoredEngine(usesGoMod, engineModulesTxt), true, nil, peers, localF, localG, peerF, edges{}},
+		{"replaced", replaced, true, peers, peers, edges{}, edges{}, edges{}, edges{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writePeerTree(t, root, tc.files)
+			p := NewParser(crossAuth, "app", root)
+			parse := func(lookup PeerLookup) (out []*ast.ParseResult) {
+				p.SetPeers(lookup, rootModule(t, root))
+				rels := []string{"a.go"}
+				if tc.vendor {
+					rels = append(rels, copyRel)
+				}
+				for _, rel := range rels {
+					r, err := p.ParseFile(context.Background(), filepath.Join(root, rel))
+					if err != nil {
+						t.Fatal(err)
+					}
+					out = append(out, r)
+				}
+				return out
+			}
+			verify := func(step, fn string, results []*ast.ParseResult, want edges) {
+				t.Helper()
+				e := entityByID(results, peerFunction("app", fn, "a.go"))
+				if e.Provider != ast.ProviderChecked {
+					t.Fatalf("%s: %s provider = %q, want checked", step, fn, e.Provider)
+				}
+				calls := slices.DeleteFunc(slices.Clone(e.Calls), func(id string) bool { return strings.HasPrefix(id, "external:") })
+				if !slices.Equal(calls, want.calls) || !slices.Equal(e.Uses, want.uses) {
+					t.Errorf("%s: %s calls %v uses %v, want calls %v uses %v", step, fn, calls, e.Uses, want.calls, want.uses)
+				}
+			}
+			first := parse(tc.checked)
+			res, failures := Resolve(context.Background(), CheckConfig{Root: root, Admission: p.Admission(),
+				Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}, first)
+			if len(failures) != 0 {
+				t.Fatalf("type check failures: %v", failures)
+			}
+			res.Apply(first, p.Admission())
+			verify("check", "F", first, tc.f)
+			verify("check", "G", first, tc.g)
+			second := parse(tc.again)
+			res.Apply(second, p.Admission())
+			verify("applied again", "F", second, tc.againF)
+			verify("applied again", "G", second, tc.againG)
+		})
+	}
+}

@@ -848,9 +848,24 @@ func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object
 		if path != pkg.Types.Path() && !c.admitsLocal(path, fromRel) {
 			return "", nil
 		}
-		return c.ix.byDecl[declKey{rel, pos.Line, obj.Name()}], nil
+		id := c.ix.byDecl[declKey{rel, pos.Line, obj.Name()}]
+		if path != pkg.Types.Path() && vendored(rel, path) {
+			if ref := outsideRef(path, fromRel, obj); ref != nil {
+				ref.Copy = id
+				return "", ref
+			}
+		}
+		return id, nil
 	}
 	return "", outsideRef(path, fromRel, obj)
+}
+
+// vendored reports whether the root-relative file rel is in the vendor
+// directory's copy of the package at importPath: another module's package,
+// though its file is under the root. A repository's own package in a directory
+// named vendor has that name in its import path, so it does not match.
+func vendored(rel, importPath string) bool {
+	return strings.HasSuffix("/"+filepath.ToSlash(filepath.Dir(rel)), "/vendor/"+importPath)
 }
 
 // fieldTarget is the field entity whose name sits at field's exact physical
@@ -905,6 +920,9 @@ type peerRef struct {
 	Src, Path, FromRel, Recv, Name string
 	Kind                           refKind
 	Call                           bool
+	// Copy is the indexed entity of the vendored copy the root holds, the
+	// target while no other repository serves Path.
+	Copy string
 }
 
 // outsideRef is obj's peerRef, or nil when obj is a method of no named type.
@@ -938,11 +956,12 @@ func outsideRef(path, fromRel string, obj types.Object) *peerRef {
 
 // peerID maps ref through its admitted declaration in another indexed
 // repository, by import path and name, as call resolution does: only a
-// package the hand resolver's admission names from ref.FromRel.
+// package the hand resolver's admission names from ref.FromRel. With no such
+// package the target is ref's vendored copy, if the index holds one.
 func (c *checker) peerID(ref peerRef) string {
 	pp := c.peerPackage(ref.Path, ref.FromRel)
 	if pp == nil {
-		return ""
+		return ref.Copy
 	}
 	switch ref.Kind {
 	case refType:

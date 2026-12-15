@@ -39,7 +39,9 @@
 - [x] R1.1 A name two files declare as different kinds gets no edge, checked or hand (finding 1).
 - [x] R1.2 Calling another repository's function-typed variable is a `uses` edge, also when the index holds a constant of
   that name and when the resolution is applied again (finding 2).
-- [ ] R1.3 Finding 3, a dependency under `vendor/`: a question on the PR; do what the ruling says.
+- [x] R1.3 A checked use or call of a vendored dependency links to the repository indexed under its import path, copy
+  indexed or not, at the first check and on a frozen re-link (finding 3, judge ruling C, comment 7752393276). The
+  indexed copy stays the target while no repository serves the import.
 
 ## 4. Archive
 
