@@ -642,8 +642,12 @@ func TestDirectoryGoneDuringTheListingIsNotSwept(t *testing.T) {
 	f := newRootsFixture(t, guides)
 	f.write(guides, "g.md", docBody)
 	asked := make(chan struct{}, 64)
+	// Renamed away, not removed: on Linux a watched directory's removal also
+	// reports each file's deletion, whose own trigger is not the subject here.
 	lose := func() {
-		mustRemove(t, guides)
+		if err := os.Rename(guides, filepath.Join(t.TempDir(), "lost")); err != nil {
+			t.Error(err)
+		}
 		asked <- struct{}{}
 	}
 	f.during(&f.onList, lose)
