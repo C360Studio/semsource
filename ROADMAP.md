@@ -1,18 +1,16 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.17`,
-the eighth SemEngine release, on the same SemEngine pin as beta.12 to beta.16
-(`v0.1.0-alpha.8` plus untagged `b4def72`). It **upgrades in place from
-beta.16**: no entity ID changes and no fresh storage or re-ingest. A source
-indexed once (`watch: false` and no `index_interval`) now asks for milestone
-K's links itself: its Go paths walk again when another repository's first
-declaration view arrives after their walk began, and once its seed is visible
-in the graph it asks for a pass that links doc passages to the code they name.
-Each has conditions, given below. Coming from beta.12 or earlier, do the
-[beta.13 reset](docs/integration/beta13-adoption-note.md) first, then move to
-beta.17 in place. See [v1.0.0-beta.17](#v100-beta17-one-shot-sources-link).
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.18`,
+the ninth SemEngine release, on the same SemEngine pin as beta.12 to beta.17
+(`v0.1.0-alpha.8` plus untagged `b4def72`). **Reset the graph storage and
+re-ingest when you move to it.** No existing entity ID changes form and a kept
+store still boots, but it keeps wrong edges that beta.18 now follows. Use the
+[beta.13 reset](docs/integration/beta13-adoption-note.md), adapted as
+described in
+[v1.0.0-beta.18](#v100-beta18-the-inventory-question). One reset covers every
+earlier beta too.
 
-The previous tags, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.17`, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 `v1.0.0-beta.9` is the onboarding release — and the **first non-breaking
 release in the beta line**: no substrate cutover, no fresh storage, no
@@ -97,11 +95,8 @@ specs govern a payload), and beta.17 finds one of them.
 **Work toward the gate.**
 
 - [Milestone L: the inventory question](https://github.com/C360Studio/semsource/milestone/25)
-  is next: a wider inventory question set that headlines wrong assertions
-  (#668, #669), the relationship band and the inventory at Tier 1 (#667), a
-  type's function-level dependents (#670, #655, #671), governing specs and
-  ADR sections (#640, #672), a readiness field for doc links (#673), and the
-  beta.18 regrade (#674).
+  ships in [beta.18](#v100-beta18-the-inventory-question). The table above
+  still shows beta.17 until the regrade on the released image (#674).
 - [Milestone M](https://github.com/C360Studio/semsource/milestone/26) and
   [Milestone N](https://github.com/C360Studio/semsource/milestone/27) follow:
   the open issues that meet the blocking test below, stale and missing answers
@@ -127,6 +122,126 @@ sem*) with zero wrong claims, and the relationship band scores at least 5 of 7
 with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; two of the band's misses are parked as
 ideas (#638, #639).
+
+## v1.0.0-beta.18: The Inventory Question
+
+The ninth SemEngine release. It carries milestone L: an agent asks what a
+change touches across code, docs and specs, and gets a list it can trust. The
+tag, the mini's move to it and the scorecard regrade on it are recorded on
+#674. The SemEngine pin is unchanged from beta.12 to beta.17: `v0.1.0-alpha.8`
+plus untagged commit `b4def72`. `go.mod` adds one direct dependency,
+`golang.org/x/tools` v0.52.0, for Go's package loader.
+
+**Move to it with a clean reseed, not in place.** Entity IDs keep their form,
+the composition generation stays at 7, and nothing refuses a kept store. The
+reason is which declaration a name binds to (#718). Earlier betas stored edges
+from a type-parameter name, a Go receiver or a Go signature to an unrelated
+declaration of the same name. SemEngine keeps a predicate that a new payload
+omits, and the first index after a start does not reconcile, so some of those
+edges survive an upgrade until their file is edited. Beta.18 also starts
+following Go receiver, parameter and result edges, so a kept store would serve
+old wrong ones as dependents.
+
+- **How to reset.** Follow items 1 to 3 of the
+  [beta.13 adoption note](docs/integration/beta13-adoption-note.md), reading
+  beta.18 for every `beta.13` in its recipe: the checkout, the image check and
+  the image you name. Put every source you want to keep in the mounted config
+  file, remove only the project's `nats-data` volume, start again, and wait
+  for `/source-manifest/status` to report `phase: "ready"` and
+  `index.ready: true`.
+- **Re-resolve every saved entity handle.** The fresh store mints a new
+  platform identity, the second segment of every entity ID.
+- **Coming from beta.12 or earlier,** the same single reset is enough. Read the
+  client changes in the adoption notes you skipped.
+
+**The image and the first index cost more.** The runtime image carries the Go
+toolchain and a C compiler, because ast-source now runs the `go` command on
+each Go module it indexes. In the trial (#712, one run each) the image grew
+from 77.6 MB to 708 MB, `phase: ready` moved from 82 to 144 seconds, and the
+container's own layer grew by 2.49 GB of build and module caches while
+seeding. Plan disk for that. The `go` command downloads each module's
+dependencies. `GOPROXY`, `GOPRIVATE`, `GONOSUMDB` and `GOMODCACHE` pass through
+the repository's Compose file, and private modules also need git credentials in
+the container. There is no switch to turn the checker off.
+
+- **Go's type checker links uses at ingest** (#712, OpenSpec
+  `go-type-checked-uses-trial`). In a package that type-checks, `calls` and
+  `implements` come from the checker, and a new `uses` edge records every other
+  use: a constant in a body, a type built in a body, a function passed as a
+  value. `code_impact` lists those as `used_by`. Edges the older hand resolver
+  guessed and the checker does not confirm are dropped there. A package that
+  does not load or check keeps its hand-resolved edges, with one WARN per
+  pass, and nothing fails; offline, that is every module whose dependencies are
+  not cached. Each Go answer's note says which of the two answered. A watched
+  edit re-checks its own package only, so code in another package can point at
+  the wrong target until it is edited or reindexed. This closed #671, #702 and
+  #703.
+- **Type-parameter names and Go receivers bind correctly** (#718, OpenSpec
+  `type-param-binding`). A type parameter (`T` in `type Box[T any]`) no longer
+  links to a declared type `T`, in Go, Java, TypeScript and Python. A bare Go
+  type name binds to its own file first, then to the one declaration in its
+  package under the same build constraints, and otherwise gets no edge. A Go
+  type's methods, and the functions that take or return it, are now its
+  dependents (`receiver_of`, `parameter_of`, `returned_by`). Java and Python
+  still store such edges, but the code tools do not follow them (#717).
+- **Exported Go struct fields are entities** (#705, OpenSpec
+  `go-field-entities`). `code_impact SourceRoots` finds the config field and
+  the code that reads it. Only exported, named fields of top-level structs get
+  one, and only the type checker links their uses, within one repository. The
+  IDs are new (type segment `field`). A lookup of a common name such as `Name`
+  now also returns the fields so named.
+- **`code_search` finds Go string literals and struct tags** (#706, OpenSpec
+  `go-literal-search`). Search `graph.query.entity` or `json:"index_interval"`
+  and the symbols holding exactly that text follow the name hits. The match is
+  whole and case-sensitive. Each symbol keeps up to 64 distinct values of 1 to
+  200 bytes. The lookup added 0.42 to 0.52 seconds to a search on the mini, and
+  about 0.9 for a very common value. If it fails, the search fails.
+- **`code_impact` no longer claims a list is whole** (#670, #711, OpenSpec
+  `dependents-coverage-table`). `dependents.complete` is `true` only when the
+  read was healthy and a test shows the index records every use for that
+  language and kind. No kind qualifies yet, so **every answer says
+  `complete: false`**. A client that waited for `true` must stop doing so;
+  page with `next_offset` and read `note`.
+- **TypeScript path aliases resolve** (#704, OpenSpec `ts-path-aliases`).
+  Imports through `compilerOptions.paths` of the nearest `tsconfig.json` or
+  `jsconfig.json`, or through SvelteKit's `$lib`, now link to their file.
+  `extends` is not followed, and a moved `lib` directory is not read.
+- **OpenSpec capability specs are indexed** (#640, OpenSpec
+  `index-openspec-specs`). The default docs walk takes `openspec/specs` and
+  still skips `openspec/changes`, which a watched source now also ignores.
+- **A merged passage names every heading it holds** (#707, OpenSpec
+  `merged-passage-headings`). Short sections folded into one passage appear in
+  its title, joined with ` · `. Passage IDs are unchanged.
+- **Status reports doc links** (#673, OpenSpec `doc-links-status`).
+  `/source-manifest/status` and `source_status` carry `doc_links`, whose
+  `state` is `pending`, `retrying`, `reconciled`, `gave_up` or
+  `none_requested`. It covers sources indexed once (`watch: false`, and for
+  code no `index_interval`), whose links land after `ready`. `phase` keeps its
+  meaning.
+- **Scorecard, measured before the tag.** On the inventory's 52 key entries
+  (set 2005), SemSource finds **42 with 0 wrong assertions**; `grep` plus
+  `gopls` finds 43 with 0 wrong. That run was one Tier 0 run on the mini, on
+  #704's branch before its last review fixes, not on the released image
+  ([summary](scripts/scorecard/results/SUMMARY-704-ts-path-aliases.md)).
+  Beta.17 scored 10 of 52 with 6 wrong on set 2002, which asked the same key
+  with fewer SemSource calls, so part of the gain comes from better questions.
+  The last branch runs of the other bands were 4/7 on relationship (#706) and
+  33/36 on dogfood (#640, before the Go changes). Step 4 of #674 regrades all
+  three on the released image.
+- **Known open items** (states checked 2026-12-15, all open). Type-checked uses
+  beyond Go, and Java and Python signature binding (#717, O); cross-repository
+  calls for Java and TypeScript (#682, O); the relationship band's remaining
+  misses (#683, Backlog); following a value through a table row or field (#715)
+  and a TypeScript consumer to its Go route (#708), both Backlog: ideas. An
+  exact literal lookup reads every holder in its partition until SemEngine
+  offers an index for it (C360Studio/semengine#1001). Carried from beta.17 with
+  the same placement: #662, #611, #625, #630, #635, #647, #648, #585, #562
+  (Backlog); #626, #627, #567 (F); #628, #629, #636, #643 (H3); #595 (F2);
+  #638, #639 (Backlog: ideas); C360Studio/semengine#899.
+- **Evidence.** The acceptance proofs are the per-PR tests and gates. For #712,
+  gopls v0.20.0 reported all 78,544 edges the checker emitted over three
+  repositories
+  ([trial report](scripts/scorecard/results/SUMMARY-712-go-uses-trial.md)).
 
 ## v1.0.0-beta.17: One-Shot Sources Link
 
@@ -1039,6 +1154,16 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
+- `v1.0.0-beta.18` (**reset and re-ingest**; a kept store boots but keeps wrong
+  edges): the ninth SemEngine release, on the beta.12 pin. Milestone L, the
+  inventory question: Go's own type checker links uses, calls and implementers
+  at ingest (#712), exported Go struct fields are entities (#705),
+  `code_search` finds Go string literals and struct tags by exact match
+  (#706), type-parameter names and Go receivers stop binding to unrelated
+  declarations (#718), `code_impact` no longer claims a list is whole (#670,
+  #711), TypeScript path aliases resolve (#704), OpenSpec capability specs are
+  indexed (#640), merged passages name every heading they hold (#707), and
+  status reports doc links (#673). The image now carries the Go toolchain.
 - `v1.0.0-beta.17` (in place from beta.16; no reseed): the eighth SemEngine
   release, on the beta.12 pin, with no entity ID change. A source indexed once
   (`watch: false`, no `index_interval`) now gets milestone K's links (#660):
@@ -1327,9 +1452,33 @@ is how we prioritize.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.17:
+The list below is the shape up to the latest public tag, beta.18:
 
-1. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
+1. `v1.0.0-beta.18` is the ninth SemEngine release — **clean reseed, not in
+   place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
+   handles). Same SemEngine pin, composition generation still 7, no existing ID
+   changes form, and a kept store boots, but #718's wrong type-parameter,
+   receiver and signature edges survive there: the first index does not
+   reconcile and SemEngine keeps an omitted predicate. `go.mod` adds
+   `golang.org/x/tools`. The runtime image is `golang:1.26.11-alpine` plus gcc
+   and musl-dev. #712: after the hand pass, ast-source loads each Go module
+   (`./...`, 10 min bound per load) and, in packages that check cleanly,
+   replaces hand edges with checked `calls`, `implements` and
+   `code.relationship.uses` (`used_by`); other packages keep hand edges and
+   WARN once per pass; a watch edit re-checks only its package. #718: bare Go
+   type names bind by file, then by equal build constraint, else no edge;
+   `receiver_of`, `parameter_of` and `returned_by` are walked from Go sources
+   only. #705: `golang.field` entities for exported named fields of top-level
+   structs, uses from the checker only. #706: literals (1-200 bytes, 64 per
+   symbol) and tag keys under `code.literal.p000`-`p255`, read by `code_search`
+   only; a failed lookup fails the search. #670/#711: `dependents.complete`
+   comes from a coverage table with no complete row, so it is always `false`.
+   #704: nearest tsconfig/jsconfig `paths`, then `$lib`; no `extends`. #640:
+   docs index `openspec/specs`, never `openspec/changes`. #707: merged headings
+   join the passage title. #673: `doc_links.state` on both status surfaces.
+   Pre-tag inventory (set 2005, branch run): 42/52, 0 wrong. Open: #717, #682,
+   #683, #715, #708, C360Studio/semengine#1001. The regrade is #674.
+2. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
    beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,
    no reseed (from beta.12 or earlier, the beta.13 reset first). It fixes #660
@@ -1365,7 +1514,7 @@ The list below is the shape up to the latest public tag, beta.17:
    also links watched passages. Open: #662 (Backlog, replayed against D5 for
    the owner's closure decision). Acceptance is PR #661's tests and live run;
    the regrade is #663.
-2. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
+3. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
    beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `config/` change, no reseed (from beta.12 or
    earlier, the beta.13 reset first). `go.mod` adds only `goldmark` and
@@ -1401,7 +1550,7 @@ The list below is the shape up to the latest public tag, beta.17:
    accepted watched create or edit directly (even unchanged bytes, first time
    after startup). Open: #655, #611, #625 (Backlog).
    Acceptance is the PR-level proofs; the regrade is #657.
-3. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
+4. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). The staleness pass follows a code symbol's `belongs` chain to its
@@ -1419,7 +1568,7 @@ The list below is the shape up to the latest public tag, beta.17:
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
-4. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
+5. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
    beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
@@ -1441,7 +1590,7 @@ The list below is the shape up to the latest public tag, beta.17:
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
    linking (#576, #581) is deferred to F.
-5. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+6. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
    storage and a reseed of the owned NATS volume only. The fresh store
    re-mints the platform identity (second ID segment), so every saved handle
@@ -1464,7 +1613,7 @@ The list below is the shape up to the latest public tag, beta.17:
    returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
    `docs/integration/beta13-adoption-note.md`.
-6. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+7. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -1473,13 +1622,13 @@ The list below is the shape up to the latest public tag, beta.17:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-7. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+8. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-8. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+9. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -1487,7 +1636,7 @@ The list below is the shape up to the latest public tag, beta.17:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-9. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+10. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -1501,7 +1650,7 @@ The list below is the shape up to the latest public tag, beta.17:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-10. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+11. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -1517,7 +1666,7 @@ The list below is the shape up to the latest public tag, beta.17:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-11. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+12. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
