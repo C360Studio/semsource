@@ -4,7 +4,8 @@ Approved-by:
 
 Track: design (adds two Requirements to `entity-staleness` and work to the doc source's boot path).
 
-Revised after the judge's No at `sha256:a7b501440b3c` (PR #738): a recurring sweep replaces the path listing.
+Revised twice on the judge's rulings (PR #738): a recurring sweep replaces the path listing, and starting a watcher
+never recreates a missing root.
 
 ## Why
 
@@ -38,9 +39,11 @@ Approving accepts the recommended option of each decision unless you name anothe
   would reach 90 to 105%, and every 30 minutes 120 to 135%, so the queue would never empty. #733 is what makes a
   shorter interval affordable.
 - **A created document asks for a pass at once (recommended).** Without it, switching a branch away and back leaves
-  live documents demoted for up to 2 hours. It costs one pass for a new document; a burst shares waiting passes.
+  live documents demoted for up to 2 hours. It costs one pass for a new document, and for the first edit of
+  each document after a restart; a burst shares waiting passes.
 - **A missing folder is left alone (recommended).** It may be an unmounted disk, so nothing under it is marked. The
-  source keeps reporting that it is not fully indexed, as today, and picks the folder up when it appears.
+  source keeps reporting that it is not fully indexed, as today, and picks the folder up when it appears. Starting the
+  watcher no longer creates it: today that makes an empty folder, whose documents would then all look deleted.
 - **A missing single file counts as deleted (recommended)** when its folder exists, the startup wait for late
   checkouts (about 4 minutes) is over, and the graph shows this source indexed that path as a file.
 - **Fix #457 in this PR (ruled by the judge).**

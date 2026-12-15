@@ -17,11 +17,18 @@
   Premise: `component.go:293-333`, `:380-416`. Check: with roots `docs` and a missing directory, `docs` is indexed,
   swept and watched while the phase stays `ingesting` with an error; the directory appears, is indexed and swept, and
   the error clears; the missing directory is never created and its documents stay unmarked.
-- [ ] 2.2 A missing single-file root is recognised from its stored `.` document. Premise:
+- [ ] 2.2 Document directory watches start on existing roots only: the recursive setup without `MkdirAll`, behind an
+  internal option; regular files skip watcher setup (#739). Premise: `handler/internal/fswatcher/fswatcher.go:177-186`,
+  `:218-241`; `handler/doc/watcher.go:44-60`. Check: remove the directory between its successful seed and watcher
+  startup, at a test hook, not by timing: it is not recreated, no sweep is requested for it, its sibling is still
+  indexed, watched and swept, and it is indexed, watched and swept after it returns. The same with a removed
+  `README.md`: no directory appears in its place. A directory a later tick finds missing recovers the same way. A
+  watcher without the option still creates its root. A watch failure on a root that exists leaves its sweeps running.
+- [ ] 2.3 A missing single-file root is recognised from its stored `.` document. Premise:
   `handler/doc/entities.go:81-88`, `:374`. Check: restart with `README.md` and `docs/a.md` removed sweeps both and
   marks both; a root the graph does not know, another root's owner, a missing parent, and a failed read each leave it
   unavailable; the file returning is indexed again.
-- [ ] 2.3 `watch: false` is unchanged: no sweep, and its seed still waits for every root. Check: existing link tests
+- [ ] 2.4 `watch: false` is unchanged: no sweep, and its seed still waits for every root. Check: existing link tests
   pass, plus one asserting no marking request.
 
 ## 3. Sweeps and triggers (D1, D2)

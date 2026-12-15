@@ -24,14 +24,16 @@ Read at `5f26bc6`. `component.go` is `processor/doc-source/component.go` unless 
 - A single-file root's document has the path fact `.` (`handler/doc/entities.go:374`), which no document under a
   directory root can have. `DocumentEntityID` (`:81-88`) gives its ID, and `ReadAuthoritative` reads one entity by ID;
   video-source already uses it (`processor/video-source/keyframes.go:24-26`).
-- `FSWatcher.Start` creates a missing root as a directory, and fails on a file
-  (`handler/internal/fswatcher/fswatcher.go:178`); one failure fails `Watch` for all its roots (#739).
+- `FSWatcher.Start` first runs `MkdirAll` on its root (`handler/internal/fswatcher/fswatcher.go:178`): it recreates a
+  root that vanished, empty, and fails on a file. One failure fails `Watch` for all its roots (#739). The recursive
+  setup after it already returns a missing root's error (`:218-223`), but only logs a directory it could not add
+  (`:235-238`). The config, image, video and audio handlers start the same watcher.
 - Pass cost on the mini: about 3 minutes; 25 ran in the first 100 minutes after boot (#733).
 
 ## Goals / Non-Goals
 
-Goals: markers converge in both directions after any missed, refused, discarded or failed request, across a restart,
-and with a sibling root unavailable. Non-goals: in the proposal.
+Goals: markers converge both ways after any missed, refused, discarded or failed request, across a restart, and with a
+sibling root unavailable. Non-goals: in the proposal.
 
 ## Decisions
 
@@ -66,15 +68,24 @@ naming #733 as the point to shorten it. The estimate is arithmetic on #733's fig
 
 ### D3 Unavailable roots
 
-- **A (recommended): each root seeds on its own.** Within today's readiness wait, each root is indexed, swept and
-  watched as soon as it is ready. After the wait:
+- **A (recommended): each root seeds on its own.** Within today's readiness wait, each root is indexed, watched and
+  swept as soon as it is ready. After the wait:
   - a missing root whose parent is a directory, and whose `.` document the graph holds with this root's owner, is a
     deleted file: it is swept, counts as settled, and is indexed again if it returns;
   - any other unavailable root is not swept. The source keeps `ingesting` and `last_error`, as today, and each tick
-    tries the root again; once indexed it is swept and watched, and the error clears.
+    tries the root again; once indexed it is watched and swept, and the error clears.
 
-  A failed graph read proves nothing: the root stays unavailable until a later tick. Nothing infers a file from its
-  name. Each root gets its own `Watch` call, made only while the root exists, so watcher setup never creates it.
+  A failed graph read leaves the root unavailable until a later tick. Nothing infers a file from its name.
+
+  Document directory watches start on existing roots only: the existing recursive setup without the `MkdirAll` step
+  for docs, through an internal watcher option that leaves other callers as they are. There a root found gone
+  when its own watch is added is an error, not a log line. Regular files skip watcher setup (#739). Checking first that
+  the root exists would not do: it can vanish before the call. Each root has its own `Watch` call; any failure other
+  than a vanished root is logged, as today, and its sweeps go on.
+
+  A root is indexed, then watched, then swept after settling. If the directory disappears before watch setup, it is
+  left absent, its sweep is deferred, and readiness is retried on the tick like any unavailable root. The same holds
+  for a directory a tick finds missing later: its watcher is stopped, and it is indexed and watched again on return.
 - **B: a missing root blocks the source**, as today. Rejected by the ruling.
 
 A `watch: false` source keeps today's all-roots seed, since its links-only wait covers the whole seed.
@@ -93,6 +104,10 @@ first boot of the release, so they drop in rankings, and sees available roots in
 - Docs roots seeded together sweep together: about 18 minutes of passes on the mini after a boot and every 2 hours, in
   which other passes wait their turn.
 - Settled means published, not applied, so a sweep can read an old passage count; the next sweep repairs it.
+- A pass stats files when it runs, so a directory that vanishes after its sweep was accepted is still marked, as for
+  every source today; the sweep on its return clears it.
+- The first edit of each document after a start is reported as a create, since the watcher has no stored hash yet, so
+  it costs a pass. The budget above excludes passes that creates request.
 - Deleting a whole watched directory still marks its documents through the watch deletes, as today; sweeps then skip
   it. Documents with no owner fact (published before #286) are never judged until reseeded.
 
@@ -102,4 +117,4 @@ No storage change or reseed. Rolling back leaves the markers as they are.
 
 ## Open Questions
 
-None beyond the recommended options above.
+None.
