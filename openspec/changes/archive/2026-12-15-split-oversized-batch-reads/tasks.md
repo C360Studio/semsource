@@ -31,4 +31,4 @@
 
 ## 4. Archive
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
+- [x] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
