@@ -34,7 +34,8 @@ func (c splitBatchClient) Entities(ctx context.Context, ids []string) (fusion.Hy
 		}
 	}
 	if len(distinct) < 2 {
-		return h, err
+		// Only the repeats were shown to be too large: read the one ID once.
+		return c.Entities(ctx, distinct)
 	}
 	mid := len(distinct) / 2
 	first, err := c.Entities(ctx, distinct[:mid])

@@ -91,12 +91,20 @@ func TestSplitBatchClient(t *testing.T) {
 		}
 	})
 	t.Run("one ID too large on its own fails", func(t *testing.T) {
-		for _, ids := range [][]string{{"b"}, {"b", "b"}} {
+		for _, want := range [][][]string{{{"b"}}, {{"b", "b"}, {"b"}}} {
 			g := &cappedGraph{MemGraph: mem, limit: 5, sizes: map[string]int{"b": 6}}
 			var ce *errs.ClassifiedError
-			if _, _, err := read(g, ids...); !errors.As(err, &ce) || ce.Code != "response_too_large" || len(g.batches) != 1 {
-				t.Fatalf("%v: err %v in %d reads, want response_too_large after one", ids, err, len(g.batches))
+			if _, _, err := read(g, want[0]...); !errors.As(err, &ce) || ce.Code != "response_too_large" ||
+				!slices.EqualFunc(g.batches, want, slices.Equal) {
+				t.Fatalf("%v: err %v, batches %v; want response_too_large after %v", want[0], err, g.batches, want)
 			}
+		}
+	})
+	t.Run("one repeated ID that fits alone is read", func(t *testing.T) {
+		g := &cappedGraph{MemGraph: mem, limit: 10, sizes: map[string]int{"b": 6}}
+		got, _, err := read(g, "b", "b")
+		if err != nil || !slices.Equal(got, []string{"b"}) || !slices.EqualFunc(g.batches, [][]string{{"b", "b"}, {"b"}}, slices.Equal) {
+			t.Fatalf("got %v, err %v, batches %v; want b once, from a second read of [b]", got, err, g.batches)
 		}
 	})
 	t.Run("a half that fails fails the read", func(t *testing.T) {
