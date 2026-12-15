@@ -30,7 +30,7 @@ import (
 
 const (
 	// rootTick is how often refused requests are sent again and unavailable
-	// roots are tried again. A tick stats only the roots themselves.
+	// roots are tried again. A tick stats only the roots and their parents.
 	rootTick = time.Minute
 	// sweepInterval bounds how long a missed change or a failed pass can
 	// leave a wrong marker.
@@ -47,49 +47,79 @@ type exactReader interface {
 	ReadAuthoritative(ctx context.Context, id string) (*gtypes.ExactEntity, error)
 }
 
+// rootKind is what a root was when it was last found available.
+type rootKind int
+
+const (
+	rootUnavailable rootKind = iota
+	rootDirectory
+	rootFile
+	// rootDeletedFile: a single file this source indexed, now gone.
+	rootDeletedFile
+)
+
 // rootState is one configured root. The fields above mu belong to the one
-// goroutine that runs the seed and then the ticks; the rest are also read by
-// the workers that send a root's first sweep and its watch triggers.
+// goroutine that runs the seed and then the ticks.
 type rootState struct {
 	path string
-	// indexed: the root was read and published, and is still there.
-	indexed bool
-	// dir is the watched directory as it was when its watch started, nil for a
-	// single file; a directory put back in its place is not being watched.
+	// dir is the watched directory as it was when its watch started; a
+	// directory put back in its place is not being watched.
 	dir       os.FileInfo
 	stopWatch context.CancelFunc
+	// wake tells the root's sender that a sweep is owed now.
+	wake chan struct{}
 
-	mu sync.Mutex
-	// deletedFile: the root is a single file this source indexed, now gone.
-	deletedFile bool
-	// sweeping: the root's seed has settled, so ticks may sweep it.
-	sweeping bool
-	// refused: the last request for the root was not accepted.
-	refused bool
+	mu   sync.Mutex
+	kind rootKind
+	// era counts the times the root became available, so the settle wait of
+	// an earlier one does not speak for a later one.
+	era int
+	// settled: the root's publishes have settled, so sweeps recur.
+	settled bool
+	// owed: a sweep is wanted whatever the interval says, because the root's
+	// first one is due or its last request was not accepted.
+	owed bool
 	// lastSweep is when the last accepted sweep was sent.
 	lastSweep time.Time
 }
 
-// available reports whether ticks have nothing left to try for the root.
-func (r *rootState) available() bool { return r.indexed || r.isDeletedFile() }
-
-func (r *rootState) isDeletedFile() bool {
+func (r *rootState) currentKind() rootKind {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.deletedFile
+	return r.kind
 }
 
-func (r *rootState) setDeletedFile(deleted bool) {
+// become records what the root is now and returns its era.
+func (r *rootState) become(kind rootKind) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.deletedFile = deleted
+	r.kind, r.settled, r.owed = kind, false, false // settling owes the first sweep
+	r.era++
+	return r.era
+}
+
+func (r *rootState) owe() {
+	r.mu.Lock()
+	r.owed = true
+	r.mu.Unlock()
 }
 
 // due reports whether the root's next sweep should be sent now.
 func (r *rootState) due(now time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.sweeping && (r.refused || now.Sub(r.lastSweep) >= sweepInterval)
+	return r.owed || r.settled && now.Sub(r.lastSweep) >= sweepInterval
+}
+
+// sweepable reports whether the root still is what it was found to be. A pass
+// sent for a directory that has gone would mark every document under it.
+func (r *rootState) sweepable() bool {
+	kind := r.currentKind()
+	if kind == rootDeletedFile {
+		return missingFromParent(r.path)
+	}
+	info, err := os.Stat(r.path)
+	return err == nil && (kind == rootDirectory && info.IsDir() || kind == rootFile && !info.IsDir())
 }
 
 // rootSet is every configured root of a watching source.
@@ -101,16 +131,14 @@ type rootSet struct {
 	seeded bool
 }
 
-// resend marks path's root for a sweep on the next tick.
+// resend marks path's root for a sweep on its sender's next tick.
 func (s *rootSet) resend(path string) {
 	if s == nil {
 		return
 	}
 	for _, r := range s.roots {
 		if r.path == path {
-			r.mu.Lock()
-			r.refused = true
-			r.mu.Unlock()
+			r.owe()
 		}
 	}
 }
@@ -131,19 +159,18 @@ func (c *Component) seedWatchedRoots(ctx context.Context) error {
 	c.mu.Unlock()
 	set := &rootSet{ctx: runCtx}
 	for _, p := range c.config.Paths {
-		set.roots = append(set.roots, &rootState{path: p})
+		set.roots = append(set.roots, &rootState{path: p, wake: make(chan struct{}, 1)})
 	}
 	c.roots = set
+	for _, r := range set.roots {
+		c.workers.Go(func() { c.sendSweeps(runCtx, r) })
+	}
 
 	wait := retry.Persistent()
 	if c.readiness != nil {
 		wait = *c.readiness
 	}
-	err := retry.Do(ctx, wait, func() error {
-		err := c.tryRoots(ctx)
-		c.sweepDue(ctx)
-		return err
-	})
+	err := retry.Do(ctx, wait, func() error { return c.tryRoots(ctx) })
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -151,12 +178,8 @@ func (c *Component) seedWatchedRoots(ctx context.Context) error {
 		c.tick(ctx) // the wait is over: a missing single file may now count as deleted
 	}
 	c.workers.Go(func() {
-		ticks := c.sweepTicks
-		if ticks == nil {
-			ticker := time.NewTicker(rootTick)
-			defer ticker.Stop()
-			ticks = ticker.C
-		}
+		ticks, stop := c.minuteTicks("")
+		defer stop()
 		for {
 			select {
 			case <-runCtx.Done():
@@ -169,18 +192,26 @@ func (c *Component) seedWatchedRoots(ctx context.Context) error {
 	return nil
 }
 
-// tick runs once a minute after the startup wait: it notices roots that have
-// gone, tries unavailable ones again, and sends the sweeps that are due.
+// minuteTicks ticks once a minute, for root's sender or, when root is empty,
+// for the loop that looks after every root's availability.
+func (c *Component) minuteTicks(root string) (<-chan time.Time, func()) {
+	if c.sweepTicks != nil {
+		return c.sweepTicks(root), func() {}
+	}
+	ticker := time.NewTicker(rootTick)
+	return ticker.C, ticker.Stop
+}
+
+// tick runs once a minute after the startup wait: it notices what has changed
+// about the roots and tries the unavailable ones again.
 func (c *Component) tick(ctx context.Context) {
 	for _, r := range c.roots.roots {
-		c.noticeGone(r)
-		if !r.available() && c.isDeletedFile(ctx, r.path) {
-			r.setDeletedFile(true)
-			c.sweepWhenSettled(r)
+		c.noticeChange(r)
+		if r.currentKind() == rootUnavailable && c.isDeletedFile(ctx, r.path) {
+			c.sweepWhenSettled(r, r.become(rootDeletedFile))
 		}
 	}
 	_ = c.tryRoots(ctx) // reported by tryRoots; the next tick tries again
-	c.sweepDue(ctx)
 }
 
 // tryRoots starts every root that is not indexed and reports the outcome. The
@@ -188,14 +219,15 @@ func (c *Component) tick(ctx context.Context) {
 func (c *Component) tryRoots(ctx context.Context) error {
 	var failed error
 	for _, r := range c.roots.roots {
-		if r.indexed {
+		c.noticeChange(r)
+		if kind := r.currentKind(); kind == rootDirectory || kind == rootFile {
 			continue
 		}
 		if err := c.startRoot(ctx, r); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if !r.isDeletedFile() {
+			if r.currentKind() != rootDeletedFile {
 				failed = errors.Join(failed, fmt.Errorf("docs root %s: %w", r.path, err))
 			}
 		}
@@ -229,12 +261,11 @@ func (c *Component) startRoot(ctx context.Context, r *rootState) error {
 	if err := c.ingest(ctx, c.rootCfg(r.path)); err != nil {
 		return fmt.Errorf("initial doc ingest failed: %w", err)
 	}
-	if err := c.watchRoot(r); err != nil {
+	kind, err := c.watchRoot(r)
+	if err != nil {
 		return err
 	}
-	r.indexed = true
-	r.setDeletedFile(false)
-	c.sweepWhenSettled(r)
+	c.sweepWhenSettled(r, r.become(kind))
 	return nil
 }
 
@@ -243,20 +274,19 @@ func (c *Component) rootCfg(root string) *sourceCfg {
 }
 
 // watchRoot starts the root's own watch, so one root's failure leaves its
-// siblings watched. Only a root that has vanished is an error; any other
+// siblings watched, and returns what the root is. Only a root that has vanished is an error; any other
 // failure is logged and the root is still swept. A single file is not watched
 // (#739).
-func (c *Component) watchRoot(r *rootState) error {
+func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 	info, err := os.Stat(r.path)
 	if err != nil {
-		return fmt.Errorf("docs root vanished before it was watched: %w", err)
+		return rootUnavailable, fmt.Errorf("docs root vanished before it was watched: %w", err)
 	}
 	if c.beforeWatch != nil {
 		c.beforeWatch(r.path)
 	}
 	if !info.IsDir() {
-		r.dir = nil
-		return nil
+		return rootFile, nil
 	}
 	watchCtx, cancel := context.WithCancel(c.roots.ctx)
 	changes, err := c.handler.Watch(watchCtx, c.rootCfg(r.path))
@@ -264,12 +294,12 @@ func (c *Component) watchRoot(r *rootState) error {
 		cancel()
 		if errors.Is(err, fs.ErrNotExist) {
 			if _, statErr := os.Stat(r.path); statErr != nil {
-				return fmt.Errorf("docs root vanished before it was watched: %w", err)
+				return rootUnavailable, fmt.Errorf("docs root vanished before it was watched: %w", err)
 			}
 		}
 		c.logger.Warn("Failed to start doc watcher, skipping watch", "path", r.path, "error", err)
 		r.dir = info
-		return nil
+		return rootDirectory, nil
 	}
 	c.logger.Info("Doc-source fsnotify watching started", "path", r.path)
 	r.dir, r.stopWatch = info, cancel
@@ -289,33 +319,37 @@ func (c *Component) watchRoot(r *rootState) error {
 			}
 		}
 	})
-	return nil
+	return rootDirectory, nil
 }
 
-// noticeGone takes an indexed root that is no longer there, or a watched
-// directory that was replaced, back to unavailable: its watch saw only the
-// old directory, so it is indexed and watched again on return.
+// noticeChange takes a root that is no longer what it was found to be back to
+// unavailable, so it is indexed and watched again as what it is now: a root
+// that has gone, a directory replaced by another (its watch saw only the old
+// one), a file replaced by a directory or the reverse, and a deleted file
+// whose directory has gone too, which no longer shows that it was deleted.
 //
 // shortcut: a directory removed and recreated between two ticks that gets the
 // same inode (ext4 may reuse it) looks unchanged and stays unwatched until a
 // restart, though its sweeps go on; upgrade when FSWatcher reports its root's
 // own removal (#739 reworks root watching).
-func (c *Component) noticeGone(r *rootState) {
-	if !r.indexed {
+func (c *Component) noticeChange(r *rootState) {
+	kind := r.currentKind()
+	if kind == rootUnavailable {
 		return
 	}
-	info, err := os.Stat(r.path)
-	if err == nil && (r.dir == nil || os.SameFile(r.dir, info)) {
-		return
+	if r.sweepable() {
+		if kind != rootDirectory {
+			return
+		}
+		if info, err := os.Stat(r.path); err == nil && os.SameFile(r.dir, info) {
+			return
+		}
 	}
 	if r.stopWatch != nil {
 		r.stopWatch()
 		r.stopWatch = nil
 	}
-	r.indexed = false
-	r.mu.Lock()
-	r.sweeping = false
-	r.mu.Unlock()
+	r.become(rootUnavailable)
 }
 
 // isDeletedFile reports whether root is a single file this source indexed and
@@ -359,27 +393,46 @@ func missingFromParent(root string) bool {
 	return err == nil && parent.IsDir()
 }
 
-// sweepWhenSettled sends the root's first sweep once everything published so
-// far has settled, and lets the ticks sweep it from then on.
-func (c *Component) sweepWhenSettled(r *rootState) {
+// sweepWhenSettled lets the root's sender sweep it, at once and then on the
+// interval, when everything published so far has settled.
+func (c *Component) sweepWhenSettled(r *rootState, era int) {
 	ctx := c.roots.ctx
 	c.workers.Go(func() {
 		// WaitSettled answers an idle publisher before it looks at ctx.
 		if c.publisher.WaitSettled(ctx) != nil || ctx.Err() != nil {
 			return
 		}
-		c.sweep(ctx, r)
 		r.mu.Lock()
-		r.sweeping = true
+		current := r.era == era
+		if current {
+			r.settled, r.owed = true, true
+		}
 		r.mu.Unlock()
+		if !current {
+			return
+		}
+		select {
+		case r.wake <- struct{}{}:
+		default:
+		}
 	})
 }
 
-// sweepDue sends every sweep that is due.
-func (c *Component) sweepDue(ctx context.Context) {
-	now := c.clock()
-	for _, r := range c.roots.roots {
-		if r.available() && r.due(now) {
+// sendSweeps is the one sender of a root's sweeps. Each root has its own, so
+// neither a sibling's indexing or graph reads nor a publisher still draining
+// can hold a refused request past the next tick, and a root never has two
+// sweeps on the way.
+func (c *Component) sendSweeps(ctx context.Context, r *rootState) {
+	ticks, stop := c.minuteTicks(r.path)
+	defer stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.wake:
+		case <-ticks:
+		}
+		if r.due(c.clock()) {
 			c.sweep(ctx, r)
 		}
 	}
@@ -407,22 +460,21 @@ func (c *Component) graphLists(ctx context.Context) bool {
 	return true
 }
 
-// sweep sends the root's staleness request unless the root is a directory
-// that has gone, whose every document the pass would mark.
+// sweep sends the root's staleness request if the root is still there to be
+// judged. The listing check can take a while, so it looks again after it.
 func (c *Component) sweep(ctx context.Context, r *rootState) {
-	if _, err := os.Stat(r.path); err != nil && !(r.isDeletedFile() && missingFromParent(r.path)) {
+	if !r.sweepable() {
 		return
 	}
 	sentAt := c.clock()
 	r.mu.Lock()
-	r.refused = false // a trigger refused from here on marks it again
+	r.owed = false // a trigger refused from here on owes another
 	r.mu.Unlock()
-	accepted := c.graphLists(ctx) && c.requestPass(ctx, r.path, graph.LifecycleReasonPathMissing)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if !accepted {
-		r.refused = true
+	if !c.graphLists(ctx) || !r.sweepable() || !c.requestPass(ctx, r.path, graph.LifecycleReasonPathMissing) {
+		r.owe()
 		return
 	}
+	r.mu.Lock()
 	r.lastSweep = sentAt
+	r.mu.Unlock()
 }

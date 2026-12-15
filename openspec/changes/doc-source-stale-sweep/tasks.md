@@ -51,6 +51,18 @@
 - [x] 4.1 Black-box test in `test/e2e/`: ingest `README.md` and `docs/a.md`, stop, delete both, start, and both carry
   `entity.lifecycle.stale`; recreate `docs/a.md`, and its marker is gone.
 
+## 4a. Review round 1 (PR #738, at 6756c1a)
+
+- [x] 4a.1 A root is checked again after the graph's listing and before any sweep is sent. Check:
+  `TestDirectoryGoneDuringTheListingIsNotSwept`.
+- [x] 4a.2 Each root has its own sender, so sibling work and a draining publisher cannot delay a refused request. Check:
+  `TestRefusedRequestDoesNotWaitForOthers`.
+- [x] 4a.3 Each tick checks what a root is now: file and directory swaps are indexed again, and a deleted file whose
+  directory goes is unavailable. Check: `TestRootThatChangesKindIsIndexedAgain`,
+  `TestDeletedFileWhoseDirectoryGoesIsUnavailable`.
+- [x] 4a.4 Two systems on one directory each get a trigger. Check: `TestTwoSystemsOnOneDirectoryAreBothTriggered`.
+- [x] 4a.5 Tests wait on signals, not on `time.Sleep`.
+
 ## 5. Finish
 
 - [x] 5.1 `task verify` green.

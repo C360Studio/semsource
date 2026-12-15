@@ -21,6 +21,7 @@ import (
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/handler"
 	dochandler "github.com/c360studio/semsource/handler/doc"
+	"github.com/c360studio/semsource/internal/entitypub"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -30,8 +31,11 @@ const docBody = "# Guide\n\nSome text about the guide.\n"
 // staleness service, a manual clock and manual ticks.
 type rootsFixture struct {
 	*docFixture
-	sent  chan graph.LifecycleRunRequest
-	ticks chan time.Time
+	sent chan graph.LifecycleRunRequest
+	// ticks holds each root's sender ticker, and "" the availability loop's.
+	ticks map[string]chan time.Time
+	// onList and onRead run inside the graph's listing and exact read.
+	onList, onRead func()
 
 	mu     sync.Mutex
 	now    time.Time
@@ -44,6 +48,7 @@ type rootsFixture struct {
 
 // RequestClassified answers the graph listing a sweep checks first.
 func (f *rootsFixture) RequestClassified(context.Context, string, []byte, time.Duration) ([]byte, error) {
+	f.run(&f.onList)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listErrs > 0 {
@@ -56,11 +61,14 @@ func (f *rootsFixture) RequestClassified(context.Context, string, []byte, time.D
 func newRootsFixture(t *testing.T, roots ...string) *rootsFixture {
 	t.Helper()
 	f := &rootsFixture{docFixture: newDocFixture(t, "", roots...),
-		sent: make(chan graph.LifecycleRunRequest, 64), ticks: make(chan time.Time), now: time.Unix(1_000_000, 0)}
+		sent: make(chan graph.LifecycleRunRequest, 64), ticks: map[string]chan time.Time{"": make(chan time.Time)}, now: time.Unix(1_000_000, 0)}
+	for _, root := range roots {
+		f.ticks[root] = make(chan time.Time)
+	}
 	f.c.natsClient = &natsclient.Client{} // never connected: status reports go nowhere
 	f.c.graph = f
 	f.c.linkLister = f
-	f.c.sweepTicks = f.ticks
+	f.c.sweepTicks = func(root string) <-chan time.Time { return f.ticks[root] }
 	f.c.readiness = &retry.Config{MaxAttempts: 1}
 	f.c.now = func() time.Time {
 		f.mu.Lock()
@@ -89,8 +97,25 @@ func newRootsFixture(t *testing.T, roots ...string) *rootsFixture {
 	return f
 }
 
+// during sets what runs inside a listing or an exact read; nil clears it.
+func (f *rootsFixture) during(hook *func(), fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	*hook = fn
+}
+
+func (f *rootsFixture) run(hook *func()) {
+	f.mu.Lock()
+	fn := *hook
+	f.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
 // ReadAuthoritative serves the stored graph.
 func (f *rootsFixture) ReadAuthoritative(_ context.Context, id string) (*gtypes.ExactEntity, error) {
+	f.run(&f.onRead)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -124,14 +149,24 @@ func (f *rootsFixture) start() {
 	}
 }
 
-// tick runs n whole ticks: the loop takes the one after only when they ended.
+// tick runs n whole ticks of the availability loop, then of every sender.
 func (f *rootsFixture) tick(n int) {
+	f.t.Helper()
+	f.tickOne("", n)
+	for _, root := range f.roots {
+		f.tickOne(root, n)
+	}
+}
+
+// tickOne runs n whole ticks of one loop: it takes the one after only when
+// they have ended.
+func (f *rootsFixture) tickOne(loop string, n int) {
 	f.t.Helper()
 	for range n + 1 {
 		select {
-		case f.ticks <- time.Time{}:
+		case f.ticks[loop] <- time.Time{}:
 		case <-time.After(10 * time.Second):
-			f.t.Fatal("the tick loop did not take a tick")
+			f.t.Fatalf("loop %q did not take a tick", loop)
 		}
 	}
 }
@@ -142,8 +177,7 @@ func (f *rootsFixture) advance(d time.Duration) {
 	f.mu.Unlock()
 }
 
-// sweeps waits for one request per root, in any order, and for the roots'
-// first sweeps to be over, so the ticks own them.
+// sweeps waits for one request per root, in any order.
 func (f *rootsFixture) sweeps(roots ...string) {
 	f.t.Helper()
 	var got []string
@@ -164,25 +198,6 @@ func (f *rootsFixture) sweeps(roots ...string) {
 	if !slices.Equal(got, want) {
 		f.t.Fatalf("swept %v, want %v", got, want)
 	}
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-		if !slices.ContainsFunc(roots, func(p string) bool { return !f.sweeping(p) }) {
-			return
-		}
-		if time.Now().After(deadline) {
-			f.t.Fatal("a root's first sweep never ended")
-		}
-	}
-}
-
-func (f *rootsFixture) sweeping(root string) bool {
-	for _, r := range f.c.roots.roots {
-		if r.path == root {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			return r.sweeping
-		}
-	}
-	return false
 }
 
 func (f *rootsFixture) quiet(what string) {
@@ -323,7 +338,7 @@ func TestSweepsRecurAndRefusalsAreResent(t *testing.T) {
 	f.quiet("a tick after the first sweep")
 
 	f.advance(2*time.Hour - time.Second)
-	f.c.triggerForPath(f.ctx, root, graph.LifecycleReasonFileDeleted)
+	f.c.trigger(f.ctx, root, graph.LifecycleReasonFileDeleted)
 	if req := <-f.sent; req.Reason != graph.LifecycleReasonFileDeleted {
 		t.Fatalf("trigger = %+v", req)
 	}
@@ -346,13 +361,8 @@ func TestSweepsRecurAndRefusalsAreResent(t *testing.T) {
 	f.mu.Lock()
 	f.refuse = 1
 	f.mu.Unlock()
-	f.c.triggerForPath(f.ctx, root, graph.LifecycleReasonFileDeleted)
+	f.c.trigger(f.ctx, root, graph.LifecycleReasonFileDeleted)
 	<-f.sent
-	for deadline := time.Now().Add(10 * time.Second); !f.c.roots.roots[0].due(f.c.clock()); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("a refused trigger did not make its root due")
-		}
-	}
 	f.tick(1)
 	f.sweeps(root)
 }
@@ -365,12 +375,10 @@ func TestSweepWaitsForTheGraphToAnswer(t *testing.T) {
 	f := newRootsFixture(t, root)
 	f.write(root, "a.md", docBody)
 	f.listErrs = 1000
+	asked := make(chan struct{}, 64)
+	f.during(&f.onList, func() { asked <- struct{}{} })
 	f.start()
-	for deadline := time.Now().Add(10 * time.Second); !f.sweeping(root); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the first sweep never ended")
-		}
-	}
+	<-asked
 	f.tick(2)
 	f.quiet("a sweep with no graph to list")
 	f.mu.Lock()
@@ -622,5 +630,240 @@ func TestStopDuringAHeldSweep(t *testing.T) {
 	}
 	if f.c.lifecycleFailing.Active() {
 		t.Error("a request cancelled by Stop was reported as a failing one")
+	}
+}
+
+// A directory that goes while the graph is being asked is not swept, by its
+// first sweep or a later one, until it is back.
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestDirectoryGoneDuringTheListingIsNotSwept(t *testing.T) {
+	base := t.TempDir()
+	guides := filepath.Join(base, "guides")
+	f := newRootsFixture(t, guides)
+	f.write(guides, "g.md", docBody)
+	asked := make(chan struct{}, 64)
+	lose := func() {
+		mustRemove(t, guides)
+		asked <- struct{}{}
+	}
+	f.during(&f.onList, lose)
+	f.start()
+	<-asked
+	f.tickOne(guides, 1)
+	f.quiet("a first sweep whose directory went")
+	f.during(&f.onList, nil)
+	f.write(guides, "g.md", docBody)
+	f.tickOne("", 1)
+	f.sweeps(guides)
+	f.tickOne(guides, 1)
+
+	f.during(&f.onList, lose)
+	f.advance(2 * time.Hour)
+	f.tickOne(guides, 1)
+	f.quiet("a recurring sweep whose directory went")
+	f.tick(1)
+	f.quiet("a tick with the directory gone")
+}
+
+// A refused request is sent again on its root's next tick whatever its
+// siblings and the publisher are doing.
+// spec: entity-staleness / Documents go stale with their file even when the change was not observed
+func TestRefusedRequestDoesNotWaitForOthers(t *testing.T) {
+	refuse := func(f *rootsFixture, root string) {
+		t.Helper()
+		f.mu.Lock()
+		f.refuse = 1
+		f.mu.Unlock()
+		f.c.trigger(f.ctx, root, graph.LifecycleReasonFileDeleted)
+		<-f.sent
+		f.tickOne(root, 1)
+		f.sweeps(root)
+	}
+	t.Run("a sibling's graph read is held", func(t *testing.T) {
+		base := t.TempDir()
+		docs, readme := filepath.Join(base, "docs"), filepath.Join(base, "README.md")
+		f := newRootsFixture(t, readme, docs)
+		f.write(docs, "a.md", docBody)
+		f.start()
+		f.sweeps(docs)
+		// No tick is running here: start ran the first one itself.
+		reading, release := make(chan struct{}), make(chan struct{})
+		f.during(&f.onRead, func() {
+			reading <- struct{}{}
+			<-release
+		})
+		f.ticks[""] <- time.Time{}
+		<-reading
+		refuse(f, docs)
+		f.during(&f.onRead, nil)
+		close(release)
+	})
+	t.Run("a sibling is still being indexed at startup", func(t *testing.T) {
+		base := t.TempDir()
+		docs, guides := filepath.Join(base, "docs"), filepath.Join(base, "guides")
+		f := newRootsFixture(t, docs, guides)
+		f.write(docs, "a.md", docBody)
+		f.write(guides, "g.md", docBody)
+		reached, release := make(chan struct{}), make(chan struct{})
+		f.c.beforeWatch = func(root string) {
+			if root == guides {
+				close(reached)
+				<-release
+			}
+		}
+		seeded := make(chan error, 1)
+		go func() { seeded <- f.c.runSeed(f.ctx) }()
+		<-reached
+		f.sweeps(docs)
+		refuse(f, docs)
+		close(release)
+		if err := <-seeded; err != nil {
+			t.Fatal(err)
+		}
+		f.sweeps(guides)
+	})
+	t.Run("the publisher is still draining", func(t *testing.T) {
+		docs := filepath.Join(t.TempDir(), "docs")
+		f := newRootsFixture(t, docs)
+		held := &heldPublish{release: make(chan struct{})}
+		pub, err := entitypub.New(held, f.c.logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pub.Start(f.ctx)
+		f.c.publisher = pub
+		f.write(docs, "a.md", docBody)
+		f.start()
+		refuse(f, docs)
+		f.quiet("a root whose publishes have not settled")
+		close(held.release)
+		f.sweeps(docs)
+	})
+}
+
+// heldPublish holds every delivery until released.
+type heldPublish struct{ release chan struct{} }
+
+func (h *heldPublish) PublishToStream(ctx context.Context, _ string, _ []byte) error {
+	select {
+	case <-h.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (h *heldPublish) PublishToStreamWithMsgID(ctx context.Context, subject string, data []byte, _ string) error {
+	return h.PublishToStream(ctx, subject, data)
+}
+
+// A root that changes between file and directory is indexed, and watched, as
+// what it is now.
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestRootThatChangesKindIsIndexedAgain(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "notes.md")
+	f := newRootsFixture(t, root)
+	f.write(filepath.Dir(root), "notes.md", docBody)
+	f.start()
+	f.sweeps(root)
+
+	mustRemove(t, root)
+	f.write(root, "child.md", docBody)
+	f.client.reset()
+	f.tick(1)
+	f.sweeps(root)
+	if !f.delivered(root) {
+		t.Fatal("the directory that replaced the file was not indexed")
+	}
+	f.write(root, "later.md", docBody)
+	f.sweeps(root) // its watcher reported the new document
+
+	mustRemove(t, root)
+	f.write(filepath.Dir(root), "notes.md", docBody)
+	f.client.reset()
+	f.tick(1)
+	if !f.delivered(root) || f.c.roots.roots[0].currentKind() != rootFile {
+		t.Fatal("the file that replaced the directory was not indexed")
+	}
+}
+
+// A deleted file whose directory goes too is unavailable, and says so, until
+// the directory is back.
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestDeletedFileWhoseDirectoryGoesIsUnavailable(t *testing.T) {
+	base := t.TempDir()
+	pkg := filepath.Join(base, "pkg")
+	readme := filepath.Join(pkg, "README.md")
+	f := newRootsFixture(t, readme)
+	if err := os.Mkdir(pkg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.store(readme, graph.LifecycleOwner("doc-source", readme))
+	f.start()
+	f.sweeps(readme)
+	if e := f.c.seed.LastError(); e != nil {
+		t.Fatalf("last error for a deleted file = %+v, want none", e)
+	}
+	mustRemove(t, pkg)
+	f.advance(2 * time.Hour)
+	f.tick(1)
+	f.quiet("a tick with the directory gone")
+	if e := f.c.seed.LastError(); e == nil || !strings.Contains(e.Message, readme) {
+		t.Errorf("last error = %+v, want one naming %s", e, readme)
+	}
+	if err := os.Mkdir(pkg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.tick(1)
+	f.sweeps(readme)
+	if e := f.c.seed.LastError(); e != nil {
+		t.Errorf("last error after recovery = %+v, want none", e)
+	}
+}
+
+// Two spellings of one directory publish under two systems, so each system
+// gets the request for a delete, a create and a shrink.
+// spec: entity-staleness / Documents go stale with their file even when the change was not observed
+func TestTwoSystemsOnOneDirectoryAreBothTriggered(t *testing.T) {
+	t.Chdir(t.TempDir())
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	abs := filepath.Join(cwd, "docs", "guides")
+	f := newRootsFixture(t, "docs/guides", abs)
+	if err := f.c.config.Validate(); err != nil {
+		t.Fatalf("the fixture's config is refused: %v", err)
+	}
+	path := filepath.Join(abs, "a.md")
+	owner := graph.LifecycleOwner("doc-source", abs)
+	for _, tt := range []struct {
+		op     handler.ChangeOperation
+		states []*handler.EntityState
+		reason string
+	}{
+		{handler.OperationDelete, nil, graph.LifecycleReasonFileDeleted},
+		{handler.OperationCreate, docStates("a.md", 3), graph.LifecycleReasonPathMissing},
+		{handler.OperationModify, docStates("a.md", 1), graph.LifecycleReasonPassageRemoved},
+	} {
+		f.c.handleChangeEvent(f.ctx, handler.ChangeEvent{Path: path, Operation: tt.op, EntityStates: tt.states})
+		if err := f.c.workers.Wait(f.ctx); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.sent) != 2 {
+			t.Fatalf("%s sent %d requests, want one per system", tt.op, len(f.sent))
+		}
+		var systems []string
+		for range 2 {
+			req := <-f.sent
+			if req.RootPath != abs || req.Owner != owner || req.Reason != tt.reason {
+				t.Errorf("%s request = %+v, want root %s, owner %s, reason %s", tt.op, req, abs, owner, tt.reason)
+			}
+			systems = append(systems, req.Systems...)
+		}
+		slices.Sort(systems)
+		if !slices.Equal(systems, []string{"docs-guides", "guides"}) {
+			t.Errorf("%s systems = %v, want docs-guides and guides", tt.op, systems)
+		}
 	}
 }

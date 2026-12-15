@@ -147,12 +147,12 @@ type Component struct {
 	// graph reads one entity by exact ID; nil without NATS.
 	graph exactReader
 	// Test seams, nil in production: lifecycleSend replaces the pass request,
-	// now the sweep clock, sweepTicks the minute ticker, readiness the startup
-	// wait's schedule, and beforeWatch runs after an indexed root was last seen
+	// now the sweep clock, sweepTicks the minute tickers (minuteTicks), readiness
+	// the startup wait's schedule, and beforeWatch runs after an indexed root was last seen
 	// to exist and before its watch starts.
 	lifecycleSend func(context.Context, graph.LifecycleRunRequest) error
 	now           func() time.Time
-	sweepTicks    <-chan time.Time
+	sweepTicks    func(root string) <-chan time.Time
 	readiness     *retry.Config
 	beforeWatch   func(root string)
 }
@@ -586,11 +586,13 @@ func (c *Component) rootsForPath(path string) []string { return c.lifecycleRoots
 // blocked. A refused request is sent again on the next tick.
 func (c *Component) triggerForPath(ctx context.Context, path, reason string) {
 	for _, root := range c.rootsForPath(path) {
-		c.workers.Go(func() {
-			if !c.requestPass(ctx, root, reason) {
-				c.roots.resend(root)
-			}
-		})
+		c.workers.Go(func() { c.trigger(ctx, root, reason) })
+	}
+}
+
+func (c *Component) trigger(ctx context.Context, root, reason string) {
+	if !c.requestPass(ctx, root, reason) {
+		c.roots.resend(root)
 	}
 }
 
