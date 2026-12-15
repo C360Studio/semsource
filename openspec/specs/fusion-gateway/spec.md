@@ -793,8 +793,8 @@ gain completeness.
 
 Every paged Go seed, constants, variables and struct fields included, SHALL stay `complete: false` and carry a note naming its
 package's provider, read from the seed's published provider in the existing hydration batch (none reads as hand):
-the provider sentence, the either-provider sentence, the stale-importer sentence, then its kind's sentences, one
-space apart. Hand limitations SHALL be scoped to hand-resolved packages.
+the provider sentence, the either-provider sentence, the stale-importer sentence, the other-repository sentences its
+kind has, then its kind's sentences, one space apart. Hand limitations SHALL be scoped to hand-resolved packages.
 
 #### Scenario: The provider sentence
 
@@ -818,7 +818,8 @@ space apart. Hand limitations SHALL be scoped to hand-resolved packages.
 
 - **WHEN** `code_impact` resolves a Go constant whose provider is `checked`
 - **THEN** its dependents carry `"complete": false` and a note of its provider sentence, the either-provider and
-  stale-importer sentences, and "In hand-resolved packages, this index links no use of a Go constant or variable."
+  stale-importer sentences, the other-repository sentence, and "In hand-resolved packages, this index links no use of
+  a Go constant or variable."
 
 #### Scenario: A Go struct field
 
@@ -888,4 +889,34 @@ ranking text, and a failed lookup SHALL fail the search.
 - **GIVEN** the literal lookup times out
 - **WHEN** an agent calls `code_search`
 - **THEN** the search fails with a classified dependency error, not the name hits alone
+
+### Requirement: Go type and value dependents disclose uses from other repositories that may be missing
+
+Each paged Go struct, named type, interface, constant or variable seed's `dependents.note`, on healthy and incomplete
+reads, SHALL hold the other-repository sentence after the stale-importer sentence, and an interface's SHALL then hold
+the implementer sentence. The kind's sentence SHALL follow them, last. Function, method and field notes SHALL NOT
+carry either sentence.
+
+#### Scenario: The other-repository sentence
+
+- **THEN** it reads "Whatever the provider, a use from another repository can be missing when the using module is in a
+  Go workspace or has a replacement covering the import, when the using file is under a build constraint, when that
+  repository was last indexed before this one, or when this symbol is declared more than once or in a
+  build-constrained file."
+
+#### Scenario: The implementer sentence
+
+- **THEN** it reads "A type in another repository that implements this interface without naming it is not linked."
+
+#### Scenario: A type used from another repository
+
+- **GIVEN** semengine and semsource are indexed on one instance and healthy, and semengine's package is hand-resolved
+- **WHEN** `code_impact` is called with `{"query": "Triple"}` scoped to semengine
+- **THEN** its dependents list semsource's checked users under `used_by` with semsource's `repository`, carry
+  `"complete": false`, and a note holding the other-repository sentence and ending with the type sentence
+
+#### Scenario: An interface with no dependents
+
+- **WHEN** `code_impact` resolves a Go interface with no incoming indexed edge
+- **THEN** its note holds both sentences in order and ends with the interface sentence
 
