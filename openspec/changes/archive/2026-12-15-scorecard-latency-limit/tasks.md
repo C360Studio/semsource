@@ -37,4 +37,4 @@
 
 ## 3. Close
 
-- [ ] 3.1 Archive this change after the approving review record.
+- [x] 3.1 Archive this change after the approving review record.
