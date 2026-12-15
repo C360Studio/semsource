@@ -2,7 +2,7 @@
 
 ### Requirement: The fusion graph client maps onto graph query verbs
 
-The `fusionnats` client SHALL serve the fusion engine's graph reads over the live `graph.query.*` verbs. Its
+The `fusionnats` client SHALL serve the fusion engine's graph reads over the `graph.query.*` verbs. Its
 status read SHALL succeed against a ready graph. A batch entity read SHALL return each requested entity. A
 single-entity read of an absent ID SHALL return no entity and no error. A relationship read SHALL return outgoing
 edges with the target as the related entity and incoming edges with the source as related. A prefix
