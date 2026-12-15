@@ -70,4 +70,11 @@ if grep -Eq '^RUN .*go mod download' "$dockerfile"; then
 	fail "Dockerfile must not run a bare 'go mod download'"
 fi
 
+# The e2e-local job downloads through the script before its tests build.
+awk '
+	/^  [a-z0-9-]+:$/ { job = $1 }
+	job == "e2e-local:" && /run: sh scripts\/go-mod-download\.sh$/ { got = 1 }
+	job == "e2e-local:" && /go test -tags=e2e/ { exit !got }
+' "$project_dir/.github/workflows/ci.yml" || fail "e2e-local must run scripts/go-mod-download.sh before its tests"
+
 echo "test-go-mod-download: ok"

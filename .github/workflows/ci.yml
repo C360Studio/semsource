@@ -326,6 +326,11 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The tests build the binary with no retry of their own, so a dropped
+      # module-proxy stream failed the job (#490's failure, outside the image).
+      - name: Download modules, retrying a transient proxy failure
+        run: sh scripts/go-mod-download.sh
+
       - name: Black-box e2e (no external clones)
         run: |
           go test -tags=e2e -v -timeout 10m ./test/e2e/ \
