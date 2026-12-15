@@ -6,7 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/fusion"
@@ -22,9 +24,10 @@ const (
 	defaultDependentsLimit = 25
 	maxDependentsLimit     = 100
 	// hydrateBatchSize bounds one batch hydration. A batch reply carries whole
-	// entity states, measured at ~9.8 KB each on a Go corpus (PR #552), so one
-	// batch passes NATS's default 1 MB max_payload at about 107 entities; 50
-	// keeps a reply near half the limit.
+	// entity states, measured on the dogfood corpus at 9.6 KB each on average,
+	// 19.7 KB at p95 and 110 KB at most (#732), so 50 usually stays near half
+	// of NATS's default 1 MB max_payload but not always: splitBatchClient
+	// splits a batch whose reply is refused as too large.
 	hydrateBatchSize = 50
 )
 
@@ -158,7 +161,8 @@ type reply struct {
 // kind and no read left a dependent out: the neighbors read failed or reported
 // damaged entities, or a dependent did not hydrate (#711, #709 D1). Note names
 // the dependent classes the index never records, or may withhold, for the
-// seed's kind; it comes from the same row.
+// seed's kind; it comes from the same row. When a read left something out, the
+// note opens by saying so, whatever the seed's language (#732).
 type dependents struct {
 	Entries    []dependent `json:"entries"`
 	Total      int         `json:"total"`
@@ -170,6 +174,34 @@ type dependents struct {
 	// follows its provider sentences with.
 	kindNote string
 	goSeed   bool
+	// What the reads left out: the neighbors read failed, the damaged entities
+	// it reported, and the distinct dependents that did not hydrate.
+	readFailed bool
+	damaged    int
+	unread     int
+}
+
+// discloseReads opens the note with what the reads left out, ahead of every
+// other sentence; a seed whose reads left nothing out keeps its note. Call it
+// once, after setProvider and page.
+func (d *dependents) discloseReads() {
+	var said []string
+	if d.readFailed {
+		said = append(said, "The read of this symbol's dependents failed, so entries and total do not count them.")
+	}
+	if d.unread > 0 {
+		said = append(said, fmt.Sprintf("Dependents that could not be read, so they are missing from entries and total: %d.", d.unread))
+	}
+	if d.damaged > 0 {
+		said = append(said, fmt.Sprintf("The index reported %d damaged entities on this read, so dependents may be missing from entries and total.", d.damaged))
+	}
+	if len(said) == 0 {
+		return
+	}
+	if d.Note != "" {
+		said = append(said, d.Note)
+	}
+	d.Note = strings.Join(said, " ")
 }
 
 // goInterfaceNote is what a Go interface's dependents can leave out by
@@ -367,7 +399,7 @@ func impactRoles(lens fusion.Lens) (preds []string, roles map[string]string) {
 // sources hydrated in batches of at most hydrateBatchSize, continuing past a
 // failed batch. It sorts each seed's dependents production first and returns the
 // requested page. Read failures are reported per seed
-// through Complete, never as an error: the impact answer itself stands.
+// through Complete and Note, never as an error: the impact answer itself stands.
 func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.Lens, resp fusion.Response, page dependentsPage) map[string]*dependents {
 	preds, roles := impactRoles(lens)
 	out := make(map[string]*dependents)
@@ -397,10 +429,12 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 		nb, err := g.Neighbors(ctx, n.Handle, preds, fusion.Incoming)
 		if err != nil {
 			d.Complete = false
+			d.readFailed = true
 			continue
 		}
 		if nb.DamagedEntities > 0 {
 			d.Complete = false
+			d.damaged = nb.DamagedEntities
 		}
 		dedup := make(map[dependentEdge]bool, len(nb.Edges))
 		for _, e := range nb.Edges {
@@ -434,6 +468,7 @@ func listDependents(ctx context.Context, g fusion.RetrievalClient, lens fusion.L
 			d.setProvider(seed.First(ast.CodeProvider))
 		}
 		d.page(lens, systemOf(handle), edges[handle], hydrated, page)
+		d.discloseReads()
 	}
 	return out
 }
@@ -470,15 +505,17 @@ type dependentEdge struct{ role, source string }
 
 // page builds d's entries from the seed's edges whose source hydrated, sorts
 // them, and keeps the requested page. A source that did not hydrate makes d
-// incomplete. A source marked symbol_removed is left out, from the total too:
+// incomplete and is counted in unread. A source marked symbol_removed is left out, from the total too:
 // a caller removed from a file that still exists cannot break when the seed
 // changes (#458). Other stale reasons keep their visibility.
 func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
+	unread := make(map[string]bool)
 	for _, e := range edges {
 		ent := hydrated[e.source]
 		if ent == nil {
 			d.Complete = false
+			unread[e.source] = true
 			continue
 		}
 		if isSymbolRemoved(ent) {
@@ -502,6 +539,7 @@ func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependent
 	}
 	slices.SortFunc(all, compareDependents)
 	d.Total = len(all)
+	d.unread = len(unread)
 	if page.Offset >= len(all) {
 		return
 	}
