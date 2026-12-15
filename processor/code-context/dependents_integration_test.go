@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semengine/component"
 	semgraph "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/pkg/errs"
@@ -277,5 +278,78 @@ func TestIntegration_BadDependentsPageIsInvalidRequestOverNATS(t *testing.T) {
 	}
 	if n := reads.Load(); n != 0 {
 		t.Fatalf("%d graph reads before a refusal", n)
+	}
+}
+
+// TestIntegration_ImpactDependentsOverThePayloadLimit reproduces #732 over a
+// real NATS server at its default max_payload: 60 callers of about 30 KB each,
+// so the first batch of 50 (about 1.5 MB) is refused as response_too_large.
+// Every caller is listed, and the note names none unread.
+// spec: fusion-gateway / The fusion graph client maps onto graph query verbs
+func TestIntegration_ImpactDependentsOverThePayloadLimit(t *testing.T) {
+	ctx := context.Background()
+	tc := natstest.New(t)
+	if limit, err := tc.Client.MaxPayload(); err != nil || limit != 1<<20 {
+		t.Fatalf("max payload %d, err %v; want the 1,048,576-byte default", limit, err)
+	}
+	now := time.Now().UTC()
+	filler := strings.Repeat("x", 30_000)
+	entities := map[string]semgraph.EntityState{}
+	var edges []semgraph.RelationshipEdge
+	for i := range 60 {
+		name := fmt.Sprintf("Caller%02d", i)
+		id := depPrefix + "github-com-acme-app.golang.function." + name
+		triple := func(p string, o any) message.Triple {
+			return message.Triple{Subject: id, Predicate: p, Object: o, Source: "go-parser", Timestamp: now}
+		}
+		entities[id] = semgraph.EntityState{ID: id, Triples: []message.Triple{
+			triple(ast.DcTitle, name), triple(ast.CodeType, "function"), triple(ast.CodePath, "app/"+name+".go"),
+			triple(ast.CodeStartLine, 1), triple(ast.CodeDocComment, filler),
+		}}
+		edges = append(edges, semgraph.RelationshipEdge{Predicate: ast.CodeCalls, FromEntityID: id, ToEntityID: depSeed})
+	}
+	relSub, err := tc.Client.SubscribeForRequests(ctx, "graph.query.relationships",
+		func(context.Context, []byte) ([]byte, error) {
+			return json.Marshal(semgraph.QueryResponse[[]semgraph.RelationshipEdge]{Data: edges, Producer: "graph-query"})
+		})
+	if err != nil {
+		t.Fatalf("subscribe relationships: %v", err)
+	}
+	t.Cleanup(func() { _ = relSub.Unsubscribe() })
+	var refused atomic.Int32
+	batchSub, err := tc.Client.SubscribeForRequests(ctx, "graph.query.batch",
+		func(_ context.Context, body []byte) ([]byte, error) {
+			var req semgraph.EntityBatchRequest
+			if err := json.Unmarshal(body, &req); err != nil {
+				return nil, err
+			}
+			resp := semgraph.EntityBatchResponse{}
+			for _, id := range req.IDs {
+				if e, ok := entities[id]; ok {
+					resp.Entities = append(resp.Entities, e)
+				}
+			}
+			raw, err := json.Marshal(resp)
+			if len(raw) > 1<<20 {
+				refused.Add(1)
+			}
+			return raw, err
+		})
+	if err != nil {
+		t.Fatalf("subscribe batch: %v", err)
+	}
+	t.Cleanup(func() { _ = batchSub.Unsubscribe() })
+
+	wire, err := fusionnats.New(tc.Client, 10*time.Second)
+	if err != nil {
+		t.Fatalf("fusionnats.New: %v", err)
+	}
+	g := retrievalClient(wire, configWith(t, `{"lens":"code"}`), component.Dependencies{})
+	d := listDependents(ctx, g, code.New(), seedResponse(), dependentsPage{Limit: 100})[depSeed]
+	if refused.Load() == 0 {
+		t.Fatal("no batch passed the payload limit; the fixture no longer reproduces #732")
+	}
+	if d.Total != 60 || len(d.Entries) != 60 || d.Note != wantGoCallableNote {
+		t.Fatalf("total %d, %d entries, note %q; want all 60 and no read sentence", d.Total, len(d.Entries), d.Note)
 	}
 }

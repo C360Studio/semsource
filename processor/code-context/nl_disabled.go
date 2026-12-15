@@ -12,10 +12,11 @@ import (
 	"github.com/c360studio/semsource/entityid"
 )
 
-// retrievalClient decorates the substrate client for this component: nl
-// resolves are refused when the composition runs no search index, and
-// file-path queries are answered by pathSeedClient.
+// retrievalClient decorates the substrate client for this component: a batch
+// refused as too large is split, nl resolves are refused when the composition
+// runs no search index, and file-path queries are answered by pathSeedClient.
 func retrievalClient(g fusion.RetrievalClient, config Config, deps component.Dependencies) fusion.RetrievalClient {
+	g = splitBatchClient{g}
 	if !config.semanticEnabled() {
 		g = nlDisabledClient{g}
 	}
