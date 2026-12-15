@@ -84,7 +84,7 @@
 ## 5. Finish
 
 - [x] 5.1 `task verify` green.
-- [ ] 5.2 Archive the change after the approving review record.
+- [x] 5.2 Archive the change after the approving review record.
 
 Gate files: none will be touched (`Taskfile.yml`, `.agents/review-policy.json`, `.agents/hosts/`,
 `.github/workflows/merge-check.yml`).
