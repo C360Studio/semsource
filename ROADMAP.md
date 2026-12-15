@@ -64,18 +64,20 @@ the tag at which this sentence holds, measured on the released image:
 > several, for less context than it would spend with `grep` and a language
 > server, and never gets a confidently wrong one.
 
-| # | Criterion | Measured on beta.17 |
+| # | Criterion | Measured on beta.18 |
 | --- | --- | --- |
-| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 2 of 11 entries, on the one question that exists; `grep` plus `gopls` finds 11 of 11 |
-| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | 11,111 B against 33,363 B on that question; the `grep` figure is a floor, since the files an agent would still read are not charged |
-| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 2 |
-| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three Go repositories, relationship band 3/7 at `ready` and 4/7 once doc links land. OSH: no relationship questions |
-| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Tier 0 only. The last graded Tier 1 run is on the SemEngine alpha.7 pin (dogfood 33/36, OSH 13/13) |
+| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 42 of 52 entries over six questions, and 11 of 11 on the first; `grep` plus `gopls` finds 43 and 11 |
+| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 138,971 B against 63,590 B over the six questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
+| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 |
+| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three Go repositories, relationship band 4/7, inventory as above. OSH: no relationship questions |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Tier 0 only. Relationship and the first inventory question last ran at Tier 1 on beta.17 (4/7 and 3 of 11); dogfood and OSH on the SemEngine alpha.7 pin (33/36 and 13/13) |
 | 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
-| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36 on beta.17. OSH last ran on beta.15 |
+| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36 on beta.18. OSH last ran on beta.15 |
 
-The beta.17 figures are in
-[`SUMMARY-beta17-regrade.md`](scripts/scorecard/results/SUMMARY-beta17-regrade.md),
+The beta.18 figures are in
+[`SUMMARY-beta18-regrade.md`](scripts/scorecard/results/SUMMARY-beta18-regrade.md),
+the beta.17 Tier 1 run in
+[`SUMMARY-beta17-tier1-rel.md`](scripts/scorecard/results/SUMMARY-beta17-tier1-rel.md),
 the inventory's method and key in
 [`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md), and the
 SemEngine alpha.7 Tier 1 run in
@@ -90,13 +92,13 @@ calls this, what implements this). Relating code to the docs, specs, config
 and commits of the same repository is in scope: no language server answers
 it, and `grep` answers it only by returning every file that shares a word. Six
 of the inventory question's eleven entries are of this kind (which ADRs and
-specs govern a payload), and beta.17 finds one of them.
+specs govern a payload), and beta.18 finds all six.
 
 **Work toward the gate.**
 
 - [Milestone L: the inventory question](https://github.com/C360Studio/semsource/milestone/25)
-  ships in [beta.18](#v100-beta18-the-inventory-question). The table above
-  still shows beta.17 until the regrade on the released image (#674).
+  shipped in [beta.18](#v100-beta18-the-inventory-question) and is regraded on
+  the released image in the table above (#674).
 - [Milestone M](https://github.com/C360Studio/semsource/milestone/26) and
   [Milestone N](https://github.com/C360Studio/semsource/milestone/27) follow:
   the open issues that meet the blocking test below, stale and missing answers
@@ -218,16 +220,19 @@ the container. There is no switch to turn the checker off.
   `none_requested`. It covers sources indexed once (`watch: false`, and for
   code no `index_interval`), whose links land after `ready`. `phase` keeps its
   meaning.
-- **Scorecard, measured before the tag.** On the inventory's 52 key entries
-  (set 2005), SemSource finds **42 with 0 wrong assertions**; `grep` plus
-  `gopls` finds 43 with 0 wrong. That run was one Tier 0 run on the mini, on
-  #704's branch before its last review fixes, not on the released image
-  ([summary](scripts/scorecard/results/SUMMARY-704-ts-path-aliases.md)).
+- **Scorecard, on the released image.** On the inventory's 52 key entries (set
+  2005), SemSource finds **42 with 0 wrong assertions**; `grep` plus `gopls`
+  finds 43 with 0 wrong. SemSource's answers cost 138,971 bytes against 63,590.
   Beta.17 scored 10 of 52 with 6 wrong on set 2002, which asked the same key
   with fewer SemSource calls, so part of the gain comes from better questions.
-  The last branch runs of the other bands were 4/7 on relationship (#706) and
-  33/36 on dogfood (#640, before the Go changes). Step 4 of #674 regrades all
-  three on the released image.
+  Relationship is 4/7 and dogfood 33/36, both unchanged
+  ([regrade](scripts/scorecard/results/SUMMARY-beta18-regrade.md)).
+- **A repository that needs a newer Go than 1.26.11 is not type-checked**
+  (#729). The image never downloads another Go version, so every package in
+  such a repository keeps hand-resolved edges, and its answers' notes say so.
+  SemEngine's `main` is one: it needs 1.26.12.
+- **`code_impact` is slower** (#730): 5 to 7 seconds on the two relationship
+  questions that use it, against 1 to 2.4 on beta.17.
 - **Known open items** (states checked 2026-12-15, all open). Type-checked uses
   beyond Go, and Java and Python signature binding (#717, O); cross-repository
   calls for Java and TypeScript (#682, O); the relationship band's remaining
@@ -1476,8 +1481,9 @@ The list below is the shape up to the latest public tag, beta.18:
    #704: nearest tsconfig/jsconfig `paths`, then `$lib`; no `extends`. #640:
    docs index `openspec/specs`, never `openspec/changes`. #707: merged headings
    join the passage title. #673: `doc_links.state` on both status surfaces.
-   Pre-tag inventory (set 2005, branch run): 42/52, 0 wrong. Open: #717, #682,
-   #683, #715, #708, C360Studio/semengine#1001. The regrade is #674.
+   Inventory on the released image (set 2005): 42/52, 0 wrong; relationship 4/7,
+   dogfood 33/36. Open: #729 (a module needing Go above 1.26.11 gets no type
+   check), #717, #682, #683, #715, #708, C360Studio/semengine#1001.
 2. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
    beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,

@@ -1,0 +1,98 @@
+18:06:07 waiting for phase=ready + index.ready + embedding (ready or disabled) + doc_links ...
+18:06:07   waiting
+18:06:17   {"phase":"seeding","index":false,"embedding":true,"doc_links":"reconciled","total_entities":1865}
+18:06:27   {"phase":"seeding","index":true,"embedding":true,"doc_links":"reconciled","total_entities":1865}
+18:06:37   {"phase":"seeding","index":true,"embedding":true,"doc_links":"pending","total_entities":1865}
+18:06:47   {"phase":"seeding","index":true,"embedding":true,"doc_links":"pending","total_entities":1865}
+18:06:57   {"phase":"ready","index":false,"embedding":false,"doc_links":"pending","total_entities":9461}
+18:07:07   {"phase":"ready","index":false,"embedding":true,"doc_links":"pending","total_entities":9461}
+18:07:17   {"phase":"ready","index":false,"embedding":true,"doc_links":"pending","total_entities":9461}
+18:07:27   {"phase":"ready","index":false,"embedding":true,"doc_links":"pending","total_entities":9461}
+18:07:38   {"phase":"ready","index":false,"embedding":true,"doc_links":"retrying","total_entities":9461}
+18:07:48   {"phase":"ready","index":true,"embedding":true,"doc_links":"retrying","total_entities":9461}
+18:07:58   {"phase":"ready","index":true,"embedding":true,"doc_links":"retrying","total_entities":9461}
+18:08:08   {"phase":"ready","index":true,"embedding":true,"doc_links":"pending","total_entities":9461}
+18:08:18   {"phase":"ready","index":true,"embedding":true,"doc_links":"pending","total_entities":9461}
+18:08:28 ready — total_entities=9461
+18:08:29 D01   doc-early  doc_context   correct    nodes=20  body=16171   top=111     
+18:08:30 D02   doc-early  doc_context   correct    nodes=20  body=4600    top=48      
+18:08:31 D03   doc-early  doc_context   correct    nodes=20  body=21444   top=564     
+18:08:33 D04   doc-late   doc_context   correct    nodes=20  body=16279   top=575     
+18:08:34 D05   doc-late   doc_context   correct    nodes=19  body=16802   top=446     
+18:08:36 D06   doc-late   doc_context   correct    nodes=20  body=11624   top=685     
+18:08:37 D07   doc-late   doc_context   correct    nodes=20  body=11267   top=528     
+18:08:38 D08   doc-late   doc_context   correct    nodes=19  body=9923    top=105     
+18:08:40 D09   doc-late   doc_context   correct    nodes=20  body=18612   top=497     
+18:08:43 D10   doc-late   doc_context   correct    nodes=20  body=19999   top=392     
+18:08:44 C01   code       code_context  correct    nodes=1   body=674     top=674     
+18:08:44 C02   code       code_context  correct    nodes=1   body=117     top=117     
+18:08:45 C03   code       code_context  correct    nodes=1   body=2478    top=2478    
+18:08:45 C04   code       code_search   correct    nodes=20  body=9224    top=1393    
+18:08:46 C05   code       code_search   correct    nodes=20  body=9588    top=174     
+18:08:47 C06   code       code_search   correct    nodes=20  body=19285   top=1059    
+18:08:50 I01   impact     code_impact   correct    nodes=1   body=674     top=674     
+18:08:53 I02   impact     code_impact   correct    nodes=1   body=117     top=117     
+18:08:53 N01   negative   code_context  correct    nodes=0   body=0       top=0       
+18:08:55 N02   negative   doc_context   correct    nodes=20  body=10653   top=111     
+18:08:56 X01   discrimination doc_context   correct    nodes=20  body=11738   top=218     
+18:08:58 X02   discrimination doc_context   miss       nodes=20  body=16881   top=575     top node missing: -p 8083:8083
+18:09:01 P01   composition code_impact   correct    nodes=1   body=674     top=674     
+18:09:03 P02   composition code_impact   correct    nodes=1   body=142     top=142     
+18:09:05 P03   composition code_impact   correct    nodes=1   body=125     top=125     
+18:09:09 P04   composition code_impact   correct    nodes=1   body=680     top=680     
+18:09:10 L01   loose      code_search   correct    nodes=20  body=5890    top=28      
+18:09:10 L02   loose      code_search   miss       nodes=20  body=14705   top=236     none of expect_any present
+18:09:11 L03   loose      code_search   correct    nodes=20  body=12134   top=1489    
+18:09:12 L04   loose      code_search   correct    nodes=20  body=10918   top=262     
+18:09:13 L05   loose      doc_context   correct    nodes=19  body=16925   top=402     
+18:09:14 L06   loose      code_search   correct    nodes=20  body=5576    top=136     
+18:09:14 L07   loose      code_search   miss       nodes=20  body=13979   top=40      none of expect_any present
+18:09:15 LX01  lexical    doc_context   correct    nodes=5   body=3449    top=108     
+18:09:16 LX02  lexical    doc_context   correct    nodes=6   body=6994    top=537     
+18:09:17 LX03  lexical    code_search   correct    nodes=20  body=10077   top=41      
+18:09:17 
+18:09:17 === beta18-tier0-dogfood-B: 33/36  (repeats=3) ===
+18:09:17 code: 6/6
+18:09:17 composition: 4/4
+18:09:17 discrimination: 1/2
+18:09:17 doc-early: 3/3
+18:09:17 doc-late: 7/7
+18:09:17 impact: 2/2
+18:09:17 lexical: 3/3
+18:09:17 loose: 5/7
+18:09:17 negative: 2/2
+18:09:17 
+18:09:17 --- evidence precision (doc bands) ---
+18:09:17 median top-node body: 497 bytes
+18:09:17 mean  total body:     14672 bytes
+18:09:17 mean  nodes/answer:   19.8
+18:09:17 
+18:09:17 --- latency (first call per question; same-machine comparisons only) ---
+18:09:17 code: median 79 ms, p95 85 ms (n=6)
+18:09:17 composition: median 886 ms, p95 1260 ms (n=4)
+18:09:17 discrimination: median 531 ms, p95 531 ms (n=2)
+18:09:17 doc-early: median 230 ms, p95 358 ms (n=3)
+18:09:17 doc-late: median 327 ms, p95 822 ms (n=7)
+18:09:17 impact: median 900 ms, p95 900 ms (n=2)
+18:09:17 lexical: median 141 ms, p95 154 ms (n=3)
+18:09:17 loose: median 64 ms, p95 327 ms (n=7)
+18:09:17 negative: median 340 ms, p95 340 ms (n=2)
+18:09:17 
+18:09:17 --- context cost (first call per question; tokens ~ bytes/4, estimate) ---
+18:09:17 code: total 71624 B (~17906 tok), mean 11937 B
+18:09:17 composition: total 20550 B (~5137 tok), mean 5137 B
+18:09:17 discrimination: total 53033 B (~13258 tok), mean 26516 B
+18:09:17 doc-early: total 74434 B (~18608 tok), mean 24811 B
+18:09:17 doc-late: total 198770 B (~49692 tok), mean 28395 B
+18:09:17 impact: total 14492 B (~3623 tok), mean 7246 B
+18:09:17 lexical: total 35161 B (~8790 tok), mean 11720 B
+18:09:17 loose: total 136085 B (~34021 tok), mean 19440 B
+18:09:17 negative: total 21651 B (~5412 tok), mean 10825 B
+18:09:17 all bands: total 625800 B (~156450 tok)
+18:09:17 schema overhead (tools/list): 10593 B (~2648 tok), 9 tools — session-fixed, excluded from the figures above
+18:09:17 
+18:09:17 --- discrimination (top node answers on its own) ---
+18:09:17 passed:     1/2
+18:09:17 imprecise:  0 (top node carried the confusable value too)
+18:09:17 MISLEADING: 0 (top node carried the confusable INSTEAD of the answer)
+18:09:17 written: scripts/scorecard/results/beta18-tier0-dogfood-B.json

@@ -1,0 +1,16 @@
+18:27:33 go: <W>/rel/github-com-c360studio-semengine/go.mod requires go >= 1.26.11; switching to go1.26.12
+18:28:36 grep-gopls: 43/52 entries found, 0 wrong assertions
+18:28:36 semsource: 42/52 entries found, 0 wrong assertions
+18:28:36 I01 grep-gopls: 11/11 entries, 0 wrong assertions, 33363 bytes (~8340 tokens est.), 4 calls, 20250 ms; missed: ; files outside the key: 30
+18:28:36 I01 semsource: 11/11 entries, 0 wrong assertions, 52389 bytes (~13097 tokens est.), 6 calls, 3103 ms; missed: ; files outside the key: 40
+18:28:36 I02 grep-gopls: 10/10 entries, 0 wrong assertions, 904 bytes (~226 tokens est.), 2 calls, 4049 ms; missed: ; files outside the key: 1
+18:28:36 I02 semsource: 9/10 entries, 0 wrong assertions, 23103 bytes (~5775 tokens est.), 3 calls, 2828 ms; missed: D2; files outside the key: 34
+18:28:36 I03 grep-gopls: 9/10 entries, 0 wrong assertions, 7131 bytes (~1782 tokens est.), 4 calls, 2353 ms; missed: D3; files outside the key: 8
+18:28:36 I03 semsource: 10/10 entries, 0 wrong assertions, 24947 bytes (~6236 tokens est.), 4 calls, 4961 ms; missed: ; files outside the key: 15
+18:28:36 I04 grep-gopls: 6/12 entries, 0 wrong assertions, 10163 bytes (~2540 tokens est.), 3 calls, 6670 ms; missed: E2 E3 E4 E5 E6 E9; files outside the key: 22
+18:28:36 I04 semsource: 5/12 entries, 0 wrong assertions, 11561 bytes (~2890 tokens est.), 2 calls, 3855 ms; missed: E2 E3 E4 E5 E6 E9 E12; files outside the key: 14
+18:28:36 I05 grep-gopls: 3/3 entries, 0 wrong assertions, 7460 bytes (~1865 tokens est.), 2 calls, 4504 ms; missed: ; files outside the key: 31
+18:28:36 I05 semsource: 3/3 entries, 0 wrong assertions, 13463 bytes (~3365 tokens est.), 2 calls, 5573 ms; missed: ; files outside the key: 14
+18:28:36 I06 grep-gopls: 4/6 entries, 0 wrong assertions, 4569 bytes (~1142 tokens est.), 4 calls, 353 ms; missed: U3 U4; files outside the key: 12
+18:28:36 I06 semsource: 4/6 entries, 0 wrong assertions, 13508 bytes (~3377 tokens est.), 5 calls, 2051 ms; missed: U3 U4; files outside the key: 15
+18:28:36 wrote scripts/scorecard/results/rel-v1-beta18-inventory-set2005.json

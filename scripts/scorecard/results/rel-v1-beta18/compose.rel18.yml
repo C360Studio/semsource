@@ -1,0 +1,28 @@
+# #674 relationship band regrade (#610 band): the RELEASED v1.0.0-beta.18 core image, pinned by its
+# index digest (publish run 49587022680, tag on 52ebf26), the corpus-rel.sh
+# trees, loopback ports, and its own compose project. Every command names the
+# project, so nothing here can reach the live dogfood stack on the mini:
+#
+#   docker compose -p semrel18 -f docker-compose.yml \
+#     -f scripts/scorecard/results/rel-v1-beta18/compose.rel18.yml up -d nats semsource
+#
+# SEMREL_CONFIGS holds rel.json (run with SEMSOURCE_CONFIG=rel.json);
+# SEMREL_CORPUS is the corpus-rel.sh target.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource:1.0.0-beta.18@sha256:5a9dc2ee6a8f27f69fcd9230f80c3e6c3c2937ea9a05d09ebd44a104acc0d213
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:38080:8080"
+    volumes: !override
+      - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
+      - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
+    restart: "no"
+    # Pinned, not inherited: the base file reads NATS_URL from the shell, which
+    # could point this project at another broker (PR #666 review round 1).
+    environment:
+      - NATS_URL=nats://nats:4222
+  nats:
+    ports: !override
+      - "127.0.0.1:35222:4222"
+      - "127.0.0.1:39222:8222"
