@@ -63,6 +63,13 @@
 - [x] 4a.4 Two systems on one directory each get a trigger. Check: `TestTwoSystemsOnOneDirectoryAreBothTriggered`.
 - [x] 4a.5 Tests wait on signals, not on `time.Sleep`.
 
+## 4b. Review round 2 (PR #738, at c440b56)
+
+- [x] 4b.1 A root last seen as a directory is never taken for a deleted file. Check:
+  `TestMissingDirectoryIsNotTakenForAnEarlierFile`.
+- [x] 4b.2 A retry reaches the staleness service within a minute with a slow listing: senders tick every 30 s and the
+  listing gets 20 s. Check: `TestRetryWithASlowListingStaysWithinAMinute`.
+
 ## 5. Finish
 
 - [x] 5.1 `task verify` green.

@@ -46,10 +46,15 @@ type rootsFixture struct {
 	err    error
 	// listErrs is how many listings the graph still leaves unanswered.
 	listErrs int
+	// listTimeout is the time the last listing was given.
+	listTimeout time.Duration
 }
 
 // RequestClassified answers the graph listing a sweep checks first.
-func (f *rootsFixture) RequestClassified(context.Context, string, []byte, time.Duration) ([]byte, error) {
+func (f *rootsFixture) RequestClassified(_ context.Context, _ string, _ []byte, timeout time.Duration) ([]byte, error) {
+	f.mu.Lock()
+	f.listTimeout = timeout
+	f.mu.Unlock()
 	f.run(&f.onList)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -753,6 +758,37 @@ func TestRefusedRequestDoesNotWaitForOthers(t *testing.T) {
 	})
 }
 
+// The retry reaches the staleness service within a minute of the refusal even
+// when the refusal came right after a tick and the graph takes all the time it
+// is given to answer.
+// spec: entity-staleness / Documents go stale with their file even when the change was not observed
+func TestRetryWithASlowListingStaysWithinAMinute(t *testing.T) {
+	root := t.TempDir()
+	f := newRootsFixture(t, root)
+	f.write(root, "a.md", docBody)
+	f.start()
+	f.sweeps(root)
+	f.tickOne(root, 1)
+	f.mu.Lock()
+	f.refuse = 1
+	f.mu.Unlock()
+	f.c.trigger(f.ctx, root, graph.LifecycleReasonFileDeleted)
+	<-f.sent
+	refusedAt := f.c.clock()
+
+	f.during(&f.onList, func() {
+		f.mu.Lock()
+		f.now = f.now.Add(f.listTimeout)
+		f.mu.Unlock()
+	})
+	f.advance(resendTick)
+	f.tickOne(root, 1)
+	f.sweeps(root)
+	if took := f.c.clock().Sub(refusedAt); took <= resendTick || took > time.Minute {
+		t.Errorf("the retry was sent %s after the refusal, want the listing counted and at most a minute", took)
+	}
+}
+
 // heldPublish holds every delivery until released.
 type heldPublish struct{ release chan struct{} }
 
@@ -797,6 +833,43 @@ func TestRootThatChangesKindIsIndexedAgain(t *testing.T) {
 	if !f.delivered(root) || f.c.roots.roots[0].currentKind() != rootFile {
 		t.Fatal("the file that replaced the directory was not indexed")
 	}
+}
+
+// A directory that goes missing is unavailable even when an earlier file of
+// the same name left its document in the graph.
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestMissingDirectoryIsNotTakenForAnEarlierFile(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "notes.md")
+	f := newRootsFixture(t, root)
+	f.write(base, "notes.md", docBody)
+	f.store(root, graph.LifecycleOwner("doc-source", root))
+	f.start()
+	f.sweeps(root)
+	mustRemove(t, root)
+	f.write(root, "child.md", docBody)
+	f.tick(1)
+	f.sweeps(root)
+
+	if err := os.Rename(root, filepath.Join(base, "lost")); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(2 * time.Hour)
+	f.tick(3)
+	f.quiet("a tick with the directory missing")
+	if e := f.c.seed.LastError(); e == nil || !strings.Contains(e.Message, root) {
+		t.Errorf("last error = %+v, want one naming %s", e, root)
+	}
+	// A file there again, then deleted, is a deleted file.
+	f.write(base, "notes.md", docBody)
+	f.tick(1)
+	f.sweeps(root)
+	if e := f.c.seed.LastError(); e != nil {
+		t.Errorf("last error after recovery = %+v, want none", e)
+	}
+	mustRemove(t, root)
+	f.tick(1)
+	f.sweeps(root)
 }
 
 // A deleted file whose directory goes too is unavailable, and says so, until

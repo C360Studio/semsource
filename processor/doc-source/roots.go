@@ -29,9 +29,14 @@ import (
 // watch event, no visible change and no earlier pass.
 
 const (
-	// rootTick is how often refused requests are sent again and unavailable
-	// roots are tried again. A tick stats only the roots and their parents.
+	// rootTick is how often unavailable roots are tried again. A tick stats
+	// only the roots and their parents.
 	rootTick = time.Minute
+	// resendTick and listTimeout together keep a refused request's retry
+	// within a minute of the refusal: the wait for the sender's next tick,
+	// then the listing it checks first.
+	resendTick  = 30 * time.Second
+	listTimeout = 20 * time.Second
 	// sweepInterval bounds how long a missed change or a failed pass can
 	// leave a wrong marker.
 	//
@@ -62,8 +67,10 @@ const (
 // goroutine that runs the seed and then the ticks.
 type rootState struct {
 	path string
-	// dir is the watched directory as it was when its watch started; a
-	// directory put back in its place is not being watched.
+	// dir is the directory the root last was, nil when it last was a file. A
+	// directory put back in its place is not being watched, and a root that
+	// was a directory and has gone is no deleted file, whatever document an
+	// earlier file of that name left in the graph.
 	dir       os.FileInfo
 	stopWatch context.CancelFunc
 	// wake tells the root's sender that a sweep is owed now.
@@ -177,18 +184,18 @@ func (c *Component) seedWatchedRoots(ctx context.Context) error {
 	if err != nil {
 		c.tick(ctx) // the wait is over: a missing single file may now count as deleted
 	}
-	c.workers.Go(func() { c.everyTick(runCtx, "", nil, func() { c.tick(runCtx) }) })
+	c.workers.Go(func() { c.everyTick(runCtx, "", rootTick, nil, func() { c.tick(runCtx) }) })
 	return nil
 }
 
-// everyTick runs do once a minute, and whenever wake fires, until ctx ends.
+// everyTick runs do every interval, and whenever wake fires, until ctx ends.
 // loop names the root it serves, or is empty for the availability loop.
-func (c *Component) everyTick(ctx context.Context, loop string, wake <-chan struct{}, do func()) {
+func (c *Component) everyTick(ctx context.Context, loop string, interval time.Duration, wake <-chan struct{}, do func()) {
 	var ticks <-chan time.Time
 	if c.sweepTicks != nil {
 		ticks = c.sweepTicks(loop)
 	} else {
-		ticker := time.NewTicker(rootTick)
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		ticks = ticker.C
 	}
@@ -212,7 +219,7 @@ func (c *Component) everyTick(ctx context.Context, loop string, wake <-chan stru
 func (c *Component) tick(ctx context.Context) {
 	for _, r := range c.roots.roots {
 		c.noticeChange(r)
-		if r.currentKind() == rootUnavailable && c.isDeletedFile(ctx, r.path) {
+		if r.currentKind() == rootUnavailable && r.dir == nil && c.isDeletedFile(ctx, r.path) {
 			c.sweepWhenSettled(r, r.become(rootDeletedFile))
 		}
 	}
@@ -287,6 +294,10 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 	if err != nil {
 		return rootUnavailable, fmt.Errorf("docs root vanished before it was watched: %w", err)
 	}
+	r.dir = nil
+	if info.IsDir() {
+		r.dir = info
+	}
 	if c.beforeWatch != nil {
 		c.beforeWatch(r.path)
 	}
@@ -303,11 +314,10 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 			}
 		}
 		c.logger.Warn("Failed to start doc watcher, skipping watch", "path", r.path, "error", err)
-		r.dir = info
 		return rootDirectory, nil
 	}
 	c.logger.Info("Doc-source fsnotify watching started", "path", r.path)
-	r.dir, r.stopWatch = info, cancel
+	r.stopWatch = cancel
 	c.workers.Go(func() {
 		for {
 			select {
@@ -428,7 +438,7 @@ func (c *Component) sweepWhenSettled(r *rootState, era int) {
 // can hold a refused request past the next tick, and a root never has two
 // sweeps on the way.
 func (c *Component) sendSweeps(ctx context.Context, r *rootState) {
-	c.everyTick(ctx, r.path, r.wake, func() {
+	c.everyTick(ctx, r.path, resendTick, r.wake, func() {
 		if r.due(c.clock()) {
 			c.sweep(ctx, r)
 		}
@@ -449,7 +459,7 @@ func (c *Component) graphLists(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	_, err = client.RequestClassified(ctx, prefixlist.Subject, data, prefixlist.PageTimeout)
+	_, err = client.RequestClassified(ctx, prefixlist.Subject, data, listTimeout)
 	if err != nil && !prefixlist.IsResponseTooLarge(err) {
 		c.logger.Debug("graph does not answer a listing yet; the sweep waits for the next tick", "error", err)
 		return false
