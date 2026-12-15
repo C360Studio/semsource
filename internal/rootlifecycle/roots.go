@@ -2,7 +2,8 @@
 // (entity-staleness): it stamps each published state with its root's owner
 // fact and triggers the pass for a root after the seed settles and on a watch
 // delete or create. cfgfile-source carries the same logic inline; the three
-// media sources share it here.
+// media sources share it here, and doc-source takes its request scope, owner
+// and path match from it but sends its own sweeps.
 package rootlifecycle
 
 import (
@@ -106,20 +107,23 @@ func (r *Roots) Sweep(ctx context.Context) {
 }
 
 // RootsFor returns every distinct configured root that contains path, as
-// configured, since the system slug is derived from the configured form.
+// configured, since the system slug is derived from the configured form. Two
+// spellings of one directory that carry different systems are two roots: each
+// published its own entities.
 func (r *Roots) RootsFor(path string) []string {
 	path = absolute(path)
 	var roots []string
-	seen := make(map[string]bool, len(r.cfg.Paths))
+	seen := make(map[[2]string]bool, len(r.cfg.Paths))
 	for _, p := range r.cfg.Paths {
 		absRoot := absolute(p)
-		if seen[absRoot] {
+		key := [2]string{absRoot, r.cfg.System(p)}
+		if seen[key] {
 			continue
 		}
 		// Rel, not a prefix test: a "/" root would need the prefix "//".
 		if rel, err := filepath.Rel(absRoot, path); err == nil && rel != ".." &&
 			!strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			seen[absRoot] = true
+			seen[key] = true
 			roots = append(roots, p)
 		}
 	}
