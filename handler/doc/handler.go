@@ -97,9 +97,14 @@ func NewWithAuthority(authority entityid.Authority, opts ...Option) *Handler {
 
 // system returns the entity-ID system slug for a walk root: the explicit
 // project override when set, else the path-derived slug.
-func (h *Handler) system(root string) string {
-	if h.project != "" {
-		return entityid.SystemSlug(h.project)
+func (h *Handler) system(root string) string { return SystemSlug(h.project, root) }
+
+// SystemSlug is the entity-ID system segment of the documents a root holds.
+// Exported so a source scopes its staleness passes by the segment its
+// documents carry: root is the configured form, not its absolute one (#457).
+func SystemSlug(project, root string) string {
+	if project != "" {
+		return entityid.SystemSlug(project)
 	}
 	return entityid.SystemSlug(root)
 }

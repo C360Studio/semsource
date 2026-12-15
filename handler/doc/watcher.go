@@ -34,6 +34,8 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 		DebounceDelay:  "200ms",
 		FileExtensions: []string{".adoc", ".md", ".mdx", ".txt"},
 		ExcludeDirs:    []string{".git", "node_modules", "vendor"},
+		// A docs root that vanished stays absent (entity-staleness).
+		ExistingRootOnly: true,
 	}
 	if cp, ok := cfg.(handler.CoalesceProvider); ok {
 		wcfg = wcfg.WithCoalesceMs(cp.GetCoalesceMs())

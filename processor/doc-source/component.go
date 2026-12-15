@@ -8,9 +8,7 @@ import (
 	"github.com/c360studio/semsource/internal/sourceauthority"
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"log/slog"
-	"path/filepath"
 	"reflect"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,6 +27,7 @@ import (
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/linkvis"
+	"github.com/c360studio/semsource/internal/rootlifecycle"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -141,6 +140,22 @@ type Component struct {
 	linkLister prefixlist.Client
 	linkSend   func(context.Context, graph.LifecycleRunRequest) error
 	linkWait   func(*linkvis.Waiter)
+
+	// roots is the per-root state of a watching source: seeding, watching and
+	// sweeping (roots.go). Nil for a watch:false source.
+	roots *rootSet
+	// graph reads one entity by exact ID; nil without NATS.
+	graph exactReader
+	// Test seams, nil in production: lifecycleSend replaces the pass request,
+	// now the sweep clock, sweepTicks the tickers and afterTick the end of
+	// each tick's work (everyTick), readiness the startup wait's schedule, and beforeWatch runs after an indexed root was last seen
+	// to exist and before its watch starts.
+	lifecycleSend func(context.Context, graph.LifecycleRunRequest) error
+	now           func() time.Time
+	sweepTicks    func(loop string) <-chan time.Time
+	afterTick     func(loop string)
+	readiness     *retry.Config
+	beforeWatch   func(root string)
 }
 
 // NewComponent creates a new doc-source processor component.
@@ -162,6 +177,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		// cannot hide behind healthy siblings. Registry is nil in tests.
 		entitypub.WithMetrics(deps.MetricsRegistry, config.InstanceName),
 	}
+	var reader exactReader
 	if deps.NATSClient != nil {
 		// Every doc publish carries the entity's complete semsource set
 		// (TestDocWatchRepublishCarriesTheCompleteGroupSet); markReconcile
@@ -171,6 +187,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 			return nil, fmt.Errorf("create source reconciler: %w", err)
 		}
 		pubOpts = append(pubOpts, entitypub.WithReconcile(reconciler))
+		reader = reconciler
 	}
 	pub, err := entitypub.New(deps.NATSClient, deps.GetLogger(), pubOpts...)
 	if err != nil {
@@ -199,6 +216,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		handler:       h,
 		sourceCfg:     sc,
 		passageCounts: make(map[string]int),
+		graph:         reader,
 	}
 
 	return c, nil
@@ -291,6 +309,9 @@ func (c *Component) markRunning() {
 // It runs in its own goroutine; a failure surfaces through the source's
 // last_error and a WARN, because there is no longer a Start to fail.
 func (c *Component) runSeed(ctx context.Context) error {
+	if c.config.WatchEnabled {
+		return c.seedWatchedRoots(ctx)
+	}
 	// Retry initial ingest — paths may not exist yet if a git clone is still
 	// in progress (repo expansion pattern). We check IsPathReady rather than
 	// just os.Stat because git clone creates the directory before populating it.
@@ -319,23 +340,16 @@ func (c *Component) runSeed(ctx context.Context) error {
 	c.publishStatusReport(ctx, "watching")
 	c.reportWhenSettled(ctx)
 	c.awaitLinkVisibility(ctx)
-
-	cancel := c.startWatching(ctx)
-
-	c.mu.Lock()
-	if cancel != nil {
-		c.cancelFuncs = append(c.cancelFuncs, cancel)
-	}
-	// The status reporter is already running (started before the seed).
-	c.mu.Unlock()
-
 	return nil
 }
 
-// ingestOnce runs a single ingest pass: calls IngestEntityStates on the doc
-// handler and publishes each EntityPayload to NATS.
-func (c *Component) ingestOnce(ctx context.Context) error {
-	states, err := c.handler.IngestEntityStates(ctx, c.sourceCfg, c.authority)
+// ingestOnce runs a single ingest pass over every configured root.
+func (c *Component) ingestOnce(ctx context.Context) error { return c.ingest(ctx, c.sourceCfg) }
+
+// ingest calls IngestEntityStates on the doc handler for src's roots and
+// publishes each EntityPayload to NATS.
+func (c *Component) ingest(ctx context.Context, src *sourceCfg) error {
+	states, err := c.handler.IngestEntityStates(ctx, src, c.authority)
 	if err != nil {
 		c.ingestErrors.Add(1)
 		return fmt.Errorf("doc handler ingest: %w", err)
@@ -374,47 +388,6 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 	return nil
 }
 
-// startWatching starts a goroutine that fans in fsnotify events from all watched
-// paths and re-publishes changed document entities. Returns the cancel func for
-// the watch goroutine, or nil if watching is disabled or setup fails.
-func (c *Component) startWatching(ctx context.Context) context.CancelFunc {
-	watchCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-
-	changeCh, err := c.handler.Watch(watchCtx, c.sourceCfg)
-	if err != nil {
-		c.logger.Warn("Failed to start doc watcher, skipping watch",
-			"paths", c.config.Paths,
-			"error", err)
-		cancel()
-		return nil
-	}
-
-	if changeCh == nil {
-		// Watch returned nil channel — WatchEnabled is false.
-		cancel()
-		return nil
-	}
-
-	c.logger.Info("Doc-source fsnotify watching started", "paths", c.config.Paths)
-
-	c.workers.JoinOnStop(func(joinCtx context.Context) error { return workerjoin.Channel(joinCtx, changeCh) })
-	c.workers.Go(func() {
-		for {
-			select {
-			case <-watchCtx.Done():
-				return
-			case event, ok := <-changeCh:
-				if !ok {
-					return
-				}
-				c.handleChangeEvent(watchCtx, event)
-			}
-		}
-	})
-
-	return cancel
-}
-
 // handleChangeEvent processes a typed change event from the doc handler.
 func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeEvent) {
 	c.logger.Debug("Doc-source change event received",
@@ -424,14 +397,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 
 	if event.Operation == handler.OperationDelete {
 		if c.deleteTriggersLifecycleRun() {
-			if roots := c.rootsForPath(event.Path); len(roots) > 0 {
-				for _, root := range roots {
-					c.triggerLifecycleRun(ctx, root, graph.LifecycleReasonFileDeleted)
-				}
-			} else {
-				c.logger.Debug("delete event path not under any configured root; skipping lifecycle trigger",
-					"path", event.Path)
-			}
+			c.triggerForPath(ctx, event.Path, graph.LifecycleReasonFileDeleted)
 		}
 		return
 	}
@@ -466,6 +432,11 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 			c.updateLastActivity()
 		}
 		c.notePassageCount(ctx, event.Path, event.EntityStates)
+		// A document that came back still carries the marker its deletion got:
+		// the republish does not touch it, only a pass does (#456).
+		if event.Operation == handler.OperationCreate && c.deleteTriggersLifecycleRun() {
+			c.triggerForPath(ctx, event.Path, graph.LifecycleReasonPathMissing)
+		}
 		return
 	}
 
@@ -475,28 +446,26 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"operation", event.Operation)
 }
 
-// ownerFor is the lifecycle owner key of one configured root, keyed by its
-// absolute form so the stamp and the sweep (rootsForPath) agree.
-func (c *Component) ownerFor(root string) string {
-	if abs, err := filepath.Abs(root); err == nil {
-		root = abs
-	}
+// lifecycleRoots scopes staleness passes to the configured roots: the owner
+// fact, the request and the path match all come from the one helper, so the
+// stamp and the sweep agree (#286, #457).
+func (c *Component) lifecycleRoots() *rootlifecycle.Roots {
 	instance := c.config.InstanceName
 	if instance == "" {
 		instance = "doc-source"
 	}
-	return graph.LifecycleOwner(instance, root)
+	return rootlifecycle.New(rootlifecycle.Config{
+		Instance: instance,
+		Org:      c.config.Org,
+		Paths:    c.config.Paths,
+		System:   func(root string) string { return dochandler.SystemSlug(c.config.Project, root) },
+	})
 }
 
 // stampOwner writes the owner fact of the root a document came from, so only
 // that root's sweep judges it (#286). A state with no root carries none and is
 // never judged by a sweep.
-func (c *Component) stampOwner(state *handler.EntityState) {
-	if state == nil || state.Root == "" {
-		return
-	}
-	state.Triples = append(state.Triples, graph.LifecycleOwnerTriple(state.ID, c.ownerFor(state.Root), state.UpdatedAt))
-}
+func (c *Component) stampOwner(state *handler.EntityState) { c.lifecycleRoots().Stamp(state) }
 
 // publishEntity enqueues an EntityPayload for buffered publishing via entitypub.
 func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
@@ -576,15 +545,12 @@ func (c *Component) notePassageCount(ctx context.Context, path string, states []
 	if !c.deleteTriggersLifecycleRun() || passages >= previous {
 		return
 	}
-	roots := c.rootsForPath(path)
-	if len(roots) == 0 {
+	if len(c.rootsForPath(path)) == 0 {
 		return
 	}
 	c.logger.Debug("document shrank; announcing scope so vanished passages are marked",
 		"path", path, "was", previous, "now", passages)
-	for _, root := range roots {
-		c.triggerLifecycleRun(ctx, root, graph.LifecycleReasonPassageRemoved)
-	}
+	c.triggerForPath(ctx, path, graph.LifecycleReasonPassageRemoved)
 }
 
 // stateIsPassage reports whether an entity state is a passage rather than the
@@ -609,60 +575,50 @@ func (c *Component) deleteTriggersLifecycleRun() bool {
 	return c.config.WatchEnabled
 }
 
-// rootsForPath returns every configured Paths entry that is an ancestor of
-// (or equal to) absPath, in absolute form. Roots may overlap — [root,
-// root/sub] — and each containing root ingested its own view of the file, a
-// distinct document owned by that root, so a lifecycle event must announce
-// every one of them: sweeping only the first would leave the others' views
-// current after the file is gone (#286).
-func (c *Component) rootsForPath(absPath string) []string {
-	var roots []string
-	seen := make(map[string]bool, len(c.config.Paths))
-	for _, p := range c.config.Paths {
-		absRoot, err := filepath.Abs(p)
-		if err != nil || seen[absRoot] {
-			continue
-		}
-		if absPath == absRoot || strings.HasPrefix(absPath, absRoot+string(filepath.Separator)) {
-			seen[absRoot] = true
-			roots = append(roots, absRoot)
-		}
+// rootsForPath returns every configured root that contains path, as
+// configured. Roots may overlap — [root, root/sub] — and each containing root
+// ingested its own view of the file, a distinct document owned by that root,
+// so a lifecycle event must announce every one of them: sweeping only the
+// first would leave the others' views current after the file is gone (#286).
+func (c *Component) rootsForPath(path string) []string { return c.lifecycleRoots().RootsFor(path) }
+
+// triggerForPath asks for a staleness pass (processor/supersession) for every
+// root that contains path, in the background so the watch loop is never
+// blocked. A refused request is sent again on the next tick.
+func (c *Component) triggerForPath(ctx context.Context, path, reason string) {
+	for _, root := range c.rootsForPath(path) {
+		c.workers.Go(func() { c.trigger(ctx, root, reason) })
 	}
-	return roots
 }
 
-// triggerLifecycleRun announces root's scope to the staleness lifecycle pass
-// (processor/supersession), fired in the background so the watch loop is
-// never blocked on a full graph pass.
-func (c *Component) triggerLifecycleRun(ctx context.Context, root, reason string) {
-	system := entityid.SystemSlug(root)
-	// The lifecycle pass scopes by the SAME system slug the entities carry:
-	// with a project override the path-derived slug matches nothing.
-	if c.config.Project != "" {
-		system = entityid.SystemSlug(c.config.Project)
+func (c *Component) trigger(ctx context.Context, root, reason string) {
+	if !c.requestPass(ctx, root, reason) {
+		c.roots.resend(root)
 	}
-	req := graph.LifecycleRunRequest{
-		Org:      c.config.Org,
-		Systems:  []string{system},
-		RootPath: root,
-		Reason:   reason,
-		// Only this root's documents answer to its stat; a shared project
-		// does not make another root's artifacts this root's to judge (#286).
-		Owner: c.ownerFor(root),
+}
+
+// requestPass sends one staleness request for root, as configured, and
+// reports whether the staleness service accepted it.
+func (c *Component) requestPass(ctx context.Context, root, reason string) bool {
+	send := c.lifecycleSend
+	if send == nil {
+		send = rootlifecycle.NATSPublisher(c.natsClient)
 	}
-	c.workers.Go(func() {
-		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
-		defer cancel()
-		if _, err := graph.PublishLifecycleTrigger(runCtx, c.natsClient, req); err != nil {
-			// "degraded" is in the original message: when this fails, staleness
-			// marking stops and retracted entities linger. Edge-triggered (ADR-0011).
-			c.lifecycleFailing.Enter(c.logger,
-				"staleness lifecycle trigger is failing — retractions may linger",
-				"root", root, "reason", reason, "error", err)
-		} else {
-			c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
+	runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
+	defer cancel()
+	if err := send(runCtx, c.lifecycleRoots().Request(root, reason)); err != nil {
+		if ctx.Err() != nil {
+			return false // stopping: a cancelled request is not a failing one
 		}
-	})
+		// When this fails, staleness marking stops and retracted entities
+		// linger. Edge-triggered (ADR-0011).
+		c.lifecycleFailing.Enter(c.logger,
+			"staleness lifecycle trigger is failing — retractions may linger",
+			"root", root, "reason", reason, "error", err)
+		return false
+	}
+	c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
+	return true
 }
 
 // updateLastActivity safely updates the last activity timestamp.

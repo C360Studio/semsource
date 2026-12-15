@@ -478,14 +478,15 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 			if rel, media := strings.CutPrefix(path, mediaPathMark); media {
 				return mediaPresent(req.RootPath, rel)
 			}
+			path, doc := strings.CutPrefix(path, docPathMark)
 			// Code, doc and media paths are root-relative; a config file's
 			// path fact is absolute (#393), and joining it to the root would
 			// never stat.
 			if !filepath.IsAbs(path) {
 				path = filepath.Join(req.RootPath, path)
 			}
-			_, err := os.Stat(path)
-			return err == nil
+			info, err := os.Stat(path)
+			return err == nil && !(doc && info.IsDir())
 		}, nil
 	}
 
@@ -499,7 +500,7 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 			absent[path] = struct{}{}
 		}
 		return func(path string) bool {
-			_, gone := absent[strings.TrimPrefix(path, mediaPathMark)]
+			_, gone := absent[unmarkedPath(path)]
 			return !gone
 		}, nil
 	}
@@ -512,11 +513,23 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 // stat. A NUL byte never occurs in a path, so no other path carries it.
 const mediaPathMark = "\x00media\x00"
 
+// docPathMark does the same for a document's or passage's path: a directory
+// there is not the document's file, while a code folder's path is a directory.
+const docPathMark = "\x00doc\x00"
+
+// unmarkedPath is a presence key without its mark.
+func unmarkedPath(key string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(key, mediaPathMark), docPathMark)
+}
+
 // presenceKey returns the path an entity's liveness is judged by: its path
-// fact, marked when it is a media path.
+// fact, marked when it is a media or document path.
 func presenceKey(triples []message.Triple) (string, bool) {
 	if p := tripleString(triples, source.MediaFilePath); p != "" {
 		return mediaPathMark + p, true
+	}
+	if p := tripleString(triples, source.DocFilePath); p != "" {
+		return docPathMark + p, true
 	}
 	return pathOf(triples)
 }
@@ -579,13 +592,13 @@ func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, s
 	return decideLifecycleActionsNamed(judged, req.Reason, observed, stat)
 }
 
-// rootRelative is a presence key as a slash-separated path below root: a media
+// rootRelative is a presence key as a slash-separated path below root: a marked
 // key loses its mark, an absolute config path is made relative to root, made
 // absolute first as the liveness oracle's stat resolves it (a root of "." is
 // the working directory; round 4, finding 2). A path outside root returns "",
 // which no name matches.
 func rootRelative(root, p string) string {
-	p = strings.TrimPrefix(p, mediaPathMark)
+	p = unmarkedPath(p)
 	if filepath.IsAbs(p) {
 		if abs, err := filepath.Abs(root); err == nil {
 			root = abs
