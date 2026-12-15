@@ -147,12 +147,13 @@ type Component struct {
 	// graph reads one entity by exact ID; nil without NATS.
 	graph exactReader
 	// Test seams, nil in production: lifecycleSend replaces the pass request,
-	// now the sweep clock, sweepTicks the minute tickers (minuteTicks), readiness
-	// the startup wait's schedule, and beforeWatch runs after an indexed root was last seen
+	// now the sweep clock, sweepTicks the minute tickers and afterTick the end of
+	// each tick's work (everyTick), readiness the startup wait's schedule, and beforeWatch runs after an indexed root was last seen
 	// to exist and before its watch starts.
 	lifecycleSend func(context.Context, graph.LifecycleRunRequest) error
 	now           func() time.Time
-	sweepTicks    func(root string) <-chan time.Time
+	sweepTicks    func(loop string) <-chan time.Time
+	afterTick     func(loop string)
 	readiness     *retry.Config
 	beforeWatch   func(root string)
 }

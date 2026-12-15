@@ -32,8 +32,10 @@ const docBody = "# Guide\n\nSome text about the guide.\n"
 type rootsFixture struct {
 	*docFixture
 	sent chan graph.LifecycleRunRequest
-	// ticks holds each root's sender ticker, and "" the availability loop's.
-	ticks map[string]chan time.Time
+	// ticks holds each root's sender ticker, and "" the availability loop's;
+	// ticked reports the end of each tick's work.
+	ticks  map[string]chan time.Time
+	ticked map[string]chan struct{}
 	// onList and onRead run inside the graph's listing and exact read.
 	onList, onRead func()
 
@@ -62,9 +64,11 @@ func newRootsFixture(t *testing.T, roots ...string) *rootsFixture {
 	t.Helper()
 	f := &rootsFixture{docFixture: newDocFixture(t, "", roots...),
 		sent: make(chan graph.LifecycleRunRequest, 64), ticks: map[string]chan time.Time{"": make(chan time.Time)}, now: time.Unix(1_000_000, 0)}
+	f.ticked = map[string]chan struct{}{"": make(chan struct{}, 64)}
 	for _, root := range roots {
-		f.ticks[root] = make(chan time.Time)
+		f.ticks[root], f.ticked[root] = make(chan time.Time), make(chan struct{}, 64)
 	}
+	f.c.afterTick = func(loop string) { f.ticked[loop] <- struct{}{} }
 	f.c.natsClient = &natsclient.Client{} // never connected: status reports go nowhere
 	f.c.graph = f
 	f.c.linkLister = f
@@ -158,15 +162,19 @@ func (f *rootsFixture) tick(n int) {
 	}
 }
 
-// tickOne runs n whole ticks of one loop: it takes the one after only when
-// they have ended.
+// tickOne runs exactly n ticks of one loop, to the end of their work.
 func (f *rootsFixture) tickOne(loop string, n int) {
 	f.t.Helper()
-	for range n + 1 {
+	for range n {
 		select {
 		case f.ticks[loop] <- time.Time{}:
 		case <-time.After(10 * time.Second):
 			f.t.Fatalf("loop %q did not take a tick", loop)
+		}
+		select {
+		case <-f.ticked[loop]:
+		case <-time.After(10 * time.Second):
+			f.t.Fatalf("loop %q did not finish a tick", loop)
 		}
 	}
 }

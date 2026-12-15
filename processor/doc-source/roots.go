@@ -177,29 +177,34 @@ func (c *Component) seedWatchedRoots(ctx context.Context) error {
 	if err != nil {
 		c.tick(ctx) // the wait is over: a missing single file may now count as deleted
 	}
-	c.workers.Go(func() {
-		ticks, stop := c.minuteTicks("")
-		defer stop()
-		for {
-			select {
-			case <-runCtx.Done():
-				return
-			case <-ticks:
-				c.tick(runCtx)
-			}
-		}
-	})
+	c.workers.Go(func() { c.everyTick(runCtx, "", nil, func() { c.tick(runCtx) }) })
 	return nil
 }
 
-// minuteTicks ticks once a minute, for root's sender or, when root is empty,
-// for the loop that looks after every root's availability.
-func (c *Component) minuteTicks(root string) (<-chan time.Time, func()) {
+// everyTick runs do once a minute, and whenever wake fires, until ctx ends.
+// loop names the root it serves, or is empty for the availability loop.
+func (c *Component) everyTick(ctx context.Context, loop string, wake <-chan struct{}, do func()) {
+	var ticks <-chan time.Time
 	if c.sweepTicks != nil {
-		return c.sweepTicks(root), func() {}
+		ticks = c.sweepTicks(loop)
+	} else {
+		ticker := time.NewTicker(rootTick)
+		defer ticker.Stop()
+		ticks = ticker.C
 	}
-	ticker := time.NewTicker(rootTick)
-	return ticker.C, ticker.Stop
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+			do()
+		case <-ticks:
+			do()
+			if c.afterTick != nil {
+				c.afterTick(loop)
+			}
+		}
+	}
 }
 
 // tick runs once a minute after the startup wait: it notices what has changed
@@ -423,19 +428,11 @@ func (c *Component) sweepWhenSettled(r *rootState, era int) {
 // can hold a refused request past the next tick, and a root never has two
 // sweeps on the way.
 func (c *Component) sendSweeps(ctx context.Context, r *rootState) {
-	ticks, stop := c.minuteTicks(r.path)
-	defer stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-r.wake:
-		case <-ticks:
-		}
+	c.everyTick(ctx, r.path, r.wake, func() {
 		if r.due(c.clock()) {
 			c.sweep(ctx, r)
 		}
-	}
+	})
 }
 
 // graphLists reports whether the graph answers the listing a pass starts with.
