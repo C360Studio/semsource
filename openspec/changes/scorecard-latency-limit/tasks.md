@@ -4,23 +4,29 @@
 
 - [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
-## 1. compare.sh
+## 1. Scripts
 
-- [ ] 1.1 Judge each later file against the first by sample median: relative limit (1.5 times and 500 ms) and per-tool
-  ceiling. Print id, tool, both medians and the limit crossed; exit 3 after the full report.
-- [ ] 1.2 `--accept-latency '<id>=<reason>'`: print accepted questions with their reason; refuse an empty reason or an
-  id that is not slow (exit 1).
-- [ ] 1.3 Print "latency not judged" with the cause: different or unrecorded machine, different arm, a question
-  absent from a file, fewer than three samples.
-- [ ] 1.4 Refuse an inventory result by name (exit 1).
+- [ ] 1.1 `compare.sh`: judge each later file against the first by sample median, failing only at 1.5 times and 500 ms
+  slower together. Print id, tool and both medians; exit 3 after the full report.
+- [ ] 1.2 `--accept-latency '<id>=<reason>'` (`<id>/<way>` for the inventory): print accepted rows with their reason;
+  refuse an empty reason or a row that is not slow (exit 1).
+- [ ] 1.3 Print "latency not judged" with the cause: different or unrecorded machine, different arm, a row absent from
+  a file, fewer than three samples.
+- [ ] 1.4 `inventory.sh`: time three passes per question per way into `latency_samples`; grading, outputs, bytes, calls
+  and `latency_ms` stay the first pass's. A failed repeat leaves that way short of three samples and so not judged.
+- [ ] 1.5 `compare.sh` reads inventory results: found, wrong assertions and bytes per way, then 1.1 to 1.3 on matching
+  ways. Refuse an inventory beside a band result, or two different sets (exit 1).
 
 ## 2. Tests and docs
 
 - [ ] 2.1 `test-matcher.sh` section 15, on committed results: beta.17 to beta.18 relationship exits 3 naming exactly
-  R01 and R02; dogfood exits 0. On edited copies: each limit at and just under its boundary, one slow first sample,
-  acceptance and its refusals, each not-judged cause, the inventory refusal.
-- [ ] 2.2 README: the limits, acceptance, what is not judged, exit codes.
-- [ ] 2.3 `scripts/scorecard/test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
+  R01 and R02; dogfood exits 0. On edited copies: each threshold at and just under its boundary, one slow first
+  sample, acceptance and its refusals, each not-judged cause.
+- [ ] 2.2 Inventory tests: three-sample rows are judged per way, and older single-sample rows report latency not
+  judged; a repeat changes neither grading nor cost; a failed repeat is not judged; the refusals in 1.5.
+- [ ] 2.3 README: the limit, comparing with an earlier release for drift, acceptance, what is not judged, inventory
+  repeats, exit codes.
+- [ ] 2.4 `scripts/scorecard/test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
 
 ## 3. Close
 
