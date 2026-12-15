@@ -1,6 +1,7 @@
 # Deleted and recreated documents get the right stale marker without a lucky event
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:b86304a12203
 
 Track: design (adds two Requirements to `entity-staleness` and work to the doc source's boot path).
 
