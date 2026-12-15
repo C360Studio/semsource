@@ -2,7 +2,8 @@
 // (entity-staleness): it stamps each published state with its root's owner
 // fact and triggers the pass for a root after the seed settles and on a watch
 // delete or create. cfgfile-source carries the same logic inline; the three
-// media sources share it here.
+// media sources share it here, and doc-source takes its request scope, owner
+// and path match from it but sends its own sweeps.
 package rootlifecycle
 
 import (

@@ -11,7 +11,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -46,6 +48,11 @@ type WatchConfig struct {
 
 	// ExcludeDirs lists directory base names to skip (e.g. [".git", "vendor"]).
 	ExcludeDirs []string
+
+	// ExistingRootOnly starts the watcher only on a root that exists: Start
+	// returns an error for a missing root instead of creating it. A root that
+	// vanished must not come back empty, or everything it held looks deleted.
+	ExistingRootOnly bool
 }
 
 // GetDebounceDelay parses DebounceDelay and returns a time.Duration.
@@ -96,7 +103,9 @@ type FSWatcher struct {
 	config  WatchConfig
 	root    string
 	watcher *fsnotify.Watcher
-	logger  *slog.Logger
+	// addWatch registers one directory: watcher.Add, replaced in tests.
+	addWatch func(string) error
+	logger   *slog.Logger
 
 	// physical is the directory watches are registered under: root, or its
 	// target when root is a link (inroot.Physical). Set by Start before the
@@ -155,6 +164,7 @@ func New(cfg WatchConfig, root string) (*FSWatcher, error) {
 		config:     cfg,
 		root:       root,
 		watcher:    fsw,
+		addWatch:   fsw.Add,
 		logger:     slog.Default(),
 		extensions: extensions,
 		excludes:   excludes,
@@ -175,8 +185,10 @@ func (w *FSWatcher) Events() <-chan handler.ChangeEvent {
 // It returns immediately after launching the background goroutine.
 // ctx cancellation shuts the watcher down gracefully.
 func (w *FSWatcher) Start(ctx context.Context) error {
-	if err := os.MkdirAll(w.root, 0755); err != nil {
-		return err
+	if !w.config.ExistingRootOnly {
+		if err := os.MkdirAll(w.root, 0755); err != nil {
+			return err
+		}
 	}
 	w.physical = inroot.Physical(w.root)
 	if err := w.addWatchesRecursive(w.physical); err != nil {
@@ -234,7 +246,10 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 		if path != root && gitboundary.IsBoundary(path) {
 			return filepath.SkipDir
 		}
-		if addErr := w.watcher.Add(path); addErr != nil {
+		if addErr := w.addWatch(path); addErr != nil {
+			if w.config.ExistingRootOnly && path == root && errors.Is(addErr, fs.ErrNotExist) {
+				return addErr // the root vanished after the walk saw it
+			}
 			w.logger.Warn("FSWatcher: failed to watch directory",
 				"path", path, "error", addErr)
 		}
