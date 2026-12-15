@@ -2,6 +2,7 @@
 
 ## 0. Approval
 
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Request scope (D4, #457)
 
@@ -69,6 +70,16 @@
   `TestMissingDirectoryIsNotTakenForAnEarlierFile`.
 - [x] 4b.2 A retry reaches the staleness service within a minute with a slow listing: senders tick every 30 s and the
   listing gets 20 s. Check: `TestRetryWithASlowListingStaysWithinAMinute`.
+
+## 4c. Ruling on the round 2 question (option B)
+
+- [ ] 4c.1 For documents and their passages, a directory at the file path counts as missing. Premise:
+  `processor/supersession/lifecycle.go:476-489`, `:517-522`, `:704-709`. Check, through the pass: a `.` document and a
+  child document with its passages are marked when a directory takes the file's place, keep the marker through later
+  passes, and are cleared when the file returns; a code folder at an existing directory, a media path, a config path
+  and an absent-set request are judged as before.
+- [ ] 4c.2 `TestE2E_DocStaleSweepAcrossRestart` passes on the final code.
+- [x] 4c.3 The mixed file and directory history after a restart is filed as #742, not fixed here.
 
 ## 5. Finish
 

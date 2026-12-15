@@ -39,10 +39,10 @@ sibling root unavailable. Non-goals: in the proposal.
 
 ### D1 A recurring sweep per available root
 
-- **A (recommended): sweep after publication settles, then every 2 hours per root.** One ticker, once a minute, sends
-  a root's request when its last send was refused or 2 hours have passed since its last accepted sweep. A tick stats
-  only the root itself. It does not depend on the watcher, on a visible change or on an earlier pass's outcome. Only
-  an accepted sweep restarts the 2 hours; an accepted trigger does not.
+- **A (recommended): sweep after publication settles, then every 2 hours per root.** Check root availability once a
+  minute. Each root's sender checks every 30 seconds for refused requests or a due two-hour sweep, allowing 20 seconds
+  for the graph probe within the one-minute retry bound. Sweeps do not depend on the watcher, on a visible change or on
+  an earlier pass's outcome. Only an accepted sweep restarts the 2 hours; an accepted trigger does not.
 - **B: compare document paths and send on change.** Rejected by the ruling: a file removed and restored between two
   looks can be marked by a pass in between, with nothing left to clear it.
 
@@ -76,6 +76,10 @@ naming #733 as the point to shorten it. The estimate is arithmetic on #733's fig
     tries the root again; once indexed it is watched and swept, and the error clears.
 
   A failed graph read leaves the root unavailable until a later tick. Nothing infers a file from its name.
+
+  For documents and their passages, a directory at the file path counts as missing. This applies to both single-file
+  roots (`.`) and child paths. The pass reuses its stat result (`processor/supersession/lifecycle.go:476-489`). Code
+  folders, other sources and absent-set requests keep today's rule.
 
   Document directory watches start on existing roots only: the existing recursive setup without the `MkdirAll` step
   for docs, through an internal watcher option that leaves other callers as they are. There a root found gone
