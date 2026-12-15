@@ -24,22 +24,26 @@ type View struct {
 
 // PeerPackage is one admitted package of a View.
 type PeerPackage struct {
-	Name  string               // the package name every candidate file agrees on
-	Funcs map[string]PeerFunc  // functions with exactly one eligible declaration
-	Types map[string]*PeerType // types declared once, unconstrained
+	Name   string               // the package name every candidate file agrees on
+	Funcs  map[string]PeerFunc  // functions with exactly one eligible declaration
+	Types  map[string]*PeerType // types declared once, unconstrained
+	Values map[string]string    // admitted ID of each constant and variable declared once, unconstrained
 }
 
 // PeerFunc is a uniquely declared package function: its admitted ID and its
 // declared results, expanded per name. A result that names no type of the
-// View has a zero PeerTypeRef, so arity still counts.
+// View has a zero PeerTypeRef, so arity still counts. A generic function has
+// no Results, whose types its type parameters may name, so it types no local
+// (link-cross-repo-go-uses D2).
 type PeerFunc struct {
 	ID      string
 	Results []PeerTypeRef
 }
 
-// PeerType is a type's directly declared fields (named types of the View
-// only) and the admitted ID of each method declared directly on it.
+// PeerType is a type's admitted ID, its directly declared fields (named types
+// of the View only) and the admitted ID of each method declared directly on it.
 type PeerType struct {
+	ID      string
 	Fields  map[string]PeerTypeRef
 	Methods map[string]string
 }
@@ -93,7 +97,8 @@ func (p *Parser) passDeclsOf(rel string, f *goast.File) *passDecls {
 }
 
 // declSkeleton is f's package clause, build-constraint comments, imports,
-// type declarations and function signatures: what a package scan harvests.
+// type declarations, constant and variable names and function signatures: what
+// a package scan harvests.
 func declSkeleton(f *goast.File) *goast.File {
 	s := &goast.File{Package: f.Package, Name: f.Name, Imports: f.Imports}
 	for _, g := range f.Comments {
@@ -109,8 +114,11 @@ func declSkeleton(f *goast.File) *goast.File {
 			fn.Body, fn.Doc = nil, nil
 			s.Decls = append(s.Decls, &fn)
 		case *goast.GenDecl:
-			if d.Tok == token.TYPE {
+			switch d.Tok {
+			case token.TYPE:
 				s.Decls = append(s.Decls, d)
+			case token.CONST, token.VAR:
+				s.Decls = append(s.Decls, valueNames(d))
 			}
 		}
 	}
@@ -123,11 +131,22 @@ func declSkeleton(f *goast.File) *goast.File {
 	return s
 }
 
+// valueNames is the const or var declaration d with its names alone.
+func valueNames(d *goast.GenDecl) *goast.GenDecl {
+	out := &goast.GenDecl{TokPos: d.TokPos, Tok: d.Tok}
+	for _, spec := range d.Specs {
+		if vs, ok := spec.(*goast.ValueSpec); ok {
+			out.Specs = append(out.Specs, &goast.ValueSpec{Names: vs.Names})
+		}
+	}
+	return out
+}
+
 // BuildView snapshots the Go declarations one full pass indexed, from that
 // pass's folded results alone: the declarations each walk parse carried
 // (passDecls) and rootModule, the module path the pass read from the root
 // go.mod before its walk (R2-A). It reads nothing from disk and no parser
-// cache. A function, method or type is kept when the pass published the ID
+// cache. A function, method, type, constant or variable is kept when the pass published the ID
 // this parser mints for it from the same file, so a declaration folded onto
 // another file's ID, or stripped by a cap, is left out, and a field hop exists
 // only on a published type. A result without passDecls (the asset guard's
@@ -162,7 +181,7 @@ func (p *Parser) BuildView(results []*ast.ParseResult, rootModule string) *View 
 		if dir != "." {
 			importPath += "/" + filepath.ToSlash(dir)
 		}
-		pkg := &PeerPackage{Name: scan.pkgName, Funcs: make(map[string]PeerFunc), Types: make(map[string]*PeerType)}
+		pkg := &PeerPackage{Name: scan.pkgName, Funcs: make(map[string]PeerFunc), Types: make(map[string]*PeerType), Values: make(map[string]string)}
 		view.Packages[importPath] = pkg
 		byDir[dir] = pkg
 		scans[dir] = scan
@@ -264,27 +283,42 @@ func moduleDirOf(importPath, rootPath string) (string, bool) {
 	return "", false
 }
 
-// fillPeerPackage records a package's uniquely declared functions and its
-// unambiguous types, keeping only the IDs the pass admitted.
+// fillPeerPackage records a package's uniquely declared functions, constants
+// and variables and its unambiguous types, keeping only the IDs the pass
+// admitted.
 func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted map[string]string, bind func(goDeclType) PeerTypeRef) {
 	for name, decls := range scan.funcDecls {
-		fn, ok := uniqueFunc(decls)
-		if !ok {
+		if len(decls) != 1 || decls[0].constrained {
 			continue
 		}
+		fn := decls[0]
 		id := ast.NewCodeEntity(p.authority, "golang", p.project, ast.TypeFunction, name, fn.rel).ID
 		if admitted[id] == fn.rel {
-			pkg.Funcs[name] = PeerFunc{ID: id, Results: p.peerResults(fn, bind)}
+			pf := PeerFunc{ID: id}
+			if !fn.generic {
+				pf.Results = p.peerResults(fn, bind)
+			}
+			pkg.Funcs[name] = pf
+		}
+	}
+	for name, decls := range scan.valueDecls {
+		if len(decls) != 1 || decls[0].constrained {
+			continue
+		}
+		v := decls[0]
+		if id := ast.NewCodeEntity(p.authority, "golang", p.project, v.kind, name, v.rel).ID; admitted[id] == v.rel {
+			pkg.Values[name] = id
 		}
 	}
 	for name, decl := range scan.decls {
 		if scan.ambiguousTypes[name] {
 			continue
 		}
-		if id := ast.NewCodeEntity(p.authority, "golang", p.project, goTypeKind(decl.spec.Type), name, decl.rel).ID; admitted[id] != decl.rel {
-			continue // folded or capped: its fields and methods are no hop
+		typeID := ast.NewCodeEntity(p.authority, "golang", p.project, goTypeKind(decl.spec.Type), name, decl.rel).ID
+		if admitted[typeID] != decl.rel {
+			continue // folded or capped: no target, and its fields and methods are no hop
 		}
-		pt := &PeerType{Methods: make(map[string]string)}
+		pt := &PeerType{ID: typeID, Methods: make(map[string]string)}
 		for method, def := range scan.methods[name] {
 			if def == "" {
 				continue // competing or constrained declarations

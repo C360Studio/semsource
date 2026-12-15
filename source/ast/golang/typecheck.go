@@ -237,7 +237,7 @@ type checker struct {
 	// importing directory, which is all they read.
 	local map[[2]string]bool
 	peer  map[[2]string]*PeerPackage
-	// refs are the uses of functions and methods outside the root.
+	// refs are the uses of declarations outside the root.
 	refs map[peerRef]bool
 	// fromSyntax are the packages a load type-checked from source, whose
 	// objects carry real positions; a dependency read from export data may
@@ -287,7 +287,7 @@ func Check(ctx context.Context, cfg CheckConfig, results []*ast.ParseResult) []C
 
 // Resolution is what a check found, before peer mapping: which files
 // type-checked, the edges among the root's declarations, and the uses of
-// functions and methods outside the root. Applying it again to the same
+// declarations outside the root. Applying it again to the same
 // parse, with other peers, reproduces the check without running the go
 // command, as a frozen re-link needs (one-shot-relationship-links D2).
 type Resolution struct {
@@ -816,8 +816,8 @@ func calleeIdents(file *goast.File, info *types.Info) map[*goast.Ident]bool {
 
 // target is the entity ID of the declaration obj names under the root, or
 // "" when it is not a package-level declaration or method the index holds.
-// A function or method outside the root comes back as a peerRef instead, for
-// Apply to map through the peers of the moment.
+// A declaration outside the root comes back as a peerRef instead, for Apply to
+// map through the peers of the moment.
 func (c *checker) target(pkg *packages.Package, fromRel string, obj types.Object) (string, *peerRef) {
 	switch o := obj.(type) {
 	case *types.Func:
@@ -887,22 +887,38 @@ func isField(obj types.Object) bool {
 	return ok && v.IsField()
 }
 
-// peerRef is a checked use of a function or method outside the root, by
-// import path, receiver type name ("" for a function) and name, from the
-// entity Src in file FromRel: what peer mapping needs, without the load.
+// refKind is what a peerRef names.
+type refKind uint8
+
+const (
+	refFunc  refKind = iota // a function, or a method when Recv is set
+	refType                 // a type
+	refValue                // a constant or variable
+)
+
+// peerRef is a checked use of a package-level declaration or method outside
+// the root, by import path, kind, receiver type name ("" unless a method) and
+// name, from the entity Src in file FromRel: what peer mapping needs, without
+// the load.
 type peerRef struct {
 	Src, Path, FromRel, Recv, Name string
+	Kind                           refKind
 	Call                           bool
 }
 
-// outsideRef is obj's peerRef, or nil when obj is not a function or a
-// method of a named type.
+// outsideRef is obj's peerRef, or nil when obj is a method of no named type.
+// obj is what target admits: a function, a method, or a package-level type,
+// constant or variable.
 func outsideRef(path, fromRel string, obj types.Object) *peerRef {
+	ref := &peerRef{Path: path, FromRel: fromRel, Name: obj.Name()}
 	fn, ok := obj.(*types.Func)
 	if !ok {
-		return nil
+		ref.Kind = refValue
+		if _, isType := obj.(*types.TypeName); isType {
+			ref.Kind = refType
+		}
+		return ref
 	}
-	ref := &peerRef{Path: path, FromRel: fromRel, Name: fn.Name()}
 	sig, _ := fn.Type().(*types.Signature)
 	if sig == nil || sig.Recv() == nil {
 		return ref
@@ -926,6 +942,15 @@ func (c *checker) peerID(ref peerRef) string {
 	pp := c.peerPackage(ref.Path, ref.FromRel)
 	if pp == nil {
 		return ""
+	}
+	switch ref.Kind {
+	case refType:
+		if t := pp.Types[ref.Name]; t != nil {
+			return t.ID
+		}
+		return ""
+	case refValue:
+		return pp.Values[ref.Name]
 	}
 	if ref.Recv == "" {
 		return pp.Funcs[ref.Name].ID

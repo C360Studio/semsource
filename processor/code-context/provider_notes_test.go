@@ -17,6 +17,7 @@ import (
 // scoped sentences; complete stays false and no note says only calls are
 // linked (go-type-checked-uses-trial D4, task 1.7).
 // spec: fusion-gateway / A Go seed's note says which provider answered
+// spec: fusion-gateway / Go type and value dependents disclose uses from other repositories that may be missing
 func TestImpactDependentsGoNotesNameTheProvider(t *testing.T) {
 	sys := "github-com-acme-engine"
 	fn := depPrefix + sys + ".golang.function.Register"
@@ -30,7 +31,9 @@ func TestImpactDependentsGoNotesNameTheProvider(t *testing.T) {
 		{"hand function", fn, ast.ProviderHand, wantHandOpening + callable},
 		{"function with no provider reads as hand", fn, "", wantHandOpening + callable},
 		{"checked constant", cst, ast.ProviderChecked,
-			wantCheckedLead + " " + wantEither + " " + wantStale + " " + wantConstNote},
+			wantCheckedLead + " " + wantEither + " " + wantStale + " " + wantOtherRepo + " " + wantConstNote},
+		{"hand variable", depPrefix + sys + ".golang.var.ErrBad", ast.ProviderHand,
+			wantHandOpening + wantOtherRepo + " " + wantConstNote},
 	} {
 		mem := fusiontest.NewMemGraph()
 		props := map[string]any{ast.DcTitle: "x"}
