@@ -33,7 +33,9 @@ while [ $# -gt 0 ]; do
 	--accept-latency)
 		[ $# -ge 2 ] || usage
 		row="${2%%=*}"; reason="${2#*=}"
-		case "$2" in ?*=*[![:space:]]*) ;; *) echo "refusing: --accept-latency needs '<row>=<reason>' with a reason, got '$2'" >&2; exit 1 ;; esac
+		case "$2" in *=*) ;; *) reason="" ;; esac
+		[ -n "${row//[[:space:]]/}" ] && [ -n "${reason//[[:space:]]/}" ] \
+			|| { echo "refusing: --accept-latency needs '<row>=<reason>', neither blank, got '$2'" >&2; exit 1; }
 		jq -e --arg r "$row" 'has($r) | not' <<<"$accepted" >/dev/null \
 			|| { echo "refusing: $row is accepted twice" >&2; exit 1; }
 		accepted=$(jq -c --arg r "$row" --arg why "$reason" '. + {($r): $why}' <<<"$accepted")
@@ -57,22 +59,32 @@ for f in "$@"; do
 done
 
 # An inventory result and a band result can carry one version number (both are
-# 2001 on beta.17), so the kind is checked too, and an inventory's set.
-kinds=$(for f in "$@"; do jq -r 'if .kind == "inventory-both-ways" then "inventory \(.set // "")" else "band" end' "$f"; done | sort -u)
-if [ "$(wc -l <<<"$kinds")" -ne 1 ]; then
-	echo "refusing: these results are not of one kind and set:" >&2
-	sed 's/^/  /' <<<"$kinds" >&2
-	exit 1
-fi
+# 2001 on beta.17), so the kind is checked too. An inventory is also matched by
+# the workload it recorded (set label, measured pins, questions, commands and
+# calls), never by its set file's name: one set has been run under two names,
+# and two external sets can share one.
+workload() {
+	jq -Sc 'if .kind != "inventory-both-ways" then "band" else
+		{set_label, local_heads, questions: [(.questions // [{id: "I01", question, key, steps}])[]
+			| {id, question, key, steps: [.steps[]? | {way, command}]}]} end' "$1"
+}
+first=$(workload "$1")
+for f in "$@"; do
+	[ "$(workload "$f")" = "$first" ] \
+		|| { echo "refusing: $f is not of the same kind, or did not run the same inventory set at the same pins, as $1" >&2; exit 1; }
+done
 
 # Latency judgment: one entry per later file, each row with both medians. A row
 # is a question (<id>), or a question's way in an inventory (<id>/<way>); the
 # inventories before sets (#668) hold their one question, I01, at the top level.
+# An unscorable question has no ways recorded: both are listed, untimed, so the
+# report says they were not judged.
 judgment=$(jq -sc '
 	def median: sort | (length / 2 | floor) as $m
 		| if length % 2 == 1 then .[$m] else (.[$m - 1] + .[$m]) / 2 end;
 	def rows: [if .kind == "inventory-both-ways"
-			then (.questions // [{id: "I01", ways}])[] | .id as $id | .ways[]? | {row: "\($id)/\(.way)", latency_samples}
+			then (.questions // [{id: "I01", ways}])[] | .id as $id
+				| (.ways // [{way: "grep-gopls"}, {way: "semsource"}])[] | {row: "\($id)/\(.way)", latency_samples}
 			else .results[] | {row: .id, tool, latency_samples} end
 		| .samples = [.latency_samples[]? | numbers]];
 	def machine: if .host.arch and .host.os then "\(.host.arch)/\(.host.os)" else null end;
@@ -91,8 +103,8 @@ judgment=$(jq -sc '
 			| {row, tool, was: (.o | median), now: (.n | median)}
 			| .slow = (.now >= 1.5 * .was and .now - .was >= 500)]
 		| del(.pairs) end]' "$@")
-unused=$(jq -r --argjson acc "$accepted" '($acc | keys) - [.[].judged[] | select(.slow) | .row] | join(" ")' <<<"$judgment")
-[ -z "$unused" ] || { echo "refusing: --accept-latency names a question that is not materially slower: $unused" >&2; exit 1; }
+unused=$(jq -c --argjson acc "$accepted" '($acc | keys) - [.[].judged[] | select(.slow) | .row]' <<<"$judgment")
+[ "$unused" = "[]" ] || { echo "refusing: --accept-latency names a question that is not materially slower: $unused" >&2; exit 1; }
 
 # report_latency: prints the judgment; returns 3 when a slow question is not accepted.
 report_latency() {
@@ -113,7 +125,7 @@ echo "questions_version: $ver"
 echo
 
 # An inventory has ways, not bands: its own table, then the same judgment.
-if [ "$kinds" != band ]; then
+if [ "$first" != '"band"' ]; then
 	{
 		row="way"
 		for f in "$@"; do row="$row\t$(jq -r .label "$f")"; done

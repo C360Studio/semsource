@@ -198,7 +198,8 @@ two-arm harness.
 
 `compare.sh <results.json> [...]` joins any set of same-version result files into
 the per-band × per-arm table and refuses mismatched `questions_version` values. It also joins
-inventory results of one set, per way, and refuses an inventory beside a band result. It exits 3 when
+inventory results of one set, per way, and refuses an inventory beside a band result or another set. A set is
+the workload the result recorded (label, pins, questions, commands and calls), not its file's name. It exits 3 when
 a question is materially slower than in the first file (*Latency*, below).
 
 **Schema overhead is reported separately, never amortized.** Registering an MCP
@@ -550,7 +551,7 @@ neighbouring releases each pass. To check cumulative drift, put an earlier relea
 
 The report says `latency not judged`, with the reason, when the machines differ or one is not
 recorded, when the arms differ, and for a question that is in one file only or has fewer than three
-samples. None of these fails the comparison, so read the judged count before quoting a pass.
+samples, as a question whose measurement failed has. None of these fails the comparison, so read the judged count before quoting a pass.
 
 **Inventories are judged the same way**, per question and way (`I02/semsource`). `inventory.sh` runs
 each question three times: the first run alone is graded and charged, and `latency_samples` keeps the

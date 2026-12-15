@@ -579,8 +579,9 @@ has "accepted R01 code_impact: 2633 -> 4950 ms — #730, known"
 [ "$(slow_rows)" = "R02 " ] && ok "  only R02 still fails" || fail "  still failing: $(slow_rows)"
 cmp 0 "accepting both passes" --accept-latency 'R01=a=b' --accept-latency 'R02=why' "$r17" "$r18"
 has "— a=b"
-for bad in 'R01=' 'R01=  ' 'R01' '=why'; do cmp 1 "accepting '$bad' is refused" --accept-latency "$bad" "$r17" "$r18"; done
+for bad in 'R01=' 'R01=  ' 'R01' '=why' '=a=b' ' =a=b'; do cmp 1 "accepting '$bad' is refused" --accept-latency "$bad" "$r17" "$r18"; done
 cmp 1 "accepting a question that is not slow is refused" --accept-latency 'R03=why' "$r17" "$r18"
+cmp 1 "an empty question is refused even where nothing is slow" --accept-latency '=a=b' "$r17" "$r17"
 cmp 1 "accepting a question twice is refused" --accept-latency 'R01=a' --accept-latency 'R01=b' "$r17" "$r18"
 # What is not judged says why, and does not fail. b.json is slow on every row.
 for c in '.host.arch = "arm64"|different machines (x86_64/Darwin and arm64/Darwin)' '.host.os = "Linux"|different machines (x86_64/Darwin and x86_64/Linux)' \
@@ -605,8 +606,21 @@ cmp 3 "a slow inventory way fails" "$td/i1.json" "$td/i2.json"
 [ "$(slow_rows)" = "I02/semsource " ] && ok "  names only I02/semsource" || fail "  named: $(slow_rows)"
 cmp 0 "a slow inventory way is accepted by question and way" --accept-latency 'I02/semsource=why' "$td/i1.json" "$td/i2.json"
 cmp 1 "an inventory beside a band result on one version is refused" "$here/results/rel-v1-beta17-inventory.json" "$r17"
-jq '.set = "other.json"' "$td/i1.json" >"$td/i3.json"
-cmp 1 "two inventory sets are refused" "$td/i1.json" "$td/i3.json"
+# A set is the workload it recorded, not its file name: rel-713 ran set 2002
+# from a file of another name, and two external sets can share a name.
+cmp 0 "one set run under two file names compares" "$here/results/rel-712-inventory-set2002.json" "$here/results/rel-713-inventory-set2002.json"
+has "0 judged, 0 materially slower"; has "fewer than three samples: I01/grep-gopls I01/semsource"
+for c in '.set_label = "other"' '.questions[0].question = "other"' '.questions[0].key = "other"' '.questions[0].id = "I99"' \
+	'.questions[0].steps[0].command = "other"' '.questions |= .[1:]' '.local_heads["github-com-c360studio-semteams"] = "0"'; do
+	jq "$c" "$td/i2.json" >"$td/i3.json"
+	cmp 1 "an inventory with $c is another set, under one name and version" "$td/i1.json" "$td/i3.json"
+done
+jq '.questions_version = 2003' "$td/i1.json" >"$td/i3.json"
+cmp 1 "another inventory version is refused" "$td/i1.json" "$td/i3.json"
+# A question that failed in both files stays in the report.
+jq '.questions[0] |= (.status = "unscorable" | .ways = null)' "$td/i1.json" >"$td/i4.json"
+cmp 0 "a question unscorable in both inventories is reported" "$td/i4.json" "$td/i4.json"
+has "10 judged, 0 materially slower"; has "fewer than three samples: I01/grep-gopls I01/semsource"
 
 # inventory.sh end to end, on a private copy with a stub gopls and a stub MCP
 # server. The stub's first answer names the key's symbol and later ones name
@@ -674,6 +688,10 @@ has "1 judged, 0 materially slower"; has "fewer than three samples: Q1/semsource
 e2e first-fails 1; st=$?
 [ "$st" = 3 ] && [ "$(jq -c '[.status, .questions[0].ways]' "$sc/results/first-fails.json")" = '["unscorable",null]' ] \
 	&& ok "a failed first pass is still unscorable (exit 3)" || fail "failed first pass: exit $st, $(tail -3 "$td/out")"
+for other in first-fails whole; do
+	cmp 0 "a failed question is reported as not judged beside $other" "$sc/results/first-fails.json" "$sc/results/$other.json"
+	has "fewer than three samples: Q1/grep-gopls Q1/semsource"
+done
 rm -rf "$td"
 
 echo

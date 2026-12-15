@@ -28,6 +28,13 @@
   repeats, exit codes.
 - [x] 2.4 `scripts/scorecard/test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
 
+## R1. Review round 1 (REQUEST CHANGES at ff79072)
+
+- [x] R1.1 Match inventory sets by the workload recorded (label, pins, questions, keys, commands and calls), not by set
+  file name; tested with one set under two names and with other sets under one name.
+- [x] R1.2 List both ways of an unscorable question as not judged, also when it failed in both files.
+- [x] R1.3 Refuse a blank acceptance id even when the reason holds an equals sign, and check unused ids by count.
+
 ## 3. Close
 
 - [ ] 3.1 Archive this change after the approving review record.
