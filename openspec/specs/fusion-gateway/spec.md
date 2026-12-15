@@ -304,10 +304,10 @@ containment does not participate in impact or paths walks.
 
 ### Requirement: The fusion graph client maps onto graph query verbs
 
-The `fusionnats` client SHALL serve the fusion engine's graph reads over the live `graph.query.*` verbs. Its
+The `fusionnats` client SHALL serve the fusion engine's graph reads over the `graph.query.*` verbs. Its
 status read SHALL succeed against a ready graph. A batch entity read SHALL return each requested entity. A
 single-entity read of an absent ID SHALL return no entity and no error. A relationship read SHALL return outgoing
-edges with the target as the related entity and incoming edges with the source as the related entity. A prefix
+edges with the target as the related entity and incoming edges with the source as related. A prefix
 resolve SHALL return the IDs of the ingested entities under that prefix.
 
 #### Scenario: Reads against an ingested caller and callee
@@ -316,6 +316,23 @@ resolve SHALL return the IDs of the ingested entities under that prefix.
 - **WHEN** the client reads status, both entities in a batch, an absent ID, both edge directions, and the prefix
 - **THEN** status succeeds, the batch returns both entities, the absent read returns nothing without error, the
   outgoing edge names the callee, the incoming edge names the caller, and the prefix resolve includes both IDs
+
+#### Scenario: A batch refused as too large is read in halves
+
+- **WHEN** a code-context or doc-context batch read of more than one ID is refused as `response_too_large`
+- **THEN** each half is read instead, halving again until each part fits, and the parts return as one read in request
+  order
+
+#### Scenario: Any other refused batch fails
+
+- **WHEN** a batch read fails for another reason, or a batch of one ID is refused as `response_too_large`
+- **THEN** the read fails and is not split
+
+#### Scenario: Dependents over the payload limit are all listed
+
+- **GIVEN** a seed with 60 callers of about 30 KB each, so a batch of 50 exceeds the 1,048,576-byte NATS limit
+- **WHEN** an impact request pages the seed's dependents
+- **THEN** all 60 callers are reachable, `total` is 60, and the note names no unread dependent
 
 ### Requirement: Code-lens fusion hydrates verbatim bodies from the content store
 
@@ -416,6 +433,29 @@ row MAY say so only when a named test shows it. A seed with no row, or with a ro
 - **WHEN** `code_impact` resolves a seed of that kind on a healthy read
 - **THEN** its dependents carry `"complete": true`, and on a failed read `"complete": false`
 
+#### Scenario: The note opens with what a read left out
+
+- **WHEN** a seed's reads leave something out, whatever its language
+- **THEN** its note opens with each sentence below that applies, before every other sentence, and `total` counts only
+  the dependents that were read; a seed whose reads left nothing out carries none of these sentences
+
+#### Scenario: Dependents that did not hydrate are counted
+
+- **WHEN** 50 of a seed's 195 dependents do not hydrate
+- **THEN** its `total` is 145 and its note begins "Dependents that could not be read, so they are missing from entries
+  and total: 50."
+
+#### Scenario: A failed neighbors read is named
+
+- **WHEN** a Python class seed's neighbors read fails
+- **THEN** its note is "The read of this symbol's dependents failed, so entries and total do not count them."
+
+#### Scenario: Damaged entities are named
+
+- **WHEN** a seed's neighbors read reports 2 damaged entities
+- **THEN** its note begins "The index reported 2 damaged entities on this read, so dependents may be missing from
+  entries and total."
+
 ### Requirement: Dependents are listed production first, in pages, with no cutoff
 
 Entries SHALL be ordered `test: false` first, then by repository, path, line, role and handle. A page SHALL hold at
@@ -481,11 +521,11 @@ functions, methods, constants and variables carry a note.
 #### Scenario: A failed read of a Go interface keeps the note
 
 - **WHEN** `code_impact` resolves a Go interface seed and its neighbors read fails
-- **THEN** its dependents carry `"complete": false` and the same `note`
+- **THEN** its dependents carry `"complete": false` and a `note` ending with that sentence
 
 #### Scenario: Other seeds carry no note
 
-- **WHEN** `code_impact` resolves a Python class
+- **WHEN** `code_impact` resolves a Python class on a healthy read
 - **THEN** its dependents carry no `note`
 
 ### Requirement: Code answers leave out symbols removed from a live file
@@ -758,7 +798,7 @@ space apart. Hand limitations SHALL be scoped to hand-resolved packages.
 
 #### Scenario: The provider sentence
 
-- **THEN** a seed whose provider is `checked` begins with "This symbol's package was type-checked, so uses from
+- **THEN** after any sentence naming what a read left out, the note of a seed whose provider is `checked` begins with "This symbol's package was type-checked, so uses from
   type-checked packages, functions used as values included, are linked by the type checker.", and any other Go seed
   with "This symbol's package was not type-checked and uses the hand resolver."
 
