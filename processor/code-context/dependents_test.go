@@ -132,7 +132,7 @@ func TestImpactDependentsIncompleteRead(t *testing.T) {
 		g := &incomingGraph{MemGraph: mem, seed: depSeed, err: errors.New("relationships: timeout")}
 		d := listDependents(context.Background(), g, code.New(), seedResponse(), dependentsPage{Limit: 25})[depSeed]
 		raw, _ := json.Marshal(d)
-		if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":false,"note":"`+wantGoCallableNote+`"}` {
+		if string(raw) != `{"entries":[],"total":0,"offset":0,"complete":false,"note":"`+wantReadFailed+" "+wantGoCallableNote+`"}` {
 			t.Fatalf("failed read = %s, want complete false with zero entries", raw)
 		}
 	})
@@ -749,7 +749,7 @@ func TestImpactDependentsGoInterfaceCarriesNote(t *testing.T) {
 		resp := fusion.Response{Nodes: []fusion.Node{{Name: "Graphable", Handle: iface}}}
 		d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[iface]
 		raw, _ := json.Marshal(d)
-		want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantInterfaceNote + `"}`
+		want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantReadFailed + " " + wantInterfaceNote + `"}`
 		if string(raw) != want {
 			t.Fatalf("failed read = %s\nwant %s", raw, want)
 		}
@@ -801,8 +801,8 @@ func TestImpactDependentsGoCallablesCarryValueUseNote(t *testing.T) {
 			ig := &incomingGraph{MemGraph: fusiontest.NewMemGraph(), seed: seed, err: errors.New("relationships: timeout")}
 			resp := fusion.Response{Nodes: []fusion.Node{{Name: "x", Handle: seed}}}
 			d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[seed]
-			if d.Complete || !strings.HasPrefix(d.Note, wantValueUseNote) {
-				t.Fatalf("failed read = %+v, want complete false and a note beginning with the sentence", d)
+			if d.Complete || !strings.HasPrefix(d.Note, wantReadFailed+" "+wantValueUseNote) {
+				t.Fatalf("failed read = %+v, want complete false and a note beginning with the read and value-use sentences", d)
 			}
 		})
 		t.Run("healthy read of a seed with no dependents: "+seed, func(t *testing.T) {
@@ -873,7 +873,7 @@ func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 		resp := fusion.Response{Nodes: []fusion.Node{{Name: "ManifestPayload", Handle: manifest}}}
 		d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[manifest]
 		raw, _ := json.Marshal(d)
-		want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantTypeUseNote + `"}`
+		want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantReadFailed + " " + wantTypeUseNote + `"}`
 		if string(raw) != want {
 			t.Fatalf("failed read = %s\nwant %s", raw, want)
 		}
@@ -1045,7 +1045,7 @@ func TestImpactDependentsGoCallablesCarryCrossRepositoryNote(t *testing.T) {
 	resp := fusion.Response{Nodes: []fusion.Node{{Name: "Unused", Handle: lonely}}}
 	d := listDependents(context.Background(), ig, code.New(), resp, dependentsPage{Limit: 25})[lonely]
 	raw, _ := json.Marshal(d)
-	if want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantGoCallableNote + `"}`; string(raw) != want {
+	if want := `{"entries":[],"total":0,"offset":0,"complete":false,"note":"` + wantReadFailed + " " + wantGoCallableNote + `"}`; string(raw) != want {
 		t.Fatalf("failed read = %s\nwant %s", raw, want)
 	}
 }
