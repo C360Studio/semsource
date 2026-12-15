@@ -47,20 +47,21 @@ type exactReader interface {
 	ReadAuthoritative(ctx context.Context, id string) (*gtypes.ExactEntity, error)
 }
 
-// rootState is one configured root. Everything but the sweep fields belongs
-// to the one goroutine that runs the seed and then the ticks.
+// rootState is one configured root. The fields above mu belong to the one
+// goroutine that runs the seed and then the ticks; the rest are also read by
+// the workers that send a root's first sweep and its watch triggers.
 type rootState struct {
 	path string
 	// indexed: the root was read and published, and is still there.
 	indexed bool
-	// deletedFile: the root is a single file this source indexed, now gone.
-	deletedFile bool
 	// dir is the watched directory as it was when its watch started, nil for a
 	// single file; a directory put back in its place is not being watched.
 	dir       os.FileInfo
 	stopWatch context.CancelFunc
 
 	mu sync.Mutex
+	// deletedFile: the root is a single file this source indexed, now gone.
+	deletedFile bool
 	// sweeping: the root's seed has settled, so ticks may sweep it.
 	sweeping bool
 	// refused: the last request for the root was not accepted.
@@ -70,7 +71,19 @@ type rootState struct {
 }
 
 // available reports whether ticks have nothing left to try for the root.
-func (r *rootState) available() bool { return r.indexed || r.deletedFile }
+func (r *rootState) available() bool { return r.indexed || r.isDeletedFile() }
+
+func (r *rootState) isDeletedFile() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.deletedFile
+}
+
+func (r *rootState) setDeletedFile(deleted bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.deletedFile = deleted
+}
 
 // due reports whether the root's next sweep should be sent now.
 func (r *rootState) due(now time.Time) bool {
@@ -162,7 +175,7 @@ func (c *Component) tick(ctx context.Context) {
 	for _, r := range c.roots.roots {
 		c.noticeGone(r)
 		if !r.available() && c.isDeletedFile(ctx, r.path) {
-			r.deletedFile = true
+			r.setDeletedFile(true)
 			c.sweepWhenSettled(r)
 		}
 	}
@@ -182,7 +195,7 @@ func (c *Component) tryRoots(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if !r.deletedFile {
+			if !r.isDeletedFile() {
 				failed = errors.Join(failed, fmt.Errorf("docs root %s: %w", r.path, err))
 			}
 		}
@@ -219,7 +232,8 @@ func (c *Component) startRoot(ctx context.Context, r *rootState) error {
 	if err := c.watchRoot(r); err != nil {
 		return err
 	}
-	r.indexed, r.deletedFile = true, false
+	r.indexed = true
+	r.setDeletedFile(false)
 	c.sweepWhenSettled(r)
 	return nil
 }
@@ -281,6 +295,11 @@ func (c *Component) watchRoot(r *rootState) error {
 // noticeGone takes an indexed root that is no longer there, or a watched
 // directory that was replaced, back to unavailable: its watch saw only the
 // old directory, so it is indexed and watched again on return.
+//
+// shortcut: a directory removed and recreated between two ticks that gets the
+// same inode (ext4 may reuse it) looks unchanged and stays unwatched until a
+// restart, though its sweeps go on; upgrade when FSWatcher reports its root's
+// own removal (#739 reworks root watching).
 func (c *Component) noticeGone(r *rootState) {
 	if !r.indexed {
 		return
@@ -391,7 +410,7 @@ func (c *Component) graphLists(ctx context.Context) bool {
 // sweep sends the root's staleness request unless the root is a directory
 // that has gone, whose every document the pass would mark.
 func (c *Component) sweep(ctx context.Context, r *rootState) {
-	if _, err := os.Stat(r.path); err != nil && !(r.deletedFile && missingFromParent(r.path)) {
+	if _, err := os.Stat(r.path); err != nil && !(r.isDeletedFile() && missingFromParent(r.path)) {
 		return
 	}
 	sentAt := c.clock()
