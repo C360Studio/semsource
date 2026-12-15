@@ -26,7 +26,9 @@
 #
 # Cost is the bytes each way puts in front of its caller: every command's
 # output, every call's decoded result. Tokens are bytes/4, an estimate, and
-# labelled as one (the same rule as the arms; README: The arms). Way 1 is a
+# labelled as one (the same rule as the arms; README: The arms). Each question
+# runs three times; only the first run is graded and charged, and each way's
+# latency_samples keeps all three timings for compare.sh (README: Latency). Way 1 is a
 # floor, like arm A: it charges grep lines, not the files an agent would then
 # open to judge them.
 #
@@ -164,11 +166,9 @@ way2() {
 	rm -f "$raw"
 }
 
-# --- each question, both ways, graded against its own key (read only now) ---
-: >"$work/questions.jsonl"
-n=$(jq '.questions | length' "$set_file")
-for ((i = 0; i < n; i++)); do
-	q=$(jq -c --argjson i "$i" '.questions[$i] | del(.grep_gopls, .semsource)' "$set_file")
+# run_pass <question-index>: runs the question's two ways once into $steps.
+run_pass() {
+	local i="$1" j m
 	steps="[]"
 	m=$(jq --argjson i "$i" '.questions[$i].grep_gopls | length' "$set_file")
 	for ((j = 0; j < m; j++)); do
@@ -180,7 +180,28 @@ for ((i = 0; i < n; i++)); do
 		way2 "$(jq -r --argjson i "$i" --argjson j "$j" '.questions[$i].semsource[$j].tool' "$set_file")" \
 			"$(jq -c --argjson i "$i" --argjson j "$j" '.questions[$i].semsource[$j].args' "$set_file")"
 	done
-	grade_question "$q" "$steps" "$here/$(jq -r .key <<<"$q")" "$here/inventory-grade.jq" >>"$work/questions.jsonl"
+}
+
+# --- each question, both ways, graded against its own key (read only now) ---
+# Three timed passes per question (#734). Only the first is graded and charged;
+# the repeats add timings. A failed first pass is unscorable, so not repeated.
+: >"$work/questions.jsonl"
+n=$(jq '.questions | length' "$set_file")
+for ((i = 0; i < n; i++)); do
+	q=$(jq -c --argjson i "$i" '.questions[$i] | del(.grep_gopls, .semsource)' "$set_file")
+	run_pass "$i"
+	first="$steps"
+	passes="[$(pass_ms "$first")]"
+	if jq -e 'all(.[]; .ok)' <<<"$first" >/dev/null; then
+		for pass in 2 3; do
+			run_pass "$i"
+			jq -r --arg p "$pass" --argjson q "$q" '.[] | select(.ok | not)
+				| "\($q.id) \(.way): pass \($p) failed, so its latency will not be judged — \(.error)"' <<<"$steps" >&2
+			passes=$(jq -c --argjson p "$(pass_ms "$steps")" '. + [$p]' <<<"$passes")
+		done
+	fi
+	graded=$(grade_question "$q" "$first" "$here/$(jq -r .key <<<"$q")" "$here/inventory-grade.jq")
+	with_samples "$graded" "$passes" >>"$work/questions.jsonl"
 done
 
 total=$(total_of <"$work/questions.jsonl")
