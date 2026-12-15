@@ -1,6 +1,7 @@
 # An oversized batch read is split, and a dependents answer says what it could not read
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:05e9a07b7520
 
 Track: quick (modifies four existing `fusion-gateway` Requirements; no new Requirement, no new reply field, no boot
 path, durability or gate file; no `design_paths` are configured).
