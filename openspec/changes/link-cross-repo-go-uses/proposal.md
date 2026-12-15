@@ -1,6 +1,6 @@
 # Uses of another indexed repository's Go types, constants, variables and generic functions are linked
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-15) sha256:3bd277767c4d
 
 Track: design (adds a Requirement to `code-call-graph` and one to `fusion-gateway`, two capabilities).
 
