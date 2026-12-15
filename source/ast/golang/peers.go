@@ -40,8 +40,9 @@ type PeerFunc struct {
 	Results []PeerTypeRef
 }
 
-// PeerType is a type's admitted ID, its directly declared fields (named types
-// of the View only) and the admitted ID of each method declared directly on it.
+// PeerType is a type's admitted ID ("" when another kind of declaration shares
+// its name), its directly declared fields (named types of the View only) and
+// the admitted ID of each method declared directly on it.
 type PeerType struct {
 	ID      string
 	Fields  map[string]PeerTypeRef
@@ -287,8 +288,13 @@ func moduleDirOf(importPath, rootPath string) (string, bool) {
 // and variables and its unambiguous types, keeping only the IDs the pass
 // admitted.
 func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted map[string]string, bind func(goDeclType) PeerTypeRef) {
+	// once reports whether the package's own files declare name exactly once,
+	// as any kind.
+	once := func(name string) bool {
+		return len(scan.funcDecls[name])+len(scan.valueDecls[name])+len(scan.typeCands[name]) == 1
+	}
 	for name, decls := range scan.funcDecls {
-		if len(decls) != 1 || decls[0].constrained {
+		if !once(name) || decls[0].constrained {
 			continue
 		}
 		fn := decls[0]
@@ -302,7 +308,7 @@ func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted 
 		}
 	}
 	for name, decls := range scan.valueDecls {
-		if len(decls) != 1 || decls[0].constrained {
+		if !once(name) || decls[0].constrained {
 			continue
 		}
 		v := decls[0]
@@ -318,7 +324,10 @@ func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted 
 		if admitted[typeID] != decl.rel {
 			continue // folded or capped: no target, and its fields and methods are no hop
 		}
-		pt := &PeerType{ID: typeID, Methods: make(map[string]string)}
+		pt := &PeerType{Methods: make(map[string]string)}
+		if once(name) {
+			pt.ID = typeID // otherwise no target, though its methods stay callable
+		}
 		for method, def := range scan.methods[name] {
 			if def == "" {
 				continue // competing or constrained declarations

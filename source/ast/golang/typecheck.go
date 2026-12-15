@@ -760,7 +760,8 @@ func (fc *fileCollect) record(id *goast.Ident, src string) {
 	}
 	tgt, ref := fc.c.target(fc.pkg, fc.rel, obj)
 	if ref != nil {
-		ref.Src, ref.Call = src, fc.callees[id]
+		// Calling a variable uses it: only a function is called by name.
+		ref.Src, ref.Call = src, fc.callees[id] && ref.Kind == refFunc
 		fc.c.refs[*ref] = true
 		return
 	}

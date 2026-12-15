@@ -34,6 +34,13 @@
 - [x] 3.4 Recount #731's table for semsource with the built code, no stack, and record each miss's reason in the PR. The
   semteams column is checked on the mini when a release carrying this is deployed there; say so in the PR.
 
+## Review round 1 (PR #737, at b51ff6d)
+
+- [x] R1.1 A name two files declare as different kinds gets no edge, checked or hand (finding 1).
+- [x] R1.2 Calling another repository's function-typed variable is a `uses` edge, also when the index holds a constant of
+  that name and when the resolution is applied again (finding 2).
+- [ ] R1.3 Finding 3, a dependency under `vendor/`: a question on the PR; do what the ruling says.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

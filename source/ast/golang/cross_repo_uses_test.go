@@ -51,6 +51,11 @@ var ErrBad = errors.New("bad")
 	// One build sees one declaration; the index cannot tell which.
 	"msg/twice_a.go": "//go:build !neverset\n\npackage msg\n\nconst Twice = 1\n",
 	"msg/twice_b.go": "//go:build neverset\n\npackage msg\n\nconst Twice = 2\n",
+	// A file its build tag switches off declares names other files declare as
+	// another kind: two files declare each name.
+	"msg/clash.go":     "package msg\n\ntype ClashType struct{}\n\nconst ClashConst = 1\n\nvar ClashVar = 1\n\nfunc ClashGen[T any](v T) T { return v }\n",
+	"msg/clash_off.go": "//go:build neverset\n\npackage msg\n\nconst ClashType = 4\n\ntype ClashConst int\n\nfunc ClashVar() {}\n\nvar ClashGen int\n",
+	"msg/hook.go":      "package msg\n\nvar Hook = func() {}\n",
 	// Published by the release the consumer pins, gone from the checkout.
 	"msg/gone.go": "package msg\n\nconst Gone = 1\n\nvar GoneVar = 1\n\ntype GoneType struct{}\n\nfunc GoneGen[T any](v T) T { return v }\n",
 }
@@ -85,11 +90,14 @@ func instantiates() { msg.GetOr[int](1) }
 
 func genericValue() func(int) int { return msg.GetOr[int] }
 
+func callsVariable() { msg.Hook() }
+
 func field(t struct{ msg.Triple }) string { return t.Subject }
 
 func unlinked() {
 	_, _, _, _ = msg.Tagged, msg.TaggedVar, msg.TaggedType{}, msg.TaggedGen(1)
 	_ = msg.Twice
+	_, _, _, _ = msg.ClashType{}, msg.ClashConst, msg.ClashVar, msg.ClashGen(1)
 	_, _, _, _ = msg.Gone, msg.GoneVar, msg.GoneType{}, msg.GoneGen(1)
 	_ = strings.Builder{}
 }
@@ -163,6 +171,7 @@ func TestCheckedUsesLinkAnotherRepositorysDeclarations(t *testing.T) {
 		{"variable", ast.TypeVar, "ErrBad", false},
 		{"callsGeneric", ast.TypeFunction, "GetOr", true},
 		{"instantiates", ast.TypeFunction, "GetOr", true},
+		{"callsVariable", ast.TypeVar, "Hook", false}, // no function is named
 		{"genericValue", ast.TypeFunction, "GetOr", false},
 	} {
 		e := entityByID(app, peerFunction("app", tc.fn, "use/use.go"))
@@ -201,6 +210,46 @@ func TestCheckedUsesOfUnadmittedNamesGetNoEdge(t *testing.T) {
 	}
 }
 
+// TestCalledVariableIndexedAsAConstantIsUsed: the release the consumer pins
+// declares Hook as a function variable and the other repository's index holds a
+// constant of that name. The call is a use of it, never a call, on the check
+// and when its resolution is applied again (a frozen re-link).
+// spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
+func TestCalledVariableIndexedAsAConstantIsUsed(t *testing.T) {
+	needGo(t)
+	goSum := testutil.ServeGoModule(t, "example.org/engine", usesEngine)
+	checkout := t.TempDir()
+	writePeerTree(t, checkout, usesEngine)
+	writePeerTree(t, checkout, map[string]string{"msg/hook.go": "package msg\n\nconst Hook = 42\n"})
+	engine, view := indexPeer(t, "engine", checkout)
+	root := t.TempDir()
+	writePeerTree(t, root, map[string]string{"go.mod": usesGoMod, "go.sum": goSum,
+		"a.go": "package app\n\nimport \"example.org/engine/msg\"\n\nfunc F() { msg.Hook() }\n"})
+	p := NewParser(crossAuth, "app", root)
+	p.SetPeers(servedBy(view), rootModule(t, root))
+	parse := func() []*ast.ParseResult {
+		r, err := p.ParseFile(context.Background(), filepath.Join(root, "a.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []*ast.ParseResult{r}
+	}
+	first := parse()
+	res, failures := Resolve(context.Background(), CheckConfig{Root: root, Admission: p.Admission(),
+		Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}, first)
+	if len(failures) != 0 {
+		t.Fatalf("type check failures: %v", failures)
+	}
+	want := []string{publishedID(t, engine, ast.TypeConst, "Hook")}
+	for step, results := range map[string][]*ast.ParseResult{"check": first, "applied again": parse()} {
+		res.Apply(results, p.Admission())
+		calls, uses := engineTargets(entityByID(results, peerFunction("app", "F", "a.go")))
+		if len(calls) != 0 || !slices.Equal(uses, want) {
+			t.Errorf("%s: calls %v uses %v, want uses %v alone", step, calls, uses, want)
+		}
+	}
+}
+
 // spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
 func TestCheckedUsesWithheldByAReplaceOrWorkspace(t *testing.T) {
 	const src = "package app\n\nimport \"example.org/engine/msg\"\n\nfunc F() (msg.Triple, int) { return msg.Triple{}, msg.Invalid }\n"
@@ -233,10 +282,11 @@ func TestHandGenericCallLinksAndTypesNoLocal(t *testing.T) {
 	engine, view := indexPeer(t, "engine", checkout)
 	root := t.TempDir()
 	writePeerTree(t, root, map[string]string{"go.mod": usesGoMod,
-		"a.go": "package app\n\nimport \"example.org/engine/msg\"\n\nfunc F() {\n\tv := msg.Same()\n\tv.Inc()\n\tmsg.TaggedGen(1)\n}\n"})
+		"a.go": "package app\n\nimport \"example.org/engine/msg\"\n\nfunc F() {\n\tv := msg.Same()\n\tv.Inc()\n\tmsg.TaggedGen(1)\n\tmsg.ClashGen(1)\n}\n"})
 	got := peerCallsOf(t, "app", root, "a.go", peerFunction("app", "F", "a.go"), servedBy(view))
 	// "v.Inc" is the raw name an untyped receiver leaves, which no entity has.
-	want := []string{publishedID(t, engine, ast.TypeFunction, "Same"), "v.Inc", "external:example.org/engine/msg.TaggedGen"}
+	want := []string{publishedID(t, engine, ast.TypeFunction, "Same"), "v.Inc",
+		"external:example.org/engine/msg.TaggedGen", "external:example.org/engine/msg.ClashGen"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("F calls %v, want %v", got, want)
 	}
