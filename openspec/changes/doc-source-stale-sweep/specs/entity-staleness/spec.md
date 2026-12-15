@@ -2,7 +2,7 @@
 
 ### Requirement: Documents go stale with their file even when the change was not observed
 
-A watching doc source SHALL request a staleness pass for each configured root once its initial seed is published, and afterwards whenever the root's set of document paths differs from the set it last saw, whether or not its file watcher is running. It SHALL compare the sets at least once a minute. Each request SHALL name the system and owner the root's documents carry. A root directory that cannot be listed, or a source that is not watching, SHALL cause no such request.
+A watching doc source SHALL request a staleness pass for each available root once that root's seed is published and at least every 2 hours after, whether or not its watcher runs or anything changed, and SHALL request one when it observes a document deleted, created or shrunk. It SHALL send a refused request again within a minute. Each request SHALL name the system and owner the root's documents carry. A source that is not watching SHALL request no marking pass.
 
 #### Scenario: A document deleted while the service was down
 
@@ -13,14 +13,25 @@ A watching doc source SHALL request a staleness pass for each configured root on
 #### Scenario: A recreated document loses its marker
 
 - **GIVEN** the entities of a deleted `a.md` carry `entity.lifecycle.stale`
-- **WHEN** `a.md` is recreated and the next staleness pass completes
-- **THEN** none of the entities for its current content carries the marker
+- **WHEN** `a.md` is recreated with the same content and the pass its creation requests completes
+- **THEN** none of them carries the marker
 
-#### Scenario: A change the watcher did not report
+#### Scenario: A file absent only while a pass ran
 
-- **GIVEN** a watched docs root whose file watcher failed to start
-- **WHEN** `a.md` is deleted
-- **THEN** a staleness pass is requested for the root at the next comparison
+- **GIVEN** the root's watcher is not running
+- **WHEN** a pass marks `x.md` while it is briefly absent, and `x.md` is restored with nothing else changing
+- **THEN** the root's next recurring pass clears the marker
+
+#### Scenario: Two passes fail
+
+- **GIVEN** a document was deleted and the two passes requested since then both failed
+- **WHEN** the root's next recurring pass succeeds
+- **THEN** the document carries `entity.lifecycle.stale`
+
+#### Scenario: A refused request is sent again
+
+- **WHEN** the staleness service refuses a root's request
+- **THEN** the source requests a pass for that root again within a minute
 
 #### Scenario: A multi-segment relative root
 
@@ -28,27 +39,30 @@ A watching doc source SHALL request a staleness pass for each configured root on
 - **WHEN** `docs/guides/a.md` is deleted
 - **THEN** the request names the system `docs-guides`, and the pass marks the document
 
-#### Scenario: A root directory that is missing
-
-- **WHEN** a docs root directory cannot be listed
-- **THEN** the comparison requests no pass, and no document is marked because of it
-
 #### Scenario: A source indexed once
 
 - **GIVEN** a docs source with watching disabled
 - **WHEN** one of its files is deleted
 - **THEN** no marking pass is requested and the document stays unmarked
 
-### Requirement: A doc source repeats a staleness request that may not have taken effect
+### Requirement: An unavailable docs root does not hold back its siblings
 
-A watching doc source SHALL send a refused staleness request again at its next comparison, and SHALL follow an accepted request with one more 30 minutes later, since acceptance does not say whether the pass succeeded. An idle root SHALL cause no request beyond that follow-up.
+A watching doc source SHALL index, watch and sweep each available root without waiting for an unavailable one, and SHALL retry the unavailable root until it is available. It SHALL NOT sweep or create a missing directory, and SHALL report that its seed is incomplete. After the startup readiness wait it SHALL sweep a missing root as a deleted file only when the root's parent directory exists and the graph holds that root's own single-file document.
 
-#### Scenario: A refused request is sent again
+#### Scenario: A single-file root and a sibling's document deleted while down
 
-- **WHEN** the staleness service refuses a root's request
-- **THEN** the source sends it again at the next comparison
+- **GIVEN** the watched roots `README.md` and `docs` were ingested
+- **WHEN** the service stops, `README.md` and `docs/a.md` are deleted, and the service starts and its passes complete
+- **THEN** the documents of both carry `entity.lifecycle.stale`
 
-#### Scenario: A pass that failed after it was accepted
+#### Scenario: A missing directory that comes back
 
-- **WHEN** a root's request is accepted and nothing else changes under the root
-- **THEN** exactly one more request is sent for it, 30 minutes later
+- **GIVEN** the watched roots `docs` and `guides` were ingested, and `guides` is missing at startup
+- **WHEN** the service starts
+- **THEN** `docs` is indexed and swept, no document of `guides` is marked, and `guides` is not created
+- **AND** once `guides` is back, it is indexed and swept without a restart
+
+#### Scenario: A missing root of unknown kind
+
+- **WHEN** a root is missing and the graph holds no single-file document for it, or cannot be read
+- **THEN** the root is treated as unavailable and no pass is requested for it

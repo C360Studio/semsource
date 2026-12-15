@@ -6,36 +6,45 @@
 
 ## 1. Request scope (D4, #457)
 
-- [ ] 1.1 One request builder from the configured root; `rootsForPath` returns configured roots and accepts relative
-  event paths. Premise: `processor/doc-source/component.go:618-652`. Check: table test with literal systems and
-  absolute `RootPath` for `docs`, `docs/guides`, `../shared/docs`, an absolute root and a set `project`; a delete
+- [ ] 1.1 One request builder from the configured root; `rootsForPath` returns configured roots and makes the event
+  path absolute. Premise: `processor/doc-source/component.go:618-652`. Check: table test with literal systems, owner
+  and absolute `RootPath` for `docs`, `docs/guides`, `../shared/docs`, an absolute root and a set `project`; a delete
   event `docs/a.md` under root `docs` sends one request.
 
-## 2. Path listing (D1, D3)
+## 2. Independent roots (D3)
 
-- [ ] 2.1 A handler method lists a root's document paths with the ingest walk's exclusions, sharing the walk filter.
-  Premise: `handler/doc/entities.go:311-330`. Check: on one fixture tree the listed paths equal a literal list that
-  leaves out the excluded directories, a nested repository and an escaping link; a missing directory is an error; a
-  deleted single-file root with a present parent lists empty.
+- [ ] 2.1 A watching source indexes and watches each root on its own; an unavailable root is retried on the tick.
+  Premise: `component.go:293-333`, `:380-416`. Check: with roots `docs` and a missing directory, `docs` is indexed,
+  swept and watched while the phase stays `ingesting` with an error; the directory appears, is indexed and swept, and
+  the error clears; the missing directory is never created and its documents stay unmarked.
+- [ ] 2.2 A missing single-file root is recognised from its stored `.` document. Premise:
+  `handler/doc/entities.go:81-88`, `:374`. Check: restart with `README.md` and `docs/a.md` removed sweeps both and
+  marks both; a root the graph does not know, another root's owner, a missing parent, and a failed read each leave it
+  unavailable; the file returning is indexed again.
+- [ ] 2.3 `watch: false` is unchanged: no sweep, and its seed still waits for every root. Check: existing link tests
+  pass, plus one asserting no marking request.
 
-## 3. Sweep loop (D1, D2, D3)
+## 3. Sweeps and triggers (D1, D2)
 
-- [ ] 3.1 After the seed settles, a watching source takes the baseline, sends one request per root, then looks every
-  minute until Stop, whether or not the watcher started. Premise: `component.go:319-323`, `:736-742`. Check, with
-  injected clock, ticks and sender: seed sweep sent; idle looks send nothing; a removed and a re-added path each send
-  one; a refusal is re-sent at the next look; an accepted request gets exactly one follow-up at 30 minutes; a failed
-  walk sends nothing; `watch: false` sends nothing; a single-file root beside `docs` still sweeps.
-- [ ] 3.2 Stop joins the loop within its context. Check: `-race` test stopping during a held request.
+- [ ] 3.1 Sweep after settling, then every 2 hours, with refusals re-sent on the next tick. Premise:
+  `component.go:653-665`, `:736-742`. Check, with injected clock, ticks and sender: one sweep per root after settling;
+  nothing before 2 hours; a sweep at 2 hours with no watcher and no change; a refused sweep and a refused trigger
+  re-sent on the next tick; an accepted trigger does not move the 2 hours.
+- [ ] 3.2 A create triggers a pass after its publish. Premise: `component.go:439-470`. Check: a create sends one
+  request, a modify none.
+- [ ] 3.3 Recovery against the real decision code. Check: a file removed only while a pass runs is marked, then
+  cleared by the next sweep; two failed passes are followed by a third that marks a deleted document.
+- [ ] 3.4 Stop joins the ticker, root retries and watchers within its context. Check: `-race` test stopping during a
+  held request.
 
 ## 4. End to end
 
-- [ ] 4.1 Black-box test in `test/e2e/`: ingest a document, stop, delete it, start, and its entity carries
-  `entity.lifecycle.stale`; recreate it, and the marker is gone.
+- [ ] 4.1 Black-box test in `test/e2e/`: ingest `README.md` and `docs/a.md`, stop, delete both, start, and both carry
+  `entity.lifecycle.stale`; recreate `docs/a.md`, and its marker is gone.
 
 ## 5. Finish
 
-- [ ] 5.1 Correct the comment claiming a discarded request is re-sent if it is still inexact for any source
-  (`processor/supersession/lifecycle_queue.go:119-120`); `task verify` green.
+- [ ] 5.1 `task verify` green.
 - [ ] 5.2 Archive the change after the approving review record.
 
 Gate files: none will be touched (`Taskfile.yml`, `.agents/review-policy.json`, `.agents/hosts/`,
