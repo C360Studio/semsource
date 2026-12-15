@@ -1,0 +1,32 @@
+questions_version: 8
+
+band            beta17-tier0-dogfood-B-linked (B)  beta18-tier0-dogfood-B (B)
+code            6/6  86411 B                       6/6  71624 B
+composition     4/4  18912 B                       4/4  20550 B
+discrimination  1/2  53521 B                       1/2  53033 B
+doc-early       3/3  76540 B                       3/3  74434 B
+doc-late        7/7  205891 B                      7/7  198770 B
+impact          2/2  13672 B                       2/2  14492 B
+lexical         3/3  28759 B                       3/3  35161 B
+loose           5/7  146169 B                      5/7  136085 B
+negative        2/2  21706 B                       2/2  21651 B
+TOTAL           33/36  651581 B (~162895 tok)      33/36  625800 B (~156450 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band            beta17-tier0-dogfood-B-linked (B)  beta18-tier0-dogfood-B (B)
+code            80 / 91 ms                         79 / 85 ms
+composition     540 / 933 ms                       886 / 1260 ms
+discrimination  514 / 514 ms                       531 / 531 ms
+doc-early       311 / 454 ms                       230 / 358 ms
+doc-late        480 / 1066 ms                      327 / 822 ms
+impact          644 / 644 ms                       900 / 900 ms
+lexical         110 / 123 ms                       141 / 154 ms
+loose           66 / 307 ms                        64 / 327 ms
+negative        329 / 329 ms                       340 / 340 ms
+ALL             307 / 933 ms                       281 / 900 ms
+  beta17-tier0-dogfood-B-linked: measured on x86_64/Darwin
+  beta18-tier0-dogfood-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta17-tier0-dogfood-B-linked: 10175 B (~2543 tok), 9 tools
+  beta18-tier0-dogfood-B: 10593 B (~2648 tok), 9 tools
