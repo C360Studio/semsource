@@ -1,6 +1,6 @@
 # Scorecard: compare.sh fails on a materially slower question
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-15) sha256:9f620796c3ed
 Track: quick (instrument-only, `skip_specs: true`: adds no Requirement, touches no capability, exported surface,
 boot or durability path, or gate file).
 
