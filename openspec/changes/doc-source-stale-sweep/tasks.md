@@ -72,12 +72,13 @@
 
 ## 4c. Ruling on the round 2 question (option B)
 
-- [ ] 4c.1 For documents and their passages, a directory at the file path counts as missing. Premise:
+- [x] 4c.1 For documents and their passages, a directory at the file path counts as missing. Premise:
   `processor/supersession/lifecycle.go:476-489`, `:517-522`, `:704-709`. Check, through the pass: a `.` document and a
   child document with its passages are marked when a directory takes the file's place, keep the marker through later
   passes, and are cleared when the file returns; a code folder at an existing directory, a media path, a config path
-  and an absent-set request are judged as before.
-- [ ] 4c.2 `TestE2E_DocStaleSweepAcrossRestart` passes on the final code.
+  and an absent-set request are judged as before. Tests: `TestDirectoryInPlaceOfADocumentCountsAsMissing`,
+  `TestDirectoryRuleIsForDocumentsOnly`.
+- [x] 4c.2 `TestE2E_DocStaleSweepAcrossRestart` passes on the final code.
 - [x] 4c.3 The mixed file and directory history after a restart is filed as #742, not fixed here.
 
 ## 5. Finish
