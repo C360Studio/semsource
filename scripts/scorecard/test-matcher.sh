@@ -534,6 +534,166 @@ head -1 "$td/q.jsonl" >"$td/q2.jsonl"; head -1 "$td/q.jsonl" | jq -c '.id = "I02
 	&& ok "scored questions sum into the total" || fail "two-question total: $(headline_of "$(total_of <"$td/q2.jsonl")")"
 rm -rf "$td"
 
+echo "15. compare.sh fails on a materially slower question, and the inventory times three passes (#734)"
+td=$(mktemp -d)
+r17="$here/results/rel-v1-beta17-B.json"; r18="$here/results/rel-v1-beta18-B.json"
+# cmp <want-exit> <description> <args...>: output goes to $td/out.
+cmp() {
+	local want="$1" what="$2" st; shift 2
+	"$here/compare.sh" "$@" >"$td/out" 2>&1; st=$?
+	[ "$st" = "$want" ] && ok "$what (exit $want)" || fail "$what: exit $st, want $want: $(tail -5 "$td/out")"
+}
+has() { grep -qF -- "$1" "$td/out" && ok "  prints: $1" || fail "  does not print: $1"; }
+slow_rows() { sed -n 's/^    SLOW \([^ :]*\).*/\1/p' "$td/out" | tr '\n' ' '; }
+cmp 3 "beta.17 to beta.18 relationship fails" "$r17" "$r18"
+[ "$(slow_rows)" = "R01 R02 " ] && ok "  names exactly R01 and R02" || fail "  named: $(slow_rows)"
+has "SLOW R01 code_impact: 2633 -> 4950 ms"
+has "SLOW R02 code_impact: 1186 -> 7057 ms"
+has "session-fixed schema overhead"
+cmp 0 "beta.17 to beta.18 dogfood passes" "$here/results/beta17-tier0-dogfood-B.json" "$here/results/beta18-tier0-dogfood-B.json"
+has "36 judged, 0 materially slower"
+# res <file> <id=samples>...: a minimal result on the Intel mini.
+res() {
+	local f="$1" a; shift
+	for a in "$@"; do jq -nc --arg id "${a%%=*}" --argjson s "${a#*=}" \
+		'{id: $id, band: "b", tool: "t", verdict: "correct", context_bytes: 1, latency_ms: $s[0], latency_samples: $s}'; done \
+		| jq -s --arg l "$(basename "$f" .json)" '{label: $l, arm: "B", questions_version: 1, host: {arch: "x86_64", os: "Darwin"},
+			score: length, total: length, results: .}' >"$f"
+}
+# The boundaries by hand: 1000 ms fails at 1500 (1.5 times, and 500 more) and
+# not at 1499. 2000 ms needs 3000 (1.5 times) although 2500 is 500 more; 100 ms
+# needs 600 (500 more) although 150 is 1.5 times.
+res "$td/a.json" 'X=[1000,1000,1000]' 'Y=[2000,2000,2000]' 'Z=[100,100,100]'
+res "$td/b.json" 'X=[1499,1499,1499]' 'Y=[2999,2999,2999]' 'Z=[599,599,599]'
+cmp 0 "just under each threshold passes" "$td/a.json" "$td/b.json"
+res "$td/b.json" 'X=[1500,1500,1500]' 'Y=[3000,3000,3000]' 'Z=[600,600,600]'
+cmp 3 "at each threshold fails" "$td/a.json" "$td/b.json"
+[ "$(slow_rows)" = "X Y Z " ] && ok "  names all three" || fail "  named: $(slow_rows)"
+res "$td/c.json" 'X=[9000,1000,1000]' 'Y=[2000,2000,2000]' 'Z=[100,100,100]'
+cmp 0 "one slow first sample passes" "$td/a.json" "$td/c.json"
+cmp 3 "every later file is judged against the first" "$td/a.json" "$td/c.json" "$td/b.json"
+cmp 0 "a faster run passes" "$td/b.json" "$td/a.json"
+# Acceptance names one question and a reason, and never covers another.
+cmp 3 "accepting one slow question leaves the other failing" --accept-latency 'R01=#730, known' "$r17" "$r18"
+has "accepted R01 code_impact: 2633 -> 4950 ms — #730, known"
+[ "$(slow_rows)" = "R02 " ] && ok "  only R02 still fails" || fail "  still failing: $(slow_rows)"
+cmp 0 "accepting both passes" --accept-latency 'R01=a=b' --accept-latency 'R02=why' "$r17" "$r18"
+has "— a=b"
+for bad in 'R01=' 'R01=  ' 'R01' '=why' '=a=b' ' =a=b'; do cmp 1 "accepting '$bad' is refused" --accept-latency "$bad" "$r17" "$r18"; done
+cmp 1 "accepting a question that is not slow is refused" --accept-latency 'R03=why' "$r17" "$r18"
+cmp 1 "an empty question is refused even where nothing is slow" --accept-latency '=a=b' "$r17" "$r17"
+cmp 1 "accepting a question twice is refused" --accept-latency 'R01=a' --accept-latency 'R01=b' "$r17" "$r18"
+# What is not judged says why, and does not fail. b.json is slow on every row.
+for c in '.host.arch = "arm64"|different machines (x86_64/Darwin and arm64/Darwin)' '.host.os = "Linux"|different machines (x86_64/Darwin and x86_64/Linux)' \
+	'del(.host)|a machine is not recorded' '.arm = "A"|different arms (B and A)' \
+	'.results |= map(.latency_samples |= .[:2])|fewer than three samples: X Y Z' \
+	'.results |= map(del(.latency_samples))|fewer than three samples: X Y Z' \
+	'.results |= map(.id = "N" + .id)|in one file only: X Y Z NX NY NZ'; do
+	jq "${c%|*}" "$td/b.json" >"$td/n.json"
+	cmp 0 "not judged: ${c##*|}" "$td/a.json" "$td/n.json"
+	has "latency not judged"; has "${c##*|}"
+done
+# The inventory: matching ways, the same rule; the committed ones have one sample.
+i17="$here/results/rel-v1-beta17-inventory-set2002.json"
+cmp 0 "inventories with one sample are not judged" "$i17" "$here/results/rel-v1-beta17-inventory-set2002-settled.json"
+has "latency not judged, fewer than three samples: I01/grep-gopls I01/semsource"
+has "9/52  6 wrong"
+cmp 0 "the inventories from before sets still compare" "$here/results/rel-v1-inventory.json" "$here/results/rel-v1-beta17-inventory.json"
+has "fewer than three samples: I01/grep-gopls I01/semsource"
+jq '.questions[].ways[] |= (.latency_samples = [1000, 1000, 1000])' "$i17" >"$td/i1.json"
+jq '(.questions[] | select(.id == "I02") | .ways[] | select(.way == "semsource") | .latency_samples) = [1500, 100, 1500]' "$td/i1.json" >"$td/i2.json"
+cmp 3 "a slow inventory way fails" "$td/i1.json" "$td/i2.json"
+[ "$(slow_rows)" = "I02/semsource " ] && ok "  names only I02/semsource" || fail "  named: $(slow_rows)"
+cmp 0 "a slow inventory way is accepted by question and way" --accept-latency 'I02/semsource=why' "$td/i1.json" "$td/i2.json"
+cmp 1 "an inventory beside a band result on one version is refused" "$here/results/rel-v1-beta17-inventory.json" "$r17"
+# A set is the workload it recorded, not its file name: rel-713 ran set 2002
+# from a file of another name, and two external sets can share a name.
+cmp 0 "one set run under two file names compares" "$here/results/rel-712-inventory-set2002.json" "$here/results/rel-713-inventory-set2002.json"
+has "0 judged, 0 materially slower"; has "fewer than three samples: I01/grep-gopls I01/semsource"
+for c in '.set_label = "other"' '.questions[0].question = "other"' '.questions[0].key = "other"' '.questions[0].id = "I99"' \
+	'.questions[0].steps[0].command = "other"' '.questions |= .[1:]' '.local_heads["github-com-c360studio-semteams"] = "0"'; do
+	jq "$c" "$td/i2.json" >"$td/i3.json"
+	cmp 1 "an inventory with $c is another set, under one name and version" "$td/i1.json" "$td/i3.json"
+done
+jq '.questions_version = 2003' "$td/i1.json" >"$td/i3.json"
+cmp 1 "another inventory version is refused" "$td/i1.json" "$td/i3.json"
+# A question that failed in both files stays in the report.
+jq '.questions[0] |= (.status = "unscorable" | .ways = null)' "$td/i1.json" >"$td/i4.json"
+cmp 0 "a question unscorable in both inventories is reported" "$td/i4.json" "$td/i4.json"
+has "10 judged, 0 materially slower"; has "fewer than three samples: I01/grep-gopls I01/semsource"
+
+# inventory.sh end to end, on a private copy with a stub gopls and a stub MCP
+# server. The stub's first answer names the key's symbol and later ones name
+# nothing, so a graded or charged repeat would change found, calls and bytes.
+sc="$td/sc"; repo="$td/corpus/github-com-t-r1"; mkdir -p "$sc/results" "$repo"
+cp "$here/inventory.sh" "$here/inventory-lib.sh" "$here/inventory-grade.jq" "$here/timing.sh" "$sc/"
+printf 'module example.com/r1\n\ngo 1.21\n' >"$repo/go.mod"
+printf 'package r1\n\nfunc Sym() {}\n' >"$repo/a.go"
+git init -q "$repo" && git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -q -m t
+pin=$(git -C "$repo" rev-parse HEAD)
+jq -n --arg p "$pin" '{pins: {"github-com-t-r1": $p}, entries: [{id: "E1", kind: "code", repo: "github-com-t-r1", path: "a.go", symbol: "Sym", lines: [[3, 3]]}]}' >"$sc/results/key.json"
+jq -n '{label: "t", version: 9001, questions: [{id: "Q1", question: "q", key: "results/key.json",
+	grep_gopls: [{cmd: "grep -rn Sym github-com-t-r1", allow: [0, 1]}], semsource: [{tool: "code_search", args: {query: "Sym"}}]}]}' >"$sc/set.json"
+printf '#!/bin/sh\necho stub-gopls\n' >"$td/gopls"; chmod +x "$td/gopls"
+cat >"$td/stub.py" <<'PY'
+import http.server, json, sys
+pin, fail_from, portfile = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+calls = 0
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, body, kind):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Mcp-Session-Id", "s1")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        self.send(json.dumps({"phase": "ready", "index": {"ready": True}, "embedding": {"state": "disabled"}, "total_entities": 1,
+            "sources": [{"source_type": "git", "instance_name": "git-source-github-com-t-r1", "head_commit": pin}]}).encode(), "application/json")
+    def do_POST(self):
+        global calls
+        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        res = {}
+        if req["method"] == "tools/call":
+            calls += 1
+            nodes = [{"handle": "h", "name": "Sym", "repository": "github-com-t-r1", "path": "a.go"}] if calls == 1 else []
+            res = {"isError": True, "content": [{"text": "boom"}]} if calls >= fail_from else {"content": [{"text": json.dumps({"nodes": nodes})}]}
+        self.send(("data: " + json.dumps({"jsonrpc": "2.0", "id": 1, "result": res}) + "\n\n").encode(), "text/event-stream")
+srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(portfile + ".tmp", "w").write(str(srv.server_port))
+import os; os.rename(portfile + ".tmp", portfile)
+srv.serve_forever()
+PY
+# e2e <label> <first failing call>: runs the inventory once; its exit status is returned.
+e2e() {
+	local label="$1" pid st i; rm -f "$td/port"
+	python3 "$td/stub.py" "$pin" "$2" "$td/port" 2>"$td/stub.err" & pid=$!
+	for ((i = 0; i < 100; i++)); do [ -f "$td/port" ] && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+	GOPLS="$td/gopls" SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT="$(cat "$td/port" 2>/dev/null)" \
+		"$sc/inventory.sh" "$td/corpus" "$label" "$sc/set.json" >"$td/out" 2>&1; st=$?
+	kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+	return "$st"
+}
+shape='.questions[0] | {status, steps: (.steps | length), ways: [.ways[]? | {way, found, calls, samples: (.latency_samples | length), first: (.latency_samples[0] == .latency_ms)}]}'
+e2e whole 99; st=$?
+[ "$st" = 0 ] && [ "$(jq -c "$shape" "$sc/results/whole.json")" = '{"status":"scored","steps":2,"ways":[{"way":"grep-gopls","found":1,"calls":1,"samples":3,"first":true},{"way":"semsource","found":1,"calls":1,"samples":3,"first":true}]}' ] \
+	&& ok "inventory.sh records three timings per way; grade, calls and latency_ms are the first pass's" || fail "inventory run: exit $st, $(jq -c "$shape" "$sc/results/whole.json" 2>&1) $(tail -3 "$td/out")"
+e2e repeat-fails 3; st=$?
+[ "$st" = 0 ] && [ "$(jq -c '[.questions[0].status, (.questions[0].ways[] | .found, (.latency_samples | length))]' "$sc/results/repeat-fails.json")" = '["scored",1,3,1,2]' ] \
+	&& grep -qF "Q1 semsource: pass 3 failed" "$td/out" \
+	&& ok "a failed repeat keeps the grade, drops that way's timing and says so" || fail "failed repeat: exit $st, $(tail -3 "$td/out")"
+cmp 0 "a way short of three samples is not judged beside a whole one" "$sc/results/whole.json" "$sc/results/repeat-fails.json"
+has "1 judged, 0 materially slower"; has "fewer than three samples: Q1/semsource"
+e2e first-fails 1; st=$?
+[ "$st" = 3 ] && [ "$(jq -c '[.status, .questions[0].ways]' "$sc/results/first-fails.json")" = '["unscorable",null]' ] \
+	&& ok "a failed first pass is still unscorable (exit 3)" || fail "failed first pass: exit $st, $(tail -3 "$td/out")"
+for other in first-fails whole; do
+	cmp 0 "a failed question is reported as not judged beside $other" "$sc/results/first-fails.json" "$sc/results/$other.json"
+	has "fewer than three samples: Q1/grep-gopls Q1/semsource"
+done
+rm -rf "$td"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"

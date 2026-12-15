@@ -73,7 +73,8 @@ stays 32/36. Questions are unchanged.
 - **Latency figures only compare on one machine class.** Wall-clock is
   nondeterministic by nature; the results header records the host arch (M3 Pro
   and the Intel dev mini produce different numbers for identical retrieval), and
-  `compare.sh` warns when joined files disagree on it. Recall and bytes stay
+  `compare.sh` warns when joined files disagree on it and does not judge their
+  latency (*Latency*, below). Recall and bytes stay
   comparable across machines; milliseconds do not.
 
 ## What this does NOT measure
@@ -196,7 +197,10 @@ two-arm harness.
   ones.
 
 `compare.sh <results.json> [...]` joins any set of same-version result files into
-the per-band × per-arm table and refuses mismatched `questions_version` values.
+the per-band × per-arm table and refuses mismatched `questions_version` values. It also joins
+inventory results of one set, per way, and refuses an inventory beside a band result or another set. A set is
+the workload the result recorded (label, pins, questions, commands and calls), not its file's name. It exits 3 when
+a question is materially slower than in the first file (*Latency*, below).
 
 **Schema overhead is reported separately, never amortized.** Registering an MCP
 tool surface costs a session its schema bytes whether the tools are used or not.
@@ -525,6 +529,36 @@ on every machine, so the spawn overhead is identical everywhere it lands.
 Rules: same-machine comparisons only (the header records host arch and
 `compare.sh` warns on mixes), never across corpora, and medians/p95 over means —
 three samples on a shared dev machine are spread detection, not a distribution.
+
+### The limit: a materially slower question fails the comparison (#734)
+
+`compare.sh` takes its first file as the baseline and judges every later file against it, question by
+question, on the median of `latency_samples`. A question fails when it is **at least 1.5 times the
+baseline and at least 500 ms slower, both together**. The report names each slow question with both
+medians, and `compare.sh` then exits 3 (0 = compared, 1 = refused).
+
+A slowdown is accepted only by naming the question and a reason, which the report prints; commit that
+report with the results. An empty reason, or a question that is not slow, is refused:
+
+```bash
+scripts/scorecard/compare.sh --accept-latency 'R02=closure grew, tracked in #730' \
+  results/<baseline>.json results/<candidate>.json
+```
+
+**Compare with an earlier release too.** There is no fixed ceiling, so small slowdowns between
+neighbouring releases each pass. To check cumulative drift, put an earlier release with the same
+`questions_version` first.
+
+The report says `latency not judged`, with the reason, when the machines differ or one is not
+recorded, when the arms differ, and for a question that is in one file only or has fewer than three
+samples, as a question whose measurement failed has. None of these fails the comparison, so read the judged count before quoting a pass.
+
+**Inventories are judged the same way**, per question and way (`I02/semsource`). `inventory.sh` runs
+each question three times: the first run alone is graded and charged, and `latency_samples` keeps the
+three timings. A failed repeat drops only its own timing. Inventories from before #734 have one timing
+per way, so they are not judged. Three repeats absorb one cold call, not a stack that is busy
+throughout: measure on a settled stack. A slow `grep-gopls` row means the machine or `gopls` slowed,
+not SemSource.
 
 ## The OSH corpus — the second scale point
 

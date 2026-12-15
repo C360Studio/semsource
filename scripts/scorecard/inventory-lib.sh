@@ -126,6 +126,21 @@ grade_question() {
 		'{id: $q.id, question: $q.question, key: $q.key, status: $status, failures: $failed, ways: $graded.ways, steps: $steps}'
 }
 
+# pass_ms <steps-json>: one timed pass over a question, per way: the sum of its
+# steps' milliseconds, or null when a step failed, since a failed step's time
+# is not a measurement.
+pass_ms() {
+	jq -c 'group_by(.way) | map({key: .[0].way, value: (if all(.[]; .ok) then map(.latency_ms) | add else null end)}) | from_entries' <<<"$1"
+}
+
+# with_samples <question-result-json> <passes-json>: records each way's timings,
+# first pass first, beside the grade. Nothing else changes: the grade, outputs,
+# cost and latency_ms are the first pass's (#734).
+with_samples() {
+	jq -c --argjson passes "$2" 'if .ways == null then . else
+		.ways |= map(.way as $w | . + {latency_samples: [$passes[][$w] | numbers]}) end' <<<"$1"
+}
+
 # total_of: reads question results, one JSON object each, on stdin; prints the
 # total. Any unscorable question makes the total unscorable: a sum over part of
 # a set would compare with a sum over all of it. wrong_assertions is a count
