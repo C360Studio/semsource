@@ -218,9 +218,10 @@ func (h *ConfigHandler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-
 
 	watchCfg := h.cfg.Watch
 	watchCfg.Enabled = true
-	// Watch recognised config file extensions; Dockerfile is extensionless but
-	// the fanOut filter catches it by base name regardless.
+	// fanOut narrows these to configFileNames. Dockerfile has no extension, so
+	// the watcher takes it by name.
 	watchCfg.FileExtensions = []string{".mod", ".json", ".xml", ".gradle"}
+	watchCfg.FileNames = []string{"Dockerfile"}
 	if cp, ok := cfg.(handler.CoalesceProvider); ok {
 		watchCfg = watchCfg.WithCoalesceMs(cp.GetCoalesceMs())
 	}
