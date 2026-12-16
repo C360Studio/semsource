@@ -40,4 +40,4 @@
 ## 4. Close
 
 - [x] 4.1 `task verify`, the integration tests of the touched packages, and `-race` on them.
-- [ ] 4.2 Archive this change after the approving review record.
+- [x] 4.2 Archive this change after the approving review record.
