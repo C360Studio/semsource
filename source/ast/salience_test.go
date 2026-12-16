@@ -14,6 +14,8 @@ import (
 // hazard) would quietly regress code_search ranking with no test failure — this
 // guards that class. Neutral predicates must stay unweighted so they don't
 // flatten the gradient.
+//
+// spec: versioned-source-supersession / Historical version demotion
 func TestPredicateSalienceWeights(t *testing.T) {
 	weighted := map[string]float64{
 		ast.CodeCapabilityName:        3.0,
