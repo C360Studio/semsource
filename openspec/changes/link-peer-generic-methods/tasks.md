@@ -27,6 +27,14 @@
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new lines are each caught.
 - [x] 3.3 Recount semteams' edges with the built code and compare with the proposal.
 
+## Review round 1 (PR #764, at 04b68ca)
+
+- [x] R1.1 A caller whose pinned version has an interface, a generic interface or a plain type where the indexed
+  checkout has a generic type gets no edge to the generic method: by hand, checked, and applied again, as a call through
+  a parameter, a field, another repository's field and a constructor's result, and as a value, vendored or not.
+- [x] R1.2 Generic methods sit in a table only the checker's mapping reads, for a method of a generic non-interface type.
+- [x] R1.3 Recount semteams with the committed code: 11 edges gained, none lost, the same set as in the proposal.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
