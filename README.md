@@ -397,14 +397,22 @@ SemSource uses a JSON config file (`semsource.json`). The wizard creates it for 
 
 Optional per-source fields on `ast`/`repo` entries: `languages` (list; singular `language` still
 accepted), and the version-intelligence pair — `project` + `version`. Registering the **same
-`project` at two paths with two `version`s** is what lights up supersession lineage and
-`code_changes` ("what changed between 1.9.0 and 1.10.0"); versions correspond by project, so
-declare it explicitly when the paths differ per version:
+`project` at two paths with two `version`s** is what lights up `code_changes` ("what changed
+between 1.9.0 and 1.10.0"); versions correspond by project, so declare it explicitly when the
+paths differ per version:
 
 ```json
 { "type": "ast", "path": "deps/depA-1.9.0", "project": "depA", "version": "1.9.0" },
 { "type": "ast", "path": "deps/depA-1.10.0", "project": "depA", "version": "1.10.0" }
 ```
+
+Search and context answers can return a symbol at several versions, and **no version is guaranteed to
+be listed first**. The version in a result's handle (`…depA-1-9-0…`) is a hint and can be shortened
+away; the exact value is the entity's `code.artifact.version`. Versions are linked to each other only
+when something sends a NATS request to `graph.supersession.run`
+([#756](https://github.com/C360Studio/semsource/issues/756)). `code_changes` can miss a changed or
+removed method when two types in one file share its name
+([#761](https://github.com/C360Studio/semsource/issues/761)).
 
 Omitting both keeps version-independent ingestion (entity IDs unchanged).
 The same pair is available non-interactively as `semsource add ast|repo
