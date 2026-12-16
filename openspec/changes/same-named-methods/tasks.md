@@ -2,6 +2,7 @@
 
 ## 0. Approval
 
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Tests that fail on main
 

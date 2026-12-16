@@ -309,6 +309,23 @@ func TestVersionDiffSpendsTheReadBudgetInIDOrder(t *testing.T) {
 }
 
 // spec: version-change-detection / Added and removed entries are confirmed by exact read
+func TestVersionDiffTreatsAVersionOutsideThePrefixAsAbsent(t *testing.T) {
+	run1, run2 := goFunc(runV1, "v1", "Run", "a"), goFunc(runV2, "v2", "Run", "b")
+	for _, tt := range []struct{ from, to, side string }{{"v1", "v2", "to"}, {"v2", "v1", "from"}} {
+		r := &storeReader{store: map[string]gtypes.EntityState{runV1: run1, runV2: run2}}
+		req := VersionDiffRequest{Project: "svc", From: tt.from, To: tt.to}
+		resp, pairs := diffEntities(context.Background(), r, []gtypes.EntityState{run1}, req, "acme.semsource.svc-v1", "", maxConfirmReads)
+		if len(r.reads) != 0 {
+			t.Errorf("%s to %s: reads = %q, want none", tt.from, tt.to, r.reads)
+		}
+		want := wantCaveat + `; no indexed entities for project "svc" at version "v2" (` + tt.side + `)`
+		if resp.Note != want || pairs != nil {
+			t.Errorf("%s to %s: note = %q, want %q", tt.from, tt.to, resp.Note, want)
+		}
+	}
+}
+
+// spec: version-change-detection / Unconfirmed entries are counted in the note
 func TestVersionDiffCountsAMissUnconfirmedWhereShorteningLeavesDoubt(t *testing.T) {
 	short, long := "main", strings.Repeat("0123456789", 4)
 	build := func(version, instance string) string {

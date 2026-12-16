@@ -2,11 +2,11 @@
 
 ### Requirement: Version changeset query
 
-The system SHALL answer "what changed between two versions of a source", for any two versions of a
-project, as a deterministic symbol-level changeset over the retained code, with no model and no graph
-mutation. It SHALL classify every symbol as `added`, `removed`, `changed`, `unchanged` or
-`indeterminate`. It SHALL serve the query over NATS (`graph.query.versionDiff`), HTTP and the
-`code_changes` MCP tool, with a count for each status and a list of all but the `unchanged` symbols.
+The system SHALL answer "what changed between two versions of a source" as a symbol-level changeset,
+computed deterministically over the retained versioned-code subgraphs with no model and no graph
+mutation. It SHALL correspond the two named versions directly, so any pair is supported, including
+non-adjacent versions. It SHALL compare each corresponding pair's verbatim-body content hash and
+classify every symbol as `added`, `removed`, `changed`, `unchanged` or `indeterminate` (scenarios).
 
 #### Scenario: A changed symbol is reported with before and after bodies
 
@@ -35,6 +35,12 @@ mutation. It SHALL classify every symbol as `added`, `removed`, `changed`, `unch
 - **THEN** it is classified `indeterminate` and is not reported as `changed` or
   `unchanged`
 
+#### Scenario: Two versions that are not adjacent are compared directly
+
+- **GIVEN** a project retained at `v1`, `v2` and `v3`
+- **WHEN** a version diff is requested from `v1` to `v3`
+- **THEN** each symbol's `v1` and `v3` bodies are compared, and `v2` plays no part
+
 #### Scenario: A missing version yields an honest empty, not a false diff
 
 - **WHEN** either `from` or `to` resolves to no entities for the project, even after
@@ -60,22 +66,42 @@ rename or move of the same logical symbol.
 - **THEN** it is reported as one `removed` (the old identity) and one `added` (the new
   identity), not as a single `changed` symbol
 
-#### Scenario: Changed parameter types in Java and C++ are a removal plus an addition
+#### Scenario: A changed parameter discriminator in Java and C++ is a removal plus an addition
 
-- **GIVEN** a Java or C++ method, whose entity ID includes its parameter types
-- **WHEN** its parameter types change between `from` and `to`
-- **THEN** it is reported as one `removed` and one `added`; in other languages the method stays
-  one symbol and is compared by body
+- **GIVEN** a Java or C++ method, whose entity ID ends in a discriminator computed from its parameters
+- **WHEN** that stored discriminator differs between `from` and `to`, as when Java `get(int)` becomes
+  `get(long)` or a C++ parameter is renamed
+- **THEN** it is reported as one `removed` and one `added`
+
+#### Scenario: An unchanged parameter discriminator keeps the pair
+
+- **GIVEN** a Java method `m(List<String> v)` at `from` that is `m(List<Integer> v)` at `to`, whose
+  discriminator leaves generic arguments out and is therefore equal
+- **WHEN** a version diff is requested and the rest of its identity is the same
+- **THEN** it stays one symbol, compared by body
 
 ## ADDED Requirements
 
+### Requirement: Version diff interfaces and result
+
+The version diff SHALL be exposed over NATS request/reply (`graph.query.versionDiff`) and HTTP, and as
+an MCP tool (`code_changes`). The result SHALL carry a count for each status. By default it SHALL list
+the `added`, `removed`, `changed` and `indeterminate` symbols and omit the (bulk) `unchanged` ones,
+which remain reflected in the counts.
+
+#### Scenario: Unchanged symbols are counted, not listed
+
+- **GIVEN** one changed and one unchanged symbol between `from` and `to`
+- **WHEN** a version diff is requested over NATS, HTTP or MCP
+- **THEN** the counts show one `changed` and one `unchanged`, and the list holds only the changed one
+
 ### Requirement: A version diff compares a symbol only with itself
 
-A version diff SHALL compare two entities only when they have the same project, path, name, type and
-package, and the same entity ID apart from its system segment. An ID too long for the longer of the
-two system segments SHALL be compared as it would be shortened there. Two symbols of one
-version SHALL NOT be merged or be compared with one symbol of the other. The order of the list SHALL
-NOT depend on the order of the enumeration.
+A version diff SHALL compare two entities only when they have the same org, project, path, name, type
+and package, and the same entity ID apart from its system segment. An ID too long for the longer of the
+two system segments SHALL be compared as it would be shortened there. Two symbols of one version SHALL
+NOT be merged or be compared with one symbol of the other. The order of the list SHALL NOT depend on
+the order of the enumeration.
 
 #### Scenario: Same-named methods of two types in one file are compared separately
 
@@ -122,11 +148,11 @@ NOT depend on the order of the enumeration.
 
 ### Requirement: Added and removed entries are confirmed by exact read
 
-Before reporting a symbol `added` or `removed`, the system SHALL read by exact ID the entity its other
-side would have, in ascending order of the present entity's ID, and compare one it finds as if it had
-been listed. A miss SHALL confirm the entry only when shortening leaves no doubt that the ID read is
-the one the symbol would have. The note SHALL count the unconfirmed entries. It SHALL say on every diff that the
-listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
+The listing can leave out an entity overwritten while it runs (C360Studio/semengine#821). Before
+reporting a symbol `added` or `removed`, also when one version listed nothing, the system SHALL read by
+exact ID the ID its other side would carry, in ascending order of the present entity's ID, and
+correspond and classify an entity found there as if listed. An ID outside the configured enumeration
+prefix SHALL NOT be read; the entry is absent by configuration and SHALL NOT count as unconfirmed.
 
 #### Scenario: An entity the listing left out is not reported as added or removed
 
@@ -135,16 +161,6 @@ listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
 - **WHEN** a version diff is requested for that `project`, `from`, `to`
 - **THEN** the symbol is classified by comparing both bodies, as if the listing had
   named both, and it is not counted as `removed`
-
-#### Scenario: A miss confirms unless shortening leaves the other ID uncertain
-
-- **GIVEN** a Go method `Get` on receiver `A` at `from` that moved to receiver `B` in
-  the same file at `to`, and the listing leaves out the `to` method
-- **WHEN** a version diff is requested for that `project`, `from`, `to`
-- **THEN** `A`'s `Get` is reported `removed` and is not counted unconfirmed, and `B`'s
-  `Get` is covered only by the listing caveat
-- **AND** a symbol is counted unconfirmed when its other ID would exceed the length limit, or when its
-  own ID may have been shortened and the other version's system segment is shorter
 
 #### Scenario: A version whose only entity was left out is recovered
 
@@ -158,6 +174,31 @@ listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
 - **GIVEN** the enumeration prefix names the `from` version's system only
 - **WHEN** a version diff is requested
 - **THEN** no entity outside that prefix is read or reported
+
+#### Scenario: A version outside the prefix is absent by configuration in both directions
+
+- **GIVEN** `Run` exists at `v1` and `v2`, and the enumeration prefix names the `v1` system only
+- **WHEN** a version diff is requested from `v1` to `v2`, or from `v2` to `v1`
+- **THEN** no exact read is made, the note names `v2` as the missing version, and no entry is counted
+  unconfirmed
+
+### Requirement: Unconfirmed entries are counted in the note
+
+A miss SHALL confirm an `added` or `removed` entry only when shortening leaves no doubt that the ID read
+is the one the symbol would have. Otherwise, or when the read fails or the read budget is spent, the
+entry SHALL stay `added` or `removed`, and the note SHALL say how many entries are unconfirmed and that
+the diff may be incomplete. While the listing can omit an overwritten entity, every diff computed from
+it SHALL carry a note saying so and that the answer may be incomplete.
+
+#### Scenario: A miss confirms unless shortening leaves the other ID uncertain
+
+- **GIVEN** a Go method `Get` on receiver `A` at `from` that moved to receiver `B` in
+  the same file at `to`, and the listing leaves out the `to` method
+- **WHEN** a version diff is requested for that `project`, `from`, `to`
+- **THEN** `A`'s `Get` is reported `removed` and is not counted unconfirmed, and `B`'s
+  `Get` is covered only by the listing caveat
+- **AND** a symbol is counted unconfirmed when its other ID would exceed the length limit, or when its
+  own ID may have been shortened and the other version's system segment is shorter
 
 #### Scenario: An omitted true addition is covered by the listing caveat
 

@@ -157,7 +157,7 @@ func digestAtPin(instance string) string {
 	return id[len(id)-8:]
 }
 
-// spec: version-change-detection / Added and removed entries are confirmed by exact read
+// spec: version-change-detection / Unconfirmed entries are counted in the note
 func TestVersionDiffCountsRefusedClaimantsUnconfirmed(t *testing.T) {
 	deep := strings.Repeat("d", 182)
 	hash := digestAtPin(deep + "-Get")
