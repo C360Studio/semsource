@@ -59,12 +59,14 @@ func TestUnderSystemGivesTheIDBuildStores(t *testing.T) {
 	}
 }
 
+// spec: version-change-detection / A version diff compares a symbol only with itself
 func TestUnderSystemRefusesAMalformedID(t *testing.T) {
 	if whole, cut := entityid.UnderSystem("acme.semsource.svc", "Get", "svc2"); whole != "" || cut != "" {
 		t.Fatalf("= %q, %q, want nothing", whole, cut)
 	}
 }
 
+// spec: version-change-detection / A version diff compares a symbol only with itself
 func TestEndsInHash(t *testing.T) {
 	for instance, want := range map[string]bool{
 		"a-go-09fc9608": true, "09fc9608": true, "-09fc9608": true,

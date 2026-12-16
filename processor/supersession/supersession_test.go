@@ -87,6 +87,7 @@ func assertReferenceTriple(t *testing.T, triples []message.Triple, pred, obj str
 
 // --- 5.1 correspondence ----------------------------------------------------
 
+// spec: versioned-source-supersession / Deterministic cross-version correspondence
 func TestCorrespondence_SameSymbolAcrossVersionsCorresponds(t *testing.T) {
 	e1 := codeEntity("acme.semsource.semstreams-v1-9-0.golang.function.pkg-run-go-Run",
 		"semstreams", "v1.9.0", "pkg/run.go", "Run", "function", "run", "code:aaa", "")
@@ -109,6 +110,7 @@ func TestCorrespondence_SameSymbolAcrossVersionsCorresponds(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Deterministic cross-version correspondence
 func TestCorrespondence_DifferentSourcesDoNotCorrespond(t *testing.T) {
 	// Identical path/name/type/pkg but different project (source identity).
 	a := codeEntity("acme.semsource.alpha.golang.function.pkg-run-go-Run",
@@ -124,6 +126,7 @@ func TestCorrespondence_DifferentSourcesDoNotCorrespond(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Version and source identity on code entities
 func TestCandidateFromEntity_SkipsVersionless(t *testing.T) {
 	e := gtypes.EntityState{
 		ID: "acme.semsource.semstreams.golang.function.pkg-run-go-Run",
@@ -137,6 +140,7 @@ func TestCandidateFromEntity_SkipsVersionless(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Deterministic cross-version correspondence
 func TestCandidateFromEntity_ExtractsFieldsAndOrg(t *testing.T) {
 	e := codeEntity("acme.semsource.semstreams-v1-9-0.golang.function.pkg-run-go-Run",
 		"semstreams", "v1.9.0", "pkg/run.go", "Run", "function", "run", "code:aaa",
@@ -252,6 +256,7 @@ func TestOrdering_RestartStable(t *testing.T) {
 
 // --- 5.2 supersession ------------------------------------------------------
 
+// spec: versioned-source-supersession / Supersession edges
 func TestSupersession_NewerSupersedesOlderWithInverse(t *testing.T) {
 	older := runAt("v1.9.0", "code:a", time.Time{})
 	newer := runAt("v1.10.0", "code:b", time.Time{})
@@ -265,6 +270,7 @@ func TestSupersession_NewerSupersedesOlderWithInverse(t *testing.T) {
 	assertReferenceTriple(t, desired[older.id], semsourceast.CodeSupersededBy, newer.id)
 }
 
+// spec: versioned-source-supersession / Supersession edges
 func TestSupersession_NewOnlySymbolNoEdge(t *testing.T) {
 	only := runAt("v1.0.0", "code:a", time.Time{})
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{only}))
@@ -297,6 +303,7 @@ func TestSupersession_SameNamedMethodsLinkToTheSameTypesMethod(t *testing.T) {
 
 // --- 5.3 idempotency -------------------------------------------------------
 
+// spec: versioned-source-supersession / Supersession edges
 func TestSupersession_IdempotentReRun(t *testing.T) {
 	older := runAt("v1.9.0", "code:a", time.Time{})
 	newer := runAt("v1.10.0", "code:b", time.Time{})
@@ -328,6 +335,8 @@ func TestSupersession_IdempotentReRun(t *testing.T) {
 // lineage a function of ingest timing luck. Branch-scoped sources cannot meet
 // in one correspondence group (BranchScopedSlug differentiates project), so
 // in-group versions are genuinely declared versions of the same project.
+//
+// spec: versioned-source-supersession / Non-semver ordering is restart-stable
 func TestSupersession_DistinctNonSemverVersionsRelateStably(t *testing.T) {
 	t0 := time.Unix(100, 0)
 	a := runAt("feature-x", "code:a", t0) // non-semver
@@ -345,6 +354,8 @@ func TestSupersession_DistinctNonSemverVersionsRelateStably(t *testing.T) {
 }
 
 // A semver/non-semver pair stays cross-scheme incomparable — no guessed edges.
+//
+// spec: versioned-source-supersession / Supersession edges
 func TestSupersession_CrossSchemeStaysIncomparable(t *testing.T) {
 	t0 := time.Unix(100, 0)
 	a := runAt("1.2.3", "code:a", t0)
@@ -357,6 +368,7 @@ func TestSupersession_CrossSchemeStaysIncomparable(t *testing.T) {
 
 // --- 5.5 changed classification --------------------------------------------
 
+// spec: versioned-source-supersession / Changed-versus-unchanged classification
 func TestSupersession_ChangedWhenBodyDiffers(t *testing.T) {
 	older := runAt("v1.9.0", "code:a", time.Time{})
 	newer := runAt("v1.10.0", "code:b", time.Time{})
@@ -367,6 +379,7 @@ func TestSupersession_ChangedWhenBodyDiffers(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Changed-versus-unchanged classification
 func TestSupersession_UnchangedWhenBodyIdentical(t *testing.T) {
 	older := runAt("v1.9.0", "code:same", time.Time{})
 	newer := runAt("v1.10.0", "code:same", time.Time{})
@@ -377,6 +390,7 @@ func TestSupersession_UnchangedWhenBodyIdentical(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Changed-versus-unchanged classification
 func TestClassifyChange_UnknownWhenBodyHashMissing(t *testing.T) {
 	older := runAt("v1.9.0", "", time.Time{}) // no body hash
 	newer := runAt("v1.10.0", "code:b", time.Time{})
@@ -392,6 +406,7 @@ func TestClassifyChange_UnknownWhenBodyHashMissing(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Changed-versus-unchanged classification
 func TestClassifyChange_CrossPredicateHashOmitsMarker(t *testing.T) {
 	// One entity's hash is code.body.key ("code:<sha>"), the other's is
 	// code.artifact.hash (bare digest). Even if the underlying body is identical
@@ -412,6 +427,7 @@ func TestClassifyChange_CrossPredicateHashOmitsMarker(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Supersession edges
 func TestSupersession_CrossSchemeSemverAndRefIncomparable(t *testing.T) {
 	// A semver release and a non-semver ref that share a correspondence key must
 	// NOT be related — ordering them by ingest timing would assert a direction
@@ -432,6 +448,7 @@ func TestSupersession_CrossSchemeSemverAndRefIncomparable(t *testing.T) {
 
 // --- 5.6 retention-safety (additive-only) ----------------------------------
 
+// spec: versioned-source-supersession / Retention-safe supersession
 func TestPass_EmitsOnlyAdditiveLineageTriples(t *testing.T) {
 	older := runAt("v1.9.0", "code:a", time.Time{})
 	newer := runAt("v1.10.0", "code:b", time.Time{})

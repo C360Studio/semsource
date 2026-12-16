@@ -200,6 +200,8 @@ func TestVersionDiffListsSameNamedSymbolsInOneOrder(t *testing.T) {
 }
 
 // A page boundary during a write can list one entity twice.
+//
+// spec: version-change-detection / A version diff compares a symbol only with itself
 func TestVersionDiffTakesAnEntityListedTwiceAsOne(t *testing.T) {
 	get := []member{{"a-go-A-Get", "1"}}
 	all := append(membersAt("v1", "golang", "method", "a.go", "Get", append(get, get...)), membersAt("v2", "golang", "method", "a.go", "Get", append(get, get...))...)

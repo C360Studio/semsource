@@ -48,7 +48,7 @@
 
 ## 4. Verification
 
-- [ ] 4.1 `task verify` to the end; `-race -tags=integration` on `processor/supersession` and the version-diff and
+- [x] 4.1 `task verify` to the end; `-race -tags=integration` on `processor/supersession` and the version-diff and
   supersession tests in `internal/governance`; `scripts/ateam mutate` on the changed code.
 - [x] 4.2 Recount both of the design's tables with the built code.
 
