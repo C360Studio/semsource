@@ -2,8 +2,8 @@
 
 ### Requirement: Supersession edges
 When a supersession pass is requested on `graph.supersession.run`, the system SHALL emit, for corresponding
-entities ordered by version, a directional relationship in which the newer entity supersedes the older, without
-removing any entity or triple. The default composition SHALL NOT run the pass by itself. Known limits (#756):
+entities whose versions are adjacent and comparable, a directional relationship in which the newer supersedes the
+older, without removing any entity or triple. The default composition SHALL NOT run the pass by itself. Known limits (#756):
 submodule pins are ordered by the text of their commit SHA, and a relationship that skips a version is never
 removed.
 
@@ -68,5 +68,5 @@ gated on a non-empty version — is reachable by real deployments.
 #### Scenario: End-to-end supersession reachability
 
 - **WHEN** two versions of the same project are registered with distinct versions
-- **THEN** `code_changes` answers for that version pair without any pass, and a requested supersession pass
-  produces lineage edges between corresponding entities
+- **THEN** `code_changes` answers for that version pair without any pass, and a requested pass links
+  corresponding entities only when their versions are adjacent in the group and comparable under the ordering rules.
