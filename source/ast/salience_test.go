@@ -14,6 +14,8 @@ import (
 // hazard) would quietly regress code_search ranking with no test failure — this
 // guards that class. Neutral predicates must stay unweighted so they don't
 // flatten the gradient.
+//
+// spec: versioned-source-supersession / Historical version demotion
 func TestPredicateSalienceWeights(t *testing.T) {
 	weighted := map[string]float64{
 		ast.CodeCapabilityName:        3.0,
@@ -22,8 +24,8 @@ func TestPredicateSalienceWeights(t *testing.T) {
 		ast.CodeImplements:            2.0,
 		ast.CodeExported:              2.0,
 		ast.CodeSignature:             1.5,
-		// Signed salience (ADR-0008 #3): superseded_by DEMOTES historical versions
-		// below their current (un-superseded) sibling — negative on purpose.
+		// Signed salience (ADR-0008 #3): superseded_by is a negative ranking
+		// signal on historical versions; it guarantees no order (#756).
 		ast.CodeSupersededBy: -2.0,
 	}
 	for pred, want := range weighted {

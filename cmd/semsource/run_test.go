@@ -18,6 +18,7 @@ import (
 	"github.com/c360studio/semengine/service"
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/processor/supersession"
 )
 
 // TestBuildSemstreamsConfig_IncludesSupersession guards that the supersession
@@ -39,6 +40,27 @@ func TestBuildSemstreamsConfig_IncludesSupersession(t *testing.T) {
 	}
 	if !comp.Enabled {
 		t.Error("supersession component should be enabled")
+	}
+}
+
+// TestBuildSemstreamsConfig_LineagePassOnlyOnRequest guards the default the
+// spec, README and ROADMAP state: nothing runs the lineage pass on a timer.
+// Giving it one needs #756 first, and those documents changed with it.
+//
+// spec: openspec/specs/versioned-source-supersession/spec.md#Requirement: Supersession edges
+func TestBuildSemstreamsConfig_LineagePassOnlyOnRequest(t *testing.T) {
+	ssCfg, err := buildSemstreamsConfig(&config.Config{Namespace: "acme"}, "acme")
+	if err != nil {
+		t.Fatalf("buildSemstreamsConfig() error = %v", err)
+	}
+	// The component decodes its config onto DefaultConfig, so an interval set
+	// in either place counts.
+	got := supersession.DefaultConfig()
+	if err := json.Unmarshal(ssCfg.Components["supersession"].Config, &got); err != nil {
+		t.Fatalf("decode supersession config: %v", err)
+	}
+	if got.Interval != "" {
+		t.Errorf("supersession interval = %q, want none", got.Interval)
 	}
 }
 

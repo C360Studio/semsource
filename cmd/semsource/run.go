@@ -624,8 +624,8 @@ func buildSemstreamsConfig(cfg *config.Config, org string) (*semconfig.Config, e
 	// supersession (ADR-0008): serves the version-diff query (graph.query.versionDiff,
 	// behind the code_changes MCP tool) and the correspondence/lineage pass. It must
 	// be in the default set — otherwise the query is unserved and code_changes times
-	// out. The lineage/demotion pass itself stays trigger-driven (graph.supersession.run
-	// or an operator-set interval), so spawning it adds no periodic background load.
+	// out. The lineage/demotion pass itself runs only on a graph.supersession.run
+	// request (#756), so spawning it adds no periodic background load.
 	supersessionCfg, err := supersessionComponentConfig()
 	if err != nil {
 		return nil, err
@@ -714,8 +714,8 @@ func codeContextComponentConfig(cfg *config.Config, lens string) (types.Componen
 // supersessionComponentConfig builds the supersession component config with its
 // defaults (on-demand trigger, no periodic pass). The empty JSON object unmarshals
 // onto DefaultConfig, so the component serves graph.query.versionDiff and the
-// graph.supersession.run trigger; an operator can enable a periodic lineage pass
-// via the component's `interval` config.
+// graph.supersession.run trigger. The lineage pass runs only on that request:
+// semsource.json has no field that reaches the component's interval (#756).
 func supersessionComponentConfig() (types.ComponentConfig, error) {
 	raw, err := json.Marshal(map[string]any{})
 	if err != nil {
