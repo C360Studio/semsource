@@ -2,7 +2,6 @@
 
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 2. Documents and text
 

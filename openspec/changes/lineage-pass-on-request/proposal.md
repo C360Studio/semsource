@@ -1,7 +1,7 @@
 # The version-lineage pass is documented as running only on request
 
 Approved-by:
-Judged-by: codex (gpt-6.3-astra, medium) sha256:3ee25b2b10d0
+Judged-by: codex (gpt-6.3-astra, medium) sha256:e2763d5757e9
 
 Track: quick (modifies three Requirements of one capability, `versioned-source-supersession`; no new Requirement,
 exported surface, boot path, durability behavior or gate file; no behavior change).
