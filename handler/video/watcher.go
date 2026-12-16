@@ -37,7 +37,6 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 		Enabled:        true,
 		DebounceDelay:  "200ms",
 		FileExtensions: []string{".mp4", ".webm", ".mov", ".avi", ".mkv"},
-		ExcludeDirs:    []string{".git", "node_modules", "vendor"},
 	}
 	if cp, ok := cfg.(handler.CoalesceProvider); ok {
 		wcfg = wcfg.WithCoalesceMs(cp.GetCoalesceMs())

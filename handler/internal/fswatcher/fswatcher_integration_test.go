@@ -28,7 +28,6 @@ func makeWatcher(t *testing.T, dir string, exts []string) *fswatcher.FSWatcher {
 		Enabled:        true,
 		DebounceDelay:  debounceDelay.String(),
 		FileExtensions: exts,
-		ExcludeDirs:    []string{".git"},
 	}
 	w, err := fswatcher.New(cfg, dir)
 	if err != nil {
@@ -216,7 +215,6 @@ func TestFSWatcher_Debounce(t *testing.T) {
 		Enabled:        true,
 		DebounceDelay:  delay.String(),
 		FileExtensions: []string{".md"},
-		ExcludeDirs:    []string{},
 	}, dir)
 	if err != nil {
 		t.Fatalf("fswatcher.New: %v", err)

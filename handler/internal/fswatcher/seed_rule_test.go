@@ -47,7 +47,8 @@ type seeder interface {
 
 // TestWatch_FollowsTheDirectoriesSeedingReads seeds a tree through each real
 // handler, edits every file in it, and compares both sets of files with a
-// literal one: what is seeded is refreshed, and what is not seeded stays out.
+// literal one: what is seeded is refreshed, but for the media gap (#757), and
+// what is not seeded stays out.
 //
 // spec: typed-source-change-events / A source watches the directories it seeds
 func TestWatch_FollowsTheDirectoriesSeedingReads(t *testing.T) {

@@ -7,10 +7,10 @@
 
 - [x] 1.1 A test that shows the differences: `handler/internal/fswatcher/seed_rule_test.go`. Check: all nine cases fail at
   `cb27f3d`.
-- [ ] 1.2 The watcher prunes with `handler.IsDefaultExcludedDir` and filters events by whole path segments; `ExcludeDirs` goes.
+- [x] 1.2 The watcher prunes with `handler.IsDefaultExcludedDir` and filters events by whole path segments; `ExcludeDirs` goes.
   Premise: `fswatcher.go:287`, `handler/image/watcher.go:38`. Check: `TestWatch_FollowsTheDirectoriesSeedingReads`, and
   `TestNewDirectory_ReportsTheFilesAlreadyThere` with its `vendor` and hidden files now reported.
-- [ ] 1.3 `Start` warns when a root has no watch. Check: `TestStart_ReportsARootWithNoWatch`.
+- [x] 1.3 `Start` warns when a root has no watch. Check: `TestStart_ReportsARootWithNoWatch`.
 
 No gate file is changed by these tasks.
 
