@@ -203,7 +203,8 @@ func (b *(Box[(T)])) ParenEcho(v T) T { return v }
 // struct T its returning function, its two-parameter taker (once) and its
 // method beside the referencing struct, and nothing from the generic Box,
 // Identity, Echo or ParenEcho, whose T is a type parameter; the interface I gets its
-// plain-parameter taker only (the variadic and map takers are #671); each
+// plain-parameter taker only (the variadic and map takers are #671); the generic
+// Box gets its own methods (#759); each
 // build variant's Platform gets only its own file's method. Expected lists are
 // written from the fixture by hand.
 // spec: fusion-gateway / Impact walks Go signature and receiver edges
@@ -223,6 +224,7 @@ func TestImpactDependentsGoSignaturesAndReceivers(t *testing.T) {
 	}{
 		{"fix.go:T", []string{"parameter_of:G", "receiver_of:M", "referenced_by:Holder", "returned_by:F"}},
 		{"fix.go:I", []string{"parameter_of:P"}},
+		{"fix.go:Box", []string{"receiver_of:Echo", "receiver_of:ParenEcho"}},
 		{"impl_darwin.go:Platform", []string{"receiver_of:Ondarwin"}},
 		{"impl_linux.go:Platform", []string{"receiver_of:Onlinux"}},
 	} {

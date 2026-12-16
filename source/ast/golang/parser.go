@@ -360,13 +360,14 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 
 	// Check if it's a method (has receiver). Methods inherit the receiver
 	// type as their enclosing scope so two methods named "Get" on different
-	// receivers in the same file get distinct entity IDs. Functions are
-	// package-scoped and need no extra scope segment.
+	// receivers in the same file get distinct entity IDs, generic receivers
+	// included (#759). Functions are package-scoped and need no extra scope
+	// segment.
 	var receiverType string
 	var scope []string
 	if fn.Recv != nil && len(fn.Recv.List) > 0 {
 		entityType = ast.TypeMethod
-		receiverType = p.extractTypeName(fn.Recv.List[0].Type)
+		receiverType = receiverTypeName(fn.Recv.List[0].Type)
 		if receiverType != "" {
 			scope = []string{receiverType}
 		}
@@ -430,6 +431,29 @@ func (p *Parser) extractFunction(fset *token.FileSet, fn *goast.FuncDecl, filePa
 	}
 
 	return entity
+}
+
+// receiverTypeName is the bare name of the type a method is declared on: its
+// receiver's type without parentheses, pointer or type arguments, so a renamed
+// type parameter never changes the method's ID. "" for a receiver that names
+// no type, which does not compile.
+func receiverTypeName(expr goast.Expr) string {
+	for {
+		switch t := expr.(type) {
+		case *goast.Ident:
+			return t.Name
+		case *goast.ParenExpr:
+			expr = t.X
+		case *goast.StarExpr:
+			expr = t.X
+		case *goast.IndexExpr:
+			expr = t.X
+		case *goast.IndexListExpr:
+			expr = t.X
+		default:
+			return ""
+		}
+	}
 }
 
 // extractFields mints a field entity for each exported, named field of the
