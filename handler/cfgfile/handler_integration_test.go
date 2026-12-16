@@ -4,12 +4,17 @@ package cfgfile_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/c360studio/semsource/entityid"
+	"github.com/c360studio/semsource/handler"
 	cfgfile "github.com/c360studio/semsource/handler/cfgfile"
+	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
 // ---------------------------------------------------------------------------
@@ -54,6 +59,69 @@ func TestConfigHandler_Watch_EmitsOnFileCreate(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("timeout waiting for watch event")
+	}
+}
+
+// A Dockerfile has no extension, so the watcher must know it by name: an edit
+// carries the new port, and a delete is reported (#466).
+//
+// spec: runtime-configuration / Component configuration changes explicitly require restart
+// spec: entity-staleness / Config-file entities go stale with their manifest
+func TestConfigHandler_Watch_DockerfileEditAndDelete(t *testing.T) {
+	dir := t.TempDir()
+	dockerfile := filepath.Join(dir, "Dockerfile")
+	write := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(dockerfile, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("FROM alpine:3.20\nEXPOSE 8080\n")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h := cfgfile.New(&cfgfile.Config{Authority: entityid.Authority{Org: "acme", Platform: "test-a1b2c3"}})
+	ch, err := h.Watch(ctx, &stubSourceConfig{sourceType: "config", path: dir, watch: true})
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	next := func() handler.ChangeEvent {
+		t.Helper()
+		select {
+		case ev, ok := <-ch:
+			if !ok {
+				t.Fatal("watch channel closed before the Dockerfile event")
+			}
+			if ev.Path != dockerfile {
+				t.Fatalf("event path = %q, want %q", ev.Path, dockerfile)
+			}
+			return ev
+		case <-ctx.Done():
+			t.Fatal("no watch event for the Dockerfile")
+		}
+		return handler.ChangeEvent{}
+	}
+
+	write("FROM alpine:3.20\nEXPOSE 9090\n")
+	edit := next()
+	if edit.Operation == handler.OperationDelete || len(edit.EntityStates) != 1 {
+		t.Fatalf("edit = %s with %d entity states, want a create or modify with the one image", edit.Operation, len(edit.EntityStates))
+	}
+	var ports []any
+	for _, tr := range edit.EntityStates[0].Triples {
+		if tr.Predicate == source.ConfigImagePorts {
+			ports = append(ports, tr.Object)
+		}
+	}
+	if got := fmt.Sprint(ports); !strings.Contains(got, "9090") || strings.Contains(got, "8080") {
+		t.Errorf("ports after the edit = %s, want 9090 only", got)
+	}
+
+	if err := os.Remove(dockerfile); err != nil {
+		t.Fatal(err)
+	}
+	if ev := next(); ev.Operation != handler.OperationDelete {
+		t.Errorf("after the delete, operation = %s, want %s", ev.Operation, handler.OperationDelete)
 	}
 }
 

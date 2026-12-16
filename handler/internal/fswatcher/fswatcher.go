@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,10 @@ type WatchConfig struct {
 	// FileExtensions lists file extensions to watch (e.g. [".md", ".txt"]).
 	// Extensions without a leading dot are accepted and normalized.
 	FileExtensions []string
+
+	// FileNames lists exact base names to watch besides FileExtensions, for
+	// files that have no extension (e.g. ["Dockerfile"]).
+	FileNames []string
 
 	// ExcludeDirs lists directory base names to skip (e.g. [".git", "vendor"]).
 	ExcludeDirs []string
@@ -94,7 +99,7 @@ type pendingEvent struct {
 // first event flushes even while it is still being written (#419).
 const maxWaitFactor = 5
 
-// FSWatcher watches a directory tree for file changes and emits
+// FSWatcher watches a directory tree, or a single file, for changes and emits
 // handler.ChangeEvent values. It is safe for concurrent use.
 //
 // Lifecycle: New → Start → (receive Events) → Stop.
@@ -110,6 +115,9 @@ type FSWatcher struct {
 	// target when root is a link (inroot.Physical). Set by Start before the
 	// event goroutine runs; event paths are mapped back to root's spelling.
 	physical string
+	// file, set by Start, is empty unless the root is a single file. Then it
+	// holds the file's path and, for a link, its target's, as events name them.
+	file []string
 
 	extensions map[string]bool // normalised extensions → true
 	excludes   map[string]bool // directory base names to skip
@@ -179,17 +187,22 @@ func (w *FSWatcher) Events() <-chan handler.ChangeEvent {
 	return w.events
 }
 
-// Start adds recursive directory watches and begins processing fsnotify events.
+// Start adds recursive directory watches, or for a root that is a single file
+// a watch on its directory, and begins processing fsnotify events.
 // It returns immediately after launching the background goroutine.
 // ctx cancellation shuts the watcher down gracefully.
 func (w *FSWatcher) Start(ctx context.Context) error {
-	if !w.config.ExistingRootOnly {
+	info, err := os.Stat(w.root)
+	isFile := err == nil && !info.IsDir()
+	if !isFile && !w.config.ExistingRootOnly {
 		if err := os.MkdirAll(w.root, 0755); err != nil {
 			return err
 		}
 	}
 	w.physical = inroot.Physical(w.root)
-	if err := w.addWatchesRecursive(w.physical); err != nil {
+	if isFile {
+		w.watchFile()
+	} else if err := w.addWatchesRecursive(w.physical); err != nil {
 		return err
 	}
 	go w.processEvents(ctx)
@@ -216,6 +229,26 @@ func (w *FSWatcher) GetHash(path string) (string, bool) {
 	defer w.hashMu.RUnlock()
 	hash, ok := w.hashes[path]
 	return hash, ok
+}
+
+// watchFile watches the directory holding the root file and, when the root is
+// a link, the one holding its target: a save by rename replaces the file and
+// would end a watch on the file itself. The directories are resolved, because
+// on Linux one directory has one watch, which names its events by the first
+// spelling it was added under.
+//
+// shortcut: a linked root pointed at another target while running is read again, but later edits of the new target are not seen until a restart; upgrade when someone reports it.
+func (w *FSWatcher) watchFile() {
+	for _, path := range []string{w.root, w.physical} {
+		dir, err := inroot.Resolve(filepath.Dir(path))
+		if err == nil {
+			w.file = append(w.file, filepath.Join(dir, filepath.Base(path)))
+			err = w.addWatch(dir)
+		}
+		if err != nil {
+			w.logger.Warn("FSWatcher: failed to watch the directory of a file", "path", path, "error", err)
+		}
+	}
 }
 
 // addWatchesRecursive walks root and registers an fsnotify watch on every
@@ -319,6 +352,13 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 // in the pending map for debounced processing; new directories are registered,
 // and renamed ones are no longer watched under their old path.
 func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
+	if len(w.file) > 0 {
+		// The watched directory reports the root's neighbours too.
+		if slices.Contains(w.file, event.Name) {
+			w.queue(w.root, event.Op)
+		}
+		return
+	}
 	path := inroot.Logical(w.root, w.physical, event.Name)
 	if event.Has(fsnotify.Create) || event.Has(fsnotify.Rename) {
 		retired := event.Has(fsnotify.Rename) && w.unwatch(path)
@@ -376,7 +416,7 @@ func (w *FSWatcher) forget(dir string) {
 
 // queue makes op the pending change of path, if it is a watched kind of file.
 func (w *FSWatcher) queue(path string, op fsnotify.Op) {
-	if !w.extensions[strings.ToLower(filepath.Ext(path))] {
+	if !w.extensions[strings.ToLower(filepath.Ext(path))] && !slices.Contains(w.config.FileNames, filepath.Base(path)) {
 		return
 	}
 	// Skip files inside excluded directories.
@@ -446,6 +486,14 @@ func (w *FSWatcher) flushPending(ctx context.Context) {
 		// first moment the boundary is reliably visible.
 		if gitboundary.Under(w.root, path) {
 			continue
+		}
+		// A linked root whose target is gone is deleted, not a link that leaves
+		// the root.
+		if len(w.file) > 0 {
+			if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+				w.processOne(path, fsnotify.Remove)
+				continue
+			}
 		}
 		// A link that resolves outside the root is never read. Its cached
 		// hash is dropped so a regular file later written there is new.
