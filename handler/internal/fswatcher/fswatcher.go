@@ -25,6 +25,7 @@ import (
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
+	"github.com/c360studio/semsource/internal/workerjoin"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -203,10 +204,8 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 // holding the lock Close needs, and once ctx is cancelled, or when Start
 // failed, nothing else receives it (#768).
 func (w *FSWatcher) Stop() error {
-	go func() {
-		for range w.watcher.Errors { // closed by fsnotify once it has stopped
-		}
-	}()
+	// fsnotify closes Errors once it has stopped.
+	go func() { _ = workerjoin.Channel(context.Background(), w.watcher.Errors) }()
 	return w.watcher.Close()
 }
 

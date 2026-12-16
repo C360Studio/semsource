@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/c360studio/semsource/internal/workerjoin"
 )
 
 // Stop returns although fsnotify is sending an error that nothing else
@@ -32,7 +34,9 @@ func TestStop_ReturnsWhileAnErrorIsPending(t *testing.T) {
 				t.Fatal(err)
 			}
 			cancel()
-			for range w.Events() { // closed once nothing reads fsnotify any more
+			// Closed once nothing reads fsnotify any more.
+			if err := workerjoin.Channel(t.Context(), w.Events()); err != nil {
+				t.Fatal(err)
 			}
 		} else if err := w.addWatch(root); err != nil {
 			t.Fatal(err)
