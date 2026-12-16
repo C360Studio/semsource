@@ -1,7 +1,9 @@
 package supersession
 
 import (
-	"sort"
+	"cmp"
+	"slices"
+	"strings"
 )
 
 // Change statuses for a version diff. indeterminate means both versions have the
@@ -107,35 +109,32 @@ type VersionDiffResponse struct {
 // diffCandidates corresponds candidates of one project across the from/to
 // versions and classifies each symbol. It returns the Changes (unchanged omitted,
 // each classified but without bodies) and the full counts. Deterministic: output
-// is sorted by (path, package, name, status). Bodies are hydrated separately.
+// is sorted by (path, package, name, status, from ID, to ID). Bodies are hydrated separately.
 //
 // It also returns, for each listed change, the from/to candidates so the caller
 // can hydrate bodies without re-projecting.
 func diffCandidates(cands []candidate, project, from, to string) ([]Change, DiffCounts, map[string]sidePair) {
 	type sideAcc struct{ from, to *candidate }
 	buckets := map[corrKey]*sideAcc{}
-	for i := range cands {
-		c := cands[i]
-		if c.project != project {
-			continue
+	var inScope []candidate
+	for _, c := range cands {
+		if c.project == project && (c.version == from || c.version == to) {
+			inScope = append(inScope, c)
 		}
-		if c.version != from && c.version != to {
-			continue
-		}
-		acc := buckets[c.key()]
-		if acc == nil {
-			acc = &sideAcc{}
-			buckets[c.key()] = acc
-		}
-		cp := c
-		if c.version == from {
-			acc.from = newestOf(acc.from, &cp)
-		}
-		// A version string equal to both from and to (from == to) lands on the
-		// "to" side too; guard by only setting to when it isn't already the from
-		// pick for the identical-version degenerate case.
-		if c.version == to {
-			acc.to = newestOf(acc.to, &cp)
+	}
+	for key, group := range groupByCorrespondence(inScope) {
+		acc := &sideAcc{}
+		buckets[key] = acc
+		for i := range group {
+			c := &group[i]
+			if c.version == from {
+				acc.from = newestOf(acc.from, c)
+			}
+			// A version string equal to both from and to (from == to) lands on the
+			// "to" side too.
+			if c.version == to {
+				acc.to = newestOf(acc.to, c)
+			}
 		}
 	}
 
@@ -177,18 +176,10 @@ func diffCandidates(cands []candidate, project, from, to string) ([]Change, Diff
 		}
 	}
 
-	sort.Slice(changes, func(i, j int) bool {
-		a, b := changes[i], changes[j]
-		if a.Path != b.Path {
-			return a.Path < b.Path
-		}
-		if a.Package != b.Package {
-			return a.Package < b.Package
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		return a.Status < b.Status
+	slices.SortFunc(changes, func(a, b Change) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Package, b.Package),
+			strings.Compare(a.Name, b.Name), strings.Compare(a.Status, b.Status),
+			strings.Compare(a.FromID, b.FromID), strings.Compare(a.ToID, b.ToID))
 	})
 	return changes, counts, pairs
 }

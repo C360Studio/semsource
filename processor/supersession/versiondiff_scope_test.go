@@ -234,7 +234,7 @@ func TestScopedDiff(t *testing.T) {
 			wantPatterns: []string{"acme.semsource.svc-v1.*.*.*"},
 			wantMissing:  true,
 			wantReads:    2,
-			wantNote: maxEntsNote + "; " + wantCaveat + `; 2 added/removed entries unconfirmed by exact read; no indexed entities for project "svc" at version "v2" (to); ` +
+			wantNote: maxEntsNote + "; " + wantCaveat + `; no indexed entities for project "svc" at version "v2" (to); ` +
 				`max_entities stopped the listing of version "v2" before it completed, so it may hold entities; configured versions for project "svc": v1, v2; ` + hintSuffix,
 		},
 		{

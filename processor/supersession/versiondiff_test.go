@@ -11,7 +11,7 @@ import (
 // same-version identical bodies compare unchanged unless overridden.
 func mkCand(project, version, name, hash string) candidate {
 	return candidate{
-		id:           project + "." + version + "." + name,
+		id:           "acme.semsource." + storedSystem(project, version) + ".golang.function." + name + "-go-" + name,
 		org:          "acme",
 		project:      project,
 		version:      version,

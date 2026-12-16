@@ -47,6 +47,11 @@ func cand(id, version, bodyHash string, indexedAt time.Time) candidate {
 	}
 }
 
+// runAt is cand at the ID the Go parser gives that function at version.
+func runAt(version, bodyHash string, indexedAt time.Time) candidate {
+	return cand("acme.semsource."+storedSystem("semstreams", version)+".golang.function.pkg-run-go-Run", version, bodyHash, indexedAt)
+}
+
 func hasTriple(triples []message.Triple, pred, obj string) bool {
 	for _, t := range triples {
 		if t.Predicate == pred && objectString(t.Object) == obj {
@@ -83,9 +88,9 @@ func assertReferenceTriple(t *testing.T, triples []message.Triple, pred, obj str
 // --- 5.1 correspondence ----------------------------------------------------
 
 func TestCorrespondence_SameSymbolAcrossVersionsCorresponds(t *testing.T) {
-	e1 := codeEntity("acme.semsource.golang.semstreams-v1-9-0.function.pkg-run-go-Run",
+	e1 := codeEntity("acme.semsource.semstreams-v1-9-0.golang.function.pkg-run-go-Run",
 		"semstreams", "v1.9.0", "pkg/run.go", "Run", "function", "run", "code:aaa", "")
-	e2 := codeEntity("acme.semsource.golang.semstreams-v1-10-0.function.pkg-run-go-Run",
+	e2 := codeEntity("acme.semsource.semstreams-v1-10-0.golang.function.pkg-run-go-Run",
 		"semstreams", "v1.10.0", "pkg/run.go", "Run", "function", "run", "code:bbb", "")
 
 	c1, ok1 := candidateFromEntity(e1)
@@ -106,9 +111,9 @@ func TestCorrespondence_SameSymbolAcrossVersionsCorresponds(t *testing.T) {
 
 func TestCorrespondence_DifferentSourcesDoNotCorrespond(t *testing.T) {
 	// Identical path/name/type/pkg but different project (source identity).
-	a := codeEntity("acme.semsource.golang.alpha.function.pkg-run-go-Run",
+	a := codeEntity("acme.semsource.alpha.golang.function.pkg-run-go-Run",
 		"alpha", "v1.0.0", "pkg/run.go", "Run", "function", "run", "code:a", "")
-	b := codeEntity("acme.semsource.golang.beta.function.pkg-run-go-Run",
+	b := codeEntity("acme.semsource.beta.golang.function.pkg-run-go-Run",
 		"beta", "v1.0.0", "pkg/run.go", "Run", "function", "run", "code:b", "")
 
 	ca, _ := candidateFromEntity(a)
@@ -121,7 +126,7 @@ func TestCorrespondence_DifferentSourcesDoNotCorrespond(t *testing.T) {
 
 func TestCandidateFromEntity_SkipsVersionless(t *testing.T) {
 	e := gtypes.EntityState{
-		ID: "acme.semsource.golang.semstreams.function.pkg-run-go-Run",
+		ID: "acme.semsource.semstreams.golang.function.pkg-run-go-Run",
 		Triples: []message.Triple{
 			{Predicate: semsourceast.CodeProject, Object: "semstreams"}, // project but NO version
 			{Predicate: semsourceast.CodePath, Object: "pkg/run.go"},
@@ -133,7 +138,7 @@ func TestCandidateFromEntity_SkipsVersionless(t *testing.T) {
 }
 
 func TestCandidateFromEntity_ExtractsFieldsAndOrg(t *testing.T) {
-	e := codeEntity("acme.semsource.golang.semstreams-v1-9-0.function.pkg-run-go-Run",
+	e := codeEntity("acme.semsource.semstreams-v1-9-0.golang.function.pkg-run-go-Run",
 		"semstreams", "v1.9.0", "pkg/run.go", "Run", "function", "run", "code:aaa",
 		"2026-07-04T10:00:00Z")
 	c, ok := candidateFromEntity(e)
@@ -248,8 +253,8 @@ func TestOrdering_RestartStable(t *testing.T) {
 // --- 5.2 supersession ------------------------------------------------------
 
 func TestSupersession_NewerSupersedesOlderWithInverse(t *testing.T) {
-	older := cand("acme.semsource.golang.demo.function.older", "v1.9.0", "code:a", time.Time{})
-	newer := cand("acme.semsource.golang.demo.function.newer", "v1.10.0", "code:b", time.Time{})
+	older := runAt("v1.9.0", "code:a", time.Time{})
+	newer := runAt("v1.10.0", "code:b", time.Time{})
 
 	// Input order deliberately reversed — ordering is by version, not input.
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{newer, older}))
@@ -261,7 +266,7 @@ func TestSupersession_NewerSupersedesOlderWithInverse(t *testing.T) {
 }
 
 func TestSupersession_NewOnlySymbolNoEdge(t *testing.T) {
-	only := cand("id-a", "v1.0.0", "code:a", time.Time{})
+	only := runAt("v1.0.0", "code:a", time.Time{})
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{only}))
 	if stats.Supersedes != 0 {
 		t.Fatalf("singleton group must produce no supersedes edge, got %d", stats.Supersedes)
@@ -271,11 +276,30 @@ func TestSupersession_NewOnlySymbolNoEdge(t *testing.T) {
 	}
 }
 
+// spec: versioned-source-supersession / Deterministic cross-version correspondence
+func TestSupersession_SameNamedMethodsLinkToTheSameTypesMethod(t *testing.T) {
+	get := func(typ, system, version string) candidate {
+		c := cand("acme.semsource."+system+".golang.method.pkg-run-go-"+typ+"-Get", version, "code:a", time.Time{})
+		c.name, c.ctype = "Get", "method"
+		return c
+	}
+	a1, b1 := get("A", "semstreams-v1-9-0", "v1.9.0"), get("B", "semstreams-v1-9-0", "v1.9.0")
+	a2, b2 := get("A", "semstreams-v1-10-0", "v1.10.0"), get("B", "semstreams-v1-10-0", "v1.10.0")
+	for _, in := range [][]candidate{{a1, b1, a2, b2}, {b2, a2, b1, a1}} {
+		desired, stats := desiredEdges(groupByCorrespondence(in))
+		if stats.Groups != 2 || stats.Supersedes != 2 {
+			t.Fatalf("groups=%d supersedes=%d, want 2 and 2", stats.Groups, stats.Supersedes)
+		}
+		assertReferenceTriple(t, desired[a2.id], semsourceast.CodeSupersedes, a1.id)
+		assertReferenceTriple(t, desired[b2.id], semsourceast.CodeSupersedes, b1.id)
+	}
+}
+
 // --- 5.3 idempotency -------------------------------------------------------
 
 func TestSupersession_IdempotentReRun(t *testing.T) {
-	older := cand("id-older", "v1.9.0", "code:a", time.Time{})
-	newer := cand("id-newer", "v1.10.0", "code:b", time.Time{})
+	older := runAt("v1.9.0", "code:a", time.Time{})
+	newer := runAt("v1.10.0", "code:b", time.Time{})
 	desired, _ := desiredEdges(groupByCorrespondence([]candidate{older, newer}))
 
 	// First run: graph carries no lineage edges yet.
@@ -306,8 +330,8 @@ func TestSupersession_IdempotentReRun(t *testing.T) {
 // in-group versions are genuinely declared versions of the same project.
 func TestSupersession_DistinctNonSemverVersionsRelateStably(t *testing.T) {
 	t0 := time.Unix(100, 0)
-	a := cand("id-a", "feature-x", "code:a", t0) // non-semver
-	b := cand("id-b", "feature-y", "code:b", t0) // non-semver, same timestamp
+	a := runAt("feature-x", "code:a", t0) // non-semver
+	b := runAt("feature-y", "code:b", t0) // non-semver, same timestamp
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{a, b}))
 	if stats.Supersedes != 1 {
 		t.Fatalf("distinct non-semver versions must relate, got %d edges", stats.Supersedes)
@@ -323,8 +347,8 @@ func TestSupersession_DistinctNonSemverVersionsRelateStably(t *testing.T) {
 // A semver/non-semver pair stays cross-scheme incomparable — no guessed edges.
 func TestSupersession_CrossSchemeStaysIncomparable(t *testing.T) {
 	t0 := time.Unix(100, 0)
-	a := cand("id-a", "1.2.3", "code:a", t0)
-	b := cand("id-b", "snapshot", "code:b", t0)
+	a := runAt("1.2.3", "code:a", t0)
+	b := runAt("snapshot", "code:b", t0)
 	_, stats := desiredEdges(groupByCorrespondence([]candidate{a, b}))
 	if stats.Supersedes != 0 || stats.Incomparable != 1 {
 		t.Fatalf("cross-scheme pair: supersedes=%d incomparable=%d, want 0/1", stats.Supersedes, stats.Incomparable)
@@ -334,8 +358,8 @@ func TestSupersession_CrossSchemeStaysIncomparable(t *testing.T) {
 // --- 5.5 changed classification --------------------------------------------
 
 func TestSupersession_ChangedWhenBodyDiffers(t *testing.T) {
-	older := cand("id-older", "v1.9.0", "code:a", time.Time{})
-	newer := cand("id-newer", "v1.10.0", "code:b", time.Time{})
+	older := runAt("v1.9.0", "code:a", time.Time{})
+	newer := runAt("v1.10.0", "code:b", time.Time{})
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{older, newer}))
 	assertTriple(t, desired[newer.id], semsourceast.CodeLineageChange, changeChanged)
 	if stats.Changed != 1 || stats.Unchanged != 0 {
@@ -344,8 +368,8 @@ func TestSupersession_ChangedWhenBodyDiffers(t *testing.T) {
 }
 
 func TestSupersession_UnchangedWhenBodyIdentical(t *testing.T) {
-	older := cand("id-older", "v1.9.0", "code:same", time.Time{})
-	newer := cand("id-newer", "v1.10.0", "code:same", time.Time{})
+	older := runAt("v1.9.0", "code:same", time.Time{})
+	newer := runAt("v1.10.0", "code:same", time.Time{})
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{older, newer}))
 	assertTriple(t, desired[newer.id], semsourceast.CodeLineageChange, changeUnchanged)
 	if stats.Unchanged != 1 || stats.Changed != 0 {
@@ -354,8 +378,8 @@ func TestSupersession_UnchangedWhenBodyIdentical(t *testing.T) {
 }
 
 func TestClassifyChange_UnknownWhenBodyHashMissing(t *testing.T) {
-	older := cand("id-older", "v1.9.0", "", time.Time{}) // no body hash
-	newer := cand("id-newer", "v1.10.0", "code:b", time.Time{})
+	older := runAt("v1.9.0", "", time.Time{}) // no body hash
+	newer := runAt("v1.10.0", "code:b", time.Time{})
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{older, newer}))
 	// Supersedes edge still emitted; the change marker is omitted (indeterminate).
 	assertTriple(t, desired[newer.id], semsourceast.CodeSupersedes, older.id)
@@ -372,9 +396,9 @@ func TestClassifyChange_CrossPredicateHashOmitsMarker(t *testing.T) {
 	// One entity's hash is code.body.key ("code:<sha>"), the other's is
 	// code.artifact.hash (bare digest). Even if the underlying body is identical
 	// the encodings differ, so the marker must be omitted, never guessed.
-	older := cand("id-older", "v1.9.0", "code:abc", time.Time{})
+	older := runAt("v1.9.0", "code:abc", time.Time{})
 	older.bodyHashKind = "bodykey"
-	newer := cand("id-newer", "v1.10.0", "abc", time.Time{})
+	newer := runAt("v1.10.0", "abc", time.Time{})
 	newer.bodyHashKind = "hash"
 
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{older, newer}))
@@ -392,8 +416,8 @@ func TestSupersession_CrossSchemeSemverAndRefIncomparable(t *testing.T) {
 	// A semver release and a non-semver ref that share a correspondence key must
 	// NOT be related — ordering them by ingest timing would assert a direction
 	// the versions don't carry.
-	release := cand("id-release", "v1.0.0", "code:a", time.Unix(100, 0))
-	ref := cand("id-ref", "main", "code:b", time.Unix(200, 0)) // indexed later
+	release := runAt("v1.0.0", "code:a", time.Unix(100, 0))
+	ref := runAt("main", "code:b", time.Unix(200, 0)) // indexed later
 	desired, stats := desiredEdges(groupByCorrespondence([]candidate{release, ref}))
 	if stats.Supersedes != 0 {
 		t.Fatalf("cross-scheme pair must get no edge, got %d", stats.Supersedes)
@@ -409,8 +433,8 @@ func TestSupersession_CrossSchemeSemverAndRefIncomparable(t *testing.T) {
 // --- 5.6 retention-safety (additive-only) ----------------------------------
 
 func TestPass_EmitsOnlyAdditiveLineageTriples(t *testing.T) {
-	older := cand("id-older", "v1.9.0", "code:a", time.Time{})
-	newer := cand("id-newer", "v1.10.0", "code:b", time.Time{})
+	older := runAt("v1.9.0", "code:a", time.Time{})
+	newer := runAt("v1.10.0", "code:b", time.Time{})
 	desired, _ := desiredEdges(groupByCorrespondence([]candidate{older, newer}))
 
 	lineage := map[string]bool{

@@ -1,6 +1,9 @@
 package supersession
 
 import (
+	"cmp"
+	"slices"
+	"strings"
 	"time"
 
 	gtypes "github.com/c360studio/semengine/graph"
@@ -11,8 +14,8 @@ import (
 
 // candidate is the version-independent projection of a versioned code entity
 // used for correspondence and ordering. It is derived purely from the entity's
-// triples plus its ID (org is the intrinsic leading ID segment); nothing here
-// parses the folded `system` segment.
+// triples plus its ID (org is the intrinsic leading ID segment). Source and
+// version come from the triples, never from the folded `system` segment.
 type candidate struct {
 	id      string
 	org     string // entity ID segment[0] — intrinsic, never folded
@@ -47,9 +50,11 @@ type candidate struct {
 // corrKey is the correspondence grouping key. It scopes to a single source via
 // (org, project) — so identical path/name across different sources never
 // correspond (OQ3) — then keys the same logical symbol across versions via the
-// version-independent identity facts.
+// version-independent identity facts. symbol tells same-named symbols of one
+// file apart: it is the ID of one entity of the symbol (symbolsOf).
 type corrKey struct {
 	org, project, path, name, ctype, pkg string
+	symbol                               string
 }
 
 func (c candidate) key() corrKey {
@@ -92,15 +97,89 @@ func candidateFromEntity(e gtypes.EntityState) (candidate, bool) {
 }
 
 // groupByCorrespondence buckets candidates by their correspondence key. Each
-// bucket holds the same logical symbol across versions of one source. Grouping
-// is hash-based (linear), not pairwise (design D3).
+// bucket holds the same logical symbol across versions of one source: the
+// version-independent facts are equal and so is the entity ID apart from its
+// system segment. Grouping is hash-based, not pairwise (design D3).
 func groupByCorrespondence(cands []candidate) map[corrKey][]candidate {
-	groups := make(map[corrKey][]candidate)
+	named := make(map[corrKey][]candidate)
 	for _, c := range cands {
 		k := c.key()
-		groups[k] = append(groups[k], c)
+		named[k] = append(named[k], c)
+	}
+	groups := make(map[corrKey][]candidate)
+	for k, same := range named {
+		symbols := symbolsOf(same)
+		for _, c := range same {
+			k.symbol = symbols[c.id]
+			groups[k] = append(groups[k], c)
+		}
 	}
 	return groups
+}
+
+// symbolsOf maps the ID of each same-named candidate to its symbol. Build cuts a
+// long instance at a point that depends on the system's length, so IDs of one
+// symbol can differ past the system too. Going from the longest system to the
+// shortest, each ID is rebuilt as it would be stored under the systems already
+// seen (entityid.UnderSystem) and looked up there.
+//
+// A symbol has at most one ID per version. All IDs of a version look for their
+// whole text first; where two claim one counterpart, neither gets it.
+func symbolsOf(same []candidate) map[string]string {
+	type side struct{ version, symbol string }
+	system := func(c candidate) string { return strings.SplitN(c.id+".....", ".", 6)[2] }
+	ordered := slices.Clone(same)
+	slices.SortFunc(ordered, func(a, b candidate) int {
+		return cmp.Or(cmp.Compare(len(system(b)), len(system(a))), strings.Compare(a.version, b.version), strings.Compare(a.id, b.id))
+	})
+	ordered = slices.CompactFunc(ordered, func(a, b candidate) bool { return a.id == b.id })
+
+	symbols := make(map[string]string, len(ordered))
+	taken := make(map[side]bool)
+	var systems []string
+	for len(ordered) > 0 {
+		version := ordered[0].version
+		end := slices.IndexFunc(ordered, func(c candidate) bool { return c.version != version })
+		if end < 0 {
+			end = len(ordered)
+		}
+		batch := ordered[:end]
+		ordered = ordered[end:]
+
+		for _, wantCut := range []bool{false, true} {
+			claims := make(map[string][]string) // symbol -> the batch's IDs that claim it
+			for _, c := range batch {
+				if symbols[c.id] != "" {
+					continue
+				}
+				for _, sys := range systems {
+					id, cut := entityid.UnderSystem(c.id, c.name, sys)
+					if wantCut {
+						id = cut
+					}
+					if s := symbols[id]; s != "" && !taken[side{version, s}] {
+						claims[s] = append(claims[s], c.id)
+						break
+					}
+				}
+			}
+			for s, ids := range claims {
+				taken[side{version, s}] = true
+				if len(ids) == 1 {
+					symbols[ids[0]] = s
+				}
+			}
+		}
+		for _, c := range batch {
+			if symbols[c.id] == "" {
+				symbols[c.id] = c.id
+			}
+			if s := system(c); !slices.Contains(systems, s) {
+				systems = append(systems, s)
+			}
+		}
+	}
+	return symbols
 }
 
 // bodyHashOf returns the verbatim-body content hash and the predicate it came

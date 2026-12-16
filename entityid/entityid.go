@@ -88,7 +88,12 @@ func Build(org, platform, system, domain, entityType, instance string) string {
 // ID loudly and names this sanitizer, which is the right place to notice that
 // an org or repo slug is pathologically long.
 func boundInstance(prefixLen int, instance string) string {
-	suffix := shortHash(instance)
+	return cutInstance(prefixLen, instance, shortHash(instance))
+}
+
+// cutInstance keeps the start of instance that fits behind prefixLen with
+// suffix, the hash of the full instance.
+func cutInstance(prefixLen int, instance, suffix string) string {
 	budget := semtypes.MaxEntityIDBytes - prefixLen
 
 	// Need room for at least one content byte, the '-', and the hash.

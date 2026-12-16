@@ -60,8 +60,8 @@ func TestTriggeredPassEdgesOutliveTheRequestDeadline(t *testing.T) {
 		logger:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 		publisher: pub,
 		queryClient: &prefixQuerier{client: deadlineRequester{end: endRequest, entities: []gtypes.EntityState{
-			codeEntity("acme.semsource.golang.demo.function.older", "demo", "v1.9.0", "a.go", "F", "function", "demo", "code:a", ""),
-			codeEntity("acme.semsource.golang.demo.function.newer", "demo", "v1.10.0", "a.go", "F", "function", "demo", "code:b", ""),
+			codeEntity("acme.semsource.demo-v1-9-0.golang.function.a-go-F", "demo", "v1.9.0", "a.go", "F", "function", "demo", "code:a", ""),
+			codeEntity("acme.semsource.demo-v1-10-0.golang.function.a-go-F", "demo", "v1.10.0", "a.go", "F", "function", "demo", "code:b", ""),
 		}}},
 	}
 
