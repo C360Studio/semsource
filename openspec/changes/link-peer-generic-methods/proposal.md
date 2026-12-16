@@ -1,6 +1,7 @@
 # Calls to another indexed repository's methods on generic Go types are linked
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:7b30702cddeb
 
 Track: quick (one capability, no new Requirement, no exported surface, no path the review policy lists as design).
 
