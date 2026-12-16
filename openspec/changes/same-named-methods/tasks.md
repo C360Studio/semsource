@@ -10,12 +10,19 @@
   (premise: `versiondiff.go:114` keeps one candidate per key); two same-named struct fields; a Java overload deleted.
 - [ ] 1.2 The same file: a type declared in another file, moved to another file between versions, and a method with no
   link to its type (build variants).
-- [ ] 1.3 `entityid`: the helper gives one result for one instance under two system lengths, cut in neither, one or both,
-  and different results for two instances. Literal cases: `A.__init__` and `B.__init__`, and `_get` on two Go types.
-- [ ] 1.3a `versiondiff_test.go`: the same two pairs with one changed body: one `changed`, one `unchanged`. Premise: both
-  IDs end in the hash of the name (`entityid.go:331`). And a symbol cut in one version only is compared with itself.
-- [ ] 1.4 `versiondiff_confirm_test.go`: a miss confirms a method and a TypeScript function; a shortened ID, and a
-  whole one whose other ID does not fit, stay unconfirmed. Premise: `versiondiff_confirm.go:187`.
+- [ ] 1.3 `entityid`: the helper's answers for one instance under a longer system, literal: it fits, it is cut now, it was
+  already cut, it was cut and trimmed. Each equals what `Build` stores there, and two instances never share one.
+- [ ] 1.3a `versiondiff_test.go`, `main` against a 40-hex pin in both directions, each symbol cut in one version only and
+  unchanged: the private setter `_connection` (premise: `python/parser.go:400`), its deleter, the TypeScript getter `_x`
+  (`ts/parser.go:653`), a Java overload, a `+page.svelte` component and file, and a plain name.
+- [ ] 1.3b `A.__init__` and `B.__init__`, `_get` on two Go types, and `_connection` setters in two classes, one changed
+  body each: one `changed`, one `unchanged`, uncut and cut on one side. Premise: the hash of the name (`entityid.go:331`).
+- [ ] 1.3c One test runs every parser's forms through `Build` at two system lengths across the cut, so a form added
+  to a probe file is covered without a rule for it. Three versions of different lengths group by symbol, with the
+  longest one missing the symbol.
+- [ ] 1.4 `versiondiff_confirm_test.go`: a miss confirms a method and a TypeScript function; an ID that does not
+  fit on the other side, and one that ends in a hash when the other system is shorter, stay unconfirmed. An ID shortened
+  alike on both sides is confirmed. Premise: `versiondiff_confirm.go:187`.
 - [ ] 1.5 Same-named entries come out in one order for every input order (premise: `versiondiff.go:182`).
 - [ ] 1.6 The link pass: two types' same-named methods give one link each, to the same type's method.
 
@@ -29,7 +36,7 @@
 
 - [ ] 3.1 `version-change-detection` and `versioned-source-supersession` deltas match what was built.
 - [ ] 3.2 `docs/integration/mcp-quickstart.md`, the `code_changes` row: same-named entries and the parameter-type case.
-- [ ] 3.3 Once PR #754 has merged: merge `main` and remove its #761 sentences from `README.md` and `ROADMAP.md`.
+- [ ] 3.3 PR #754 has merged: remove its #761 sentences from `README.md` and `ROADMAP.md`.
 
 ## 4. Verification
 

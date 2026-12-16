@@ -91,6 +91,13 @@ the enumeration.
 - **WHEN** a version diff is requested
 - **THEN** the first is `changed` and the second is `unchanged`
 
+#### Scenario: An accessor with an altered name is compared when one version shortens its ID
+
+- **GIVEN** an unchanged private Python setter or TypeScript getter, whose whole ID ends in a hash of its
+  altered name, and which is shortened in one of the two versions only
+- **WHEN** a version diff is requested in either direction
+- **THEN** it is `unchanged`, not `removed` and `added`
+
 #### Scenario: A method is compared wherever its type is declared
 
 - **GIVEN** an unchanged method whose type is declared in another file, moves to another file
@@ -109,8 +116,8 @@ the enumeration.
 
 Before reporting a symbol `added` or `removed`, the system SHALL read by exact ID the entity its other
 side would have, in ascending order of the present entity's ID, and compare one it finds as if it had
-been listed. A miss SHALL confirm the entry only when that ID is certain: neither side's ID is, or may
-be, shortened. The note SHALL count the unconfirmed entries. It SHALL say on every diff that the
+been listed. A miss SHALL confirm the entry only when shortening leaves no doubt that the ID read is
+the one the symbol would have. The note SHALL count the unconfirmed entries. It SHALL say on every diff that the
 listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
 
 #### Scenario: An entity the listing left out is not reported as added or removed
@@ -121,15 +128,15 @@ listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
 - **THEN** the symbol is classified by comparing both bodies, as if the listing had
   named both, and it is not counted as `removed`
 
-#### Scenario: A miss confirms unless the ID was shortened
+#### Scenario: A miss confirms unless shortening leaves the other ID uncertain
 
 - **GIVEN** a Go method `Get` on receiver `A` at `from` that moved to receiver `B` in
   the same file at `to`, and the listing leaves out the `to` method
 - **WHEN** a version diff is requested for that `project`, `from`, `to`
 - **THEN** `A`'s `Get` is reported `removed` and is not counted unconfirmed, and `B`'s
   `Get` is covered only by the listing caveat
-- **AND** a symbol whose ID was or may have been shortened, or whose other ID would exceed the
-  length limit, is counted unconfirmed
+- **AND** a symbol is counted unconfirmed when its other ID would exceed the length limit, or when its
+  own ID may have been shortened and the other version's system segment is shorter
 
 #### Scenario: A version whose only entity was left out is recovered
 
@@ -154,7 +161,7 @@ listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
 
 #### Scenario: An unconfirmed added or removed entry is named in the note
 
-- **WHEN** a symbol present on one side only cannot be confirmed (its ID or
-  the other side's is or may be shortened, the read fails, or the budget is spent)
+- **WHEN** a symbol present on one side only cannot be confirmed (shortening
+  leaves its other ID uncertain, the read fails, or the budget is spent)
 - **THEN** it stays `added` or `removed`, and the note gives the number of
   unconfirmed entries and says the diff may be incomplete
