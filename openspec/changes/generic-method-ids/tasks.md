@@ -21,10 +21,10 @@
 
 ## 3. Verification
 
-- [ ] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration` on `processor/ast-source` and
+- [x] 3.1 `task lint`, `go test ./...`, `go test -race -tags=integration` on `processor/ast-source` and
   `processor/code-context`, `task spec:check`, `scripts/ateam test-spec --base origin/main`.
-- [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of the helper are each caught.
-- [ ] 3.3 Recount the design's table with the built code.
+- [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the helper are each caught.
+- [x] 3.3 Recount the design's table with the built code.
 - [x] 3.4 Upgrade a small store in place once, watched and not watched, including a document's link to
   such a method, and correct 2.3 and the PR if what it shows
   differs from the proposal. One NATS container, removed afterwards. Result: as the proposal says, except that in a
