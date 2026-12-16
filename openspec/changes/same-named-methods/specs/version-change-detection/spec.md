@@ -73,9 +73,9 @@ rename or move of the same logical symbol.
 
 A version diff SHALL compare two entities only when they have the same project, path, name, type and
 package, and the same entity ID apart from its system segment. An ID too long for the longer of the
-two system segments SHALL be compared as it would be shortened there. Symbols of one version SHALL NOT be
-merged because they share a name and a file. The order of the list SHALL NOT depend on the order of
-the enumeration.
+two system segments SHALL be compared as it would be shortened there. Two symbols of one
+version SHALL NOT be merged or be compared with one symbol of the other. The order of the list SHALL
+NOT depend on the order of the enumeration.
 
 #### Scenario: Same-named methods of two types in one file are compared separately
 
@@ -90,6 +90,14 @@ the enumeration.
   whose IDs end in the same hash of the name, and only the first one's body differs
 - **WHEN** a version diff is requested
 - **THEN** the first is `changed` and the second is `unchanged`
+
+#### Scenario: A deleted method is not matched to another type's method of the same altered name
+
+- **GIVEN** a TypeScript method `$` on `Browser` and on `BrowserContext` in one file, whose IDs end in the same
+  hash of the name, and version systems of different lengths
+- **WHEN** `BrowserContext`'s `$` exists in one version only and a version diff is requested in either
+  direction
+- **THEN** it is `removed` or `added`, and `Browser`'s `$` is `unchanged`, in any enumeration order
 
 #### Scenario: An accessor with an altered name is compared when one version shortens its ID
 

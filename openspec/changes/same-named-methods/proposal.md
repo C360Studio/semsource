@@ -52,8 +52,8 @@ Approving accepts the recommended option of each decision unless you name anothe
 - The on-request link pass itself: when it runs, its ordering, its listing, its stored links (#756, #497).
 - Pairing a method that moved to another type or file. It stays one removed and one added.
 - Naming the type in a field of its own in the answer.
-- The same method on two generic types in one file. Until #759 (PR #760) they are one entity, so there is nothing to
-  compare. Once it lands they are compared separately, with no further change here.
+- Methods of generic types need nothing here: since #759 (merged) their IDs name the type, so they are compared like
+  any other method. Versions indexed before that fix keep the old IDs until they are indexed again.
 
 ## Consumers
 

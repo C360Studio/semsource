@@ -43,8 +43,9 @@ under names so short that nothing is cut:
 | `main`, a 40-hex pin (36 bytes apart), both directions | 78 | 3,882 | 3,960 | 0 |
 
 Every form an ID can end in, from a probe file per parser, at 121 path lengths with `main` against a 40-hex pin. All 96
-were whole in both versions at some lengths and cut in one at others. D2 gave no wrong and no merged pair, and needs none
-of this list. "Own hash": a whole ID already ends in eight hex digits, because the sanitizer altered the text before it.
+were whole in both versions at some lengths and cut in one at others. D2 gave no wrong and no merged pair, never confused
+a whole ID with a cut one, and needs none of this list. "Own hash": a whole ID already ends in eight hex digits, because
+the sanitizer altered the text before it.
 
 | Parser | What ends the instance | Own hash |
 | --- | --- | --- |
@@ -55,11 +56,12 @@ of this list. "Own hash": a whole ID already ends in eight hex digits, because t
 | C++ (`cpp/parser.go:424`) | function or method name, then six hex of its parameters | never, unless it has no parameter list |
 | Svelte (`svelte/parser.go:706`) | component name from the file name: `page-e39dca96`; script members as above | if altered |
 
-No parser makes a package entity. Folders and repositories carry no version, so they are never compared.
+No parser makes a package entity. Folders and repositories carry no version. A file's hash is its path's, not its title's,
+but the key holds the path, so one version has one such file.
 
-## Goals / Non-Goals
-
-No symbol left out of a diff because another shares its name; every language; existing stores. Non-goals: the proposal.
+Overlaps, from a second probe: 18 nested or prefix-sharing scopes, 11 names (`$`, `_x`, `deadbeef`) and 8 accessor endings,
+at 131 path lengths, each alone in each version and all together in four, in both list orders. Wrong matches: 365 when any
+trailing digest is reused (the last digest's D2), 125 without D2's step 3, 0 with D2.
 
 ## Decisions
 
@@ -72,15 +74,20 @@ No symbol left out of a diff because another shares its name; every language; ex
 
 **D2. Shortened IDs.**
 - **A (recommended): ask what `Build` would have stored for the symbol under the longer system, and look for that among
-  the IDs stored there.** If the instance fits under the longer system, the answer is its own text, also when it was cut
-  before. If it does not fit, there are two answers: its text cut now, or, when it ends in eight hex digits and so may
-  have been cut before, its kept start cut further with the same hash. The first one stored there is the match, in that
-  order. One helper in `entityid` gives the answers and shares the cutting code with `Build`. With more than two
-  versions (the link pass) each symbol is compared with the ones of longer systems already grouped.
-  It never decides whether an ID was cut, so it needs no name, suffix or language. A private setter is found by its first
-  answer, a cut ID by its second.
-- B: decide first whether the ID is whole, from the name and the setter and deleter forms, as the second ruling words it.
-  TypeScript needs `-get`, `-set` and `-static` too, and any form added later would silently split a symbol.
+  the IDs stored there.** One helper in `entityid`, sharing the cutting code with `Build`, gives the answers:
+  1. The full-text cut first: the instance itself if it fits under the longer system, else its text cut now.
+  2. The trailing digest is reused, on the kept start cut further, only when it could be a previous length cut (a hyphen
+     and eight hex digits) and is not already explained by the complete sanitized title at the end of the instance,
+     including when that title sanitizes to the digest alone, as `$` does (`09fc9608`).
+  3. The title counts with any ending the parser put after it: `static $` ends in `static-2d1913f2`, the hash of
+     `$-static`. The ending is read off the instance and proved by hashing title plus ending, so no suffix is listed.
+  4. Two symbols of one version never take one counterpart. All try step 1 before any tries step 2, a counterpart taken
+     is closed, and one that two symbols claim in step 2 goes to neither.
+
+  This is enough: a whole ID has one true answer, step 1; a cut ID has one, step 2, since its digest is the hash of the
+  full instance; and the title's hash tells the two apart. The link pass, with more than two versions, compares each
+  symbol with the ones of longer systems already grouped.
+- B: step 2 without step 3. It pairs `static $` of `A.staticHost` with `static $` of `A` (run through the parser).
 - C: compare the text as stored. Wrong for the fourth column of the length table.
 
 **D3. A Java or C++ method whose parameter types change.**
@@ -100,21 +107,14 @@ No symbol left out of a diff because another shares its name; every language; ex
 **Adopter seam.** The JSON is the same with more complete counts. A caller that indexes entries by name and path alone
 would overwrite same-named ones; `from_id` and `to_id` are the identity.
 
-**Spec shape.** *Version changeset query* is over the spec check's 500-character limit, so the delta splits it in three.
-Only the matching rule, the list order and the confirming rule change; the rest moved or is stated by a scenario.
-
 ## Risks / Trade-offs
 
 - More entries reach `max_symbols` and the 2,000-read limit sooner. Both are already reported.
-- **What stays ambiguous.** Matching two listed symbols: nothing but two different texts with the same 32-bit hash and
-  the same kept start, which is the limit stored IDs already have. Confirming a missing one: a name that ends in its own
-  hash (`__init__`), compared with a version whose system is shorter, and any ID that does not fit on the other side. The
-  answer counts those in its "unconfirmed" note. No case is silent.
+- **What can still match wrongly, unseen:** two different texts with the same 32-bit hash, the limit stored IDs already
+  have. A parser that altered names other than by an ending would add a case; none does, and task 1.3c fails if one starts.
+- **What is counted unconfirmed:** a missing symbol whose name ends in its own hash (`__init__`) when the other version's
+  system is shorter, any ID that does not fit on the other side, and the claimants D2's step 4 refuses.
 
-## Migration Plan
+## Migration Plan and Open Questions
 
-None: the answer is computed on request. Links the on-request pass wrote earlier are not removed.
-
-## Open Questions
-
-None.
+None. The answer is computed on request. Links the on-request pass wrote earlier are not removed.
