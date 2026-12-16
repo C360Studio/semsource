@@ -185,10 +185,10 @@ func registerLineagePredicates() {
 
 	// Historical demotion (ADR-0008 #3): SIGNED salience (gh#441 / beta.130).
 	// Presence of superseded_by means "a newer version of this exact symbol
-	// exists" → this entity is not the current one, so demote it below its
-	// un-superseded (current) sibling. "Current" is emergent — the version that
-	// carries NO superseded_by stays neutral and floats on top; no explicit
-	// current marker is needed. A negative weight is a bounded reorder, never an
+	// exists". It is a negative ranking signal only: it does not guarantee that
+	// the current version ranks first (#756), and it adds nothing to a symbol
+	// that already carries an equal or stronger demotion, such as a test's.
+	// A negative weight is a bounded reorder, never an
 	// exclusion, so historical versions stay retained and queryable. -2.0 mirrors
 	// the task-#38 exported boost so a historical-but-exported symbol lands near
 	// neutral rather than below undocumented noise (tuning knob; see design D2).
