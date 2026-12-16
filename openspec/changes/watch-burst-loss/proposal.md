@@ -1,6 +1,7 @@
 # A large checkout no longer leaves stale or missing documents
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:23d6791840cc
 
 Track: design (adds two Requirements to `typed-source-change-events`).
 
