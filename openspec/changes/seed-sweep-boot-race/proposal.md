@@ -2,7 +2,9 @@
 
 Approved-by:
 
-Track: design (adds a Requirement to `entity-staleness` and changes the staleness service's boot path).
+Track: design (adds two Requirements to `entity-staleness` and changes the staleness service's boot path).
+
+Revised on the judge's ruling (PR #743): a first sweep that fails transiently is retried within the existing attempts.
 
 ## Why
 
@@ -22,6 +24,7 @@ This is an ordinary case: any small config or media source, on any restart.
 - The staleness service still accepts requests at once, but runs no pass until the graph has answered one listing since
   the service started.
 - A config or media source whose sweep request is refused sends it again every 30 seconds until it is accepted.
+- That first sweep is tried up to three times when listing the graph or writing markers fails for a passing reason.
 
 ## Decisions you are making by approving
 
@@ -33,14 +36,15 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **A refused sweep is sent again (recommended).** Triggered when the staleness service is not listening yet or its
   queue is full. The sources start about 6 milliseconds before that service listens, so this is a near miss in the
   test's log, not something we saw happen.
-- **A pass that fails for another reason is still not repeated (recommended).** For example, a graph error in the
-  middle of a later listing. We have not seen it for these sources. Covering it means a recurring sweep, and each one
-  costs about 3 minutes of queue time per root on the mini, where passes already fill most of the time (#733).
-  This is narrower than the issue's "or its pass fails", which is met for the boot race it describes.
+- **A first sweep that fails for a passing reason is tried again (ruled by the judge).** Triggered when the first config
+  or media sweep after a start hits a timeout or a brief outage while listing the graph or writing markers. It starts
+  over from fresh state, up to three attempts in all, and stops on success or when semsource stops. After the third it
+  warns, as today. Lasting errors, such as a graph over the entity limit, are not tried again. It costs nothing unless
+  a pass fails; then up to two more passes, about 3 minutes each on the mini, while other passes wait.
 
 ## Non-goals
 
-- A recurring sweep for config and media sources; #733 is what would make one cheap.
+- A recurring sweep for config and media sources, a second scheduler, a new setting, or repeating other failed passes.
 - Changing the docs source, which checks the graph itself before each sweep (#738). That check becomes mostly redundant
   but harmless.
 - Watch events or publishes that are lost while running (#461, #460), and objectstore-source.

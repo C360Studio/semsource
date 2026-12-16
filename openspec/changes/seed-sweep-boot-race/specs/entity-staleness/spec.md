@@ -26,3 +26,19 @@ After it starts, the staleness service SHALL accept lifecycle requests but SHALL
 - **WHEN** the graph has answered no listing a minute after the staleness service started
 - **THEN** the service logs one WARN and reports itself degraded until a pass succeeds
 - **AND** stopping the service returns within its stop context
+
+### Requirement: A seed sweep survives a transient failure
+
+When the pass of a config, image, video or audio source's seed sweep fails transiently while listing or applying markers, the staleness service SHALL run it again from fresh state, up to three attempts in all, keeping its place in the queue. It SHALL NOT retry a permanent failure, and SHALL stop on success or cancellation.
+
+#### Scenario: A seed sweep fails once after the graph answered
+
+- **GIVEN** a missing file whose entities are unmarked and a restored file whose entities are marked, under one root
+- **WHEN** the graph answers the service's first listing, the seed sweep's own listing then fails transiently once, and
+  no further source event happens
+- **THEN** the sweep runs again, the missing file's entities carry the marker and the restored file's do not
+
+#### Scenario: A seed sweep keeps failing or fails permanently
+
+- **WHEN** a seed sweep fails transiently three times, or once for exceeding `max_entities`
+- **THEN** it is not run again, and the service logs a WARN and reports itself degraded until a pass succeeds

@@ -20,6 +20,18 @@
   `internal/rootlifecycle/roots.go:102-107`, `processor/cfgfile-source/component.go:495-497`. Check: a sender refusing
   twice gets three requests per root and then no more; a cancelled context ends it; a `watch: false` source sends none.
 
+## 2a. Transient seed sweep failures (D3, judge's ruling)
+
+- [ ] 2a.1 The optional request field, set by `Roots.Sweep` and cfgfile's seed sweep only; a links-only request carrying
+  it is refused. Premise: `graph/lifecycle.go` `LifecycleRunRequest`; `lifecycle.go` `validateLinksOnly`. Check: seed
+  requests carry it, watch triggers do not, and an unmarked request is encoded as before.
+- [ ] 2a.2 The existing loop retries a marked request on transient listing or marker failures. Premise:
+  `processor/supersession/lifecycle.go:154-189`. Check: the readiness probe succeeds, the first listing fails, the next
+  succeeds, and with no further source event the missing file is marked and the restored file cleared. Also: the same
+  for a failed marker write; three transient failures stop and report once; truncation, and a transient failure joined
+  with a permanent one, run once; cancellation stops it; an unmarked request runs once
+  (`TestOrdinaryLifecycleRequestsAreUnchanged` still passes); a later queued request runs after the retries.
+
 ## 3. End to end
 
 - [x] 3.1 `TestE2E_ConfigAndMediaSweepAcrossRestart` shows whether the sweep is lost. It is: fails at PR #743's test
