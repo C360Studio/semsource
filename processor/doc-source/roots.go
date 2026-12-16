@@ -17,6 +17,7 @@ import (
 
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/graph/prefixlist"
+	"github.com/c360studio/semsource/handler"
 	dochandler "github.com/c360studio/semsource/handler/doc"
 	"github.com/c360studio/semsource/internal/workerjoin"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -71,8 +72,11 @@ type rootState struct {
 	// directory put back in its place is not being watched, and a root that
 	// was a directory and has gone is no deleted file, whatever document an
 	// earlier file of that name left in the graph.
-	dir       os.FileInfo
-	stopWatch context.CancelFunc
+	dir os.FileInfo
+	// cancelWatch and changes are the root's running watch; both nil without
+	// one. The handler closes changes after its fsnotify watcher.
+	cancelWatch context.CancelFunc
+	changes     <-chan handler.ChangeEvent
 	// wake tells the root's sender that a sweep is owed now.
 	wake chan struct{}
 
@@ -103,6 +107,19 @@ func (r *rootState) become(kind rootKind) int {
 	r.kind, r.settled, r.owed = kind, false, false // settling owes the first sweep
 	r.era++
 	return r.era
+}
+
+// endWatch ends the root's watch, if it has one, and returns once its watcher
+// has closed or ctx ends. Until it has closed, a late inotify_rm_watch from it
+// could hit the next watcher, which Linux gives the same descriptor number
+// (#768).
+func (r *rootState) endWatch(ctx context.Context) {
+	if r.cancelWatch == nil {
+		return
+	}
+	r.cancelWatch()
+	_ = workerjoin.Channel(ctx, r.changes)
+	r.cancelWatch, r.changes = nil, nil
 }
 
 func (r *rootState) owe() {
@@ -218,7 +235,7 @@ func (c *Component) everyTick(ctx context.Context, loop string, interval time.Du
 // about the roots and tries the unavailable ones again.
 func (c *Component) tick(ctx context.Context) {
 	for _, r := range c.roots.roots {
-		c.noticeChange(r)
+		c.noticeChange(ctx, r)
 		if r.currentKind() == rootUnavailable && r.dir == nil && c.isDeletedFile(ctx, r.path) {
 			c.sweepWhenSettled(r, r.become(rootDeletedFile))
 		}
@@ -231,7 +248,10 @@ func (c *Component) tick(ctx context.Context) {
 func (c *Component) tryRoots(ctx context.Context) error {
 	var failed error
 	for _, r := range c.roots.roots {
-		c.noticeChange(r)
+		c.noticeChange(ctx, r)
+		if ctx.Err() != nil {
+			return ctx.Err() // the old watcher may still be open
+		}
 		if kind := r.currentKind(); kind == rootDirectory || kind == rootFile {
 			continue
 		}
@@ -315,7 +335,7 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 		return kind, nil
 	}
 	c.logger.Info("Doc-source fsnotify watching started", "path", r.path)
-	r.stopWatch = cancel
+	r.cancelWatch, r.changes = cancel, changes
 	c.workers.Go(func() {
 		for {
 			select {
@@ -345,7 +365,7 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 // same inode (ext4 may reuse it) looks unchanged and stays unwatched until a
 // restart, though its sweeps go on; upgrade when FSWatcher reports its root's
 // own removal.
-func (c *Component) noticeChange(r *rootState) {
+func (c *Component) noticeChange(ctx context.Context, r *rootState) {
 	kind := r.currentKind()
 	if kind == rootUnavailable {
 		return
@@ -358,10 +378,7 @@ func (c *Component) noticeChange(r *rootState) {
 			return
 		}
 	}
-	if r.stopWatch != nil {
-		r.stopWatch()
-		r.stopWatch = nil
-	}
+	r.endWatch(ctx)
 	r.become(rootUnavailable)
 }
 
