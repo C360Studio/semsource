@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -96,6 +97,60 @@ func TestNewDirectory_ReportsTheFilesAlreadyThere(t *testing.T) {
 	if len(got) > 2 {
 		t.Errorf("reported %v, want only a.md and deep/er/b.md: the rest is not indexed", got)
 	}
+	watched := f.w.watcher.WatchList()
+	slices.Sort(watched)
+	want := []string{added, filepath.Join(added, "deep"), filepath.Join(added, "deep", "er")}
+	if !slices.Equal(watched, want) {
+		t.Errorf("watched directories = %q, want %q", watched, want)
+	}
+}
+
+// A folder moved into a linked root arrives whole, with no event for anything
+// in it. Its files are reported under the root's own spelling, and files
+// written there later are seen too, so its directories are watched.
+//
+// spec: typed-source-change-events / Files already in a new directory are reported
+func TestNewDirectory_MovedIntoALinkedRoot(t *testing.T) {
+	base := t.TempDir()
+	target, root, staged := filepath.Join(base, "target"), filepath.Join(base, "docs"), filepath.Join(base, "staged")
+	for _, dir := range []string{target, filepath.Join(staged, "deep")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(staged, "deep", "a.md"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, root); err != nil {
+		t.Fatal(err)
+	}
+	w, err := New(WatchConfig{Enabled: true, DebounceDelay: "10ms", FileExtensions: []string{".md"}}, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Stop() })
+	if err := w.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(want string) {
+		t.Helper()
+		select {
+		case ev := <-w.Events():
+			if ev.Path != want {
+				t.Errorf("reported %s, want %s", ev.Path, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s was never reported", want)
+		}
+	}
+	if err := os.Rename(staged, filepath.Join(target, "guides")); err != nil {
+		t.Fatal(err)
+	}
+	expect(filepath.Join(root, "guides", "deep", "a.md"))
+	if err := os.WriteFile(filepath.Join(target, "guides", "deep", "b.md"), []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	expect(filepath.Join(root, "guides", "deep", "b.md"))
 }
 
 // When the system's own queue overflows, the events are gone; the watcher
@@ -103,7 +158,10 @@ func TestNewDirectory_ReportsTheFilesAlreadyThere(t *testing.T) {
 //
 // spec: typed-source-change-events / A burst of file changes loses none of them
 func TestOverflow_ReadsTheRootAgain(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "docs") // a link, whose spelling reports keep
+	if err := os.Symlink(t.TempDir(), root); err != nil {
+		t.Fatal(err)
+	}
 	missed := filepath.Join(root, "guides", "missed.md")
 	if err := os.MkdirAll(filepath.Dir(missed), 0o755); err != nil {
 		t.Fatal(err)
