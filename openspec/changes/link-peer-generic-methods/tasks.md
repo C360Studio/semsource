@@ -23,7 +23,7 @@
 
 ## 3. Verification
 
-- [ ] 3.1 `task verify` to the end; `go test -race -tags=integration ./processor/ast-source/...`.
+- [x] 3.1 `task verify` to the end; `go test -race -tags=integration ./processor/ast-source/...`.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new lines are each caught.
 - [x] 3.3 Recount semteams' edges with the built code and compare with the proposal.
 
