@@ -1,6 +1,7 @@
 # The entity ID of a generic type's method names the type
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:d1f6988dbb24
 
 Track: design (an identity break; changes `entity-identity-safety` and adds a scenario to `fusion-gateway`).
 

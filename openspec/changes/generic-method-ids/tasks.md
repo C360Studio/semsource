@@ -2,7 +2,6 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval of `proposal.md`, `design.md` and the spec deltas.
 
 ## 1. Tests that fail on main
 
