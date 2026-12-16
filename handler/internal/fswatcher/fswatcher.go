@@ -50,9 +50,6 @@ type WatchConfig struct {
 	// files that have no extension (e.g. ["Dockerfile"]).
 	FileNames []string
 
-	// ExcludeDirs lists directory base names to skip (e.g. [".git", "vendor"]).
-	ExcludeDirs []string
-
 	// ExistingRootOnly starts the watcher only on a root that exists: Start
 	// returns an error for a missing root instead of creating it. A root that
 	// vanished must not come back empty, or everything it held looks deleted.
@@ -120,7 +117,6 @@ type FSWatcher struct {
 	file []string
 
 	extensions map[string]bool // normalised extensions → true
-	excludes   map[string]bool // directory base names to skip
 
 	// Debouncing: accumulate file → latest op until the file goes quiet.
 	pendingMu sync.Mutex
@@ -155,17 +151,6 @@ func New(cfg WatchConfig, root string) (*FSWatcher, error) {
 		}
 	}
 
-	excludes := make(map[string]bool)
-	if len(cfg.ExcludeDirs) == 0 {
-		excludes[".git"] = true
-		excludes["node_modules"] = true
-		excludes["vendor"] = true
-	} else {
-		for _, d := range cfg.ExcludeDirs {
-			excludes[d] = true
-		}
-	}
-
 	return &FSWatcher{
 		config:     cfg,
 		root:       root,
@@ -173,7 +158,6 @@ func New(cfg WatchConfig, root string) (*FSWatcher, error) {
 		addWatch:   fsw.Add,
 		logger:     slog.Default(),
 		extensions: extensions,
-		excludes:   excludes,
 		pending:    make(map[string]pendingEvent),
 		now:        time.Now,
 		hashes:     make(map[string]string),
@@ -204,6 +188,9 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 		w.watchFile()
 	} else if err := w.addWatchesRecursive(w.physical); err != nil {
 		return err
+	}
+	if len(w.watcher.WatchList()) == 0 {
+		w.logger.Warn("FSWatcher: no directory is watched, changes will not be seen until a restart", "root", w.root)
 	}
 	go w.processEvents(ctx)
 	return nil
@@ -262,9 +249,8 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 			return nil
 		}
 		// Exclusions judge the name seeding sees: under a linked root that
-		// is the root's own name, not its target's (a hidden backing
-		// directory must not leave a visible root unwatched).
-		if w.skipsDir(inroot.Logical(w.root, w.physical, path)) {
+		// is the root's own name, not its target's.
+		if skipsDir(inroot.Logical(w.root, w.physical, path)) {
 			return filepath.SkipDir
 		}
 		if path != root && gitboundary.IsBoundary(path) {
@@ -281,10 +267,11 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 	})
 }
 
-// skipsDir reports whether a directory's own name keeps it unwatched.
-func (w *FSWatcher) skipsDir(path string) bool {
-	base := filepath.Base(path)
-	return w.excludes[base] || (strings.HasPrefix(base, ".") && base != ".")
+// skipsDir reports whether a directory's own name keeps it unwatched. It is the
+// rule docs and config seeding use, so a file they read is also refreshed.
+// Media seeding skips no directory (#757).
+func skipsDir(path string) bool {
+	return handler.IsDefaultExcludedDir(filepath.Base(path))
 }
 
 // rescan watches dir and every directory below it, and queues the files
@@ -301,7 +288,7 @@ func (w *FSWatcher) rescan(dir string) {
 			w.queue(logical, fsnotify.Create)
 			return nil
 		}
-		if w.skipsDir(logical) || path != w.physical && gitboundary.IsBoundary(path) {
+		if skipsDir(logical) || path != w.physical && gitboundary.IsBoundary(path) {
 			return filepath.SkipDir
 		}
 		if err := w.addWatch(path); err != nil {
@@ -420,11 +407,8 @@ func (w *FSWatcher) queue(path string, op fsnotify.Op) {
 		return
 	}
 	// Skip files inside excluded directories.
-	relPath, _ := filepath.Rel(w.root, path)
-	for dir := range w.excludes {
-		if strings.Contains(relPath, dir+string(filepath.Separator)) {
-			return
-		}
+	if rel, err := filepath.Rel(w.root, filepath.Dir(path)); err == nil && handler.IsDefaultExcludedPath(rel) {
+		return
 	}
 
 	now := w.now()
@@ -439,7 +423,7 @@ func (w *FSWatcher) queue(path string, op fsnotify.Op) {
 }
 
 // handleNewDirectory takes in a directory that appeared under the root,
-// created or moved there, unless it is excluded, hidden or another repository.
+// created or moved there, unless it is excluded or another repository.
 func (w *FSWatcher) handleNewDirectory(path string) {
 	if !gitboundary.Under(w.root, path) {
 		w.rescan(path) // skips path itself when its name or a .git excludes it

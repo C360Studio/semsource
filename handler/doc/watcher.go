@@ -33,7 +33,6 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 		Enabled:        true,
 		DebounceDelay:  "200ms",
 		FileExtensions: []string{".adoc", ".md", ".mdx", ".txt"},
-		ExcludeDirs:    []string{".git", "node_modules", "vendor"},
 		// A docs root that vanished stays absent (entity-staleness).
 		ExistingRootOnly: true,
 	}
