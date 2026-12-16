@@ -43,7 +43,7 @@ Approving accepts the recommended option of each decision unless you name anothe
   In Go, TypeScript and Python it still shows as changed.
 - **Fewer "unconfirmed" warnings (recommended).** For a removed or added method the note says today that it could not be
   confirmed. With the ID in the match it can be, so the warning stays only where a check failed, was skipped, or the ID
-  was shortened for length.
+  was, or may have been, shortened for length.
 - **The on-request version links use the same match (recommended).** They share this code, so a newly written link no
   longer joins one type's method to another's. Nothing else about that pass changes, and wrong links already stored stay.
 

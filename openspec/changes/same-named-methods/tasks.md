@@ -10,10 +10,12 @@
   (premise: `versiondiff.go:114` keeps one candidate per key); two same-named struct fields; a Java overload deleted.
 - [ ] 1.2 The same file: a type declared in another file, moved to another file between versions, and a method with no
   link to its type (build variants).
-- [ ] 1.3 `entityid`: the helper gives one key for one instance under two system lengths, one or both shortened, and
-  different keys for two instances; names that end in their own hash are not read as shortened.
-- [ ] 1.4 `versiondiff_confirm_test.go`: a miss confirms a method and a TypeScript function; a shortened ID stays
-  unconfirmed. Premise: `versiondiff_confirm.go:187`.
+- [ ] 1.3 `entityid`: the helper gives one result for one instance under two system lengths, cut in neither, one or both,
+  and different results for two instances. Literal cases: `A.__init__` and `B.__init__`, and `_get` on two Go types.
+- [ ] 1.3a `versiondiff_test.go`: the same two pairs with one changed body: one `changed`, one `unchanged`. Premise: both
+  IDs end in the hash of the name (`entityid.go:331`). And a symbol cut in one version only is compared with itself.
+- [ ] 1.4 `versiondiff_confirm_test.go`: a miss confirms a method and a TypeScript function; a shortened ID, and a
+  whole one whose other ID does not fit, stay unconfirmed. Premise: `versiondiff_confirm.go:187`.
 - [ ] 1.5 Same-named entries come out in one order for every input order (premise: `versiondiff.go:182`).
 - [ ] 1.6 The link pass: two types' same-named methods give one link each, to the same type's method.
 
@@ -33,7 +35,7 @@
 
 - [ ] 4.1 `task verify` to the end; `-race -tags=integration` on `processor/supersession` and the version-diff and
   supersession tests in `internal/governance`; `scripts/ateam mutate` on the changed code.
-- [ ] 4.2 Recount the design's table with the built code.
+- [ ] 4.2 Recount both of the design's tables with the built code.
 
 ## 5. Archive
 

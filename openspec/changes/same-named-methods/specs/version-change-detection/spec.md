@@ -72,7 +72,8 @@ rename or move of the same logical symbol.
 ### Requirement: A version diff compares a symbol only with itself
 
 A version diff SHALL compare two entities only when they have the same project, path, name, type and
-package, and the same entity ID apart from its system segment. Symbols of one version SHALL NOT be
+package, and the same entity ID apart from its system segment. An ID too long for the longer of the
+two system segments SHALL be compared as it would be shortened there. Symbols of one version SHALL NOT be
 merged because they share a name and a file. The order of the list SHALL NOT depend on the order of
 the enumeration.
 
@@ -83,6 +84,13 @@ the enumeration.
 - **THEN** `A.Get` is `changed` and the `unchanged` count includes `B.Get`; and when `A.Get` is
   absent at `to` instead, `A.Get` is `removed`
 
+#### Scenario: Same-named methods whose names are altered in the ID are compared separately
+
+- **GIVEN** `__init__` in two Python classes of one file, or `_get` on two Go types of one file,
+  whose IDs end in the same hash of the name, and only the first one's body differs
+- **WHEN** a version diff is requested
+- **THEN** the first is `changed` and the second is `unchanged`
+
 #### Scenario: A method is compared wherever its type is declared
 
 - **GIVEN** an unchanged method whose type is declared in another file, moves to another file
@@ -92,7 +100,8 @@ the enumeration.
 
 #### Scenario: One symbol whose ID is shortened differently still corresponds
 
-- **GIVEN** a symbol whose ID exceeds the length limit, and versions of different lengths
+- **GIVEN** a symbol whose ID exceeds the length limit in one version or in both, and versions of
+  different lengths
 - **WHEN** a version diff is requested
 - **THEN** its two entities are compared with each other, not reported as `removed` and `added`
 
@@ -100,9 +109,9 @@ the enumeration.
 
 Before reporting a symbol `added` or `removed`, the system SHALL read by exact ID the entity its other
 side would have, in ascending order of the present entity's ID, and compare one it finds as if it had
-been listed. A miss SHALL confirm the entry unless an ID was shortened to fit the length limit. The
-note SHALL count the unconfirmed entries. It SHALL say on every diff that the listing can omit an
-entity overwritten while it runs (C360Studio/semengine#821).
+been listed. A miss SHALL confirm the entry only when that ID is certain: neither side's ID is, or may
+be, shortened. The note SHALL count the unconfirmed entries. It SHALL say on every diff that the
+listing can omit an entity overwritten while it runs (C360Studio/semengine#821).
 
 #### Scenario: An entity the listing left out is not reported as added or removed
 
@@ -119,7 +128,8 @@ entity overwritten while it runs (C360Studio/semengine#821).
 - **WHEN** a version diff is requested for that `project`, `from`, `to`
 - **THEN** `A`'s `Get` is reported `removed` and is not counted unconfirmed, and `B`'s
   `Get` is covered only by the listing caveat
-- **AND** a symbol whose ID was shortened to fit the length limit is counted unconfirmed
+- **AND** a symbol whose ID was or may have been shortened, or whose other ID would exceed the
+  length limit, is counted unconfirmed
 
 #### Scenario: A version whose only entity was left out is recovered
 
@@ -144,7 +154,7 @@ entity overwritten while it runs (C360Studio/semengine#821).
 
 #### Scenario: An unconfirmed added or removed entry is named in the note
 
-- **WHEN** a symbol present on one side only cannot be confirmed (its ID was
-  shortened, the read fails, or the budget is spent)
+- **WHEN** a symbol present on one side only cannot be confirmed (its ID or
+  the other side's is or may be shortened, the read fails, or the budget is spent)
 - **THEN** it stays `added` or `removed`, and the note gives the number of
   unconfirmed entries and says the diff may be incomplete

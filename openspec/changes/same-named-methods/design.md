@@ -14,8 +14,11 @@ Drafted by claude (claude-opus-5-5, medium), the implementing run. Lines are at 
   (`ast.BuildScopedInstanceID`, `source/ast/entities.go:188`), plus a parameter-type hash in Java
   (`java/overloads.go:86`) and C++ (`cpp/parser.go:424`), and a setter or deleter suffix in Python.
 - `Build` shortens an instance when the ID passes 256 bytes (`entityid.go:71`), at a point that depends on the length of
-  `system`. It ends the result in a hash of the full instance. So one symbol can have two different instances in two
-  versions, but always the same hash.
+  `system`. It keeps the start and ends in a hash of the full instance. So one symbol can have two different instances
+  in two versions.
+- A trailing hash does not prove an ID was shortened. `SanitizeSegment` (`entityid.go:331`) ends a name it had to alter
+  in a hash of that name alone, so `A.__init__` and `B.__init__` in one Python file both end in `init__-759f8df0`, and
+  `_get` on two Go types ends in the same hash twice (run as a scratch test).
 - `otherSideID` (`versiondiff_confirm.go:170`) already swaps the system segment to read the other version's entity.
   `absenceProvable` (`:187`) refuses methods and all other languages, because the key does not fix their ID.
 - A Go method's link to its type is missing when the type has several declarations, as with build variants, and points
@@ -32,8 +35,16 @@ Counts from a scratch test that ran the real parsers over two releases each and 
 | OSH core 2.0.3, 2.0.7 | 172 / 2 / 48 / 25864 | 180 / 2 / 47 / 27847 | same as by ID |
 
 The testcontainers difference is two files whose package name changed. The key keeps the package, so they stay one
-removed and one added, as today. Under a realistic org and project name 208 OSH IDs were shortened, and all of them
-matched. In Go, 125 of 7,746 methods have no link to their type and 701 link to a type in another file.
+removed and one added, as today. In Go, 125 of 7,746 methods have no link to their type and 701 link to a type in another file.
+
+Shortening, on the OSH pair with a realistic org and project name. The true pairs come from a second parse under names
+so short that nothing is cut. The version labels are set by the test, so one pair of releases covers three cases:
+
+| Version labels | Cut in both | Cut in one | Wrong if text is compared | Wrong with D2 |
+| --- | --- | --- | --- | --- |
+| `v2.0.3`, `v2.0.7` (same length) | 98 | 0 | 0 | 0 |
+| `v1.9.0`, `v1.10.0` (1 byte apart) | 98 | 12 | 110 | 0 |
+| `main`, `v2.0.7-rc.1` (7 bytes apart), both directions | 78 | 117 | 195 | 0 |
 
 ## Goals / Non-Goals
 
@@ -51,19 +62,25 @@ the proposal.
 - C: a new stored fact naming the scope. Exact, but a source indexed once would not have it until indexed again.
 
 **D2. Shortened IDs.**
-- **A (recommended): compare instances by the hash of their full text**, which a shortened one ends in. One exported
-  helper in `entityid`, next to the code that shortens, also says whether the ID was shortened.
-- B: compare the text. Versions `v1.9.0` and `v1.10.0` would show every shortened symbol as removed and added.
+- **A (recommended): compare every instance at the room the longest system segment in the comparison leaves.** An
+  instance that fits there is compared as its whole text, so two that fit are never matched by a hash. One that does not
+  fit is cut to that room exactly as `Build` cuts it: a whole one from its text, and one already cut from the start it
+  kept and the hash it ends in. One helper in `entityid` shares the cutting code with `Build`.
+  An instance is taken as already cut only when it does not fit and ends in a hash that its name does not explain.
+- B: compare the text as stored. Every symbol in the table's fourth column would show as removed and added.
+- C: compare only the hash at the end. It merges the two `__init__` methods again.
 
 **D3. A Java or C++ method whose parameter types change.**
-- **A (recommended): removed plus added.** The same rule as a rename. Both entries are adjacent in the list.
+- **A (recommended): removed plus added.** The same rule as a rename.
 - B: pair what is left over when one removed and one added share path, scope and name. Keeps today's single "changed"
   entry, but needs a second matching pass and the scope's name, and has to guess among overloads.
   The OSH pair has no such case.
 
 **D4. Confirming a missing symbol.**
-- **A (recommended): a miss confirms when neither ID was shortened.** `absenceProvable` becomes one check, and the
-  Go-only branch and its helper go.
+- **A (recommended): a miss confirms only when the exact other ID is determined and fits.** The instance must be
+  certainly whole (no hash at its end, or the one its name explains), and the ID with the other version's system must
+  be within 256 bytes. If shortening or ambiguity prevents that, the entry is counted unconfirmed. `absenceProvable`
+  needs no language branch. The prefix, read budget, failed-read and listing rules stay.
 - B: keep the Go-function rule. Correct but says "unconfirmed" about entries that are confirmed.
 
 **D5. The order of the list.** `from_id`, then `to_id`, break ties. No option: the response is documented as
@@ -80,9 +97,10 @@ rule change; the other sentences moved or are already stated by a scenario.
 
 - A diff lists more entries, so a large one reaches `max_symbols` sooner. The cut is already reported.
 - More one-sided entries mean more exact reads. The existing limit of 2,000 is unchanged.
-- An instance can end in eight hex digits without being shortened, for example a file named `+page.svelte`. It still
-  matches its other version; a miss on it is reported unconfirmed. Only if the other version's ID is also shortened would
-  the pair show as removed and added.
+- A whole instance can end in a hash its name does not explain, such as the setter of a Python property `_x`. This
+  matters only when it fits in its own version but not at the longer version's room. It is then read as already cut: it
+  can show as removed and added, and two such setters could match only if the version labels differ in length by more
+  than the text between the class name and the hash. A missing one is reported unconfirmed.
 
 ## Migration Plan
 
