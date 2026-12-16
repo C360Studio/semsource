@@ -1,6 +1,7 @@
 # The sweep after a restart is no longer lost because the graph was not up yet
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:8ad15e5caf6b
 
 Track: design (adds two Requirements to `entity-staleness` and changes the staleness service's boot path).
 
