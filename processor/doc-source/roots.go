@@ -71,8 +71,9 @@ type rootState struct {
 	// directory put back in its place is not being watched, and a root that
 	// was a directory and has gone is no deleted file, whatever document an
 	// earlier file of that name left in the graph.
-	dir       os.FileInfo
-	stopWatch context.CancelFunc
+	dir os.FileInfo
+	// stopWatch ends the root's watch and returns once its watcher has closed.
+	stopWatch func()
 	// wake tells the root's sender that a sweep is owed now.
 	wake chan struct{}
 
@@ -315,7 +316,14 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 		return kind, nil
 	}
 	c.logger.Info("Doc-source fsnotify watching started", "path", r.path)
-	r.stopWatch = cancel
+	r.stopWatch = func() {
+		cancel()
+		// The handler closes changes after its fsnotify watcher. Until then a
+		// late inotify_rm_watch from the old watcher could hit the next one,
+		// which Linux gives the same descriptor number (#768). The component's
+		// stop ends the wait too.
+		_ = workerjoin.Channel(c.roots.ctx, changes)
+	}
 	c.workers.Go(func() {
 		for {
 			select {

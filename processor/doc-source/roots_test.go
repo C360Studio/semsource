@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -513,6 +514,69 @@ func TestDirectoryLostWhileWatchingRecovers(t *testing.T) {
 		f.write(docs, "later.md", docBody)
 		f.sweeps(docs)
 	}
+}
+
+// lingeringStore holds one armed Put past its cancellation, and with it the
+// watcher whose event is being read.
+type lingeringStore struct {
+	memBodyStore
+	armed     atomic.Bool
+	held      chan struct{} // closed once a Put is held
+	rewatched chan struct{} // closed if the root is watched again meanwhile
+	released  atomic.Bool
+}
+
+func (s *lingeringStore) Put(ctx context.Context, key string, data []byte) error {
+	if s.armed.CompareAndSwap(true, false) {
+		close(s.held)
+		<-ctx.Done()
+		select {
+		case <-s.rewatched:
+		case <-time.After(500 * time.Millisecond): // long enough for a tick that does not wait
+		}
+		s.released.Store(true)
+	}
+	return s.memBodyStore.Put(ctx, key, data)
+}
+
+// A replaced directory's old watcher has closed before the new one opens: on
+// Linux the two can share a descriptor number, and the old one's late
+// inotify_rm_watch would silently end the new watch (#768).
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestReplacedDirectoryIsWatchedAfterItsOldWatcherCloses(t *testing.T) {
+	base := t.TempDir()
+	docs := filepath.Join(base, "docs")
+	f := newRootsFixture(t, docs)
+	store := &lingeringStore{held: make(chan struct{}), rewatched: make(chan struct{})}
+	f.c.handler = dochandler.NewWithAuthority(f.c.authority,
+		dochandler.WithProject(f.c.config.Project),
+		dochandler.WithBodyStore(store, graph.BodyStoreInstance))
+	f.write(docs, "a.md", docBody)
+	f.start()
+	f.sweeps(docs)
+
+	store.armed.Store(true)
+	f.write(docs, "b.md", docBody)
+	select {
+	case <-store.held:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the old watcher never read b.md; the fixture is vacuous")
+	}
+	if err := os.Rename(docs, filepath.Join(base, "old")); err != nil {
+		t.Fatal(err)
+	}
+	f.write(docs, "n.md", docBody)
+	// The tick loop is idle until tickOne, so the hook can change.
+	f.c.beforeWatch = func(string) {
+		if !store.released.Load() {
+			t.Error("the root was watched again while its old watcher was still open")
+		}
+		close(store.rewatched)
+	}
+	f.tickOne("", 1)
+	f.sweeps(docs)
+	f.write(docs, "later.md", docBody)
+	f.sweeps(docs)
 }
 
 // After a restart, a missing root counts as deleted only when the graph holds
