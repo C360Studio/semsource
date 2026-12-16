@@ -328,7 +328,11 @@ func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted 
 		if once(name) {
 			pt.ID = typeID // otherwise no target, though its methods stay callable
 		}
-		for method, def := range scan.methods[name] {
+		methods := scan.methods[name]
+		if decl.spec.TypeParams != nil {
+			methods = scan.genericMethods[name]
+		}
+		for method, def := range methods {
 			if def == "" {
 				continue // competing or constrained declarations
 			}
