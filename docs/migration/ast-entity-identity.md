@@ -113,3 +113,39 @@ Fixed since this note was first written: Python, C and C++ collisions
 local interface or enum bodies no longer bind to the enclosing class
 ([#339](https://github.com/C360Studio/semsource/issues/339), #342); re-ingest drops predicates a source stopped
 emitting, on a known content change ([#336](https://github.com/C360Studio/semsource/issues/336), #346).
+
+## Later break: methods of generic Go types (#759)
+
+This one comes after the break above, in the first release that carries
+[#759](https://github.com/C360Studio/semsource/issues/759). It needs its own reset: **provision fresh storage and
+re-ingest.** Old IDs are not aliased or rewritten.
+
+**What changes.** A method of a generic Go type now has the type's name in its ID, as a plain type's method always had.
+`func (v *View[T]) Run()` in `view/view.go` was `...golang.method.view-view-go-Run` and is now
+`...golang.method.view-view-go-View-Run`. Type parameters are not part of the ID, so renaming one changes nothing. The
+method also links to its type, so `code_impact` on `View` lists `Run`, and `View.Run` in a document can link to it.
+A receiver written in parentheses, which `gofmt` removes, changes the same way. No other ID changes.
+
+**Why.** Two generic types in one file that each declare a `Get` shared one ID. The second method was missing, and its
+callers were listed under the first.
+
+**How to reset.**
+
+1. Put every source you added at runtime in the config file the stack mounts. The reset empties the retained
+   configuration.
+2. Stop the stack, remove only SemSource's NATS storage, and start the new release. Items 1 to 3 of the
+   [beta.13 adoption note](../integration/beta13-adoption-note.md) give the commands; read the new release for
+   `beta.13`.
+3. Wait for `/source-manifest/status` to report `phase: "ready"` and `index.ready: true`.
+4. Look up every saved entity ID again. A fresh store mints a new platform identity, so all of them change.
+
+**What you see if you upgrade in place.** Nothing refuses the old store and no message names the problem. Observed on a
+small store written by the old code and then opened by the new:
+
+- Callers move to the new IDs at the first start, but the old method entities stay.
+- **A source indexed once** (`watch: false`, no `index_interval`): the old copy is never marked. A lookup by name
+  returns both, and the type and the functions the method calls list it twice. A document that names the method without its
+  type keeps its link to the old copy, and a document added later gets no link.
+- **A watched source:** the old copies were marked `symbol_removed` at the first sweep, one minute after the start, and
+  the document link moved to the new ID. Lookups and `dependents` then leave the old copy out, but the caller list in
+  `code_context` still includes it.
