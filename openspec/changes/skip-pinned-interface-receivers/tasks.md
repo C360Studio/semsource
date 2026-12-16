@@ -2,6 +2,7 @@
 
 ## 0. Approval
 
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Tests that fail on main unless marked a guard
 
@@ -28,6 +29,11 @@
 - [x] 3.1 `task verify` to the end; `go test -race -tags=integration ./processor/ast-source/...`.
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of the new lines are each caught.
 - [x] 3.3 Recount semsparql with the built code: the `GetEntity` link is the only one lost.
+
+## Review round 1 (PR #766, at 83e3501)
+
+- [x] R1.1 The two shortened requirements in the spec delta keep every clause of the current text: `calls` only where a
+  function or method is called, and one declaration per receiver for a method. Both start from the text on main again.
 
 ## 4. Archive
 

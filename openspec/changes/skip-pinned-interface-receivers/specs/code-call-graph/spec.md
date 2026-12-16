@@ -2,11 +2,11 @@
 
 ### Requirement: Unresolved Go selector calls never produce a wrong edge
 
-A Go method selector whose receiver is an interface (except the pinned one kept below, #767), external (served by no
-indexed repository), generic, ambiguous or unsupported SHALL emit no method edge, and SHALL never be resolved by name
-against package functions. Package-qualified function calls keep resolving, but never to another path or definition, or
-through an import that does not bind the qualifier: a blank or dot import binds none. Resolved calls SHALL be
-deduplicated by target.
+A Go method selector whose receiver is an interface (except #767), external (served by no indexed repository),
+generic, ambiguous or otherwise unsupported SHALL emit no method edge, and SHALL never be resolved by its method name
+against package functions. Package-qualified function calls keep resolving, but never through an import that does not
+bind the qualifier, or to another path or definition: a blank or dot import binds none. Resolved calls SHALL be
+deduplicated by target, not by spelling.
 
 #### Scenario: Interface receiver is inert
 
@@ -85,7 +85,7 @@ deduplicated by target.
   `c.Run()`, both `A` and `B` declaring `Run`
 - **THEN** the caller's `calls` includes both `A`'s and `B`'s `Run`
 
-#### Scenario: A hand-resolved call on an interface of the pinned version keeps a wrong edge
+#### Scenario: A hand-resolved call on an interface of the pinned version keeps a wrong edge (#767)
 
 - **GIVEN** the caller pins a version declaring `type View interface{ Run() }`, and the indexed checkout of that library
   declares `type View struct{}` with a method `Run`
@@ -226,11 +226,11 @@ index admitted. Neither the caller's pinned version nor the peer's disk SHALL be
 
 ### Requirement: Checked Go uses of another indexed repository's declarations link to its admitted entity
 
-A type-checked use of another indexed repository's package-level type, interface, constant, variable or generic
-function, or a generic type's method, SHALL give the enclosing entity a `uses` edge, or `calls` where it is called, to
-the ID that repository's last successful index admitted, under cross-repository calls' import conditions. A name
-declared there other than once in an unconstrained non-test file SHALL get no edge, nor SHALL a method whose receiver
-is an interface in the pinned version.
+A checked use of another indexed repository's package-level type, interface, constant, variable or generic function,
+or a generic type's method, SHALL give the enclosing entity a `uses` edge, or `calls` where a function or method is
+called, to the ID that repository's last successful index admitted, under cross-repository calls' import conditions.
+That name (a method's, on its type, not a pinned interface) SHALL have one declaration there, in an unconstrained
+non-test file, or SHALL get no edge.
 
 #### Scenario: A type, a constant and a variable of another repository
 
