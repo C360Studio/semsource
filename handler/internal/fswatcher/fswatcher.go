@@ -198,7 +198,15 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 
 // Stop closes the underlying fsnotify watcher, which causes processEvents to
 // exit and close the Events channel.
+//
+// It reads errors until the close is over: on Linux fsnotify sends one while
+// holding the lock Close needs, and once ctx is cancelled, or when Start
+// failed, nothing else receives it (#768).
 func (w *FSWatcher) Stop() error {
+	go func() {
+		for range w.watcher.Errors { // closed by fsnotify once it has stopped
+		}
+	}()
 	return w.watcher.Close()
 }
 

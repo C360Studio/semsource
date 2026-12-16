@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	gtypes "github.com/c360studio/semengine/graph"
@@ -516,67 +516,89 @@ func TestDirectoryLostWhileWatchingRecovers(t *testing.T) {
 	}
 }
 
-// lingeringStore holds one armed Put past its cancellation, and with it the
-// watcher whose event is being read.
-type lingeringStore struct {
-	memBodyStore
-	armed     atomic.Bool
-	held      chan struct{} // closed once a Put is held
-	rewatched chan struct{} // closed if the root is watched again meanwhile
-	released  atomic.Bool
-}
-
-func (s *lingeringStore) Put(ctx context.Context, key string, data []byte) error {
-	if s.armed.CompareAndSwap(true, false) {
-		close(s.held)
-		<-ctx.Done()
-		select {
-		case <-s.rewatched:
-		case <-time.After(500 * time.Millisecond): // long enough for a tick that does not wait
-		}
-		s.released.Store(true)
-	}
-	return s.memBodyStore.Put(ctx, key, data)
-}
-
-// A replaced directory's old watcher has closed before the new one opens: on
-// Linux the two can share a descriptor number, and the old one's late
-// inotify_rm_watch would silently end the new watch (#768).
+// A root that changed stays what it was until its old watcher has closed, so
+// no new one opens before: on Linux the two can share a descriptor number, and
+// the old one's late inotify_rm_watch would end the new watch (#768). The
+// component stopping ends the wait.
 // spec: entity-staleness / An unavailable docs root does not hold back its siblings
-func TestReplacedDirectoryIsWatchedAfterItsOldWatcherCloses(t *testing.T) {
+func TestChangedRootWaitsForItsOldWatcherToClose(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			watchCtx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			changes := make(chan handler.ChangeEvent)
+			r := &rootState{path: filepath.Join(t.TempDir(), "gone"), kind: rootDirectory, cancelWatch: cancel, changes: changes}
+			returned := make(chan struct{})
+			go func() {
+				(&Component{}).noticeChange(ctx, r)
+				close(returned)
+			}()
+
+			synctest.Wait()
+			if watchCtx.Err() == nil {
+				t.Error("the old watch was not cancelled")
+			}
+			select {
+			case <-returned:
+				t.Fatal("the root was given up while its old watcher was still open")
+			default:
+			}
+			if stopped {
+				stop()
+			} else {
+				close(changes)
+			}
+			synctest.Wait()
+			select {
+			case <-returned:
+			default:
+				t.Fatalf("still waiting; stopped = %v", stopped)
+			}
+			if got := r.currentKind(); got != rootUnavailable {
+				t.Errorf("kind = %v, want unavailable", got)
+			}
+		})
+	}
+}
+
+// A directory replaced by another and removed at once can make fsnotify report an error
+// on Linux while its watcher is being closed. The root recovers, its sibling
+// is still looked after, and the component stops.
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestDirectoryReplacedAndRemovedAtOnceRecovers(t *testing.T) {
 	base := t.TempDir()
-	docs := filepath.Join(base, "docs")
-	f := newRootsFixture(t, docs)
-	store := &lingeringStore{held: make(chan struct{}), rewatched: make(chan struct{})}
-	f.c.handler = dochandler.NewWithAuthority(f.c.authority,
-		dochandler.WithProject(f.c.config.Project),
-		dochandler.WithBodyStore(store, graph.BodyStoreInstance))
+	docs, guides, old := filepath.Join(base, "docs"), filepath.Join(base, "guides"), filepath.Join(base, "old")
+	f := newRootsFixture(t, docs, guides)
 	f.write(docs, "a.md", docBody)
 	f.start()
 	f.sweeps(docs)
 
-	store.armed.Store(true)
-	f.write(docs, "b.md", docBody)
-	select {
-	case <-store.held:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the old watcher never read b.md; the fixture is vacuous")
-	}
-	if err := os.Rename(docs, filepath.Join(base, "old")); err != nil {
-		t.Fatal(err)
-	}
-	f.write(docs, "n.md", docBody)
-	// The tick loop is idle until tickOne, so the hook can change.
-	f.c.beforeWatch = func(string) {
-		if !store.released.Load() {
-			t.Error("the root was watched again while its old watcher was still open")
+	// The replacement exists first, so it cannot get the old one's inode.
+	replace := func() {
+		next := filepath.Join(base, "next")
+		f.write(next, "n.md", docBody)
+		for _, move := range [][2]string{{docs, old}, {next, docs}} {
+			if err := os.Rename(move[0], move[1]); err != nil {
+				t.Fatal(err)
+			}
 		}
-		close(store.rewatched)
+		mustRemove(t, old)
 	}
+	f.write(guides, "g.md", docBody)
+	replace()
 	f.tickOne("", 1)
-	f.sweeps(docs)
+	f.sweeps(docs, guides)
 	f.write(docs, "later.md", docBody)
 	f.sweeps(docs)
+
+	replace() // and stopped while the same error may be on its way
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := f.c.Stop(ctx); err != nil {
+		t.Errorf("stop: %v", err)
+	}
 }
 
 // After a restart, a missing root counts as deleted only when the graph holds
@@ -658,7 +680,7 @@ func TestFailedWatchStillSweeps(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 	f.start()
 	f.sweeps(root)
-	if f.c.roots.roots[0].stopWatch != nil {
+	if f.c.roots.roots[0].cancelWatch != nil {
 		t.Fatal("the root is watched; the fixture is vacuous")
 	}
 	f.advance(2 * time.Hour)
