@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,10 @@ type WatchConfig struct {
 	// FileExtensions lists file extensions to watch (e.g. [".md", ".txt"]).
 	// Extensions without a leading dot are accepted and normalized.
 	FileExtensions []string
+
+	// FileNames lists exact base names to watch besides FileExtensions, for
+	// files that have no extension (e.g. ["Dockerfile"]).
+	FileNames []string
 
 	// ExcludeDirs lists directory base names to skip (e.g. [".git", "vendor"]).
 	ExcludeDirs []string
@@ -376,7 +381,7 @@ func (w *FSWatcher) forget(dir string) {
 
 // queue makes op the pending change of path, if it is a watched kind of file.
 func (w *FSWatcher) queue(path string, op fsnotify.Op) {
-	if !w.extensions[strings.ToLower(filepath.Ext(path))] {
+	if !w.extensions[strings.ToLower(filepath.Ext(path))] && !slices.Contains(w.config.FileNames, filepath.Base(path)) {
 		return
 	}
 	// Skip files inside excluded directories.
