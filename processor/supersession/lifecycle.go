@@ -15,6 +15,7 @@ import (
 
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/natsclient"
 	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/c360studio/semsource/graph"
@@ -120,7 +121,7 @@ func (c *Component) validateLinksOnly(req graph.LifecycleRunRequest) error {
 	if req.Org != c.authority.Org {
 		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
 	}
-	if req.Reason != "" || len(req.Systems) > 0 || req.RootPath != "" || req.Absent != nil || req.Owner != "" || len(req.Deleted) > 0 {
+	if req.Reason != "" || len(req.Systems) > 0 || req.RootPath != "" || req.Absent != nil || req.Owner != "" || len(req.Deleted) > 0 || req.SeedSweep {
 		return fmt.Errorf("lifecycle run: a links-only request carries only org")
 	}
 	return nil
@@ -157,7 +158,8 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 	// lookup refused as revision_not_reached (it asks for a revision written a
 	// moment before) or index_not_ready (the index's initial build), or the linker
 	// reading a passage written after the attempt's head (it starts again from
-	// a head covering that passage), re-runs the pass, which re-reads current state, and only
+	// a head covering that passage), or a seed sweep's transient listing or marker
+	// failure (nothing else repeats that sweep, #741), re-runs the pass, which re-reads current state, and only
 	// lifecycleAttempts times; the gate stays
 	// held across attempts (no attempt acquires it, so holding cannot deadlock,
 	// and no other pass interleaves). Every other failure returns at once.
@@ -174,12 +176,13 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 		if err == nil || !conflictOnly || attempt == lifecycleAttempts || ctx.Err() != nil {
 			return total, err
 		}
-		c.logger.Info("lifecycle pass hit revision_mismatch or an index behind its revision; re-running",
+		c.logger.Info("lifecycle pass failed on something a re-run can pass; re-running",
 			"systems", req.Systems, "root_path", req.RootPath, "attempt", attempt, "error", err)
 		// An index behind the asked revision, or still building, catches up by
 		// itself; re-asking at
 		// once, as at the end of a seed, would spend every attempt in its lag.
-		if isIndexBehind(err) && c.indexRetryWait > 0 {
+		// A seed sweep's outage likewise needs a moment.
+		if (isIndexBehind(err) || req.SeedSweep) && c.indexRetryWait > 0 {
 			select {
 			case <-time.After(c.indexRetryWait):
 			case <-ctx.Done():
@@ -190,22 +193,24 @@ func (c *Component) runLifecyclePass(ctx context.Context, req graph.LifecycleRun
 }
 
 // indexRetryWait is how long a pass waits before re-running when the graph
-// index had not reached the revision the doc linker asked for.
+// index had not reached the revision the doc linker asked for, and how long a
+// seed sweep waits.
 const indexRetryWait = 2 * time.Second
 
 // lifecycleAttempts bounds the passes one request runs when every failure is
-// revision_mismatch (owner ruling on #424).
+// one a re-run can pass (owner ruling on #424).
 const lifecycleAttempts = 3
 
 // lifecycleAttempt is one read-decide-write pass. conflictOnly reports that
-// every failure it returns is a revision_mismatch refusal, which wrote nothing.
+// every failure it returns is a revision_mismatch refusal, which wrote nothing,
+// or, for a seed sweep, a transient listing or marker failure.
 func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (resp graph.LifecycleRunResponse, conflictOnly bool, err error) {
 	prefix := c.authority.Org + "." + c.authority.Platform
 	// The head bounds the linker's index lookups below the listing (D3).
 	head, headErr := c.entityStatesHead(ctx)
 	entities, truncated, err := q.queryPrefixAll(ctx, prefix, c.config.maxEntities())
 	if err != nil {
-		return graph.LifecycleRunResponse{}, false, fmt.Errorf("enumerate entities: %w", err)
+		return graph.LifecycleRunResponse{}, req.SeedSweep && transientOnly(err), fmt.Errorf("enumerate entities: %w", err)
 	}
 
 	if truncated {
@@ -272,7 +277,7 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, linkInput{
 		entities: append(slices.Clone(entities), omitted...), applied: applied,
 		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities) - found,
-	}, conflictOnly, failures)
+	}, conflictOnly || req.SeedSweep && transientOnly(failures), failures)
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
@@ -429,6 +434,30 @@ func (c *Component) cancellableStat(ctx context.Context, stat func(string) bool)
 func isRevisionMismatch(err error) bool {
 	var me *projection.MutationError
 	return errors.As(err, &me) && me.Code == gtypes.ErrorCodeRevisionMismatch
+}
+
+// transientOnly reports whether every failure err joins is one that a pass
+// run again from fresh state can be spared: a revision_mismatch, or a
+// transient error.
+func transientOnly(err error) bool {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		errs := joined.Unwrap()
+		for _, e := range errs {
+			if !transientOnly(e) {
+				return false
+			}
+		}
+		return len(errs) > 0
+	}
+	var me *projection.MutationError
+	if errors.As(err, &me) && me.Kind == projection.MutationCommitUnknown {
+		// Classed fatal because sending such a write again could apply it
+		// twice. A new pass does not send it again: it reads the marker and
+		// writes only what still differs, so the cause under that class decides.
+		cause := errors.Unwrap(me.Err)
+		return cause != nil && transientOnly(cause)
+	}
+	return isRevisionMismatch(err) || errs.IsTransient(err) || natsclient.IsNoResponders(err)
 }
 
 // lifecycleScope selects the entities a pass judges: those in the request's

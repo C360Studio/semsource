@@ -215,7 +215,7 @@ func (c *Component) Start(ctx context.Context) error {
 	c.logger.Info("supersession listening for version-diff queries", "subject", versionDiffSubject)
 	c.logger.Info("supersession listening for lifecycle-run requests", "subject", graph.LifecycleTriggerSubject)
 
-	c.workers.Go(func() { c.runLifecycleQueue(runCtx) })
+	c.workers.Go(func() { c.runLifecycleWorker(runCtx, q) })
 	c.workers.Go(func() { c.runLinksClock(runCtx) })
 
 	if d := c.config.intervalDuration(); d > 0 {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/c360studio/semengine/component"
+	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/natstest"
@@ -21,9 +22,17 @@ func TestIntegrationLifecycleQueueAfterRestart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 
-	// graph.query.prefix answers an empty page, but only once released.
+	// graph.query.prefix answers the readiness probe at once, and a pass's
+	// listing with an empty page, but only once released.
 	entered, release := make(chan struct{}, 16), make(chan struct{})
-	prefix, err := tc.Client.SubscribeForRequests(ctx, prefixQuerySubject, func(reqCtx context.Context, _ []byte) ([]byte, error) {
+	prefix, err := tc.Client.SubscribeForRequests(ctx, prefixQuerySubject, func(reqCtx context.Context, raw []byte) ([]byte, error) {
+		var req gtypes.PrefixQueryRequest
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return nil, err
+		}
+		if req.Limit == 1 {
+			return []byte(`{"entities":[]}`), nil
+		}
 		entered <- struct{}{}
 		select {
 		case <-release:

@@ -113,6 +113,12 @@ type LifecycleRunRequest struct {
 	// indexed once may never go stale, yet its passages still link. It carries
 	// only Org; a Reason, Systems, RootPath, Absent, Owner or Deleted refuses it.
 	LinksOnly bool `json:"links_only,omitempty"`
+
+	// SeedSweep marks the one sweep a config or media source sends for a root
+	// after its seed. Nothing repeats that sweep, so its pass also runs again,
+	// within the usual attempts, when it fails transiently. Sweeps that recur
+	// leave it unset.
+	SeedSweep bool `json:"seed_sweep,omitempty"`
 }
 
 // LinksOnlyRequest is the one links-only request shape for org.

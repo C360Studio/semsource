@@ -1,11 +1,17 @@
 package cfgfilesource
 
 import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
@@ -139,4 +145,48 @@ func TestCfgfileSeedSweepOnlyWhenWatching(t *testing.T) {
 	if got := watching.seedSweepRoots(); !reflect.DeepEqual(got, paths) {
 		t.Errorf("watching seed sweeps %v, want %v", got, paths)
 	}
+}
+
+// The seed sweep marks its requests, and sends a refused one again every 30
+// seconds until it is accepted; a watch trigger is sent once, unmarked.
+// spec: entity-staleness / A seed sweep is not lost to the boot
+func TestCfgfileSeedSweepSendsARefusedRequestAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sent []graph.LifecycleRunRequest
+		refuse := 1
+		c := &Component{authority: entityid.Authority{Org: "acme", Platform: "test-a1b2c3"},
+			config: Config{Org: "acme", Paths: []string{"/workspace/svc", "/workspace/web"}, WatchEnabled: true},
+			logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			publishLifecycle: func(_ context.Context, req graph.LifecycleRunRequest) error {
+				sent = append(sent, req)
+				if len(sent) <= refuse {
+					return errors.New("refused")
+				}
+				return nil
+			}}
+		start := time.Now()
+		c.seedSweep(context.Background())
+		if took := time.Since(start); took != 30*time.Second {
+			t.Errorf("one refusal took %v, want 30s", took)
+		}
+		var roots []string
+		for _, req := range sent {
+			if !req.SeedSweep || req.Reason != graph.LifecycleReasonPathMissing {
+				t.Errorf("seed sweep sent %+v, want it marked, with reason path_missing", req)
+			}
+			roots = append(roots, req.RootPath)
+		}
+		if want := []string{"/workspace/svc", "/workspace/svc", "/workspace/web"}; !reflect.DeepEqual(roots, want) {
+			t.Errorf("sent %v, want %v", roots, want)
+		}
+
+		sent, refuse = nil, 1
+		c.triggerLifecycleRuns(context.Background(), "/workspace/svc/go.mod")
+		if err := c.workers.Wait(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if len(sent) != 1 || sent[0].SeedSweep {
+			t.Errorf("a refused watch trigger sent %+v, want one unmarked request", sent)
+		}
+	})
 }

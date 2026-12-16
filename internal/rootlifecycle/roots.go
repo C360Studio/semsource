@@ -24,6 +24,9 @@ import (
 // triggerTimeout bounds the background NATS round trip triggering one pass.
 const triggerTimeout = 30 * time.Second
 
+// resendInterval is how long a refused seed sweep waits before it is sent again.
+const resendInterval = 30 * time.Second
+
 // Config describes one source's roots.
 type Config struct {
 	// Instance is the source's instance name; with the root it forms the
@@ -100,9 +103,25 @@ func (r *Roots) SweepRoots() []string {
 
 // Sweep runs the pass for every root the settled seed sweeps, so a file
 // deleted while the process was down is marked and one re-created is cleared.
+// It returns once every sweep is accepted or ctx ends.
 func (r *Roots) Sweep(ctx context.Context) {
 	for _, root := range r.SweepRoots() {
-		r.Run(ctx, root, graph.LifecycleReasonPathMissing)
+		req := r.Request(root, graph.LifecycleReasonPathMissing)
+		req.SeedSweep = true
+		UntilAccepted(ctx, func() bool { return r.send(ctx, req) })
+	}
+}
+
+// UntilAccepted calls send until it reports the request accepted, waiting
+// resendInterval between calls, or until ctx ends. Nothing else repeats a seed
+// sweep, so a refused one would be lost until the next restart.
+func UntilAccepted(ctx context.Context, send func() bool) {
+	for !send() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(resendInterval):
+		}
 	}
 }
 
@@ -142,12 +161,16 @@ func (r *Roots) TriggerFor(ctx context.Context, path string) {
 // accepted it. A failure is reported on the transition into it: while it
 // fails, staleness marking has stopped.
 func (r *Roots) Run(ctx context.Context, root, reason string) bool {
+	return r.send(ctx, r.Request(root, reason))
+}
+
+func (r *Roots) send(ctx context.Context, req graph.LifecycleRunRequest) bool {
 	runCtx, cancel := context.WithTimeout(ctx, triggerTimeout)
 	defer cancel()
-	if err := r.cfg.Publish(runCtx, r.Request(root, reason)); err != nil {
+	if err := r.cfg.Publish(runCtx, req); err != nil {
 		r.failing.Enter(r.cfg.Logger,
 			"staleness lifecycle trigger is failing — retractions may linger",
-			"root", root, "reason", reason, "error", err)
+			"root", req.RootPath, "reason", req.Reason, "error", err)
 		return false
 	}
 	r.failing.Clear(r.cfg.Logger, "staleness lifecycle trigger recovered")
