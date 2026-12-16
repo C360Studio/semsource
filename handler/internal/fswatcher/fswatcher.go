@@ -25,6 +25,7 @@ import (
 	"github.com/c360studio/semsource/handler"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
+	"github.com/c360studio/semsource/internal/workerjoin"
 	"github.com/fsnotify/fsnotify"
 )
 
@@ -198,7 +199,13 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 
 // Stop closes the underlying fsnotify watcher, which causes processEvents to
 // exit and close the Events channel.
+//
+// It reads errors until the close is over: on Linux fsnotify sends one while
+// holding the lock Close needs, and once ctx is cancelled, or when Start
+// failed, nothing else receives it (#768).
 func (w *FSWatcher) Stop() error {
+	// fsnotify closes Errors once it has stopped.
+	go func() { _ = workerjoin.Channel(context.Background(), w.watcher.Errors) }()
 	return w.watcher.Close()
 }
 
