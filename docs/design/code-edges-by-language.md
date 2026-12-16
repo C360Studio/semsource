@@ -93,7 +93,11 @@ and test files, and the using module must not be under a `go.work` or replace th
   type-checked (`link-cross-repo-go-uses`, #731). A file under a build tag the check does not load is hand-resolved.
 - A vendored dependency links to the repository indexed under its import path. The copy under `vendor/`, where a source
   indexes it, is the target of checked uses only while no indexed repository serves that import.
-- Struct fields, methods of generic types, and types that implement the interface without naming it (#740) do not link.
+- A call to a method of a generic type links, and the method used as a value links as `uses`, only from a file that was
+  type-checked (#755). This covers calls through an embedded generic type and through an alias of an instantiation. The
+  hand resolver follows no generic type, in this repository or another, so a call from a hand-resolved file gets no
+  method edge.
+- Struct fields, and types that implement the interface without naming it (#740), do not link.
 
 ## How Go finds interface implementers, and what it drops
 

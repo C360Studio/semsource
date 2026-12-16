@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os/exec"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/c360studio/semsource/internal/testutil"
@@ -164,4 +165,81 @@ func TestFrozenRelinkLinksAVendoredDependency(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPeerGenericMethodCallsFollowTheOtherRepositorysIndex: a consumer indexed
+// before the repository whose generic type it calls gains the call at its next
+// sweep or, indexed once, at its re-link, with no source edit; a method that
+// repository then removes loses its caller at the next sweep.
+// spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
+// spec: code-call-graph / A Go path indexed once re-links when another path's first view arrives after its peer read
+func TestPeerGenericMethodCallsFollowTheOtherRepositorysIndex(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go command on PATH")
+	}
+	engine := map[string]string{"go.mod": "module example.org/engine\n\ngo 1.22\n",
+		"view/view.go": "package view\n\ntype View[T any] struct{}\n",
+		"view/run.go":  "package view\n\nfunc (*View[T]) Run() {}\n"}
+	goSum := testutil.ServeGoModule(t, "example.org/engine", engine)
+	caller := semsourceast.NewCodeEntity(peerAuth, "golang", "app", semsourceast.TypeFunction, "Use", "use/use.go").ID
+	want := []any{peerAuth.Org + "." + peerAuth.Platform + ".engine.golang.method.view-run-go-View-Run"}
+
+	// linked keeps the last calls that name an entity, not a raw or external one.
+	linked := func(t *testing.T, client *recordingClient) []any {
+		return slices.DeleteFunc(slices.Clone(lastCalls(t, client, caller)), func(o any) bool {
+			s, _ := o.(string)
+			return !strings.Contains(s, ".golang.")
+		})
+	}
+	setup := func(t *testing.T) (f *relinkFixture, ca, ce *Component, app, eng *pathWatcher, client *recordingClient, engDir string) {
+		f = newRelinkFixture(t)
+		appDir := t.TempDir()
+		engDir = t.TempDir()
+		writeFiles(t, engDir, engine)
+		writeFiles(t, appDir, map[string]string{
+			"go.mod":     "module example.org/app\n\ngo 1.22\n\nrequire example.org/engine v1.0.0\n",
+			"go.sum":     goSum,
+			"use/use.go": "package use\n\nimport \"example.org/engine/view\"\n\nfunc Use(v *view.View[int]) { v.Run() }\n",
+		})
+		app = newPeerPath(t, peerAuth, "app", appDir)
+		eng = newPeerPath(t, peerAuth, "engine", engDir)
+		ca, client = f.component(app)
+		ce, _ = f.component(eng)
+		seed(t, ca, app)
+		f.wait(ca)
+		if got := linked(t, client); len(got) != 0 {
+			t.Fatalf("fixture: before the engine's first index Use calls %v", got)
+		}
+		seed(t, ce, eng)
+		return
+	}
+
+	t.Run("sweep, then removal", func(t *testing.T) {
+		f, ca, ce, app, eng, client, engDir := setup(t)
+		reindex(t, ca, app)
+		f.wait(ca)
+		if got := linked(t, client); !slices.Equal(got, want) {
+			t.Fatalf("after the sweep Use calls %v, want %v", got, want)
+		}
+		writeFiles(t, engDir, map[string]string{"view/run.go": "package view\n"})
+		reindex(t, ce, eng)
+		before := msgCount(client)
+		reindex(t, ca, app)
+		f.wait(ca)
+		if msgCount(client) == before {
+			t.Fatal("the sweep after the method's removal republished nothing")
+		}
+		if got := linked(t, client); len(got) != 0 {
+			t.Fatalf("after the method's removal Use calls %v, want none", got)
+		}
+	})
+
+	t.Run("frozen re-link", func(t *testing.T) {
+		f, ca, ce, _, _, client, _ := setup(t)
+		f.finishSeed(ce)
+		f.finishSeed(ca)
+		if got := linked(t, client); !slices.Equal(got, want) {
+			t.Fatalf("after the re-link Use calls %v, want %v", got, want)
+		}
+	})
 }

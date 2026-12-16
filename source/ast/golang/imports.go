@@ -74,6 +74,10 @@ type pkgTypesEntry struct {
 	// valueDecls is every own-package declaration of each package constant
 	// and variable. Only BuildView reads it (link-cross-repo-go-uses D1).
 	valueDecls map[string][]goValueDecl
+	// genericMethods is methods for receivers with type parameters
+	// (`*Box[T]`). Only BuildView reads it: the hand resolver links no call on
+	// a generic type of its own repository (#755).
+	genericMethods map[string]map[string]string
 }
 
 // goValueDecl is one package-level constant or variable declaration.
@@ -277,6 +281,7 @@ func newPkgTypesEntry(sig string) pkgTypesEntry {
 		methodSeen:     make(map[string]map[string]bool),
 		typeCands:      make(map[string][]goTypeCand),
 		valueDecls:     make(map[string][]goValueDecl),
+		genericMethods: make(map[string]map[string]string),
 	}
 }
 
@@ -409,7 +414,7 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 			}
 			if d.Recv != nil {
 				if ownPackage {
-					harvestMethod(entry.methods, d, rel, constrained)
+					harvestMethod(entry.methods, entry.genericMethods, d, rel, constrained)
 					entry.recordMethodDecl(d, rel, imports)
 					if t, ok := recvTypeName(d); ok {
 						if entry.methodSeen[t] == nil {
@@ -498,9 +503,6 @@ func harvestStructFields(fields map[string]map[string]goDeclType, ambiguous map[
 	fields[name] = m
 }
 
-// harvestMethod records a method under its receiver's type name. A blank
-// method is not recorded, nor a method on a generic type, whose receiver
-// (`*Box[T]`) is no bare ident.
 // recvTypeName returns the receiver's base type name when the receiver is a
 // legal method receiver: one field with at most one name, whose type is T or
 // *T with any parentheses around the whole or the pointee (`(T)`, `*(T)`,
@@ -527,13 +529,22 @@ func recvTypeName(d *goast.FuncDecl) (string, bool) {
 	return id.Name, true
 }
 
-func harvestMethod(methods map[string]map[string]string, d *goast.FuncDecl, rel string, constrained bool) {
+// harvestMethod records a method under its receiver's type name, in generic
+// when the receiver has type parameters (`*Box[T]`) and in methods otherwise.
+// A blank method is not recorded.
+func harvestMethod(methods, generic map[string]map[string]string, d *goast.FuncDecl, rel string, constrained bool) {
 	if len(d.Recv.List) == 0 || d.Name.Name == "_" {
 		return
 	}
 	recv := d.Recv.List[0].Type
 	if s, ok := recv.(*goast.StarExpr); ok {
 		recv = s.X
+	}
+	switch t := recv.(type) {
+	case *goast.IndexExpr:
+		recv, methods = t.X, generic
+	case *goast.IndexListExpr:
+		recv, methods = t.X, generic
 	}
 	id, ok := recv.(*goast.Ident)
 	if !ok {

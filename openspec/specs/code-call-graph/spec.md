@@ -936,10 +936,11 @@ package loaded only to find field owners (one `./...` skips) SHALL get normal ch
 
 ### Requirement: Checked Go uses of another indexed repository's declarations link to its admitted entity
 
-A type-checked use of a package-level type, interface, constant, variable or generic function of another indexed
-repository SHALL give the enclosing entity a `uses` edge, or a `calls` edge where a generic function is called, to the
-ID that repository's last successful index admitted, under the import conditions cross-repository calls have. The name
-SHALL have exactly one declaration there, in an unconstrained non-test file; otherwise the use SHALL get no edge.
+A type-checked use of another indexed repository's package-level type, interface, constant, variable or generic
+function, or of a generic type's method, SHALL give the enclosing entity a `uses` edge, or a `calls` edge where a
+function or method is called, to the ID that repository's last successful index admitted, under cross-repository
+calls' import conditions. That name (a method's, on its type) SHALL have one declaration there, in an
+unconstrained non-test file, or the use SHALL get no edge.
 
 #### Scenario: A type, a constant and a variable of another repository
 
@@ -962,6 +963,24 @@ SHALL have exactly one declaration there, in an unconstrained non-test file; oth
 
 - **GIVEN** a hand-resolved package with `v := metric.RegisterOrGet(r, c)` followed by `v.Inc()`
 - **THEN** the caller has a `calls` edge to `RegisterOrGet`, and the result types no local, so `v.Inc()` adds no edge
+
+#### Scenario: A method of a generic type
+
+- **GIVEN** semengine declares `type View[T any] struct` with a method `Run`, and semteams' checked
+  `startActivityView` calls `view.Run(ctx)` on a `*graphview.View[activityRecord]`
+- **THEN** it has a `calls` edge to the `...golang.method.pkg-graphview-view-go-View-Run` ID semengine's source admitted
+- **AND** a checked function that takes `view.Run` as a value has a `uses` edge to it
+
+#### Scenario: A generic type's method reached through another type
+
+- **WHEN** a checked function calls such a method through a struct that embeds an instantiation of the type, in either
+  repository, or through an alias of an instantiation
+- **THEN** its `calls` edge targets the method declared on the generic type
+
+#### Scenario: A generic type's method called from a hand-resolved package
+
+- **WHEN** a hand-resolved package calls `view.Run(ctx)` on a `*graphview.View[activityRecord]`
+- **THEN** the call gets no edge to a method, as a call on a generic type of its own repository gets none
 
 #### Scenario: A name that does not resolve to one declaration
 
