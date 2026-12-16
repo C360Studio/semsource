@@ -196,3 +196,144 @@ func F(v *view.View[int], l *Local[int], h *Holder, p *view.Plain) {
 		t.Errorf("viaReceiver calls methods %v, want none", got)
 	}
 }
+
+// skewedEngine is the checkout that is indexed: View and Plain are generic.
+var skewedEngine = map[string]string{
+	"go.mod": "module example.org/engine\n\ngo 1.22\n",
+	"view/view.go": `package view
+
+type View[T any] struct{}
+
+func (View[T]) Run() {}
+
+type Holder struct{ V View[int] }
+
+func New() View[int] { return View[int]{} }
+`,
+}
+
+// TestPinnedVersionWithoutTheGenericMethodGetsNoEdge: the consumer compiles
+// against an older version in which the name is no generic concrete type. A
+// call or value there selected no method of a generic type, so it links to
+// none, type-checked or not, on the check and when it is applied again. A pin
+// that has the generic type links, in checked code alone.
+// spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
+// spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+func TestPinnedVersionWithoutTheGenericMethodGetsNoEdge(t *testing.T) {
+	needGo(t)
+	const runID = "acme.test.engine.golang.method.view-view-go-View-Run"
+	const rest = "\n\ntype Holder struct{ V View%s }\n\nfunc New() View%s { return Make() }\n"
+	for _, tc := range []struct {
+		name, decl, arg string
+		links           bool
+	}{
+		{"interface", "type View interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View { return impl{} }", "", false},
+		{"generic interface", "type View[T any] interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View[int] { return impl{} }", "[int]", false},
+		{"plain type", "type View struct{}\n\nfunc (View) Run() {}\n\nfunc Make() View { return View{} }", "", false},
+		{"generic type", "type View[T any] struct{}\n\nfunc (View[T]) Run() {}\n\nfunc Make() View[int] { return View[int]{} }", "[int]", true},
+	} {
+		pinned := map[string]string{
+			"go.mod":       "module example.org/engine\n\ngo 1.22\n",
+			"view/view.go": "package view\n\n" + tc.decl + strings.ReplaceAll(rest, "%s", tc.arg),
+		}
+		src := strings.ReplaceAll(`package use
+
+import "example.org/engine/view"
+
+type S struct{ v view.View%s }
+
+func Param(v view.View%s) { v.Run() }
+
+func Value(v view.View%s) func() { return v.Run }
+
+func (s *S) Field() { s.v.Run() }
+
+func PeerField(h view.Holder) { h.V.Run() }
+
+func Constructed() {
+	v := view.New()
+	v.Run()
+}
+`, "%s", tc.arg)
+		ids := map[string]string{
+			"Param":       peerFunction("app", "Param", "use/use.go"),
+			"Value":       peerFunction("app", "Value", "use/use.go"),
+			"Field":       peerMethod("app", "S", "Field", "use/use.go"),
+			"PeerField":   peerFunction("app", "PeerField", "use/use.go"),
+			"Constructed": peerFunction("app", "Constructed", "use/use.go"),
+		}
+		for _, vendored := range []bool{false, true} {
+			name := tc.name
+			files := map[string]string{"go.mod": usesGoMod, "use/use.go": src}
+			if vendored {
+				name += ", vendored"
+				files["vendor/modules.txt"] = "# example.org/engine v1.0.0\n## explicit; go 1.22\nexample.org/engine/view\n"
+				files["vendor/example.org/engine/view/view.go"] = pinned["view/view.go"]
+			}
+			t.Run(name, func(t *testing.T) {
+				if vendored {
+					t.Setenv("GOPROXY", "off")
+					t.Setenv("GOFLAGS", "")
+				} else {
+					files["go.sum"] = testutil.ServeGoModule(t, "example.org/engine", pinned)
+				}
+				checkout, root := t.TempDir(), t.TempDir()
+				writePeerTree(t, checkout, skewedEngine)
+				_, view := indexPeer(t, "engine", checkout)
+				writePeerTree(t, root, files)
+				p := NewParser(crossAuth, "app", root)
+				parse := func(peers PeerLookup) []*ast.ParseResult {
+					p.SetPeers(peers, rootModule(t, root))
+					r, err := p.ParseFile(context.Background(), filepath.Join(root, "use/use.go"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					return []*ast.ParseResult{r}
+				}
+				verify := func(step, provider string, results []*ast.ParseResult, links bool) {
+					t.Helper()
+					for fn, id := range ids {
+						e := entityByID(results, id)
+						if (e.Provider == ast.ProviderChecked) != (provider == ast.ProviderChecked) {
+							t.Fatalf("%s: %s provider = %q, want %q", step, fn, e.Provider, provider)
+						}
+						calls, uses := engineTargets(e)
+						notMethod := func(id string) bool { return !strings.Contains(id, ".golang.method.") }
+						calls, uses = slices.DeleteFunc(calls, notMethod), slices.DeleteFunc(uses, notMethod)
+						var wantCalls, wantUses []string
+						switch {
+						case !links:
+						case fn == "Value":
+							wantUses = []string{runID}
+						default:
+							wantCalls = []string{runID}
+						}
+						if !slices.Equal(calls, wantCalls) || !slices.Equal(uses, wantUses) {
+							t.Errorf("%s: %s calls %v, uses %v, want calls %v, uses %v", step, fn, calls, uses, wantCalls, wantUses)
+						}
+					}
+				}
+				verify("by hand", "", parse(servedBy(view)), false)
+
+				// Checked before the engine was indexed, then applied again
+				// with it, as a source indexed once is re-linked.
+				first := parse(nil)
+				res, failures := Resolve(context.Background(), CheckConfig{Root: root, Admission: p.Admission(),
+					Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}, first)
+				if len(failures) != 0 {
+					t.Fatalf("type check failures: %v", failures)
+				}
+				again := parse(servedBy(view))
+				res.Apply(again, p.Admission())
+				verify("applied again", ast.ProviderChecked, again, tc.links)
+
+				fresh := parse(servedBy(view))
+				if f := Check(context.Background(), CheckConfig{Root: root, Admission: p.Admission(),
+					Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}, fresh); len(f) != 0 {
+					t.Fatalf("type check failures: %v", f)
+				}
+				verify("checked", ast.ProviderChecked, fresh, tc.links)
+			})
+		}
+	}
+}

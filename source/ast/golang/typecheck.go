@@ -920,6 +920,9 @@ type peerRef struct {
 	Src, Path, FromRel, Recv, Name string
 	Kind                           refKind
 	Call                           bool
+	// Generic says Recv is a generic type other than an interface: only then
+	// did the call or value select a method a generic type declares (#755).
+	Generic bool
 	// Copy is the indexed entity of the vendored copy the root holds, the
 	// target while no other repository serves Path.
 	Copy string
@@ -951,6 +954,7 @@ func outsideRef(path, fromRel string, obj types.Object) *peerRef {
 		return nil
 	}
 	ref.Recv = named.Obj().Name()
+	ref.Generic = named.Origin().TypeParams().Len() > 0 && !types.IsInterface(named)
 	return ref
 }
 
@@ -976,7 +980,10 @@ func (c *checker) peerID(ref peerRef) string {
 		return pp.Funcs[ref.Name].ID
 	}
 	if t := pp.Types[ref.Recv]; t != nil {
-		return t.Methods[ref.Name]
+		if id := t.Methods[ref.Name]; id != "" || !ref.Generic {
+			return id
+		}
+		return t.GenericMethods[ref.Name]
 	}
 	return ""
 }
