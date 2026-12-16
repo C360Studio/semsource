@@ -1,6 +1,7 @@
 # A type-checked call on a pinned interface is not linked to a concrete method
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:fe70be72d3e4
 
 Track: quick (one capability, no new Requirement, no exported surface, no path the review policy lists as design).
 
