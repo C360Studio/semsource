@@ -467,10 +467,10 @@ requires promotion SHALL give no edge.
 
 ### Requirement: Unresolved Go selector calls never produce a wrong edge
 
-A Go method selector whose receiver is an interface, external (served by no indexed repository), generic,
-ambiguous or otherwise unsupported SHALL emit no method edge, and SHALL never be resolved by its method name
-against package functions. Package-qualified function calls keep resolving, but never through an import that does
-not bind the qualifier, or to another path or definition: a blank or dot import binds none. Resolved calls SHALL be
+A Go method selector whose receiver is an interface (except #767), external (served by no indexed repository),
+generic, ambiguous or otherwise unsupported SHALL emit no method edge, and SHALL never be resolved by its method name
+against package functions. Package-qualified function calls keep resolving, but never through an import that does not
+bind the qualifier, or to another path or definition: a blank or dot import binds none. Resolved calls SHALL be
 deduplicated by target, not by spelling.
 
 #### Scenario: Interface receiver is inert
@@ -550,6 +550,13 @@ deduplicated by target, not by spelling.
   `c.Run()`, both `A` and `B` declaring `Run`
 - **THEN** the caller's `calls` includes both `A`'s and `B`'s `Run`
 
+#### Scenario: A hand-resolved call on an interface of the pinned version keeps a wrong edge (#767)
+
+- **GIVEN** the caller pins a version declaring `type View interface{ Run() }`, and the indexed checkout of that library
+  declares `type View struct{}` with a method `Run`
+- **WHEN** a file that was not type-checked calls `v.Run()` on a parameter `v view.View`
+- **THEN** the call has a `calls` edge to the indexed `View.Run`, although it selected no implementation
+
 ### Requirement: Go locals are typed by a unique package function result
 
 In production files and same-package internal tests, a short-declared local initialised by a call to a same-package
@@ -623,7 +630,7 @@ SHALL be judged with a trailing `_test` removed.
 When a Go import path equals, or has as a slash-delimited prefix, the root module path of exactly one other Go path
 indexed under the same authority, and the caller's own module has no package there, a package-qualified call and a
 method call the resolver confirms SHALL emit the caller's own `calls` edge to the ID that path's last successful
-index admitted. Neither the caller's pinned version nor the peer's disk SHALL be read.
+index admitted. Neither the caller's pinned version nor the peer's disk SHALL be read to choose that ID.
 
 #### Scenario: A method on another repository's type through a field
 
@@ -936,11 +943,11 @@ package loaded only to find field owners (one `./...` skips) SHALL get normal ch
 
 ### Requirement: Checked Go uses of another indexed repository's declarations link to its admitted entity
 
-A type-checked use of another indexed repository's package-level type, interface, constant, variable or generic
-function, or of a generic type's method, SHALL give the enclosing entity a `uses` edge, or a `calls` edge where a
-function or method is called, to the ID that repository's last successful index admitted, under cross-repository
-calls' import conditions. That name (a method's, on its type) SHALL have one declaration there, in an
-unconstrained non-test file, or the use SHALL get no edge.
+A checked use of another indexed repository's package-level type, interface, constant, variable or generic function,
+or a generic type's method, SHALL give the enclosing entity a `uses` edge, or `calls` where a function or method is
+called, to the ID that repository's last successful index admitted, under cross-repository calls' import conditions.
+That name (a method's, on its type, not a pinned interface) SHALL have one declaration there, in an unconstrained
+non-test file, or SHALL get no edge.
 
 #### Scenario: A type, a constant and a variable of another repository
 
@@ -1003,4 +1010,14 @@ unconstrained non-test file, or the use SHALL get no edge.
 
 - **WHEN** the other repository removes a linked constant and completes a pass, and the consumer is then swept
 - **THEN** the unchanged consumer no longer has an edge to it
+
+#### Scenario: The pinned version declares the receiver as an interface
+
+- **GIVEN** the caller pins a version declaring `type View interface{ Run() }` or `type View[T any] interface{ Run() }`,
+  and the indexed checkout of that library declares `type View struct{}` with a method `Run`
+- **WHEN** a checked function calls `v.Run()` on such a value, and another takes `v.Run` as a value
+- **THEN** neither has an edge to the indexed `View.Run`, whether the dependency is vendored or not, and whether the
+  library was indexed before the caller or after it
+- **AND** when the pinned version declares `View` as a struct with that method, the call links as `calls` and the value
+  as `uses`
 
