@@ -406,11 +406,13 @@ paths differ per version:
 { "type": "ast", "path": "deps/depA-1.10.0", "project": "depA", "version": "1.10.0" }
 ```
 
-Search and context answers can return a symbol at several versions, and **an older version may be
-listed first**: read the version in each result's handle (`…depA-1-9-0…`). The pass that links
-versions (`code.lineage.*`) and ranks superseded ones lower runs only when something sends a NATS
-request to `graph.supersession.run`, and it has known limits
-([#756](https://github.com/C360Studio/semsource/issues/756)).
+Search and context answers can return a symbol at several versions, and **no version is guaranteed to
+be listed first**. The version in a result's handle (`…depA-1-9-0…`) is a hint and can be shortened
+away; the exact value is the entity's `code.artifact.version`. Versions are linked to each other only
+when something sends a NATS request to `graph.supersession.run`
+([#756](https://github.com/C360Studio/semsource/issues/756)). `code_changes` can miss a changed or
+removed method when two types in one file share its name
+([#761](https://github.com/C360Studio/semsource/issues/761)).
 
 Omitting both keeps version-independent ingestion (entity IDs unchanged).
 The same pair is available non-interactively as `semsource add ast|repo

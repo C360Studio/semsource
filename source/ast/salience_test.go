@@ -22,8 +22,8 @@ func TestPredicateSalienceWeights(t *testing.T) {
 		ast.CodeImplements:            2.0,
 		ast.CodeExported:              2.0,
 		ast.CodeSignature:             1.5,
-		// Signed salience (ADR-0008 #3): superseded_by DEMOTES historical versions
-		// below their current (un-superseded) sibling — negative on purpose.
+		// Signed salience (ADR-0008 #3): superseded_by is a negative ranking
+		// signal on historical versions; it guarantees no order (#756).
 		ast.CodeSupersededBy: -2.0,
 	}
 	for pred, want := range weighted {

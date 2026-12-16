@@ -7,8 +7,8 @@ identity triples; the `supersession` component deterministically corresponds "th
 same logical symbol across versions" (version-independent identity, tier-0, no
 model). `code_changes` compares two versions at query time. A pass that runs only
 when requested on `graph.supersession.run` emits directional supersession lineage
-edges with a changed/unchanged body-hash marker, and ranking demotes the versions
-it marks superseded; the current version is not guaranteed to surface first (#756).
+edges with a changed/unchanged body-hash marker. Being superseded is a negative
+ranking signal; no version is guaranteed to rank first (#756).
 Everything stays retained and queryable. All of it
 is additive and retention-safe — reads via graph.query.prefix, appends lineage via
 the entity-publish path, and never retracts or overwrites.
