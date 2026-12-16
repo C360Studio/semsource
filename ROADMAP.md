@@ -1353,8 +1353,6 @@ cannot be upgraded in place. Consumers should read the
   ([#497](https://github.com/C360Studio/semsource/issues/497)), and does not
   settle the order
   ([#756](https://github.com/C360Studio/semsource/issues/756)).
-- **`code_changes` can miss a changed or removed method** when two types in one
-  file share its name ([#761](https://github.com/C360Studio/semsource/issues/761)).
 - **Submodule expansion covers boot-configured sources.** Repo/git sources
   added at runtime via `add_source` materialize their submodules and report
   per-path states, but are not yet auto-expanded into per-submodule scoped

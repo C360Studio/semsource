@@ -29,8 +29,9 @@ segment of the entity ID.
 
 ### Requirement: Deterministic cross-version correspondence
 The system SHALL identify corresponding code entities across versions of the same source by matching
-version-independent facts — source identity, path, name, type, and package — and MUST NOT rely on
-parsing the entity ID.
+version-independent facts — source identity, path, name, type, and package — and the entity ID apart from its
+system segment. An entity ID shortened for length is matched as it would be shortened at the other version. It
+MUST NOT derive the source or the version from the system segment, which is folded and length-capped.
 
 #### Scenario: Same symbol across two versions corresponds
 - **WHEN** function `Run` at `pkg/run.go` exists under source `semstreams` at both `v1.9.0` and `v1.10.0`
@@ -39,6 +40,10 @@ parsing the entity ID.
 #### Scenario: Same path and name across different sources do not correspond
 - **WHEN** two sources `alpha` and `beta` each have a function `Run` at `pkg/run.go`
 - **THEN** the two entities are NOT corresponded, because grouping is scoped to a single source identity
+
+#### Scenario: Same-named methods of two types do not correspond
+- **WHEN** `A.Get` and `B.Get` are in one file at `v1.9.0` and `v1.10.0`
+- **THEN** `A.Get` corresponds only to `A.Get` and `B.Get` only to `B.Get`
 
 ### Requirement: Supersession edges
 When a supersession pass is requested on `graph.supersession.run`, the system SHALL link each adjacent, comparable
@@ -124,8 +129,8 @@ gated on a non-empty version — is reachable by real deployments.
 #### Scenario: End-to-end supersession reachability
 
 - **WHEN** two versions of the same project are registered with distinct versions
-- **THEN** `code_changes` compares that version pair without any pass, within its known limits (#761), and
-  supersession edges are written only by a requested pass
+- **THEN** `code_changes` compares that version pair without any pass, and supersession edges are written only by a
+  requested pass
 
 ### Requirement: Non-semver ordering is restart-stable
 

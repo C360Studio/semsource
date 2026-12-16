@@ -410,9 +410,7 @@ Search and context answers can return a symbol at several versions, and **no ver
 be listed first**. The version in a result's handle (`…depA-1-9-0…`) is a hint and can be shortened
 away; the exact value is the entity's `code.artifact.version`. Versions are linked to each other only
 when something sends a NATS request to `graph.supersession.run`
-([#756](https://github.com/C360Studio/semsource/issues/756)). `code_changes` can miss a changed or
-removed method when two types in one file share its name
-([#761](https://github.com/C360Studio/semsource/issues/761)).
+([#756](https://github.com/C360Studio/semsource/issues/756)).
 
 Omitting both keeps version-independent ingestion (entity IDs unchanged).
 The same pair is available non-interactively as `semsource add ast|repo

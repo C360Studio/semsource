@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	gtypes "github.com/c360studio/semengine/graph"
+	semtypes "github.com/c360studio/semengine/pkg/types"
 	"github.com/c360studio/semsource/entityid"
-	semsourceast "github.com/c360studio/semsource/source/ast"
 )
 
 // maxConfirmReads bounds the exact reads one version diff makes to confirm its
@@ -21,9 +21,6 @@ const maxConfirmReads = defaultMaxDiffSymbols
 // no listed counterpart cannot be detected; remove when SemEngine's prefix
 // listing stops omitting overwritten keys (C360Studio/semengine#821).
 const listingCaveat = "entity listing may omit entities overwritten while it runs (C360Studio/semengine#821); diff may be incomplete"
-
-// goDomain is the ID domain segment the Go parser writes.
-const goDomain = "golang"
 
 // exactReader is the exact-ID read (graph-ingest's entity verb, a direct
 // ENTITY_STATES get) the version diff confirms one-sided entries with.
@@ -81,15 +78,13 @@ func diffEntities(ctx context.Context, r exactReader, entities []gtypes.EntitySt
 // removed entry (#494). The prefix listing can leave out an entity overwritten
 // while it runs; an exact read cannot. A hit is an entity the listing left out
 // and joins the returned candidates. A miss proves absence only at the ID
-// read, so it confirms the entry only where the correspondence key fixes that
-// ID (absenceProvable). It returns the candidates and how many added/removed
+// read, so it confirms the entry only where that is the ID the symbol would
+// have (absenceProvable). It returns the candidates and how many added/removed
 // entries of the final diff remain unconfirmed: underivable, unprovable, failed
 // or past the budget, or created by a recovered entity under another key.
 //
-// shortcut: absence is provable only for non-method Go symbols, and reads are
-// sequential and capped at budget. Remove when SemEngine's prefix listing stops
-// omitting overwritten keys (C360Studio/semengine#821); extend absenceProvable
-// to another language once its parser is shown to build IDs from the key alone.
+// shortcut: reads are sequential and capped at budget. Remove when SemEngine's
+// prefix listing stops omitting overwritten keys (C360Studio/semengine#821).
 func confirmOneSided(ctx context.Context, r exactReader, cands []candidate, project, from, to, prefix string, budget int) ([]candidate, int) {
 	changes, _, pairs := diffCandidates(cands, project, from, to)
 	listed := make(map[string]bool, len(cands))
@@ -133,7 +128,7 @@ func confirmOneSided(ctx context.Context, r exactReader, cands []candidate, proj
 		exact, err := r.ReadAuthoritative(ctx, id)
 		switch {
 		case isEntityNotFound(err):
-			if absenceProvable(*present, id, other) {
+			if absenceProvable(*present, id) {
 				confirmed[present.id] = true
 			}
 		case err != nil || exact == nil || exact.Entity == nil:
@@ -177,30 +172,11 @@ func otherSideID(c candidate, other string) (string, bool) {
 	return strings.Join(parts, "."), true
 }
 
-// absenceProvable reports whether a miss at derived proves c has no
-// counterpart at version other. The correspondence key omits scopes
-// (receivers, classes, namespaces) and overload suffixes, so it fixes the
-// other side's ID only for a Go symbol other than a method, which the Go parser
-// builds from path, name and type alone (source/ast/golang/parser.go), and only
-// when neither ID was shortened by entityid.Build: both c's ID and derived
-// must equal the unshortened ID built from the key.
-func absenceProvable(c candidate, derived, other string) bool {
-	parts := strings.SplitN(c.id, ".", 6)
-	if len(parts) != 6 || c.ctype == string(semsourceast.TypeMethod) {
-		return false
-	}
-	instance := semsourceast.BuildInstanceID(c.path, c.name, semsourceast.CodeEntityType(c.ctype))
-	return keyID(parts[0], parts[1], storedSystem(c.project, c.version), c.ctype, instance) == c.id &&
-		keyID(parts[0], parts[1], storedSystem(c.project, other), c.ctype, instance) == derived
-}
-
-// keyID is the Go-symbol ID entityid.Build gives these parts, or "" when Build
-// shortens it: a shortened instance can end below the cap (boundInstance trims
-// separators before its hash), so only an exact unshortened match counts.
-func keyID(org, platform, system, ctype, instance string) string {
-	id := entityid.Build(org, platform, system, goDomain, ctype, instance)
-	if id != strings.Join([]string{org, platform, system, goDomain, ctype, instance}, ".") {
-		return ""
-	}
-	return id
+// absenceProvable reports whether a miss at derived proves c has no counterpart:
+// whether derived is the ID c's symbol would have there. It is when it fits the
+// length limit and c's instance is cut no differently there. A shorter system
+// leaves room for more text, which an instance ending in a hash may have lost.
+func absenceProvable(c candidate, derived string) bool {
+	return len(derived) <= semtypes.MaxEntityIDBytes &&
+		(len(derived) >= len(c.id) || !entityid.EndsInHash(strings.SplitN(c.id, ".", 6)[5]))
 }

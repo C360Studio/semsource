@@ -127,7 +127,7 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 			wantReads:  []string{goneV2},
 		},
 		{
-			name: "a method moved to another receiver stays removed but unconfirmed",
+			name: "a method moved to another receiver is removed, and the miss confirms it",
 			store: []gtypes.EntityState{
 				versionedEntity(getAV1, "v1", "cmd/run.go", "Get", "method", "main", "a"),
 				versionedEntity(getBV2, "v2", "cmd/run.go", "Get", "method", "main", "a"),
@@ -136,31 +136,27 @@ func TestVersionDiffConfirmsOneSidedEntriesByExactRead(t *testing.T) {
 			omit:       []string{getBV2},
 			wantCounts: DiffCounts{Removed: 1, Unchanged: 1},
 			wantStatus: map[string]string{"Get": statusRemoved},
-			wantNote:   "1" + unconfirm,
 			wantReads:  []string{getAV2},
 		},
 		{
-			name:       "a method is never provable, even with no receiver in its ID",
+			name:       "a miss confirms a method with no receiver in its ID",
 			store:      []gtypes.EntityState{versionedEntity(getV1, "v1", "cmd/run.go", "Get", "method", "main", "a"), goFunc(stableV1, "v1", "Stable", "s"), goFunc(stableV2, "v2", "Stable", "s")},
 			wantCounts: DiffCounts{Removed: 1, Unchanged: 1},
 			wantStatus: map[string]string{"Get": statusRemoved},
-			wantNote:   "1" + unconfirm,
 			wantReads:  []string{getV2},
 		},
 		{
-			name:       "a shortened ID below the cap is unconfirmed on a miss",
+			name:       "a miss confirms an ID shortened alike at both versions",
 			store:      []gtypes.EntityState{versionedEntity(longV1, "v1", longPath, "Long", "function", "main", "l"), goFunc(stableV1, "v1", "Stable", "s"), goFunc(stableV2, "v2", "Stable", "s")},
 			wantCounts: DiffCounts{Removed: 1, Unchanged: 1},
 			wantStatus: map[string]string{"Long": statusRemoved},
-			wantNote:   "1" + unconfirm,
 			wantReads:  []string{strings.Replace(longV1, ".svc-v1.", ".svc-v2.", 1)},
 		},
 		{
-			name:       "a non-Go symbol is unconfirmed on a miss",
+			name:       "a miss confirms a non-Go symbol",
 			store:      []gtypes.EntityState{versionedEntity(tsRunV1, "v1", "src/run.ts", "run", "function", "", "t"), goFunc(stableV1, "v1", "Stable", "s"), goFunc(stableV2, "v2", "Stable", "s")},
 			wantCounts: DiffCounts{Removed: 1, Unchanged: 1},
 			wantStatus: map[string]string{"run": statusRemoved},
-			wantNote:   "1" + unconfirm,
 			wantReads:  []string{tsRunV2},
 		},
 		{
@@ -309,5 +305,66 @@ func TestVersionDiffSpendsTheReadBudgetInIDOrder(t *testing.T) {
 		if resp.Note != wantCaveat+"; 1"+unconfirm {
 			t.Fatalf("call %d: note = %q", i, resp.Note)
 		}
+	}
+}
+
+// spec: version-change-detection / Added and removed entries are confirmed by exact read
+func TestVersionDiffTreatsAVersionOutsideThePrefixAsAbsent(t *testing.T) {
+	run1, run2 := goFunc(runV1, "v1", "Run", "a"), goFunc(runV2, "v2", "Run", "b")
+	for _, tt := range []struct{ from, to, side string }{{"v1", "v2", "to"}, {"v2", "v1", "from"}} {
+		r := &storeReader{store: map[string]gtypes.EntityState{runV1: run1, runV2: run2}}
+		req := VersionDiffRequest{Project: "svc", From: tt.from, To: tt.to}
+		resp, pairs := diffEntities(context.Background(), r, []gtypes.EntityState{run1}, req, "acme.semsource.svc-v1", "", maxConfirmReads)
+		if len(r.reads) != 0 {
+			t.Errorf("%s to %s: reads = %q, want none", tt.from, tt.to, r.reads)
+		}
+		want := wantCaveat + `; no indexed entities for project "svc" at version "v2" (` + tt.side + `)`
+		if resp.Note != want || pairs != nil {
+			t.Errorf("%s to %s: note = %q, want %q", tt.from, tt.to, resp.Note, want)
+		}
+	}
+}
+
+// spec: version-change-detection / Unconfirmed entries are counted in the note
+func TestVersionDiffCountsAMissUnconfirmedWhereShorteningLeavesDoubt(t *testing.T) {
+	short, long := "main", strings.Repeat("0123456789", 4)
+	build := func(version, instance string) string {
+		return entityid.Build("acme", "semsource", storedSystem("svc", version), "golang", "method", instance)
+	}
+	path := strings.Repeat("d", 180) + ".go"
+	fits, tooLong := "run-go-A-Get", strings.Repeat("d", 180)+"-go-A-Get"
+	if strings.HasSuffix(build(long, tooLong), "-go-A-Get") || !strings.HasSuffix(build(short, tooLong), "-go-A-Get") {
+		t.Fatal("fixture: want the instance cut at the long version only")
+	}
+	for _, tt := range []struct {
+		name, at, other, title, instance string
+		want                             bool // unconfirmed
+	}{
+		{name: "fits both", at: short, other: long, title: "Get", instance: fits},
+		{name: "fits both, shorter side read", at: long, other: short, title: "Get", instance: fits},
+		{name: "does not fit the other side", at: short, other: long, title: "Get", instance: tooLong, want: true},
+		{name: "cut here, the other side is shorter", at: long, other: short, title: "Get", instance: tooLong, want: true},
+		{name: "ends in the hash of its name, the other side is longer", at: short, other: long, title: "_get", instance: "run-go-A-get-bf5faa53"},
+		{name: "ends in the hash of its name, the other side is shorter", at: long, other: short, title: "_get", instance: "run-go-A-get-bf5faa53", want: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			keep := func(v string) gtypes.EntityState {
+				return versionedEntity(build(v, "run-go-A-Keep"), v, "run.go", "Keep", "method", "main", "k")
+			}
+			gone := versionedEntity(build(tt.at, tt.instance), tt.at, path, tt.title, "method", "main", "g")
+			for _, req := range []VersionDiffRequest{{Project: "svc", From: tt.at, To: tt.other}, {Project: "svc", From: tt.other, To: tt.at}} {
+				resp, _ := diffEntities(context.Background(), &storeReader{}, []gtypes.EntityState{gone, keep(short), keep(long)}, req, "", "", maxConfirmReads)
+				want := wantCaveat
+				if tt.want {
+					want += "; 1" + unconfirm
+				}
+				if resp.Note != want {
+					t.Errorf("%s to %s: note = %q, want %q", req.From, req.To, resp.Note, want)
+				}
+				if resp.Counts.Added+resp.Counts.Removed != 1 || resp.Counts.Unchanged != 1 {
+					t.Errorf("counts = %+v", resp.Counts)
+				}
+			}
+		})
 	}
 }
