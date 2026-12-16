@@ -16,5 +16,5 @@ No gate file is changed by these tasks.
 
 ## 2. Close
 
-- [ ] 2.1 `task verify`, the integration tests and `-race` of the handlers using the watcher, on macOS and Linux; targeted mutants.
-- [ ] 2.2 Archive this change after the approving review record.
+- [x] 2.1 `task verify`, the integration tests and `-race` of the handlers using the watcher, on macOS and Linux; targeted mutants.
+- [x] 2.2 Archive this change after the approving review record.
