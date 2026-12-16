@@ -71,6 +71,16 @@ type pkgTypesEntry struct {
 	// compiled files by name, with its file's build-constraint key, for bare
 	// local type references (localTypeTarget, type-param-binding D1/D2).
 	typeCands map[string][]goTypeCand
+	// valueDecls is every own-package declaration of each package constant
+	// and variable. Only BuildView reads it (link-cross-repo-go-uses D1).
+	valueDecls map[string][]goValueDecl
+}
+
+// goValueDecl is one package-level constant or variable declaration.
+type goValueDecl struct {
+	rel         string
+	kind        ast.CodeEntityType
+	constrained bool
 }
 
 // goTypeCand is one declaration of a type name in a package's own files.
@@ -266,6 +276,7 @@ func newPkgTypesEntry(sig string) pkgTypesEntry {
 		importPaths:    make(map[string]bool),
 		methodSeen:     make(map[string]map[string]bool),
 		typeCands:      make(map[string][]goTypeCand),
+		valueDecls:     make(map[string][]goValueDecl),
 	}
 }
 
@@ -370,6 +381,9 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
 		case *goast.GenDecl:
+			if ownPackage {
+				entry.harvestValues(d, rel, constrained)
+			}
 			if d.Tok != token.TYPE {
 				continue
 			}
@@ -411,6 +425,30 @@ func (entry pkgTypesEntry) harvest(f *goast.File, rel string, constrained bool) 
 			}
 			if ownPackage {
 				entry.funcDecls[d.Name.Name] = append(entry.funcDecls[d.Name.Name], newFuncDecl(d, rel, imports, constrained))
+			}
+		}
+	}
+}
+
+// harvestValues records the names a const or var declaration declares.
+func (entry pkgTypesEntry) harvestValues(d *goast.GenDecl, rel string, constrained bool) {
+	var kind ast.CodeEntityType
+	switch d.Tok {
+	case token.CONST:
+		kind = ast.TypeConst
+	case token.VAR:
+		kind = ast.TypeVar
+	default:
+		return
+	}
+	for _, spec := range d.Specs {
+		vs, ok := spec.(*goast.ValueSpec)
+		if !ok {
+			continue
+		}
+		for _, n := range vs.Names {
+			if n.Name != "_" {
+				entry.valueDecls[n.Name] = append(entry.valueDecls[n.Name], goValueDecl{rel: rel, kind: kind, constrained: constrained})
 			}
 		}
 	}
