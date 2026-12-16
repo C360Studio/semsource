@@ -838,7 +838,7 @@ func TestRootThatChangesKindIsIndexedAgain(t *testing.T) {
 
 // The setup wizard's pair: an edit of each root, a save of README.md by rename
 // and a new file in docs are published without a restart.
-// spec: typed-source-change-events / A root that is a single file is watched
+// spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
 func TestWizardPairIsWatched(t *testing.T) {
 	base := t.TempDir()
 	docs, readme := filepath.Join(base, "docs"), filepath.Join(base, "README.md")

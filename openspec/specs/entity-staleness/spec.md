@@ -467,7 +467,7 @@ A watching doc source SHALL request a staleness pass for each available root onc
 
 ### Requirement: An unavailable docs root does not hold back its siblings
 
-A watching doc source SHALL index and sweep each available root, and watch it, without waiting for an unavailable one, which it SHALL retry until available. It SHALL NOT create a missing root or request a sweep of a missing directory, and SHALL report an incomplete seed. After the startup readiness wait it SHALL sweep a missing root as a deleted file only when the root's parent directory exists and the graph holds that root's own single-file document.
+A watching doc source SHALL index and sweep each available root, and watch each available directory root, without waiting for an unavailable one, which it SHALL retry until available. It SHALL NOT create a missing root or request a sweep of a missing directory, and SHALL report an incomplete seed. After the startup readiness wait it SHALL sweep a missing root as a deleted file only when the root's parent directory exists and the graph holds that root's own single-file document.
 
 #### Scenario: A single-file root and a sibling's document deleted while down
 

@@ -12,7 +12,7 @@ import (
 // A single-file root is reported under its configured spelling: a relative
 // path, as the setup wizard offers, and a link whose target is edited.
 //
-// spec: typed-source-change-events / A root that is a single file is watched
+// spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
 func TestFSWatcher_SingleFileRootKeepsItsSpelling(t *testing.T) {
 	for _, tt := range []struct{ name, root, edited string }{
 		{"relative", "README.md", "README.md"},

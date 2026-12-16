@@ -38,7 +38,9 @@ func (c rootsConfig) GetSceneThreshold() float64  { return 0 }
 // of the file are reported, the directory stays watched, and a file beside the
 // root is not read.
 //
-// spec: typed-source-change-events / A root that is a single file is watched
+// spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
+// spec: entity-staleness / Config-file entities go stale with their manifest
+// spec: entity-staleness / Media entities go stale with their file
 func TestWatch_RootThatIsASingleFile(t *testing.T) {
 	authority := entityid.Authority{Org: "acme", Platform: "test-a1b2c3"}
 	bodies, err := filestore.New(t.TempDir(), true)
