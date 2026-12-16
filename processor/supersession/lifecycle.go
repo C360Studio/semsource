@@ -241,7 +241,8 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 	owners := c.rememberMarked(judged)
 
 	resp = graph.LifecycleRunResponse{Entities: len(judged), Paths: pathCount}
-	// A failed exact read is not a revision_mismatch, so it is never re-run.
+	// A failed exact read is not a revision_mismatch, so it alone re-runs only
+	// a seed sweep's pass, and only when transient (transientOnly below).
 	failures := readErr
 	conflictOnly = readErr == nil
 	// applied records the markers this attempt wrote, for the linker (D5).
@@ -340,8 +341,9 @@ func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut 
 //
 // shortcut: covers only entities this process marked or saw marked in a pass;
 // a restart empties the set, an omitted entity not yet marked is not judged,
-// an omitted doc parent still leaves its passages without the count they are
-// judged by, and a remembered ID whose system no later pass covers stays in
+// an omitted doc parent leaves its passages unjudged, without the count they
+// are judged by, until a later pass lists it (the doc source asks for one at
+// least every 2 hours, #495), and a remembered ID whose system no later pass covers stays in
 // the set. Remove when SemEngine's prefix listing stops omitting
 // overwritten keys (C360Studio/semengine#821).
 func (c *Component) readOmittedStale(ctx context.Context, mut lifecycleMutator, listed []gtypes.EntityState, systems map[string]struct{}, owner string, hasOracle bool) ([]gtypes.EntityState, int, error) {
@@ -994,9 +996,10 @@ func reconcileStale(ctx context.Context, mut lifecycleMutator, marker message.Tr
 // entity_not_found outcome is benign here — an entity that no longer exists
 // has nothing to clear — and is skipped without error, mirroring the old
 // update lane's silent no-op on absent predicates. Every other failure
-// surfaces distinctly and nothing here is retried. The one bounded exception
-// is a revision_mismatch refusal, on which runLifecyclePass re-runs the whole
-// pass against re-read state (owner ruling on #424), never this call alone.
+// surfaces distinctly and nothing here is retried. runLifecyclePass may re-run
+// the whole pass against re-read state, never this call alone: on a
+// revision_mismatch refusal (owner ruling on #424) and, for a seed sweep, on a
+// transient failure (#741).
 func clearStale(ctx context.Context, mut lifecycleMutator, id string) error {
 	_, err := mut.Reconcile(ctx, projection.ReconcileMutation{
 		Contract: graph.SourceEntityContract().Name,
