@@ -1130,8 +1130,9 @@ cannot be upgraded in place. Consumers should read the
 - **Domain-scoped retrieval and ontology-aware ranking** so code, docs, versions,
   and public API signals are ranked by source role and graph semantics, not only
   lexical match.
-- **Versioned source retention** with supersession lineage, current-version
-  ranking, and `code_changes` diffs for added, removed, and changed symbols.
+- **Versioned source retention** with `code_changes` diffs for added, removed,
+  and changed symbols. Version lineage and lower ranking of superseded versions
+  run only on request (see [Known Limits](#known-limits)).
 - **Optional SemSource workbench implementation**: the repurposed `ui` profile
   layers the SemSource-owned source/readiness/search workbench and an explicit
   Caddy allowlist over the unchanged core. Its first immutable multi-platform image
@@ -1347,6 +1348,12 @@ cannot be upgraded in place. Consumers should read the
   web, config, and media sources are still one entity per artifact.
 - **Version diffs do not detect renames.** A renamed or moved symbol currently
   appears as a removal plus an addition.
+- **An older version of a symbol may be listed before the current one.** The pass
+  that links versions and ranks superseded ones lower runs only on a
+  `graph.supersession.run` request. It orders submodule pins by the text of their
+  commit SHA, never removes a link that skips a version, and with three or more
+  versions can still leave an old one first
+  ([#756](https://github.com/C360Studio/semsource/issues/756)).
 - **Submodule expansion covers boot-configured sources.** Repo/git sources
   added at runtime via `add_source` materialize their submodules and report
   per-path states, but are not yet auto-expanded into per-submodule scoped

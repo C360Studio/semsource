@@ -397,14 +397,20 @@ SemSource uses a JSON config file (`semsource.json`). The wizard creates it for 
 
 Optional per-source fields on `ast`/`repo` entries: `languages` (list; singular `language` still
 accepted), and the version-intelligence pair — `project` + `version`. Registering the **same
-`project` at two paths with two `version`s** is what lights up supersession lineage and
-`code_changes` ("what changed between 1.9.0 and 1.10.0"); versions correspond by project, so
-declare it explicitly when the paths differ per version:
+`project` at two paths with two `version`s** is what lights up `code_changes` ("what changed
+between 1.9.0 and 1.10.0"); versions correspond by project, so declare it explicitly when the
+paths differ per version:
 
 ```json
 { "type": "ast", "path": "deps/depA-1.9.0", "project": "depA", "version": "1.9.0" },
 { "type": "ast", "path": "deps/depA-1.10.0", "project": "depA", "version": "1.10.0" }
 ```
+
+Search and context answers can return a symbol at several versions, and **an older version may be
+listed first**: read the version in each result's handle (`…depA-1-9-0…`). The pass that links
+versions (`code.lineage.*`) and ranks superseded ones lower runs only when something sends a NATS
+request to `graph.supersession.run`, and it has known limits
+([#756](https://github.com/C360Studio/semsource/issues/756)).
 
 Omitting both keeps version-independent ingestion (entity IDs unchanged).
 The same pair is available non-interactively as `semsource add ast|repo

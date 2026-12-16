@@ -5,9 +5,11 @@ Versioned source is **retained and related, never deleted** (ADR-0008). Each
 version of a code symbol coexists as a distinct subgraph, carrying version + source
 identity triples; the `supersession` component deterministically corresponds "the
 same logical symbol across versions" (version-independent identity, tier-0, no
-model) and emits directional supersession lineage edges with a changed/unchanged
-body-hash marker. Historical (superseded) versions are demoted in ranking so the
-current one surfaces first, while everything stays retained and queryable. All of it
+model). `code_changes` compares two versions at query time. A pass that runs only
+when requested on `graph.supersession.run` emits directional supersession lineage
+edges with a changed/unchanged body-hash marker, and ranking demotes the versions
+it marks superseded; the current version is not guaranteed to surface first (#756).
+Everything stays retained and queryable. All of it
 is additive and retention-safe — reads via graph.query.prefix, appends lineage via
 the entity-publish path, and never retracts or overwrites.
 
