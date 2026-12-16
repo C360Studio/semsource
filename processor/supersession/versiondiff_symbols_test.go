@@ -199,6 +199,15 @@ func TestVersionDiffListsSameNamedSymbolsInOneOrder(t *testing.T) {
 	}
 }
 
+// A page boundary during a write can list one entity twice.
+func TestVersionDiffTakesAnEntityListedTwiceAsOne(t *testing.T) {
+	get := []member{{"a-go-A-Get", "1"}}
+	all := append(membersAt("v1", "golang", "method", "a.go", "Get", append(get, get...)), membersAt("v2", "golang", "method", "a.go", "Get", append(get, get...))...)
+	if _, counts, _ := diffCandidates(all, "svc", "v1", "v2"); counts != (DiffCounts{Unchanged: 1}) {
+		t.Fatalf("counts = %+v, want one unchanged", counts)
+	}
+}
+
 // parsedSource is a project as ast-source publishes it.
 type parsedSource struct{ org, platform, project string }
 
