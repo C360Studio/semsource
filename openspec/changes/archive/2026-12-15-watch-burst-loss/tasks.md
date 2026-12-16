@@ -23,4 +23,4 @@
 
 - [x] 2.1 A real `git checkout` of 2,000 edits, deletes and new documents loses none, on Linux and macOS.
 - [x] 2.2 `task verify`, the integration tests and `-race` of the handlers using the watcher, targeted mutants.
-- [ ] 2.3 Archive this change after the approving review record.
+- [x] 2.3 Archive this change after the approving review record.
