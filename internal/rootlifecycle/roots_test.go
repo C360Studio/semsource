@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/c360studio/semsource/entityid"
@@ -22,12 +23,17 @@ type recorder struct {
 	mu   sync.Mutex
 	reqs []graph.LifecycleRunRequest
 	err  error
+	// refuse makes the first refuse requests fail.
+	refuse int
 }
 
 func (r *recorder) publish(_ context.Context, req graph.LifecycleRunRequest) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.reqs = append(r.reqs, req)
+	if len(r.reqs) <= r.refuse {
+		return errors.New("refused")
+	}
 	return r.err
 }
 
@@ -112,6 +118,9 @@ func TestSweepOnlyWhenWatching(t *testing.T) {
 		if req.Reason != graph.LifecycleReasonPathMissing {
 			t.Errorf("sweep reason = %q, want %q", req.Reason, graph.LifecycleReasonPathMissing)
 		}
+		if !req.SeedSweep {
+			t.Errorf("sweep of %s is not marked as a seed sweep", req.RootPath)
+		}
 		swept = append(swept, req.RootPath)
 	}
 	if !reflect.DeepEqual(swept, paths) {
@@ -134,4 +143,39 @@ func TestTriggerForRunsThePassForTheContainingRoot(t *testing.T) {
 	if len(got) != 1 || got[0].RootPath != "/workspace/photos" || got[0].Reason != graph.LifecycleReasonFileDeleted {
 		t.Errorf("triggered %+v, want one file_deleted pass for /workspace/photos", got)
 	}
+}
+
+// A refused seed sweep is sent again every 30 seconds until it is accepted,
+// and then no more.
+// spec: entity-staleness / A seed sweep is not lost to the boot
+func TestSweepSendsARefusedRequestAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := &recorder{refuse: 2}
+		start := time.Now()
+		newRoots([]string{"/workspace/photos", "/workspace/art"}, true, rec, &workerjoin.Group{}).Sweep(context.Background())
+		if took := time.Since(start); took != 60*time.Second {
+			t.Errorf("two refusals took %v, want 60s", took)
+		}
+		var roots []string
+		for _, req := range rec.requests() {
+			roots = append(roots, req.RootPath)
+		}
+		if want := []string{"/workspace/photos", "/workspace/photos", "/workspace/photos", "/workspace/art"}; !reflect.DeepEqual(roots, want) {
+			t.Errorf("sent %v, want %v", roots, want)
+		}
+	})
+}
+
+// spec: entity-staleness / A seed sweep is not lost to the boot
+func TestSweepStopsWithItsSource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		rec := &recorder{err: errors.New("no responder")}
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		start := time.Now()
+		newRoots([]string{"/workspace/photos"}, true, rec, &workerjoin.Group{}).Sweep(ctx)
+		if took := time.Since(start); took != 45*time.Second || len(rec.requests()) != 2 {
+			t.Errorf("returned after %v and %d requests, want 45s and 2", took, len(rec.requests()))
+		}
+	})
 }

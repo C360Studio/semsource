@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/c360studio/semsource/graph"
 )
@@ -198,6 +199,59 @@ func (c *Component) runLifecycleQueue(ctx context.Context) {
 		}
 		if hook := c.onLifecycleSettled; hook != nil {
 			hook(req)
+		}
+	}
+}
+
+const (
+	// graphPollInterval is how often the worker asks whether the graph answers.
+	graphPollInterval = time.Second
+	// graphAnswerGrace is how long after a start the graph may stay silent
+	// before that is reported.
+	graphAnswerGrace = time.Minute
+)
+
+// runLifecycleWorker runs the queue once the graph answers a listing, which
+// every pass starts with. A small source asks for its seed sweep before a
+// booting graph can answer one, and nothing repeats that sweep (#741).
+// Requests are accepted and queued meanwhile.
+func (c *Component) runLifecycleWorker(ctx context.Context, q *prefixQuerier) {
+	if c.waitGraphLists(ctx, q) {
+		c.runLifecycleQueue(ctx)
+	}
+}
+
+// waitGraphLists waits until the graph answers a listing of one entity, and
+// reports false when ctx ends first. It has no other bound, since no pass could
+// succeed; after graphAnswerGrace it enters the failing condition, which the
+// next successful pass clears.
+func (c *Component) waitGraphLists(ctx context.Context, q *prefixQuerier) bool {
+	prefix := c.authority.Org + "." + c.authority.Platform
+	reportAt := time.Now().Add(graphAnswerGrace)
+	for reported := false; ; {
+		probeCtx, cancel := ctx, context.CancelFunc(func() {})
+		if !reported {
+			// A request still unanswered at reportAt must not delay the report.
+			probeCtx, cancel = context.WithDeadline(ctx, reportAt)
+		}
+		_, _, err := q.queryPrefixAll(probeCtx, prefix, 1)
+		cancel()
+		if ctx.Err() != nil {
+			return false
+		}
+		if err == nil || isResponseTooLarge(err) {
+			return true
+		}
+		if !reported && !time.Now().Before(reportAt) {
+			reported = true
+			c.lifecycleFailing.Enter(c.logger,
+				"the graph has answered no listing since the start — staleness passes wait until it does",
+				"waited", graphAnswerGrace, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(graphPollInterval):
 		}
 	}
 }

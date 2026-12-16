@@ -26,6 +26,7 @@ import (
 	cfghandler "github.com/c360studio/semsource/handler/cfgfile"
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
+	"github.com/c360studio/semsource/internal/rootlifecycle"
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
@@ -99,6 +100,8 @@ type Component struct {
 	pathsUnavailable degraded.Condition
 	// lifecycleFailing: staleness marking has stopped working.
 	lifecycleFailing degraded.Condition
+	// publishLifecycle sends one staleness pass request.
+	publishLifecycle func(context.Context, graph.LifecycleRunRequest) error
 
 	// Metrics
 	entitiesPublished atomic.Int64
@@ -165,16 +168,17 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 	}
 
 	c := &Component{
-		authority:  authority,
-		name:       "cfgfile-source",
-		config:     config,
-		publisher:  pub,
-		distinct:   entitypub.NewDistinctTracker(),
-		natsClient: deps.NATSClient,
-		logger:     deps.GetLogger(),
-		platform:   deps.Platform,
-		handler:    h,
-		sourceCfg:  sc,
+		authority:        authority,
+		name:             "cfgfile-source",
+		config:           config,
+		publisher:        pub,
+		distinct:         entitypub.NewDistinctTracker(),
+		natsClient:       deps.NATSClient,
+		publishLifecycle: rootlifecycle.NATSPublisher(deps.NATSClient),
+		logger:           deps.GetLogger(),
+		platform:         deps.Platform,
+		handler:          h,
+		sourceCfg:        sc,
 	}
 
 	return c, nil
@@ -493,10 +497,18 @@ func (c *Component) reportWhenSettled(ctx context.Context) {
 			return
 		}
 		c.publishStatusReport(ctx, c.currentPhase())
-		for _, root := range c.seedSweepRoots() {
-			c.runLifecycle(ctx, root, graph.LifecycleReasonPathMissing)
-		}
+		c.seedSweep(ctx)
 	})
+}
+
+// seedSweep sweeps every root once, sending a refused request again until it
+// is accepted or ctx ends.
+func (c *Component) seedSweep(ctx context.Context) {
+	for _, root := range c.seedSweepRoots() {
+		req := c.lifecycleRequest(root, graph.LifecycleReasonPathMissing)
+		req.SeedSweep = true
+		rootlifecycle.UntilAccepted(ctx, func() bool { return c.runLifecycle(ctx, req) })
+	}
 }
 
 // seedSweepRoots are the roots the settled seed sweeps: none for a watch:false
@@ -579,21 +591,23 @@ func (c *Component) triggerLifecycleRuns(ctx context.Context, path string) {
 // triggerLifecycleRun runs the pass for root in the background so the watch
 // loop never blocks on a full graph pass; Stop joins it.
 func (c *Component) triggerLifecycleRun(ctx context.Context, root, reason string) {
-	c.workers.Go(func() { c.runLifecycle(ctx, root, reason) })
+	c.workers.Go(func() { c.runLifecycle(ctx, c.lifecycleRequest(root, reason)) })
 }
 
-// runLifecycle sends one lifecycle request and reports a failure on the
-// transition into it (ADR-0011): when it fails, staleness marking stops.
-func (c *Component) runLifecycle(ctx context.Context, root, reason string) {
+// runLifecycle sends one lifecycle request and reports whether it was
+// accepted, logging a failure on the transition into it (ADR-0011): when it
+// fails, staleness marking stops.
+func (c *Component) runLifecycle(ctx context.Context, req graph.LifecycleRunRequest) bool {
 	runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
 	defer cancel()
-	if _, err := graph.PublishLifecycleTrigger(runCtx, c.natsClient, c.lifecycleRequest(root, reason)); err != nil {
+	if err := c.publishLifecycle(runCtx, req); err != nil {
 		c.lifecycleFailing.Enter(c.logger,
 			"staleness lifecycle trigger is failing — retractions may linger",
-			"root", root, "reason", reason, "error", err)
-		return
+			"root", req.RootPath, "reason", req.Reason, "error", err)
+		return false
 	}
 	c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
+	return true
 }
 
 func (c *Component) publishStatusReport(ctx context.Context, phase string) {
