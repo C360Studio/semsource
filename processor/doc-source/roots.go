@@ -286,23 +286,21 @@ func (c *Component) rootCfg(root string) *sourceCfg {
 }
 
 // watchRoot starts the root's own watch, so one root's failure leaves its
-// siblings watched, and returns what the root is. Only a root that has vanished is an error; any other
-// failure is logged and the root is still swept. A single file is not watched
-// (#739).
+// siblings watched, and returns what the root is. Only a root that has
+// vanished is an error; any other failure is logged and the root is still
+// swept.
 func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 	info, err := os.Stat(r.path)
 	if err != nil {
 		return rootUnavailable, fmt.Errorf("docs root vanished before it was watched: %w", err)
 	}
+	kind := rootFile
 	r.dir = nil
 	if info.IsDir() {
-		r.dir = info
+		kind, r.dir = rootDirectory, info
 	}
 	if c.beforeWatch != nil {
 		c.beforeWatch(r.path)
-	}
-	if !info.IsDir() {
-		return rootFile, nil
 	}
 	watchCtx, cancel := context.WithCancel(c.roots.ctx)
 	changes, err := c.handler.Watch(watchCtx, c.rootCfg(r.path))
@@ -314,7 +312,7 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 			}
 		}
 		c.logger.Warn("Failed to start doc watcher, skipping watch", "path", r.path, "error", err)
-		return rootDirectory, nil
+		return kind, nil
 	}
 	c.logger.Info("Doc-source fsnotify watching started", "path", r.path)
 	r.stopWatch = cancel
@@ -334,7 +332,7 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 			}
 		}
 	})
-	return rootDirectory, nil
+	return kind, nil
 }
 
 // noticeChange takes a root that is no longer what it was found to be back to
@@ -346,7 +344,7 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 // shortcut: a directory removed and recreated between two ticks that gets the
 // same inode (ext4 may reuse it) looks unchanged and stays unwatched until a
 // restart, though its sweeps go on; upgrade when FSWatcher reports its root's
-// own removal (#739 reworks root watching).
+// own removal.
 func (c *Component) noticeChange(r *rootState) {
 	kind := r.currentKind()
 	if kind == rootUnavailable {
