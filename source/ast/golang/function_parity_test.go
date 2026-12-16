@@ -113,6 +113,13 @@ func fixedBase(key, c string, got map[string]bool) bool {
 	return false
 }
 
+// parityRenamed maps a recorded entity to the ID it has now, where a ruled
+// identity break (#759: a generic type's method is scoped by its type) renamed
+// it. Its recorded targets are still compared.
+var parityRenamed = map[string]string{
+	"UnsupportedReceiversInert\tacme.test-platform.proj.golang.method.p-p-go-OnGeneric": "UnsupportedReceiversInert\tacme.test-platform.proj.golang.method.p-p-go-Box-OnGeneric",
+}
+
 var updateParity = flag.Bool("update-parity", false, "record testdata/function_parity.golden (run on base 8bb2e46)")
 
 const parityGolden = "testdata/function_parity.golden"
@@ -251,6 +258,9 @@ func readParityGolden(t *testing.T) map[string]map[string]bool {
 			continue
 		}
 		key := parts[0] + "\t" + parts[1]
+		if now, ok := parityRenamed[key]; ok {
+			key = now
+		}
 		if out[key] == nil {
 			out[key] = map[string]bool{}
 		}
