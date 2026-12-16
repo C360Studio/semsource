@@ -81,6 +81,20 @@ hold the concrete type in a receiver, parameter, field or such a local; zero cal
 none, and the tool description says so. One known gap remains open: two files whose paths
 fold to one file ID can still attribute a caller to the surviving package (#562).
 
+## How Go links another indexed repository
+
+A use of another indexed repository's declaration links by import path and name to the ID that repository's last index
+published, not to the version the using module pins. The name must be declared once there, outside build-constrained
+and test files, and the using module must not be under a `go.work` or replace the import.
+
+- A plain function call, generic functions included, and a method call resolved as above link with or without a type
+  check. The result of a generic call types no local.
+- Types, interfaces, constants, variables and functions used as values link as `uses` only from a file that was
+  type-checked (`link-cross-repo-go-uses`, #731). A file under a build tag the check does not load is hand-resolved.
+- A vendored dependency links to the repository indexed under its import path. The copy under `vendor/`, where a source
+  indexes it, is the target of checked uses only while no indexed repository serves that import.
+- Struct fields, methods of generic types, and types that implement the interface without naming it (#740) do not link.
+
 ## How Go finds interface implementers, and what it drops
 
 Go never declares `implements`, so the parser matches declarations

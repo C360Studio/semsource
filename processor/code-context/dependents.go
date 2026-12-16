@@ -258,6 +258,18 @@ const goCrossRepoNote = "Go callers in another module, including a module in the
 const goOneShotNote = "A caller indexed once may be missing if its walk began before the target repository’s " +
 	"declarations were available and its original checkout could not be verified for re-linking."
 
+// goOtherRepoNote is when a checked use of a Go type, constant or variable from
+// another repository has no edge (link-cross-repo-go-uses D3, #731). Unlike the
+// kind sentences after it, it is not scoped to hand-resolved packages.
+const goOtherRepoNote = "Whatever the provider, a use from another repository can be missing when the using module is " +
+	"in a Go workspace or has a replacement covering the import, when the using file is under a build constraint, " +
+	"when that repository was last indexed before this one, or when this symbol is declared more than once or in a " +
+	"build-constrained file."
+
+// goOtherRepoImplementerNote: interfaces are matched only with types of their
+// own repository (link-cross-repo-go-uses D4; #740 would widen it).
+const goOtherRepoImplementerNote = "A type in another repository that implements this interface without naming it is not linked."
+
 // goConstNote is what a Go constant's or variable's dependents can leave out
 // in hand-resolved packages: the hand resolver links no use of either
 // (go-type-checked-uses-trial D4, #703).
@@ -329,14 +341,14 @@ const goCallableNote = goValueUseNote + " " + goCrossRepoNote + " " + goOneShotN
 // records every use yet: every Go kind's note names uses the index skips, and
 // no other language stores uses inside bodies.
 var coverage = map[coverageKey]coverageRow{
-	{"golang", string(ast.TypeInterface)}: {note: goInterfaceNote, test: "TestImpactDependentsGoInterfaceCarriesNote"},
+	{"golang", string(ast.TypeInterface)}: {note: goOtherRepoNote + " " + goOtherRepoImplementerNote + " " + goInterfaceNote, test: "TestImpactDependentsGoInterfaceCarriesNote"},
 	// #670, the table's first row.
-	{"golang", string(ast.TypeStruct)}:   {note: goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
-	{"golang", string(ast.TypeType)}:     {note: goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
+	{"golang", string(ast.TypeStruct)}:   {note: goOtherRepoNote + " " + goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
+	{"golang", string(ast.TypeType)}:     {note: goOtherRepoNote + " " + goTypeUseNote, test: "TestImpactDependentsGoTypesCarryTypeUseNote"},
 	{"golang", string(ast.TypeFunction)}: {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
 	{"golang", string(ast.TypeMethod)}:   {note: goCallableNote, test: "TestImpactDependentsGoCallablesCarryValueUseNote"},
-	{"golang", string(ast.TypeConst)}:    {note: goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
-	{"golang", string(ast.TypeVar)}:      {note: goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
+	{"golang", string(ast.TypeConst)}:    {note: goOtherRepoNote + " " + goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
+	{"golang", string(ast.TypeVar)}:      {note: goOtherRepoNote + " " + goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
 	{"golang", string(ast.TypeField)}:    {note: goFieldNote, test: "TestImpactDependentsGoFieldListsCheckedUsers"},
 }
 
