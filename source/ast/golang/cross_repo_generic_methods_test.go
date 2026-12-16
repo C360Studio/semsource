@@ -212,25 +212,51 @@ func New() View[int] { return View[int]{} }
 `,
 }
 
-// TestPinnedVersionWithoutTheGenericMethodGetsNoEdge: the consumer compiles
-// against an older version in which the name is no generic concrete type. A
-// call or value there selected no method of a generic type, so it links to
-// none, type-checked or not, on the check and when it is applied again. A pin
-// that has the generic type links, in checked code alone.
+// plainEngine is the checkout that is indexed: View is a plain concrete type.
+var plainEngine = map[string]string{
+	"go.mod": "module example.org/engine\n\ngo 1.22\n",
+	"view/view.go": `package view
+
+type View struct{}
+
+func (View) Run() {}
+
+type Holder struct{ V View }
+
+func New() View { return View{} }
+`,
+}
+
+// TestPinnedReceiverDecidesTheMethodLink: the consumer compiles against an
+// older version that declares View otherwise than the indexed checkout. A
+// checked call or value on an interface there selected no implementation, so
+// it links to no method, on the check and when it is applied again (#765); one
+// on a plain type links to no method of a generic type (#755). A concrete
+// type's links. By hand only the indexed declarations are read, so a call they
+// type as the plain View keeps its link even when the pin has an interface
+// (#767).
 // spec: code-call-graph / Checked Go uses of another indexed repository's declarations link to its admitted entity
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
-func TestPinnedVersionWithoutTheGenericMethodGetsNoEdge(t *testing.T) {
+func TestPinnedReceiverDecidesTheMethodLink(t *testing.T) {
 	needGo(t)
 	const runID = "acme.test.engine.golang.method.view-view-go-View-Run"
 	const rest = "\n\ntype Holder struct{ V View%s }\n\nfunc New() View%s { return Make() }\n"
+	allCalls := []string{"Param", "Field", "PeerField", "Constructed"}
 	for _, tc := range []struct {
 		name, decl, arg string
-		links           bool
+		links           bool // in checked code: every call, and the value
+		indexed         map[string]string
+		hand            []string // the functions whose call links by hand
 	}{
-		{"interface", "type View interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View { return impl{} }", "", false},
-		{"generic interface", "type View[T any] interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View[int] { return impl{} }", "[int]", false},
-		{"plain type", "type View struct{}\n\nfunc (View) Run() {}\n\nfunc Make() View { return View{} }", "", false},
-		{"generic type", "type View[T any] struct{}\n\nfunc (View[T]) Run() {}\n\nfunc Make() View[int] { return View[int]{} }", "[int]", true},
+		{"interface", "type View interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View { return impl{} }", "", false, skewedEngine, nil},
+		{"generic interface", "type View[T any] interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View[int] { return impl{} }", "[int]", false, skewedEngine, nil},
+		{"plain type", "type View struct{}\n\nfunc (View) Run() {}\n\nfunc Make() View { return View{} }", "", false, skewedEngine, nil},
+		{"generic type", "type View[T any] struct{}\n\nfunc (View[T]) Run() {}\n\nfunc Make() View[int] { return View[int]{} }", "[int]", true, skewedEngine, nil},
+		{"interface against plain", "type View interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View { return impl{} }", "", false, plainEngine, allCalls},
+		// Written view.View[int], the type is not followed by hand; the
+		// library's own field and constructor are read from the indexed checkout.
+		{"generic interface against plain", "type View[T any] interface{ Run() }\n\ntype impl struct{}\n\nfunc (impl) Run() {}\n\nfunc Make() View[int] { return impl{} }", "[int]", false, plainEngine, []string{"PeerField", "Constructed"}},
+		{"plain type against plain", "type View struct{}\n\nfunc (View) Run() {}\n\nfunc Make() View { return View{} }", "", true, plainEngine, allCalls},
 	} {
 		pinned := map[string]string{
 			"go.mod":       "module example.org/engine\n\ngo 1.22\n",
@@ -278,7 +304,7 @@ func Constructed() {
 					files["go.sum"] = testutil.ServeGoModule(t, "example.org/engine", pinned)
 				}
 				checkout, root := t.TempDir(), t.TempDir()
-				writePeerTree(t, checkout, skewedEngine)
+				writePeerTree(t, checkout, tc.indexed)
 				_, view := indexPeer(t, "engine", checkout)
 				writePeerTree(t, root, files)
 				p := NewParser(crossAuth, "app", root)
@@ -290,7 +316,7 @@ func Constructed() {
 					}
 					return []*ast.ParseResult{r}
 				}
-				verify := func(step, provider string, results []*ast.ParseResult, links bool) {
+				verify := func(step, provider string, results []*ast.ParseResult, linked []string) {
 					t.Helper()
 					for fn, id := range ids {
 						e := entityByID(results, id)
@@ -302,7 +328,7 @@ func Constructed() {
 						calls, uses = slices.DeleteFunc(calls, notMethod), slices.DeleteFunc(uses, notMethod)
 						var wantCalls, wantUses []string
 						switch {
-						case !links:
+						case !slices.Contains(linked, fn):
 						case fn == "Value":
 							wantUses = []string{runID}
 						default:
@@ -313,7 +339,11 @@ func Constructed() {
 						}
 					}
 				}
-				verify("by hand", "", parse(servedBy(view)), false)
+				verify("by hand", "", parse(servedBy(view)), tc.hand)
+				var checked []string
+				if tc.links {
+					checked = append([]string{"Value"}, allCalls...)
+				}
 
 				// Checked before the engine was indexed, then applied again
 				// with it, as a source indexed once is re-linked.
@@ -325,14 +355,14 @@ func Constructed() {
 				}
 				again := parse(servedBy(view))
 				res.Apply(again, p.Admission())
-				verify("applied again", ast.ProviderChecked, again, tc.links)
+				verify("applied again", ast.ProviderChecked, again, checked)
 
 				fresh := parse(servedBy(view))
 				if f := Check(context.Background(), CheckConfig{Root: root, Admission: p.Admission(),
 					Loads: []CheckLoad{{Dir: root, Pattern: "./..."}}}, fresh); len(f) != 0 {
 					t.Fatalf("type check failures: %v", f)
 				}
-				verify("checked", ast.ProviderChecked, fresh, tc.links)
+				verify("checked", ast.ProviderChecked, fresh, checked)
 			})
 		}
 	}

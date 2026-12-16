@@ -97,6 +97,9 @@ and test files, and the using module must not be under a `go.work` or replace th
   type-checked (#755). This covers calls through an embedded generic type and through an alias of an instantiation. The
   hand resolver follows no generic type, in this repository or another, so a call from a hand-resolved file gets no
   method edge.
+- A call on a type that the pinned version declares as an interface, and the other repository now declares as a concrete
+  type, gets no method link from a file that was type-checked (#765), but can be linked to the concrete method from a
+  file that was not (#767).
 - Struct fields, and types that implement the interface without naming it (#740), do not link.
 
 ## How Go finds interface implementers, and what it drops
