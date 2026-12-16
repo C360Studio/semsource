@@ -43,15 +43,15 @@ type PeerFunc struct {
 // PeerType is a type's admitted ID ("" when another kind of declaration shares
 // its name), its directly declared fields (named types of the View only) and
 // the admitted ID of each method declared directly on it: in Methods for a
-// plain type, in GenericMethods for a generic one. Only the type checker's
-// mapping reads GenericMethods (peerID): the hand resolver cannot tell whether
+// plain type, in genericMethods for a generic one. Only the type checker's
+// mapping reads genericMethods (peerID): the hand resolver cannot tell whether
 // the version its caller compiles against has a generic type of that name
 // (#755).
 type PeerType struct {
 	ID             string
 	Fields         map[string]PeerTypeRef
 	Methods        map[string]string
-	GenericMethods map[string]string
+	genericMethods map[string]string
 }
 
 // PeerTypeRef names a type of a View: its package and its name. A type's
@@ -329,13 +329,13 @@ func (p *Parser) fillPeerPackage(pkg *PeerPackage, scan pkgTypesEntry, admitted 
 		if admitted[typeID] != decl.rel {
 			continue // folded or capped: no target, and its fields and methods are no hop
 		}
-		pt := &PeerType{Methods: make(map[string]string), GenericMethods: make(map[string]string)}
+		pt := &PeerType{Methods: make(map[string]string), genericMethods: make(map[string]string)}
 		if once(name) {
 			pt.ID = typeID // otherwise no target, though its methods stay callable
 		}
 		methods, published := scan.methods[name], pt.Methods
 		if decl.spec.TypeParams != nil {
-			methods, published = scan.genericMethods[name], pt.GenericMethods
+			methods, published = scan.genericMethods[name], pt.genericMethods
 		}
 		for method, def := range methods {
 			if def == "" {

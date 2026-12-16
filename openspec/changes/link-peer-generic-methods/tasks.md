@@ -35,6 +35,10 @@
 - [x] R1.2 Generic methods sit in a table only the checker's mapping reads, for a method of a generic non-interface type.
 - [x] R1.3 Recount semteams with the committed code: 11 edges gained, none lost, the same set as in the proposal.
 
+## Review round 2 (PR #764, at 9d5ad5a)
+
+- [x] R2.1 The peer table of generic methods is unexported, and the package's exported API is the same as on main.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

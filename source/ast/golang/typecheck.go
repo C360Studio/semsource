@@ -983,7 +983,7 @@ func (c *checker) peerID(ref peerRef) string {
 		if id := t.Methods[ref.Name]; id != "" || !ref.Generic {
 			return id
 		}
-		return t.GenericMethods[ref.Name]
+		return t.genericMethods[ref.Name]
 	}
 	return ""
 }
