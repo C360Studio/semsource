@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/c360studio/semsource/handler"
@@ -124,8 +123,7 @@ type FSWatcher struct {
 	hashMu sync.RWMutex
 	hashes map[string]string // abs path → sha256 hex
 
-	events        chan handler.ChangeEvent
-	droppedEvents atomic.Int64
+	events chan handler.ChangeEvent
 }
 
 // New creates an FSWatcher that watches root according to cfg.
@@ -220,12 +218,6 @@ func (w *FSWatcher) GetHash(path string) (string, bool) {
 	return hash, ok
 }
 
-// DroppedEvents returns the cumulative count of events dropped due to a full
-// output channel.
-func (w *FSWatcher) DroppedEvents() int64 {
-	return w.droppedEvents.Load()
-}
-
 // addWatchesRecursive walks root and registers an fsnotify watch on every
 // non-excluded directory.
 func (w *FSWatcher) addWatchesRecursive(root string) error {
@@ -239,8 +231,7 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 		// Exclusions judge the name seeding sees: under a linked root that
 		// is the root's own name, not its target's (a hidden backing
 		// directory must not leave a visible root unwatched).
-		base := filepath.Base(inroot.Logical(w.root, w.physical, path))
-		if w.excludes[base] || (strings.HasPrefix(base, ".") && base != ".") {
+		if w.skipsDir(inroot.Logical(w.root, w.physical, path)) {
 			return filepath.SkipDir
 		}
 		if path != root && gitboundary.IsBoundary(path) {
@@ -252,6 +243,36 @@ func (w *FSWatcher) addWatchesRecursive(root string) error {
 			}
 			w.logger.Warn("FSWatcher: failed to watch directory",
 				"path", path, "error", addErr)
+		}
+		return nil
+	})
+}
+
+// skipsDir reports whether a directory's own name keeps it unwatched.
+func (w *FSWatcher) skipsDir(path string) bool {
+	base := filepath.Base(path)
+	return w.excludes[base] || (strings.HasPrefix(base, ".") && base != ".")
+}
+
+// rescan watches dir and every directory below it, and queues the files
+// already there, for which no event will come. Each directory is watched
+// before it is listed, so a file written meanwhile is seen at least once; the
+// pending map and the content hash absorb the second sighting.
+func (w *FSWatcher) rescan(dir string) {
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // gone, or unreadable, since it was listed
+		}
+		logical := inroot.Logical(w.root, w.physical, path)
+		if !d.IsDir() {
+			w.queue(logical, fsnotify.Create)
+			return nil
+		}
+		if w.skipsDir(logical) || path != w.physical && gitboundary.IsBoundary(path) {
+			return filepath.SkipDir
+		}
+		if err := w.addWatch(path); err != nil {
+			w.logger.Warn("FSWatcher: failed to watch directory", "path", path, "error", err)
 		}
 		return nil
 	})
@@ -280,6 +301,12 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 			if !ok {
 				return
 			}
+			if errors.Is(err, fsnotify.ErrEventOverflow) {
+				w.logger.Warn("FSWatcher: the system dropped file events, re-reading the root", "root", w.root)
+				w.unwatch(w.root) // a lost event may have been a rename
+				w.rescan(w.physical)
+				continue
+			}
 			w.logger.Error("FSWatcher: fsnotify error", "error", err)
 
 		case <-ticker.C:
@@ -289,23 +316,69 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 }
 
 // handleFSEvent inspects a raw fsnotify event. Matching files are accumulated
-// in the pending map for debounced processing; new directories are registered.
+// in the pending map for debounced processing; new directories are registered,
+// and renamed ones are no longer watched under their old path.
 func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
 	path := inroot.Logical(w.root, w.physical, event.Name)
-	ext := strings.ToLower(filepath.Ext(path))
-
-	if !w.extensions[ext] {
-		// Still handle directory creation so sub-trees get watched. Lstat, so
-		// a link to a directory is never watched: watching it would report
-		// files beneath its target, wherever that is.
-		if event.Has(fsnotify.Create) {
-			if info, err := os.Lstat(path); err == nil && info.IsDir() {
-				w.handleNewDirectory(path)
-			}
+	if event.Has(fsnotify.Create) || event.Has(fsnotify.Rename) {
+		retired := event.Has(fsnotify.Rename) && w.unwatch(path)
+		// A directory before its extension: one may be named like a document.
+		// A renamed one may be back under its old name by now, so it is read
+		// again too. Lstat, so a link to a directory is never watched:
+		// watching it would report files beneath its target, wherever that is.
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			w.handleNewDirectory(path)
+			return
 		}
+		if retired {
+			w.forget(path)
+		}
+	}
+	w.queue(path, event.Op)
+}
+
+// within reports whether path is dir or lies below it.
+func within(dir, path string) bool {
+	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
+}
+
+// unwatch ends the watches on dir and everything below it, and reports whether
+// there were any. A renamed directory needs it before its new path is watched:
+// on Linux a watch belongs to the directory, not to its path, so watching the
+// new path returns the old watch, which goes on reporting the old path.
+func (w *FSWatcher) unwatch(dir string) bool {
+	// Under a linked root a watch is registered in either spelling.
+	physical := dir
+	if rel, err := filepath.Rel(w.root, dir); err == nil && w.physical != "" {
+		physical = filepath.Join(w.physical, rel)
+	}
+	found := false
+	for _, watched := range w.watcher.WatchList() {
+		if within(dir, watched) || within(physical, watched) {
+			found = true
+			_ = w.watcher.Remove(watched) // fails only when it is already gone
+		}
+	}
+	return found
+}
+
+// forget drops the recorded content of every file below dir, so a directory
+// moved back there is reported again.
+func (w *FSWatcher) forget(dir string) {
+	w.hashMu.Lock()
+	defer w.hashMu.Unlock()
+	for path := range w.hashes {
+		if within(dir, path) {
+			delete(w.hashes, path)
+		}
+	}
+}
+
+// queue makes op the pending change of path, if it is a watched kind of file.
+func (w *FSWatcher) queue(path string, op fsnotify.Op) {
+	if !w.extensions[strings.ToLower(filepath.Ext(path))] {
 		return
 	}
-
 	// Skip files inside excluded directories.
 	relPath, _ := filepath.Rel(w.root, path)
 	for dir := range w.excludes {
@@ -320,24 +393,16 @@ func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
 	if !ok {
 		p.first = now
 	}
-	p.op, p.last = event.Op, now
+	p.op, p.last = op, now
 	w.pending[path] = p
 	w.pendingMu.Unlock()
 }
 
-// handleNewDirectory registers a watch on a freshly created directory,
-// provided it is not excluded or hidden.
+// handleNewDirectory takes in a directory that appeared under the root,
+// created or moved there, unless it is excluded, hidden or another repository.
 func (w *FSWatcher) handleNewDirectory(path string) {
-	base := filepath.Base(path)
-	if w.excludes[base] || strings.HasPrefix(base, ".") {
-		return
-	}
-	if gitboundary.IsBoundary(path) || gitboundary.Under(w.root, path) {
-		return
-	}
-	if err := w.watcher.Add(path); err != nil {
-		w.logger.Warn("FSWatcher: failed to watch new directory",
-			"path", path, "error", err)
+	if !gitboundary.Under(w.root, path) {
+		w.rescan(path) // skips path itself when its name or a .git excludes it
 	}
 }
 
@@ -345,12 +410,20 @@ func (w *FSWatcher) handleNewDirectory(path string) {
 // quiet for the debounce delay, or pending for maxWaitFactor delays. Paths
 // still being written stay pending. It computes the content hash to avoid
 // emitting spurious events when the file content has not actually changed.
+// A path the output channel has no room for stays pending, its hash untouched,
+// until a later tick: waiting here instead would stop reading the system's
+// events, whose own queue then overflows.
 func (w *FSWatcher) flushPending(ctx context.Context) {
 	delay := w.config.GetDebounceDelay()
 	now := w.now()
 	w.pendingMu.Lock()
+	// This goroutine is the channel's only sender, so the room cannot shrink.
+	room := cap(w.events) - len(w.events)
 	toProcess := make(map[string]fsnotify.Op)
 	for path, p := range w.pending {
+		if len(toProcess) == room {
+			break
+		}
 		if now.Sub(p.last) >= delay || now.Sub(p.first) >= maxWaitFactor*delay {
 			toProcess[path] = p.op
 			delete(w.pending, path)
@@ -388,26 +461,26 @@ func (w *FSWatcher) flushPending(ctx context.Context) {
 	inroot.Report(w.logger, w.root, skipped)
 }
 
-// processOne resolves a single pending file change into a ChangeEvent and
-// sends it on the output channel.
+// processOne resolves a single pending file change into at most one
+// ChangeEvent and sends it on the output channel, which has room for it.
 func (w *FSWatcher) processOne(path string, op fsnotify.Op) {
 	if op.Has(fsnotify.Remove) || op.Has(fsnotify.Rename) {
 		w.hashMu.Lock()
 		delete(w.hashes, path)
 		w.hashMu.Unlock()
-		w.sendEvent(handler.ChangeEvent{
+		w.events <- handler.ChangeEvent{
 			Path:      path,
 			Operation: handler.OperationDelete,
-		})
+		}
 		return
 	}
 
 	// Stat — file might have been removed between the event and now.
 	if _, err := os.Stat(path); os.IsNotExist(err) {
-		w.sendEvent(handler.ChangeEvent{
+		w.events <- handler.ChangeEvent{
 			Path:      path,
 			Operation: handler.OperationDelete,
-		})
+		}
 		return
 	}
 
@@ -432,23 +505,10 @@ func (w *FSWatcher) processOne(path string, op fsnotify.Op) {
 		op2 = handler.OperationModify
 	}
 
-	w.sendEvent(handler.ChangeEvent{
+	w.events <- handler.ChangeEvent{
 		Path:      path,
 		Operation: op2,
 		// Entities are populated by the handler layer (doc.Handler/ConfigHandler)
 		// after reading and parsing the file content.
-	})
-}
-
-// sendEvent delivers an event to the output channel without blocking.
-// If the channel is full the event is counted as dropped and logged.
-func (w *FSWatcher) sendEvent(ev handler.ChangeEvent) {
-	select {
-	case w.events <- ev:
-	default:
-		dropped := w.droppedEvents.Add(1)
-		w.logger.Warn("FSWatcher: event channel full, dropping event",
-			"path", ev.Path,
-			"total_dropped", dropped)
 	}
 }
