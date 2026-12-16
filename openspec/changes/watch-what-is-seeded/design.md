@@ -31,6 +31,8 @@ Goals: a file that docs or config seeding reads is refreshed when it changes. No
 ### D2 Media in `node_modules` and nested repositories
 
 - **A (recommended): state the difference in the spec.** No code. A restart reads the files again, and its sweep marks deleted ones.
+  **Owner decision 2026-12-15, passed on by the coordinator:** "#501: document the media gap and file an issue for it,". The gap is
+  #757.
 - **B: media seeding prunes them too.** Three handlers and `mediaPresent` change, about 15 lines. Stored entities below them are
   marked stale at the next start: still queryable, ranked lower.
 - **C: the watcher enters them for media.** A new watcher option, and a watch on every directory of a dependency tree.

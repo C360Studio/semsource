@@ -41,7 +41,8 @@ Approving accepts the recommended option of each decision unless you name anothe
   documents from answers and leave the copies already in the graph behind.
 - **Leave media in `node_modules` and nested repositories as it is, and say so in the spec (recommended).** Triggered by a changed
   image there. Users see it after a restart, as today. Making them match means either watching all of `node_modules` or dropping
-  images people may have, for a case nobody has reported.
+  images people may have, for a case nobody has reported. **Owner decision 2026-12-15:** "document the media gap and file an
+  issue for it"; filed as #757.
 - **Warn, and keep running, when nothing could be watched (recommended).** Triggered by the system's limit on watched files, or a
   source pointed at a folder named `node_modules` or `.git`, which is not read either. Failing instead would also stop the same
   source's other folders from being watched.
@@ -49,7 +50,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 ## Non-goals
 
 - The code source. It has its own watcher and skips the same folders at startup and later, so it serves no old text from them. A
-  code source pointed at a folder with a hidden name reads nothing at all; that is a different fault, not filed yet.
+  code source pointed at a folder with a hidden name reads nothing at all; that is a different fault, #758.
 - A replaced checkout folder (#751) and #742.
 - Any change to what is read at startup.
 
