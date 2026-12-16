@@ -13,6 +13,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
 // drain flushes and empties the channel until a flush emits nothing, as a
@@ -85,7 +86,7 @@ func TestNewDirectory_ReportsTheFilesAlreadyThere(t *testing.T) {
 func reportsTheFilesAlreadyIn(t *testing.T, dir string) {
 	f := newDebounceFixture(t, "10ms")
 	added := filepath.Join(f.w.root, dir)
-	for _, name := range []string{"a.md", "deep/er/b.md", "c.go", "vendor/d.md", ".hidden/e.md", "repo/.git/HEAD", "repo/f.md"} {
+	for _, name := range []string{"a.md", "deep/er/b.md", "c.go", "vendor/d.md", ".hidden/e.md", "node_modules/g.md", "repo/.git/HEAD", "repo/f.md"} {
 		p := filepath.Join(added, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -97,17 +98,17 @@ func reportsTheFilesAlreadyIn(t *testing.T, dir string) {
 	f.w.handleFSEvent(fsnotify.Event{Name: added, Op: fsnotify.Create})
 	f.now = f.now.Add(time.Second)
 	got := drain(f.w)
-	for _, want := range []string{"a.md", "deep/er/b.md"} {
+	for _, want := range []string{"a.md", "deep/er/b.md", "vendor/d.md", ".hidden/e.md"} {
 		if len(got[filepath.Join(added, filepath.FromSlash(want))]) != 1 {
 			t.Errorf("%s in a new directory was not reported once", want)
 		}
 	}
-	if len(got) > 2 {
-		t.Errorf("reported %v, want only a.md and deep/er/b.md: the rest is not indexed", got)
+	if len(got) > 4 {
+		t.Errorf("reported %v, want only the four that are indexed", got)
 	}
 	watched := f.w.watcher.WatchList()
 	slices.Sort(watched)
-	want := []string{added, filepath.Join(added, "deep"), filepath.Join(added, "deep", "er")}
+	want := []string{added, filepath.Join(added, ".hidden"), filepath.Join(added, "deep"), filepath.Join(added, "deep", "er"), filepath.Join(added, "vendor")}
 	if !slices.Equal(watched, want) {
 		t.Errorf("watched directories = %q, want %q", watched, want)
 	}
@@ -308,6 +309,28 @@ func TestOverflow_ReadsTheRootAgain(t *testing.T) {
 	for _, watched := range w.watcher.WatchList() {
 		if within(filepath.Join(w.physical, "old"), watched) {
 			t.Errorf("%s is still watched", watched)
+		}
+	}
+}
+
+// A root nothing could be watched on must not pass for a quiet one.
+//
+// spec: typed-source-change-events / A source watches the directories it seeds
+func TestStart_ReportsARootWithNoWatch(t *testing.T) {
+	for name, want := range map[string]int{"docs": 0, "node_modules": 1} {
+		root := filepath.Join(t.TempDir(), name)
+		logger, rec := testutil.NewLogRecorder()
+		w, err := New(WatchConfig{Enabled: true}, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.logger = logger
+		t.Cleanup(func() { _ = w.Stop() })
+		if err := w.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(rec.Attrs("FSWatcher: no directory is watched, changes will not be seen until a restart")); got != want {
+			t.Errorf("root %s: %d warnings, want %d", name, got, want)
 		}
 	}
 }
