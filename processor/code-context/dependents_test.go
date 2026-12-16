@@ -681,7 +681,7 @@ func TestImpactDependentsNullOmittedAndEmptyPage(t *testing.T) {
 }
 
 // wantInterfaceNote is the requirement's sentence, copied as a literal oracle.
-const wantInterfaceNote = wantHandOpening + "In hand-resolved packages, this index can omit implementers declared " +
+const wantInterfaceNote = wantHandOpening + wantOtherRepo + " " + wantImplementer + " " + "In hand-resolved packages, this index can omit implementers declared " +
 	"in external test packages or build-constrained files, implementers outside the interface's own package and " +
 	"its importing packages, other interfaces with the same or a larger method set, and references in function " +
 	"signatures and bodies."
@@ -691,11 +691,17 @@ const wantInterfaceNote = wantHandOpening + "In hand-resolved packages, this ind
 const (
 	wantCheckedLead = "This symbol's package was type-checked, so uses from type-checked packages, functions used " +
 		"as values included, are linked by the type checker."
-	wantHandLead     = "This symbol's package was not type-checked and uses the hand resolver."
-	wantEither       = "Dependents can come from either provider; the limits below apply only to dependents in hand-resolved packages."
-	wantStale        = "An importer not re-checked since this symbol changed can still point to the wrong live target until it is edited or reindexed."
-	wantHandOpening  = wantHandLead + " " + wantEither + " " + wantStale + " "
-	wantConstNote    = "In hand-resolved packages, this index links no use of a Go constant or variable."
+	wantHandLead    = "This symbol's package was not type-checked and uses the hand resolver."
+	wantEither      = "Dependents can come from either provider; the limits below apply only to dependents in hand-resolved packages."
+	wantStale       = "An importer not re-checked since this symbol changed can still point to the wrong live target until it is edited or reindexed."
+	wantHandOpening = wantHandLead + " " + wantEither + " " + wantStale + " "
+	wantConstNote   = "In hand-resolved packages, this index links no use of a Go constant or variable."
+	// Copied from the fusion-gateway delta of link-cross-repo-go-uses (D3).
+	wantOtherRepo = "Whatever the provider, a use from another repository can be missing when the using module is in a " +
+		"Go workspace or has a replacement covering the import, when the using file is under a build constraint, when that " +
+		"repository was last indexed before this one, or when this symbol is declared more than once or in a " +
+		"build-constrained file."
+	wantImplementer  = "A type in another repository that implements this interface without naming it is not linked."
 	wantValueUseText = "In hand-resolved packages, this index links only calls made inside function and method " +
 		"bodies, so it can omit uses as a value (a struct field, an argument, a map or slice entry) and calls in " +
 		"package-level variable initializers."
@@ -706,6 +712,7 @@ const (
 // the neighbors read fails (#575: total 3, complete true read as "three things
 // depend on this").
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
+// spec: fusion-gateway / Go type and value dependents disclose uses from other repositories that may be missing
 func TestImpactDependentsGoInterfaceCarriesNote(t *testing.T) {
 	const iface = depPrefix + "github-com-acme-engine.golang.interface.Graphable"
 	g := fusiontest.NewMemGraph()
@@ -817,7 +824,7 @@ func TestImpactDependentsGoCallablesCarryValueUseNote(t *testing.T) {
 }
 
 // wantTypeUseNote is the requirement's sentence, copied as a literal oracle.
-const wantTypeUseNote = wantHandOpening + "In hand-resolved packages, this index links a Go type from type declarations, package-level variable and " +
+const wantTypeUseNote = wantHandOpening + wantOtherRepo + " " + "In hand-resolved packages, this index links a Go type from type declarations, package-level variable and " +
 	"constant types, and function signatures and receivers in the same module, so it can omit functions that " +
 	"build or convert it in their bodies, map, channel, function, generic and variadic types that use it, uses " +
 	"it cannot bind to one declaration across build variants or test packages, and references from another module."
@@ -829,6 +836,7 @@ const wantTypeUseNote = wantHandOpening + "In hand-resolved packages, this index
 // marshalManifest, read total 0, complete true and no note; #670: the note
 // beside complete true still told a flag-only reader the list was whole).
 // spec: fusion-gateway / Go type dependents disclose that functions using the type are not indexed
+// spec: fusion-gateway / Go type and value dependents disclose uses from other repositories that may be missing
 func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 	const (
 		manifest = depPrefix + "github-com-acme-semsource.golang.struct.ManifestPayload"
