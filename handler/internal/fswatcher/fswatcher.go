@@ -303,6 +303,7 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 			}
 			if errors.Is(err, fsnotify.ErrEventOverflow) {
 				w.logger.Warn("FSWatcher: the system dropped file events, re-reading the root", "root", w.root)
+				w.unwatch(w.root) // a lost event may have been a rename
 				w.rescan(w.physical)
 				continue
 			}
@@ -315,30 +316,67 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 }
 
 // handleFSEvent inspects a raw fsnotify event. Matching files are accumulated
-// in the pending map for debounced processing; new directories are registered.
+// in the pending map for debounced processing; new directories are registered,
+// and renamed ones are no longer watched under their old path.
 func (w *FSWatcher) handleFSEvent(event fsnotify.Event) {
 	path := inroot.Logical(w.root, w.physical, event.Name)
-	if !w.watchesFile(path) {
-		// Still handle directory creation so sub-trees get watched. Lstat, so
-		// a link to a directory is never watched: watching it would report
-		// files beneath its target, wherever that is.
-		if event.Has(fsnotify.Create) {
-			if info, err := os.Lstat(path); err == nil && info.IsDir() {
-				w.handleNewDirectory(path)
-			}
+	if event.Has(fsnotify.Create) || event.Has(fsnotify.Rename) {
+		retired := event.Has(fsnotify.Rename) && w.unwatch(path)
+		// A directory before its extension: one may be named like a document.
+		// A renamed one may be back under its old name by now, so it is read
+		// again too. Lstat, so a link to a directory is never watched:
+		// watching it would report files beneath its target, wherever that is.
+		if info, err := os.Lstat(path); err == nil && info.IsDir() {
+			w.handleNewDirectory(path)
+			return
 		}
-		return
+		if retired {
+			w.forget(path)
+		}
 	}
 	w.queue(path, event.Op)
 }
 
-func (w *FSWatcher) watchesFile(path string) bool {
-	return w.extensions[strings.ToLower(filepath.Ext(path))]
+// within reports whether path is dir or lies below it.
+func within(dir, path string) bool {
+	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 
-// queue makes op the pending change of a watched file.
+// unwatch ends the watches on dir and everything below it, and reports whether
+// there were any. A renamed directory needs it before its new path is watched:
+// on Linux a watch belongs to the directory, not to its path, so watching the
+// new path returns the old watch, which goes on reporting the old path.
+func (w *FSWatcher) unwatch(dir string) bool {
+	// Under a linked root a watch is registered in either spelling.
+	physical := dir
+	if rel, err := filepath.Rel(w.root, dir); err == nil && w.physical != "" {
+		physical = filepath.Join(w.physical, rel)
+	}
+	found := false
+	for _, watched := range w.watcher.WatchList() {
+		if within(dir, watched) || within(physical, watched) {
+			found = true
+			_ = w.watcher.Remove(watched) // fails only when it is already gone
+		}
+	}
+	return found
+}
+
+// forget drops the recorded content of every file below dir, so a directory
+// moved back there is reported again.
+func (w *FSWatcher) forget(dir string) {
+	w.hashMu.Lock()
+	defer w.hashMu.Unlock()
+	for path := range w.hashes {
+		if within(dir, path) {
+			delete(w.hashes, path)
+		}
+	}
+}
+
+// queue makes op the pending change of path, if it is a watched kind of file.
 func (w *FSWatcher) queue(path string, op fsnotify.Op) {
-	if !w.watchesFile(path) {
+	if !w.extensions[strings.ToLower(filepath.Ext(path))] {
 		return
 	}
 	// Skip files inside excluded directories.

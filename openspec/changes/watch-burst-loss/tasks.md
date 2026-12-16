@@ -12,6 +12,13 @@
   `TestNewDirectory_ReportsTheFilesAlreadyThere`, also under a linked root and for a moved directory.
 - [x] 1.4 An overflow re-reads the root. Premise: `fswatcher.go:283`. Check: `TestOverflow_ReadsTheRootAgain`.
 
+## 1a. Review round 1
+
+- [x] 1a.1 A renamed folder is no longer watched under its old path, at any level; also when the rename was lost to an
+  overflow, or another folder has taken the old name. Check: `TestRenamedDirectory_IsWatchedUnderItsNewPath` on Linux,
+  `TestRenamedDirectory_WhoseNameIsTakenAgain` and `TestOverflow_ReadsTheRootAgain`.
+- [x] 1a.2 A new folder named like a document is read. Check: `TestNewDirectory_ReportsTheFilesAlreadyThere`.
+
 ## 2. Close
 
 - [x] 2.1 A real `git checkout` of 2,000 edits, deletes and new documents loses none, on Linux and macOS.
