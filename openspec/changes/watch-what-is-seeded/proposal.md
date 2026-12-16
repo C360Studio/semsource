@@ -1,6 +1,7 @@
 # Files in hidden and vendor folders are refreshed, not only read at startup
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:6e002cbeb96c
 
 Track: design (adds a Requirement to `typed-source-change-events`).
 
