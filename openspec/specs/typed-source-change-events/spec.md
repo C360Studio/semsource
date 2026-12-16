@@ -223,3 +223,18 @@ When a directory appears under a watched root, the shared file watcher SHALL wat
 - **THEN** both files are reported once
 - **AND** nothing under its `vendor`, its hidden directories or a nested repository is reported
 
+### Requirement: A root that is a single file is watched
+
+A watching docs, config, image, audio or video source SHALL watch a configured root that is a single file, and SHALL keep watching it after the file is replaced by a rename or is deleted and written again. A file root MUST NOT stop another root of the source from being watched, and a change to another file in its directory MUST NOT be reported for it.
+
+#### Scenario: The wizard's docs pair
+
+- **GIVEN** a watching docs source with the roots `docs` and `README.md`
+- **WHEN** `README.md` is edited, a file in `docs` is edited, and a new file is written in `docs`
+- **THEN** each change is ingested without a restart
+
+#### Scenario: An editor saves by rename
+
+- **GIVEN** a watched root `go.mod`
+- **WHEN** an editor writes a new file beside it and renames that over `go.mod`, twice
+- **THEN** each save is reported as a change of `go.mod`
