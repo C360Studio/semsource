@@ -741,6 +741,12 @@ once per role however many of its parameters name the seed.
 - **WHEN** `code_impact` resolves `T`
 - **THEN** its dependents list `F` once under `parameter_of` and `M` under `receiver_of`, and the closure counts both
 
+#### Scenario: Methods of a generic Go type
+
+- **GIVEN** a generic Go type `View[T any]` with a method `func (v *View[T]) Run()`
+- **WHEN** `code_impact` resolves `View`
+- **THEN** its dependents list `Run` under `receiver_of`
+
 #### Scenario: A shadowing type parameter adds nothing
 
 - **GIVEN** a Go struct `T` beside `func Identity[T any](v T) T` and `func (b Box[T]) Echo(v T) T`, parsed by the Go parser
