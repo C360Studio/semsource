@@ -22,6 +22,7 @@ import (
 	"github.com/c360studio/semsource/handler"
 	dochandler "github.com/c360studio/semsource/handler/doc"
 	"github.com/c360studio/semsource/internal/entitypub"
+	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -835,6 +836,42 @@ func TestRootThatChangesKindIsIndexedAgain(t *testing.T) {
 	}
 }
 
+// The setup wizard's pair: an edit of each root, a save of README.md by rename
+// and a new file in docs are published without a restart.
+// spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
+func TestWizardPairIsWatched(t *testing.T) {
+	base := t.TempDir()
+	docs, readme := filepath.Join(base, "docs"), filepath.Join(base, "README.md")
+	f := newRootsFixture(t, docs, readme)
+	f.c.sourceCfg.coalesceMs = 20
+	f.write(docs, "a.md", docBody)
+	f.write(base, "README.md", docBody)
+	f.start()
+	f.sweeps(docs, readme)
+
+	published := func(title string) {
+		t.Helper()
+		if !testutil.WaitFor(t, 10*time.Second, func() bool {
+			f.client.mu.Lock()
+			defer f.client.mu.Unlock()
+			return slices.ContainsFunc(f.client.msgs, func(m []byte) bool { return strings.Contains(string(m), title) })
+		}) {
+			t.Fatalf("%q was not published", title)
+		}
+	}
+	f.write(base, "README.md", "# Edited readme\n\nText.\n")
+	published("Edited readme")
+	f.write(base, "README.md~", "# Renamed readme\n\nText.\n")
+	if err := os.Rename(readme+"~", readme); err != nil {
+		t.Fatal(err)
+	}
+	published("Renamed readme")
+	f.write(docs, "a.md", "# Edited guide\n\nText.\n")
+	published("Edited guide")
+	f.write(docs, "new.md", "# New guide\n\nText.\n")
+	published("New guide")
+}
+
 // A directory that goes missing is unavailable even when an earlier file of
 // the same name left its document in the graph.
 // spec: entity-staleness / An unavailable docs root does not hold back its siblings
@@ -842,6 +879,7 @@ func TestMissingDirectoryIsNotTakenForAnEarlierFile(t *testing.T) {
 	base := t.TempDir()
 	root := filepath.Join(base, "notes.md")
 	f := newRootsFixture(t, root)
+	f.c.sourceCfg.coalesceMs = 600_000 // the ticks alone notice the changes
 	f.write(base, "notes.md", docBody)
 	f.store(root, graph.LifecycleOwner("doc-source", root))
 	f.start()
