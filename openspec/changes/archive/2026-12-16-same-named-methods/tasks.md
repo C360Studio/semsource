@@ -54,6 +54,6 @@
 
 ## 5. Archive
 
-- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
+- [x] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
 
 This change touches no gate file.
