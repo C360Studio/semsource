@@ -41,13 +41,22 @@ parsing the entity ID.
 - **THEN** the two entities are NOT corresponded, because grouping is scoped to a single source identity
 
 ### Requirement: Supersession edges
-For corresponding entities ordered by version, the system SHALL emit a directional supersession
-relationship in which the newer entity supersedes the older, additively and without removing any entity
-or triple.
+When a supersession pass is requested on `graph.supersession.run`, the system SHALL link each adjacent, comparable
+pair of entities in the correspondence groups that pass listed, the newer superseding the older, without removing
+any entity or triple. The default composition SHALL NOT run the pass by itself. Known limits (#756): a listing can
+miss a version (#497), submodule pins are ordered by the text of their commit SHA, and a wrong link is never removed.
+
+#### Scenario: Registering two versions alone writes no edge
+- **WHEN** `Run` is indexed at `v1.9.0` and `v1.10.0` in the default composition and no pass is requested
+- **THEN** neither entity carries a supersession relationship
 
 #### Scenario: Newer version supersedes older
-- **WHEN** `Run` corresponds between `v1.9.0` and `v1.10.0`, and `v1.10.0` is the newer version
+- **WHEN** a requested pass lists `Run` at `v1.9.0` and `v1.10.0` and at no other version
 - **THEN** the newer entity carries a supersession relationship referencing the older entity ID, and the older carries the inverse relationship
+
+#### Scenario: A version registered later leaves the skipping edge (known limit)
+- **WHEN** a pass has linked `v1.2.0` to `v1.0.0`, `v1.1.0` is then registered, and a second pass lists all three
+- **THEN** the edges through `v1.1.0` are added and the edge from `v1.2.0` to `v1.0.0` remains
 
 #### Scenario: New symbol has no predecessor
 - **WHEN** a symbol exists only in the newer version, with no corresponding entity in any older version
@@ -58,7 +67,7 @@ or triple.
 - **THEN** no duplicate edges are created and no existing entities or triples are removed
 
 #### Scenario: Versions with no total order coexist without an edge
-- **WHEN** two corresponding entities carry versions that are neither semver-comparable nor separable by index timestamp
+- **WHEN** two corresponding entities carry versions of which only one is valid semver, or semver versions that are equal
 - **THEN** no supersession edge is emitted and both entities remain queryable
 
 ### Requirement: Changed-versus-unchanged classification
@@ -82,25 +91,22 @@ versions remain fully queryable.
 - **THEN** the `v1.9.0` entities and all their triples remain present and queryable after the pass completes
 
 ### Requirement: Historical version demotion
-The current version of a symbol SHALL rank above its historical (superseded) versions in retrieval,
-achieved by down-ranking entities that carry a supersession-superseded relationship. Demotion is a
-bounded reordering only: it SHALL NOT remove, retract, or hide any historical entity or triple, which
-remain fully queryable.
+The supersession-superseded relationship SHALL be a negative ranking signal and never a filter: it SHALL NOT remove,
+retract, or hide any historical entity or triple. No version of a symbol is guaranteed to rank first, with or
+without a requested pass (#756).
 
-#### Scenario: Current version ranks above its historical version
-- **WHEN** a symbol exists at `v1.9.0` and `v1.10.0` and `v1.10.0` supersedes `v1.9.0`
-- **THEN** the `v1.10.0` entity (which carries no superseded relationship) ranks above the `v1.9.0`
-  entity (which is superseded) for a query matching the symbol
+#### Scenario: Superseded is a negative ranking signal
+- **WHEN** a requested pass has recorded that `v1.10.0` of a symbol supersedes `v1.9.0`
+- **THEN** the relationship on the `v1.9.0` entity has a negative ranking weight, and which version is listed first
+  is not guaranteed
 
-#### Scenario: Demoted historical version stays retained and queryable
-- **WHEN** the `v1.9.0` entity is demoted as historical
-- **THEN** it and all its triples remain present and returnable by graph queries — the demotion lowers
-  its rank without excluding it
+#### Scenario: Historical version stays retained and queryable
+- **WHEN** the `v1.9.0` entity carries the superseded relationship
+- **THEN** it and all its triples remain present and returnable by graph queries
 
-#### Scenario: A version-independent entity is not demoted
-- **WHEN** an entity carries no superseded relationship (it is the newest, or the only, version of its
-  symbol)
-- **THEN** it is not demoted and ranks at its normal salience
+#### Scenario: An entity without the relationship gets no penalty from it
+- **WHEN** an entity carries no superseded relationship
+- **THEN** supersession does not change its ranking
 
 
 ### Requirement: Version is declarable on every registration surface
@@ -118,8 +124,8 @@ gated on a non-empty version — is reachable by real deployments.
 #### Scenario: End-to-end supersession reachability
 
 - **WHEN** two versions of the same project are registered with distinct versions
-- **THEN** the supersession pass produces lineage edges between corresponding entities and
-  `code_changes` answers for that version pair
+- **THEN** `code_changes` compares that version pair without any pass, within its known limits (#761), and
+  supersession edges are written only by a requested pass
 
 ### Requirement: Non-semver ordering is restart-stable
 
