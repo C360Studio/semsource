@@ -177,9 +177,9 @@ Brings up two services and indexes the current directory (`SEMSOURCE_TARGET`, de
 | NATS      | `localhost:4222` | JetStream and KV substrate (published to the host)                     |
 
 SemSource runs on [`configs/mvp.json`](configs/mvp.json) with `graph-lexical` (Tier 0 statistical
-search, no external embedding service). The `semembed` service (`:8081`) is gated behind the opt-in
-`semantic` profile, reserved for Slice 04C ([#234](https://github.com/C360Studio/semsource/issues/234) /
-`semengine#489`). Point an agent at the MCP gateway:
+search, no external embedding service). The `semembed` service (`:8081`) belongs to opt-in
+Tier 1 and starts only with the `semantic` profile; see [Tier 1](configs/tiers/README.md#tier-1-status) for
+how to turn it on and what has been measured. Point an agent at the MCP gateway:
 
 | URL                                             | Description                                        |
 | ----------------------------------------------- | -------------------------------------------------- |
@@ -319,8 +319,8 @@ Set these in `.env` or pass as environment variables:
 SEMSOURCE_CONFIG=mvp.json         # Config file in configs/ (default: mvp.json — Tier 0 BM25)
 SEMSOURCE_TARGET=.                # Directory to mount as /workspace for ingestion
 SEMSOURCE_HTTP_PORT=8080          # Host port for the SemSource HTTP API + MCP gateway
-SEMEMBED_MODEL=Snowflake/snowflake-arctic-embed-s   # Embedding model (semantic profile, 04C)
-SEMEMBED_CPUS=2                   # CPU cap for semembed (semantic profile, 04C)
+SEMEMBED_MODEL=Snowflake/snowflake-arctic-embed-s   # Embedding model (semantic profile, Tier 1)
+SEMEMBED_CPUS=2                   # CPU cap for semembed (semantic profile, Tier 1)
 NATS_URL=nats://nats:4222         # NATS URL seen by the SemSource container
 NATS_HOST_PORT=4222               # Host NATS client port for compose
 NATS_MONITOR_HOST_PORT=8222       # Host NATS monitor port for compose
@@ -331,8 +331,8 @@ SEMSOURCE_UI_IMAGE=<tag>@sha256:<digest>  # Required immutable workbench release
 
 The default `SEMSOURCE_CONFIG=mvp.json` runs Tier 0: no external provider, with the `graph-lexical`
 BM25 word index (keyword-statistical search) and no embedding container; `semembed` stays off unless
-`--profile semantic` is enabled (reserved for 04C,
-[#234](https://github.com/C360Studio/semsource/issues/234)). Tier 0 has a second composition: set
+`--profile semantic` is enabled. The profile only starts the container: Tier 1 search also needs
+`SEMSOURCE_CONFIG=tiers/tier1-semantic.json` (`graph.semantic_search: true`). Tier 0 has a second composition: set
 `SEMSOURCE_CONFIG=tiers/tier0-foundation.json` (`graph.lexical_search: false`) to run it structural-only,
 without `graph-lexical`; `POST /code-context/search` then answers `501 not_enabled`. NATS is required
 because SemSource runs on the SemEngine ServiceManager and uses JetStream/KV for graph state,
@@ -344,7 +344,7 @@ SemSource defaults to `nats://localhost:4222`; override with `--nats-url` or `NA
 | Port | Service                               | Notes                                                                                                    |
 | ---- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 8080 | ServiceManager HTTP API + MCP gateway | **Published to host** in the core profile (includes `/graph-gateway/graphql`)                            |
-| 8081 | semembed embeddings                   | `semantic` profile (reserved for 04C); internal Docker network                                           |
+| 8081 | semembed embeddings                   | `semantic` profile (opt-in Tier 1); internal Docker network                                              |
 | 4222 | NATS                                  | Published to the host by default (`NATS_HOST_PORT`); a native `semsource run` connects here              |
 | 3000 | Caddy entry point                     | ui profile: UI, GraphQL (`/graphql`), source-manifest APIs, `/ws` `ENTITY_STATES` KV-watch stream        |
 | 7890 | SemSource WebSocket                   | Internal `ENTITY_STATES` KV-watch stream export (`put`/`delete`/`poisoned`/`synced` frames, ADR-0001)     |
@@ -447,7 +447,7 @@ a source added with `add_source` starts after the next restart, reports
 submodule state, but is not auto-expanded (per-submodule identity expansion
 applies to boot-configured sources only).
 
-Optional top-level fields:
+### Optional top-level fields
 
 | Field                     | Default              | Description                                                                                                                                                                                         |
 | ------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -456,8 +456,9 @@ Optional top-level fields:
 | `http_port`               | `8080`               | ServiceManager HTTP API port (also serves `/graph-gateway/graphql`; the `ui` profile proxies it as `/graphql`)                                                                                      |
 | `entity_store.nats_url`   | —                    | Optional NATS URL reused when no `NATS_URL` or `--nats-url` is set                                                                                                                                  |
 | `graph.lexical_search`    | `true`               | Run `graph-lexical` (Tier 0 BM25 word index); `false` is structural only. `graph.embedder_type` is refused |
+| `graph.semantic_search`   | `false`              | Run `graph-embedding` (opt-in Tier 1) and merge its hits with the word index; needs `graph.lexical_search` on and a `model_registry` `embedding` endpoint, or the config is refused. See [Tier 1 status](configs/tiers/README.md#tier-1-status) |
 | `graph.enable_clustering` | `false`              | Enable `graph-clustering` (entity-ID prefix community grouping over `ENTITY_STATES` → `COMMUNITY_INDEX`, ADR-099)                                                                                   |
-| `model_registry`          | —                    | SemEngine model-endpoint registry, passed to the ServiceManager. Nothing at Tier 0 resolves from it; the tier 1 embedder returns with 04C (#234). See [`configs/tiers/README.md`](configs/tiers/README.md)                          |
+| `model_registry`          | —                    | SemEngine model-endpoint registry, passed to the ServiceManager. Nothing at Tier 0 resolves from it; Tier 1 (`graph.semantic_search`) resolves its `embedding` capability. See [`configs/tiers/README.md`](configs/tiers/README.md)                          |
 | `source_roots`            | —                    | Allowlist of filesystem roots under which path-based HTTP/MCP source registration is permitted (ADR-0007). Links in the path and the roots are resolved before the check; the path must exist and have no `..` element and no glob character (`*`, `?`, `[`, `\`) |
 | `metrics.port`            | `9091`               | Prometheus metrics port                                                                                                                                                                             |
 | `websocket_bind`          | `"0.0.0.0:7890"`     | `ENTITY_STATES` KV-watch WebSocket bind address (`put`/`delete`/`poisoned`/`synced` frames, ADR-0001)                                                                                               |
