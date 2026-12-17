@@ -1,6 +1,6 @@
 # No document passage is longer than the text Tier 1 embeds
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-17) sha256:c4f677166365
 
 Track: quick (modifies two existing `doc-passage-chunking` Requirements; no new Requirement, exported name, boot path,
 durability or gate file; no `design_paths` are configured).
