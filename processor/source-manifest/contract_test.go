@@ -14,6 +14,8 @@ import (
 // field in a report can only mean code bypassed internal/sourcestatus. Such
 // a report is dropped — never leniently decoded with fields silently lost,
 // which is how backpressure vanished for two releases.
+//
+// spec: entity-publish-integrity / Source status reflects delivery truth
 func TestHandleStatusReport_UnknownFieldRejectedLoudly(t *testing.T) {
 	c := slowSeedComponent(t)
 

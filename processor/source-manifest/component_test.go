@@ -12,6 +12,7 @@ import (
 	"github.com/c360studio/semengine/component"
 )
 
+// spec: source-lifecycle / The manifest mirrors the running set
 func TestNewComponent_ValidConfig(t *testing.T) {
 	cfg := Config{
 		Namespace: "acme",
@@ -122,6 +123,7 @@ func TestManifestPayload_RoundTrip(t *testing.T) {
 	}
 }
 
+// spec: advertised-surface-coverage / The default component set is pinned
 func TestComponent_Registration(t *testing.T) {
 	reg := component.NewRegistry()
 	if err := Register(reg); err != nil {
@@ -140,6 +142,7 @@ func TestComponent_Registration(t *testing.T) {
 	}
 }
 
+// spec: ingestion-readiness / Readiness sub-signals are present and honest on every surface
 func TestComponent_Health_NotStarted(t *testing.T) {
 	cfg := Config{Namespace: "acme"}
 	rawCfg, _ := json.Marshal(cfg)
@@ -504,6 +507,7 @@ func newTestLogger() *slog.Logger {
 	return slog.Default()
 }
 
+// spec: ingestion-readiness / Ready means seeded
 func TestStatusAggregator_KeysByInstanceName(t *testing.T) {
 	agg := newStatusAggregator(3)
 

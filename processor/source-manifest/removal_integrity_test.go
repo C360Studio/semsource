@@ -35,6 +35,8 @@ func TestStatusAggregator_RemoveForgets(t *testing.T) {
 // TestComponent_RemovedSourceReportIgnored pins the resurrection race: an
 // in-flight periodic report from a deregistered component must not re-add a
 // phantom entry.
+//
+// spec: source-lifecycle / Removal is real and observable
 func TestComponent_RemovedSourceReportIgnored(t *testing.T) {
 	c := slowSeedComponent(t)
 

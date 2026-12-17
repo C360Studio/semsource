@@ -59,6 +59,8 @@ func seedReport(instance, phase string) []byte {
 // ingesting) must serve phase "seeding"; ready appears only after the last
 // source finishes its initial seed. This pins the audit's broken consumer
 // gate at the component level, above the aggregator unit tests.
+//
+// spec: ingestion-readiness / Ready means seeded
 func TestComponent_StatusDuringSlowSeed(t *testing.T) {
 	c := slowSeedComponent(t)
 

@@ -307,6 +307,8 @@ func TestGraphStreamConfig_PostureAndFixedShape(t *testing.T) {
 // racing (and usually beating) the real reply. Broadening the list — adding a
 // subject, or worse, a wildcard — must be a deliberate, reviewed act that
 // fails this test until updated, never a silent drift.
+//
+// spec: advertised-surface-coverage / GRAPH stream subjects are pinned
 func TestGraphStreamConfig_SubjectsExplicit_NoRPCOverlap(t *testing.T) {
 	streams := graphStreamConfig(&config.Config{})
 	stream, ok := streams["GRAPH"]

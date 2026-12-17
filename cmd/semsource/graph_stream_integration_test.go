@@ -153,6 +153,13 @@ func TestIntegration_GraphStreamNarrowsAnOlderReleasesStream(t *testing.T) {
 	if n := entityMessages(ctx, t, stream); n != 0 {
 		t.Errorf("GRAPH holds %d entity messages after graph-ingest applied the entity, want 0", n)
 	}
+	info, err := stream.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.State.Msgs != broadcasts {
+		t.Errorf("GRAPH holds %d messages after the drain, want the %d unread broadcasts left to expire", info.State.Msgs, broadcasts)
+	}
 }
 
 // TestIntegration_GraphStreamPostureAcrossNATSRestart publishes entities to

@@ -243,33 +243,8 @@ const jsStoreFailed jetstream.ErrorCode = 10077
 type watchedWriter struct {
 	exited <-chan struct{}
 	stop   func()
-	// line is signalled (coalesced) after each output line is kept.
-	line chan struct{}
-	mu   sync.Mutex
-	out  strings.Builder
-}
-
-// awaitOutput waits until the output contains want and returns its offset.
-// It fails if semsource exits first or timeout passes.
-func (w *watchedWriter) awaitOutput(t *testing.T, want string, timeout time.Duration) int {
-	t.Helper()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	for {
-		if i := strings.Index(w.output(), want); i >= 0 {
-			return i
-		}
-		select {
-		case <-w.line:
-		case <-w.exited:
-			if i := strings.Index(w.output(), want); i >= 0 {
-				return i
-			}
-			t.Fatalf("semsource exited before logging %q\n%s", want, w.output())
-		case <-timer.C:
-			t.Fatalf("semsource did not log %q within %s", want, timeout)
-		}
-	}
+	mu     sync.Mutex
+	out    strings.Builder
 }
 
 // awaitDrained is waitForDrained for a watched writer: a crash while draining
@@ -333,7 +308,7 @@ func startWatchedWriter(t *testing.T, binPath, configPath, workDir, natsURL stri
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start semsource: %v", err)
 	}
-	w := &watchedWriter{line: make(chan struct{}, 1)}
+	w := &watchedWriter{}
 	scanned := make(chan struct{})
 	go func() {
 		defer close(scanned)
@@ -344,10 +319,6 @@ func startWatchedWriter(t *testing.T, binPath, configPath, workDir, natsURL stri
 			w.mu.Lock()
 			w.out.WriteString(line + "\n")
 			w.mu.Unlock()
-			select {
-			case w.line <- struct{}{}:
-			default:
-			}
 		}
 	}()
 	exited := make(chan struct{})
@@ -491,7 +462,10 @@ func TestE2E_BootIntoFullGraphStream(t *testing.T) {
 	}
 	for _, line := range strings.Split(w.output(), "\n") {
 		low := strings.ToLower(line)
-		if strings.Contains(low, "liveness") || strings.Contains(low, "heartbeat") || strings.Contains(low, "broadcast") {
+		// SemEngine's own heartbeat service logs at INFO; only a complaint counts.
+		complaint := strings.Contains(low, `"level":"warn"`) || strings.Contains(low, `"level":"error"`)
+		if complaint && (strings.Contains(low, "liveness") || strings.Contains(low, "heartbeat") || strings.Contains(low, "broadcast") ||
+			strings.Contains(low, "failed to publish") && strings.Contains(low, "status")) {
 			t.Errorf("a full stream raised a false signal about a surface that answers: %s", line)
 		}
 	}
