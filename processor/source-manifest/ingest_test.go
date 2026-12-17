@@ -171,13 +171,14 @@ func TestSourceStatus_NoLastError_OmittedFromJSON(t *testing.T) {
 // TestAppendManifestSources_Idempotent guards H1: programmatic Adds mutate
 // c.manifestSources under lock; a duplicate add for the same logical source
 // must not produce two entries.
+// spec: source-lifecycle / The manifest mirrors the running set
 func TestAppendManifestSources_Idempotent(t *testing.T) {
 	t.Parallel()
 	c := &Component{name: "source-manifest", logger: slog.Default()}
 	src := config.SourceEntry{Type: "url", URLs: []string{"https://example.com"}}
 
-	c.appendManifestSources(src)
-	c.appendManifestSources(src)
+	c.appendManifestSources(sourceEntryToManifestSource(src))
+	c.appendManifestSources(sourceEntryToManifestSource(src))
 
 	c.manifestMu.RLock()
 	defer c.manifestMu.RUnlock()
@@ -192,11 +193,12 @@ func TestAppendManifestSources_Idempotent(t *testing.T) {
 // TestRemoveManifestSourceByInstance_FindsViaBuild guards the H1 remove path:
 // given an instance name the caller got back from Add, the manifest entry
 // that produced it must be located via sourcespawn.Build and dropped.
+// spec: source-lifecycle / Removal is real and observable
 func TestRemoveManifestSourceByInstance_FindsViaBuild(t *testing.T) {
 	t.Parallel()
 	c := &Component{name: "source-manifest", logger: slog.Default()}
 	src := config.SourceEntry{Type: "url", URLs: []string{"https://example.com"}}
-	c.appendManifestSources(src)
+	c.appendManifestSources(sourceEntryToManifestSource(src))
 
 	// Compute the instance name the same way the runtime would.
 	built, err := sourcespawn.Build(src, sourcespawn.Options{Org: "acme"})

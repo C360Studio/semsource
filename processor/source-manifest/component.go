@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -242,6 +243,7 @@ func (c *Component) startPredicateSchema(ctx context.Context) error {
 // status refresh loop, and sets up the seed timeout.
 func (c *Component) startStatusAggregation(ctx context.Context) error {
 	c.aggregator = newStatusAggregator(c.config.ExpectedSourceCount)
+	c.aggregator.empty = c.runsNoSource()
 
 	// Serve the initial seeding status.
 	c.updateStatusData(c.aggregator.buildStatus(c.config.Namespace))
@@ -372,6 +374,16 @@ func (c *Component) startStatusRefresh(ctx context.Context) context.CancelFunc {
 	})
 
 	return cancel
+}
+
+// runsNoSource reports whether this boot's manifest is known to be empty:
+// every source was removed or left out (#506). A declared multi-branch source
+// that has admitted no branch yet is still expected, so it does not count.
+func (c *Component) runsNoSource() bool {
+	if c.config.ExpectedSourceCount != 0 || len(c.config.Sources) != 0 {
+		return false
+	}
+	return c.ingestCfg == nil || !slices.ContainsFunc(c.ingestCfg.Discovery, func(w DiscoveryWatch) bool { return w.Kind == "branch" })
 }
 
 // startSeedTimeout sets a deadline for all sources to report.

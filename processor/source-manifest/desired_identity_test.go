@@ -48,6 +48,7 @@ func TestDesiredRemovalRetainsSourceIdentityAcrossPersistence(t *testing.T) {
 	}
 }
 
+// spec: source-lifecycle / The manifest mirrors the running set
 func TestManifestKeepsDistinctVersionsAndObjectPrefixes(t *testing.T) {
 	component := &Component{}
 	for _, src := range []config.SourceEntry{
@@ -56,7 +57,7 @@ func TestManifestKeepsDistinctVersionsAndObjectPrefixes(t *testing.T) {
 		{Type: "s3", Bucket: "reports", Prefix: "monthly"},
 		{Type: "s3", Bucket: "reports", Prefix: "yearly"},
 	} {
-		component.appendManifestSources(src)
+		component.appendManifestSources(sourceEntryToManifestSource(src))
 	}
 	if len(component.manifestSources) != 4 {
 		t.Fatalf("distinct sources collapsed: %+v", component.manifestSources)

@@ -306,7 +306,11 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 		logger.Info("discovery reconciled", "admitted", admitted, "retired", removed)
 	}
 	sources, gone := manifestDelta(store.GetConfig().Get().Components, plan, owned)
-	return sourcemanifest.RewriteDesiredManifest(ctx, store, opts, sources, gone, &next)
+	added := make([]sourcemanifest.ManifestSource, 0, len(sources))
+	for _, src := range sources {
+		added = append(added, sourcemanifest.ManifestSourceFromEntry(src))
+	}
+	return sourcemanifest.RewriteDesiredManifest(ctx, store, opts, added, gone, &next)
 }
 
 // retires reports whether reconcile deletes the component in effect under

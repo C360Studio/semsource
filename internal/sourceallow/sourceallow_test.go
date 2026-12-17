@@ -11,7 +11,8 @@ import (
 // TestEnforce: links in the requested path and in each root are resolved
 // before the containment check, so a path that is or passes through a link to
 // somewhere outside every root is refused, a root that is itself a link admits
-// its contents by either name, and a path that does not exist is refused.
+// its contents by either name, and a path that does not exist or is relative is
+// refused.
 //
 // spec: source-lifecycle / A path-based registration is confined to the resolved source roots
 func TestEnforce(t *testing.T) {
@@ -70,6 +71,14 @@ func TestEnforce(t *testing.T) {
 		{"path but no roots configured", config.SourceEntry{Type: "git", Path: filepath.Join(root, "repo")}, nil,
 			"path-based source registration requires configured source_roots (none set)"},
 	}
+	t.Chdir(root)
+	cases = append(cases, struct {
+		name    string
+		src     config.SourceEntry
+		roots   []string
+		wantErr string
+	}{"relative path that resolves under a root", config.SourceEntry{Type: "ast", Path: "repo"}, roots,
+		`path "repo" is relative; source_roots admits only an absolute path, since a relative one is read from the server's working directory`})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := Enforce(t.Context(), tc.src, tc.roots)
