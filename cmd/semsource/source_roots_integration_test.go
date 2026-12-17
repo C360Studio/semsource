@@ -26,6 +26,8 @@ import (
 // config_revision alone, on a store that retains the earlier composition (#505).
 // spec: openspec/specs/source-lifecycle/spec.md#Requirement: A path-based registration is confined to the resolved source roots
 func TestIntegrationAddRoutesShareTheFilesSourceRoots(t *testing.T) {
+	// The handlers read the token from the environment; the clients send none.
+	t.Setenv(apiTokenEnv, "")
 	root := t.TempDir()
 	inner := filepath.Join(root, "public")
 	mkdir := func(elem ...string) string {
