@@ -44,7 +44,8 @@ type SourceStatusInput struct{}
 // type; docs/config/media sources validate on the plural Paths, so it is mapped
 // here — without this, the advertised call add_source{type:docs,path:...} is an
 // unconditional VALIDATION_FAILED (caught by the extended compose smoke; the
-// #81 lifecycle round-trip was never actually runnable).
+// #81 lifecycle round-trip was never actually runnable). A url source likewise
+// validates on the plural URLs, so its single `url` is mapped here too (#464).
 func sourceEntryFromAddInput(in AddSourceInput) config.SourceEntry {
 	src := config.SourceEntry{
 		Type:      in.Type,
@@ -63,6 +64,10 @@ func sourceEntryFromAddInput(in AddSourceInput) config.SourceEntry {
 			src.Paths = []string{src.Path}
 			src.Path = ""
 		}
+	}
+	if src.Type == "url" && src.URL != "" {
+		src.URLs = []string{src.URL}
+		src.URL = ""
 	}
 	return src
 }
