@@ -285,7 +285,7 @@ mini:
 - No scorecard has run on this release. Beta.18's figures are the latest.
 - The default embedding model reads 512 tokens, so about 5% of Markdown passages
   are still cut by the model (#787, O). The 4,000-character cut still applies to
-  long code bodies: 111 symbols in the Tier 1 check. Tier 0 word search is not
+  long code bodies: 111 entities in the Tier 1 check. Tier 0 word search is not
   affected by either.
 - In two rare layouts a Markdown code fence can be split early. No text is lost
   (#788, H).
