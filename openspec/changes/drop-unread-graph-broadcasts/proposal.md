@@ -1,6 +1,6 @@
 # SemSource stops sending messages nobody reads, and a full ingest queue no longer looks like a dead service
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-17) sha256:49848b095bd6
 
 Track: design (touches the boot path and more than one capability).
 

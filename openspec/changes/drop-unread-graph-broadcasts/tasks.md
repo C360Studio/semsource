@@ -2,8 +2,6 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
-
 ## 1. Stop publishing (D1, D4)
 
 - [ ] 1.1 Remove every publish to `graph.ingest.manifest`, `.status` and `.predicates`, with `broadcast`, `retryBroadcast`,
