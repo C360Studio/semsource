@@ -1,6 +1,6 @@
 # A source added while running is checked again at every start
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-17) sha256:4a546c877bd1
 
 Track: design (touches the boot path).
 
