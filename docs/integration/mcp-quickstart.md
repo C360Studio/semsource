@@ -94,12 +94,12 @@ it.
 
 ## 4. Tool cheat-sheet
 
-Eight tools. The five **query** tools are why an agent beats grep; the two **registration** tools let
+Nine tools. The six **query** tools are why an agent beats grep; the two **registration** tools let
 an agent point SemSource at new sources at runtime; `source_status` is the readiness gate.
 
 | Tool | Use it to… | Notes |
 |------|-----------|-------|
-| `code_context` | Understand a symbol — resolved definition, verbatim body, callers **and** callees. | Structural. Gate on `index.ready`. |
+| `code_context` | Understand a symbol — resolved definition, verbatim body, callers **and** callees. | Structural. Gate on `phase: "ready"` and `index.ready`. |
 | `code_impact` | See the reverse-dependency closure — what breaks if you change this symbol. Pages every direct dependent (callers, subclasses, implementers, referrers, embedders) alongside the counts, production before tests, each with its handle and repository; `offset`/`limit` (1-100, default 25) and `next_offset` read the rest. | Structural. Answers what grep can't. Symbol lookup is byte-exact on the name. Graphs indexed before v1.0.0-beta.6 gain Go cross-package edges on their next reindex. |
 | `code_search` | Semantic / natural-language search over code (*"where is the retry-with-backoff logic"*). | Semantic. Reliable once `embedding.ready`. |
 | `code_changes` | See what changed between two versions of a source — added/removed/changed symbols with before/after bodies. Args: `project`, `from`, `to`. | Structural. A rename shows as remove + add. Same-named symbols of one file (`Get` on two types) are separate entries: tell them apart by `from_id` and `to_id`, not by name and path. Java and C++ overloads carry a short code for their parameters at the end of the ID, and a change to that code also shows as remove + add. Java leaves generic arguments out of the code, so `List<String>` to `List<Integer>` stays one entry; C++ takes the parameter list as written apart from spacing, so renaming a parameter is enough. |
@@ -111,12 +111,18 @@ an agent point SemSource at new sources at runtime; `source_status` is the readi
 
 ### Readiness is honest — gate on it
 
-SemSource reports **honest readiness** (semstreams ADR-066): `ready` means caught up to the latest
-committed write, so a miss once the relevant signal is `ready` is a genuine absence, not build-window
-lag. In practice:
+SemSource reports **honest readiness** (semstreams ADR-066). A miss is a genuine absence only when both
+hold:
 
-- **Structural queries** (`code_context`, `code_impact`, byName) are reliable once
-  `source_status.index.ready` is `true` — this happens fast, before embeddings finish.
+1. `source_status.status.phase` is `"ready"`: every configured source has finished its initial seed.
+2. The relevant index signal (`index.ready` or `embedding.ready`) is `true`: that index has caught up to
+   the latest committed write.
+
+While the phase is `"seeding"`, `index.ready` can already be `true`, because the index has caught up with
+what was written so far. A miss then may simply be not-yet-ingested. In practice:
+
+- **Structural queries** (`code_context`, `code_impact`, byName) are reliable once the phase is `"ready"`
+  and `source_status.index.ready` is `true`. The structural index catches up fast, before embeddings finish.
 - **`code_search`** quality tracks `source_status.embedding.ready` — the semantic pipeline catches up
   after the structural index (first-index embedding is CPU-heavy; see
   [`configs/tiers/README.md`](../../configs/tiers/README.md)).
@@ -146,7 +152,7 @@ curl -s -X POST "$URL" \
   | sed -n 's/^data: //p' | jq '.result.tools[].name'
 ```
 
-Expect the eight tool names above.
+Expect the nine tool names above.
 
 ## Related
 
