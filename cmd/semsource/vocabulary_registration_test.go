@@ -22,6 +22,8 @@ import (
 // before any test runs. That only covers linked packages, so the test also
 // requires every package in the module that registers vocabulary to be one the
 // semsource binary links.
+//
+// spec: openspec/specs/source-vocabulary-contract/spec.md#Requirement: The beta.148 migration vocabulary is canonical and complete
 func TestEveryVocabularyPackageRegistersTogether(t *testing.T) {
 	const module = "github.com/c360studio/semsource"
 	out, err := exec.Command("go", "list", "-deps", ".").Output()
@@ -76,6 +78,9 @@ func TestEveryVocabularyPackageRegistersTogether(t *testing.T) {
 // more than one package: both names of the parent link are one predicate with
 // a description, and dc.terms.title keeps SemEngine's own description and the
 // label alias graph-index builds NAME_INDEX from.
+//
+// spec: openspec/specs/source-vocabulary-contract/spec.md#Requirement: The beta.148 migration vocabulary is canonical and complete
+// spec: openspec/specs/source-vocabulary-contract/spec.md#Requirement: Queryable entities carry a registered title predicate
 func TestSharedPredicatesKeepOneMeaning(t *testing.T) {
 	if ast.CodeBelongsTo != source.CodeBelongs {
 		t.Errorf("parent link predicates differ: %q and %q", ast.CodeBelongsTo, source.CodeBelongs)
