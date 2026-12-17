@@ -1,6 +1,7 @@
 # Both ways of adding a source obey the same list of allowed directories
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:7e11df6be9ec
 
 Track: design (touches the boot path).
 
