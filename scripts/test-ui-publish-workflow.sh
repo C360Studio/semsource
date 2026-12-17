@@ -21,7 +21,6 @@ ruby -e 'require "yaml"; YAML.parse_file(ARGV.fetch(0))' "$workflow" ||
 require_text "ui-quality:"
 require_text "publish-ui:"
 require_text "ui-release-smoke:"
-require_text "needs: [test, lint, ui-quality]"
 require_text "publish-ui-build:"
 require_text "needs: publish-ui"
 require_text "packages: write"
@@ -89,6 +88,35 @@ for file in "$workflow" "$task_action"; do
 		fail "$file must not use the obsolete arduino/setup-task action"
 	fi
 done
+
+# Publishing waits on the aggregate that gates merges, the published core image
+# is run on both architectures, and every job that can fail reaches the red-main
+# alert (#469). test-media is outside Required on purpose (ROADMAP, "The v1 Gate").
+ruby -e '
+	require "yaml"
+	jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch("jobs")
+	needs = ->(name) { Array(jobs.fetch(name)["needs"]) }
+	gate = %w[test test-integration lint ui-quality e2e-local]
+	missing = gate - needs.("required")
+	abort "Required does not need #{missing.join(", ")}" unless missing.empty?
+	%w[build-and-push publish-ui-build].each do |name|
+		abort "#{name} must need required" unless needs.(name).include?("required")
+		# A status function in if: would publish past a failed Required.
+		abort "#{name} overrides the needs gate: #{jobs[name]["if"]}" if jobs[name]["if"].to_s =~ /always\(|failure\(|cancelled\(/
+	end
+	smoke = jobs.fetch("core-release-smoke")
+	abort "core-release-smoke must need build-and-push" unless needs.("core-release-smoke").include?("build-and-push")
+	legs = smoke.fetch("strategy").fetch("matrix").fetch("include").map { |l| [l["arch"], l["runner"]] }
+	abort "core-release-smoke must run natively on both architectures: #{legs}" unless
+		legs.sort == [["amd64", "ubuntu-latest"], ["arm64", "ubuntu-24.04-arm"]] && smoke["runs-on"] == "${{ matrix.runner }}"
+	abort "core-release-smoke must run the published digest" unless
+		smoke.dig("env", "IMAGE").to_s.end_with?("@${{ needs.build-and-push.outputs.digest }}")
+	run = smoke.fetch("steps").find { |s| s["run"].to_s.include?("./scripts/core-profile-smoke.sh") }
+	abort "core-release-smoke must smoke the published image" unless
+		run && run.dig("env", "SEMSOURCE_SMOKE_IMAGE") == "${{ env.IMAGE }}"
+	unwatched = jobs.keys - needs.("alert-red-main") - %w[alert-red-main test-media]
+	abort "alert-red-main does not watch #{unwatched.join(", ")}" unless unwatched.empty?
+' "$workflow" || fail "publish gate"
 
 core_publish=$(awk '
   /^  build-and-push:/ { in_job = 1 }
