@@ -14,18 +14,13 @@ import (
 	"time"
 
 	"github.com/c360studio/semengine/component"
-	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/natsclient"
-	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/graphstatus"
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"github.com/nats-io/nats.go"
 )
 
 const (
-	// manifestSubject is the NATS subject for publishing manifest events.
-	manifestSubject = "graph.ingest.manifest"
-
 	// querySubject is the NATS subject for request/reply source queries.
 	querySubject = "graph.query.sources"
 
@@ -43,32 +38,16 @@ const (
 )
 
 // Component implements the source-manifest processor.
-// On startup it serves the manifest on graph.query.sources and the predicate
-// schema on graph.query.predicates (and over HTTP) from memory, then broadcasts
-// both to the GRAPH stream. The broadcasts are best-effort: one the stream
-// refuses (a GRAPH at its cap answers 10077) is retried in the background until
-// it is delivered or the component stops, so a full stream never stops the
-// process (#399). It also aggregates status reports from source components and
-// publishes ingestion status to consumers.
+// It serves the manifest on graph.query.sources and the predicate schema on
+// graph.query.predicates (and over HTTP) from memory. It also aggregates status
+// reports from source components and serves the ingestion status on
+// graph.query.status. None of them is published to the GRAPH stream: graph-ingest
+// is its only reader and takes only entities (#468).
 type Component struct {
 	name   string
 	config Config
-	// heartbeatFailing: the heartbeat is the liveness signal, so its loss must
-	// be visible without logging once per interval (ADR-0011).
-	heartbeatFailing degraded.Condition
-	// manifestBroadcastFailing and predicatesBroadcastFailing log a refused
-	// start-time broadcast once on entry and once on delivery, not per retry.
-	manifestBroadcastFailing   degraded.Condition
-	predicatesBroadcastFailing degraded.Condition
-	// publishStream is a test seam over the GRAPH stream publish. Production
-	// leaves it nil and publishes through client.
-	publishStream func(ctx context.Context, subject string, data []byte) error
-	// broadcastBackoffMin and broadcastBackoffMax bound the retry delay of a
-	// refused start-time broadcast. Zero means 500 ms and 10 s.
-	broadcastBackoffMin time.Duration
-	broadcastBackoffMax time.Duration
-	client              *natsclient.Client
-	logger              *slog.Logger
+	client *natsclient.Client
+	logger *slog.Logger
 	// readinessRequest is a test seam for the two bounded index-status probes
 	// used by the workbench capability document. Production leaves it nil and
 	// reads GRAPH_STATUS through graphStatus instead.
@@ -154,10 +133,8 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 // Initialize prepares the component (no-op).
 func (c *Component) Initialize() error { return nil }
 
-// Start serves the manifest and predicate schema, broadcasts both to GRAPH
-// (best-effort: a refused broadcast is retried in the background, never
-// returned), then begins listening for source status reports and serving
-// queries.
+// Start serves the manifest and predicate schema, then begins listening for
+// source status reports and serving queries.
 func (c *Component) Start(ctx context.Context) error {
 	c.mu.Lock()
 	if c.running {
@@ -194,13 +171,12 @@ func (c *Component) Start(ctx context.Context) error {
 	return nil
 }
 
-// startManifest sets up the manifest query handler, then broadcasts the
-// manifest.
+// startManifest sets up the manifest query handler.
 func (c *Component) startManifest(ctx context.Context) error {
 	c.manifestMu.Lock()
 	c.manifestSources = append([]ManifestSource(nil), c.config.Sources...)
 	c.manifestMu.Unlock()
-	if _, err := c.marshalManifest(); err != nil {
+	if err := c.marshalManifest(); err != nil {
 		return err
 	}
 
@@ -214,14 +190,12 @@ func (c *Component) startManifest(ctx context.Context) error {
 	}
 	c.querySub = sub
 	c.logger.Info("listening for source queries", "subject", querySubject)
-
-	c.broadcast(ctx, &c.manifestBroadcastFailing, "source manifest", c.publishManifest)
 	return nil
 }
 
-// marshalManifest re-marshals the current manifest sources into responseData
-// and returns the payload. Caller must NOT hold manifestMu.
-func (c *Component) marshalManifest() (*ManifestPayload, error) {
+// marshalManifest re-marshals the current manifest sources into
+// responseData. Caller must NOT hold manifestMu.
+func (c *Component) marshalManifest() error {
 	c.manifestMu.RLock()
 	payload := &ManifestPayload{
 		Namespace: c.config.Namespace,
@@ -232,30 +206,17 @@ func (c *Component) marshalManifest() (*ManifestPayload, error) {
 
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("marshal manifest response: %w", err)
+		return fmt.Errorf("marshal manifest response: %w", err)
 	}
 
 	c.manifestMu.Lock()
 	c.responseData = raw
 	c.manifestMu.Unlock()
-	return payload, nil
-}
-
-// publishManifest re-marshals the current manifest, so a late delivery is
-// never stale, and publishes it to manifestSubject.
-func (c *Component) publishManifest(ctx context.Context) error {
-	payload, err := c.marshalManifest()
-	if err != nil {
-		return err
-	}
-	if err := c.publishPayload(ctx, ManifestType, payload, manifestSubject); err != nil {
-		return fmt.Errorf("publish manifest: %w", err)
-	}
 	return nil
 }
 
-// startPredicateSchema builds the predicate schema, sets up its query
-// handler, then broadcasts it.
+// startPredicateSchema builds the predicate schema and sets up its query
+// handler.
 func (c *Component) startPredicateSchema(ctx context.Context) error {
 	sourceTypes := c.configuredSourceTypes()
 	schema := buildPredicateSchema(sourceTypes)
@@ -274,79 +235,20 @@ func (c *Component) startPredicateSchema(ctx context.Context) error {
 	}
 	c.predicatesQuerySub = sub
 	c.logger.Info("listening for predicate queries", "subject", predicatesQuerySubject)
-
-	c.broadcast(ctx, &c.predicatesBroadcastFailing, "predicate schema", func(pubCtx context.Context) error {
-		if err := c.publishPayload(pubCtx, PredicatesType, schema, predicatesSubject); err != nil {
-			return fmt.Errorf("publish predicate schema: %w", err)
-		}
-		return nil
-	})
 	return nil
 }
 
-// broadcast makes one start-time publish attempt. A refusal does not fail
-// Start: the surfaces already answer from memory, and a full GRAPH stream only
-// drains once Start returns and graph-ingest runs (#399). It is logged once and
-// handed to a background retry that runs until delivery or Stop.
-func (c *Component) broadcast(ctx context.Context, failing *degraded.Condition, what string, publish func(context.Context) error) {
-	if err := publish(ctx); err != nil {
-		failing.Enter(c.logger, what+" broadcast refused — retrying in the background",
-			"error", err)
-		c.retryBroadcast(ctx, failing, what, publish)
-		return
-	}
-	c.logger.Info(what+" broadcast published", "namespace", c.config.Namespace)
-}
-
-// retryBroadcast retries publish with capped exponential backoff until it
-// succeeds or Stop cancels it. It never gives up: the served copy keeps
-// answering, and a stream reader sees the broadcast late, not never.
-func (c *Component) retryBroadcast(ctx context.Context, failing *degraded.Condition, what string, publish func(context.Context) error) {
-	retryCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	c.mu.Lock()
-	c.cancelFuncs = append(c.cancelFuncs, cancel)
-	c.mu.Unlock()
-	minDelay, maxDelay := c.broadcastBackoffMin, c.broadcastBackoffMax
-	if minDelay <= 0 {
-		minDelay = 500 * time.Millisecond
-	}
-	if maxDelay <= 0 {
-		maxDelay = 10 * time.Second
-	}
-	c.workers.Go(func() {
-		delay := minDelay
-		for {
-			timer := time.NewTimer(delay)
-			select {
-			case <-retryCtx.Done():
-				timer.Stop()
-				return
-			case <-timer.C:
-			}
-			if err := publish(retryCtx); err == nil {
-				failing.Clear(c.logger, what+" broadcast delivered after retry")
-				return
-			}
-			delay = min(2*delay, maxDelay)
-		}
-	})
-}
-
 // startStatusAggregation subscribes to internal status reports, starts the
-// heartbeat loop, and sets up the seed timeout.
+// status refresh loop, and sets up the seed timeout.
 func (c *Component) startStatusAggregation(ctx context.Context) error {
 	c.aggregator = newStatusAggregator(c.config.ExpectedSourceCount)
 
-	// Publish initial seeding status.
-	initialStatus := c.aggregator.buildStatus(c.config.Namespace)
-	c.updateStatusData(initialStatus)
-	if err := c.publishPayload(ctx, StatusType, initialStatus, statusSubject); err != nil {
-		c.logger.Warn("failed to publish initial status", "error", err)
-	}
+	// Serve the initial seeding status.
+	c.updateStatusData(c.aggregator.buildStatus(c.config.Namespace))
 
 	// Subscribe to internal status reports from source components.
-	sub, err := c.client.Subscribe(ctx, statusReportSubject, func(msgCtx context.Context, msg *nats.Msg) {
-		c.handleStatusReport(msgCtx, msg.Data)
+	sub, err := c.client.Subscribe(ctx, statusReportSubject, func(_ context.Context, msg *nats.Msg) {
+		c.handleStatusReport(msg.Data)
 	})
 	if err != nil {
 		return fmt.Errorf("subscribe %s: %w", statusReportSubject, err)
@@ -376,10 +278,10 @@ func (c *Component) startStatusAggregation(ctx context.Context) error {
 	c.summaryQuerySub = summarySub
 	c.logger.Info("listening for summary queries", "subject", summaryQuerySubject)
 
-	// Start heartbeat and seed timeout goroutines.
+	// Start status refresh and seed timeout goroutines.
 	runCtx := context.WithoutCancel(ctx)
-	heartbeatCancel := c.startHeartbeat(runCtx)
-	c.cancelFuncs = append(c.cancelFuncs, heartbeatCancel)
+	refreshCancel := c.startStatusRefresh(runCtx)
+	c.cancelFuncs = append(c.cancelFuncs, refreshCancel)
 
 	timeoutCancel := c.startSeedTimeout(runCtx)
 	if timeoutCancel != nil {
@@ -390,7 +292,7 @@ func (c *Component) startStatusAggregation(ctx context.Context) error {
 }
 
 // handleStatusReport processes an incoming status report from a source component.
-func (c *Component) handleStatusReport(ctx context.Context, data []byte) {
+func (c *Component) handleStatusReport(data []byte) {
 	// Strict decode into the ONE shared report type: semsource is a single
 	// process, so producer and consumer are always the same build — an
 	// unknown field can only mean code bypassed internal/sourcestatus, and
@@ -432,9 +334,8 @@ func (c *Component) handleStatusReport(ctx context.Context, data []byte) {
 	c.storeStatusLocked(status)
 	c.statusMu.Unlock()
 
-	// Publish the phase transition to consumers. Recovery (degraded → ready)
-	// must be checked first because wasComplete is also false in that case
-	// (we intentionally don't set seedComplete on the degraded timeout).
+	// Log the phase transition. Recovery (degraded → ready) must be checked
+	// first because wasComplete is also false in that case (we intentionally don't set seedComplete on the degraded timeout).
 	// Recovery keys on the phase actually built, not on nowComplete: seed
 	// loss keeps a fully seeded aggregate degraded, and announcing recovery
 	// on every report while it does flooded the log (#524).
@@ -443,23 +344,18 @@ func (c *Component) handleStatusReport(ctx context.Context, data []byte) {
 		c.logger.Info("late source reported — recovered from degraded",
 			"total_entities", status.TotalEntities,
 			"sources", len(status.Sources))
-		if err := c.publishPayload(ctx, StatusType, status, statusSubject); err != nil {
-			c.logger.Warn("failed to publish recovery status", "error", err)
-		}
 	case nowComplete && !wasComplete:
 		c.logger.Info("all sources seeded — seed complete",
 			"total_entities", status.TotalEntities,
 			"sources", len(status.Sources))
-		if err := c.publishPayload(ctx, StatusType, status, statusSubject); err != nil {
-			c.logger.Warn("failed to publish seed-complete status", "error", err)
-		}
 	}
 }
 
-// startHeartbeat publishes status periodically.
-func (c *Component) startHeartbeat(ctx context.Context) context.CancelFunc {
+// startStatusRefresh rebuilds the served status every heartbeat_interval, so its
+// timestamp keeps moving while no source reports.
+func (c *Component) startStatusRefresh(ctx context.Context) context.CancelFunc {
 	interval := parseDurationOrDefault(c.config.HeartbeatInterval, 30*time.Second)
-	hbCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	refreshCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
 	c.workers.Go(func() {
 		ticker := time.NewTicker(interval)
@@ -467,19 +363,10 @@ func (c *Component) startHeartbeat(ctx context.Context) context.CancelFunc {
 
 		for {
 			select {
-			case <-hbCtx.Done():
+			case <-refreshCtx.Done():
 				return
 			case <-ticker.C:
-				status := c.refreshStatus()
-
-				if err := c.publishPayload(hbCtx, StatusType, status, statusSubject); err != nil {
-					// The heartbeat IS the liveness signal; losing it silently
-					// makes a live instance look dead. Edge-triggered (ADR-0011).
-					c.heartbeatFailing.Enter(c.logger,
-						"heartbeat publishing is failing — liveness will look stale", "error", err)
-				} else {
-					c.heartbeatFailing.Clear(c.logger, "heartbeat publishing recovered")
-				}
+				c.refreshStatus()
 			}
 		}
 	})
@@ -511,7 +398,7 @@ func (c *Component) startSeedTimeout(ctx context.Context) context.CancelFunc {
 			}
 			// Do NOT set seedComplete here — the timer is one-shot so there's
 			// nothing to guard against re-firing, and marking seed complete
-			// prevents the recovery publish in handleStatusReport from firing
+			// prevents the recovery log in handleStatusReport from firing
 			// when a late source finally reports.
 			status := c.aggregator.markDegraded(c.config.Namespace)
 			c.storeStatusLocked(status)
@@ -520,10 +407,6 @@ func (c *Component) startSeedTimeout(ctx context.Context) context.CancelFunc {
 			c.logger.Warn("seed timeout — marking status degraded (may recover)",
 				"expected", c.config.ExpectedSourceCount,
 				"received", len(status.Sources))
-
-			if err := c.publishPayload(toCtx, StatusType, status, statusSubject); err != nil {
-				c.logger.Warn("failed to publish degraded status", "error", err)
-			}
 		}
 	})
 
@@ -540,8 +423,8 @@ func (c *Component) updateStatusData(status *StatusPayload) {
 // storeStatusLocked stores status as the served snapshot. The caller holds
 // statusMu for writing and built status under that same hold. Building under
 // the lock and storing after releasing it let an older snapshot overwrite a
-// newer one: the heartbeat and a source's periodic report tick together, and
-// the stale figures were then served until the next tick (#268).
+// newer one: the refresh and a source's periodic report tick together, and the
+// stale figures were then served until the next tick (#268).
 func (c *Component) storeStatusLocked(status *StatusPayload) {
 	status.Discovery = c.discovery
 	data, err := json.Marshal(status)
@@ -553,8 +436,8 @@ func (c *Component) storeStatusLocked(status *StatusPayload) {
 }
 
 // refreshStatus rebuilds the served snapshot from the aggregator's current
-// reports and returns it.
-func (c *Component) refreshStatus() *StatusPayload {
+// reports.
+func (c *Component) refreshStatus() {
 	c.statusMu.Lock()
 	defer c.statusMu.Unlock()
 	status := c.aggregator.buildStatus(c.config.Namespace)
@@ -562,7 +445,6 @@ func (c *Component) refreshStatus() *StatusPayload {
 		c.statusBuilt()
 	}
 	c.storeStatusLocked(status)
-	return status
 }
 
 // buildSummary constructs a SummaryPayload from current aggregator state
@@ -642,22 +524,6 @@ func (c *Component) buildSummary() *SummaryPayload {
 	}
 }
 
-// publishPayload marshals and publishes a payload to JetStream.
-func (c *Component) publishPayload(ctx context.Context, msgType message.Type, payload message.Payload, subject string) error {
-	if c.client == nil && c.publishStream == nil {
-		return fmt.Errorf("publish %s: NATS client is unavailable", subject)
-	}
-	msg := message.NewBaseMessage(msgType, payload, "semsource")
-	data, err := json.Marshal(msg)
-	if err != nil {
-		return fmt.Errorf("marshal message: %w", err)
-	}
-	if c.publishStream != nil {
-		return c.publishStream(ctx, subject, data)
-	}
-	return c.client.PublishToStream(ctx, subject, data)
-}
-
 // configuredSourceTypes returns the unique source types from config.
 func (c *Component) configuredSourceTypes() []string {
 	seen := make(map[string]bool)
@@ -715,20 +581,7 @@ func (c *Component) InputPorts() []component.Port {
 
 // OutputPorts implements component.Discoverable.
 func (c *Component) OutputPorts() []component.Port {
-	if c.config.Ports == nil {
-		return []component.Port{}
-	}
-	ports := make([]component.Port, len(c.config.Ports.Outputs))
-	for i, portDef := range c.config.Ports.Outputs {
-		ports[i] = component.Port{
-			Name:        portDef.Name,
-			Direction:   component.DirectionOutput,
-			Required:    portDef.Required,
-			Description: portDef.Description,
-			Config:      portDef.Config,
-		}
-	}
-	return ports
+	return []component.Port{}
 }
 
 // ConfigSchema implements component.Discoverable.

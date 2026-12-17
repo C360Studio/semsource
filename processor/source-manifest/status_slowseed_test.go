@@ -1,7 +1,6 @@
 package sourcemanifest
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -18,7 +17,6 @@ func slowSeedComponent(t *testing.T) *Component {
 			{Type: "docs", Path: "./b"},
 		},
 		ExpectedSourceCount: 2,
-		Ports:               DefaultConfig().Ports,
 	}
 	raw, err := json.Marshal(cfg)
 	if err != nil {
@@ -63,10 +61,9 @@ func seedReport(instance, phase string) []byte {
 // gate at the component level, above the aggregator unit tests.
 func TestComponent_StatusDuringSlowSeed(t *testing.T) {
 	c := slowSeedComponent(t)
-	ctx := context.Background()
 
-	c.handleStatusReport(ctx, seedReport("ast-source-a", SourcePhaseIngesting))
-	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseIngesting))
+	c.handleStatusReport(seedReport("ast-source-a", SourcePhaseIngesting))
+	c.handleStatusReport(seedReport("doc-source-b", SourcePhaseIngesting))
 	if got := statusPhase(t, c); got != PhaseSeeding {
 		t.Fatalf("phase = %q with both sources ingesting, want %q", got, PhaseSeeding)
 	}
@@ -74,12 +71,12 @@ func TestComponent_StatusDuringSlowSeed(t *testing.T) {
 		t.Fatal("seedComplete = true while sources are still ingesting (would suppress the seed timeout)")
 	}
 
-	c.handleStatusReport(ctx, seedReport("ast-source-a", SourcePhaseWatching))
+	c.handleStatusReport(seedReport("ast-source-a", SourcePhaseWatching))
 	if got := statusPhase(t, c); got != PhaseSeeding {
 		t.Fatalf("phase = %q with one source still ingesting, want %q", got, PhaseSeeding)
 	}
 
-	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseIdle))
+	c.handleStatusReport(seedReport("doc-source-b", SourcePhaseIdle))
 	if got := statusPhase(t, c); got != PhaseReady {
 		t.Fatalf("phase = %q after all sources seeded, want %q", got, PhaseReady)
 	}

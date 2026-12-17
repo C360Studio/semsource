@@ -1,17 +1,12 @@
 package sourcemanifest
 
 import (
-	"encoding/json"
 	"time"
-
-	"github.com/c360studio/semengine/message"
 )
 
-// PredicatesType is the message type for predicate schema payloads.
-var PredicatesType = message.Type{Domain: "semsource", Category: "predicates", Version: "v1"}
-
 // PredicateSchemaPayload advertises the predicates emitted by each source type
-// with semantic role classification. Published to graph.ingest.predicates.
+// with semantic role classification. Served on graph.query.predicates
+// and over HTTP.
 type PredicateSchemaPayload struct {
 	Sources   []SourcePredicateSchema `json:"sources"`
 	Timestamp time.Time               `json:"timestamp"`
@@ -29,22 +24,4 @@ type PredicateDescriptor struct {
 	Description string `json:"description"`
 	DataType    string `json:"data_type"`
 	Role        string `json:"role"` // "identity", "content", "location", "relationship", "metric", "metadata"
-}
-
-// Schema implements message.Payload.
-func (p *PredicateSchemaPayload) Schema() message.Type { return PredicatesType }
-
-// Validate implements message.Payload.
-func (p *PredicateSchemaPayload) Validate() error { return nil }
-
-// MarshalJSON implements json.Marshaler.
-func (p *PredicateSchemaPayload) MarshalJSON() ([]byte, error) {
-	type Alias PredicateSchemaPayload
-	return json.Marshal((*Alias)(p))
-}
-
-// UnmarshalJSON implements json.Unmarshaler.
-func (p *PredicateSchemaPayload) UnmarshalJSON(data []byte) error {
-	type Alias PredicateSchemaPayload
-	return json.Unmarshal(data, (*Alias)(p))
 }

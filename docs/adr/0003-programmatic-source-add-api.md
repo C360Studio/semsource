@@ -6,6 +6,11 @@
 > is persisted as desired state and applied after the next SemSource restart (`AddReply.ready_when` says so;
 > `RemoveReply` carries `restart_required: true`); it no longer spawns or stops live (#213, #223).
 >
+> **Amended 2026-12-17 (#468):** `status_subject` is `graph.query.status`. Send it a NATS request; do not subscribe to
+> it. SemSource no longer publishes `graph.ingest.status`, `graph.ingest.manifest` or `graph.ingest.predicates`, so
+> wherever this record names them, read the answers to `graph.query.status`, `graph.query.sources` and
+> `graph.query.predicates`.
+>
 > The wire contract (`AddRequest`/`AddReply`/`RemoveRequest`, `SourceEntry`, namespace
 > targeting) stands. Its "headless mode is first-class" premise does **not** — headless
 > was removed (ADR-0006); semsource runs only as a standalone external service, and the

@@ -384,20 +384,11 @@ func startWatchedWriter(t *testing.T, binPath, configPath, workDir, natsURL stri
 }
 
 // fillGraphStream republishes captured entity envelopes, with no Msg-Id, until
-// GRAPH refuses one at its byte bound, then pads the room left (less than one
-// envelope, but enough for a manifest) with tiny graph.ingest.status messages,
-// which no consumer reads. It returns how many entity envelopes it published.
+// GRAPH refuses one at its byte bound with 10077. It returns how many it
+// published.
 func fillGraphStream(t *testing.T, nc *nats.Conn, envelopes [][]byte) int {
 	t.Helper()
-	published := publishUntilRefused(t, nc, "graph.ingest.entity", envelopes)
-	publishUntilRefused(t, nc, "graph.ingest.status", [][]byte{[]byte("{}")})
-	return published
-}
-
-// publishUntilRefused publishes payloads round-robin to subject until GRAPH
-// refuses one with 10077, and returns how many it accepted.
-func publishUntilRefused(t *testing.T, nc *nats.Conn, subject string, envelopes [][]byte) int {
-	t.Helper()
+	const subject = "graph.ingest.entity"
 	if len(envelopes) == 0 {
 		t.Fatal("no entity envelopes captured to fill GRAPH with")
 	}
@@ -428,9 +419,9 @@ func publishUntilRefused(t *testing.T, nc *nats.Conn, subject string, envelopes 
 
 // TestE2E_BootIntoFullGraphStream boots SemSource onto a GRAPH stream already
 // at its byte bound with entity messages graph-ingest has not consumed, the
-// state stacked boots leave behind (#399). SemSource must stay up, graph-ingest
-// must drain the stream, and the manifest broadcast must land once there is
-// room.
+// state stacked boots leave behind (#399). SemSource must stay up and graph-ingest
+// must drain the stream. Nothing else may be left on it, and no log line may
+// call the status or liveness failing while the status answers (#468).
 //
 // spec: openspec/specs/ingestion-readiness/spec.md#Requirement: A full ingest transport stream SHALL NOT stop SemSource from starting
 func TestE2E_BootIntoFullGraphStream(t *testing.T) {
@@ -486,10 +477,6 @@ func TestE2E_BootIntoFullGraphStream(t *testing.T) {
 
 	w := startWatchedWriter(t, binPath, configPath, workDir, natsURL, httpPort, wsPort)
 	defer w.stop()
-	// The inline manifest broadcast must meet the full stream; otherwise the
-	// test would pass without exercising the retry.
-	refused := w.awaitOutput(t, "source manifest broadcast refused — retrying in the background", 60*time.Second)
-
 	second := w.awaitDrained(t, httpPort, nc, 180*time.Second)
 	assertCleanReady(t, "boot into full stream", second)
 	after := graphStreamState(t, nc)
@@ -499,15 +486,14 @@ func TestE2E_BootIntoFullGraphStream(t *testing.T) {
 	if got := len(readEntityStates(t, nc)); got != firstCount {
 		t.Errorf("entities after boot into full stream = %d, want %d (first boot)", got, firstCount)
 	}
-	// The retried manifest lands after graph-ingest makes room, so it can
-	// trail the drain by one backoff step. It is logged after the stream
-	// acknowledged it, so the subject count is current once the line appears.
-	if delivered := w.awaitOutput(t, "source manifest broadcast delivered after retry", 60*time.Second); delivered < refused {
-		t.Errorf("manifest delivery logged at offset %d, before its refusal at %d", delivered, refused)
+	if after.Msgs != 0 {
+		t.Errorf("after the drain GRAPH holds %d messages (%v), want none: something nothing consumes was published", after.Msgs, after.Subjects)
 	}
-	after = graphStreamState(t, nc)
-	if got, was := after.Subjects["graph.ingest.manifest"], before.Subjects["graph.ingest.manifest"]; got <= was {
-		t.Errorf("graph.ingest.manifest count = %d after the boot, want more than %d (the manifest broadcast was never delivered)", got, was)
+	for _, line := range strings.Split(w.output(), "\n") {
+		low := strings.ToLower(line)
+		if strings.Contains(low, "liveness") || strings.Contains(low, "heartbeat") || strings.Contains(low, "broadcast") {
+			t.Errorf("a full stream raised a false signal about a surface that answers: %s", line)
+		}
 	}
 }
 

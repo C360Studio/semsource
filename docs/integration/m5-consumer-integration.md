@@ -43,10 +43,11 @@ Before querying the graph, consumers must wait for SemSource to complete its ini
 ### Option A: Do not consume the GRAPH stream
 
 `GRAPH` is SemSource's ingest transport, not a read surface. Do not create any JetStream consumer on
-it. Its retention is workqueue, with graph-ingest as the consumer: the server refuses a consumer whose
-filter overlaps graph-ingest's, and it accepts one that does not (for example on
-`graph.ingest.status`), but that consumer's acknowledgements delete the messages for every reader.
-Gate on Option B or Option C instead.
+it. It carries `graph.ingest.entity` only, its retention is workqueue, and graph-ingest is the consumer:
+the server refuses any other. SemSource does not broadcast its status, source manifest or predicate
+schema; earlier releases put them on `graph.ingest.status`, `graph.ingest.manifest` and
+`graph.ingest.predicates`, where nothing read them (#468). Request `graph.query.status`,
+`graph.query.sources` and `graph.query.predicates` instead, or use HTTP, and gate on Option B or Option C.
 
 ### Option B: Poll via NATS request/reply
 

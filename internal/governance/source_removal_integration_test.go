@@ -46,10 +46,6 @@ func newMemConfigStore() *memConfigStore {
 			"GRAPH": semconfig.StreamConfig{
 				Subjects: []string{
 					"graph.ingest.entity",
-					"graph.ingest.batch",
-					"graph.ingest.manifest",
-					"graph.ingest.status",
-					"graph.ingest.predicates",
 				},
 				Storage:   "memory",
 				MaxBytes:  256 * 1024 * 1024,
@@ -94,7 +90,7 @@ func TestIntegration_SourceRemovalRoundTrip(t *testing.T) {
 		natstest.WithJetStream(),
 		natstest.WithStreams(natstest.Stream{
 			Name:     "GRAPH",
-			Subjects: []string{"graph.ingest.entity", "graph.ingest.manifest", "graph.ingest.status", "graph.ingest.predicates"},
+			Subjects: []string{"graph.ingest.entity"},
 		}),
 	)
 
@@ -102,7 +98,6 @@ func TestIntegration_SourceRemovalRoundTrip(t *testing.T) {
 		Namespace:           "acme",
 		Sources:             []sourcemanifest.ManifestSource{},
 		ExpectedSourceCount: 0,
-		Ports:               sourcemanifest.DefaultConfig().Ports,
 	})
 	if err != nil {
 		t.Fatal(err)

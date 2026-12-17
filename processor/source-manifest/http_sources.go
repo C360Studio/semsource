@@ -176,7 +176,7 @@ func (c *Component) sourceHandle(instanceName string, opts sourcespawn.Options) 
 				URL:           src.URL,
 				Branch:        src.Branch,
 				Mode:          watchMode(src.Watch),
-				StatusSubject: statusSubject,
+				StatusSubject: statusQuerySubject,
 				ReadyWhen:     ingestReadyWhen,
 			}, true
 		}

@@ -62,7 +62,7 @@ func TestIntegration_FrozenSeedAsksForLinksOnceVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	tc := natstest.New(t, natstest.WithStreams(natstest.Stream{
-		Name: "GRAPH", Subjects: []string{"graph.ingest.entity", "graph.ingest.batch"},
+		Name: "GRAPH", Subjects: []string{"graph.ingest.entity"},
 	}))
 
 	watched := spawnedComponent(t, tc, root, true)
@@ -130,7 +130,7 @@ func TestIntegration_ParallelOneShotSeedsLinkAcrossRepositories(t *testing.T) {
 	writeFiles(t, appDir, map[string]string{"go.mod": "module example.org/app\n", appCallerRel: appCallerSrc})
 	writeFiles(t, engDir, map[string]string{"go.mod": "module example.org/engine\n", "natsclient/client.go": engineClientSrc})
 	tc := natstest.New(t, natstest.WithStreams(natstest.Stream{
-		Name: "GRAPH", Subjects: []string{"graph.ingest.entity", "graph.ingest.batch"},
+		Name: "GRAPH", Subjects: []string{"graph.ingest.entity"},
 	}))
 	g := &linkvistest.StreamGraph{T: t, Client: tc.Client}
 	finished := make(chan struct{}, 2)

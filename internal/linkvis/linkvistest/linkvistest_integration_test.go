@@ -38,7 +38,7 @@ func (r *recordingTB) recorded() []string {
 
 func graphStream(t *testing.T) *natstest.Server {
 	return natstest.New(t, natstest.WithStreams(natstest.Stream{
-		Name: "GRAPH", Subjects: []string{"graph.ingest.entity", "graph.ingest.batch"},
+		Name: "GRAPH", Subjects: []string{"graph.ingest.entity"},
 	}))
 }
 

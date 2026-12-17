@@ -254,19 +254,14 @@ func TestGraphSubsystemComponents_GraphGatewayDeclaresRequesterOutputs(t *testin
 // (#160, #395): durable (the default) is file storage and ephemeral is memory;
 // both keep workqueue retention, so graph-ingest's acknowledgement frees the
 // space and the byte bound measures backlog; discard new, so the ceiling
-// refuses rather than evicts; the five ingest subjects, 1h and one replica.
+// refuses rather than evicts; the entity subject alone, 1h and one replica.
 // max_bytes replaces only the 256 MiB byte bound.
 //
 // spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: The ingest transport stream refuses rather than evicts
+// spec: entity-publish-integrity / The ingest transport stream captures only what graph-ingest consumes
 func TestGraphStreamConfig_PostureAndFixedShape(t *testing.T) {
 	maxBytes := int64(1 << 20)
-	wantSubjects := []string{
-		"graph.ingest.entity",
-		"graph.ingest.batch",
-		"graph.ingest.manifest",
-		"graph.ingest.status",
-		"graph.ingest.predicates",
-	}
+	wantSubjects := []string{"graph.ingest.entity"}
 	tests := []struct {
 		name         string
 		graphStream  config.GraphStreamConfig
@@ -319,13 +314,7 @@ func TestGraphStreamConfig_SubjectsExplicit_NoRPCOverlap(t *testing.T) {
 		t.Fatal("GRAPH stream not configured")
 	}
 
-	wantSubjects := []string{
-		"graph.ingest.entity",
-		"graph.ingest.batch",
-		"graph.ingest.manifest",
-		"graph.ingest.status",
-		"graph.ingest.predicates",
-	}
+	wantSubjects := []string{"graph.ingest.entity"}
 	if !reflect.DeepEqual(stream.Subjects, wantSubjects) {
 		t.Fatalf("GRAPH stream Subjects = %v, want %v", stream.Subjects, wantSubjects)
 	}

@@ -86,6 +86,75 @@ func TestIntegration_GraphStreamKeepsPublishBeforeConsumerBinds(t *testing.T) {
 	}
 }
 
+// TestIntegration_GraphStreamNarrowsAnOlderReleasesStream boots the current
+// declaration onto the GRAPH stream an earlier release left behind: five
+// captured subjects, graph-ingest's durable consumer, unread status broadcasts
+// and one entity not yet applied (#468). The stream must be narrowed in place
+// and the entity applied; the unread broadcasts are left to expire.
+//
+// spec: entity-publish-integrity / The ingest transport stream captures only what graph-ingest consumes
+func TestIntegration_GraphStreamNarrowsAnOlderReleasesStream(t *testing.T) {
+	tc := natstest.New(t, natstest.WithJetStream())
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ensure := func(streams semconfig.StreamConfigs) {
+		t.Helper()
+		if err := semconfig.NewStreamsManager(tc.Client, logger).EnsureStreams(ctx, &semconfig.Config{Streams: streams}); err != nil {
+			t.Fatalf("EnsureStreams() error = %v", err)
+		}
+	}
+	stop := func(ingest component.LifecycleComponent) {
+		t.Helper()
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer stopCancel()
+		if err := ingest.Stop(stopCtx); err != nil {
+			t.Errorf("graph-ingest Stop() error = %v", err)
+		}
+	}
+
+	older := graphStreamConfig(&config.Config{})
+	graphCfg := older["GRAPH"]
+	graphCfg.Subjects = []string{
+		"graph.ingest.entity", "graph.ingest.batch", "graph.ingest.manifest", "graph.ingest.status", "graph.ingest.predicates",
+	}
+	older["GRAPH"] = graphCfg
+	ensure(older)
+	stop(startProductionGraphIngest(ctx, t, tc.Client)) // leaves its durable consumer
+
+	js, err := tc.Client.JetStream()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const broadcasts = 3
+	for range broadcasts {
+		if _, err := js.Publish(ctx, "graph.ingest.status", []byte("{}")); err != nil {
+			t.Fatalf("publish an older status broadcast: %v", err)
+		}
+	}
+	const entityID = "acme.test-a1b2c3.repo.git.commit.waiting01"
+	publishEntity(ctx, t, tc.Client, entityID)
+
+	ensure(graphStreamConfig(&config.Config{}))
+	stream, err := js.Stream(ctx, "GRAPH")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stream.CachedInfo().Config.Subjects; len(got) != 1 || got[0] != "graph.ingest.entity" {
+		t.Fatalf("GRAPH subjects after the upgrade = %v, want only graph.ingest.entity", got)
+	}
+
+	ingest := startProductionGraphIngest(ctx, t, tc.Client)
+	t.Cleanup(func() { stop(ingest) })
+	if stored := waitForApplied(ctx, t, js, entityID); stored.ID != entityID {
+		t.Fatalf("stored ID = %q, want %q", stored.ID, entityID)
+	}
+	waitForGraphIngestAck(ctx, t, stream)
+	if n := entityMessages(ctx, t, stream); n != 0 {
+		t.Errorf("GRAPH holds %d entity messages after graph-ingest applied the entity, want 0", n)
+	}
+}
+
 // TestIntegration_GraphStreamPostureAcrossNATSRestart publishes entities to
 // a GRAPH stream built from graphStreamConfig with graph-ingest not running,
 // then stops and starts the same NATS container. Under the durable default

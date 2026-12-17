@@ -44,7 +44,7 @@ func TestIntegration_AddSourceTranslatesToNATS(t *testing.T) {
 				Components: []sourcemanifest.AddedComponent{
 					{InstanceName: "git-source-x", SourceType: req.Source.Type, Created: true},
 				},
-				StatusSubject: "graph.ingest.status",
+				StatusSubject: "graph.query.status",
 				ReadyWhen:     "phase in ['watching','idle']",
 				Timestamp:     time.Now(),
 			}
