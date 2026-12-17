@@ -62,5 +62,5 @@
 //   - Passage containment uses BFO part_of/has_part semantics via
 //     code.structure.belongs
 //
-// SemSource-specific predicates use: https://semspec.dev/ontology/source/
+// SemSource-specific predicates use: https://w3id.org/c360/semsource/source/
 package source

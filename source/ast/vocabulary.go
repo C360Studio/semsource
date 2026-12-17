@@ -6,10 +6,10 @@ import (
 )
 
 // CodeNamespace is the base IRI prefix for code vocabulary terms.
-const CodeNamespace = "https://semspec.dev/ontology/code/"
+const CodeNamespace = "https://w3id.org/c360/semsource/code/"
 
 // AgenticNamespace is the base IRI prefix for agentic capability terms.
-const AgenticNamespace = "https://semspec.dev/ontology/agentic/"
+const AgenticNamespace = "https://w3id.org/c360/semsource/agentic/"
 
 func init() {
 	registerArtifactPredicates()
