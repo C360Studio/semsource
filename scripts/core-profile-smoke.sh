@@ -30,6 +30,22 @@ docker compose version >/dev/null 2>&1 || fail "docker compose is required"
 # otherwise the shell PID makes concurrent smoke invocations distinct.
 export COMPOSE_PROJECT_NAME="${SEMSOURCE_SMOKE_PROJECT_NAME:-semsource-core-smoke-$$}"
 
+# SEMSOURCE_SMOKE_IMAGE runs an already-pulled image (the published digest in
+# CI's core-release-smoke) instead of building one from this checkout.
+# SEMSOURCE_SMOKE_VERSION is the version that image must report.
+image_override=""
+build_flag="--build"
+if [ -n "${SEMSOURCE_SMOKE_IMAGE:-}" ]; then
+	docker image inspect "$SEMSOURCE_SMOKE_IMAGE" >/dev/null 2>&1 ||
+		fail "SEMSOURCE_SMOKE_IMAGE '$SEMSOURCE_SMOKE_IMAGE' is not present; docker pull it first"
+	image_override=$(mktemp "${TMPDIR:-/tmp}/semsource-smoke-image.XXXXXX")
+	printf 'services:\n  semsource:\n    build: !reset null\n    image: "%s"\n    pull_policy: never\n' \
+		"$SEMSOURCE_SMOKE_IMAGE" >"$image_override"
+	export COMPOSE_FILE="$project_dir/docker-compose.yml:$image_override"
+	export COMPOSE_PATH_SEPARATOR=:
+	build_flag="--no-build"
+fi
+
 # This smoke covers the compose start-step of the documented quickstart
 # (docs/QUICKSTART.md, onboarding-quickstart D3): the doc's compose option and
 # this smoke must exercise the same config artifact. If the doc stops naming
@@ -138,6 +154,7 @@ cleanup() {
 	rm -f "$graphql_get_body" "$graphql_post_body" "$mcp_probe_body" "$mcp_init_headers" "$mcp_init_body" "$mcp_initialized_body" "$mcp_tools_body"
 
 	if [ "${KEEP_CORE_PROFILE:-0}" = "1" ]; then
+		[ -z "$image_override" ] || echo "Compose image override retained at $image_override"
 		echo "KEEP_CORE_PROFILE=1 set; leaving SemSource core profile running"
 		if [ "$created_workspace" = "1" ]; then
 			echo "Smoke workspace retained at $smoke_workspace"
@@ -149,6 +166,7 @@ cleanup() {
 	if ! docker compose down -v; then
 		echo "Warning: failed to tear down SemSource core profile" >&2
 	fi
+	[ -z "$image_override" ] || rm -f "$image_override"
 
 	if [ "$created_workspace" = "1" ] && [ -f "$smoke_workspace/.semsource-core-smoke" ]; then
 		rm -rf "$smoke_workspace"
@@ -163,7 +181,7 @@ trap 'exit 143' TERM
 echo "Starting SemSource core profile with SEMSOURCE_TARGET=$SEMSOURCE_TARGET"
 echo "Using isolated Compose project: $COMPOSE_PROJECT_NAME"
 echo "Using host ports: SEMSOURCE_HTTP_PORT=$SEMSOURCE_HTTP_PORT NATS_HOST_PORT=$NATS_HOST_PORT NATS_MONITOR_HOST_PORT=$NATS_MONITOR_HOST_PORT"
-docker compose up -d --build --wait
+docker compose up -d "$build_flag" --wait
 
 running_services=$(docker compose ps --services --status running | sort)
 if [ "$running_services" != "$expected_core_services" ]; then
@@ -632,7 +650,12 @@ if printf '%s' "$built_version" | grep -Eq '(^|[^a-zA-Z0-9-])dev([^a-zA-Z0-9-]|$
 	echo "compose-built image reports an unidentifiable version: $built_version" >&2
 	exit 1
 fi
-echo "Built image identifies itself: $built_version"
+if [ -n "${SEMSOURCE_SMOKE_VERSION:-}" ] &&
+	[ "$built_version" != "semsource $SEMSOURCE_SMOKE_VERSION" ]; then
+	echo "image reports '$built_version', want version $SEMSOURCE_SMOKE_VERSION" >&2
+	exit 1
+fi
+echo "Image identifies itself: $built_version"
 
 # D2: the rendered healthcheck must target the HTTP serving surface, and the
 # probe must discriminate serving from not-serving (same binary present in both
