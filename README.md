@@ -138,7 +138,8 @@ semsource add
 # List what's configured
 semsource sources
 
-# Remove a source (interactive)
+# Remove a source (interactive). The only source cannot be removed: add its
+# replacement first
 semsource remove
 
 # Remove by index (from 'semsource sources' output)

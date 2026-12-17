@@ -20,9 +20,11 @@ func Remove(term *Term, configPath string, index int) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	if len(cfg.Sources) == 0 {
-		term.Info("No sources configured.")
-		return nil
+	// A config without sources does not load, so writing one would leave a file
+	// that no command, `semsource add` included, can open again (#465).
+	if len(cfg.Sources) == 1 {
+		return fmt.Errorf("cannot remove the only source (%s) from %s: a config needs at least one; "+
+			"run `semsource add` for its replacement first, then remove this one", cfg.Sources[0].Type, configPath)
 	}
 
 	if index < 0 {
