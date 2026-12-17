@@ -16,14 +16,17 @@ type RegistryInterface interface {
 	Register(component.Registration) error
 }
 
-// Register registers the mcp-gateway component factory.
-func Register(registry RegistryInterface) error {
+// Register registers the mcp-gateway component factory. allowedRoots is the
+// filesystem-root allowlist every gateway it builds enforces on add_source.
+func Register(registry RegistryInterface, allowedRoots []string) error {
 	if registry == nil {
 		return fmt.Errorf("registry cannot be nil")
 	}
 	return registry.Register(component.Registration{
-		Name:        "mcp-gateway",
-		Factory:     NewComponent,
+		Name: "mcp-gateway",
+		Factory: func(raw json.RawMessage, deps component.Dependencies) (component.Discoverable, error) {
+			return NewComponent(raw, deps, allowedRoots)
+		},
 		Ports:       DeclarePorts,
 		Schema:      mcpGatewaySchema,
 		Type:        "processor",

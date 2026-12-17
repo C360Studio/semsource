@@ -26,7 +26,12 @@ const serverVersion = "0.1.0"
 type Component struct {
 	name   string
 	config Config
-	client *natsclient.Client
+	// allowedRoots is the filesystem-root allowlist for path-based add_source
+	// (ADR-0007 §3); empty refuses them all. It comes from the configuration
+	// file at every boot and is not part of Config, which the config bucket
+	// retains past an edit of the file (#505).
+	allowedRoots []string
+	client       *natsclient.Client
 	// graphStatus reads ADR-083 readiness envelopes from GRAPH_STATUS, which
 	// replaced the removed graph.index/embedding.query.status subjects.
 	graphStatus *graphstatus.Reader
@@ -48,8 +53,9 @@ var (
 )
 
 // NewComponent builds the MCP gateway, reading the bearer token from
-// SEMSOURCE_API_TOKEN (kept out of the config KV).
-func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (component.Discoverable, error) {
+// SEMSOURCE_API_TOKEN (kept out of the config KV). allowedRoots is the
+// allowlist add_source enforces.
+func NewComponent(rawConfig json.RawMessage, deps component.Dependencies, allowedRoots []string) (component.Discoverable, error) {
 	cfg := DefaultConfig()
 	if len(rawConfig) > 0 {
 		if err := json.Unmarshal(rawConfig, &cfg); err != nil {
@@ -60,12 +66,13 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
 	c := &Component{
-		name:        "mcp-gateway",
-		config:      cfg,
-		client:      deps.NATSClient,
-		graphStatus: graphstatus.New(deps.NATSClient),
-		apiToken:    os.Getenv("SEMSOURCE_API_TOKEN"),
-		logger:      deps.GetLogger(),
+		name:         "mcp-gateway",
+		config:       cfg,
+		allowedRoots: allowedRoots,
+		client:       deps.NATSClient,
+		graphStatus:  graphstatus.New(deps.NATSClient),
+		apiToken:     os.Getenv("SEMSOURCE_API_TOKEN"),
+		logger:       deps.GetLogger(),
 	}
 	c.server = c.buildServer()
 	return c, nil

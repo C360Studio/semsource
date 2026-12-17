@@ -517,6 +517,9 @@ are retained the same way.
   variables, set `config_revision` higher than the retained one, then restart.
   One more than the file's usually is; a restored or older copy of the file can
   need more.
+- `source_roots` is the exception: it is read from the file at every start, so
+  an edit needs a restart and no `config_revision` change. It governs new
+  registrations; a source already added stays until you remove it.
 - `semsource add`, `semsource remove`, and `semsource init` over an existing
   file raise it for you. `add` and `remove` change only `sources` and
   `config_revision`; defaults and environment values are not written to the

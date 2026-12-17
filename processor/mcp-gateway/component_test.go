@@ -20,9 +20,10 @@ var wantToolNames = []string{
 
 func newTestComponent(roots []string) *Component {
 	c := &Component{
-		name:   "mcp-gateway",
-		config: Config{Namespace: "acme", AllowedRoots: roots, RequestTimeoutMs: 1000},
-		logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		name:         "mcp-gateway",
+		config:       Config{Namespace: "acme", RequestTimeoutMs: 1000},
+		allowedRoots: roots,
+		logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	c.server = c.buildServer()
 	return c

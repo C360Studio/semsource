@@ -25,10 +25,6 @@ type Config struct {
 	// relative to the component's instance prefix (e.g. /mcp-gateway + /mcp).
 	MCPPath string `json:"mcp_path,omitempty" schema:"type:string,description:MCP endpoint path,category:basic,default:/mcp"`
 
-	// AllowedRoots is the filesystem-root allowlist for path-based add_source
-	// (ADR-0007 §3). Empty rejects path-based registration over MCP.
-	AllowedRoots []string `json:"allowed_roots,omitempty" schema:"type:array,description:Allowlisted filesystem roots for path-based source registration,category:advanced"`
-
 	// RequestTimeoutMs bounds each NATS request/reply a tool makes.
 	RequestTimeoutMs int `json:"request_timeout_ms,omitempty" schema:"type:int,description:NATS request timeout in ms,category:advanced,default:10000"`
 

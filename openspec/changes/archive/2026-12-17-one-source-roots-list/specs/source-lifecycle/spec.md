@@ -1,0 +1,65 @@
+## MODIFIED Requirements
+
+### Requirement: A path-based registration is confined to the resolved source roots
+
+The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root or that cannot be resolved. Both boundaries SHALL enforce the `source_roots` that `semsource.json` held when the process started, whatever the retained configuration holds and whether or not `config_revision` changed.
+
+#### Scenario: A path inside a root is accepted
+
+- **GIVEN** `source_roots` lists a directory and the requested path is a real directory beneath it
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the allowlist check passes
+
+#### Scenario: A path that resolves outside every root is refused
+
+- **GIVEN** the requested path lies textually beneath a listed root but is, or passes through, a symbolic link whose target is outside every root
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the request is refused with an error that names `source_roots`
+- **AND** no component configuration is written
+
+#### Scenario: A path with a parent segment is refused
+
+- **GIVEN** the requested path contains a `..` element, for example a symbolic link followed by a parent segment
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the request is refused with an error that names the `..` segment and `source_roots`
+- **AND** every admitted path names the same directory, by file identity, in admission, in the spawned component configuration read lexically or physically, and after the source's own startup resolution
+
+#### Scenario: A path holding a glob character is refused
+
+- **GIVEN** the requested path contains `*`, `?`, `[` or `\`, for example a directory literally named `service[v1]` beside a directory named `service1`
+- **WHEN** a path-based source of any kind is added over HTTP or MCP, including an `ast` source or a `repo` source that expands into one
+- **THEN** the request is refused with an error that names the glob characters and `source_roots`
+- **AND** the AST source never expands the registered path as a pattern, so it cannot index `service1` in place of `service[v1]`
+
+#### Scenario: A root that is itself a link still admits its contents
+
+- **GIVEN** a `source_roots` entry that is a symbolic link to a directory
+- **WHEN** a source is added with a path inside the linked directory, by either name
+- **THEN** the allowlist check passes
+
+#### Scenario: A path that does not exist is refused
+
+- **WHEN** a path-based source is added over HTTP or MCP for a path that does not exist
+- **THEN** the request is refused
+
+#### Scenario: A git source at a subdirectory of a repository is refused
+
+- **GIVEN** `source_roots` lists a directory holding a git repository, and the requested path is a plain directory beneath the repository's top level
+- **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
+- **THEN** the request is refused with an error that names the repository's top level
+- **AND** no component configuration is written
+
+#### Scenario: A git source whose git data resolves outside every root is refused
+
+- **GIVEN** the requested path lies beneath a listed root and is a repository's top level, but its git directory or its common directory, each resolved with links followed, lies outside every root: through a `.git` file, through a `.git` directory that is a symbolic link, or through a git directory inside a root whose common directory is outside
+- **WHEN** a `git` or `repo` source is added over HTTP or MCP with that path
+- **THEN** the request is refused with an error that names `source_roots`
+- **AND** a `.git` file whose git directory cannot be resolved is refused the same way, before any configuration is written
+- **AND** a linked worktree whose git directory and common directory, each resolved with links followed, lie inside a root is accepted
+
+#### Scenario: An edited list applies to both routes at the next restart
+
+- **GIVEN** a deployment that booted once, and whose `source_roots` the operator then narrowed or widened without changing `config_revision`
+- **WHEN** it restarts on the same retained store and a path-based source is added over HTTP and over MCP
+- **THEN** both routes admit or refuse a path by the edited list
+- **AND** the boot does not report the `source_roots` edit as not applied
