@@ -26,14 +26,17 @@ rather than deleted.
 ### Requirement: Every byte of an ingested document is retrievable
 
 SemSource SHALL index documents as passages such that no portion of an ingested document is
-excluded from the semantic index because of its position in the file. No single indexed body SHALL
-exceed the substrate's embedding truncation limit, so no passage is ever silently truncated.
+excluded from the semantic index because of its position in the file. The substrate embeds a
+passage's title, a two-character separator and its body, cut at 4,000 characters by default
+(graph-embedding `max_text_len`). No passage body SHALL exceed the hard maximum of 3,500 bytes,
+whatever structure surrounds it, so a passage whose title is at most 498 characters is never cut by
+the substrate.
 
 #### Scenario: A document larger than the truncation limit is ingested
 
 - **WHEN** a document whose body exceeds the substrate embedding truncation limit is ingested
 - **THEN** it is represented by more than one passage entity
-- **AND** every passage entity's stored body is at or below the chunk size ceiling
+- **AND** every passage entity's stored body is at or below the hard maximum
 - **AND** the concatenation of the passage bodies in ordinal order reconstructs the document's
   indexed content with no gap
 
@@ -48,6 +51,18 @@ exceed the substrate's embedding truncation limit, so no passage is ever silentl
 
 - **WHEN** a document smaller than the chunk size floor is ingested
 - **THEN** it produces exactly one passage entity
+
+#### Scenario: Long prose beside a fenced block
+
+- **WHEN** a section holds prose longer than the chunk size ceiling before, after or around a fenced
+  block, `KEY=VALUE` or not
+- **THEN** that prose is divided as it would be in a section with no fenced block
+- **AND** no passage exceeds the hard maximum
+
+#### Scenario: One line is longer than the hard maximum
+
+- **WHEN** a single line inside a fenced block is longer than the hard maximum
+- **THEN** it is cut into passages at or below the hard maximum, never inside a multi-byte character
 
 ### Requirement: A document body is never silently unindexed
 
@@ -173,15 +188,15 @@ entries, block titles, includes, and conditionals remain pass-through text.
 
 ### Requirement: Splitting is deterministic and respects document structure
 
-The splitter SHALL be a pure function of the document bytes **and the document's format**: identical input MUST always yield identical passage boundaries, independent of machine, run order, or wall-clock time. Format is an input rather than a hidden dependency precisely so the function stays pure and reproducible. Passage boundaries MUST fall on structural boundaries — heading, paragraph, sentence, a key-group boundary inside a homogeneous key/value block, or a fence boundary where a fenced block is isolated from the prose around it — except where a single sentence exceeds the ceiling. A fenced code block MUST NOT be split across passages **unless** it is a homogeneous key/value list, which MAY be divided on key-group boundaries at any size.
-
-A fenced block is a homogeneous key/value list when its non-blank lines are predominantly `KEY=VALUE` assignments. Such a block is divided by grouping consecutive lines on the key's leading token up to the first underscore, and only when the block yields at least three distinct groups. The resulting groups are emitted individually even when they fall below the floor: the below-floor merge operates on whole sections before subdivision, so it never reaches spans created inside one.
-
-A fenced block that is not a homogeneous key/value list SHALL be isolated as its own passage when the section's non-fence content is at least the chunk size floor — that is, when there is enough surrounding prose to dilute it. Isolation never divides the block; it only decides where the block's passage begins and ends. A section whose non-fence content falls below the floor is left un-isolated, because there is nothing substantial to separate the block from.
+The splitter SHALL be a pure function of the document bytes and the document's format. Passage
+boundaries MUST fall on structural boundaries — heading, paragraph, sentence, key group, or the edge
+of an isolated fenced block — except where one sentence or line exceeds the hard maximum. A fenced
+block MUST NOT be divided unless it is a homogeneous key/value list, divided by key group at any
+size, or exceeds the hard maximum, where it is cut between lines.
 
 #### Scenario: Splitting is reproducible
 
-- **WHEN** the same document bytes are split twice in separate processes
+- **WHEN** the same document bytes, in the same format, are split twice in separate processes
 - **THEN** the resulting passage boundaries and bodies are byte-identical
 
 #### Scenario: Markdown splitting is unchanged by format awareness
@@ -197,7 +212,8 @@ A fenced block that is not a homogeneous key/value list SHALL be isolated as its
 
 #### Scenario: A fenced code block spans a would-be boundary
 
-- **WHEN** a fenced code block of ordinary code straddles a candidate split point
+- **WHEN** a fenced code block of ordinary code, at or below the hard maximum, straddles a candidate
+  split point
 - **THEN** the code block is kept whole within one passage
 
 #### Scenario: A fenced block surrounded by substantial prose is isolated
@@ -217,7 +233,15 @@ A fenced block that is not a homogeneous key/value list SHALL be isolated as its
 
 - **WHEN** a fenced block holding one continuous construct — a function body, a JSON document, a
   multi-line pipeline, a here-document — is isolated
+- **AND** the block is at or below the hard maximum
 - **THEN** the block is emitted as a single passage, never divided internally
+
+#### Scenario: What counts as a homogeneous key/value block
+
+- **WHEN** at least 60% of a fenced block's non-blank lines are `KEY=VALUE` assignments
+- **THEN** it is a homogeneous key/value list, grouped by consecutive lines sharing the key's leading
+  token up to the first underscore
+- **AND** it is divided only when that yields at least three groups
 
 #### Scenario: A homogeneous key/value block is divided by key group, under the ceiling
 
@@ -246,6 +270,17 @@ A fenced block that is not a homogeneous key/value list SHALL be isolated as its
 - **WHEN** a key/value block is divided into groups, or a fenced block is isolated from its prose
 - **THEN** the passage bodies still tile the document with no gap, no overlap and no duplicated
   text, including the section heading and the fence markers
+
+#### Scenario: An oversized fenced block is cut the same way wherever it sits
+
+- **WHEN** a fenced block longer than the hard maximum appears alone in one section and, set off by
+  blank lines, beside substantial prose in another
+- **THEN** both are cut on the same lines, into passages at or below the hard maximum
+
+#### Scenario: A comment between two key groups is kept
+
+- **WHEN** a divided key/value block has a comment or blank line between two key groups
+- **THEN** that line is in the passage of the group that follows it
 
 ### Requirement: Passages that no longer exist do not serve as current
 
