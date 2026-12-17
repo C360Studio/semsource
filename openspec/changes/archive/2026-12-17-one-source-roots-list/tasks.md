@@ -16,6 +16,6 @@
 ## 2. Close
 
 - [x] 2.1 `task verify`, integration tests with `-race` on `cmd/semsource` and `processor/mcp-gateway`.
-- [ ] 2.2 Archive this change after the approving review record.
+- [x] 2.2 Archive this change after the approving review record.
 
 This change touches no gate file.
