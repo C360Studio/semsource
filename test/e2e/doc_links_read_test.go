@@ -146,8 +146,9 @@ func TestE2E_DocCodeLinksReadBothWays(t *testing.T) {
 		}
 	}
 	impact := askFusion(t, httpPort, "code-context/impact", map[string]any{"query": ids["fn"], "dependents": map[string]any{}})
-	if d := impact.Dependents[ids["fn"]]; len(d.Entries) != 1 || d.Entries[0].Handle != ids["use"] || !d.Complete {
-		t.Errorf("code_impact dependents = %+v, want only %s", d, ids["use"])
+	// No kind's list is provably whole yet, so complete is always false (#670).
+	if d := impact.Dependents[ids["fn"]]; len(d.Entries) != 1 || d.Entries[0].Handle != ids["use"] || d.Complete {
+		t.Errorf("code_impact dependents = %+v, want only %s and complete false", d, ids["use"])
 	}
 
 	// A passage shows each linked target with its code path and line, and
