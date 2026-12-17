@@ -19,6 +19,17 @@
 - [x] 2.2 Composition generation 11. Check: `TestCompositionFingerprintMatchesGeneration`.
 - [x] 2.3 README `source_roots` row and the sentence saying an added source stays; the `add_source` path description.
 
+## 4. Review round 1 (PR #784, record 7814142744)
+
+- [x] 4.1 A left-out source never starts a definition from the file. The file fallback is gone: a retained entry records the
+  operator's paths an external add took over, and a refused one keeps running over those alone. Check:
+  `TestIntegrationWhatALeftOutSourceLeavesRunning` (unrelated same-name edit, edit to a widened source),
+  `TestWideningRecordsTheOperatorsPaths`.
+- [x] 4.2 A component belongs to a refused source by the directories it reads, not by its name. Check: the same
+  integration test (replaced repo child over HTTP); `TestRecheckAdmitted` (over MCP, in-mesh, and the reverse).
+- [x] 4.3 A boot known to run no source is ready. Check: the same integration test, with the list cleared.
+- [x] 4.4 The warning names the paths, also when the list is empty. Check: as 4.3.
+
 ## 3. Close
 
 - [x] 3.1 `TestIntegrationAddRoutesShareTheFilesSourceRoots` clears the API token (note in PR #783's review). Check: passes

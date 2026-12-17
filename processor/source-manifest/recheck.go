@@ -10,19 +10,13 @@ import (
 	"slices"
 
 	semconfig "github.com/c360studio/semengine/config"
+	"github.com/c360studio/semengine/types"
 
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/internal/sourceallow"
 	"github.com/c360studio/semsource/internal/sourcespawn"
 )
-
-// FileSources is what the configuration file defines: its source entries, as
-// declared and as expanded, and the components they generate.
-type FileSources struct {
-	Entries    []config.SourceEntry
-	Components semconfig.ComponentConfigs
-}
 
 // LeftOutMessage is the warning RecheckAdmitted logs for each source it leaves out.
 const LeftOutMessage = "source left out of this start: source_roots does not admit it; " +
@@ -38,10 +32,14 @@ const LeftOutMessage = "source left out of this start: source_roots does not adm
 // otherwise persist the omission.
 //
 // An entry is not checked when the operator also registered each of its paths:
-// in the file or in an entry without a route. An external add may widen a file
-// source in place, under its instance name; leaving that add out puts back the
-// source the file defines.
-func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, file FileSources, roots []string, opts sourcespawn.Options, logger *slog.Logger) error {
+// in the file (declared), in an entry without a route, or before an external
+// add widened the source in place. A widened source that fails keeps running
+// over the operator's paths alone.
+//
+// Handles are reused, so a component belongs to a source by the directories it
+// reads, not by its name: one that an entry still admitted builds from the same
+// directories is left running.
+func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, declared []config.SourceEntry, roots []string, opts sourcespawn.Options, logger *slog.Logger) error {
 	envelope, ok := effective.Get().Components["source-manifest"]
 	if !ok {
 		return nil
@@ -52,24 +50,24 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, file 
 	}
 
 	trusted := map[string]bool{}
-	for _, src := range file.Entries {
+	for _, src := range declared {
 		for _, p := range entryPaths(src) {
 			trusted[pathKey(p)] = true
 		}
 	}
 	for _, m := range manifest.Sources {
-		if m.AdmittedOver == "" {
-			for _, p := range entryPaths(manifestSourceToSourceEntry(m)) {
-				trusted[pathKey(p)] = true
-			}
+		for _, p := range operatorPaths(m) {
+			trusted[pathKey(p)] = true
 		}
 	}
+	untrusted := func(p string) bool { return !trusted[pathKey(p)] }
 
-	leftOut := map[string]struct{}{}
+	// leftOut holds each component name a refused entry builds, with the
+	// operator's paths that keep running under it, if any.
+	leftOut := map[string][]string{}
 	var kept []ManifestSource
 	for _, m := range manifest.Sources {
 		src := manifestSourceToSourceEntry(m)
-		untrusted := func(p string) bool { return !trusted[pathKey(p)] }
 		if m.AdmittedOver == "" || !slices.ContainsFunc(entryPaths(src), untrusted) {
 			kept = append(kept, m)
 			continue
@@ -83,41 +81,43 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, file 
 		if err != nil {
 			return fmt.Errorf("name the components of a source source_roots refuses (%w): %w", reason, err)
 		}
-		maps.Copy(leftOut, names)
-		logger.Warn(LeftOutMessage, "instances", slices.Sorted(maps.Keys(names)),
-			"admitted_over", string(m.AdmittedOver), "reason", reason)
+		// Only a source that lists several paths can hold both kinds.
+		still := slices.DeleteFunc(slices.Clone(src.Paths), untrusted)
+		for name := range names {
+			leftOut[name] = still
+		}
+		route := string(m.AdmittedOver)
+		if len(still) > 0 {
+			m.Paths, m.AdmittedOver, m.OperatorPaths = still, "", nil
+			kept = append(kept, m)
+		}
+		logger.Warn(LeftOutMessage, "instances", slices.Sorted(maps.Keys(names)), "paths", entryPaths(src),
+			"still_running_paths", still, "admitted_over", route, "reason", reason)
 	}
 	if len(leftOut) == 0 {
 		return nil
 	}
 
-	for _, src := range file.Entries {
-		entry := ManifestSourceFromEntry(src)
-		names, err := sourcespawn.InstanceNames(src, opts)
-		if err != nil {
-			continue // a multi-branch parent, which is not an entry of the manifest
-		}
-		replaced := true
-		for name := range names {
-			_, out := leftOut[name]
-			replaced = replaced && out
-		}
-		if replaced && !slices.ContainsFunc(kept, func(m ManifestSource) bool { return manifestSourcesEqual(m, entry, opts) }) {
-			kept = append(kept, entry)
-		}
-	}
-
 	return effective.Mutate(func(draft *semconfig.Config) error {
-		for name := range leftOut {
+		for name, still := range leftOut {
 			cc, ok := draft.Components[name]
 			if !ok || !cc.Enabled {
 				continue
 			}
-			if own, ok := file.Components[name]; ok {
-				draft.Components[name] = own
-				continue
+			admitted, err := builtByAny(kept, name, cc, opts)
+			if err != nil {
+				return err
 			}
-			cc.Enabled = false
+			switch {
+			case admitted:
+				continue
+			case len(still) > 0:
+				if cc.Config, err = withPaths(cc.Config, still); err != nil {
+					return fmt.Errorf("keep the operator's paths of %s: %w", name, err)
+				}
+			default:
+				cc.Enabled = false
+			}
 			draft.Components[name] = cc
 		}
 		manifest.Sources = kept
@@ -130,6 +130,48 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, file 
 		draft.Components["source-manifest"] = envelope
 		return nil
 	})
+}
+
+// builtByAny reports whether one of entries builds the component name from
+// exactly the directories cc reads.
+func builtByAny(entries []ManifestSource, name string, cc types.ComponentConfig, opts sourcespawn.Options) (bool, error) {
+	have, err := sourcespawn.ComponentRoots(name, cc)
+	if err != nil {
+		return false, err
+	}
+	for _, m := range entries {
+		built, err := sourcespawn.InstanceRoots(manifestSourceToSourceEntry(m), opts)
+		if err != nil {
+			continue // an entry that builds nothing does not vouch for a component
+		}
+		if want, ok := built[name]; ok && slices.Equal(have, want) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// withPaths is a multi-path source component's config reading paths instead.
+func withPaths(raw json.RawMessage, paths []string) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(paths)
+	if err != nil {
+		return nil, err
+	}
+	fields["paths"] = encoded
+	return json.Marshal(fields)
+}
+
+// operatorPaths is the paths of m the operator registered: all of them, or
+// those an external add found registered when it widened the source.
+func operatorPaths(m ManifestSource) []string {
+	if m.AdmittedOver == "" {
+		return entryPaths(manifestSourceToSourceEntry(m))
+	}
+	return m.OperatorPaths
 }
 
 func entryPaths(src config.SourceEntry) []string {

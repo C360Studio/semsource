@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semengine/types"
@@ -297,11 +298,7 @@ func Build(src config.SourceEntry, opts Options) (map[string]types.ComponentConf
 // InstanceNames returns deterministic component handles without remote branch lookup.
 // It uses the same builders as Add; configuration descriptions are not identities.
 func InstanceNames(src config.SourceEntry, opts Options) (map[string]struct{}, error) {
-	if len(src.Branches) > 0 {
-		return nil, &Error{Code: CodeUnsupportedType, Message: "multi-branch identity requires boot expansion"}
-	}
-	opts.skipRemoteResolution = true
-	built, err := Build(src, opts)
+	built, err := buildOffline(src, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -310,6 +307,44 @@ func InstanceNames(src config.SourceEntry, opts Options) (map[string]struct{}, e
 		names[name] = struct{}{}
 	}
 	return names, nil
+}
+
+// buildOffline is Build without remote branch lookup.
+func buildOffline(src config.SourceEntry, opts Options) (map[string]types.ComponentConfig, error) {
+	if len(src.Branches) > 0 {
+		return nil, &Error{Code: CodeUnsupportedType, Message: "multi-branch identity requires boot expansion"}
+	}
+	opts.skipRemoteResolution = true
+	return Build(src, opts)
+}
+
+// InstanceRoots is InstanceNames with the directories (or URL or bucket) each
+// component reads, in ComponentRoots' form.
+func InstanceRoots(src config.SourceEntry, opts Options) (map[string][]string, error) {
+	built, err := buildOffline(src, opts)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]string, len(built))
+	for name, cc := range built {
+		if out[name], err = ComponentRoots(name, cc); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// ComponentRoots is the roots a source component's config names, cleaned and
+// sorted, so two configs over the same roots compare equal.
+func ComponentRoots(instance string, cc types.ComponentConfig) ([]string, error) {
+	roots, err := rootPaths(PlannedComponent{Instance: instance, Config: cc})
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range roots {
+		roots[i] = filepath.Clean(r)
+	}
+	return roots, nil
 }
 
 // Remove persists a disabled component envelope for the next application boot.

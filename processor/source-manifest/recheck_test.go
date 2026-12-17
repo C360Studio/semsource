@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	semconfig "github.com/c360studio/semengine/config"
@@ -31,6 +32,13 @@ func TestRecheckAdmitted(t *testing.T) {
 		return dir
 	}
 	listed, outside, extra := mkdir("listed"), mkdir("outside"), mkdir("extra")
+	// Two directories that build the same instance names as outside.
+	reused, elsewhere := filepath.Join(listed, "outside"), filepath.Join(extra, "outside")
+	for _, dir := range []string{reused, elsewhere} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	linked := filepath.Join(base, "linked")
 	if err := os.Symlink(outside, linked); err != nil {
 		t.Fatal(err)
@@ -39,6 +47,14 @@ func TestRecheckAdmitted(t *testing.T) {
 	over := func(route Route, src config.SourceEntry) ManifestSource {
 		m := ManifestSourceFromEntry(src)
 		m.AdmittedOver = route
+		return m
+	}
+	repo := func(path string) config.SourceEntry {
+		return config.SourceEntry{Type: "repo", Path: path, Language: "go"}
+	}
+	widened := func(src config.SourceEntry, operator ...string) ManifestSource {
+		m := over(RouteHTTP, src)
+		m.OperatorPaths = operator
 		return m
 	}
 	for _, tc := range []struct {
@@ -54,7 +70,7 @@ func TestRecheckAdmitted(t *testing.T) {
 		{"one path of two is not allowed", nil, []ManifestSource{over(RouteMCP, docs(listed, outside))}, nil, nil},
 		{"no route", nil, []ManifestSource{over("", docs(outside))}, []string{"doc-source-outside"}, [][]string{{outside}}},
 		{"a repo leaves out every component", nil,
-			[]ManifestSource{over(RouteMCP, config.SourceEntry{Type: "repo", Path: outside, Language: "go"})}, nil, nil},
+			[]ManifestSource{over(RouteMCP, repo(outside))}, nil, nil},
 		{"a URL source has no path to check", nil,
 			[]ManifestSource{over(RouteHTTP, config.SourceEntry{Type: "url", URLs: []string{"https://example.com/a"}})},
 			[]string{"url-source-example-com-a"}, [][]string{nil}},
@@ -65,8 +81,25 @@ func TestRecheckAdmitted(t *testing.T) {
 			[]string{"doc-source-linked", "doc-source-outside"}, [][]string{{linked}, {outside}}},
 		{"the file lists the path in another, not yet applied, source", []config.SourceEntry{{Type: "ast", Path: outside, Language: "go"}},
 			[]ManifestSource{over(RouteHTTP, docs(outside))}, []string{"doc-source-outside"}, [][]string{{outside}}},
-		{"a file source widened over HTTP goes back to the file's", []config.SourceEntry{docs(outside)},
-			[]ManifestSource{over(RouteHTTP, docs(outside, extra))}, []string{"doc-source-outside"}, [][]string{{outside}}},
+		{"a widened source keeps the operator's path", nil, []ManifestSource{widened(docs(outside, extra), outside)},
+			[]string{"doc-source-outside"}, [][]string{{outside}}},
+		{"a widened child of a trusted repo keeps the repo's path", nil,
+			[]ManifestSource{over("", repo(outside)), widened(docs(outside, extra))},
+			[]string{"ast-source-outside", "cfgfile-source-outside", "doc-source-outside", "git-source-outside"},
+			[][]string{nil, {outside}}},
+		{"a file entry of the same name is not started", []config.SourceEntry{docs(filepath.Join(base, "unapplied", "outside"))},
+			[]ManifestSource{over(RouteHTTP, docs(outside))}, nil, nil},
+		{"a repo's removed child was replaced over HTTP", nil,
+			[]ManifestSource{over(RouteHTTP, repo(outside)), over(RouteHTTP, docs(reused))}, []string{"doc-source-outside"}, [][]string{{reused}}},
+		{"a repo's removed child was replaced over MCP", nil,
+			[]ManifestSource{over(RouteMCP, repo(outside)), over(RouteMCP, docs(reused))}, []string{"doc-source-outside"}, [][]string{{reused}}},
+		{"a repo's removed child was replaced in-mesh", nil,
+			[]ManifestSource{over(RouteHTTP, repo(outside)), over("", docs(elsewhere))}, []string{"doc-source-outside"}, [][]string{{elsewhere}}},
+		{"a refused replacement is not kept by the repo it left", nil,
+			[]ManifestSource{over("", repo(outside)), over(RouteHTTP, docs(elsewhere))},
+			[]string{"ast-source-outside", "cfgfile-source-outside", "git-source-outside"}, [][]string{nil}},
+		{"a repo is refused for its git data, its docs also stand alone", nil,
+			[]ManifestSource{over(RouteHTTP, repo(listed)), over(RouteHTTP, docs(listed))}, []string{"doc-source-listed"}, [][]string{{listed}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opts := sourcespawn.Options{Org: "acme", WorkspaceDir: t.TempDir()}
@@ -77,10 +110,7 @@ func TestRecheckAdmitted(t *testing.T) {
 				}
 				maps.Copy(into, built)
 			}
-			file, retained := semconfig.ComponentConfigs{}, semconfig.ComponentConfigs{}
-			for _, src := range tc.file {
-				build(file, src)
-			}
+			retained := semconfig.ComponentConfigs{}
 			for _, m := range tc.retained {
 				build(retained, manifestSourceToSourceEntry(m))
 			}
@@ -93,7 +123,7 @@ func TestRecheckAdmitted(t *testing.T) {
 				Platform: semconfig.PlatformConfig{Org: "acme", ID: "test"}, Components: retained,
 				Streams: semconfig.StreamConfigs{"GRAPH": {Subjects: []string{"graph.ingest.entity"}, MaxAge: "1h", MaxBytes: 1 << 20, Discard: semconfig.StreamDiscardNew}}})
 
-			if err := RecheckAdmitted(t.Context(), effective, FileSources{Entries: tc.file, Components: file}, []string{listed}, opts,
+			if err := RecheckAdmitted(t.Context(), effective, tc.file, []string{listed}, opts,
 				slog.New(slog.DiscardHandler)); err != nil {
 				t.Fatal(err)
 			}
@@ -108,9 +138,16 @@ func TestRecheckAdmitted(t *testing.T) {
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("enabled = %v, want %v", got, tc.want)
 			}
-			for name, cc := range file {
-				if have, ok := after[name]; ok && string(have.Config) != string(cc.Config) {
-					t.Errorf("%s runs with %s, want the file's %s", name, have.Config, cc.Config)
+			for _, name := range got {
+				if !strings.HasPrefix(name, "doc-source-") {
+					continue
+				}
+				reads, err := sourcespawn.ComponentRoots(name, after[name])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.ContainsFunc(tc.served, func(paths []string) bool { return slices.Equal(paths, reads) }) {
+					t.Errorf("%s reads %v, which the served manifest %v does not list", name, reads, tc.served)
 				}
 			}
 			var served Config
@@ -160,6 +197,46 @@ func TestAddRecordsItsRoute(t *testing.T) {
 			}
 			if len(desired.Sources) != 1 || desired.Sources[0].AdmittedOver != tc.want {
 				t.Fatalf("retained sources = %+v, want one admitted over %q", desired.Sources, tc.want)
+			}
+		})
+	}
+}
+
+// TestWideningRecordsTheOperatorsPaths: an external add that widens a source
+// the operator registered records the operator's paths, through a second
+// widening too, and records none over another external add.
+//
+// spec: source-lifecycle / A source admitted over HTTP or MCP is checked again at every boot
+func TestWideningRecordsTheOperatorsPaths(t *testing.T) {
+	root := t.TempDir()
+	var dirs []string
+	for _, name := range []string{"guide", "more", "most"} {
+		dirs = append(dirs, filepath.Join(root, name))
+		if err := os.Mkdir(dirs[len(dirs)-1], 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		first Route
+		want  []string
+	}{
+		{"operator's source", "", dirs[:1]},
+		{"external source", RouteMCP, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newDesiredStore(t)
+			cfg := stubIngestCfg()
+			cfg.Store = store
+			for i, route := range []Route{tc.first, RouteMCP, RouteMCP} {
+				addInMesh(t, cfg, AddRequest{Source: config.SourceEntry{Type: "docs", Paths: dirs[:i+1]}, Provenance: Provenance{Route: route}})
+			}
+			var desired Config
+			if err := json.Unmarshal(store.components["source-manifest"].Config, &desired); err != nil {
+				t.Fatal(err)
+			}
+			if len(desired.Sources) != 1 || !slices.Equal(desired.Sources[0].OperatorPaths, tc.want) {
+				t.Fatalf("retained sources = %+v, want one with operator paths %v", desired.Sources, tc.want)
 			}
 		})
 	}

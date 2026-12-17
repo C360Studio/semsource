@@ -219,6 +219,8 @@ func (c *Component) appendManifestSources(entry ManifestSource, options ...sourc
 	for _, existing := range c.manifestSources {
 		if !manifestSourcesEqual(existing, entry, opts) {
 			kept = append(kept, existing)
+		} else if entry.AdmittedOver != "" {
+			entry.OperatorPaths = append(entry.OperatorPaths, operatorPaths(existing)...)
 		}
 	}
 	c.manifestSources = append(kept, entry)

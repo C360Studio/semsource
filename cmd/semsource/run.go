@@ -291,8 +291,7 @@ func settleSources(ctx context.Context, cfg *config.Config, expand *config.Expan
 	// After discovery, whose manifest write must still hold every retained
 	// entry: what this leaves out is left out in memory only (#506).
 	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
-	fromFile := sourcemanifest.FileSources{Entries: slices.Concat(expand.Declared, cfg.Sources), Components: file}
-	if err := sourcemanifest.RecheckAdmitted(ctx, configMgr.GetConfig(), fromFile, cfg.SourceRoots, opts, logger); err != nil {
+	if err := sourcemanifest.RecheckAdmitted(ctx, configMgr.GetConfig(), slices.Concat(expand.Declared, cfg.Sources), cfg.SourceRoots, opts, logger); err != nil {
 		return nil, err
 	}
 	// Over the full set the service manager is about to spawn, before any

@@ -87,6 +87,10 @@ type ManifestSource struct {
 	// source_roots. Every boot checks such an entry again (RecheckAdmitted).
 	// Empty for the file's, discovered, and in-mesh sources, which are trusted.
 	AdmittedOver Route `json:"admitted_over,omitempty"`
+
+	// OperatorPaths are the paths the operator had registered under this
+	// source before an external add took the entry over: boot trusts them.
+	OperatorPaths []string `json:"operator_paths,omitempty"`
 }
 
 // Validate checks the configuration for errors.

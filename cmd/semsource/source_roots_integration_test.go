@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -111,6 +112,26 @@ func (b routedBoot) enabledDocs() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// must sends a source-manifest request that has to succeed and returns its body.
+func (b routedBoot) must(ctx context.Context, t *testing.T, method, path, body string) []byte {
+	t.Helper()
+	req, err := http.NewRequestWithContext(ctx, method, b.url+"/source-manifest"+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%s %s answered %d: %s, %v", method, path, resp.StatusCode, raw, err)
+	}
+	return raw
 }
 
 // addRoutes boots the composition the way runCmd does, up to source-manifest
@@ -291,18 +312,7 @@ func TestIntegrationAdmittedSourcesAreCheckedAtEveryBoot(t *testing.T) {
 		if !maps.Equal(reasons, want) {
 			t.Errorf("warnings = %v, want %v", reasons, want)
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodDelete, b.url+"/source-manifest/sources/doc-source-swapped", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Errorf("removing a left-out source answered %d, want 200", resp.StatusCode)
-		}
+		b.must(ctx, t, http.MethodDelete, "/sources/doc-source-swapped", "")
 	})
 
 	if err := os.Mkdir(missing, 0o755); err != nil {
@@ -314,4 +324,135 @@ func TestIntegrationAdmittedSourcesAreCheckedAtEveryBoot(t *testing.T) {
 			t.Errorf("%d sources left out, want none", len(left))
 		}
 	})
+}
+
+// What a left-out source leaves behind, over two boots of one store: the file
+// is not raised to a new revision, so its edits stay unapplied (#506, PR #784
+// review).
+// spec: source-lifecycle / A source admitted over HTTP or MCP is checked again at every boot
+// spec: runtime-configuration / A retained configuration that differs from the file is reported
+func TestIntegrationWhatALeftOutSourceLeavesRunning(t *testing.T) {
+	t.Setenv(apiTokenEnv, "")
+	base := t.TempDir()
+	dir := func(elem ...string) string {
+		d := filepath.Join(append([]string{base}, elem...)...)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	docs := func(paths ...string) string {
+		return `{"type": "docs", "paths": ["` + strings.Join(paths, `", "`) + `"]}`
+	}
+	guide, manual, replaced := dir("guide"), dir("root", "manual"), dir("root", "b", "manual")
+	extra, unapplied := dir("root", "extra"), dir("unapplied", "manual")
+	repo := dir("root", "a", "manual")
+	gitIn(t, repo, "init", "-b", "main")
+	writeFile(t, filepath.Join(repo, "README.md"), "# fixture\n")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "-m", "init")
+
+	for _, tc := range []struct {
+		name      string
+		first     func(ctx context.Context, t *testing.T, b routedBoot)
+		after     string   // the file's sources at the second boot
+		root      string   // its one source root; empty for none
+		wantPaths []string // what each running document source reads, in name order
+	}{
+		{
+			name: "an unapplied file source of the same name stays unapplied",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", `{"source": `+docs(manual)+`}`)
+			},
+			after: docs(guide) + ", " + docs(unapplied), root: guide, wantPaths: []string{guide},
+		},
+		{
+			name: "a widened file source reads what it read before, not the file's edit",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", `{"source": `+docs(guide, extra)+`}`)
+			},
+			after: docs(dir("other", "guide")), root: manual, wantPaths: []string{guide},
+		},
+		{
+			name: "an allowed replacement of a repo's removed child",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", `{"source": {"type": "repo", "path": "`+repo+`", "language": "go"}}`)
+				b.must(ctx, t, http.MethodDelete, "/sources/doc-source-manual", "")
+				b.must(ctx, t, http.MethodPost, "/sources", `{"source": `+docs(replaced)+`}`)
+			},
+			after: docs(guide), root: replaced, wantPaths: []string{guide, replaced},
+		},
+		{
+			name: "no source at all, with the list cleared",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", `{"source": `+docs(manual)+`}`)
+				b.must(ctx, t, http.MethodDelete, "/sources/doc-source-guide", "")
+			},
+			after: docs(guide),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			broker := natstest.New(t, natstest.WithJetStream())
+			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+			defer cancel()
+			path := filepath.Join(t.TempDir(), "semsource.json")
+			writeFile(t, path, revisionFile(`"source_roots": ["`+filepath.Join(base, "root")+`", "`+guide+`"],`, "["+docs(guide)+"]"))
+			if !t.Run("add", func(t *testing.T) { tc.first(ctx, t, addRoutes(ctx, t, broker.URL, path)) }) {
+				t.FailNow()
+			}
+			members := ""
+			if tc.root != "" {
+				members = `"source_roots": ["` + tc.root + `"],`
+			}
+			writeFile(t, path, revisionFile(members, "["+tc.after+"]"))
+			b := addRoutes(ctx, t, broker.URL, path)
+
+			var reads []string
+			for _, name := range b.enabledDocs() {
+				var paths []string
+				componentField(t, &semconfig.Config{Components: b.components}, name, "paths", &paths)
+				reads = append(reads, paths...)
+			}
+			if !slices.Equal(reads, tc.wantPaths) {
+				t.Errorf("the boot reads %v, want %v", reads, tc.wantPaths)
+			}
+			var served struct {
+				Sources []sourcemanifest.ManifestSource `json:"sources"`
+			}
+			if err := json.Unmarshal(b.must(ctx, t, http.MethodGet, "/sources", ""), &served); err != nil {
+				t.Fatal(err)
+			}
+			var listed []string
+			for _, src := range served.Sources {
+				listed = append(listed, src.Paths...)
+			}
+			slices.Sort(listed)
+			if !slices.Equal(listed, tc.wantPaths) {
+				t.Errorf("the served manifest lists %v, want %v", listed, tc.wantPaths)
+			}
+			var count int
+			componentField(t, &semconfig.Config{Components: b.components}, "source-manifest", "expected_source_count", &count)
+			if count != len(tc.wantPaths) {
+				t.Errorf("readiness waits for %d sources, want %d", count, len(tc.wantPaths))
+			}
+			if len(b.logs.withMessage(sourcemanifest.LeftOutMessage)) != 1 {
+				t.Error("want one warning for the one refused source")
+			}
+			if len(tc.wantPaths) > 0 {
+				return
+			}
+			var status struct {
+				Phase string `json:"phase"`
+			}
+			if err := json.Unmarshal(b.must(ctx, t, http.MethodGet, "/status", ""), &status); err != nil {
+				t.Fatal(err)
+			}
+			if status.Phase != "ready" {
+				t.Errorf("phase = %q, want ready: no source is left to report", status.Phase)
+			}
+			if got := recordAttr(b.logs.withMessage(sourcemanifest.LeftOutMessage)[0], "paths"); !slices.Equal(got.([]string), []string{manual}) {
+				t.Errorf("the warning names paths %v, want %s", got, manual)
+			}
+		})
+	}
 }
