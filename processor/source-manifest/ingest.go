@@ -215,12 +215,13 @@ func (c *Component) appendManifestSources(entry ManifestSource, options ...sourc
 	}
 	c.manifestMu.Lock()
 	defer c.manifestMu.Unlock()
+	if entry.AdmittedOver != "" {
+		entry.OperatorPaths = widenedPaths(c.manifestSources, entry, opts)
+	}
 	kept := c.manifestSources[:0]
 	for _, existing := range c.manifestSources {
 		if !manifestSourcesEqual(existing, entry, opts) {
 			kept = append(kept, existing)
-		} else if entry.AdmittedOver != "" {
-			entry.OperatorPaths = append(entry.OperatorPaths, operatorPaths(existing)...)
 		}
 	}
 	c.manifestSources = append(kept, entry)

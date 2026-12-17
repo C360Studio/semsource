@@ -104,9 +104,14 @@ type routedBoot struct {
 
 // enabledDocs is the sorted instance names of the document sources this boot runs.
 func (b routedBoot) enabledDocs() []string {
+	return b.enabled(func(factory string) bool { return factory == "doc-source" })
+}
+
+// enabled is the sorted names of the components this boot runs whose factory matches.
+func (b routedBoot) enabled(match func(factory string) bool) []string {
 	var out []string
 	for name, cc := range b.components {
-		if cc.Enabled && cc.Name == "doc-source" {
+		if cc.Enabled && match(cc.Name) {
 			out = append(out, name)
 		}
 	}
@@ -352,6 +357,10 @@ func TestIntegrationWhatALeftOutSourceLeavesRunning(t *testing.T) {
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "-m", "init")
 
+	// A type that reads path accepts paths too, and ignores it.
+	decoy := func(kind string) string {
+		return `{"source": {"type": "` + kind + `", "path": "` + repo + `", "paths": ["` + guide + `"], "language": "go"}}`
+	}
 	for _, tc := range []struct {
 		name      string
 		first     func(ctx context.Context, t *testing.T, b routedBoot)
@@ -381,6 +390,27 @@ func TestIntegrationWhatALeftOutSourceLeavesRunning(t *testing.T) {
 				b.must(ctx, t, http.MethodPost, "/sources", `{"source": `+docs(replaced)+`}`)
 			},
 			after: docs(guide), root: replaced, wantPaths: []string{guide, replaced},
+		},
+		{
+			name: "an ast source with an allowed directory in the field it ignores",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", decoy("ast"))
+			},
+			after: docs(guide), root: guide, wantPaths: []string{guide},
+		},
+		{
+			name: "a git source with an allowed directory in the field it ignores",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", decoy("git"))
+			},
+			after: docs(guide), root: guide, wantPaths: []string{guide},
+		},
+		{
+			name: "a repo source with an allowed directory in the field it ignores",
+			first: func(ctx context.Context, t *testing.T, b routedBoot) {
+				b.must(ctx, t, http.MethodPost, "/sources", decoy("repo"))
+			},
+			after: docs(guide), root: guide, wantPaths: []string{guide},
 		},
 		{
 			name: "no source at all, with the list cleared",
@@ -415,6 +445,11 @@ func TestIntegrationWhatALeftOutSourceLeavesRunning(t *testing.T) {
 			}
 			if !slices.Equal(reads, tc.wantPaths) {
 				t.Errorf("the boot reads %v, want %v", reads, tc.wantPaths)
+			}
+			if all := b.enabled(func(f string) bool {
+				return strings.HasSuffix(f, "-source")
+			}); len(all) != len(tc.wantPaths) {
+				t.Errorf("the boot runs %v, want only sources reading %v", all, tc.wantPaths)
 			}
 			var served struct {
 				Sources []sourcemanifest.ManifestSource `json:"sources"`

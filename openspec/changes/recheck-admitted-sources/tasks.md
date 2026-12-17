@@ -30,6 +30,16 @@
 - [x] 4.3 A boot known to run no source is ready. Check: the same integration test, with the list cleared.
 - [x] 4.4 The warning names the paths, also when the list is empty. Check: as 4.3.
 
+## 5. Review round 2 (PR #784, record 7814689830)
+
+- [x] 5.1 One function names the local paths each source type's builder reads; trust, the fallback and the kept entry use it, so
+  a path field a type ignores neither grants trust nor keeps a refused source. Check: `TestReadPathsIsWhatEachBuilderReads`
+  (every accepted type), `TestReadPathsOfAMultiBranchSource`.
+- [x] 5.2 The fallback covers only what the operator registered under the same source, recorded at the add, an in-mesh
+  repo's child included. Check: `TestWideningRecordsTheOperatorsPaths`, `TestRecheckAdmitted`.
+- [x] 5.3 A refused ast, git or repo source with an allowed directory in the field it ignores does not run after a restart.
+  Check: `TestIntegrationWhatALeftOutSourceLeavesRunning`.
+
 ## 3. Close
 
 - [x] 3.1 `TestIntegrationAddRoutesShareTheFilesSourceRoots` clears the API token (note in PR #783's review). Check: passes

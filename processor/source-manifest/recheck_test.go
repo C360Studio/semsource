@@ -57,6 +57,9 @@ func TestRecheckAdmitted(t *testing.T) {
 		m.OperatorPaths = operator
 		return m
 	}
+	decoy := func(kind string) config.SourceEntry {
+		return config.SourceEntry{Type: kind, Path: outside, Paths: []string{extra}, Language: "go"}
+	}
 	for _, tc := range []struct {
 		name     string
 		file     []config.SourceEntry
@@ -84,10 +87,24 @@ func TestRecheckAdmitted(t *testing.T) {
 		{"a widened source keeps the operator's path", nil, []ManifestSource{widened(docs(outside, extra), outside)},
 			[]string{"doc-source-outside"}, [][]string{{outside}}},
 		{"a widened child of a trusted repo keeps the repo's path", nil,
-			[]ManifestSource{over("", repo(outside)), widened(docs(outside, extra))},
+			[]ManifestSource{over("", repo(outside)), widened(docs(outside, extra), outside)},
 			[]string{"ast-source-outside", "cfgfile-source-outside", "doc-source-outside", "git-source-outside"},
 			[][]string{nil, {outside}}},
 		{"a file entry of the same name is not started", []config.SourceEntry{docs(filepath.Join(base, "unapplied", "outside"))},
+			[]ManifestSource{over(RouteHTTP, docs(outside))}, nil, nil},
+		{"a source that also lists an operator's path is left out whole",
+			[]config.SourceEntry{{Type: "ast", Path: extra, Language: "go"}},
+			[]ManifestSource{over(RouteHTTP, docs(outside, extra))}, nil, nil},
+		{"an ast source's ignored paths field", []config.SourceEntry{docs(extra)},
+			[]ManifestSource{widened(decoy("ast"), extra)}, nil, nil},
+		{"a git source's ignored paths field", []config.SourceEntry{docs(extra)},
+			[]ManifestSource{widened(decoy("git"), extra)}, nil, nil},
+		{"a repo source's ignored paths field", []config.SourceEntry{docs(extra)},
+			[]ManifestSource{widened(decoy("repo"), extra)}, nil, nil},
+		{"a docs source's ignored path field", []config.SourceEntry{docs(extra)},
+			[]ManifestSource{over(RouteHTTP, config.SourceEntry{Type: "docs", Path: extra, Paths: []string{outside}})}, nil, nil},
+		{"the operator's ignored path field grants nothing",
+			[]config.SourceEntry{{Type: "docs", Path: outside, Paths: []string{extra}}},
 			[]ManifestSource{over(RouteHTTP, docs(outside))}, nil, nil},
 		{"a repo's removed child was replaced over HTTP", nil,
 			[]ManifestSource{over(RouteHTTP, repo(outside)), over(RouteHTTP, docs(reused))}, []string{"doc-source-outside"}, [][]string{{reused}}},
@@ -216,27 +233,31 @@ func TestWideningRecordsTheOperatorsPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	docs := config.SourceEntry{Type: "docs", Paths: dirs[:1]}
 	for _, tc := range []struct {
 		name  string
-		first Route
+		first config.SourceEntry
+		route Route
 		want  []string
 	}{
-		{"operator's source", "", dirs[:1]},
-		{"external source", RouteMCP, nil},
+		{"operator's source", docs, "", dirs[:1]},
+		{"operator's repo", config.SourceEntry{Type: "repo", Path: dirs[0], Language: "go"}, "", dirs[:1]},
+		{"external source", docs, RouteMCP, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := newDesiredStore(t)
 			cfg := stubIngestCfg()
 			cfg.Store = store
-			for i, route := range []Route{tc.first, RouteMCP, RouteMCP} {
-				addInMesh(t, cfg, AddRequest{Source: config.SourceEntry{Type: "docs", Paths: dirs[:i+1]}, Provenance: Provenance{Route: route}})
+			addInMesh(t, cfg, AddRequest{Source: tc.first, Provenance: Provenance{Route: tc.route}})
+			for n := 2; n <= 3; n++ {
+				addInMesh(t, cfg, AddRequest{Source: config.SourceEntry{Type: "docs", Paths: dirs[:n]}, Provenance: Provenance{Route: RouteMCP}})
 			}
 			var desired Config
 			if err := json.Unmarshal(store.components["source-manifest"].Config, &desired); err != nil {
 				t.Fatal(err)
 			}
-			if len(desired.Sources) != 1 || !slices.Equal(desired.Sources[0].OperatorPaths, tc.want) {
-				t.Fatalf("retained sources = %+v, want one with operator paths %v", desired.Sources, tc.want)
+			if last := desired.Sources[len(desired.Sources)-1]; last.AdmittedOver != RouteMCP || !slices.Equal(last.OperatorPaths, tc.want) {
+				t.Fatalf("retained sources = %+v, want the last with operator paths %v", desired.Sources, tc.want)
 			}
 		})
 	}

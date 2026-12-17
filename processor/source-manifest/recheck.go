@@ -51,7 +51,7 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, decla
 
 	trusted := map[string]bool{}
 	for _, src := range declared {
-		for _, p := range entryPaths(src) {
+		for _, p := range src.ReadPaths() {
 			trusted[pathKey(p)] = true
 		}
 	}
@@ -68,7 +68,7 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, decla
 	var kept []ManifestSource
 	for _, m := range manifest.Sources {
 		src := manifestSourceToSourceEntry(m)
-		if m.AdmittedOver == "" || !slices.ContainsFunc(entryPaths(src), untrusted) {
+		if m.AdmittedOver == "" || !slices.ContainsFunc(src.ReadPaths(), untrusted) {
 			kept = append(kept, m)
 			continue
 		}
@@ -81,8 +81,14 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, decla
 		if err != nil {
 			return fmt.Errorf("name the components of a source source_roots refuses (%w): %w", reason, err)
 		}
-		// Only a source that lists several paths can hold both kinds.
-		still := slices.DeleteFunc(slices.Clone(src.Paths), untrusted)
+		// The operator's own registration of this source, if an external add
+		// widened it. A source that reads one path has nothing to fall back to:
+		// had the operator registered that path, the entry would not be checked.
+		read := map[string]bool{}
+		for _, p := range src.ReadPaths() {
+			read[pathKey(p)] = true
+		}
+		still := slices.DeleteFunc(slices.Clone(m.OperatorPaths), func(p string) bool { return !read[pathKey(p)] })
 		for name := range names {
 			leftOut[name] = still
 		}
@@ -91,7 +97,7 @@ func RecheckAdmitted(ctx context.Context, effective *semconfig.SafeConfig, decla
 			m.Paths, m.AdmittedOver, m.OperatorPaths = still, "", nil
 			kept = append(kept, m)
 		}
-		logger.Warn(LeftOutMessage, "instances", slices.Sorted(maps.Keys(names)), "paths", entryPaths(src),
+		logger.Warn(LeftOutMessage, "instances", slices.Sorted(maps.Keys(names)), "paths", src.ReadPaths(),
 			"still_running_paths", still, "admitted_over", route, "reason", reason)
 	}
 	if len(leftOut) == 0 {
@@ -165,20 +171,52 @@ func withPaths(raw json.RawMessage, paths []string) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
+// widenedPaths is the paths the operator registered, in held, for the
+// components entry builds, when entry still reads all of them: an external add
+// that widens an operator's source, or an operator repo's child, in place.
+func widenedPaths(held []ManifestSource, entry ManifestSource, opts sourcespawn.Options) []string {
+	src := manifestSourceToSourceEntry(entry)
+	names, err := sourcespawn.InstanceNames(src, opts)
+	if err != nil {
+		return nil // the add that built it has already been accepted or refused
+	}
+	reads := map[string]bool{}
+	for _, p := range src.ReadPaths() {
+		reads[pathKey(p)] = true
+	}
+	var out []string
+	for _, m := range held {
+		var paths []string
+		if m.AdmittedOver != "" {
+			if manifestSourcesEqual(m, entry, opts) {
+				paths = m.OperatorPaths
+			}
+		} else if built, err := sourcespawn.InstanceNames(manifestSourceToSourceEntry(m), opts); err == nil {
+			for name := range names {
+				if _, ok := built[name]; ok {
+					paths = operatorPaths(m)
+				}
+			}
+		}
+		if slices.ContainsFunc(paths, func(p string) bool { return !reads[pathKey(p)] }) {
+			continue
+		}
+		for _, p := range paths {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
 // operatorPaths is the paths of m the operator registered: all of them, or
 // those an external add found registered when it widened the source.
 func operatorPaths(m ManifestSource) []string {
 	if m.AdmittedOver == "" {
-		return entryPaths(manifestSourceToSourceEntry(m))
+		return manifestSourceToSourceEntry(m).ReadPaths()
 	}
 	return m.OperatorPaths
-}
-
-func entryPaths(src config.SourceEntry) []string {
-	if src.Path == "" {
-		return src.Paths
-	}
-	return append([]string{src.Path}, src.Paths...)
 }
 
 // pathKey is the directory p names, links followed, or its absolute spelling
