@@ -5,13 +5,13 @@
 
 ## 1. One list (D1, D2)
 
-- [ ] 1.1 `mcpgateway.Register` takes the allowlist; the composition root passes the value source-manifest gets.
+- [x] 1.1 `mcpgateway.Register` takes the allowlist; the composition root passes the value source-manifest gets.
   `allowed_roots` leaves the gateway's config and `mcpGatewayComponentConfig`. Premise: `cmd/semsource/run.go:411`, `:742`,
   `:1126`, `processor/mcp-gateway/config.go:30`, `tools.go:84`. Check: `TestIntegrationAddRoutesShareTheFilesSourceRoots`,
   committed failing, passes; a mutant that hands the gateway no list fails it.
-- [ ] 1.2 Composition generation 10, with both fingerprints recorded. Check: `TestCompositionFingerprintMatchesGeneration`,
+- [x] 1.2 Composition generation 10, with both fingerprints recorded. Check: `TestCompositionFingerprintMatchesGeneration`,
   `TestBuildSemstreamsConfigVersion`.
-- [ ] 1.3 README: a `source_roots` edit takes effect at restart, without a `config_revision` change.
+- [x] 1.3 README: a `source_roots` edit takes effect at restart, without a `config_revision` change.
 
 ## 2. Close
 

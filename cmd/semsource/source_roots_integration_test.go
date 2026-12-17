@@ -19,6 +19,7 @@ import (
 	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/types"
 	"github.com/c360studio/semsource/internal/natstest"
+	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
 )
 
 // Both add routes answer by the file's source_roots after an edit that leaves
@@ -59,8 +60,9 @@ func TestIntegrationAddRoutesShareTheFilesSourceRoots(t *testing.T) {
 			}
 
 			addHTTP, addMCP := addRoutes(ctx, t, broker.URL, path)
-			// A directory per route: the second add of one path is refused as
-			// already existing.
+			// Both routes are asked about the literal same path. Where the first
+			// add registered it, the second passes the allowlist and is refused
+			// as already existing.
 			for _, at := range []struct {
 				where, under, dir string
 				want              bool
@@ -68,10 +70,11 @@ func TestIntegrationAddRoutesShareTheFilesSourceRoots(t *testing.T) {
 				{"inside both lists", inner, tc.name + "-in", true},
 				{"inside the wider list only", root, tc.name + "-out", tc.wantOutside},
 			} {
-				if got, detail := addHTTP(mkdir(at.under, at.dir+"-http")); got != at.want {
+				dir := mkdir(at.under, at.dir)
+				if got, detail := addHTTP(dir); got != at.want {
 					t.Errorf("HTTP, path %s: admitted = %t, want %t: %s", at.where, got, at.want, detail)
 				}
-				if got, detail := addMCP(mkdir(at.under, at.dir+"-mcp")); got != at.want {
+				if got, detail := addMCP(dir); got != at.want {
 					t.Errorf("MCP, path %s: admitted = %t, want %t: %s", at.where, got, at.want, detail)
 				}
 			}
@@ -134,8 +137,12 @@ func addRoutes(ctx context.Context, t *testing.T, natsURL, path string) (addHTTP
 	}
 	t.Cleanup(func() { _ = session.Close() })
 
-	// verdict separates the allowlist's refusal from any other failure.
+	// verdict separates the allowlist's refusal from any other failure. A
+	// path already registered got past the allowlist.
 	verdict := func(failed bool, detail string) (bool, string) {
+		if strings.Contains(detail, string(sourcemanifest.CodeInstanceExists)) {
+			return true, detail
+		}
 		if failed && !strings.Contains(detail, "source_roots") {
 			t.Fatalf("the add failed for a reason other than source_roots: %s", detail)
 		}

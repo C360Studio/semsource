@@ -385,11 +385,13 @@ func buildPayloadRegistry() (*payloadregistry.Registry, error) {
 func registerSemsourceFactories(registry *component.Registry, wiring ...componentWiring) error {
 	var ingest []sourcemanifest.IngestHandlerConfig
 	var scopes, versions map[string][]string
+	var sourceRoots []string
 	if len(wiring) > 0 {
 		scopes = wiring[0].ScopeSystems
 		versions = wiring[0].ConfiguredVersions
 		if wiring[0].Ingest != nil {
 			ingest = append(ingest, *wiring[0].Ingest)
+			sourceRoots = wiring[0].Ingest.AllowedRoots
 		}
 	}
 	for name, fn := range map[string]func() error{
@@ -408,7 +410,7 @@ func registerSemsourceFactories(registry *component.Registry, wiring ...componen
 		"filestore":          func() error { return filestore.Register(registry) },
 		"source-manifest":    func() error { return sourcemanifest.Register(registry, ingest...) },
 		"code-context":       func() error { return codecontext.Register(registry, scopes) },
-		"mcp-gateway":        func() error { return mcpgateway.Register(registry) },
+		"mcp-gateway":        func() error { return mcpgateway.Register(registry, sourceRoots) },
 		"supersession":       func() error { return supersession.Register(registry, versions) },
 	} {
 		if err := fn(); err != nil {
@@ -571,8 +573,10 @@ func wrapNATSConnError(err error, url string) error {
 // fingerprint fixture holds no repo source, so 7 records 6's fingerprints. 8 is
 // the semengine alpha.18 pin: graph-ingest declares the buckets it writes itself
 // and refuses the ports.outputs a generation 7 store retains (#772). 9 is
-// source-manifest without the ports of its former GRAPH broadcasts (#468).
-const compositionGeneration = 9
+// source-manifest without the ports of its former GRAPH broadcasts (#468). 10 is
+// mcp-gateway without allowed_roots, which it now takes from the file at every
+// boot (#505).
+const compositionGeneration = 10
 
 // buildSemstreamsConfig constructs a semstreams config.Config from the semsource
 // config: source components, the manifest, the full graph subsystem, the
@@ -734,12 +738,13 @@ func supersessionComponentConfig() (types.ComponentConfig, error) {
 
 // mcpGatewayComponentConfig builds the mcp-gateway component config. The bearer
 // token is NOT set here — the component reads SEMSOURCE_API_TOKEN from the
-// environment so the secret never lands in the config KV.
+// environment so the secret never lands in the config KV. source_roots is not
+// set here either: the factory receives it from the file at every boot
+// (registerSemsourceFactories), so both add routes enforce one list (#505).
 func mcpGatewayComponentConfig(cfg *config.Config) (types.ComponentConfig, error) {
 	cfgMap := map[string]any{
 		"namespace":     cfg.Namespace,
 		"mcp_path":      "/mcp",
-		"allowed_roots": cfg.SourceRoots,
 		"instance_name": "mcp-gateway",
 	}
 	if !cfg.Graph.LexicalSearchEnabled() {
