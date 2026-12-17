@@ -73,8 +73,9 @@ SEMSOURCE_TARGET=../semdev-test docker compose up -d --build --wait
 No config file is needed: the default [`configs/mvp.json`](../configs/mvp.json)
 indexes whatever `SEMSOURCE_TARGET` mounts (code, docs, and config files,
 namespace `c360`) with in-process Tier 0 BM25 word search (`graph-lexical`).
-(Neural HTTP embeddings via the opt-in `semantic` profile are tracked for Slice
-04C in [#234](https://github.com/C360Studio/semsource/issues/234).)
+(Neural embeddings are opt-in Tier 1: the `semantic` profile plus
+`SEMSOURCE_CONFIG=tiers/tier1-semantic.json`; see
+[Tier 1 status](../configs/tiers/README.md#tier-1-status).)
 
 **Option B — native binary ("without Docker").** From inside the repository,
 generate a config and run the engine:
@@ -330,7 +331,7 @@ what it means, and what to do.
 | `phase: "degraded"`, every source `watching`/`idle`, some source's `seed_lost` > 0 | A seed finished but entities it offered never reached the graph — the corpus is incomplete | Check that source's `last_error` and NATS stream limits. The graph re-derives from source: fix the cause, then re-seed. `degraded` clears only when a pass completes with `seed_lost: 0` |
 | `phase: "degraded"`, some source not `watching`/`idle` | The seed timeout fired before every source reported | Find the source whose `phase` is not `watching`/`idle`; its `last_error` says why. Fix and restart |
 | `phase: "ready"` but `code_context` misses a symbol you can see, `index.ready: false` | Sources finished, structural index still catching up | Wait for `index.ready: true`, then re-query — structural queries gate on it |
-| `code_search` results weak or empty, `embedding.ready: false` (or `available: false`) | The word index is not caught up, or word search is off (`graph.lexical_search: false` reports `available: false`, and `/code-context/search` answers `501 not_enabled`) | Wait for `embedding.ready`; for semantic search, wait for 04C ([#234](https://github.com/C360Studio/semsource/issues/234)): tier 1 has no embedder on this SemEngine pin |
+| `code_search` results weak or empty, `embedding.ready: false` (or `available: false`) | The word index is not caught up, or word search is off (`graph.lexical_search: false` reports `available: false`, and `/code-context/search` answers `501 not_enabled`) | Wait for `embedding.ready`; for paraphrase queries, opt in to [Tier 1](../configs/tiers/README.md#tier-1--semantic-semembed--opt-in) |
 | A source's `phase: "errored"` or `error_count` > 0 | That source hit parse/publish failures; entities may be missing | Read `last_error.code` — bad paths and unreadable files are config-side; publish errors are transport-side |
 | `embedding.lag` (or `index.lag`) is large, or doesn't move between polls | `lag` is `target_revision` minus `indexed_revision`: how far the index's completed revision trails the latest write, not how many entities are left. It counts revisions that need no new embedding (after a restart, all the unchanged ones), and one entity rewritten during the backlog can hold it still while others finish, until it drops to 0 at once | Wait for `ready: true`, not for a `lag` value. Until then read `state`: `building` means work completed in about the last 30 seconds; `degraded` means none did, or something failed, so check the embedding service (Tier 1) and the logs. At Tier 1, a growing value count in `nats kv info EMBEDDING_DEDUP` shows new embeddings landing |
 | A submodule path's `state` ≠ `materialized` | Declared submodule code is not in the graph | See the state table above — each state names its fix |

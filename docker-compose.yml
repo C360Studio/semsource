@@ -17,7 +17,7 @@
 #   8080  — semsource ServiceManager HTTP API + MCP gateway + /graph-gateway/graphql
 #           (PUBLISHED in core profile; proxied by Caddy in ui profile)
 #   4222  — NATS JetStream/KV (internal Docker network)
-#   8081  — semembed OpenAI-compatible embeddings (semantic profile, reserved for 04C)
+#   8081  — semembed OpenAI-compatible embeddings (semantic profile, opt-in Tier 1)
 #   7890  — semsource raw graph WebSocket (internal; proxied via Caddy in ui profile)
 #   9091  — semsource Prometheus metrics (internal; proxied via Caddy in ui profile)
 #   3000  — SemSource workbench (internal Docker network)
@@ -96,7 +96,7 @@ services:
       - c360
     restart: unless-stopped
 
-  # semembed — OpenAI-compatible embeddings (tier-1 semantic search, 04C).
+  # semembed — OpenAI-compatible embeddings (opt-in tier-1 semantic search).
   # Gated behind the `semantic` profile while the default config (configs/mvp.json)
   # uses tier-0 BM25. First-index embedding is CPU-heavy (arctic-embed-s / ONNX fans
   # out across cores); SEMEMBED_CPUS caps it for local dev — see configs/tiers/README.md.
