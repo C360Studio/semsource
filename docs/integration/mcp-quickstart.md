@@ -127,9 +127,10 @@ what was written so far. A miss then may simply be not-yet-ingested. In practice
   after the structural index (first-index embedding is CPU-heavy; see
   [`configs/tiers/README.md`](../../configs/tiers/README.md)).
 - **`lag`** on either index is a revision watermark (`target_revision` minus `indexed_revision`), not the
-  work remaining. It counts revisions that need no work, and can hold still while work lands and then drop
-  to 0. Wait on `ready`; until then `state: "building"` means work completed in about the last 30 seconds,
-  and `"degraded"` means none did or something failed.
+  work remaining. It counts revisions that need no work, and can hold still while work lands and then close
+  all at once. Wait on `ready`; until then `state: "building"` means no stall or failure has been reported
+  yet, not that work is landing, and `"degraded"` means a failure, or about 30 seconds behind with no
+  completion seen.
 
 After `add_source` or `remove_source`, inspect `desired_changed`, `runtime_changed`, and
 `restart_required`. Successful source changes require an application restart; current status continues
