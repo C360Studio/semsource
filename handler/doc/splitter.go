@@ -92,12 +92,14 @@ func (p passage) headingPath() []string {
 
 // line is one physical line of the document, carrying its byte span and whether
 // it sits inside a fenced code block or YAML frontmatter (in either case it is
-// not eligible to be a heading). opens marks the delimiter line that begins a
-// fenced block, which tells two blocks with nothing between them apart.
+// not eligible to be a heading). marker says the line opens or closes a fenced
+// block, and opens that it opens one, which tells two blocks with nothing
+// between them apart. A marker a block only shows is neither.
 type line struct {
 	start, end int
 	text       string
 	protected  bool
+	marker     bool
 	opens      bool
 }
 
@@ -174,7 +176,8 @@ func scanLines(content []byte) []line {
 		off = end
 	}
 
-	inFence := false
+	closer := "" // the opening marker of the block being read, or ""
+	closerIndent := 0
 	inFrontMatter := len(lines) > 0 && strings.TrimSpace(lines[0].text) == "---"
 	for i := range lines {
 		trimmed := strings.TrimSpace(lines[i].text)
@@ -185,19 +188,50 @@ func scanLines(content []byte) []line {
 			}
 			continue
 		}
-		if isFenceDelimiter(trimmed) {
-			inFence = !inFence
-			lines[i].protected = true
-			lines[i].opens = inFence
+		lines[i].protected = closer != ""
+		if closer != "" {
+			// A marker indented four columns past the opener is shown, not closing.
+			if blockCloses(trimmed, closer) && indentOf(lines[i].text) < closerIndent+4 {
+				lines[i].marker = true
+				closer = ""
+			}
 			continue
 		}
-		lines[i].protected = inFence
+		if closer = fenceOpener(trimmed); closer != "" {
+			closerIndent = indentOf(lines[i].text)
+			lines[i].protected, lines[i].marker, lines[i].opens = true, true, true
+		}
 	}
 	return lines
 }
 
-func isFenceDelimiter(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~")
+// fenceOpener returns the run of three or more backticks or tildes with which a
+// trimmed line opens a fenced block, or "". Text after backticks may hold no
+// backtick: such a line is an inline code span.
+func fenceOpener(trimmed string) string {
+	for _, c := range []byte{'`', '~'} {
+		if n := leadingRun(trimmed, c); n >= 3 {
+			if c == '`' && strings.Contains(trimmed[n:], "`") {
+				return ""
+			}
+			return trimmed[:n]
+		}
+	}
+	return ""
+}
+
+// indentOf returns the width of a line's leading blanks, a tab reaching the next
+// multiple of four.
+func indentOf(text string) int {
+	width := 0
+	for i := 0; i < len(text) && isIndent(text[i]); i++ {
+		if text[i] == '\t' {
+			width += 4 - width%4
+		} else {
+			width++
+		}
+	}
+	return width
 }
 
 // section is a heading and the byte span it governs. path is the heading's
@@ -829,7 +863,7 @@ func keyValueGroups(lines []line, blk [2]int) [][2]int {
 			continue
 		}
 		trimmed := strings.TrimSpace(ln.text)
-		if trimmed == "" || isFenceDelimiter(trimmed) {
+		if trimmed == "" || ln.marker {
 			continue
 		}
 		content++

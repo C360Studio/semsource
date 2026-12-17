@@ -37,6 +37,15 @@
   (`TestSettingsTouchedByProseAreDivided`).
 - [x] 4.3 `FuzzSplitIsBounded` also checks that a fence that fits the maximum, and holds no settings, is in one passage.
 
-## 5. Archive
+## 5. Review round 2 (a fence showing a fence was split at the shown markers)
 
-- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
+- [x] 5.1 `scanLines` tracks the open fence's character, length and indentation, reusing `leadingRun` and
+  `blockCloses`; only real markers open or close a block (`TestFenceShowingAFenceIsOneBlock`,
+  `TestFenceMarkersAndHeadings`).
+- [x] 5.2 The settings list judges a shown marker as one of the block's lines.
+- [x] 5.3 `FuzzSplitIsBounded` generates nested, longer, trailing-text and indented markers.
+- [x] 5.4 Compare fence lines with a CommonMark parser and with `main` over real documents.
+
+## 6. Archive
+
+- [ ] 6.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

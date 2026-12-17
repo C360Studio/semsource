@@ -135,12 +135,84 @@ func TestProseTouchingAFence(t *testing.T) {
 	}
 }
 
+// A fence may show another fence. Its marker's character, length and what
+// follows it say whether a line closes the block, so a block that fits stays
+// whole and the headings it shows are not sections.
+//
+// spec: doc-passage-chunking / Splitting is deterministic and respects document structure
+func TestFenceShowingAFenceIsOneBlock(t *testing.T) {
+	code := strings.Repeat("x := 1\n", 400) // 2,800 bytes
+	for name, fence := range map[string]string{
+		"tildes around backticks":       "~~~~markdown\n```go\n# Shown\n" + code + "```\n~~~~\n",
+		"longer backticks":              "````markdown\n```go\n# Shown\n" + code + "```\n````\n",
+		"same marker with text after":   "```text\n```go\n# Shown\n" + code + "```\n",
+		"marker indented past the open": "```text\n    ```\n# Shown\n" + code + "```\n",
+		"backticks around tildes":       "```text\n~~~\n# Shown\n" + code + "```\n",
+		"closed by a longer marker":     "```text\n# Shown\n" + code + "`````\n",
+		"closing marker with blanks":    "```text\n# Shown\n" + code + "```  \t\n",
+		"indented in a list":            "  ```text\n# Shown\n" + code + "    ```\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			content := fence + "# After\n\nText.\n"
+			for _, f := range []docFormat{formatMarkdown, formatASCIIDoc} {
+				if f == formatASCIIDoc {
+					content = strings.ReplaceAll(content, "# ", "= ")
+				}
+				ps := splitPassages([]byte(content), f)
+				if len(ps) != 2 || len(ps[0].Body) != len(fence) || ps[0].Heading != "" || ps[1].Heading != "After" {
+					var got []string
+					for _, p := range ps {
+						got = append(got, fmt.Sprintf("%q %d bytes", p.Heading, len(p.Body)))
+					}
+					t.Errorf("format %d: passages = %v, want the %d-byte fence, then After", f, got, len(fence))
+				}
+			}
+		})
+	}
+}
+
+// Lines that look like a fence marker and are not one, and a fence never
+// closed, against the sections that follow.
+//
+// spec: doc-passage-chunking / Heading recognition covers every ingested markup format
+func TestFenceMarkersAndHeadings(t *testing.T) {
+	pad := strings.Repeat("Plain prose here. ", 30) // over the floor, so sections do not merge
+	for _, tc := range []struct {
+		name, content string
+		want          []string
+	}{
+		{"inline code span at the line start", "# A\n\n```run``` starts it. " + pad + "\n\n# B\n\n" + pad, []string{"A", "B"}},
+		{"two markers are not a fence", "# A\n\n``\n" + pad + "\n\n# B\n\n" + pad, []string{"A", "B"}},
+		{"unclosed fence runs to the end", "# A\n\n" + pad + "\n\n```\n# B\n\n" + pad, []string{"A"}},
+		{"a shorter marker does not close", "# A\n\n" + pad + "\n\n````\n```\n# B\n\n" + pad, []string{"A"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			for _, p := range boundedPassages(t, tc.content) {
+				if len(got) == 0 || got[len(got)-1] != p.Heading {
+					got = append(got, p.Heading)
+				}
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Errorf("headings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // Whether a fenced block is a list of settings depends on its own lines, not on
 // the prose touching it: five lines of prose and three settings are 3 of 8
 // lines, under the 60% share, but the block itself is all settings.
 //
 // spec: doc-passage-chunking / Splitting is deterministic and respects document structure
 func TestSettingsTouchedByProseAreDivided(t *testing.T) {
+	// A marker shown inside the block is one of its lines: three settings of
+	// six lines are under the share.
+	shown := "~~~~\n```sh\nA_X=1\nB_X=1\nC_X=1\n```\necho\n~~~~\n"
+	if ps := boundedPassages(t, shown); len(ps) != 1 {
+		t.Errorf("a block showing settings in a fence = %d passages, want 1", len(ps))
+	}
+
 	prose := strings.Repeat("A wrapped line of prose\n", 5)
 	var got []string
 	for _, p := range boundedPassages(t, prose+"```sh\nA_X=1\nB_X=1\nC_X=1\n```\n") {
@@ -196,6 +268,16 @@ func FuzzSplitIsBounded(f *testing.F) {
 		"# Heading\n", "\n", "Short prose. ", "word word word word word word word word word word word\n",
 		"```\n", "A_X=1\n", "B_X=2\n", "C_X=3\n", "# comment\n", strings.Repeat("語", 40) + "\n", "code line\n", "   \n",
 	}
+	// Whole fenced blocks, each showing marker lines that do not close it.
+	blocks := []string{
+		"~~~~md\n```go\ncode line\n```\n~~~~\n",
+		"````\n```\ncode line\n\n```\n````\n",
+		"```\n```go\n# Shown\n```\n",
+		"~~~\n```\n~~~~~\n",
+		"```\n    ```\ncode line code line code line code line code line\n``` \n",
+		"  ```\n~~~\n   ```\n",
+	}
+	f.Add([]byte{3, 3, 12, 3, 13, 14, 15, 1, 16, 17, 0, 12}, "")
 	f.Add([]byte{0, 1, 3, 3, 3, 1, 4, 10, 4, 1, 3, 3, 3}, "")
 	f.Add([]byte{0, 1, 3, 3, 1, 4, 5, 8, 6, 1, 7, 9, 4, 1, 3, 3}, "")
 	f.Add([]byte{3, 3, 4, 10, 10, 4, 3, 3}, "")
@@ -210,7 +292,16 @@ func FuzzSplitIsBounded(f *testing.F) {
 		open, settings := -1, false
 		lineStart := true
 		for _, i := range plan {
-			piece := pieces[int(i)%len(pieces)]
+			n := int(i) % (len(pieces) + len(blocks))
+			if n >= len(pieces) {
+				// Inside an open block these lines could close it, so none is added.
+				if block := blocks[n-len(pieces)]; open < 0 && lineStart {
+					whole = append(whole, [2]int{b.Len(), b.Len() + len(block)})
+					b.WriteString(block)
+				}
+				continue
+			}
+			piece := pieces[n]
 			if piece == "```\n" && lineStart {
 				if open < 0 {
 					open, settings = b.Len(), false
