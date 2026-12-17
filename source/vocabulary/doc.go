@@ -19,9 +19,9 @@
 //
 // A document is ingested as a PARENT entity plus one PASSAGE entity per
 // structural section. The split exists because the substrate embeds one vector
-// per entity from text truncated at 8000 characters: a whole-file entity both
-// dilutes that vector across everything the document says and silently loses
-// everything past the cut.
+// per entity from text cut at 4,000 characters by default, title included: a
+// whole-file entity both dilutes that vector across everything the document says
+// and silently loses everything past the cut.
 //
 //	Parent:  {org}.semsource.web.{system}.doc.{path-slug}
 //	  - DocType("document"), DcTitle, DocFilePath, DocMimeType, DocFileHash

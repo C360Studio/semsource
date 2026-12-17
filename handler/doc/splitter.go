@@ -13,12 +13,17 @@ import (
 // on paragraph, then sentence, boundaries. floor is the merge threshold:
 // consecutive sections smaller than this share a passage, so a run of
 // one-line headings does not mint a passage each. hardMax is the only bound
-// that is never exceeded — it exists because the substrate truncates
-// embedding text at 8000 characters with no way to configure it
-// (graph-embedding/component.go), so a passage above that limit would be
-// silently unindexed past the cut. The gap between ceiling and hard max is
-// headroom for the one case where structure beats size: a fenced code block is
-// kept whole even when it exceeds the ceiling.
+// that is never exceeded, on any path. graph-embedding embeds the title, two
+// newlines and the body, cut at 4,000 characters unless its max_text_len says
+// otherwise (SemSource leaves it unset), so text past that is missing from
+// semantic search. The gap between ceiling and hard max is headroom for the one
+// case where structure beats size: a fenced code block is kept whole even when
+// it exceeds the ceiling. The embedding model may read less than that cut: the
+// default one reads 512 tokens (#787).
+//
+// shortcut: hardMax leaves 498 characters for the title (the longest measured
+// on a passage over the ceiling was 230), subtract the real title length if a
+// corpus has longer ones.
 //
 // These three numbers are the open question in the change's design: the
 // architecture is settled but the values are not, and they should be chosen by
@@ -32,8 +37,8 @@ type passageBounds struct {
 
 // defaultBounds are the passage size bounds used by splitPassages, and so by
 // every production caller. This is the single place today's shipped values —
-// 2000/400/6000 — are recorded.
-var defaultBounds = passageBounds{ceiling: 2000, floor: 400, hardMax: 6000}
+// 2000/400/3500 — are recorded.
+var defaultBounds = passageBounds{ceiling: 2000, floor: 400, hardMax: 3500}
 
 // passage is one retrievable slice of a document. Start and End are byte
 // offsets into the original content, and Body is exactly content[Start:End] —
@@ -418,9 +423,10 @@ func mergeSmallSections(in []section, b passageBounds) []section {
 	return out
 }
 
-// subdivide breaks one section into byte spans no larger than the ceiling,
-// cutting on paragraph boundaries first and sentence boundaries second. It
-// returns [start,end) pairs that exactly tile the section.
+// subdivide breaks one section into [start,end) byte spans that exactly tile
+// it. The two size-independent reasons to split come first; every span they
+// return, and a section neither applies to, then goes through splitBySize, so
+// no path escapes the size bounds.
 func subdivide(content []byte, lines []line, s section, b passageBounds) [][2]int {
 	// Homogeneity is checked BEFORE size, and is the only split reason that does
 	// not depend on it. A list of independent settings dilutes its own vector at
@@ -429,9 +435,7 @@ func subdivide(content []byte, lines []line, s section, b passageBounds) [][2]in
 	// 0.6569 inside it against 0.8133 alone, losing to a workaround value in a
 	// different section. A size-gated path can never reach that block, which is
 	// why a 4x sweep of the ceiling moved no graded outcome.
-	if spans := splitHomogeneousBlocks(lines, s); spans != nil {
-		return spans
-	}
+	spans := splitHomogeneousBlocks(lines, s)
 	// Isolation is the second size-independent reason, and it is about a
 	// different competition than homogeneity. Homogeneity stops a block's entries
 	// diluting EACH OTHER; isolation stops a block's facts competing with the
@@ -441,9 +445,24 @@ func subdivide(content []byte, lines []line, s section, b passageBounds) [][2]in
 	// the unmodified document, the section scored 0.6116 against a distractor's
 	// 0.6304 while the isolated block scored 0.6535 — a losing margin of -0.0188
 	// becoming a winning +0.0231.
-	if spans := isolateFencedBlocks(lines, s, b); spans != nil {
-		return spans
+	if spans == nil {
+		spans = isolateFencedBlocks(lines, s, b)
 	}
+	if spans == nil {
+		return splitBySize(content, lines, s, b)
+	}
+	var out [][2]int
+	for _, span := range spans {
+		out = append(out, splitBySize(content, lines, section{start: span[0], end: span[1]}, b)...)
+	}
+	return out
+}
+
+// splitBySize breaks a section, or a line-aligned part of one, into spans no
+// larger than the ceiling, cutting on paragraph boundaries first and sentence
+// boundaries second. Only a fenced block or a single sentence may pass the
+// ceiling, and nothing passes the hard max.
+func splitBySize(content []byte, lines []line, s section, b passageBounds) [][2]int {
 	if s.end-s.start <= b.ceiling {
 		return [][2]int{{s.start, s.end}}
 	}
@@ -520,14 +539,14 @@ func blocksOf(lines []line, s section) [][2]int {
 // splitOversized cuts a single block that is larger than the ceiling. A fenced
 // block is preserved whole up to the hard max, because splitting code hurts
 // retrieval more than an oversized passage does; past the hard max it is cut on
-// line boundaries so nothing is ever silently truncated by the substrate.
+// line boundaries, so the substrate does not truncate it.
 // Ordinary prose is cut on sentence boundaries, then hard-cut as a last resort.
 func splitOversized(content []byte, lines []line, blk [2]int, b passageBounds) [][2]int {
 	if blockIsFenced(lines, blk) {
 		if blk[1]-blk[0] <= b.hardMax {
 			return [][2]int{blk}
 		}
-		return cutOnLines(lines, blk, b)
+		return cutOnLines(content, lines, blk, b)
 	}
 	return cutOnSentences(content, blk, b)
 }
@@ -541,7 +560,9 @@ func blockIsFenced(lines []line, blk [2]int) bool {
 	return false
 }
 
-func cutOnLines(lines []line, blk [2]int, b passageBounds) [][2]int {
+// cutOnLines cuts a block into runs of whole lines no larger than the hard max.
+// A single line longer than that is cut at rune boundaries.
+func cutOnLines(content []byte, lines []line, blk [2]int, b passageBounds) [][2]int {
 	var out [][2]int
 	cur := [2]int{blk[0], blk[0]}
 	for i := range lines {
@@ -551,10 +572,14 @@ func cutOnLines(lines []line, blk [2]int, b passageBounds) [][2]int {
 		}
 		if cur[1] > cur[0] && (ln.end-cur[0]) > b.hardMax {
 			out = append(out, cur)
-			cur = [2]int{ln.start, ln.end}
-			continue
+			cur = [2]int{ln.start, ln.start}
 		}
 		cur[1] = ln.end
+		for cur[1]-cur[0] > b.hardMax {
+			cut := runeBoundary(content, cur[0]+b.hardMax)
+			out = append(out, [2]int{cur[0], cut})
+			cur[0] = cut
+		}
 	}
 	if cur[1] > cur[0] {
 		out = append(out, cur)
@@ -611,13 +636,16 @@ func sentenceEnds(content []byte, blk [2]int) []int {
 }
 
 // runeBoundary backs off to the nearest rune start at or before i so a hard cut
-// never splits a multi-byte character.
+// never splits a multi-byte character. Bytes that are not UTF-8 may hold no rune
+// start within reach; i itself is returned then, so a cut always advances.
 func runeBoundary(content []byte, i int) int {
 	if i >= len(content) {
 		return len(content)
 	}
-	for i > 0 && !utf8.RuneStart(content[i]) {
-		i--
+	for back := 0; back < utf8.UTFMax && back <= i; back++ {
+		if utf8.RuneStart(content[i-back]) {
+			return i - back
+		}
 	}
 	return i
 }
@@ -674,9 +702,9 @@ func splitHomogeneousBlocks(lines []line, s section) [][2]int {
 // the prose around it as its own spans, so a command or code sample is not
 // embedded together with paragraphs that dilute it.
 //
-// It NEVER divides a fenced block — a block stays whole, which is what the
-// splitting contract requires and what makes this safe for continuous
-// constructs. It only decides where the block's passage begins and ends.
+// It NEVER divides a fenced block, which is what makes it safe for continuous
+// constructs. It only decides where the block's passage begins and ends; only a
+// block past the hard max is cut afterwards, by splitBySize.
 //
 // The trigger is prose VOLUME, not the ceiling. A section whose non-fence
 // content is below the floor has nothing substantial to dilute the block, and
@@ -733,7 +761,9 @@ func isolateFencedBlocks(lines []line, s section, b passageBounds) [][2]int {
 // avoids, and it would be far more fragile than the key names already are.
 //
 // Only CONSECUTIVE lines group, so a key that reappears later in the block forms
-// its own group. That keeps spans contiguous and the tiling trivially correct.
+// its own group. A comment or blank line between two groups belongs to the group
+// that follows it, the setting a comment usually describes. Both rules keep the
+// spans contiguous, so no line is left out of every passage.
 func keyValueGroups(lines []line, blk [2]int) [][2]int {
 	if !blockIsFenced(lines, blk) {
 		return nil
@@ -761,7 +791,11 @@ func keyValueGroups(lines []line, blk [2]int) [][2]int {
 			groups[len(groups)-1][1] = ln.end
 			continue
 		}
-		groups = append(groups, [2]int{ln.start, ln.end})
+		start := ln.start
+		if len(groups) > 0 {
+			start = groups[len(groups)-1][1]
+		}
+		groups = append(groups, [2]int{start, ln.end})
 		prefix = key
 	}
 	if content == 0 || len(groups) < minKeyGroups {

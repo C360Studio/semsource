@@ -58,7 +58,7 @@ const (
 const (
 	boundCeiling = 2000
 	boundFloor   = 400
-	boundHardMax = 6000
+	boundHardMax = 3500
 )
 
 // dilutionPair is one protected answer/distractor relationship: a query, the

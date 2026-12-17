@@ -18,7 +18,7 @@ co-occurs inside any single window of any ingested file.
 Window semantics mirror what the INGESTER makes retrievable, erring strict:
 
   * Doc files (.md/.mdx/.txt) are chunked into passages, so the window is the
-    LARGEST passage the splitter can legally emit — hardMax (6000 B in
+    LARGEST passage the splitter can legally emit — hardMax (3500 B in
     handler/doc/splitter.go's defaultBounds), not the 2000 B ceiling. A fenced
     code block is kept whole past the ceiling, so gating on the ceiling would
     admit a question that one oversized passage answers. If the splitter's
@@ -55,7 +55,7 @@ import sys
 
 # handler/doc/splitter.go defaultBounds.hardMax — see module docstring for why
 # hardMax and not the ceiling.
-DOC_WINDOW_BYTES = 6000
+DOC_WINDOW_BYTES = 3500
 
 DOC_SUFFIXES = (".md", ".mdx", ".txt")
 # The AST handler's languages plus the cfgfile handler's basenames; mirror the

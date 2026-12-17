@@ -463,10 +463,12 @@ func TestDocHandler_Passages_TitlesAreQualifiedPerDocument(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestDocHandler_Passages_LargeDocumentSplitsUnderHardMax is the reason
-// passages exist: the substrate embeds one vector per entity from text truncated
-// at 8000 characters, so a document past that cap was being silently unindexed
-// beyond the cut. A document well over the cap must split into several
+// passages exist: the substrate embeds one vector per entity from text cut
+// at 4,000 characters, so a whole-file document past that cap would lose
+// everything beyond the cut. A document well over the cap must split into several
 // passages, each offloaded to its own blob and each under the hard max.
+//
+// spec: doc-passage-chunking / Every byte of an ingested document is retrievable
 func TestDocHandler_Passages_LargeDocumentSplitsUnderHardMax(t *testing.T) {
 	const sections = 8
 
@@ -477,8 +479,8 @@ func TestDocHandler_Passages_LargeDocumentSplitsUnderHardMax(t *testing.T) {
 		body.WriteString(headedSection(fmt.Sprintf("Section %d", i), fmt.Sprintf("section-%d", i), 8))
 	}
 	content := body.String()
-	if len(content) <= 8000 {
-		t.Fatalf("fixture error: document is %d bytes, want well over the 8000-character embedding cap", len(content))
+	if len(content) <= 4000 {
+		t.Fatalf("fixture error: document is %d bytes, want well over the 4,000-character embedding cap", len(content))
 	}
 	writeMD(t, dir, "large.md", content)
 
@@ -505,7 +507,7 @@ func TestDocHandler_Passages_LargeDocumentSplitsUnderHardMax(t *testing.T) {
 			t.Fatalf("passage %s body key %q not in the store: %v", passage.ID, key, err)
 		}
 		if len(blob) > dochandler.PassageHardMax {
-			t.Errorf("passage %s body is %d bytes, want at most %d (passageHardMax); anything larger is silently truncated at embedding time",
+			t.Errorf("passage %s body is %d bytes, want at most %d (passageHardMax); anything larger can lose its end at embedding time",
 				passage.ID, len(blob), dochandler.PassageHardMax)
 		}
 		joined.Write(blob)

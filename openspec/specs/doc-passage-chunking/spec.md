@@ -17,8 +17,8 @@ Passage titles qualify the parent title with the heading's full ancestor chain â
 retrieval ranks by â€” while `DocSection` keeps the verbatim immediate heading for anchors.
 Passage IDs are `{org}.semsource.web.{system}.chunk.{path-slug}-{ordinal}`, derived from the parent path
 and ordinal alone so they are deterministic, total, and collision-free. Every passage body stays under
-the substrate's embedding truncation limit, so no portion of a document is silently excluded from the
-semantic index, and passages left behind when a document shrinks are marked `entity.lifecycle.stale`
+the substrate's embedding truncation limit. The embedding model may read less: the default one reads 512
+tokens, and about 5% of Markdown passages are longer (a known limit, #787). Passages left behind when a document shrinks are marked `entity.lifecycle.stale`
 rather than deleted.
 
 ## Requirements

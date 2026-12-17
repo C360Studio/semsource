@@ -60,9 +60,10 @@ func TestSplitPassages_TilesRealCorpus(t *testing.T) {
 }
 
 // TestSplitPassages_NeverExceedsHardMax is the requirement that motivates the
-// change: the substrate truncates embedding text at 8000 characters with no way
-// to configure it, so a passage above the hard max would be silently unindexed
-// past the cut.
+// change: graph-embedding cuts a passage's title and body at 4,000 characters,
+// so one above the hard max can be missing its end from semantic search.
+//
+// spec: doc-passage-chunking / Every byte of an ingested document is retrievable
 func TestSplitPassages_NeverExceedsHardMax(t *testing.T) {
 	root := repoRoot(t)
 	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
@@ -82,7 +83,7 @@ func TestSplitPassages_NeverExceedsHardMax(t *testing.T) {
 		for _, p := range splitPassages(content, formatMarkdown) {
 			if size := p.End - p.Start; size > defaultBounds.hardMax {
 				rel, _ := filepath.Rel(root, path)
-				t.Errorf("%s passage %d is %d bytes, above the hard max %d — it would be silently truncated",
+				t.Errorf("%s passage %d is %d bytes, above the hard max %d — its end may never be embedded",
 					rel, p.Ordinal, size, defaultBounds.hardMax)
 			}
 		}

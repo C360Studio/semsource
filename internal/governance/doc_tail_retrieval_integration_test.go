@@ -26,9 +26,8 @@ import (
 	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
 
-// truncationLimit is graph-embedding's hard-coded, unconfigurable text cap
-// (`maxTextLen` in processor/graph-embedding/component.go, passed to
-// WithMaxSourceTextLen; semstreams#602, fixed in beta.158). Before passage chunking,
+// truncationLimit is graph-embedding's default text cap (`max_text_len` in its
+// config.go), which SemSource leaves unset. Before passage chunking,
 // doc ingestion emitted ONE entity per file carrying the whole body, and the substrate
 // embeds exactly one vector per entity from text truncated at this many characters at a
 // word boundary — with no error, metric, or log at producer level. Everything past the
@@ -37,7 +36,7 @@ import (
 // Passage chunking fixes this by emitting one entity per document passage, each sized
 // well under the cap and independently embedded, so no passage's tail is ever the part
 // that gets cut.
-const truncationLimit = 8000
+const truncationLimit = 4000
 
 // tailMarker is a phrase that cannot occur incidentally — it exists only to prove a
 // specific byte range of the fixture document reached the index.
@@ -45,13 +44,13 @@ const tailMarker = "The nonsense marker phrase zzqfx9182-tail-only-marker appear
 
 // TestIntegration_DocTailPhraseSurvivesPassageChunking pins the exact defect passage
 // chunking was built to fix (task 9.3 of openspec/changes/doc-passage-chunking): ingest a
-// document comfortably larger than graph-embedding's 8000-character truncation cap, place
+// document comfortably larger than graph-embedding's 4,000-character text cap, place
 // a distinctive phrase well past that cut, and prove it is retrievable — where the
 // pre-chunking, one-entity-per-file design would have silently dropped it.
 //
 // Before this change, doc ingestion emitted a single entity carrying the entire file
-// body. graph-embedding truncates the text it embeds at 8000 characters (unconfigurable,
-// semstreams#602) with no error or metric, so any phrase living past
+// body. graph-embedding truncates the text it embeds at 4,000 characters by
+// default, so any phrase living past
 // that cut was semantically unreachable: it existed on disk and in the raw entity body,
 // but no query could ever surface it. Passage chunking instead emits one entity per
 // document passage, each independently offloaded and embedded, so a phrase in the
@@ -180,7 +179,7 @@ func buildOversizedTailDoc(t *testing.T) string {
 
 	// Three padding sections come before the tail so the marker's section is genuinely
 	// the tail, not an artifact of a short document. Each sentence repeats enough times
-	// to clear the splitter's 2000/400/6000 (ceiling/floor/hardMax) bounds several times
+	// to clear the splitter's 2000/400/3500 (ceiling/floor/hardMax) bounds several times
 	// over (handler/doc/splitter.go), so the document yields multiple passages.
 	const (
 		overviewSentence = "Use exponential backoff with jitter when a call fails. "
@@ -296,10 +295,10 @@ func assertPastTruncationCut(t *testing.T, docContent, tailBody, passageID strin
 	//
 	// "The marker lives in a passage" is NOT sufficient. If that passage were
 	// itself larger than truncationLimit, graph-embedding would truncate it at
-	// 8000 exactly as it truncated the whole file before, and the marker would be
+	// the cap exactly as it truncated the whole file before, and the marker would be
 	// just as unreachable — while every other assertion here still passed.
 	// Chunking fixes the defect only if the passage carrying the tail fits INSIDE
-	// the embedding window. splitter.go's hardMax (6000) exists to guarantee that;
+	// the embedding window. splitter.go's hardMax (3500) exists to guarantee that;
 	// assert the guarantee rather than trusting it, because this is the test that
 	// would catch hardMax being raised above the substrate's cap.
 	if len(tailBody) > truncationLimit {

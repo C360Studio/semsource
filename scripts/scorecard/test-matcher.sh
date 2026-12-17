@@ -77,8 +77,8 @@ JSON
 printf 'synthetic-fact-alpha and synthetic-fact-beta together\n' > "$corpus/close.md"
 python3 "$here/check-composition.py" "$corpus" "$qfile" >/dev/null 2>&1
 [ $? -eq 1 ] && ok "co-located doc facts FAIL" || fail "co-located doc facts passed"
-# Facts pushed past the 6000 B doc window -> pass.
-{ printf 'synthetic-fact-alpha\n'; head -c 7000 /dev/zero | tr '\0' 'x'; printf '\nsynthetic-fact-beta\n'; } > "$corpus/close.md"
+# Facts pushed past the 3500 B doc window -> pass.
+{ printf 'synthetic-fact-alpha\n'; head -c 4000 /dev/zero | tr '\0' 'x'; printf '\nsynthetic-fact-beta\n'; } > "$corpus/close.md"
 python3 "$here/check-composition.py" "$corpus" "$qfile" >/dev/null 2>&1
 [ $? -eq 0 ] && ok "doc facts past the window pass" || fail "doc facts past the window failed"
 # Same separation in a CODE file -> still FAIL (whole-file window).
