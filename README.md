@@ -30,7 +30,7 @@ state, ownership, and query indices — so **a NATS server is always required**.
 
 - **Docker** — the recommended path; `docker compose up` bundles NATS + SemSource (Tier 0 word
   search, no embedding service) and needs nothing else installed.
-- To run the CLI **natively** instead: **Go 1.26.11+** (to build/install) and a reachable
+- To run the CLI **natively** instead: **Go 1.26.12+** (to build/install) and a reachable
   **NATS server** (JetStream enabled).
 - `ffmpeg` / `ffprobe` on your `PATH` — only if you ingest `video` / `audio` sources.
 
@@ -675,7 +675,7 @@ successful HTTP 200 fusion responses.
 
 ## Building from Source
 
-Requires **Go 1.26.11+** (see `go.mod`). The binary still needs a running NATS server at
+Requires **Go 1.26.12+** (see `go.mod`). The binary still needs a running NATS server at
 runtime (see [Prerequisites](#prerequisites)); `video`/`audio` sources additionally need
 `ffmpeg`/`ffprobe` on `PATH`.
 

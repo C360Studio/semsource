@@ -27,18 +27,21 @@ consumer contracts; raw KV reads must not silently replace a failed public query
 
 ## Correctness before interface choice
 
-- Exact entity state (`ENTITY_STATES`), materialized indexes (`PREDICATE_INDEX`, `INCOMING_INDEX`,
-  `SPATIAL_INDEX`, `TEMPORAL_INDEX`), word search (graph-lexical's in-memory index, readiness at
+- Exact entity state (`ENTITY_STATES`), materialized indexes (`PREDICATE_INDEX`, `INCOMING_INDEX`),
+  word search (graph-lexical's in-memory index, readiness at
   `GRAPH_STATUS/graph-lexical`), and neural search (`EMBEDDING_INDEX`, tier 1) have different freshness
   signals. A source being ready does not establish that its indexes are ready. When a
   caller has a write revision (`ENTITY_STATES` KV revision from `entity.create`/`entity.patch`), pass
   `min_revision` on enveloped `graph.query.*` requests (`byName`, `predicate`, `entityByAlias`,
   `relationships`, `pathSearch`, `localSearch`, `globalSearch`, `searchGraph`, `mergedSearch`, `summary`); an index behind it
   refuses transient `revision_not_reached` (never waits) so the caller retries. The search verbs pass it to
-  the word index.
+  the word index. A key the verb's request does not define is refused invalid `invalid_request`, naming the key: send
+  the typed request from `graph`, never a hand-built map with extra keys.
 - Unavailable providers, transport errors, partial hydration, or `Deferred` are not absence findings.
   Unless `graph-query`'s `embedding_enabled` is `true` (it is `false` when left out, as in every SemSource
   composition on this pin), `semantic` and `similar` are refused with class `invalid` and code `not_enabled`.
+  `spatial` and `temporal` are refused the same way: SemSource composes neither index (both are held in memory by
+  SemEngine's `graph-index-spatial` and `graph-index-temporal`) and leaves `spatial_enabled` and `temporal_enabled` out.
 - `localSearch`, `globalSearch` and `searchGraph` find entities by their words through graph-lexical (BM25,
   quoted phrases, `-` exclusions), not by meaning; entities without text (telemetry) gain nothing. With no
   word index composed they are refused transient `internal`. `globalSearch` reports unapplied question

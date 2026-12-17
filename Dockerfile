@@ -1,5 +1,5 @@
 # Multi-stage build for semsource CLI
-FROM golang:1.26.11-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 
 RUN apk add --no-cache git gcc musl-dev
 
@@ -32,7 +32,7 @@ RUN if [ "$VERSION" = "dev" ] && [ -d .git ]; then \
 # with cgo files (tree-sitter's bindings) type-checks only with cgo on, so the
 # runtime carries the C toolchain the builder does; without it those packages
 # fall back to hand edges.
-FROM golang:1.26.11-alpine
+FROM golang:1.26.12-alpine
 
 RUN apk add --no-cache ca-certificates git tzdata gcc musl-dev
 ENV GOTOOLCHAIN=local GOFLAGS=-mod=readonly CGO_ENABLED=1

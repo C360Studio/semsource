@@ -1699,15 +1699,15 @@ func (c *Component) Health() component.HealthStatus {
 	startTime := c.startTime
 	c.mu.RUnlock()
 
-	status, lastErr := "stopped", ""
+	status, lastErr := component.HealthStopped, ""
 	if running {
-		status = "running"
+		status = component.HealthRunning
 	}
 	if running && c.lifecycleFailing.Active() {
 		// Degraded, not unhealthy: an unhealthy component makes the whole
 		// service not ready, and the source still answers. The WARN that
 		// entered the condition carries the cause (ADR-0011).
-		status, lastErr = "degraded", "staleness lifecycle work is failing or past its bound; doc links may be missing"
+		status, lastErr = component.HealthDegraded, "staleness lifecycle work is failing or past its bound; doc links may be missing"
 	}
 
 	return component.HealthStatus{

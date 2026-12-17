@@ -79,9 +79,6 @@ func TestIntegration_GovernedGraphIngestStoresSemsourceEntity(t *testing.T) {
 					},
 				},
 			},
-			"outputs": []component.PortDefinition{
-				{Name: "entity_states", Config: component.KVWritePort{Bucket: "ENTITY_STATES"}},
-			},
 		},
 	})
 	if err != nil {
@@ -462,9 +459,6 @@ func startGraphIngest(
 					},
 				},
 			},
-			"outputs": []component.PortDefinition{
-				{Name: "entity_states", Config: component.KVWritePort{Bucket: "ENTITY_STATES"}},
-			},
 		},
 	})
 	if err != nil {
@@ -504,12 +498,6 @@ func startGraphIndex(
 		"ports": map[string]any{
 			"inputs": []map[string]any{
 				{"name": "entity_watch", "config": map[string]any{"kind": "kv-watch", "bucket": "ENTITY_STATES"}},
-			},
-			"outputs": []map[string]any{
-				{"name": "outgoing_index", "config": map[string]any{"kind": "kv-write", "bucket": "OUTGOING_INDEX"}},
-				{"name": "incoming_index", "config": map[string]any{"kind": "kv-write", "bucket": "INCOMING_INDEX"}},
-				{"name": "alias_index", "config": map[string]any{"kind": "kv-write", "bucket": "ALIAS_INDEX"}},
-				{"name": "predicate_index", "config": map[string]any{"kind": "kv-write", "bucket": "PREDICATE_INDEX"}},
 			},
 		},
 	})

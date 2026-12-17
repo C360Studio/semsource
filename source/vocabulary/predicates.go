@@ -133,8 +133,10 @@ func init() {
 }
 
 func registerStructurePredicates() {
+	// source/ast registers this predicate too (CodeBelongsTo): every detail must
+	// stay the same in both, or Register panics at startup.
 	vocabulary.Register(CodeBelongs,
-		vocabulary.WithDescription("Links child entity to parent (chunk to document, code to module)"),
+		vocabulary.WithDescription("Child belongs to its parent (function → file, chunk → document)"),
 		vocabulary.WithDataType("entity_id"),
 		vocabulary.WithIRI(bfo.Namespace+"BFO_0000176")) // BFO 2020 continuant part of
 

@@ -21,6 +21,7 @@ import (
 	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/nats-io/nats.go"
 
+	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -296,9 +297,9 @@ func TestSeedSweepRunsAgainAfterATransientFailure(t *testing.T) {
 				if got := r.markers(); got != tc.want {
 					t.Errorf("markers %q, want %q", got, tc.want)
 				}
-				wantHealth := "running"
+				wantHealth := component.HealthRunning
 				if tc.want != repaired {
-					wantHealth = "degraded"
+					wantHealth = component.HealthDegraded
 				}
 				if got := r.c.Health().Status; got != wantHealth || len(r.done) != 1 {
 					t.Errorf("health %q after %d passes, want %q after 1", got, len(r.done), wantHealth)

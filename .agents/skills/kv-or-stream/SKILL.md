@@ -56,10 +56,15 @@ watch as a work queue.
   (`graph/kvcatalog/kvcatalog.go`); do not use its history to rebuild earlier state or as a backup.
 - A stream consumer acknowledges each message, and a message it does not acknowledge is delivered again
   (`natsclient/delivery_settlement_integration_test.go` drives this against the pinned server).
-- How nats.go marks the end of the current values when a watch starts is not promised here: no test in this tree
-  drives it (ADR-112). A design that depends on it cites a probe.
+- When a watch starts, nats.go delivers the current values and then a marker for their end; `graph/follower` relies
+  on it to tell replayed entries from live ones, and `TestEntryMarksReplay`
+  (`graph/follower/follower_integration_test.go`) drives it against the pinned server, with values and keys only. A
+  design that depends on another detail of it cites its own probe (ADR-112).
 - Many local readers of one bucket share one `graphview.View` (`pkg/graphview`), never one `WatchAll` each: the view
   decodes each write once and gives every reader a snapshot followed by its changes. A reader that needs its own
-  filter, history replay, every revision or its own acknowledgement still opens a real consumer.
+  filter, history replay, every revision or its own acknowledgement still opens a real consumer. The components that
+  keep a derived index of every entity (graph-index, graph-lexical, graph-clustering, graph-embedding and the rule
+  processor's entity input) are such readers: each opens its own watch on `ENTITY_STATES` through `graph/follower`,
+  by design, because each completes its own revisions and keeps its own readiness.
 
 Using both in one component, KV for state and a stream for work, is the normal shape.

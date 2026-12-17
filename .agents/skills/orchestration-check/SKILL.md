@@ -1,106 +1,100 @@
 ---
 name: orchestration-check
-description: Determine whether logic belongs in a reactive rule, workflow, or component. Use when adding orchestration logic, designing multi-step processes, or reviewing boundary violations.
-argument-hint: [pattern or logic being evaluated]
+description: >-
+  Decide whether logic belongs in a rule, in a pkg/lifecycle workflow, or in a component. Use when adding
+  orchestration logic, designing a multi-step process, or reviewing a change that moves work or state between them.
 ---
 
-# Orchestration Layer Check
+# Orchestration check
 
-## What pattern are you evaluating?
+Start from the logic the user names. SemEngine has no separate workflow engine: rules start work, components do it,
+and `pkg/lifecycle` keeps the declared phase of a named entity. Each owns its own state and nobody else's.
 
-$ARGUMENTS
+## The three parts
 
-## The Two Layers
+| Part | Does | Owns | Does not own |
+| --- | --- | --- | --- |
+| **Rule** (`processor/rule`) | Notices a state, fires a bounded list of actions | Conditions, actions, its match record, firing caps | The work itself, or judging content |
+| **Lifecycle** (`pkg/lifecycle`) | Keeps a named entity's phase to its declared transitions | Phases, the transitions table, which fields an operator or rule may write | The work, or any private store of its own |
+| **Component** | Does one unit of work | How the work runs, its own working state, its output | Which workflow called it, or why |
 
-| Layer | Responsibility | Owns | Does NOT Own |
-|-------|---------------|------|--------------|
-| **Rule engine** | State detection, triggers, bounded action sequencing | Conditions, actions, match state, iteration caps | Actual work execution or semantic judgment |
-| **Lifecycle harness** | Declared phase discipline for named entities | Phase graph, transition validation, operator-writable state contract | Work execution or hidden private storage |
-| **Component** | Execute single units of work | Execution mechanics, internal state, output emission | Workflow awareness, caller context |
-
-## Quick Decision
+## Quick decision
 
 | Pattern | Use |
-|---------|-----|
-| Condition X met --> fire action Y (no retry) | Single-trigger reactive rule |
-| A --> B --> A --> B... (bounded loop over named state) | Coordinated rule set over a lifecycle-managed entity |
-| Execute LLM call, process tools, write files | Component |
+| --- | --- |
+| When X holds, do Y once | One rule |
+| A, then B, then A again, a bounded number of times, over a named entity | Rules over a lifecycle workflow |
+| Call a model, run a tool, write files | A component |
 
-## The 5 Rules
+## Five rules
 
-1. **Rules trigger, they don't execute work** -- A rule fires bounded actions, not business logic.
-   - Anti-pattern: Rule A sets `step=1`, Rule B watches for `step=1` and sets `step=2`...
-   - Fix: Put durable progress on a lifecycle-managed entity and let coordinated rules fire components.
-
-2. **Lifecycle coordinates entity phase, it doesn't execute** -- Lifecycle validates transitions; components do work.
-   - Anti-pattern: lifecycle_transition carries business logic or hidden processing.
-   - Fix: Move processing into a component; transition only declared entity state.
-
-3. **Components are workflow-agnostic** -- Components don't know their caller.
-   - Anti-pattern: Component checks `workflow_id` to decide behavior.
-   - Fix: Pass behavior differences as configuration, not caller identity.
-
-4. **State ownership is exclusive** -- Only one layer owns any piece of state.
+1. **Rules start work; they do not do it.** A rule fires bounded actions, not business logic. Anti-pattern: rule A
+   sets `step=1`, rule B watches for `step=1` and sets `step=2`. Fix: keep durable progress as the phase of a
+   lifecycle entity, and let rules start components.
+2. **Lifecycle keeps the phase; it does not do the work.** It checks a transition against the declared table.
+   Anti-pattern: processing hidden in a `lifecycle_transition`. Fix: move the processing into a component and
+   transition only declared entity state.
+3. **Components do not know their caller.** Anti-pattern: a component checks a workflow ID to decide what to do. Fix:
+   pass the difference as configuration, not as who called.
+4. **Each piece of state has one owner.**
 
    | State | Owner |
-   |-------|-------|
-   | Trigger conditions | Rules |
-   | Rule match/iteration counters | Rule engine |
-   | Phase/progress of a named entity | Lifecycle-managed graph entity |
-   | Execution state (pending tools, loop phase) | Component |
-   | Domain and lifecycle entities | Knowledge graph (ENTITY_STATES) |
+   | --- | --- |
+   | When to fire | The rule's conditions |
+   | Match record, entry count, each action's attempt count | The rule processor, in `RULE_STATE` |
+   | Phase and progress of a named entity | The entity in `ENTITY_STATES`, through `pkg/lifecycle` |
+   | Working state of a run (pending calls, loop position) | The component |
+   | Domain entities | `ENTITY_STATES`, written by graph-ingest |
 
-5. **If it has operator-visible phase/progress, model it explicitly** -- Simple handoffs use rules; durable multi-step progress uses lifecycle-managed entities.
+5. **Progress an operator should see is modelled.** A simple hand-off is a rule; durable multi-step progress is a
+   lifecycle workflow. An attempt, outcome or guard value is execution state, never a phase
+   ([ADR-111](../../../docs/adr/111-durable-execution-primitive.md), Decision 1).
 
-## Anti-Patterns
+## Where state is stored
 
-- Rule chains that build up ad hoc step state instead of using a lifecycle entity
-- Lifecycle actions with inline processing logic (belongs in components)
-- Components checking workflow context to decide behavior (should be caller-agnostic)
-- Rules, lifecycle, and components tracking the same state (exclusive ownership violated)
+| Kind | Storage | In the graph? |
+| --- | --- | --- |
+| Domain and lifecycle entities | `ENTITY_STATES` | Yes |
+| A component's working artifacts | Its own bucket or object store | No; the graph holds a triple with the key |
+| Events and work items | JetStream streams | No |
 
-## State Storage Boundaries
+Rules carry references, never bulky content: the content lives in a durable store, and a judgement about it is made
+by a component that writes the result as structured facts. Do not write opaque working artifacts to `ENTITY_STATES`;
+they pollute the graph. A lifecycle phase, parent and child references, an audit source and progress an operator
+should see are graph facts when they describe a named entity. The rule processor reads entities only from
+`ENTITY_STATES` and messages only from its inputs; it cannot read a component's own bucket
+([entity-or-bucket](../entity-or-bucket/SKILL.md), "Who reacts to the fact").
 
-| Category | Storage | In Knowledge Graph? |
-|----------|---------|---------------------|
-| Domain and lifecycle entities | `ENTITY_STATES` KV | Yes (Graphable) |
-| Operational execution artifacts | Component-specific KV / ObjectStore | No, except ref triples |
-| Events/work items | JetStream streams | No |
+## Example: a review loop with a limit
 
-Do NOT write opaque execution artifacts to ENTITY_STATES -- it pollutes the knowledge graph.
-Lifecycle phase, parent/child refs, audit source, and operator-visible progress are graph facts when they describe a named entity.
-
-## Reactive Rule Example (single trigger)
+Rules over a `review` workflow whose phases include `ready`, `needs_fix`, `completed` and `failed`, with edges from
+`ready` to `completed` and from `needs_fix` to `failed`. The review and the fix are components; the rules only start
+them and end the loop. A failed review moves the entity to `needs_fix`, a fix moves it back to `ready`, and a passing
+review moves it to `completed` (for example by a rule on the review's result calling `lifecycle_complete`). The phase
+field and `lifecycle_fail` need the rule processor to have a lifecycle manager (`processor/rule/docs/actions.md`,
+"Lifecycle actions"):
 
 ```json
-{
-  "id": "architect-complete-spawn-editor",
-  "type": "expression",
-  "entity": {
-    "pattern": "acme.*.delivery.*.review.*",
-    "watch_buckets": ["ENTITY_STATES"]
-  },
-  "conditions": [
-    {"field": "review.lifecycle.phase", "operator": "eq", "value": "architect_complete"}
-  ],
-  "on_enter": [
-    {"type": "publish_agent", "role": "editor"}
-  ]
-}
+[
+  {"id": "request-review", "type": "expression", "entity": {"pattern": "acme.*.delivery.*.review.*"},
+   "conditions": [{"field": "$entity.lifecycle.phase", "operator": "eq", "value": "ready"}],
+   "on_enter": [{"id": "review", "type": "publish", "subject": "review.requested", "max_iterations": 4}]},
+  {"id": "request-fix", "type": "expression", "entity": {"pattern": "acme.*.delivery.*.review.*"},
+   "conditions": [{"field": "$entity.lifecycle.phase", "operator": "eq", "value": "needs_fix"}],
+   "on_enter": [{"id": "fix", "type": "publish", "subject": "fix.requested", "max_iterations": 3}]},
+  {"id": "fix-limit", "type": "expression", "entity": {"pattern": "acme.*.delivery.*.review.*"},
+   "conditions": [{"field": "rule.action.capped", "operator": "array_contains", "value": "request-fix:fix"}],
+   "on_enter": [{"type": "lifecycle_fail", "workflow": "review", "reason": "three fixes did not pass review"}]}
+]
 ```
 
-The current rule processor has a typed `ENTITY_STATES` evaluator; it does not watch
-or decode component-owned operational KV such as `AGENT_LOOPS`. A future
-operational-state rule path requires its own typed decoder/evaluator contract.
-
-## Lifecycle Rule Set Example (loop with limit)
-
-```go
-// Sketch: rules watch a lifecycle-managed review entity in ENTITY_STATES.
-// Review output and fix artifacts stay in component stores/ObjectStore refs.
-Rule "request-review": when review.phase == "ready" -> publish_agent reviewer
-Rule "request-fix": when review.phase == "needs_fix" -> publish_agent fixer
-Rule "max-iterations": when state.iteration >= 3 -> lifecycle_fail(reason)
-```
-
-Read `docs/concepts/14-orchestration-layers.md` for full documentation.
+Every cap that can trip has an ending. The loop allows four reviews (the first and one after each of three fixes)
+and three fixes. Review 4 runs on the fourth entry into `ready`; if it passes, the entity completes. If it fails, the
+fourth entry into `needs_fix` skips the fix request at its cap. With triple writes on, that skip writes
+`rule.action.capped` to the entity with the object `<rule ID>:<cap key>`, here `request-fix:fix` because the action's
+`id` is its cap key (`processor/rule/docs/state-tracking.md`, "The firing cap"). `fix-limit` matches it and ends the
+loop in `failed`, so the review cap is never reached: there is no fifth entry into `ready`.
+`TestCapFactFiresSecondRule` (`processor/rule`) runs the same hand-off between a capped rule and the rule that reacts.
+Without `max_iterations` on `review`, its default cap of 3 would skip review 4 and leave the entity in `ready` with no
+fact any rule reacts to: count every entry each capped action can see. For the questions every such loop answers,
+see [loop-supervision](../loop-supervision/SKILL.md).

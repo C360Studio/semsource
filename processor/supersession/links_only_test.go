@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph"
 	semsourceast "github.com/c360studio/semsource/source/ast"
@@ -132,7 +133,7 @@ func (r *linksRig) next() passResult {
 }
 
 // health checks public health and the links-only WARN count.
-func (r *linksRig) health(status string, warns int32) {
+func (r *linksRig) health(status component.HealthState, warns int32) {
 	r.t.Helper()
 	if got, n := r.c.Health().Status, r.warns.n.Load(); got != status || n != warns {
 		r.t.Fatalf("health %q with %d links-only WARNs, want %q with %d", got, n, status, warns)

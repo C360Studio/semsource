@@ -134,9 +134,9 @@ func (c *Component) Health() component.HealthStatus {
 	running := c.running
 	c.mu.RUnlock()
 
-	status := "stopped"
+	status := component.HealthStopped
 	if running {
-		status = "running"
+		status = component.HealthRunning
 	}
 
 	return component.HealthStatus{

@@ -22,7 +22,7 @@ networks.
   SemSource together; nothing else is installed on the host.
 - **Without Docker** you need:
   - the `semsource` binary — `go install github.com/c360studio/semsource/cmd/semsource@latest`
-    (Go 1.26.11+), and
+    (Go 1.26.12+), and
   - a reachable **NATS server with JetStream**. The bundled compose file can
     provide just that piece: `docker compose up -d nats` from a
     [semsource checkout](https://github.com/C360Studio/semsource) publishes

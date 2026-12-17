@@ -15,6 +15,10 @@ and `processor/source-manifest/payload_registry.go` + `payload_status.go`
 (multiple payloads in one package). Registration is explicit at bootstrap —
 there is **no** `init()` registration and **no** blank-importing.
 
+Register a type only when it travels in a `message.BaseMessage` to a reader that does not know which type will arrive,
+or when it is an entity's message type. A request/reply verb's request and reply, and a KV record, are plain exported
+structs declared beside their subject or bucket: the subject already says what the body is, so they need none of this.
+
 ## What payload type are you adding?
 
 $ARGUMENTS

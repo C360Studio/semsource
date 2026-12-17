@@ -62,7 +62,7 @@ false fact spreads:
 | `entity-or-bucket` | **vendored** | Framework storage-placement and operational-state ownership rules (`GRAPH_STATUS` info-only per ADR-109, `COMMUNITY_INDEX` prefix grouping, `graph/kvcatalog`). |
 | `new-payload` | **forked** | Both repos register explicitly at bootstrap (ADR-103); this recipe preserves SemSource package paths and bootstrap while adopting registry floors/contracts and production decoder tests. |
 | `query-pattern` | **forked** | Upstream's copy says there is no canonical graph MCP surface yet, which is true of the framework. We ship one (`processor/mcp-gateway`), so MCP is a real option here alongside `graph.QueryVerbs()` and `min_revision`. |
-| `orchestration-check` | **local (retained)** | Retained from SemStreams (`54cd290a`) until SemEngine Change 6 ports `processor/rule` and re-publishes upstream rule/lifecycle guidance. |
+| `orchestration-check` | **vendored** | Rule, lifecycle and component boundaries are framework truth, published upstream since SemEngine ported `processor/rule` (alpha.9). SemSource composes no rule processor today. |
 
 **vendored** — our copy must match the pinned upstream (`github.com/c360studio/semengine`) byte for byte. Do not edit it; if it is wrong,
 it is wrong upstream, and the fix is a GitHub issue against `C360Studio/semengine`.
@@ -72,8 +72,10 @@ upstream edit fails the check and forces a conscious re-read rather than silent 
 
 **excluded** — `semengine-status` tracks SemEngine's internal package-port backlog and does not define
 SemSource's workflow. Its exclusion records the exact digest and fails on upstream change, requiring
-another scope review. An excluded workflow must not also exist as a local skill. (`design`, `handoff`,
-`pickup`, `ponytail`, `preflight`, and `review-pr` are `ateam`-managed across both repos and checked by
+another scope review. `loop-supervision` is excluded too: it guides loops built from rules or lifecycle workflows,
+and SemSource builds neither; `orchestration-check` links to it, so read it in the pinned module when that applies.
+An excluded workflow must not also exist as a local skill. (`cleanup`, `coordinate`, `design`, `handoff`,
+`pickup`, `ponytail`, `preflight`, `prepare`, and `review-pr` are `ateam`-managed across both repos and checked by
 `task ateam:doctor`.) Generic vendored skills reference framework docs: resolve those references in the
 pinned module from `go mod download -json github.com/c360studio/semengine@<version>`, not as SemSource-owned policies.
 
