@@ -188,7 +188,8 @@ search, no external embedding service). The `semembed` service (`:8081`) is gate
 | `http://localhost:8080/source-manifest/sources` | Configured source manifest                         |
 
 > **Readiness note:** Structural queries (`code_context`/`callers`/`impact`/`byName`) are ready once
-> `index.ready` is `true`; `code_search` tracks `embedding.ready`. Poll `source-manifest/status` for both.
+> `phase` is `"ready"` and `index.ready` is `true`; `code_search` tracks `embedding.ready`. Poll
+> `source-manifest/status` for all three. A miss before `phase: "ready"` may be not-yet-ingested.
 > For a source indexed once (`watch: false`, no `index_interval`), doc-to-code links land after those:
 > wait for `doc_links.state` to be `reconciled` (`none_requested` when no such source asked; it says
 > nothing about watched sources) before relying on `doc_context` links or `mentioned_in`.
