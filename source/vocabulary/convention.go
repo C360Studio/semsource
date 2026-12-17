@@ -36,7 +36,7 @@ const (
 )
 
 // ConventionNamespace is the IRI namespace for convention terms.
-const ConventionNamespace = "https://semspec.dev/ontology/convention/"
+const ConventionNamespace = "https://w3id.org/c360/semsource/convention/"
 
 func init() {
 	vocabulary.Register(ConventionName,

@@ -1,7 +1,7 @@
 package source
 
 // Namespace is the base IRI prefix for source vocabulary terms.
-const Namespace = "https://semspec.dev/ontology/source/"
+const Namespace = "https://w3id.org/c360/semsource/source/"
 
 // Standard ontology IRI constants for mappings.
 const (
