@@ -38,6 +38,9 @@ var compositionFingerprints = map[int]string{
 	// 10 drops mcp-gateway's allowed_roots, which the gateway now takes from the
 	// file at every boot (#505).
 	10: "4f97de3ec50492e2bf426fb32cbee39a1913b8bcf85ab24a1f76cc41ab416898",
+	// 11 clears retained sources that carry no admitting route (#506); the
+	// generated wiring is 10's.
+	11: "4f97de3ec50492e2bf426fb32cbee39a1913b8bcf85ab24a1f76cc41ab416898",
 }
 
 // tierOneCompositionFingerprints records, per composition generation from 6,
@@ -56,6 +59,8 @@ var tierOneCompositionFingerprints = map[int]string{
 	9: "cb99315607667862a773c34af4f93f70a6929b40482019459bef5148afe2034b",
 	// 10: see compositionFingerprints.
 	10: "47f8f449ccc08d3e01eb826f276d67b21a977005622f2541e69072b3fc6ae658",
+	// 11: see compositionFingerprints; the tier 1 wiring is unchanged.
+	11: "47f8f449ccc08d3e01eb826f276d67b21a977005622f2541e69072b3fc6ae658",
 }
 
 // fingerprintFixture is a fixed configuration with every field the generator
@@ -177,15 +182,15 @@ func TestTierZeroWiringUnchangedByTierOne(t *testing.T) {
 
 // spec: openspec/specs/runtime-configuration/spec.md#Requirement: The composition version orders the binary and the operator
 func TestBuildSemstreamsConfigVersion(t *testing.T) {
-	// Generation 10. A generation bump updates these expectations with it.
+	// Generation 11. A generation bump updates these expectations with it.
 	tests := []struct {
 		name     string
 		revision int
 		want     string
 	}{
-		{name: "no revision keeps the generation's version", revision: 0, want: "10.0.0"},
-		{name: "revision is the minor position", revision: 2, want: "10.2.0"},
-		{name: "multi-digit revision", revision: 12, want: "10.12.0"},
+		{name: "no revision keeps the generation's version", revision: 0, want: "11.0.0"},
+		{name: "revision is the minor position", revision: 2, want: "11.2.0"},
+		{name: "multi-digit revision", revision: 12, want: "11.12.0"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

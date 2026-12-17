@@ -71,7 +71,20 @@ type Provenance struct {
 	Actor      string `json:"actor,omitempty"`
 	OnBehalfOf string `json:"on_behalf_of,omitempty"`
 	TraceID    string `json:"trace_id,omitempty"`
+	// Route names the external boundary that checked an add against
+	// source_roots before forwarding it. The HTTP façade overwrites any value
+	// in the body; an in-mesh caller leaves it empty.
+	Route Route `json:"route,omitempty"`
 }
+
+// Route is an external boundary that admits sources under source_roots.
+type Route string
+
+// The routes that enforce source_roots.
+const (
+	RouteHTTP Route = "http"
+	RouteMCP  Route = "mcp"
+)
 
 // AddRequest registers a new source on the receiving SemSource instance.
 // Sent to graph.ingest.add.{namespace} as request/reply.

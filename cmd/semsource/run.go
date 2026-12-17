@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -169,16 +170,8 @@ func runCmd(args []string) (runErr error) {
 		runErr = errors.Join(runErr, configMgr.Stop(stopCtx))
 	}()
 
-	// Discovered branches and submodules enter this boot's composition here,
-	// after retained arbitration and before the service manager snapshots it.
-	watches, err := admitDiscovered(ctx, semsourceCfg, expandResult, ssCfg.Components, configMgr, logger)
+	watches, err := settleSources(ctx, semsourceCfg, expandResult, ssCfg.Components, configMgr, logger)
 	if err != nil {
-		return err
-	}
-	// Over the full set the service manager is about to spawn, before any
-	// component starts (#349).
-	if err := checkBootCollisions(ctx, configMgr.GetConfig().Get().Components); err != nil {
-		logger.Error("source set refused", "error", err)
 		return err
 	}
 
@@ -283,6 +276,32 @@ func setupNATS(
 	logger.Info("JetStream streams ready")
 
 	return nc, ssCfg, nil
+}
+
+// settleSources makes the configuration in effect hold the sources this boot
+// runs, after retained arbitration and before the service manager snapshots
+// it: discovered branches and submodules enter, sources admitted over HTTP or
+// MCP that source_roots no longer admits are left out, and the remaining set
+// is refused when two of its sources collide.
+func settleSources(ctx context.Context, cfg *config.Config, expand *config.ExpandResult, file semconfig.ComponentConfigs, configMgr *semconfig.Manager, logger *slog.Logger) ([]sourcemanifest.DiscoveryWatch, error) {
+	watches, err := admitDiscovered(ctx, cfg, expand, file, configMgr, logger)
+	if err != nil {
+		return nil, err
+	}
+	// After discovery, whose manifest write must still hold every retained
+	// entry: what this leaves out is left out in memory only (#506).
+	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
+	fromFile := sourcemanifest.FileSources{Entries: slices.Concat(expand.Declared, cfg.Sources), Components: file}
+	if err := sourcemanifest.RecheckAdmitted(ctx, configMgr.GetConfig(), fromFile, cfg.SourceRoots, opts, logger); err != nil {
+		return nil, err
+	}
+	// Over the full set the service manager is about to spawn, before any
+	// component starts (#349).
+	if err := checkBootCollisions(ctx, configMgr.GetConfig().Get().Components); err != nil {
+		logger.Error("source set refused", "error", err)
+		return nil, err
+	}
+	return watches, nil
 }
 
 // loadAndExpandConfig loads the semsource config and expands "repo" meta-sources
@@ -575,8 +594,10 @@ func wrapNATSConnError(err error, url string) error {
 // and refuses the ports.outputs a generation 7 store retains (#772). 9 is
 // source-manifest without the ports of its former GRAPH broadcasts (#468). 10 is
 // mcp-gateway without allowed_roots, which it now takes from the file at every
-// boot (#505).
-const compositionGeneration = 10
+// boot (#505). 11 generates the same wiring as 10: it clears retained sources
+// added before their admitting route was recorded, which no boot could check
+// against source_roots (#506).
+const compositionGeneration = 11
 
 // buildSemstreamsConfig constructs a semstreams config.Config from the semsource
 // config: source components, the manifest, the full graph subsystem, the

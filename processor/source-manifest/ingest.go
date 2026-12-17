@@ -188,7 +188,12 @@ func (c *Component) addSource(ctx context.Context, req AddRequest, cfg IngestHan
 	// ADRs 094/100 keep the running component set immutable. Persist the desired
 	// manifest for next boot; do not change live status or promise activation.
 	if len(components) > 0 {
-		if persistErr := c.persistDesiredManifest(ctx, cfg, &req.Source, ""); persistErr != nil {
+		// shortcut: the route is recorded by this second write, so a component
+		// whose manifest write failed is not checked at boot until the add is
+		// retried; record it first if such a failure is ever seen in practice.
+		added := sourceEntryToManifestSource(req.Source)
+		added.AdmittedOver = req.Provenance.Route
+		if persistErr := c.persistDesiredManifest(ctx, cfg, &added, ""); persistErr != nil {
 			if err != nil {
 				persistErr = errors.Join(err, persistErr)
 			}
@@ -199,16 +204,15 @@ func (c *Component) addSource(ctx context.Context, req AddRequest, cfg IngestHan
 	return reply
 }
 
-// appendManifestSources adds entries reflecting src to c.manifestSources. A
+// appendManifestSources adds entry to c.manifestSources. A
 // "repo" entry is recorded as itself (not its expanded children) so the
 // manifest preserves the caller's intent. Idempotent on the manifest level:
 // duplicate adds (same Type+identifier) are skipped.
-func (c *Component) appendManifestSources(src config.SourceEntry, options ...sourcespawn.Options) {
+func (c *Component) appendManifestSources(entry ManifestSource, options ...sourcespawn.Options) {
 	opts := sourcespawn.Options{}
 	if len(options) > 0 {
 		opts = options[0]
 	}
-	entry := sourceEntryToManifestSource(src)
 	c.manifestMu.Lock()
 	defer c.manifestMu.Unlock()
 	kept := c.manifestSources[:0]
@@ -412,11 +416,11 @@ func (c *Component) removeSource(ctx context.Context, instanceName, actor string
 // persistDesiredManifest is a second KV write, not a transaction with the
 // component writes. Callers expose committed components on partial failure so
 // deterministic retries can repair it. Live manifest and status stay unchanged.
-func (c *Component) persistDesiredManifest(ctx context.Context, cfg IngestHandlerConfig, added *config.SourceEntry, removed string) error {
+func (c *Component) persistDesiredManifest(ctx context.Context, cfg IngestHandlerConfig, added *ManifestSource, removed string) error {
 	var removedNames []string
-	var adds []config.SourceEntry
+	var adds []ManifestSource
 	if added != nil {
-		adds = []config.SourceEntry{*added}
+		adds = []ManifestSource{*added}
 	} else {
 		removedNames = []string{removed}
 	}
@@ -430,7 +434,7 @@ func (c *Component) persistDesiredManifest(ctx context.Context, cfg IngestHandle
 // the enabled source components. A non-nil discovered replaces the discovery
 // ownership record; nil keeps it. Boot-time discovery reconciliation and the
 // add/remove handlers share it.
-func RewriteDesiredManifest(ctx context.Context, store sourcespawn.ConfigStore, opts sourcespawn.Options, added []config.SourceEntry, removed []string, discovered *[]DiscoveredRecord) error {
+func RewriteDesiredManifest(ctx context.Context, store sourcespawn.ConfigStore, opts sourcespawn.Options, added []ManifestSource, removed []string, discovered *[]DiscoveredRecord) error {
 	snapshot := store.GetConfig().Get()
 	envelope, ok := snapshot.Components["source-manifest"]
 	if !ok {

@@ -460,7 +460,7 @@ applies to boot-configured sources only).
 | `graph.semantic_search`   | `false`              | Run `graph-embedding` (opt-in Tier 1) and merge its hits with the word index; needs `graph.lexical_search` on and a `model_registry` `embedding` endpoint, or the config is refused. See [Tier 1 status](configs/tiers/README.md#tier-1-status) |
 | `graph.enable_clustering` | `false`              | Enable `graph-clustering` (entity-ID prefix community grouping over `ENTITY_STATES` → `COMMUNITY_INDEX`, ADR-099)                                                                                   |
 | `model_registry`          | —                    | SemEngine model-endpoint registry, passed to the ServiceManager. Nothing at Tier 0 resolves from it; Tier 1 (`graph.semantic_search`) resolves its `embedding` capability. See [`configs/tiers/README.md`](configs/tiers/README.md)                          |
-| `source_roots`            | —                    | Allowlist of filesystem roots under which path-based HTTP/MCP source registration is permitted (ADR-0007). Links in the path and the roots are resolved before the check; the path must exist and have no `..` element and no glob character (`*`, `?`, `[`, `\`) |
+| `source_roots`            | —                    | Allowlist of filesystem roots under which path-based HTTP/MCP source registration is permitted (ADR-0007). Links in the path and the roots are resolved before the check; the path must be absolute, exist, and have no `..` element and no glob character (`*`, `?`, `[`, `\`). Sources so registered are checked again at every start |
 | `metrics.port`            | `9091`               | Prometheus metrics port                                                                                                                                                                             |
 | `websocket_bind`          | `"0.0.0.0:7890"`     | `ENTITY_STATES` KV-watch WebSocket bind address (`put`/`delete`/`poisoned`/`synced` frames, ADR-0001)                                                                                               |
 | `websocket_path`          | `"/ws"`              | `ENTITY_STATES` KV-watch WebSocket path (`/ws` is the default and documented contract path)                                                                                                         |
@@ -518,8 +518,11 @@ are retained the same way.
   One more than the file's usually is; a restored or older copy of the file can
   need more.
 - `source_roots` is the exception: it is read from the file at every start, so
-  an edit needs a restart and no `config_revision` change. It governs new
-  registrations; a source already added stays until you remove it.
+  an edit needs a restart and no `config_revision` change. Each start
+  also checks the sources added over HTTP or MCP against it. One that no longer
+  passes, or whose directory is missing, is left out of that start with a
+  warning naming it, and runs again at a later start once it passes. Facts
+  already in the graph stay. Sources in the file are not checked.
 - `semsource add`, `semsource remove`, and `semsource init` over an existing
   file raise it for you. `add` and `remove` change only `sources` and
   `config_revision`; defaults and environment values are not written to the

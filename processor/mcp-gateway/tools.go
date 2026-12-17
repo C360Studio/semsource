@@ -19,7 +19,7 @@ import (
 // the tool's JSON Schema (with these descriptions) from the struct tags.
 type AddSourceInput struct {
 	Type      string   `json:"type" jsonschema:"source type: repo (fans out to git+ast+docs+config), git, docs, config, or url"`
-	Path      string   `json:"path,omitempty" jsonschema:"local filesystem path to index in place (a mounted repo/worktree); must be under an allowlisted root"`
+	Path      string   `json:"path,omitempty" jsonschema:"absolute filesystem path on the server to index in place (a mounted repo/worktree); must be under an allowlisted root"`
 	URL       string   `json:"url,omitempty" jsonschema:"remote URL (git remote or http url) — an alternative to path"`
 	Branch    string   `json:"branch,omitempty" jsonschema:"git branch or ref to track"`
 	Language  string   `json:"language,omitempty" jsonschema:"primary code language (go, typescript, javascript, java, python, svelte)"`
@@ -85,7 +85,7 @@ func (c *Component) addSource(ctx context.Context, _ *mcp.CallToolRequest, in Ad
 		return nil, nil, err
 	}
 
-	req := sourcemanifest.AddRequest{Source: src, Provenance: sourcemanifest.Provenance{Actor: in.Actor}}
+	req := sourcemanifest.AddRequest{Source: src, Provenance: sourcemanifest.Provenance{Actor: in.Actor, Route: sourcemanifest.RouteMCP}}
 	data, err := json.Marshal(&req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal add request: %w", err)

@@ -78,6 +78,7 @@ func (c *Component) handleAddHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Provenance.Route = RouteHTTP
 	reply := c.addSource(r.Context(), req, *cfg)
 	status := http.StatusOK
 	if reply.Error != nil && len(reply.Components) == 0 {

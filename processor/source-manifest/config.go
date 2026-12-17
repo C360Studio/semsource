@@ -82,6 +82,11 @@ type ManifestSource struct {
 	Watch          bool     `json:"watch"`
 	PollInterval   string   `json:"poll_interval,omitempty"`
 	IndexInterval  string   `json:"index_interval,omitempty"`
+
+	// AdmittedOver is the external route that admitted the source under
+	// source_roots. Every boot checks such an entry again (RecheckAdmitted).
+	// Empty for the file's, discovered, and in-mesh sources, which are trusted.
+	AdmittedOver Route `json:"admitted_over,omitempty"`
 }
 
 // Validate checks the configuration for errors.
