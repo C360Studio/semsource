@@ -123,8 +123,8 @@ func (e *Entity) Triples() []message.Triple {
 // its own body handle, linked to the parent document by CodeBelongs.
 //
 // Passages exist because the substrate embeds one vector per entity from text
-// truncated at 8000 characters, so a whole-file entity both dilutes the vector
-// and silently loses everything past the cut. They carry the parent's FilePath
+// cut at 4,000 characters (see passageBounds), so a whole-file entity both
+// dilutes the vector and silently loses everything past the cut. They carry the parent's FilePath
 // deliberately — the staleness pass groups by path to decide liveness, and a
 // passage with no path predicate is skipped outright.
 type PassageEntity struct {

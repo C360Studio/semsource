@@ -440,24 +440,24 @@ func TestPassageMentionsUnderKeyPrefix(t *testing.T) {
 
 // A token cut by a hard passage cut belongs to neither passage, so no passage
 // records text it does not hold. Each fixture is one paragraph with no
-// sentence end, so the splitter cuts it at byte 6000 (the hard max). The token
+// sentence end, so the splitter cuts it at byte 3500 (the hard max). The token
 // is the whole construct: a span with its backticks, a link through its ')',
 // a macro through its ']'. The ordinary tokens on either side are kept.
 //
 // spec: doc-code-links / A passage records the code it names
 func TestPassageMentionsAtHardCut(t *testing.T) {
-	// "`Before` " is 9 bytes; 5985 filler bytes and a space reach 5995.
-	filler := "`Before` " + strings.Repeat("w", 5985) + " "
-	// 5976 filler bytes and a space reach 5986.
-	adocFiller := "`Before` " + strings.Repeat("w", 5976) + " "
-	// 5965 filler bytes and a space reach 5975.
-	early := "`Before` " + strings.Repeat("w", 5965) + " "
+	// "`Before` " is 9 bytes; 3485 filler bytes and a space reach 3495.
+	filler := "`Before` " + strings.Repeat("w", 3485) + " "
+	// 3476 filler bytes and a space reach 3486.
+	adocFiller := "`Before` " + strings.Repeat("w", 3476) + " "
+	// 3465 filler bytes and a space reach 3475.
+	early := "`Before` " + strings.Repeat("w", 3465) + " "
 	crossing := "[" + strings.Repeat("t", 200) + "](pkg/b.go)"
 	cases := []struct {
 		name, path, content string
 		want                [][]string
 	}{
-		// [a](pkg/a.go) ends at 5988, wholly before the cut; the next link
+		// [a](pkg/a.go) ends at 3488, wholly before the cut; the next link
 		// crosses it. The first link's range stops at its own ')'.
 		{"a whole link before a crossing one", "README.md", early + "[a](pkg/a.go) " + crossing + " `After`\n",
 			[][]string{{"id//Before", "pkg/a.go"}, {"id//After"}}},
@@ -466,12 +466,12 @@ func TestPassageMentionsAtHardCut(t *testing.T) {
 		{"a whole link after a crossing one", "README.md", filler + crossing + " [c](pkg/c.go) `After`\n",
 			[][]string{{"id//Before"}, {"pkg/c.go", "id//After"}}},
 		{"code span text crossing", "README.md", filler + "`" + strings.Repeat("a", 200) + "` `After`\n", nil},
-		// The text ends at 6000; only the closing backtick is past the cut.
+		// The text ends at 3500; only the closing backtick is past the cut.
 		{"code span closing backtick", "README.md", filler + "`aaaa` `After`\n", nil},
 		{"link label crossing", "README.md", filler + "[" + strings.Repeat("t", 200) + "](pkg/cut.go) `After`\n", nil},
-		// The label [x] ends at 5998; the destination crosses the cut.
+		// The label [x] ends at 3498; the destination crosses the cut.
 		{"link destination crossing", "README.md", filler + "[x](pkg/cut.go) `After`\n", nil},
-		// link:a.go[ ends at 5996; its text and ']' cross the cut.
+		// link:a.go[ ends at 3496; its text and ']' cross the cut.
 		{"asciidoc macro text crossing", "guide.adoc", adocFiller + "link:a.go[descriptive] `After`\n", nil},
 	}
 	for _, tc := range cases {

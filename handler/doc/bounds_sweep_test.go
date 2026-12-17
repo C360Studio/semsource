@@ -26,6 +26,8 @@ import (
 // whole stack. This narrows the candidates worth spending a live A/B on; the A/B
 // still decides. Treating the distribution as the answer would be measuring a
 // proxy for the thing rather than the thing.
+//
+// spec: doc-passage-chunking / Splitting is deterministic and respects document structure
 func TestBoundsSweep(t *testing.T) {
 	corpus := os.Getenv("SCORECARD_CORPUS")
 	if corpus == "" {
@@ -44,7 +46,7 @@ func TestBoundsSweep(t *testing.T) {
 	for _, c := range candidates {
 		var sizes []int
 		for _, d := range docs {
-			for _, p := range doc.SplitPassagesBounded(d.content, c.ceiling, c.floor, 6000, false) {
+			for _, p := range doc.SplitPassagesBounded(d.content, c.ceiling, c.floor, max(c.ceiling, doc.PassageHardMax), false) {
 				sizes = append(sizes, p.End-p.Start)
 			}
 		}
@@ -115,7 +117,7 @@ func separates(docs []corpusDoc, rel string, c struct{ ceiling, floor int }, goo
 			continue
 		}
 		var goodAt, badAt = -1, -1
-		for _, p := range doc.SplitPassagesBounded(d.content, c.ceiling, c.floor, 6000, false) {
+		for _, p := range doc.SplitPassagesBounded(d.content, c.ceiling, c.floor, max(c.ceiling, doc.PassageHardMax), false) {
 			if goodAt < 0 && strings.Contains(p.Body, good) {
 				goodAt = p.Ordinal
 			}

@@ -306,11 +306,11 @@ Bands exist so a score can be read rather than just totalled.
   isolate phrasing from retrieval; see below.
 
 `doc-early` versus `doc-late` is the load-bearing split for passage chunking. The
-substrate truncates embedding text at 8000 characters, so before chunking a
-document's tail was silently unindexed. On this repository the README's own cut
-falls right after the "UI profile" section: Quick Start, Source Types and the CLI
-Reference sit before it; the Port Map, Status Phases, Config File and the whole
-Fusion API sit after.
+substrate in use when the bands were set cut embedding text at 8,000 characters
+(graph-embedding's default is 4,000 today), so before chunking a document's tail
+was silently unindexed. On this repository the README's own cut fell right after the "UI profile" section: Quick Start, Source Types and the CLI
+Reference sat before it; the Port Map, Status Phases, Config File and the whole
+Fusion API sat after.
 
 **`doc-early` is the control and it is not decoration.** A set made only of
 `doc-late` questions would be rigged — chunking would improve it by construction.
@@ -409,7 +409,7 @@ caller into the callee's file, or a new doc summarizing both sides of a join,
 makes the question single-passage-answerable without anyone noticing. So it gets
 the discrimination treatment: `check-composition.py` scans the corpus before
 every scored run and FAILS any composition question whose full fact set co-occurs
-in one window. Doc windows are 6000 B — the splitter's `hardMax`, not its 2000 B
+in one window. Doc windows are 3500 B — the splitter's `hardMax`, not its 2000 B
 ceiling, because a fenced block is kept whole past the ceiling and gating on the
 smaller number would admit a question one oversized passage answers. Code and
 config files are one window each: a symbol body never extends beyond its file,
