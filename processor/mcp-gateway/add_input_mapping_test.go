@@ -10,14 +10,34 @@ import (
 // media validate Paths, not Path), and the polyglot languages list must ride
 // through (compose-packaging-hardening D4). Every mapped entry must pass
 // SourceEntry.Validate — the exact gate that made add_source{type:docs,path}
-// an unconditional VALIDATION_FAILED before this mapping existed.
+// and add_source{type:url,url} unconditional VALIDATION_FAILEDs before their
+// mappings existed. A git or repo url stays singular: their validation reads URL.
+//
+// spec: openspec/specs/mcp-gateway-contract/spec.md#Requirement: add_source is a namespaced NATS ingest request
 func TestSourceEntryFromAddInput(t *testing.T) {
 	cases := []struct {
 		name      string
 		in        AddSourceInput
 		wantPath  string
 		wantPaths []string
+		wantURL   string
+		wantURLs  []string
 	}{
+		{
+			name:     "url maps to plural",
+			in:       AddSourceInput{Type: "url", URL: "https://example.com/docs"},
+			wantURLs: []string{"https://example.com/docs"},
+		},
+		{
+			name:    "git url stays singular",
+			in:      AddSourceInput{Type: "git", URL: "https://example.com/x.git"},
+			wantURL: "https://example.com/x.git",
+		},
+		{
+			name:    "repo url stays singular",
+			in:      AddSourceInput{Type: "repo", URL: "https://example.com/x.git"},
+			wantURL: "https://example.com/x.git",
+		},
 		{
 			name:      "docs path maps to plural",
 			in:        AddSourceInput{Type: "docs", Path: "/workspace"},
@@ -52,6 +72,12 @@ func TestSourceEntryFromAddInput(t *testing.T) {
 			}
 			if !slices.Equal(src.Paths, tc.wantPaths) {
 				t.Errorf("Paths = %v, want %v", src.Paths, tc.wantPaths)
+			}
+			if src.URL != tc.wantURL {
+				t.Errorf("URL = %q, want %q", src.URL, tc.wantURL)
+			}
+			if !slices.Equal(src.URLs, tc.wantURLs) {
+				t.Errorf("URLs = %v, want %v", src.URLs, tc.wantURLs)
 			}
 			if !slices.Equal(src.Languages, tc.in.Languages) {
 				t.Errorf("Languages = %v, want %v", src.Languages, tc.in.Languages)
