@@ -81,7 +81,7 @@ The lifecycle status route SHALL remain authenticated and return HTTP 410 with e
 
 ### Requirement: A path-based registration is confined to the resolved source roots
 
-The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root or that cannot be resolved. Both boundaries SHALL enforce the `source_roots` that `semsource.json` held when the process started, whatever the retained configuration holds and whether or not `config_revision` changed.
+The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root, that cannot be resolved, or that is not absolute. Both boundaries SHALL enforce the `source_roots` that `semsource.json` held when the process started, whatever the retained configuration holds and whether or not `config_revision` changed.
 
 #### Scenario: A path inside a root is accepted
 
@@ -142,6 +142,13 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **WHEN** it restarts on the same retained store and a path-based source is added over HTTP and over MCP
 - **THEN** both routes admit or refuse a path by the edited list
 - **AND** the boot does not report the `source_roots` edit as not applied
+
+#### Scenario: A relative path is refused
+
+- **GIVEN** a relative path that, resolved against the server's working directory, lies beneath a listed root
+- **WHEN** a path-based source is added over HTTP or MCP
+- **THEN** the request is refused with an error that asks for an absolute path and names `source_roots`
+- **AND** no component configuration is written
 
 ### Requirement: HTTP source registration requires a JSON content type
 
@@ -217,3 +224,45 @@ SemSource's current ingestion status.
 - **GIVEN** a caller added a source and received `status_subject`
 - **WHEN** it sends a NATS request to that subject
 - **THEN** it receives the current status, including `phase` and the per-source entries
+
+### Requirement: A source admitted over HTTP or MCP is checked again at every boot
+
+SemSource SHALL record the route, HTTP or MCP, on the retained entry of a source admitted over it. At every boot, before components start, it SHALL apply the registration check to each such entry with the file's `source_roots`. An entry that fails SHALL be left out of that boot and of its served manifest and expected count, with a warning naming instances, route and reason. The retained configuration SHALL keep the entry. Sources from the file or the in-mesh NATS subject SHALL NOT be checked.
+
+#### Scenario: A narrowed list stops a source already admitted
+
+- **GIVEN** a source admitted over HTTP or MCP, and a `source_roots` the operator then narrowed to exclude its path
+- **WHEN** SemSource restarts on the same retained store
+- **THEN** the source's components do not start and a warning names them and `source_roots`
+- **AND** the boot reaches ready without waiting for them
+
+#### Scenario: A directory replaced by a link out of the roots is not read
+
+- **GIVEN** an admitted directory that was replaced by a symbolic link to a directory outside every root
+- **WHEN** SemSource restarts
+- **THEN** the source is left out and nothing under the link's target is ingested
+- **AND** facts ingested before the restart stay in the graph
+
+#### Scenario: A request body cannot choose the recorded route
+
+- **WHEN** an HTTP add request carries a route of its own, or an empty one
+- **THEN** the retained entry records HTTP
+
+#### Scenario: A refused source returns once it passes
+
+- **GIVEN** a source left out of one boot because its path was outside the list or did not exist
+- **WHEN** the list or the directory is restored and SemSource restarts
+- **THEN** the source runs again without being added again
+
+#### Scenario: A refused source can be removed
+
+- **GIVEN** a source left out of the running boot
+- **WHEN** its removal is requested by instance name
+- **THEN** the removal succeeds and the next boot no longer checks it
+
+#### Scenario: Operator-trusted sources are not checked
+
+- **GIVEN** a source in the configuration file, also when the same path was added again over HTTP or MCP, and a source added over the in-mesh NATS subject, both outside `source_roots`
+- **WHEN** SemSource restarts
+- **THEN** both run
+

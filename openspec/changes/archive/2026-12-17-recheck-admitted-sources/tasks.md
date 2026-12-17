@@ -46,6 +46,6 @@
   with `SEMSOURCE_API_TOKEN` set and unset.
 - [x] 3.2 `task verify`, integration tests with `-race` on the touched packages, and the reproduction repeated with the
   built binary.
-- [ ] 3.3 Archive this change after the approving review record.
+- [x] 3.3 Archive this change after the approving review record.
 
 This change touches no gate file.
