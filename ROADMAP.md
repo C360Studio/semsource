@@ -125,6 +125,19 @@ with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; two of the band's misses are parked as
 ideas (#638, #639).
 
+## Unreleased
+
+For the release after beta.18; its release detail takes these over.
+
+- **Exported predicate IRIs have a new base** (#444). SemSource's own terms move
+  from `https://semspec.dev/ontology/` to `https://w3id.org/c360/semsource/`,
+  and `code/`, `agentic/`, `source/` and `convention/` keep their names under
+  it. `code.relationship.calls`, for example, now exports as
+  `https://w3id.org/c360/semsource/code/calls`. Update anything that matches the
+  old IRIs in RDF made from SemSource facts. Terms mapped to BFO, Dublin Core,
+  PROV or schema.org keep their IRIs. Predicate names, entity IDs and stored
+  facts do not change, so this needs no reseed.
+
 ## v1.0.0-beta.18: The Inventory Question
 
 The ninth SemEngine release. It carries milestone L: an agent asks what a

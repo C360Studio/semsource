@@ -413,10 +413,16 @@ jobs:
             if [ "$r" != "success" ]; then echo "required check did not succeed: $r"; exit 1; fi
           done
 
+  # Both images publish only after Required, the aggregate that gates merges, so
+  # a release tag on a red commit publishes nothing (#469).
   build-and-push:
-    needs: [test, lint, test-integration]
+    needs: required
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+      version: ${{ steps.meta.outputs.version }}
     permissions:
       contents: read
       packages: write
@@ -451,6 +457,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       - uses: docker/build-push-action@v7
+        id: build
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -462,12 +469,71 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
+  # The arm64 binary above is built under QEMU, so each architecture pulls the
+  # published digest and runs it on its own native runner (#469). This runs
+  # after the push: a failure files the red-main issue, it does not unpublish.
+  core-release-smoke:
+    needs: build-and-push
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ghcr.io/c360studio/semsource@${{ needs.build-and-push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # `latest` is skipped: a later main push may already have moved it.
+      - name: Check that every published tag names the published digest
+        env:
+          DIGEST: ${{ needs.build-and-push.outputs.digest }}
+          TAGS: ${{ needs.build-and-push.outputs.tags }}
+        run: |
+          checked=0
+          for tag in $TAGS; do
+            case "$tag" in *:latest) continue ;; esac
+            got=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$tag")
+            echo "$tag -> $got"
+            [ "$got" = "$DIGEST" ] || { echo "$tag does not name $DIGEST" >&2; exit 1; }
+            checked=$((checked + 1))
+          done
+          [ "$checked" -gt 0 ] || { echo "no immutable tag was published" >&2; exit 1; }
+
+      - name: Pull the published image for this architecture
+        run: |
+          docker pull "$IMAGE"
+          arch=$(docker image inspect --format '{{.Architecture}}' "$IMAGE")
+          [ "$arch" = "${{ matrix.arch }}" ] || { echo "pulled $arch, want ${{ matrix.arch }}" >&2; exit 1; }
+
+      - name: Core profile smoke on the published image
+        env:
+          SEMSOURCE_SMOKE_IMAGE: ${{ env.IMAGE }}
+          SEMSOURCE_SMOKE_VERSION: ${{ needs.build-and-push.outputs.version }}
+        run: ./scripts/core-profile-smoke.sh
+
   # Each platform builds on its own native runner and pushes by digest; the
   # publish-ui job below merges the digests into one tagged index. arm64 does
   # not run under QEMU: node/npm hit an intermittent SIGILL in `npm ci` under
   # emulation and hung the job to its timeout (semsource#219).
   publish-ui-build:
-    needs: [test, lint, ui-quality]
+    needs: required
     strategy:
       fail-fast: true
       matrix:
@@ -679,7 +745,10 @@ jobs:
         test-integration,
         lint,
         ui-quality,
+        e2e-local,
+        required,
         build-and-push,
+        core-release-smoke,
         publish-ui-build,
         publish-ui,
         ui-release-smoke,
@@ -700,7 +769,7 @@ jobs:
           script: |
             const title = "CI is red on main";
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const body = `Main-branch CI failed: ${runUrl}\n\ncommit: ${context.sha}\n\n` +
+            const body = `CI failed on ${context.ref}: ${runUrl}\n\ncommit: ${context.sha}\n\n` +
               "A red main blocks the tag gate. Triage the failing job before merging more work.";
             const { data: open } = await github.rest.issues.listForRepo({
               ...context.repo, state: "open", labels: "ci-red-main", per_page: 1,

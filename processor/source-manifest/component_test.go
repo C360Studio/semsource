@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/c360studio/semengine/component"
-	"github.com/c360studio/semengine/message"
 )
 
+// spec: source-lifecycle / The manifest mirrors the running set
 func TestNewComponent_ValidConfig(t *testing.T) {
 	cfg := Config{
 		Namespace: "acme",
@@ -20,7 +20,6 @@ func TestNewComponent_ValidConfig(t *testing.T) {
 			{Type: "ast", Path: "./src", Language: "go", Watch: true},
 			{Type: "git", URL: "https://github.com/acme/app", Branch: "main"},
 		},
-		Ports: DefaultConfig().Ports,
 	}
 	rawCfg, err := json.Marshal(cfg)
 	if err != nil {
@@ -124,27 +123,7 @@ func TestManifestPayload_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestManifestPayload_DoesNotDeclareIndexingProfile(t *testing.T) {
-	payload := any(&ManifestPayload{})
-	if _, ok := payload.(message.IndexingProfiler); ok {
-		t.Fatal("ManifestPayload should not declare a semantic indexing profile")
-	}
-}
-
-func TestManifestPayload_Schema(t *testing.T) {
-	p := &ManifestPayload{}
-	schema := p.Schema()
-	if schema.Domain != "semsource" {
-		t.Errorf("domain = %q, want %q", schema.Domain, "semsource")
-	}
-	if schema.Category != "manifest" {
-		t.Errorf("category = %q, want %q", schema.Category, "manifest")
-	}
-	if schema.Version != "v1" {
-		t.Errorf("version = %q, want %q", schema.Version, "v1")
-	}
-}
-
+// spec: advertised-surface-coverage / The default component set is pinned
 func TestComponent_Registration(t *testing.T) {
 	reg := component.NewRegistry()
 	if err := Register(reg); err != nil {
@@ -163,8 +142,9 @@ func TestComponent_Registration(t *testing.T) {
 	}
 }
 
+// spec: ingestion-readiness / Readiness sub-signals are present and honest on every surface
 func TestComponent_Health_NotStarted(t *testing.T) {
-	cfg := Config{Namespace: "acme", Ports: DefaultConfig().Ports}
+	cfg := Config{Namespace: "acme"}
 	rawCfg, _ := json.Marshal(cfg)
 	comp, err := NewComponent(rawCfg, component.Dependencies{})
 	if err != nil {
@@ -180,20 +160,25 @@ func TestComponent_Health_NotStarted(t *testing.T) {
 	}
 }
 
-func TestComponent_OutputPorts(t *testing.T) {
-	cfg := Config{Namespace: "acme", Ports: DefaultConfig().Ports}
-	rawCfg, _ := json.Marshal(cfg)
-	comp, err := NewComponent(rawCfg, component.Dependencies{})
+// spec: ingestion-readiness / A full ingest transport stream SHALL NOT stop SemSource from starting
+func TestComponent_DeclaresNoOutputPorts(t *testing.T) {
+	// A stored config written before #468 still carries ports for the former
+	// broadcasts; they must not be advertised again.
+	raw := json.RawMessage(`{"namespace":"acme","ports":{"outputs":[{"name":"graph.ingest.status",` +
+		`"config":{"stream_name":"GRAPH","subjects":["graph.ingest.status"]}}]}}`)
+	comp, err := NewComponent(raw, component.Dependencies{})
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	ports := comp.(*Component).OutputPorts()
-	if len(ports) != 3 {
-		t.Fatalf("output ports count = %d, want 3", len(ports))
+	if ports := comp.(*Component).OutputPorts(); len(ports) != 0 {
+		t.Errorf("OutputPorts() = %+v, want none", ports)
 	}
-	if ports[0].Name != "graph.ingest" {
-		t.Errorf("port name = %q, want %q", ports[0].Name, "graph.ingest")
+	declared, err := DeclarePorts(raw, "source-manifest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(declared.Outputs) != 0 {
+		t.Errorf("DeclarePorts() outputs = %+v, want none", declared.Outputs)
 	}
 }
 
@@ -522,23 +507,7 @@ func newTestLogger() *slog.Logger {
 	return slog.Default()
 }
 
-func TestDefaultConfig(t *testing.T) {
-	cfg := DefaultConfig()
-	if cfg.Ports == nil {
-		t.Fatal("default config ports is nil")
-	}
-	if len(cfg.Ports.Outputs) != 3 {
-		t.Fatalf("outputs count = %d, want 3", len(cfg.Ports.Outputs))
-	}
-	js, ok := cfg.Ports.Outputs[0].Config.(component.JetStreamPort)
-	if !ok {
-		t.Fatalf("output config type = %T, want component.JetStreamPort", cfg.Ports.Outputs[0].Config)
-	}
-	if len(js.Subjects) != 1 || js.Subjects[0] != "graph.ingest.manifest" {
-		t.Errorf("output subjects = %v, want [graph.ingest.manifest]", js.Subjects)
-	}
-}
-
+// spec: ingestion-readiness / Ready means seeded
 func TestStatusAggregator_KeysByInstanceName(t *testing.T) {
 	agg := newStatusAggregator(3)
 
@@ -734,19 +703,5 @@ func TestStatusPayload_RoundTrip(t *testing.T) {
 	}
 	if src.EntityCount != 500 {
 		t.Errorf("entity_count = %d, want 500", src.EntityCount)
-	}
-}
-
-func TestStatusPayload_Schema(t *testing.T) {
-	p := &StatusPayload{}
-	schema := p.Schema()
-	if schema.Domain != "semsource" {
-		t.Errorf("domain = %q, want %q", schema.Domain, "semsource")
-	}
-	if schema.Category != "status" {
-		t.Errorf("category = %q, want %q", schema.Category, "status")
-	}
-	if schema.Version != "v1" {
-		t.Errorf("version = %q, want %q", schema.Version, "v1")
 	}
 }

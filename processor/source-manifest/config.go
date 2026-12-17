@@ -1,18 +1,12 @@
 // Package sourcemanifest provides the source-manifest component for semsource.
-// It publishes a manifest of configured sources to the graph stream and
-// responds to NATS request/reply queries on graph.query.sources.
+// It serves the manifest of configured sources and the ingestion status in
+// response to NATS request/reply queries on graph.query.* and over HTTP.
 package sourcemanifest
 
-import (
-	"fmt"
-
-	"github.com/c360studio/semengine/component"
-)
+import "fmt"
 
 // Config holds configuration for the source-manifest component.
 type Config struct {
-	Ports *component.PortConfig `json:"ports" schema:"type:ports,description:Port configuration,category:basic"`
-
 	// Namespace is the organization namespace (e.g. "acme").
 	Namespace string `json:"namespace" schema:"type:string,description:Organization namespace,category:basic,required"`
 
@@ -27,8 +21,9 @@ type Config struct {
 	// marking status as degraded. Defaults to "120s".
 	SeedTimeout string `json:"seed_timeout,omitempty" schema:"type:string,description:Timeout waiting for all sources to report,category:advanced"`
 
-	// HeartbeatInterval is how often to re-publish status. Defaults to "30s".
-	HeartbeatInterval string `json:"heartbeat_interval,omitempty" schema:"type:string,description:Status heartbeat interval,category:advanced"`
+	// HeartbeatInterval is how often the served status is refreshed while no
+	// source reports. Defaults to "30s".
+	HeartbeatInterval string `json:"heartbeat_interval,omitempty" schema:"type:string,description:How often the served status is refreshed,category:advanced"`
 
 	// SemanticEnabled reports whether the composition runs a search index
 	// (graph-lexical at tier 0). Nil defaults to true; false reports
@@ -104,40 +99,7 @@ func (c *Config) Validate() error {
 
 // DefaultConfig returns the default configuration for the source-manifest component.
 func DefaultConfig() Config {
-	outputDefs := []component.PortDefinition{
-		{
-			Name: "graph.ingest",
-			Config: component.JetStreamPort{
-				StreamName: "GRAPH",
-				Subjects:   []string{"graph.ingest.manifest"},
-			},
-			Required:    true,
-			Description: "Source manifest broadcast for downstream consumers",
-		},
-		{
-			Name: "graph.ingest.status",
-			Config: component.JetStreamPort{
-				StreamName: "GRAPH",
-				Subjects:   []string{"graph.ingest.status"},
-			},
-			Required:    false,
-			Description: "Ingestion status broadcast for downstream consumers",
-		},
-		{
-			Name: "graph.ingest.predicates",
-			Config: component.JetStreamPort{
-				StreamName: "GRAPH",
-				Subjects:   []string{"graph.ingest.predicates"},
-			},
-			Required:    false,
-			Description: "Predicate schema broadcast for downstream consumers",
-		},
-	}
-
 	return Config{
-		Ports: &component.PortConfig{
-			Outputs: outputDefs,
-		},
 		SeedTimeout:       "120s",
 		HeartbeatInterval: "30s",
 	}

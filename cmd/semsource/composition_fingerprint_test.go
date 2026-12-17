@@ -32,6 +32,12 @@ var compositionFingerprints = map[int]string{
 	// 8 drops graph-ingest's ports.outputs, the only change semengine alpha.18's
 	// defaults make to the generated wiring (#772).
 	8: "a3508edb56e5e21f3a3931de073d0243eb0ebf707cf41d52ea09049929d567d8",
+	// 9 drops source-manifest's ports, which named the removed GRAPH broadcasts
+	// (#468).
+	9: "dc5dc1a57be623cd84ddd0342d3c3422ea9d4b3b2957e3e34e26a7079cbdb42a",
+	// 10 drops mcp-gateway's allowed_roots, which the gateway now takes from the
+	// file at every boot (#505).
+	10: "4f97de3ec50492e2bf426fb32cbee39a1913b8bcf85ab24a1f76cc41ab416898",
 }
 
 // tierOneCompositionFingerprints records, per composition generation from 6,
@@ -46,6 +52,10 @@ var tierOneCompositionFingerprints = map[int]string{
 	7: "48de937d72e5653504746477c53cbabc09ba98865cd31987c75d27ef9155611a",
 	// 8: see compositionFingerprints.
 	8: "32846e739d94dc8bfb6fd4f3b29e3922eaff1ea5d74b8c0ea75ce4899555f094",
+	// 9: see compositionFingerprints.
+	9: "cb99315607667862a773c34af4f93f70a6929b40482019459bef5148afe2034b",
+	// 10: see compositionFingerprints.
+	10: "47f8f449ccc08d3e01eb826f276d67b21a977005622f2541e69072b3fc6ae658",
 }
 
 // fingerprintFixture is a fixed configuration with every field the generator
@@ -167,15 +177,15 @@ func TestTierZeroWiringUnchangedByTierOne(t *testing.T) {
 
 // spec: openspec/specs/runtime-configuration/spec.md#Requirement: The composition version orders the binary and the operator
 func TestBuildSemstreamsConfigVersion(t *testing.T) {
-	// Generation 7. A generation bump updates these expectations with it.
+	// Generation 10. A generation bump updates these expectations with it.
 	tests := []struct {
 		name     string
 		revision int
 		want     string
 	}{
-		{name: "no revision keeps the generation's version", revision: 0, want: "8.0.0"},
-		{name: "revision is the minor position", revision: 2, want: "8.2.0"},
-		{name: "multi-digit revision", revision: 12, want: "8.12.0"},
+		{name: "no revision keeps the generation's version", revision: 0, want: "10.0.0"},
+		{name: "revision is the minor position", revision: 2, want: "10.2.0"},
+		{name: "multi-digit revision", revision: 12, want: "10.12.0"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

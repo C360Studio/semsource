@@ -81,7 +81,7 @@ The lifecycle status route SHALL remain authenticated and return HTTP 410 with e
 
 ### Requirement: A path-based registration is confined to the resolved source roots
 
-The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root or that cannot be resolved.
+The HTTP and MCP registration boundaries SHALL resolve symbolic links in the requested path and in each `source_roots` entry before the containment check, and MUST refuse a path whose resolved location is outside every resolved root or that cannot be resolved. Both boundaries SHALL enforce the `source_roots` that `semsource.json` held when the process started, whatever the retained configuration holds and whether or not `config_revision` changed.
 
 #### Scenario: A path inside a root is accepted
 
@@ -135,6 +135,13 @@ The HTTP and MCP registration boundaries SHALL resolve symbolic links in the req
 - **THEN** the request is refused with an error that names `source_roots`
 - **AND** a `.git` file whose git directory cannot be resolved is refused the same way, before any configuration is written
 - **AND** a linked worktree whose git directory and common directory, each resolved with links followed, lie inside a root is accepted
+
+#### Scenario: An edited list applies to both routes at the next restart
+
+- **GIVEN** a deployment that booted once, and whose `source_roots` the operator then narrowed or widened without changing `config_revision`
+- **WHEN** it restarts on the same retained store and a path-based source is added over HTTP and over MCP
+- **THEN** both routes admit or refuse a path by the edited list
+- **AND** the boot does not report the `source_roots` edit as not applied
 
 ### Requirement: HTTP source registration requires a JSON content type
 
@@ -200,3 +207,13 @@ A git source registered by path SHALL ingest history only when its registered di
 - **WHEN** the source ingests
 - **THEN** its commits are produced
 
+### Requirement: A registration reply names a status subject that answers
+
+The `status_subject` in a source-add reply and in a source handle SHALL be a NATS subject that answers a request with
+SemSource's current ingestion status.
+
+#### Scenario: A caller polls the subject it was given
+
+- **GIVEN** a caller added a source and received `status_subject`
+- **WHEN** it sends a NATS request to that subject
+- **THEN** it receives the current status, including `phase` and the per-source entries

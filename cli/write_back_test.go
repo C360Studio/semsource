@@ -31,7 +31,7 @@ func TestSourceCommandsWriteOnlyTheFilesOwnContent(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "semsource.json")
-			writeFile(t, path, `{"namespace": "acme", "sources": [{"type": "ast", "path": "./src", "language": "go"}]}`)
+			writeFile(t, path, `{"namespace": "acme", "sources": [{"type": "ast", "path": "./src", "language": "go"}, {"type": "docs", "paths": ["docs/"]}]}`)
 			term, _ := newTestTerm("")
 			if err := tc.run(term, path); err != nil {
 				t.Fatal(err)

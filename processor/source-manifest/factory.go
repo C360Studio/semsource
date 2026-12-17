@@ -39,7 +39,7 @@ func Register(registry RegistryInterface, ingest ...IngestHandlerConfig) error {
 		Type:        "processor",
 		Protocol:    "manifest",
 		Domain:      "semsource",
-		Description: "Publishes configured source manifest to graph stream and serves NATS queries",
+		Description: "Serves the configured source manifest, predicate schema and ingestion status",
 		Version:     "0.1.0",
 	})
 }
@@ -53,8 +53,5 @@ func DeclarePorts(raw json.RawMessage, _ string) (component.PortConfig, error) {
 	if err := cfg.Validate(); err != nil {
 		return component.PortConfig{}, err
 	}
-	if cfg.Ports == nil {
-		return component.PortConfig{}, nil
-	}
-	return component.PortConfig{Outputs: cfg.Ports.Outputs}, nil
+	return component.PortConfig{}, nil
 }

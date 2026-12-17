@@ -6,15 +6,13 @@ import (
 	"testing"
 
 	"github.com/c360studio/semengine/message"
-	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
+	"github.com/c360studio/semsource/graph"
 )
 
-// TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry: source-manifest
-// publishes its manifest, predicate schema, and status broadcasts on GRAPH as
-// typed envelopes. Anything that decodes them with the payload registry the
-// service is built with, such as SemEngine's message logger, needs their
-// types registered; without sourcemanifest.RegisterPayloads in
-// buildPayloadRegistry the decode fails, and nothing else noticed (#270).
+// TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry: entities are the one
+// payload SemSource publishes as a typed envelope. graph-ingest decodes them
+// with the payload registry the service is built with, so their type must be
+// registered there (#270).
 //
 // spec: openspec/specs/advertised-surface-coverage/spec.md#Requirement: Published envelopes decode through the bootstrap registry
 func TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry(t *testing.T) {
@@ -28,9 +26,7 @@ func TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry(t *testing.T) {
 		msgType message.Type
 		payload message.Payload
 	}{
-		{sourcemanifest.ManifestType, &sourcemanifest.ManifestPayload{Namespace: "acme"}},
-		{sourcemanifest.PredicatesType, &sourcemanifest.PredicateSchemaPayload{}},
-		{sourcemanifest.StatusType, &sourcemanifest.StatusPayload{Namespace: "acme", Phase: "ready"}},
+		{graph.EntityType, &graph.EntityPayload{ID: "acme.test-a1b2c3.repo.git.commit.one", IndexingProfileHint: graph.IndexingProfileControl}},
 	}
 	for _, p := range published {
 		t.Run(p.msgType.String(), func(t *testing.T) {

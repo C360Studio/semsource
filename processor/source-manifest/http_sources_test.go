@@ -303,6 +303,7 @@ func TestHandleSourceHTTP_NotFound(t *testing.T) {
 	}
 }
 
+// spec: source-lifecycle / A registration reply names a status subject that answers
 func TestHandleSourceHTTP_ReturnsHandle(t *testing.T) {
 	// Register a docs source in the manifest, then resolve its instance name via
 	// the same sourcespawn.Build the handler uses, and GET that handle.
@@ -330,6 +331,10 @@ func TestHandleSourceHTTP_ReturnsHandle(t *testing.T) {
 	}
 	if h.InstanceName != instance || h.SourceType != "docs" || h.Mode != "snapshot" {
 		t.Fatalf("unexpected handle: %+v", h)
+	}
+	// The subject graph.query.status is served by source-manifest itself.
+	if h.StatusSubject != "graph.query.status" {
+		t.Errorf("status_subject = %q, want graph.query.status", h.StatusSubject)
 	}
 }
 

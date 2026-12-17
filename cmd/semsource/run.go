@@ -385,11 +385,13 @@ func buildPayloadRegistry() (*payloadregistry.Registry, error) {
 func registerSemsourceFactories(registry *component.Registry, wiring ...componentWiring) error {
 	var ingest []sourcemanifest.IngestHandlerConfig
 	var scopes, versions map[string][]string
+	var sourceRoots []string
 	if len(wiring) > 0 {
 		scopes = wiring[0].ScopeSystems
 		versions = wiring[0].ConfiguredVersions
 		if wiring[0].Ingest != nil {
 			ingest = append(ingest, *wiring[0].Ingest)
+			sourceRoots = wiring[0].Ingest.AllowedRoots
 		}
 	}
 	for name, fn := range map[string]func() error{
@@ -408,7 +410,7 @@ func registerSemsourceFactories(registry *component.Registry, wiring ...componen
 		"filestore":          func() error { return filestore.Register(registry) },
 		"source-manifest":    func() error { return sourcemanifest.Register(registry, ingest...) },
 		"code-context":       func() error { return codecontext.Register(registry, scopes) },
-		"mcp-gateway":        func() error { return mcpgateway.Register(registry) },
+		"mcp-gateway":        func() error { return mcpgateway.Register(registry, sourceRoots) },
 		"supersession":       func() error { return supersession.Register(registry, versions) },
 	} {
 		if err := fn(); err != nil {
@@ -570,8 +572,11 @@ func wrapNATSConnError(err error, url string) error {
 // a repo source's poll_interval reaching its git children (#540): the
 // fingerprint fixture holds no repo source, so 7 records 6's fingerprints. 8 is
 // the semengine alpha.18 pin: graph-ingest declares the buckets it writes itself
-// and refuses the ports.outputs a generation 7 store retains (#772).
-const compositionGeneration = 8
+// and refuses the ports.outputs a generation 7 store retains (#772). 9 is
+// source-manifest without the ports of its former GRAPH broadcasts (#468). 10 is
+// mcp-gateway without allowed_roots, which it now takes from the file at every
+// boot (#505).
+const compositionGeneration = 10
 
 // buildSemstreamsConfig constructs a semstreams config.Config from the semsource
 // config: source components, the manifest, the full graph subsystem, the
@@ -733,12 +738,13 @@ func supersessionComponentConfig() (types.ComponentConfig, error) {
 
 // mcpGatewayComponentConfig builds the mcp-gateway component config. The bearer
 // token is NOT set here — the component reads SEMSOURCE_API_TOKEN from the
-// environment so the secret never lands in the config KV.
+// environment so the secret never lands in the config KV. source_roots is not
+// set here either: the factory receives it from the file at every boot
+// (registerSemsourceFactories), so both add routes enforce one list (#505).
 func mcpGatewayComponentConfig(cfg *config.Config) (types.ComponentConfig, error) {
 	cfgMap := map[string]any{
 		"namespace":     cfg.Namespace,
 		"mcp_path":      "/mcp",
-		"allowed_roots": cfg.SourceRoots,
 		"instance_name": "mcp-gateway",
 	}
 	if !cfg.Graph.LexicalSearchEnabled() {
@@ -766,26 +772,6 @@ func manifestComponentConfig(cfg *config.Config, org string, sourceCount int) (t
 		manifestSources = append(manifestSources, sourcemanifest.ManifestSourceFromEntry(src))
 	}
 	cfgMap := map[string]any{
-		"ports": map[string]any{
-			"outputs": []component.PortDefinition{
-				{
-					Name:        "graph.ingest",
-					Required:    true,
-					Description: "Source manifest broadcast for downstream consumers",
-					Config:      component.JetStreamPort{StreamName: "GRAPH", Subjects: []string{"graph.ingest.manifest"}},
-				},
-				{
-					Name:        "graph.ingest.status",
-					Description: "Ingestion status broadcast for downstream consumers",
-					Config:      component.JetStreamPort{StreamName: "GRAPH", Subjects: []string{"graph.ingest.status"}},
-				},
-				{
-					Name:        "graph.ingest.predicates",
-					Description: "Predicate schema broadcast for downstream consumers",
-					Config:      component.JetStreamPort{StreamName: "GRAPH", Subjects: []string{"graph.ingest.predicates"}},
-				},
-			},
-		},
 		"namespace":             org,
 		"sources":               manifestSources,
 		"expected_source_count": sourceCount,
@@ -871,8 +857,8 @@ func graphSubsystemComponents(cfg *config.Config) (semconfig.ComponentConfigs, e
 			compType: types.ComponentTypeProcessor,
 			configMap: map[string]any{
 				// Our entity_stream differs from graph-ingest's DefaultConfig
-				// (entities arrive on the GRAPH stream's graph.ingest.*
-				// subjects, not the default ENTITY stream). Starting from
+				// (entities arrive on the GRAPH stream's graph.ingest.entity
+				// subject, not the default ENTITY stream). Starting from
 				// graphingest.DefaultConfig().Ports preserves the canonical
 				// mutations port definition without hand-copying.
 				"ports": graphIngestPorts,
@@ -1006,10 +992,6 @@ func graphStreamConfig(cfg *config.Config) semconfig.StreamConfigs {
 	sc := semconfig.StreamConfig{
 		Subjects: []string{
 			"graph.ingest.entity",
-			"graph.ingest.batch",
-			"graph.ingest.manifest",
-			"graph.ingest.status",
-			"graph.ingest.predicates",
 		},
 		Storage:  storage,
 		MaxBytes: maxBytes,
@@ -1021,15 +1003,15 @@ func graphStreamConfig(cfg *config.Config) semconfig.StreamConfigs {
 		// rather than everything published within MaxAge (#160: a restart
 		// within the hour republished into a full stream). Unlike interest
 		// retention, workqueue keeps a message published before graph-ingest's
-		// consumer binds. The cost is that no other consumer may read these
-		// subjects: the server refuses it at bind. No config field exists.
+		// consumer binds. The cost is that no other consumer may read this
+		// subject: the server refuses it at bind. No config field exists.
 		Retention: "workqueue",
 		// semengine requires an ordinary stream to declare its
 		// discard policy — it was hardcoded to "old" before, so the policy was
 		// never anyone's choice.
 		//
 		// "new" here, deliberately. GRAPH is the ingest TRANSPORT for
-		// graph.ingest.* (graph state itself lives in the ENTITY_STATES KV, so
+		// graph.ingest.entity (graph state itself lives in the ENTITY_STATES KV, so
 		// ADR-0008's retention-first rule is not in play). At the ceiling,
 		// "old" would silently evict published source facts before graph-ingest
 		// consumed them — producer-side surfaces all report healthy while the
@@ -1039,7 +1021,10 @@ func graphStreamConfig(cfg *config.Config) semconfig.StreamConfigs {
 		// budget, then fails it and counts the loss on the source's status, so
 		// the pressure is visible rather than silent. MaxAge still expires
 		// messages; with consumed ones removed, an expiry is always a message
-		// graph-ingest never applied, which takes it stalling for MaxAge.
+		// graph-ingest never applied, which takes it stalling for MaxAge. The one
+		// exception is the first hour after an upgrade from a release that also
+		// captured the manifest, status and predicate broadcasts (#468): the
+		// unread ones left behind expire too.
 		Discard: semconfig.StreamDiscardNew,
 	}
 

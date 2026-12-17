@@ -41,10 +41,6 @@ func newFakeStore() *fakeStore {
 				"GRAPH": semconfig.StreamConfig{
 					Subjects: []string{
 						"graph.ingest.entity",
-						"graph.ingest.batch",
-						"graph.ingest.manifest",
-						"graph.ingest.status",
-						"graph.ingest.predicates",
 					},
 					Storage:   "memory",
 					MaxBytes:  256 * 1024 * 1024,

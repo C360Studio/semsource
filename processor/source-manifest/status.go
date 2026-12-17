@@ -15,14 +15,9 @@ const (
 	// statusReportSubject is the internal NATS subject for source status reports.
 	statusReportSubject = "semsource.internal.status"
 
-	// statusSubject is the NATS subject for publishing status to consumers.
-	statusSubject = "graph.ingest.status"
-
-	// statusQuerySubject is the NATS subject for on-demand status queries.
+	// statusQuerySubject is the NATS subject for on-demand status queries. Add
+	// replies and source handles name it as status_subject.
 	statusQuerySubject = "graph.query.status"
-
-	// predicatesSubject is the NATS subject for publishing predicate schema.
-	predicatesSubject = "graph.ingest.predicates"
 
 	// predicatesQuerySubject is the NATS subject for on-demand predicate schema queries.
 	predicatesQuerySubject = "graph.query.predicates"
