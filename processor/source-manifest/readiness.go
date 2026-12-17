@@ -15,6 +15,10 @@ const ReadinessNote = "readiness is honest (semstreams ADR-066): index.ready mea
 	"(every configured source has finished its initial seed) AND the relevant index signal is ready; " +
 	"while status.phase is \"seeding\" a miss may simply be not-yet-ingested. For exact read-your-write " +
 	"freshness, compare the numeric indexed_revision field against your write's revision. " +
+	"lag is target_revision minus indexed_revision, a revision watermark and not the work remaining: it " +
+	"counts revisions that need no work, and can hold still while work lands and then drop to 0. Wait on " +
+	"ready; until then state \"building\" means work completed in about the last 30 s, and \"degraded\" " +
+	"means none did or something failed. " +
 	"doc_links.state says whether the doc-to-code links owed for sources indexed once (watch off, no " +
 	"index_interval) have landed: reconciled, or pending/retrying (doc_context and mentioned_in may " +
 	"lack them), or gave_up; none_requested says no such source asked, and nothing about watched " +
