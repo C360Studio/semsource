@@ -153,8 +153,8 @@ type Config struct {
 	// ModelRegistry is the semengine unified model-endpoint registry, passed
 	// straight through to the ServiceManager (ssCfg.ModelRegistry). Reuses the
 	// semengine model.Registry type directly — no bespoke shape. Nil = tier 0,
-	// no external model services. Nothing at tier 0 resolves from it; the
-	// tier 1 embedder that will is #234.
+	// no external model services. Nothing at tier 0 resolves from it;
+	// tier 1 (graph.semantic_search) resolves its embedding endpoint.
 	ModelRegistry *model.Registry `json:"model_registry,omitempty"`
 
 	// Metrics configures the Prometheus metrics endpoint.

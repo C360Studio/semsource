@@ -874,7 +874,7 @@ func graphSubsystemComponents(cfg *config.Config) (semconfig.ComponentConfigs, e
 				// (entities arrive on the GRAPH stream's graph.ingest.*
 				// subjects, not the default ENTITY stream). Starting from
 				// graphingest.DefaultConfig().Ports preserves the canonical
-				// mutations and entity_states port definitions without hand-copying.
+				// mutations port definition without hand-copying.
 				"ports": graphIngestPorts,
 			},
 		},
