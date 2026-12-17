@@ -1,7 +1,6 @@
 package sourcemanifest
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -36,16 +35,17 @@ func TestStatusAggregator_RemoveForgets(t *testing.T) {
 // TestComponent_RemovedSourceReportIgnored pins the resurrection race: an
 // in-flight periodic report from a deregistered component must not re-add a
 // phantom entry.
+//
+// spec: source-lifecycle / Removal is real and observable
 func TestComponent_RemovedSourceReportIgnored(t *testing.T) {
 	c := slowSeedComponent(t)
-	ctx := context.Background()
 
-	c.handleStatusReport(ctx, seedReport("ast-source-a", SourcePhaseWatching))
-	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseWatching))
-	c.dropSourceStatus(ctx, "doc-source-b")
+	c.handleStatusReport(seedReport("ast-source-a", SourcePhaseWatching))
+	c.handleStatusReport(seedReport("doc-source-b", SourcePhaseWatching))
+	c.dropSourceStatus("doc-source-b")
 
 	// The tearing-down component's last report arrives late.
-	c.handleStatusReport(ctx, seedReport("doc-source-b", SourcePhaseWatching))
+	c.handleStatusReport(seedReport("doc-source-b", SourcePhaseWatching))
 
 	c.statusMu.RLock()
 	data := c.statusData

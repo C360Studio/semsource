@@ -25,7 +25,7 @@ const (
 
 	// ingestReadyWhen is the canonical readiness condition returned in
 	// AddReply.ReadyWhen. Callers wait until the matching SourceStatus on
-	// graph.ingest.status reports a phase in this set.
+	// graph.query.status reports a phase in this set.
 	ingestReadyWhen = "after application restart: source_status.phase in ['watching', 'idle']"
 )
 
@@ -170,7 +170,7 @@ func (c *Component) addSource(ctx context.Context, req AddRequest, cfg IngestHan
 		ProjectionStatus: "unavailable",
 		DesiredChanged:   len(components) > 0,
 		RestartRequired:  len(components) > 0,
-		StatusSubject:    statusSubject,
+		StatusSubject:    statusQuerySubject,
 		ReadyWhen:        ingestReadyWhen,
 		Timestamp:        time.Now(),
 	}
@@ -258,11 +258,11 @@ func (c *Component) removeManifestSourceByInstance(instanceName string, opts sou
 }
 
 // dropSourceStatus removes a deregistered source from the status aggregator
-// and republishes the rebuilt status so the change is observable within one
+// and serves the rebuilt status so the change is observable within one
 // aggregation pass. The instance is also remembered as removed so an
 // in-flight periodic report from the tearing-down component cannot resurrect
 // a phantom status entry.
-func (c *Component) dropSourceStatus(ctx context.Context, instanceName string) {
+func (c *Component) dropSourceStatus(instanceName string) {
 	c.statusMu.Lock()
 	if c.removedSources == nil {
 		c.removedSources = make(map[string]struct{})
@@ -275,10 +275,6 @@ func (c *Component) dropSourceStatus(ctx context.Context, instanceName string) {
 	status := c.aggregator.buildStatus(c.config.Namespace)
 	c.storeStatusLocked(status)
 	c.statusMu.Unlock()
-
-	if err := c.publishPayload(ctx, StatusType, status, statusSubject); err != nil {
-		c.logger.Warn("failed to publish status after source removal", "error", err)
-	}
 }
 
 // ManifestSourceFromEntry preserves identity fields needed for desired-state handle matching.

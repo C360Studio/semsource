@@ -1,7 +1,6 @@
 package sourcemanifest
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 )
@@ -15,11 +14,10 @@ import (
 // spec: ingestion-readiness / A git source reports the commit and fetch its graph rests on
 func TestStatusCarriesGitFreshness(t *testing.T) {
 	c := slowSeedComponent(t)
-	ctx := context.Background()
 
 	// Wire bytes, not a marshalled struct: the producer's JSON names are the
 	// contract a remote caller reads.
-	c.handleStatusReport(ctx, []byte(`{
+	c.handleStatusReport([]byte(`{
 		"instance_name": "git-source-semengine",
 		"source_type": "git",
 		"phase": "watching",
@@ -33,7 +31,7 @@ func TestStatusCarriesGitFreshness(t *testing.T) {
 		"last_fetch_at": "2026-12-03T17:05:00Z",
 		"timestamp": "2026-12-03T17:05:01Z"
 	}`))
-	c.handleStatusReport(ctx, []byte(`{
+	c.handleStatusReport([]byte(`{
 		"instance_name": "ast-source-semengine",
 		"source_type": "ast",
 		"phase": "watching",

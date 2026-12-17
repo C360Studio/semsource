@@ -1,18 +1,13 @@
 package sourcemanifest
 
 import (
-	"encoding/json"
 	"time"
 
-	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semsource/internal/sourcestatus"
 )
 
-// StatusType is the message type for ingestion status payloads.
-var StatusType = message.Type{Domain: "semsource", Category: "status", Version: "v1"}
-
 // StatusPayload reports the ingestion lifecycle phase and per-source status.
-// Published to graph.ingest.status on the GRAPH stream.
+// Served on graph.query.status and over HTTP.
 type StatusPayload struct {
 	Namespace     string         `json:"namespace"`
 	Phase         string         `json:"phase"` // "seeding", "ready", "degraded"
@@ -106,22 +101,4 @@ type SourceError struct {
 	Code      SourceErrorCode `json:"code"`
 	Message   string          `json:"message"`
 	Timestamp time.Time       `json:"timestamp"`
-}
-
-// Schema implements message.Payload.
-func (p *StatusPayload) Schema() message.Type { return StatusType }
-
-// Validate implements message.Payload.
-func (p *StatusPayload) Validate() error { return nil }
-
-// MarshalJSON implements json.Marshaler.
-func (p *StatusPayload) MarshalJSON() ([]byte, error) {
-	type Alias StatusPayload
-	return json.Marshal((*Alias)(p))
-}
-
-// UnmarshalJSON implements json.Unmarshaler.
-func (p *StatusPayload) UnmarshalJSON(data []byte) error {
-	type Alias StatusPayload
-	return json.Unmarshal(data, (*Alias)(p))
 }

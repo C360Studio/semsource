@@ -63,7 +63,7 @@ func TestIntegration_FrozenDocSeedAsksForLinksOnceVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	tc := natstest.New(t, natstest.WithStreams(natstest.Stream{
-		Name: "GRAPH", Subjects: []string{"graph.ingest.entity", "graph.ingest.batch"},
+		Name: "GRAPH", Subjects: []string{"graph.ingest.entity"},
 	}))
 
 	watched := spawnedDocSource(t, tc, root, true)

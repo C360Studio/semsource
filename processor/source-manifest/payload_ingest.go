@@ -91,8 +91,8 @@ type AddedComponent struct {
 }
 
 // AddReply is the response to an AddRequest. Components is empty when Error
-// is non-nil. ReadyWhen describes the condition the caller can poll on
-// StatusSubject to know the source is graph-queryable (see ADR-0003).
+// is non-nil. ReadyWhen describes the condition the caller can poll for,
+// by sending requests to StatusSubject, to know the source is graph-queryable (see ADR-0003).
 type AddReply struct {
 	ProjectionStatus string           `json:"projection_status,omitempty"`
 	DesiredChanged   bool             `json:"desired_changed"`

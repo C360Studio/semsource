@@ -1,37 +1,13 @@
 package sourcemanifest
 
 import (
-	"encoding/json"
 	"time"
-
-	"github.com/c360studio/semengine/message"
 )
 
-// ManifestType is the message type for source manifest payloads.
-var ManifestType = message.Type{Domain: "semsource", Category: "manifest", Version: "v1"}
-
 // ManifestPayload describes the configured sources for this SemSource instance.
-// Published to the GRAPH stream at startup and available via graph.query.sources.
+// Served on graph.query.sources and over HTTP.
 type ManifestPayload struct {
 	Namespace string           `json:"namespace"`
 	Sources   []ManifestSource `json:"sources"`
 	Timestamp time.Time        `json:"timestamp"`
-}
-
-// Schema implements message.Payload.
-func (p *ManifestPayload) Schema() message.Type { return ManifestType }
-
-// Validate implements message.Payload.
-func (p *ManifestPayload) Validate() error { return nil }
-
-// MarshalJSON implements json.Marshaler.
-func (p *ManifestPayload) MarshalJSON() ([]byte, error) {
-	type Alias ManifestPayload
-	return json.Marshal((*Alias)(p))
-}
-
-// UnmarshalJSON implements json.Unmarshaler.
-func (p *ManifestPayload) UnmarshalJSON(data []byte) error {
-	type Alias ManifestPayload
-	return json.Unmarshal(data, (*Alias)(p))
 }

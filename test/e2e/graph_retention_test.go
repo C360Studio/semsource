@@ -243,33 +243,8 @@ const jsStoreFailed jetstream.ErrorCode = 10077
 type watchedWriter struct {
 	exited <-chan struct{}
 	stop   func()
-	// line is signalled (coalesced) after each output line is kept.
-	line chan struct{}
-	mu   sync.Mutex
-	out  strings.Builder
-}
-
-// awaitOutput waits until the output contains want and returns its offset.
-// It fails if semsource exits first or timeout passes.
-func (w *watchedWriter) awaitOutput(t *testing.T, want string, timeout time.Duration) int {
-	t.Helper()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	for {
-		if i := strings.Index(w.output(), want); i >= 0 {
-			return i
-		}
-		select {
-		case <-w.line:
-		case <-w.exited:
-			if i := strings.Index(w.output(), want); i >= 0 {
-				return i
-			}
-			t.Fatalf("semsource exited before logging %q\n%s", want, w.output())
-		case <-timer.C:
-			t.Fatalf("semsource did not log %q within %s", want, timeout)
-		}
-	}
+	mu     sync.Mutex
+	out    strings.Builder
 }
 
 // awaitDrained is waitForDrained for a watched writer: a crash while draining
@@ -333,7 +308,7 @@ func startWatchedWriter(t *testing.T, binPath, configPath, workDir, natsURL stri
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start semsource: %v", err)
 	}
-	w := &watchedWriter{line: make(chan struct{}, 1)}
+	w := &watchedWriter{}
 	scanned := make(chan struct{})
 	go func() {
 		defer close(scanned)
@@ -344,10 +319,6 @@ func startWatchedWriter(t *testing.T, binPath, configPath, workDir, natsURL stri
 			w.mu.Lock()
 			w.out.WriteString(line + "\n")
 			w.mu.Unlock()
-			select {
-			case w.line <- struct{}{}:
-			default:
-			}
 		}
 	}()
 	exited := make(chan struct{})
@@ -384,20 +355,11 @@ func startWatchedWriter(t *testing.T, binPath, configPath, workDir, natsURL stri
 }
 
 // fillGraphStream republishes captured entity envelopes, with no Msg-Id, until
-// GRAPH refuses one at its byte bound, then pads the room left (less than one
-// envelope, but enough for a manifest) with tiny graph.ingest.status messages,
-// which no consumer reads. It returns how many entity envelopes it published.
+// GRAPH refuses one at its byte bound with 10077. It returns how many it
+// published.
 func fillGraphStream(t *testing.T, nc *nats.Conn, envelopes [][]byte) int {
 	t.Helper()
-	published := publishUntilRefused(t, nc, "graph.ingest.entity", envelopes)
-	publishUntilRefused(t, nc, "graph.ingest.status", [][]byte{[]byte("{}")})
-	return published
-}
-
-// publishUntilRefused publishes payloads round-robin to subject until GRAPH
-// refuses one with 10077, and returns how many it accepted.
-func publishUntilRefused(t *testing.T, nc *nats.Conn, subject string, envelopes [][]byte) int {
-	t.Helper()
+	const subject = "graph.ingest.entity"
 	if len(envelopes) == 0 {
 		t.Fatal("no entity envelopes captured to fill GRAPH with")
 	}
@@ -428,9 +390,9 @@ func publishUntilRefused(t *testing.T, nc *nats.Conn, subject string, envelopes 
 
 // TestE2E_BootIntoFullGraphStream boots SemSource onto a GRAPH stream already
 // at its byte bound with entity messages graph-ingest has not consumed, the
-// state stacked boots leave behind (#399). SemSource must stay up, graph-ingest
-// must drain the stream, and the manifest broadcast must land once there is
-// room.
+// state stacked boots leave behind (#399). SemSource must stay up and graph-ingest
+// must drain the stream. Nothing else may be left on it, and no log line may
+// call the status or liveness failing while the status answers (#468).
 //
 // spec: openspec/specs/ingestion-readiness/spec.md#Requirement: A full ingest transport stream SHALL NOT stop SemSource from starting
 func TestE2E_BootIntoFullGraphStream(t *testing.T) {
@@ -486,10 +448,6 @@ func TestE2E_BootIntoFullGraphStream(t *testing.T) {
 
 	w := startWatchedWriter(t, binPath, configPath, workDir, natsURL, httpPort, wsPort)
 	defer w.stop()
-	// The inline manifest broadcast must meet the full stream; otherwise the
-	// test would pass without exercising the retry.
-	refused := w.awaitOutput(t, "source manifest broadcast refused — retrying in the background", 60*time.Second)
-
 	second := w.awaitDrained(t, httpPort, nc, 180*time.Second)
 	assertCleanReady(t, "boot into full stream", second)
 	after := graphStreamState(t, nc)
@@ -499,15 +457,17 @@ func TestE2E_BootIntoFullGraphStream(t *testing.T) {
 	if got := len(readEntityStates(t, nc)); got != firstCount {
 		t.Errorf("entities after boot into full stream = %d, want %d (first boot)", got, firstCount)
 	}
-	// The retried manifest lands after graph-ingest makes room, so it can
-	// trail the drain by one backoff step. It is logged after the stream
-	// acknowledged it, so the subject count is current once the line appears.
-	if delivered := w.awaitOutput(t, "source manifest broadcast delivered after retry", 60*time.Second); delivered < refused {
-		t.Errorf("manifest delivery logged at offset %d, before its refusal at %d", delivered, refused)
+	if after.Msgs != 0 {
+		t.Errorf("after the drain GRAPH holds %d messages (%v), want none: something nothing consumes was published", after.Msgs, after.Subjects)
 	}
-	after = graphStreamState(t, nc)
-	if got, was := after.Subjects["graph.ingest.manifest"], before.Subjects["graph.ingest.manifest"]; got <= was {
-		t.Errorf("graph.ingest.manifest count = %d after the boot, want more than %d (the manifest broadcast was never delivered)", got, was)
+	for _, line := range strings.Split(w.output(), "\n") {
+		low := strings.ToLower(line)
+		// SemEngine's own heartbeat service logs at INFO; only a complaint counts.
+		complaint := strings.Contains(low, `"level":"warn"`) || strings.Contains(low, `"level":"error"`)
+		if complaint && (strings.Contains(low, "liveness") || strings.Contains(low, "heartbeat") || strings.Contains(low, "broadcast") ||
+			strings.Contains(low, "failed to publish") && strings.Contains(low, "status")) {
+			t.Errorf("a full stream raised a false signal about a surface that answers: %s", line)
+		}
 	}
 }
 

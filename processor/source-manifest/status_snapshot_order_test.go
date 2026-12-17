@@ -39,8 +39,8 @@ func servedDelivered(t *testing.T, c *Component) int64 {
 	return served.Sources[0].DeliveredTotal
 }
 
-// TestComponent_HeartbeatSnapshotCannotOverwriteNewerReport covers #268: the
-// heartbeat and a source's periodic report tick together, and the heartbeat's
+// TestComponent_RefreshSnapshotCannotOverwriteNewerReport covers #268: the
+// periodic refresh and a source's periodic report tick together, and the refresh's
 // snapshot, built before the report and stored after it, was served for a full
 // interval. The seam sits exactly between build and store. If a report can be
 // handled there, it is, which is the losing order; if it cannot, because the
@@ -48,9 +48,9 @@ func servedDelivered(t *testing.T, c *Component) int64 {
 // served status must carry the report's figures.
 //
 // spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: Source status reflects delivery truth
-func TestComponent_HeartbeatSnapshotCannotOverwriteNewerReport(t *testing.T) {
+func TestComponent_RefreshSnapshotCannotOverwriteNewerReport(t *testing.T) {
 	c := slowSeedComponent(t)
-	c.handleStatusReport(context.Background(), deliveredReport(t, 1))
+	c.handleStatusReport(deliveredReport(t, 1))
 
 	const newer = 9
 	handledInside := false
@@ -59,12 +59,12 @@ func TestComponent_HeartbeatSnapshotCannotOverwriteNewerReport(t *testing.T) {
 			return
 		}
 		c.statusMu.RUnlock()
-		c.handleStatusReport(context.Background(), deliveredReport(t, newer))
+		c.handleStatusReport(deliveredReport(t, newer))
 		handledInside = true
 	}
 	c.refreshStatus()
 	if !handledInside {
-		c.handleStatusReport(context.Background(), deliveredReport(t, newer))
+		c.handleStatusReport(deliveredReport(t, newer))
 	}
 
 	if got := servedDelivered(t, c); got != newer {
@@ -98,9 +98,64 @@ func TestComponent_ServedStatusNeverOlderThanLastReport(t *testing.T) {
 	defer func() { close(stop); wg.Wait() }()
 
 	for delivered := int64(1); delivered <= 5000; delivered++ {
-		c.handleStatusReport(context.Background(), deliveredReport(t, delivered))
+		c.handleStatusReport(deliveredReport(t, delivered))
 		if got := servedDelivered(t, c); got != delivered {
 			t.Fatalf("served delivered_total = %d after a report of %d was handled", got, delivered)
 		}
 	}
+}
+
+// TestComponent_RefreshKeepsTheServedTimestampMoving: with every source seeded
+// and silent, only the refresh loop can move the served timestamp. The seam
+// signals each build; the second signal proves the first snapshot was stored.
+//
+// spec: ingestion-readiness / A full ingest transport stream SHALL NOT stop SemSource from starting
+func TestComponent_RefreshKeepsTheServedTimestampMoving(t *testing.T) {
+	c := slowSeedComponent(t)
+	c.config.HeartbeatInterval = "1ms"
+	c.handleStatusReport(seedReport("ast-source-a", SourcePhaseWatching))
+	c.handleStatusReport(seedReport("doc-source-b", SourcePhaseWatching))
+	before := servedStatus(t, c)
+
+	built := make(chan struct{})
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	c.statusBuilt = func() {
+		select {
+		case built <- struct{}{}:
+		case <-ctx.Done():
+		}
+	}
+	cancel := c.startStatusRefresh(ctx)
+	for range 2 {
+		select {
+		case <-built:
+		case <-ctx.Done():
+			t.Fatal("the status was never refreshed")
+		}
+	}
+	cancel()
+	stop()
+	if err := c.workers.Wait(context.Background()); err != nil {
+		t.Fatalf("join refresh loop: %v", err)
+	}
+
+	after := servedStatus(t, c)
+	if !after.Timestamp.After(before.Timestamp) {
+		t.Errorf("served timestamp = %v after a refresh, want later than %v", after.Timestamp, before.Timestamp)
+	}
+	if after.Phase != PhaseReady || len(after.Sources) != 2 {
+		t.Errorf("refreshed status = phase %q with %d sources, want ready with 2", after.Phase, len(after.Sources))
+	}
+}
+
+func servedStatus(t *testing.T, c *Component) StatusPayload {
+	t.Helper()
+	c.statusMu.RLock()
+	defer c.statusMu.RUnlock()
+	var served StatusPayload
+	if err := json.Unmarshal(c.statusData, &served); err != nil {
+		t.Fatalf("unmarshal served status: %v", err)
+	}
+	return served
 }

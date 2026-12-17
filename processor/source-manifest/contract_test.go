@@ -1,7 +1,6 @@
 package sourcemanifest
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -15,13 +14,14 @@ import (
 // field in a report can only mean code bypassed internal/sourcestatus. Such
 // a report is dropped — never leniently decoded with fields silently lost,
 // which is how backpressure vanished for two releases.
+//
+// spec: entity-publish-integrity / Source status reflects delivery truth
 func TestHandleStatusReport_UnknownFieldRejectedLoudly(t *testing.T) {
 	c := slowSeedComponent(t)
-	ctx := context.Background()
 
 	// A conforming report first, so the served status is non-empty and the
 	// rogue one's absence is a decision, not an artifact of an empty payload.
-	c.handleStatusReport(ctx, seedReport("ast-source-a", SourcePhaseWatching))
+	c.handleStatusReport(seedReport("ast-source-a", SourcePhaseWatching))
 
 	bypassing := []byte(`{
 		"instance_name": "rogue-source",
@@ -32,7 +32,7 @@ func TestHandleStatusReport_UnknownFieldRejectedLoudly(t *testing.T) {
 		"not_on_the_contract": true,
 		"timestamp": "2026-08-17T12:00:00Z"
 	}`)
-	c.handleStatusReport(ctx, bypassing)
+	c.handleStatusReport(bypassing)
 
 	c.statusMu.RLock()
 	data := c.statusData
@@ -53,7 +53,6 @@ func TestHandleStatusReport_UnknownFieldRejectedLoudly(t *testing.T) {
 // spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: Source status reflects delivery truth
 func TestStatusPassthrough_FullReportReachesTheSurface(t *testing.T) {
 	c := slowSeedComponent(t)
-	ctx := context.Background()
 
 	report := sourcestatus.Report{
 		InstanceName:      "ast-source-a",
@@ -80,7 +79,7 @@ func TestStatusPassthrough_FullReportReachesTheSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.handleStatusReport(ctx, data)
+	c.handleStatusReport(data)
 
 	c.statusMu.RLock()
 	served := c.statusData
@@ -120,7 +119,7 @@ func TestStatusPassthrough_FullReportReachesTheSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.handleStatusReport(ctx, data)
+	c.handleStatusReport(data)
 	c.statusMu.RLock()
 	served = c.statusData
 	c.statusMu.RUnlock()
