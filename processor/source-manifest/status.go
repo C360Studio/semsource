@@ -61,6 +61,9 @@ type statusAggregator struct {
 	reports       map[string]*SourceStatusReport // instance_name → latest report
 	expectedCount int
 	degraded      bool // set by markDegraded, sticky until allReported
+	// empty is set when the boot is known to run no source, so there is no
+	// report to wait for. A zero expectedCount alone means the count is unknown.
+	empty bool
 }
 
 func newStatusAggregator(expectedCount int) *statusAggregator {
@@ -160,6 +163,9 @@ func (a *statusAggregator) buildStatus(namespace string) *StatusPayload {
 
 // allReported returns true when all expected sources have reported.
 func (a *statusAggregator) allReported() bool {
+	if a.empty {
+		return true
+	}
 	if a.expectedCount <= 0 {
 		return len(a.reports) > 0
 	}

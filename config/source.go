@@ -377,3 +377,20 @@ func (s SourceEntry) Validate() error {
 
 	return nil
 }
+
+// ReadPaths is the local paths a source of this type reads, as its builder
+// takes them (internal/sourcespawn, ExpandRepoSources). Validate accepts an
+// entry that also carries a path field its type ignores, so a decision about
+// what a source reads uses this, never Path and Paths together. A url, s3, or
+// URL-only git or repo source reads no path its entry names.
+func (s SourceEntry) ReadPaths() []string {
+	switch s.Type {
+	case "git", "repo", "ast":
+		if s.Path != "" {
+			return []string{s.Path}
+		}
+	case "docs", "config", "image", "video", "audio":
+		return s.Paths
+	}
+	return nil
+}

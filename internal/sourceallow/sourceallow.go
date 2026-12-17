@@ -1,6 +1,7 @@
 // Package sourceallow enforces the filesystem-root allowlist for path-based
 // source registration arriving over an external boundary (the HTTP façade and
-// the MCP gateway — ADR-0007 §3). URL-only sources are unaffected; the in-mesh
+// the MCP gateway — ADR-0007 §3), at admission and again at every boot for the
+// sources so admitted (sourcemanifest.RecheckAdmitted, #506). URL-only sources are unaffected; the in-mesh
 // NATS path and config-file sources are operator-trusted and do not go through
 // this guard.
 package sourceallow
@@ -36,6 +37,8 @@ const globChars = `*?[\`
 // holding *, ? or [ as a pattern at startup, and Java import resolution globs
 // beneath that root, where \ escapes; either can select a directory other
 // than the one checked. Glob paths stay available to the configuration file.
+// A relative path is refused: each process start resolves it against its own
+// working directory, which is not the caller's (#506).
 // Every other path names the same directory at every stage, and is passed on
 // unchanged.
 // A git or repo source is admitted only at a repository's top level whose
@@ -63,6 +66,10 @@ func Enforce(ctx context.Context, src config.SourceEntry, roots []string) error 
 			return fmt.Errorf("path %q contains a glob character (*, ?, [ or \\); source_roots admits only a path "+
 				"without one, so the directory checked is the directory the source opens", p)
 		}
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("path %q is relative; source_roots admits only an absolute path, "+
+				"since a relative one is read from the server's working directory", p)
+		}
 		if _, err := inroot.Resolve(p); err != nil {
 			return fmt.Errorf("path %q does not exist or cannot be resolved; source_roots admits only existing paths", p)
 		}
@@ -82,8 +89,9 @@ func Enforce(ctx context.Context, src config.SourceEntry, roots []string) error 
 // file, a linked .git directory and a commondir file, so the registered
 // directory alone does not say where history is read from (#507).
 //
-// shortcut: checked at admission only; git data rewritten afterwards (a .git
-// file, commondir, objects/info/alternates) is trusted. Re-check at every
+// shortcut: checked at admission and at every boot; git data rewritten between
+// them (a .git file, commondir) is trusted, and objects/info/alternates is
+// never read. Re-check at every
 // ingest if untrusted callers gain write access to the roots.
 func enforceGitData(ctx context.Context, path string, resolvedRoots []string) error {
 	if err := workspace.RequireRepoRoot(ctx, path); err != nil {

@@ -52,7 +52,7 @@ func TestIntegrationRemoveManifestClearsAPersistedCollision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := sourcemanifest.RewriteDesiredManifest(ctx, configMgr, opts, []config.SourceEntry{persisted}, nil, nil); err != nil {
+	if err := sourcemanifest.RewriteDesiredManifest(ctx, configMgr, opts, []sourcemanifest.ManifestSource{sourcemanifest.ManifestSourceFromEntry(persisted)}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := configMgr.Stop(ctx); err != nil {
