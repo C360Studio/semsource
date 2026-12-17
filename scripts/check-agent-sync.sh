@@ -54,7 +54,7 @@ ok "$module $recorded resolved"
 # ateam-managed skills live in both repos under ateam doctor --check; do not duplicate in upstream.manifest.
 is_ateam_skill() {
 	case "$1" in
-	design | handoff | pickup | ponytail | preflight | review-pr) return 0 ;;
+	cleanup | coordinate | design | handoff | pickup | ponytail | preflight | prepare | review-pr) return 0 ;;
 	esac
 	return 1
 }

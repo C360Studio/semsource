@@ -270,8 +270,8 @@ concurrently when a change touches both failure classes; spawn neither when it t
 outside its scope returns noise. The owner session keeps the decision — these roles return findings, never commits. Massively-parallel
 `Workflow` orchestration is a separate question and remains opt-in.
 
-Decision skills in `.agents/skills/`: `kv-or-stream` and `entity-or-bucket` are **vendored**
-from semengine (must match the pinned upstream byte for byte; `orchestration-check` is retained until SemEngine Change 6); `new-payload` and `query-pattern` are **deliberate
+Decision skills in `.agents/skills/`: `kv-or-stream`, `entity-or-bucket` and `orchestration-check` are **vendored**
+from semengine (must match the pinned upstream byte for byte); `new-payload` and `query-pattern` are **deliberate
 forks** whose manifest records the upstream digest last reconciled. ateam ships `pickup`, `handoff`, `preflight`,
 `review-pr`, `design`, `ponytail`, `coordinate`, `prepare`, and `cleanup`. The `openspec-*` entries under `.claude/skills/` are Claude-workflow tooling.
 

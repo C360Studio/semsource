@@ -176,7 +176,7 @@ passing. The record is in
 ## Open SemEngine Asks
 
 SemEngine owns substrate repairs and SemSource files them as issues there (ADR-0013 decision 4); this section is the
-evidence home for the asks SemSource carries at the pinned `v0.1.0-alpha.8`. States below were read with
+evidence home for the asks SemSource carries (pinned: `v0.1.0-alpha.18`). States below were read with
 `gh issue view -R C360Studio/semengine <n>` on 2026-11-19, #722–#724 on 2026-11-22, and #667 and #722–#724 again on 2026-11-25 (all closed in alpha.8). All of them concern
 Tier 1 (neural search, #234); Tier 0 runs with embeddings off and does not depend on them.
 

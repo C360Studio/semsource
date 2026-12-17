@@ -19,7 +19,7 @@ index or an embedder and work at every tier. `doc_context` needs a source that p
 [Tier 0 — Structural](#tier-0--structural-tier0-foundationjson--works-today)). The tier only changes
 `code_search` NL quality and (Tier 2) community/summary features.
 
-> **On `semengine v0.1.0-alpha.8` Tier 0 is the default and Tier 1 is opt-in.** Tier 0 word search is
+> **On `semengine v0.1.0-alpha.18` Tier 0 is the default and Tier 1 is opt-in.** Tier 0 word search is
 > `graph-lexical`, on by default; `graph.embedder_type` is retired and refused at load. Tier 1 is
 > `graph.semantic_search: true` with a `model_registry` embedding endpoint (`tier1-semantic.json`); its
 > qualification against the measured floors is [#234](https://github.com/C360Studio/semsource/issues/234).

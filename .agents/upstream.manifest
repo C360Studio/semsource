@@ -1,10 +1,11 @@
 # Reviewed skill relationship to the exact SemEngine pin.
 # Fields: name, mode, upstream sha256. Exclusions and their reasons are in README.md.
-#Note: orchestration-check remains retained from SemStreams (sha256: 54cd290a2c5d711293754c3bcfaa273c40a3f47836b44a1d90dd460df20253c2) until SemEngine Change 6 ports processor/rule.
 upstream_module	github.com/c360studio/semengine
-upstream_version	v0.1.0-alpha.8.0.20261127190819-b4def727267a
-entity-or-bucket	vendored	a6c804aa369694a5fcd617680eb6e841fb7c2115931174aa485415c4a6d7c2c1
-kv-or-stream	vendored	0581ac0a64f2290f24f5b8b913ca4c3d1eef94d438d1494e95f5b31af8bdb9ac
-new-payload	forked	c31c3894216305a71e1596ca8def528c67e92f372e93d5f87f9a3e90ed6abe9e
-query-pattern	forked	dc4960a2542f8074a77d6cec637a66b03c7228d8c097060fb77db5ab6864f855
+upstream_version	v0.1.0-alpha.18
+entity-or-bucket	vendored	e2faec1c8813f08d69fd28ea7e19b9303f884468ba63adafa5bf68f082d698c3
+kv-or-stream	vendored	bbb281237374b90c0917f643606b9b041d62c0d6848bb62def119a7283c4ca0c
+orchestration-check	vendored	0d7ded4f43c3989c0c4efae02d1942c4f7c3bf496c5ea5d60271fa5fb8f7506c
+new-payload	forked	eb4304a3030e8e708cb35f51f34959a874a152ecc35f7c725168a563c81dee1b
+query-pattern	forked	a540a382f0034cfa7b4a5fb0ee3105accc704bc3da9ba196c1392c8f8d3eae64
 semengine-status	excluded	75cdeb4fd507c1c4d6f35a630b8010cd788f72a6cee71702145f38a517a1f0ad
+loop-supervision	excluded	70c070f6f77db990cee9671a0319c17b2fe8ff22a58af9d7e57e017ae530ecc6

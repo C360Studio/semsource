@@ -568,8 +568,10 @@ func wrapNATSConnError(err error, url string) error {
 // without the token (#272), 6 the opt-in tier 1 composition
 // (graph.semantic_search, #234); tier 0 generates the same wiring as 5. 7 is
 // a repo source's poll_interval reaching its git children (#540): the
-// fingerprint fixture holds no repo source, so 7 records 6's fingerprints.
-const compositionGeneration = 7
+// fingerprint fixture holds no repo source, so 7 records 6's fingerprints. 8 is
+// the semengine alpha.18 pin: graph-ingest declares the buckets it writes itself
+// and refuses the ports.outputs a generation 7 store retains (#772).
+const compositionGeneration = 8
 
 // buildSemstreamsConfig constructs a semstreams config.Config from the semsource
 // config: source components, the manifest, the full graph subsystem, the

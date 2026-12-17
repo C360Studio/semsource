@@ -61,8 +61,28 @@ where SemEngine has the consumer declare it
 ([ADR-088](../../../docs/adr/088-readiness-is-per-producer-aggregation-is-the-consumers.md)). A fact with no strong
 bucket ground that something must react to belongs in the graph.
 
-How rules read facts (the pin's rule processor reads only `ENTITY_STATES` and messages) returns with the rule
-processor in change 6.
+How rules react to a fact decides its placement too. The rule processor reads only two things: entities in
+`ENTITY_STATES`, through its entity input, and messages on its message inputs
+(`processor/rule/docs/entity-watching.md`). A fact a rule must react to as it changes belongs in the graph, as a triple
+on an entity the rule's `entity.pattern` matches: the rule sees each write and delete of it. A fact kept in a bucket of
+its own reaches a rule only if its owner also publishes a message about it, and no rule can read the bucket's current
+value. A rule's own `update_kv` action writes such a bucket but never reads it, and it refuses `RULE_STATE` and every
+other bucket the framework owns.
+
+## How to write an entity
+
+Only graph-ingest writes `ENTITY_STATES`; every other writer hands it the statements. Pick the route by who you are:
+
+| You are | Route | What graph-ingest does with it |
+| --- | --- | --- |
+| A component or consumer turning messages into facts | A `graph.Graphable` payload inside a `message.BaseMessage`, published to graph-ingest's stream input ([new-payload](../new-payload/SKILL.md)) | Stamps a statement's missing source and timestamp from the envelope, then writes; nothing is returned to the publisher |
+| Framework code writing under a reserved source (`pkg/lifecycle` as `semengine-lifecycle`, the rule processor as `rule_engine`) | The mutation protocol: request/reply `entity.create`, `entity.reconcile`, `triple.append` and `entity.delete` on the `graph.mutation.` subjects (`internal/graphmutation`) | Writes and answers with a receipt or a classified refusal |
+| Code outside this repository that wants that answer | `pkg/projection.MutationClient`, the mutation protocol behind validated projection contracts | As above |
+
+The stream lane refuses the reserved sources (`graph-entity-writes` spec, "The stream lane refuses reserved
+sources"), so framework code has only the mutation protocol. A single-valued predicate, such as a lifecycle phase,
+replaces the old triple and never appends a competing one. To read the result back, see
+[query-pattern](../query-pattern/SKILL.md).
 
 ## Before you propose a new bucket
 
@@ -70,7 +90,8 @@ processor in change 6.
 - [ ] Is the ground about the fact, or about a subject that also has facts in the graph?
 - [ ] Does anything need to react to it? Then how does it reach that reader: as a triple, or as a published message?
 - [ ] Does the framework guarantee its ownership or retention? Then it gets a descriptor in `graph/kvcatalog`, naming
-      its owner, write policy and retention.
+      its owner, write policy and retention, and the owning component declares it as a `kv-write` output from
+      `DeclarePorts` (`component/README.md`, "Ports").
 - [ ] Is the ground not obvious? Write the ADR.
 
 ## See also

@@ -27,9 +27,6 @@ var Purged = []string{
 	// graph-index's per-entity record of the index rows it wrote (semengine#774).
 	// It describes the index buckets above, so it is purged with them.
 	"GRAPH_INDEX_RECORDS",
-	"SPATIAL_INDEX",
-	"TEMPORAL_INDEX",
-	"TEMPORAL_INDEX_REVERSE",
 	"EMBEDDING_INDEX",
 	"EMBEDDING_DEDUP",
 	"COMMUNITY_INDEX",
@@ -45,4 +42,9 @@ var Purged = []string{
 // reset must retain it; a full deployment cutover provisions a separate store.
 var Retained = []string{
 	"semengine_config",
+	// The rule processor's match and firing state. It is a record of what rules
+	// already did, which no source re-derives. SemSource composes no rule
+	// processor, so a deployment has this bucket only if something else on the
+	// same NATS server made it.
+	"RULE_STATE",
 }

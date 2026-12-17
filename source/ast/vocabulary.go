@@ -101,8 +101,10 @@ func registerStructurePredicates() {
 		vocabulary.WithDataType("entity_id"),
 		vocabulary.WithIRI(CodeNamespace+"contains"))
 
+	// source/vocabulary registers this predicate too (CodeBelongs): every detail
+	// must stay the same in both, or Register panics at startup.
 	vocabulary.Register(CodeBelongsTo,
-		vocabulary.WithDescription("Child belongs to parent (function → file)"),
+		vocabulary.WithDescription("Child belongs to its parent (function → file, chunk → document)"),
 		vocabulary.WithDataType("entity_id"),
 		vocabulary.WithIRI(bfo.Namespace+"BFO_0000176")) // BFO 2020 continuant part of
 }
@@ -287,15 +289,11 @@ func registerCapabilityPredicates() {
 }
 
 func registerDublinCorePredicates() {
-	// WithAlias(AliasTypeLabel) is load-bearing: the framework registers
-	// dc.terms.title as a label predicate (vocabulary/labels.go), and
-	// vocabulary.Register OVERWRITES rather than merges. Re-registering without
-	// the label alias would drop it from DiscoverLabelPredicates(), which is what
-	// graph-index keys the NAME_INDEX on — silently breaking graph.query.byName
-	// symbol resolution AND graph-index readiness (its ready signal is a non-empty
-	// NAME_INDEX). Priority 1 matches the framework's title salience.
+	// SemEngine registers dc.terms.title first (vocabulary/labels.go), with its
+	// own description and the label alias graph-index keys NAME_INDEX on. A later
+	// registration may fill an empty detail but never change a set one (it
+	// panics), so ours carries no description and repeats the alias as it stands.
 	vocabulary.Register(DcTitle,
-		vocabulary.WithDescription("Human-readable entity name"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI("http://purl.org/dc/terms/title"),
 		vocabulary.WithAlias(vocabulary.AliasTypeLabel, 1))

@@ -180,7 +180,7 @@ services:
     # Exact version and digest: the server the Tier 0 graded scorecard ran on
     # for alpha.5 and alpha.6 (the tag's acceptance floor; see
     # scripts/scorecard/results/SUMMARY-alpha5-tier0.md). The SETUP 03A lane
-    # (internal/natstest.Image) runs 2.14.4; SemEngine itself pins 2.15.0. A
+    # (internal/natstest.Image) runs 2.14.4; SemEngine itself pins 2.15.3. A
     # floating tag would let a server upgrade arrive implicitly under a
     # governed graph that has not been exercised on that version.
     image: nats:2.14.10-alpine@sha256:311da47e2f31c26e99c623cd78d486a1e8ab039c49b32652770bb91a4f70512e

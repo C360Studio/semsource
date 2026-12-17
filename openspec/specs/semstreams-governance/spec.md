@@ -14,7 +14,7 @@ tracks the SemEngine module's directive, before compile compatibility is evaluat
 
 #### Scenario: Old Go toolchain fails fast
 
-**GIVEN** the local Go toolchain is older than the `go` directive in `go.mod` (`1.26.11`)
+**GIVEN** the local Go toolchain is older than the `go` directive in `go.mod` (`1.26.12`)
 **WHEN** SemSource tries to compile against the pinned SemEngine tag
 **THEN** the build is blocked until a satisfying toolchain is available
 
