@@ -96,6 +96,62 @@ func TestOversizedFenceIsCutTheSameBesideProse(t *testing.T) {
 	}
 }
 
+// Prose may touch a fence with no blank line between them. The prose is still
+// cut on sentences, and a fence that fits the maximum is still whole.
+//
+// spec: doc-passage-chunking / Every byte of an ingested document is retrievable
+// spec: doc-passage-chunking / Splitting is deterministic and respects document structure
+func TestProseTouchingAFence(t *testing.T) {
+	// 2,561 bytes. The last sentence end at or under 2,000 is 124*16 + 15 =
+	// 1,999, so alone it is cut into 1,999 and 562.
+	p := strings.Repeat("Ordinary prose. ", 160) + "\n"
+	f := "```go\n" + strings.Repeat("x := 1\n", 400) + "```\n" // 2,810 bytes
+	kv := "```sh\nA_X=1\nB_X=1\nC_X=1\n```\n"                  // 6, then 6 a group, then 4
+	for _, tc := range []struct {
+		name, content string
+		want          []int
+	}{
+		{"prose alone", p, []int{1999, 562}},
+		{"prose then fence", p + f, []int{1999, 562, 2810}},
+		{"fence then prose", f + p, []int{2810, 1999, 562}},
+		{"prose on both sides", p + f + p, []int{1999, 562, 2810, 1999, 562}},
+		{"prose then settings", p + kv, []int{1999, 562, 6, 6, 6, 6, 4}},
+		{"settings then prose", kv + p, []int{6, 6, 6, 6, 4, 1999, 562}},
+		{"fence then fence", f + f, []int{2810, 2810}},
+		// A lead-in under the 400-byte floor stays with its fence while both
+		// fit: 10 + 2,810. With a 3,499-byte fence they do not: 6 + 3,489 + 4.
+		{"short lead-in", "Run this:\n" + f, []int{2820}},
+		{"short lead-in that does not fit", "Run this:\n```go\n" + strings.Repeat("x", 3488) + "\n```\n", []int{10, 3499}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []int
+			for _, p := range boundedPassages(t, tc.content) {
+				got = append(got, len(p.Body))
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Errorf("passages = %v bytes, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Whether a fenced block is a list of settings depends on its own lines, not on
+// the prose touching it: five lines of prose and three settings are 3 of 8
+// lines, under the 60% share, but the block itself is all settings.
+//
+// spec: doc-passage-chunking / Splitting is deterministic and respects document structure
+func TestSettingsTouchedByProseAreDivided(t *testing.T) {
+	prose := strings.Repeat("A wrapped line of prose\n", 5)
+	var got []string
+	for _, p := range boundedPassages(t, prose+"```sh\nA_X=1\nB_X=1\nC_X=1\n```\n") {
+		got = append(got, p.Body)
+	}
+	want := []string{prose + "```sh\n", "A_X=1\n", "B_X=1\n", "C_X=1\n", "```\n"}
+	if fmt.Sprintf("%q", got) != fmt.Sprintf("%q", want) {
+		t.Errorf("passages = %q\nwant %q", got, want)
+	}
+}
+
 // One line longer than the maximum is cut, never inside a character: "語" is
 // three bytes and 3,500 is not a multiple of three.
 //
@@ -128,11 +184,13 @@ func TestCommentBetweenKeyGroupsIsKept(t *testing.T) {
 }
 
 // FuzzSplitIsBounded: for any document, the passages tile it and none is over
-// the maximum. Small bounds put short inputs on both sides of every limit. Each
+// the maximum, and a fenced block that fits the maximum is in one passage unless
+// it holds settings. Small bounds put short inputs on both sides of every limit. Each
 // byte of plan adds one piece of a document, so inputs mix headings, prose,
 // fences, settings and over-long lines; raw adds arbitrary bytes.
 //
 // spec: doc-passage-chunking / Every byte of an ingested document is retrievable
+// spec: doc-passage-chunking / Splitting is deterministic and respects document structure
 func FuzzSplitIsBounded(f *testing.F) {
 	pieces := []string{
 		"# Heading\n", "\n", "Short prose. ", "word word word word word word word word word word word\n",
@@ -140,17 +198,38 @@ func FuzzSplitIsBounded(f *testing.F) {
 	}
 	f.Add([]byte{0, 1, 3, 3, 3, 1, 4, 10, 4, 1, 3, 3, 3}, "")
 	f.Add([]byte{0, 1, 3, 3, 1, 4, 5, 8, 6, 1, 7, 9, 4, 1, 3, 3}, "")
+	f.Add([]byte{3, 3, 4, 10, 10, 4, 3, 3}, "")
+	f.Add([]byte{4, 10, 10, 10, 10, 10, 4, 4, 10, 10, 10, 10, 10, 4}, "")
 	f.Add([]byte{4, 9, 9, 4}, "\x80\x80\x80")
 	f.Add([]byte{3}, strings.Repeat("\x80", 200))
 	f.Fuzz(func(t *testing.T, plan []byte, raw string) {
 		var b strings.Builder
+		// whole holds the span of each closed fenced block that must not be
+		// cut, taken from the plan and not from the splitter.
+		var whole [][2]int
+		open, settings := -1, false
+		lineStart := true
 		for _, i := range plan {
-			b.WriteString(pieces[int(i)%len(pieces)])
+			piece := pieces[int(i)%len(pieces)]
+			if piece == "```\n" && lineStart {
+				if open < 0 {
+					open, settings = b.Len(), false
+				} else {
+					if end := b.Len() + len(piece); !settings && end-open <= 100 {
+						whole = append(whole, [2]int{open, end})
+					}
+					open = -1
+				}
+			}
+			settings = settings || strings.Contains(piece, "=")
+			b.WriteString(piece)
+			lineStart = strings.HasSuffix(piece, "\n")
 		}
 		b.WriteString(raw)
 		content := b.String()
 		for _, format := range []docFormat{formatMarkdown, formatASCIIDoc} {
 			end := 0
+			uncut := 0
 			for _, p := range splitPassagesBounded([]byte(content), passageBounds{ceiling: 60, floor: 20, hardMax: 100}, format) {
 				if p.Start != end || p.End <= p.Start || p.Body != content[p.Start:p.End] {
 					t.Fatalf("passage %d spans [%d,%d) after %d in %q", p.Ordinal, p.Start, p.End, end, content)
@@ -159,6 +238,14 @@ func FuzzSplitIsBounded(f *testing.F) {
 					t.Fatalf("passage %d is %d bytes in %q", p.Ordinal, p.End-p.Start, content)
 				}
 				end = p.End
+				for _, w := range whole {
+					if p.Start <= w[0] && w[1] <= p.End {
+						uncut++
+					}
+				}
+			}
+			if uncut != len(whole) {
+				t.Fatalf("%d of %d fenced blocks that fit are whole in %q", uncut, len(whole), content)
 			}
 			if end != len(content) {
 				t.Fatalf("passages end at %d of %d in %q", end, len(content), content)

@@ -29,6 +29,14 @@
 - [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of each changed branch are caught.
 - [x] 3.3 Re-measure this repository and SemEngine's docs: no passage whose title and body exceed 4,000 characters.
 
-## 4. Archive
+## 4. Review round 1 (a fence that fits was cut when prose touched it)
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
+- [x] 4.1 A block over the target size is separated at its fence edges before it is sized, so prose or another fence
+  touching a fence with no blank line between gets its own size rule (`TestProseTouchingAFence`).
+- [x] 4.2 Whether a fence is a settings list is judged without the prose touching it
+  (`TestSettingsTouchedByProseAreDivided`).
+- [x] 4.3 `FuzzSplitIsBounded` also checks that a fence that fits the maximum, and holds no settings, is in one passage.
+
+## 5. Archive
+
+- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

@@ -92,11 +92,13 @@ func (p passage) headingPath() []string {
 
 // line is one physical line of the document, carrying its byte span and whether
 // it sits inside a fenced code block or YAML frontmatter (in either case it is
-// not eligible to be a heading).
+// not eligible to be a heading). opens marks the delimiter line that begins a
+// fenced block, which tells two blocks with nothing between them apart.
 type line struct {
 	start, end int
 	text       string
 	protected  bool
+	opens      bool
 }
 
 // splitPassages divides content into passages on structural boundaries, using
@@ -186,6 +188,7 @@ func scanLines(content []byte) []line {
 		if isFenceDelimiter(trimmed) {
 			inFence = !inFence
 			lines[i].protected = true
+			lines[i].opens = inFence
 			continue
 		}
 		lines[i].protected = inFence
@@ -474,7 +477,7 @@ func splitBySize(content []byte, lines []line, s section, b passageBounds) [][2]
 			out = append(out, cur)
 		}
 	}
-	for _, blk := range blocksOf(lines, s) {
+	for _, blk := range sizedBlocksOf(lines, s, b) {
 		size := blk[1] - blk[0]
 		if cur[1] > cur[0] && (cur[1]-cur[0])+size > b.ceiling {
 			flush()
@@ -534,6 +537,52 @@ func blocksOf(lines []line, s section) [][2]int {
 	out[0][0] = s.start
 	out[len(out)-1][1] = s.end
 	return out
+}
+
+// sizedBlocksOf is blocksOf, with a block over the ceiling separated at its
+// fence edges: prose can touch a fence with no blank line between them, and
+// each side then needs its own size rule. A short lead-in stays with its fence
+// while both fit the hard max, since below the floor it dilutes nothing.
+func sizedBlocksOf(lines []line, s section, b passageBounds) [][2]int {
+	var out [][2]int
+	for _, blk := range blocksOf(lines, s) {
+		size := blk[1] - blk[0]
+		if size > b.ceiling {
+			runs := fenceRuns(lines, blk)
+			prose := 0
+			for _, run := range runs {
+				if !blockIsFenced(lines, run) {
+					prose += run[1] - run[0]
+				}
+			}
+			if size > b.hardMax || prose >= b.floor {
+				out = append(out, runs...)
+				continue
+			}
+		}
+		out = append(out, blk)
+	}
+	return out
+}
+
+// fenceRuns separates a block into its fenced blocks and the prose touching
+// them, as spans that tile it. Blank lines after a fence stay with the fence.
+func fenceRuns(lines []line, blk [2]int) [][2]int {
+	var out [][2]int
+	start := blk[0]
+	fenced := false
+	for _, ln := range lines {
+		if ln.start < blk[0] || ln.end > blk[1] {
+			continue
+		}
+		proseResumes := fenced && !ln.protected && strings.TrimSpace(ln.text) != ""
+		if (ln.opens || proseResumes) && ln.start > start {
+			out = append(out, [2]int{start, ln.start})
+			start = ln.start
+		}
+		fenced = ln.protected || fenced && !proseResumes
+	}
+	return append(out, [2]int{start, blk[1]})
 }
 
 // splitOversized cuts a single block that is larger than the ceiling. A fenced
@@ -678,16 +727,19 @@ func splitHomogeneousBlocks(lines []line, s section) [][2]int {
 	cursor := s.start
 	found := false
 	for _, blk := range blocksOf(lines, s) {
-		groups := keyValueGroups(lines, blk)
-		if groups == nil {
-			continue
+		// Prose touching the fence is not part of the list being judged.
+		for _, run := range fenceRuns(lines, blk) {
+			groups := keyValueGroups(lines, run)
+			if groups == nil {
+				continue
+			}
+			found = true
+			if groups[0][0] > cursor {
+				out = append(out, [2]int{cursor, groups[0][0]})
+			}
+			out = append(out, groups...)
+			cursor = groups[len(groups)-1][1]
 		}
-		found = true
-		if groups[0][0] > cursor {
-			out = append(out, [2]int{cursor, groups[0][0]})
-		}
-		out = append(out, groups...)
-		cursor = groups[len(groups)-1][1]
 	}
 	if !found {
 		return nil
