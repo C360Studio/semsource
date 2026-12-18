@@ -1,0 +1,19 @@
+questions_version: 2001
+
+band          beta19-rel-t0-B (B)        beta19-rel-t1-B (B)
+relationship  4/7  95727 B               4/7  96888 B
+TOTAL         4/7  95727 B (~23931 tok)  4/7  96888 B (~24222 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band          beta19-rel-t0-B (B)  beta19-rel-t1-B (B)
+relationship  260 / 7095 ms        231 / 8100 ms
+ALL           260 / 7095 ms        231 / 8100 ms
+  beta19-rel-t0-B: measured on x86_64/Darwin
+  beta19-rel-t1-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-rel-t0-B: 10615 B (~2653 tok), 9 tools
+  beta19-rel-t1-B: 10615 B (~2653 tok), 9 tools
+
+latency against beta19-rel-t0-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta19-rel-t1-B: 7 judged, 0 materially slower

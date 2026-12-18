@@ -1,0 +1,4 @@
+nats_data_kb 357852
+tvt19-semsource-1 1.19GB (virtual 1.73GB)
+tvt19-nats-1 20.5kB (virtual 30.3MB)
+tvt19-semembed-1 134MB (virtual 273MB)

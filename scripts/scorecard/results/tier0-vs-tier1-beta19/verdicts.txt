@@ -1,0 +1,15 @@
+## dogfood-t0-rep-B -> dogfood-t0-B
+0 of 36 rows change
+## dogfood-t1-B -> dogfood-t1-rep-B
+0 of 36 rows change
+## dogfood-t0-B -> dogfood-t1-B
+1 of 36 rows change
+L07: miss -> correct  [none of expect_any present] -> []
+## osh-t0-B -> osh-t1-B
+0 of 13 rows change
+## rel-t0-B -> rel-t1-B
+0 of 7 rows change
+## rel-t0-inventory -> rel-t1-inventory
+2 of 116 rows change
+I01/semsource/D2: found -> missed  
+I02/semsource/D2: missed -> found  

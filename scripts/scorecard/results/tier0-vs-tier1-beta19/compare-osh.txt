@@ -1,0 +1,29 @@
+questions_version: 1004
+
+band         beta19-osh-t0-B (B)           beta19-osh-t1-B (B)
+code         3/3  108409 B                 3/3  117616 B
+composition  2/2  4251 B                   2/2  4251 B
+config       3/3  22152 B                  3/3  25949 B
+doc          2/2  41651 B                  2/2  46918 B
+impact       1/1  3755 B                   1/1  3755 B
+negative     2/2  26287 B                  2/2  30178 B
+TOTAL        13/13  206505 B (~51626 tok)  13/13  228667 B (~57166 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band         beta19-osh-t0-B (B)  beta19-osh-t1-B (B)
+code         123 / 177 ms         199 / 205 ms
+composition  232 / 232 ms         192 / 192 ms
+config       37 / 38 ms           104 / 106 ms
+doc          374 / 374 ms         434 / 434 ms
+impact       209 / 209 ms         202 / 202 ms
+negative     171 / 171 ms         323 / 323 ms
+ALL          123 / 374 ms         192 / 434 ms
+  beta19-osh-t0-B: measured on x86_64/Darwin
+  beta19-osh-t1-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-osh-t0-B: 10615 B (~2653 tok), 9 tools
+  beta19-osh-t1-B: 10615 B (~2653 tok), 9 tools
+
+latency against beta19-osh-t0-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta19-osh-t1-B: 13 judged, 0 materially slower
