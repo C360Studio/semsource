@@ -1,0 +1,28 @@
+# #678: both tiers on the RELEASED v1.0.0-beta.19 core image, pinned by its index
+# digest (publish run 50165065022, tag on 1819bc8). One overlay for every leg, so
+# the only thing that differs between two legs of a corpus is the config file and
+# whether semembed runs. Own project (-p tvt19), loopback ports, driven by
+# run-legs.sh. The base file reads NATS_URL and SEMSOURCE_API_TOKEN from the
+# shell; both are pinned here.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource:1.0.0-beta.19@sha256:541345a265f0b9ecaa93b12bd721eabd4befbc3baba6afb8be8ca3434a26e36d
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:48080:8080"
+    volumes: !override
+      - ${TVT_CONFIGS:?set TVT_CONFIGS}:/etc/semsource:ro
+      - ${TVT_CORPUS:?set TVT_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:45222:4222"
+      - "127.0.0.1:49222:8222"
+    restart: "no"
+  semembed:
+    ports: !override
+      - "127.0.0.1:48081:8081"
+    restart: "no"

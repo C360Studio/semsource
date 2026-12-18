@@ -1,0 +1,35 @@
+questions_version: 8
+
+band            beta19-dogfood-t0-B (B)        beta19-dogfood-t1-B (B)
+code            6/6  71624 B                   6/6  72792 B
+composition     4/4  20550 B                   4/4  20550 B
+discrimination  1/2  53033 B                   1/2  49860 B
+doc-early       3/3  73716 B                   3/3  65482 B
+doc-late        7/7  201462 B                  7/7  204224 B
+impact          2/2  14492 B                   2/2  14492 B
+lexical         3/3  35161 B                   3/3  70291 B
+loose           5/7  138282 B                  6/7  124562 B
+negative        2/2  21651 B                   2/2  24705 B
+TOTAL           33/36  629971 B (~157492 tok)  34/36  646958 B (~161739 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band            beta19-dogfood-t0-B (B)  beta19-dogfood-t1-B (B)
+code            69 / 89 ms               96 / 98 ms
+composition     778 / 1288 ms            964 / 1257 ms
+discrimination  483 / 483 ms             365 / 365 ms
+doc-early       226 / 350 ms             498 / 535 ms
+doc-late        329 / 818 ms             378 / 876 ms
+impact          748 / 748 ms             944 / 944 ms
+lexical         143 / 151 ms             378 / 410 ms
+loose           65 / 338 ms              97 / 340 ms
+negative        344 / 344 ms             444 / 444 ms
+ALL             272 / 818 ms             340 / 964 ms
+  beta19-dogfood-t0-B: measured on x86_64/Darwin
+  beta19-dogfood-t1-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-dogfood-t0-B: 10615 B (~2653 tok), 9 tools
+  beta19-dogfood-t1-B: 10615 B (~2653 tok), 9 tools
+
+latency against beta19-dogfood-t0-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta19-dogfood-t1-B: 36 judged, 0 materially slower

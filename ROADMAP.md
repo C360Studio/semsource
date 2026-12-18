@@ -64,24 +64,22 @@ the tag at which this sentence holds, measured on the released image:
 > several, for less context than it would spend with `grep` and a language
 > server, and never gets a confidently wrong one.
 
-| # | Criterion | Measured on beta.18 |
+| # | Criterion | Measured on beta.19 |
 | --- | --- | --- |
-| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 42 of 52 entries over six questions, and 11 of 11 on the first; `grep` plus `gopls` finds 43 and 11 |
-| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 138,971 B against 63,590 B over the six questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
-| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 |
+| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 42 of 52 entries over six questions at both tiers; on the first, 11 of 11 at Tier 0 and 10 at Tier 1. `grep` plus `gopls` finds 43 and 11 |
+| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 141,123 B at Tier 0 and 135,294 B at Tier 1 against 63,590 B over the six questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
+| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three Go repositories, relationship band 4/7, inventory as above. OSH: no relationship questions |
-| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Tier 0 only. Relationship and the first inventory question last ran at Tier 1 on beta.17 (4/7 and 3 of 11); dogfood and OSH on the SemEngine alpha.7 pin (33/36 and 13/13) |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship and 42 of 52 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. OSH has no relationship or inventory questions yet (#680) |
 | 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
-| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36 on beta.18. OSH last ran on beta.15 |
+| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36, as on beta.18; OSH 13/13, as on beta.15 (Tier 0) |
 
-The beta.18 figures are in
+The beta.19 figures are in
+[`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md),
+the beta.18 ones in
 [`SUMMARY-beta18-regrade.md`](scripts/scorecard/results/SUMMARY-beta18-regrade.md),
-the beta.17 Tier 1 run in
-[`SUMMARY-beta17-tier1-rel.md`](scripts/scorecard/results/SUMMARY-beta17-tier1-rel.md),
-the inventory's method and key in
-[`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md), and the
-SemEngine alpha.7 Tier 1 run in
-[`SUMMARY-tier1-alpha7.md`](scripts/scorecard/results/SUMMARY-tier1-alpha7.md).
+and the inventory's method and key in
+[`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md).
 Rust is in the set because C360 projects built on SemEngine will include it.
 
 **Not v1.** Tier 2 generative answers, the workbench beyond what ships today,
@@ -92,23 +90,23 @@ calls this, what implements this). Relating code to the docs, specs, config
 and commits of the same repository is in scope: no language server answers
 it, and `grep` answers it only by returning every file that shares a word. Six
 of the inventory question's eleven entries are of this kind (which ADRs and
-specs govern a payload), and beta.18 finds all six.
+specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
 
 **Work toward the gate.**
 
 - [Milestone L: the inventory question](https://github.com/C360Studio/semsource/milestone/25)
-  shipped in [beta.18](#v100-beta18-the-inventory-question) and is regraded on
-  the released image in the table above (#674).
+  shipped in [beta.18](#v100-beta18-the-inventory-question) and was regraded
+  on the released image (#674).
 - [Milestone M](https://github.com/C360Studio/semsource/milestone/26) and
   [Milestone N](https://github.com/C360Studio/semsource/milestone/27) ship in
   [beta.19](#v100-beta19-stale-answers-and-first-run): the issues that met the
   blocking test below, stale and missing answers first (M), then an agent's
   first run (N), with four the owner pulled in ahead of v1 although they do not
-  meet the test (#505, #506, #444, #469). The table above still shows beta.18:
-  no scorecard run exists on beta.19 yet, and #678 starts with one.
+  meet the test (#505, #506, #444, #469). The table above is measured on
+  beta.19 (#678).
 - [Milestone O: v1 reach](https://github.com/C360Studio/semsource/milestone/28)
-  carries the rest of the gate: the Tier 0 against Tier 1 comparison for the
-  dogfood and OSH sets on a current image (#678), the sem* corpus widened
+  carries the rest of the gate: the Tier 0 against Tier 1 comparison on a
+  current image (#678, measured on beta.19), the sem* corpus widened
   beyond its three Go repositories (#679), relationship and inventory
   questions over OSH (#680), a Rust parser with call edges (#681), and
   cross-repository call linking for Java and TS (#682).
@@ -278,11 +276,13 @@ mini:
   6,000 characters first for a question that shares no word with the document;
   at Tier 0 the same question finds nothing. After a restart of the larger stack everything was
   ready in 68 seconds, with no new embedding stored. This shows that Tier 1
-  works on alpha.18; its answer quality there is not measured (#678).
+  works on alpha.18; its answer quality was measured after the release
+  ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)).
 
 **Known limits** (states checked 2026-12-17, all open)
 
-- No scorecard has run on this release. Beta.18's figures are the latest.
+- No scorecard ran before the tag. The released image was scored on 2026-12-18,
+  at both tiers, with no change from beta.18 at Tier 0 (#678).
 - The default embedding model reads 512 tokens, so about 5% of Markdown passages
   are still cut by the model (#787, O). The 4,000-character cut still applies to
   long code bodies: 111 entities in the Tier 1 check. Tier 0 word search is not

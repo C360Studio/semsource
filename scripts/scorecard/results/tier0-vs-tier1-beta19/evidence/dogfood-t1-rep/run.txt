@@ -1,0 +1,83 @@
+17:41:24 waiting for phase=ready + index.ready + embedding (ready or disabled) + doc_links ...
+17:52:17 ready — total_entities=9478
+17:52:19 D01   doc-early  doc_context   correct    nodes=20  body=15404   top=1300    
+17:52:20 D02   doc-early  doc_context   correct    nodes=20  body=6161    top=48      
+17:52:22 D03   doc-early  doc_context   correct    nodes=19  body=12259   top=564     
+17:52:23 D04   doc-late   doc_context   correct    nodes=20  body=14222   top=1361    
+17:52:25 D05   doc-late   doc_context   correct    nodes=20  body=20059   top=1214    
+17:52:27 D06   doc-late   doc_context   correct    nodes=20  body=11940   top=685     
+17:52:28 D07   doc-late   doc_context   correct    nodes=20  body=13174   top=528     
+17:52:30 D08   doc-late   doc_context   correct    nodes=18  body=9861    top=105     
+17:52:31 D09   doc-late   doc_context   correct    nodes=20  body=17044   top=497     
+17:52:35 D10   doc-late   doc_context   correct    nodes=20  body=21317   top=1040    
+17:52:35 C01   code       code_context  correct    nodes=1   body=674     top=674     
+17:52:36 C02   code       code_context  correct    nodes=1   body=117     top=117     
+17:52:36 C03   code       code_context  correct    nodes=1   body=2478    top=2478    
+17:52:37 C04   code       code_search   correct    nodes=20  body=6594    top=16      
+17:52:38 C05   code       code_search   correct    nodes=20  body=20243   top=174     
+17:52:38 C06   code       code_search   correct    nodes=20  body=12416   top=932     
+17:52:41 I01   impact     code_impact   correct    nodes=1   body=674     top=674     
+17:52:44 I02   impact     code_impact   correct    nodes=1   body=117     top=117     
+17:52:44 N01   negative   code_context  correct    nodes=0   body=0       top=0       
+17:52:46 N02   negative   doc_context   correct    nodes=17  body=14166   top=671     
+17:52:48 X01   discrimination doc_context   correct    nodes=20  body=11661   top=218     
+17:52:49 X02   discrimination doc_context   miss       nodes=20  body=14199   top=575     top node missing: -p 8083:8083
+17:52:52 P01   composition code_impact   correct    nodes=1   body=674     top=674     
+17:52:54 P02   composition code_impact   correct    nodes=1   body=142     top=142     
+17:52:56 P03   composition code_impact   correct    nodes=1   body=125     top=125     
+17:53:00 P04   composition code_impact   correct    nodes=1   body=680     top=680     
+17:53:01 L01   loose      code_search   correct    nodes=20  body=9363    top=197     
+17:53:02 L02   loose      code_search   miss       nodes=20  body=8397    top=1772    none of expect_any present
+17:53:02 L03   loose      code_search   correct    nodes=20  body=9010    top=127     
+17:53:03 L04   loose      code_search   correct    nodes=20  body=12079   top=674     
+17:53:04 L05   loose      doc_context   correct    nodes=19  body=14698   top=832     
+17:53:05 L06   loose      code_search   correct    nodes=20  body=1314    top=19      
+17:53:06 L07   loose      code_search   correct    nodes=20  body=16225   top=672     
+17:53:07 LX01  lexical    doc_context   correct    nodes=19  body=13952   top=108     
+17:53:09 LX02  lexical    doc_context   correct    nodes=19  body=17578   top=509     
+17:53:10 LX03  lexical    code_search   correct    nodes=20  body=7191    top=41      
+17:53:10 
+17:53:10 === beta19-dogfood-t1-rep-B: 34/36  (repeats=3) ===
+17:53:10 code: 6/6
+17:53:10 composition: 4/4
+17:53:10 discrimination: 1/2
+17:53:10 doc-early: 3/3
+17:53:10 doc-late: 7/7
+17:53:10 impact: 2/2
+17:53:10 lexical: 3/3
+17:53:10 loose: 6/7
+17:53:10 negative: 2/2
+17:53:10 
+17:53:10 --- evidence precision (doc bands) ---
+17:53:10 median top-node body: 685 bytes
+17:53:10 mean  total body:     14144 bytes
+17:53:10 mean  nodes/answer:   19.7
+17:53:10 
+17:53:10 --- latency (first call per question; same-machine comparisons only) ---
+17:53:10 code: median 95 ms, p95 103 ms (n=6)
+17:53:10 composition: median 855 ms, p95 1203 ms (n=4)
+17:53:10 discrimination: median 387 ms, p95 387 ms (n=2)
+17:53:10 doc-early: median 484 ms, p95 538 ms (n=3)
+17:53:10 doc-late: median 382 ms, p95 1014 ms (n=7)
+17:53:10 impact: median 848 ms, p95 848 ms (n=2)
+17:53:10 lexical: median 383 ms, p95 399 ms (n=3)
+17:53:10 loose: median 102 ms, p95 387 ms (n=7)
+17:53:10 negative: median 482 ms, p95 482 ms (n=2)
+17:53:10 
+17:53:10 --- context cost (first call per question; tokens ~ bytes/4, estimate) ---
+17:53:10 code: total 72792 B (~18198 tok), mean 12132 B
+17:53:10 composition: total 20550 B (~5137 tok), mean 5137 B
+17:53:10 discrimination: total 49860 B (~12465 tok), mean 24930 B
+17:53:10 doc-early: total 65482 B (~16370 tok), mean 21827 B
+17:53:10 doc-late: total 204224 B (~51056 tok), mean 29174 B
+17:53:10 impact: total 14492 B (~3623 tok), mean 7246 B
+17:53:10 lexical: total 70291 B (~17572 tok), mean 23430 B
+17:53:10 loose: total 124562 B (~31140 tok), mean 17794 B
+17:53:10 negative: total 24705 B (~6176 tok), mean 12352 B
+17:53:10 all bands: total 646958 B (~161739 tok)
+17:53:10 schema overhead (tools/list): 10615 B (~2653 tok), 9 tools — session-fixed, excluded from the figures above
+17:53:10 
+17:53:10 --- discrimination (top node answers on its own) ---
+17:53:10 passed:     1/2
+17:53:10 imprecise:  0 (top node carried the confusable value too)
+17:53:10 MISLEADING: 0 (top node carried the confusable INSTEAD of the answer)
