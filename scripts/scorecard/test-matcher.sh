@@ -756,8 +756,8 @@ jf=sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.j
 is "either accepted name earns a code entry" "$(ograde OR06 "$(nm $jf nextString)")$(ograde OR06 "$(nm $jf JsonReaderWithVarExpansion)")" "|U1|U1"
 is "part of an accepted name does not" "$(ograde OR06 "$(nm $jf next)")" "|"
 sn=sensorhub-core/src/site/markdown/sensornet-api.md
-is "a page's introduction earns the entry by its exact title" "$(ograde OR02 "$(nm $sn "Sensor Network API")")" "|D1"
-is "another section under that title does not" "$(ograde OR02 "$(nm $sn "Sensor Network API § Network Output")")" "|"
+is "a page's introduction earns the entry by its exact title" "$(ograde OR02 "$(nm $sn "sensornet-api § Sensor Network API")")" "|D1"
+is "another section under that title does not" "$(ograde OR02 "$(nm $sn "sensornet-api § Sensor Network API § Network Output")")" "|"
 td=$(mktemp -d)
 echo '{"answers": {"references a:1:2": {"lines": ["a:3:4"]}, "references a:5:6": {"lines": []}}}' >"$td/a.json"
 jr() { JDTLS_ANSWERS="$td/a.json" "$here/jdtls-replay.sh" "$@" 2>/dev/null; echo "rc=$?"; }

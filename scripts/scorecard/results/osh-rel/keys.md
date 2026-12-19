@@ -27,7 +27,7 @@ Traps: `FakeSensor` extends it too but sits under `src/testFixtures`. `DefaultLo
 
 | Id | Entry | Where | Why |
 | --- | --- | --- | --- |
-| D1 | `Sensor Network API` | `sensorhub-core/src/site/markdown/sensornet-api.md:1-15` | the page's introduction (line 6) and Entities (line 11) both name it |
+| D1 | `sensornet-api § Sensor Network API` | `sensorhub-core/src/site/markdown/sensornet-api.md:1-15` | the page's introduction (line 6) and Entities (line 11) both name it |
 | C1 | commit | `c0dc771f3` | 2021-09-18, deletes the file; its message says "MultiProducer interface" |
 
 Traps: The doc is stale: no Java file names the interface at the pin. The commit that added it, cf0ad4b23 (2015), is not the answer.
