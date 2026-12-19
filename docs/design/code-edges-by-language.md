@@ -22,6 +22,7 @@ its value is a resolvable **entity ID**; a raw name dangles and is dropped.
 | **Python** | ✅ | ✅ | — | — | ✅ | ✅ | `typeNameToEntityID` — module ↔ file is deterministic |
 | **TypeScript/JS** | ❌ | ✅ | ✅ | — | ❌ | ✅ | `hierarchyRefID` via import specifiers |
 | **Svelte** | ❌ | — | — | — | ❌ | — | none — components, not a symbol graph |
+| **Rust** | partial | — | ✅ (impl blocks) | — | impl blocks | ❌ | module tree and `use` lookup per crate, see below |
 | **C++** | ❌ | ✅ | — | — | ❌ | ❌ | `ResolveTypeRefs` — **post-parse index**, see below |
 | **C** | ❌ | n/a | n/a | n/a | ❌ | ❌ | none — no inheritance to resolve |
 
@@ -193,6 +194,29 @@ name found under several is **ambiguous, not external**, so it emits nothing.
 This repaired pre-existing hierarchy edges as well — `extends`/`implements`
 resolution on the same corpus went from **53.9% to 70.0%** (+339 edges), a defect
 that predated call edges and was only visible once something measured it.
+
+## How Rust resolves calls, and what it drops
+
+A call links where its path names the function: `f()`, `module::f()`, `Type::f()`,
+`Self::f()`, and `self.m()` on a method of the type itself. The parser follows `mod`
+declarations from each crate root, then `use` declarations, globs, re-exports, type
+aliases and visibility, and crosses crates only through a `path` dependency in
+`Cargo.toml`. A name with two possible definitions gets no edge. The arguments of the
+standard assertion and printing macros are read as expressions; no macro is expanded.
+
+A call on any other value (`x.m()`), a trait method, a call in another macro and a
+function used as a value give nothing, and every Rust seed's note says so (#800).
+
+Counted by `TestCorpusCounts` (`source/ast/rust/corpus_test.go`), which reads and parses
+only, with no edge to an ID nothing emitted:
+
+| Repository | Linked call sites | Calls on a value | Other calls not linked |
+| --- | --- | --- | --- |
+| `C360Studio/semembed` at `ac52a62` (1 file) | 29 | 306 | 138 |
+| `BurntSushi/ripgrep` at `3e85c6c` (105 files) | 4,123 | 10,123 | 3,183 |
+
+The last column is mostly the standard library, other crates and tuple constructors. On
+`semembed` 11 of the calls on a value reach its own methods.
 
 ## Why C++ resolves differently from everything else
 

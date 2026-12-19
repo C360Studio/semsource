@@ -61,6 +61,7 @@ type resolver struct {
 	w     *world
 	steps int
 	busy  map[lookupKey]bool
+	cuts  int // lookups that led back to a name still being resolved
 }
 
 type lookupKey struct {
@@ -103,6 +104,7 @@ func (r *resolver) lookup(m *mod, name string, ns namespace, from *mod) found {
 	}
 	key := lookupKey{m, name, ns}
 	if r.busy[key] {
+		r.cuts++
 		return found{} // `use foo::foo`: the name does not define itself
 	}
 	r.busy[key] = true
@@ -154,12 +156,17 @@ func (it *item) inNamespace(ns namespace) bool {
 }
 
 // use resolves a named import. It is empty when the import holds nothing in ns,
-// and unknown when it holds nothing at all that the parser can see.
+// or leads back to the name it defines (`mod parse; pub use self::parse::parse`,
+// asked for the module), and unknown when it holds nothing the parser can see.
 func (r *resolver) use(m *mod, u useDecl, ns namespace) found {
 	if u.typeOnly && ns == nsValue {
 		return found{}
 	}
+	cuts := r.cuts
 	res := r.usePath(m, u, ns)
+	if res.empty() && r.cuts > cuts {
+		return found{}
+	}
 	if res.empty() && !u.typeOnly && !r.usePath(m, u, nsType+nsValue-ns).empty() {
 		return found{}
 	}

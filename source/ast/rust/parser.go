@@ -43,7 +43,7 @@ type Parser struct {
 
 	// onCall, when set, is told each call site's form and target ("" when it
 	// got no link). The corpus count uses it; production leaves it nil.
-	onCall func(form, text, target string)
+	onCall func(from *ast.CodeEntity, form, text, target string)
 }
 
 // NewParser creates a Rust parser for the source rooted at repoRoot.

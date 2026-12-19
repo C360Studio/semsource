@@ -55,6 +55,17 @@ impl Clone for Q { fn clone(&self) -> Self { self.step(); Self::new() } }
 	ix.noDangling()
 }
 
+// A module and the function it re-exports share one name in two namespaces.
+// spec: code-call-graph / Rust calls link only where the path names the function
+func TestModuleAndFunctionOfOneName(t *testing.T) {
+	ix := parseTree(t, tree{
+		"lib.rs":         "mod flags;\nfn run() { flags::parse(); crate::flags::parse::raw(); }",
+		"flags/mod.rs":   "pub(crate) use crate::flags::{parse::parse};\npub(crate) mod parse;",
+		"flags/parse.rs": "pub(crate) fn parse() {}\npub(crate) fn raw() {}",
+	})
+	ix.wantCalls("lib.rs#run", "flags/parse.rs#parse", "flags/parse.rs#raw")
+}
+
 // spec: code-call-graph / Rust calls link only where the path names the function
 func TestTypeArgumentsAndAliases(t *testing.T) {
 	ix := parseTree(t, tree{"a.rs": `struct B<T>(T);

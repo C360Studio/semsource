@@ -256,7 +256,7 @@ func (c caller) call(n *sitter.Node, fr *frame) {
 		if c.macros > 0 {
 			form = "macro " + form
 		}
-		c.p.onCall(form, collapse(text(fn, c.src)), id)
+		c.p.onCall(c.entity, form, collapse(text(fn, c.src)), id)
 	}
 	if id != "" && !slices.Contains(c.entity.Calls, id) {
 		c.entity.Calls = append(c.entity.Calls, id)
