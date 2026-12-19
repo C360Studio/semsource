@@ -2,8 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner approves `proposal.md` and `design.md` at one digest.
-  - Hold: OPEN-Q proposal awaits owner approval
+- [x] 0.1 Owner approves `proposal.md` and `design.md` at one digest.
 
 ## 1. Design read
 

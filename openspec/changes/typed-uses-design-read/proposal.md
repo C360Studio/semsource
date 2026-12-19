@@ -1,6 +1,6 @@
 # Design read: type-checked uses for Rust and TypeScript, and whether Java and Python follow
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-19) sha256:405b09886b21
 
 Track: design (a design read across `code-call-graph`, `code-reference-resolution` and `fusion-gateway`; its
 recommendation may add Requirements, a runtime-image dependency or a boot-path step). Scope set by #717, filed on
