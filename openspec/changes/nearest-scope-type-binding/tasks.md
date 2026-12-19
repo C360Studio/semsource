@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. The owner approves `proposal.md`, `design.md` and the spec
+- [x] 0.1 The owner approves `proposal.md`, `design.md` and the spec
   deltas at one digest.
 
 ## 1. Java (D1, D2, D3)

@@ -1,6 +1,6 @@
 # Code graph: Java and Python types bind to the nearest scope, else to nothing
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-19) sha256:8b66c647c98b
 
 Track: design (adds two Requirements and touches `code-reference-resolution` and `fusion-gateway`). Implements #804.
 The rule itself is settled: the owner approved D4 A of #717 ("#717: approve sha256:405b09886b21"). This change only
