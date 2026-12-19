@@ -1,6 +1,6 @@
 # Rust sources become code entities, with call links where the path names the function
 
-Approved-by: Coby Leuschke (2026-12-19) sha256:624f2bc1f155
+Approved-by:
 
 Track: design (a new capability, and Requirements in `code-call-graph` and `fusion-gateway`). Implements #681. The
 shape is settled: the owner approved D2 A of #717 ("#717: approve sha256:405b09886b21"): a parser in the family
@@ -36,6 +36,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **Tests inside a source file.** Rust keeps unit tests beside the code they test. We recommend marking them as tests, so they rank below the code and show as tests. Otherwise they look like production callers.
 - **Build output.** After a local build, Cargo's output folder holds generated and copied source. We recommend skipping a folder carrying Cargo's own marker, for every code source. Otherwise each user must exclude it by hand.
 - **A second repository for the count.** `semembed` is one source file, so it cannot show that links between files and packages are right. We recommend also counting on a public copy of `ripgrep`, read-only and pinned. Otherwise only our own test files cover that.
+- **Two operators on one type (new since the first approval, D9).** A generic vector often has two multiplications, by a number and by another vector. The rule approved first gives both one name, and one is silently lost. We recommend keeping them apart, with a name that also survives reformatting. Otherwise the loss stays, and fixing it after a release means a reseed.
 
 ## Non-goals
 

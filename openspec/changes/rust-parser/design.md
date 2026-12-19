@@ -46,8 +46,8 @@ Four functions are only handed to a router as values (D5). It has one file, one 
   that disagree) give none. Twins in one file share one ID and fold (`source/ast/fold.go:17`).
 - A type alias is followed. A trait method gives no link however it is written (`T::m()`, `<A as T>::m()`).
 - **IDs.** Scope is the inline module chain, then the self type, then the trait for a trait impl. So `fmt` under
-  `Display` and under `Debug` differ, and `from` under `From<A>` and `From<B>` differ. Type arguments count unless they
-  are only the impl's own parameters. Two `impl Foo` blocks in one file are one entity holding both sets of methods.
+  `Display` and under `Debug` differ, and `from` under `From<A>` and `From<B>` differ. Type arguments count as
+  D9 says. Two `impl Foo` blocks in one file are one entity holding both sets of methods.
 
 ## Goals / Non-Goals
 Goal: the Definition of Done of #681, with zero wrong links. Non-goals are in `proposal.md`.
@@ -93,6 +93,11 @@ Goal: the Definition of Done of #681, with zero wrong links. Non-goals are in `p
 | --- | --- | --- | --- |
 | **A (recommended)** | Also count on `BurntSushi/ripgrep` (several crates) at a pinned commit, cloned to a scratch directory, with 30 links checked by hand | One read-only clone; nothing built or run | nothing |
 | B | `semembed` and our fixtures only | None. No real code tests a link between files or crates | nothing |
+### D9 Type arguments in an impl's ID (added after the 624f2bc1f155 approval; D1-D8 are unchanged)
+| Option | What changes | Cost and blast radius | Forecloses |
+| --- | --- | --- | --- |
+| **A (recommended)** | A trait keeps its arguments, with the impl's own parameters and lifetimes written `_`: `Mul<_>` and `Mul` differ. Layout does not count. A self type still drops arguments that are only its own parameters | One function. Prototyped, not committed. Titles show `_` | nothing |
+| B | Keep the approved sentence | None. Who hits it: generic maths types with `impl<T> Mul<T>` beside `impl<T> Mul`; the second impl and its calls are lost with no note | a fix without a reseed |
 
 **Adopter seam.** A Rust source needs `rust` in `languages`. Doing nothing changes nothing: Rust is never added to a source by itself.
 
@@ -109,5 +114,5 @@ Goal: the Definition of Done of #681, with zero wrong links. Non-goals are in `p
 Additive. No existing ID or edge changes. A checkout holding build output loses those files under D7 A.
 
 ## Open Questions
-D1-D8 each need the owner's ruling. Recommended: A for every one. D2, D3, D5, D6 and D7 each choose between fixing a
+D9 needs the owner's ruling; D1-D8 were approved as A. Recommended: A for every one. D2, D3, D5, D6 and D7 each choose between fixing a
 case users will reach and documenting it; D5 A is the only one that recommends documenting.

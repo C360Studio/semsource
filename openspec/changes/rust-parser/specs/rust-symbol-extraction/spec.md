@@ -24,8 +24,9 @@ inside a function body SHALL NOT become entities. No Rust toolchain SHALL be nee
 ### Requirement: Rust entity IDs separate what Rust separates
 
 A Rust item's ID SHALL derive from its file path, the inline modules around it, its self type and, in a trait impl, the
-trait. Type arguments of the self type or trait SHALL take part unless they are only the impl's own parameters. All
-inherent impl blocks of one type in one file and module, and `#[cfg]` twins in one file, SHALL fold into one entity.
+trait. Their type arguments SHALL take part, with the impl's own parameters and lifetimes written `_` and layout
+ignored; a self type SHALL drop arguments that are only those. All inherent impl blocks of one type in one file and module,
+and `#[cfg]` twins in one file, SHALL fold into one entity.
 
 #### Scenario: Two traits with one method name
 
@@ -36,6 +37,16 @@ inherent impl blocks of one type in one file and module, and `#[cfg]` twins in o
 
 - **WHEN** a file holds `impl From<A> for P` and `impl From<B> for P`
 - **THEN** the two impl blocks and their two `from` methods have distinct IDs
+
+#### Scenario: A trait argument beside the trait's default
+
+- **WHEN** a file holds `impl<T> Mul<T> for V<T> { fn mul(..) }` and `impl<T> Mul for V<T> { fn mul(..) }`
+- **THEN** the two impl blocks and their two `mul` methods have distinct IDs
+
+#### Scenario: An impl is reformatted or its parameter renamed
+
+- **WHEN** `impl<T> From<(Vec<T>, A)> for P` becomes `impl<U> From<(Vec<U>, A,)> for P`
+- **THEN** its ID and its methods' IDs do not change
 
 #### Scenario: Split inherent blocks
 

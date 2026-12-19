@@ -3,6 +3,8 @@
 ## 0. Approval
 
 - [x] 0.1 The owner approved `proposal.md`, `design.md` and the spec deltas (2026-12-19) at sha256:624f2bc1f155.
+- [ ] 0.2 Hold: OPEN-Q proposal awaits owner approval. The review of the code added D9, which changes a sentence of the
+  `rust-symbol-extraction` delta, so the owner approves a new digest. Tasks 1.1 to 5.3 other than 1.4 are unaffected.
 
 ## 1. Entities (D1, D6)
 
@@ -17,6 +19,9 @@
 - [x] 1.3 The test marker.
   - Premise: `source/ast/entities.go:285`.
   - Check: an inline test module, a file behind `#[cfg(test)] mod`, and `tests/` are marked; their neighbours are not.
+- [ ] 1.4 Type arguments in an impl's ID (D9).
+  - Premise: `source/ast/rust/syntax.go:548`.
+  - Check: the two new scenarios fail before and pass after; `ripgrep`'s entity and link counts are posted again.
 
 ## 2. Calls (D2, D3, D4)
 
