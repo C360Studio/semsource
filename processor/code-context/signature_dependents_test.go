@@ -352,6 +352,11 @@ func TestImpactDependentsJavaAndPythonSignatures(t *testing.T) {
 				"J.java:J": {"parameter_of:copy", "receiver_of:copy", "returned_by:copy"},
 				"c.py:C":   {"receiver_of:m", "returned_by:build"},
 			}},
+		{"varargs", map[string]string{"J.java": "class T {}\nclass Job {\n enum Status { NEW }\n Job(Status... initial) {}\n void update(Status... states) {}\n void single(Status state) {}\n void array(Status[] states) {}\n <T> void add(T... xs) {}\n}"},
+			map[string][]string{
+				"J.java:Status": {"parameter_of:Job", "parameter_of:array", "parameter_of:single", "parameter_of:update"},
+				"J.java:T":      {},
+			}},
 		{"case 2", map[string]string{"S.java": parsedSources["a/Server.java"]}, map[string][]string{
 			"S.java:Server.Config": {"parameter_of:copy", "referenced_by:cfg", "returned_by:copy"},
 			"S.java:Config":        {},

@@ -722,16 +722,19 @@ func (p *Parser) extractParameters(params *sitter.Node, content []byte, filePath
 
 	for i := 0; i < int(params.NamedChildCount()); i++ {
 		child := params.NamedChild(i)
-		if child.Type() == "formal_parameter" || child.Type() == "spread_parameter" {
-			if typeNode := child.ChildByFieldName("type"); typeNode != nil {
-				typeName := p.extractTypeReference(typeNode, content)
-				if _, isVar := bound[typeName]; isVar {
-					continue
-				}
-				if id := p.typeRefID(typeName, filePath, scope); id != "" {
-					paramTypes = append(paramTypes, id)
-				}
-			}
+		var typeNode *sitter.Node
+		switch child.Type() {
+		case "formal_parameter":
+			typeNode = child.ChildByFieldName("type")
+		case "spread_parameter":
+			typeNode = spreadElementType(child) // `T...` has no type field
+		}
+		typeName := p.extractTypeReference(typeNode, content)
+		if _, isVar := bound[typeName]; isVar {
+			continue
+		}
+		if id := p.typeRefID(typeName, filePath, scope); id != "" {
+			paramTypes = append(paramTypes, id)
 		}
 	}
 

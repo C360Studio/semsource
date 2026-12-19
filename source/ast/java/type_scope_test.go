@@ -96,6 +96,22 @@ class Job {
 			both + "Job:Job":    {"param a/A.java:Job:Status"},
 			both + "Job:next":   {"param a/A.java:Job:Status", "returns a/A.java:Job:Status"},
 		}},
+		{"varargs bind like any parameter", map[string]string{"a/A.java": `package a;
+class T {}
+class Job {
+    enum Status { NEW }
+    Job(Status... initial) {}
+    void update(final Status... states) {}
+    void single(Status state) {}
+    void array(Status[] states) {}
+    <T> void add(T... xs) {}
+}`}, map[string][]string{
+			both + "Job:Job":    {"param a/A.java:Job:Status"},
+			both + "Job:update": {"param a/A.java:Job:Status"},
+			both + "Job:single": {"param a/A.java:Job:Status"},
+			both + "Job:array":  {"param a/A.java:Job:Status"},
+			both + "Job:add":    {},
+		}},
 		{"case 2: nested class over a top-level namesake", map[string]string{"a/A.java": `package a;
 class Config {}
 class Server {

@@ -46,6 +46,17 @@
   the three roles.
 - [x] 4.3 File the issue D3 names, for the judge to place.
 - [x] 4.4 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
+
+## R1. Review round 1 (REQUEST CHANGES at b98dd7b)
+
+- [x] R1.1 A varargs parameter (`Status... states`) binds like any other, through `spreadElementType`.
+  - Premise: the grammar gives `spread_parameter` no `type` field, so `extractParameters`
+    (`source/ast/java/parser.go`) skipped it.
+  - Check: method, constructor, scalar and array users of one nested enum in the parser and the dependents list, with
+    a generic `T...` control; the osh-core count rerun.
+
+## 5. Land
+
 - [ ] 4.5 Archive this change after the approving review record.
 
 No gate file is changed by any task.
