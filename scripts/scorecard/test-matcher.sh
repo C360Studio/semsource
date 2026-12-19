@@ -787,11 +787,13 @@ if "sets" in case:
     for path in case["sets"]:
         for q in json.load(open(path))["questions"]:
             for s in q["grep_gopls"]:
-                assert sn.of_step(s["cmd"].replace('"$GOPLS"', '"gopls"').replace('"$JDTLS"', '"jdtls"'))[0], s
+                assert sn.of_step(s["cmd"])[0], s
             for s in q["semsource"]:
                 names, words = sn.of_step(s["tool"] + " " + json.dumps(s["args"]))
                 assert names or words, s
     print("all read")
+elif "names" in case:
+    print(" ".join(sn.of_step(case["names"])[0]))
 else:
     steps = [dict(zip(("command", "output"), s)) for s in case["steps"]]
     rows = sn.check(case["q"], steps, case.get("given", ()), case.get("any_order", False))
@@ -811,10 +813,26 @@ is "part of a word gives nothing, and case must match unless the name is lower c
 is "a name after an escaped newline in a JSON answer is whole" \
 	"$(snc '{"q":"x","steps":[["code_context {\"query\":\"x\"}","{\"body\":\"a\\nfoo()\"}"],["code_impact {\"query\":\"foo\"}",""]]}')" yy
 is "a server position stands for its symbol" \
-	"$(snc '{"q":"who implements SourceHandler?","steps":[["(cd r && \"gopls\" implementation handler/handler.go:62:6) | sed x",""],["(cd r && \"gopls\" references config/config.go:135:2) | sed x",""]]}')" yn
+	"$(snc '{"q":"who implements SourceHandler?","steps":[["(cd r && \"gopls\" implementation handler/handler.go:62:6) | sed \"s|^<corpus>/||\"",""],["(cd r && \"gopls\" references config/config.go:135:2) | sed \"s|^<corpus>/||\"",""]]}')" yn
 is "every alternative of a pattern needs its name" "$(snc '{"q":"alpha","steps":[["grep -rnE '"'"'alpha|beta'"'"' r",""]]}')" n
-for bad in '(cd r && \"gopls\" references no/such.go:1:1)' 'find . -name x' 'grep -e foo r' 'new_tool {\"query\":\"x\"}'; do
+for bad in '(cd r && \"gopls\" references no/such.go:1:1) | sed \"s|^<corpus>/||\"' 'find . -name x' 'grep -e foo r' 'new_tool {\"query\":\"x\"}'; do
 	is "a step it cannot read is refused: $bad" "$(snc "{\"q\":\"foo x\",\"steps\":[[\"$bad\",\"\"]]}")" "rc=2"
+done
+# An option's value must never pass for the search text: joined it is read, separated it is refused.
+for pair in \
+	"grep -rnw --include='*.go' source_inventory r|grep -rnw --include '*.go' source_inventory r|source_inventory" \
+	"grep -rn --exclude='*.ts' getFoo r|grep -rn --exclude '*.ts' getFoo r|getFoo" \
+	"git -C r log -i -S'A.expand(' -- '*.java'|git -C r log -i -S 'A.expand(' -- '*.java'|A expand" \
+	"git -C r log --since=2020-01-01 --grep=replay|git -C r log --since=2020-01-01 --grep replay|replay" \
+	"git -C r log --since=2020-01-01 --grep=replay|git -C r log --since 2020-01-01 --grep=replay|replay"; do
+	IFS='|' read -r joined apart want <<<"$pair"
+	is "joined: $joined" "$(snc "$(jq -cn --arg c "$joined" '{names: $c}')")" "$want"
+	is "separated, refused: $apart" "$(snc "$(jq -cn --arg c "$apart" '{names: $c}')")" "rc=2"
+done
+for bad in 'grep -rn -C 2 getFoo r' 'grep -rnC2 getFoo r' 'grep -rn getFoo' 'grep -rn getFoo r -e bar' 'grep -rn foo r;grep bar r' \
+	$'grep -rn foo r\ngrep bar r' 'grep -rn . r' 'git -C r log -S' 'git -C r log --oneline' 'git -C r log -Sfoo main' \
+	'grep -rn getFoo r | "jdtls" references a:1:1' 'code_search {"query":""}'; do
+	is "refused: $bad" "$(snc "$(jq -cn --arg c "$bad" '{names: $c}')")" "rc=2"
 done
 is "every step of the three sets is read" \
 	"$(snc "{\"sets\":[\"$here/inventory-rel.json\",\"$here/inventory-osh.json\",\"$here/relationship-osh.json\"]}")" "all read"
@@ -827,6 +845,13 @@ is "OSH relationship, Tier 0" "$(snr osh-t0-history-relationship)" "24/24 20/24 
 is "OSH relationship, Tier 1" "$(snr osh-t1-history-relationship)" "24/24 20/24 5,19/24 10/24 3"
 jq '(.questions[0].ways[0].found) = 1' "$here/results/beta19-osh-t0-history-inventory.json" >"$td/r.json"
 "$sn" "$td/r.json" >/dev/null 2>&1; is "a result whose answers no longer grade to its score is refused" "$?" 2
+# The review's two spellings of real saved answers: refused before any score is printed.
+for edit in 'rel-t0-set2006-inventory|--include=|--include ' "osh-t0-history-relationship|-S'ModuleUtils|-S 'ModuleUtils"; do
+	IFS='|' read -r file from to <<<"$edit"
+	jq --arg a "$from" --arg b "$to" '(.questions[].steps[].command) |= (split($a) | join($b))' "$here/results/beta19-$file.json" >"$td/r.json"
+	grep -qF -- "$to" "$td/r.json" || fail "the edit of $file changed nothing"
+	out=$("$sn" "$td/r.json" 2>/dev/null); is "saved answers with '$to' are refused, with no score" "$?:$(grep -c '^|' <<<"$out")" "2:0"
+done
 rm -rf "$td"
 
 echo

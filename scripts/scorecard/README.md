@@ -741,8 +741,9 @@ an earlier answer in the same question returned it.** Its header defines the ter
 
 - **Show the check.** `--steps` prints each step with its names and the text that gave them. Commit that table beside the
   summary, as [`supplied-names-steps-beta19.md`](results/supplied-names-steps-beta19.md) is.
-- **It covers all of `inventory-rel.json`, `inventory-osh.json` and `relationship-osh.json`.** A command, tool or server
-  position it does not know is an error, not a step kept unchecked. A new `gopls` or Java server step needs its symbol in
+- **It covers all of `inventory-rel.json`, `inventory-osh.json` and `relationship-osh.json`.** A command form, tool or server
+  position it does not know is an error (exit 2), not a step kept unchecked. Join an option to its value
+  (`--include='*.go'`, `-S'text'`): apart, the value could pass for the search text, so that spelling is refused. A new `gopls` or Java server step needs its symbol in
   `POSITIONS`, read at the pin.
 - **It does not cover the one-call sets** (`questions*.json`). There the call is the question.
 - **It does not judge plain words.** `--steps` lists those the question lacks, for a reader to judge.

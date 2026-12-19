@@ -80,30 +80,70 @@ def names_in(text):
     return names, words
 
 
+# The only command forms read. An option's value must be joined to it: in any
+# other spelling a value could pass for the search text, so it is refused.
+SERVER = re.compile(r'\(cd [\w./-]+ && "(?:gopls|\$GOPLS)" (?:references|implementation) ([\w./-]+:\d+:\d+)\) \| sed "s\|\^(?:<corpus>|\$CORPUS)/\|\|"'
+                    r'|"(?:jdtls|\$JDTLS)" (?:references|implementation) ([\w./-]+:\d+:\d+)')
+GREP_OPTION = re.compile(r"-[rnEFiw]+|--(?:include|exclude)=[\w.*-]+")
+LOG_OPTION = re.compile(r"-i|--(?:date|format|since)=.+")
+PATH = re.compile(r"[\w.][\w./-]*")
+
+
+def search_texts(command):
+    """The search texts of a grep or git log command in a known form, else None."""
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return None
+    if "\n" in command or not argv:
+        return None
+    if argv[0] == "grep":
+        rest = argv[1:]
+        while rest and GREP_OPTION.fullmatch(rest[0]):
+            rest = rest[1:]
+        if len(rest) > 1 and not rest[0].startswith("-") and all(PATH.fullmatch(p) for p in rest[1:]):
+            return rest[:1]
+    elif argv[:2] == ["git", "-C"] and argv[3:4] == ["log"] and PATH.fullmatch(argv[2]):
+        options, texts = argv[4:], []
+        if "--" in options:
+            cut = options.index("--")
+            if not all(re.fullmatch(r"[\w.*/-]+", p) for p in options[cut + 1:]):
+                return None
+            options = options[:cut]
+        for option in options:
+            text = re.fullmatch(r"(?:-S|--grep=)(.+)", option)
+            if text:
+                texts.append(text[1])
+            elif not LOG_OPTION.fullmatch(option):
+                return None
+        return texts
+    return None
+
+
 def of_step(command):
     """(names, plain words) a step uses; refuses a step it cannot read."""
-    pos = re.search(r'"(?:gopls|\$JDTLS|jdtls[^"]*)" (?:references|implementation) ([^\s)]+)', command)
+    names, words = read_step(command)
+    if not names and not words:
+        refuse(f"no search text in: {command}")
+    return names, words
+
+
+def read_step(command):
+    pos = SERVER.fullmatch(command)
     if pos:
-        if pos[1] not in POSITIONS:
-            refuse(f"no symbol recorded for position {pos[1]}")
-        return [POSITIONS[pos[1]]], []
+        at = pos[1] or pos[2]
+        if at not in POSITIONS:
+            refuse(f"no symbol recorded for position {at}")
+        return [POSITIONS[at]], []
     tool, _, args = command.partition(" ")
     if tool in ("code_impact", "code_context", "code_search", "doc_context", "graph_search"):
         args = json.loads(args)
         if set(args) - {"query", "limit"}:
             refuse(f"unknown arguments: {command}")
         return names_in(args["query"])
-    argv = shlex.split(command)
-    if argv[0] == "grep" and not {"|", ";", "&&"} & set(argv):
-        if any(re.match(r"-[a-zA-Z]*[ef]$|--(regexp|file)", a) for a in argv[1:]):
-            refuse(f"unknown grep form: {command}")
-        texts = [next(a for a in argv[1:] if not a.startswith("-"))]
-    elif argv[0] == "git" and "log" in argv:
-        texts = [a[2:] for a in argv if a.startswith("-S")] + [a[7:] for a in argv if a.startswith("--grep=")]
-    else:
-        texts = []
+    texts = search_texts(command)
     if not texts:
-        refuse(f"unknown command: {command}")
+        refuse(f"unknown command form: {command}")
     names, words = [], []
     for text in texts:
         text = re.sub(r"\[(\w)(\w)\]", lambda m: m[2] if m[1].lower() == m[2] else m[0], text)  # [Rr] -> r
