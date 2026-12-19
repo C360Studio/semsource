@@ -57,6 +57,6 @@
 
 ## 5. Land
 
-- [ ] 4.5 Archive this change after the approving review record.
+- [x] 4.5 Archive this change after the approving review record.
 
 No gate file is changed by any task.
