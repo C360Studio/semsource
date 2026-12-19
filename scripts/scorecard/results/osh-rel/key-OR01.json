@@ -1,0 +1,96 @@
+{
+  "question": "Which classes outside tests and test fixtures extend OSH's AbstractSensorModule, and which sections of the guides explain it?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "E1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/sensor/swe/SWEVirtualSensor.java",
+      "symbol": "SWEVirtualSensor",
+      "lines": [
+        [
+          51,
+          300
+        ]
+      ],
+      "what": "extends it, in the SWE service module",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java",
+        "name": "AbstractSensorModule"
+      }
+    },
+    {
+      "id": "E2",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/impl/sensor/SensorSystem.java",
+      "symbol": "SensorSystem",
+      "lines": [
+        [
+          54,
+          339
+        ]
+      ],
+      "what": "extends it, in core",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java",
+        "name": "AbstractSensorModule"
+      }
+    },
+    {
+      "id": "D1",
+      "kind": "doc",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/site/markdown/sensor-api.md",
+      "sections": [
+        "AbstractSensorModule",
+        "Default workflow for generating"
+      ],
+      "lines": [
+        [
+          87,
+          112
+        ]
+      ],
+      "what": "its own section, with the SensorML workflow under it"
+    },
+    {
+      "id": "D2",
+      "kind": "doc",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/site/markdown/sensor-api.md",
+      "sections": [
+        "ISensorModule"
+      ],
+      "lines": [
+        [
+          21,
+          42
+        ]
+      ],
+      "what": "introduces it as the partial implementation (line 41)"
+    },
+    {
+      "id": "D3",
+      "kind": "doc",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/site/markdown/your-first-sensor.md",
+      "sections": [
+        "The Sensor Module Class"
+      ],
+      "lines": [
+        [
+          76,
+          122
+        ]
+      ],
+      "what": "the tutorial derives from it"
+    }
+  ]
+}

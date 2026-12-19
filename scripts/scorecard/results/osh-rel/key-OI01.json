@@ -1,0 +1,194 @@
+{
+  "question": "What in OSH implements replay of historical observations at a chosen speed, in both the SOS and the Connected Systems services, which doc describes it, and which commits since 2020 added or fixed it?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "R1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+      "symbol": "isReplayRequest",
+      "lines": [
+        [
+          67,
+          70
+        ]
+      ],
+      "what": "SOS: does the request carry the replay parameter"
+    },
+    {
+      "id": "R2",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+      "symbol": "getReplaySpeed",
+      "lines": [
+        [
+          73,
+          82
+        ]
+      ],
+      "what": "SOS: parses the speed",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+        "name": "isReplayRequest"
+      }
+    },
+    {
+      "id": "R3",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+      "symbol": "isStreamingRequest",
+      "lines": [
+        [
+          61,
+          64
+        ]
+      ],
+      "what": "SOS: treats a replay as a stream",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+        "name": "isReplayRequest"
+      }
+    },
+    {
+      "id": "R4",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSServlet.java",
+      "symbol": "handleRequest",
+      "lines": [
+        [
+          512,
+          583
+        ]
+      ],
+      "what": "SOS: no timeout for a replay (line 540)",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+        "name": "isReplayRequest"
+      }
+    },
+    {
+      "id": "R5",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java",
+      "symbol": "getResults",
+      "lines": [
+        [
+          190,
+          238
+        ]
+      ],
+      "what": "SOS: picks the replay subscription",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+        "name": "getReplaySpeed"
+      }
+    },
+    {
+      "id": "R6",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java",
+      "symbol": "StreamReplaySubscription",
+      "lines": [
+        [
+          54,
+          138
+        ]
+      ],
+      "what": "SOS: paces the records",
+      "symbols": [
+        "StreamReplaySubscription",
+        "maybeSendItems"
+      ]
+    },
+    {
+      "id": "R7",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java",
+      "symbol": "subscribe",
+      "lines": [
+        [
+          222,
+          265
+        ]
+      ],
+      "what": "Connected Systems: parses replaySpeed",
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java",
+        "name": "startReplayStream"
+      }
+    },
+    {
+      "id": "R8",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java",
+      "symbol": "startReplayStream",
+      "lines": [
+        [
+          369,
+          456
+        ]
+      ],
+      "what": "Connected Systems: paces the records"
+    },
+    {
+      "id": "D1",
+      "kind": "doc",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md",
+      "sections": [
+        "Replay Extension"
+      ],
+      "lines": [
+        [
+          42,
+          48
+        ]
+      ],
+      "what": "the only doc"
+    },
+    {
+      "id": "C1",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "5d8dc4ff4ef0de11c3c3a772ef66f0452b1c49e2",
+      "what": "2020-11-30, SOS support added back"
+    },
+    {
+      "id": "C2",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "370e89911499c05e672e7e5f232026be6c223446",
+      "what": "2021-10-08, replay over WebSocket in the API that became Connected Systems"
+    },
+    {
+      "id": "C3",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "93d72e4b2822aa30c20f5af7552f1f533731c12f",
+      "what": "2021-10-13, fixes replay filtered by result time"
+    },
+    {
+      "id": "C4",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "c70910b32a5f4c1650d859e4390ae51a864c8a27",
+      "what": "2022-06-26, fixes SOS replay above 10x"
+    }
+  ]
+}

@@ -1,0 +1,254 @@
+{
+  "label": "relationship-osh-v1",
+  "version": 3001,
+  "note": "Relationship questions over OSH (#680): each needs two kinds of thing (code, docs, config, commits). Corpus: corpus-osh-rel.sh. The grep_gopls way is grep, git log and a Java language server here: \"$JDTLS\" <op> <place> replays an answer jdtls-query.py recorded, since the server never runs beside a stack.",
+  "questions": [
+    {
+      "id": "OR01",
+      "question": "Which classes outside tests and test fixtures extend OSH's AbstractSensorModule, and which sections of the guides explain it?",
+      "key": "results/osh-rel/key-OR01.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" implementation github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java:91:23"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.md' '\\bAbstractSensorModule\\b' github-com-opensensorhub-osh-core"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "AbstractSensorModule"
+          }
+        },
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "how do I use the AbstractSensorModule base class to write a sensor driver"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OR02",
+      "question": "OSH's guides tell the author of a sensor network driver to implement IMultiSourceDataProducer. Where do they say so, and which commit removed that interface from the code?",
+      "key": "results/osh-rel/key-OR02.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.md' '\\bIMultiSourceDataProducer\\b' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.java' '\\bIMultiSourceDataProducer\\b' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' -S'interface IMultiSourceDataProducer' -- '*.java'"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "which interface must a sensor network driver implement for multiple entities"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "IMultiSourceDataProducer"
+          }
+        },
+        {
+          "tool": "graph_search",
+          "args": {
+            "query": "which commit removed IMultiSourceDataProducer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OR03",
+      "question": "Which Gradle file declares the deep-cloning library (com.rits.cloning), at which version, and which classes use it?",
+      "key": "results/osh-rel/key-OR03.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.gradle' 'cloning' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:21:25"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.java' 'com\\.rits\\.cloning' github-com-opensensorhub-osh-core"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "graph_search",
+          "args": {
+            "query": "cloning library gradle dependency version"
+          }
+        },
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "com.rits.cloning.Cloner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OR04",
+      "question": "Which Gradle file declares Lucene, at which version, which class uses it, and which datastore classes build that class?",
+      "key": "results/osh-rel/key-OR04.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.gradle' 'lucene' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.java' 'org\\.apache\\.lucene' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java:48:14"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "graph_search",
+          "args": {
+            "query": "lucene gradle dependency version"
+          }
+        },
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "org.apache.lucene"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "FullTextIndex"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OR05",
+      "question": "Which commit introduced OSH's ConfigValidator, and where does the code run it on a module's configuration?",
+      "key": "results/osh-rel/key-OR05.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' -S'class ConfigValidator' -- '*.java'"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java:40:14"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "graph_search",
+          "args": {
+            "query": "which commit introduced ConfigValidator"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "ConfigValidator"
+          }
+        }
+      ]
+    },
+    {
+      "id": "OR06",
+      "question": "Which commit added ${...} variable expansion to OSH's module configuration file, and which code outside tests expands variables today?",
+      "key": "results/osh-rel/key-OR06.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' -S'ModuleUtils.expand(' -- '*.java'"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:253:26"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:293:26"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "graph_search",
+          "args": {
+            "query": "which commit added ModuleUtils.expand for variables in the config file"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "expand"
+          }
+        },
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "where are ${name} variables in configuration values expanded"
+          }
+        }
+      ]
+    }
+  ]
+}

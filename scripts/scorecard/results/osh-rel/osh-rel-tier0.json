@@ -1,0 +1,22 @@
+{
+  "namespace": "c360",
+  "sources": [
+    {
+      "type": "repo",
+      "url": "https://github.com/opensensorhub/osh-core",
+      "path": "/workspace/github-com-opensensorhub-osh-core",
+      "languages": [
+        "java",
+        "javascript"
+      ],
+      "watch": false
+    }
+  ],
+  "source_roots": [
+    "/workspace"
+  ],
+  "graph": {
+    "index_workers": 4,
+    "coalesce_ms": 200
+  }
+}
