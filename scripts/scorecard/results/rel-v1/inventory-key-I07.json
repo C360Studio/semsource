@@ -1,0 +1,24 @@
+{
+  "question": "What in semteams' UI (ui/src) reads GET /graph/triples, which semengine Go code registers, validates and answers that route, and which semengine spec governs it?",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file. A code entry needs a location inside its span (gopls, grep) or a node or dependent named as its symbol (SemSource). A doc entry needs a grep line inside one of its ranges, or a returned passage whose heading path contains one of its sections. See inventory-grade.jq",
+  "entries": [
+    {"id": "T1", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "ui/src/lib/services/runStatusApi.ts", "symbol": "getTriples", "lines": [[21, 21], [23, 55]], "dependent_of": null, "what": "the browser client: builds the query and fetches TRIPLES_ENDPOINT"},
+    {"id": "T2", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "ui/src/lib/stores/runStatus.svelte.ts", "symbol": "createRunStatusStore", "lines": [[198, 321]], "dependent_of": {"repo": "github-com-c360studio-semteams", "path": "ui/src/lib/services/runStatusApi.ts", "name": "getTriples"}, "what": "polls it for the run pause markers (lines 216-221, 234)"},
+    {"id": "T3", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "ui/src/lib/stores/controlsStore.svelte.ts", "symbol": "createControlsStore", "lines": [[58, 272]], "dependent_of": {"repo": "github-com-c360studio-semteams", "path": "ui/src/lib/services/runStatusApi.ts", "name": "getTriples"}, "what": "reads one loop entity per control candidate (line 124)"},
+    {"id": "T4", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "ui/src/lib/services/controlEvidence.ts", "symbol": "read", "lines": [[50, 64]], "dependent_of": {"repo": "github-com-c360studio-semteams", "path": "ui/src/lib/services/runStatusApi.ts", "name": "getTriples"}, "what": "reads the firing run and each control loop (line 52)"},
+    {"id": "T5", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "ui/src/lib/components/board/RunEvidencePanel.svelte", "symbol": "refresh", "lines": [[21, 59]], "dependent_of": {"repo": "github-com-c360studio-semteams", "path": "ui/src/lib/services/runStatusApi.ts", "name": "getTriples"}, "what": "the Svelte panel: reads the run entity (line 36)"},
+    {"id": "T6", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "ui/src/lib/server/work/overlays.ts", "symbol": "createReader", "lines": [[110, 133]], "dependent_of": null, "what": "the UI server: fetches the route itself, not through getTriples (line 116)"},
+    {"id": "G1", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "service/service_manager_http.go", "symbol": "prepareFullMux", "lines": [[233, 253]], "dependent_of": {"repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "name": "handleGraphTriples"}, "what": "registers the route (line 239)"},
+    {"id": "G2", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "symbol": "handleGraphTriples", "lines": [[123, 126]], "dependent_of": {"repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "name": "serveGraphTriples"}, "what": "the registered handler"},
+    {"id": "G3", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "symbol": "serveGraphTriples", "lines": [[141, 191]], "dependent_of": null, "what": "answers the request: method, parameters, query, JSON"},
+    {"id": "G4", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "symbol": "parseTripleQueryParams", "lines": [[51, 103]], "dependent_of": null, "what": "validates subject, predicate, object and limit"},
+    {"id": "G5", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "symbol": "queryGraphTriples", "lines": [[128, 139]], "dependent_of": null, "what": "opens ENTITY_STATES for the handler"},
+    {"id": "G6", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "service/graph_triples_http.go", "symbol": "scanGraphTriples", "lines": [[193, 252]], "dependent_of": null, "what": "reads, sorts, filters and limits the triples"},
+    {"id": "D1", "kind": "doc", "repo": "github-com-c360studio-semengine", "path": "openspec/specs/operator-surface/spec.md", "lines": [[138, 192]], "sections": ["/graph/triples answers a sorted", "/graph/triples limit", "/graph/triples refuses a malformed", "/graph/triples sorts before", "/graph/triples read errors"], "what": "the five /graph/triples requirements; one is enough"}
+  ]
+}

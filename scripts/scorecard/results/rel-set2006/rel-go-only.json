@@ -1,0 +1,39 @@
+{
+  "namespace": "c360",
+  "sources": [
+    {
+      "type": "repo",
+      "url": "https://github.com/C360Studio/semsource",
+      "path": "/workspace/github-com-c360studio-semsource",
+      "languages": [
+        "go"
+      ],
+      "watch": false
+    },
+    {
+      "type": "repo",
+      "url": "https://github.com/C360Studio/semengine",
+      "path": "/workspace/github-com-c360studio-semengine",
+      "languages": [
+        "go"
+      ],
+      "watch": false
+    },
+    {
+      "type": "repo",
+      "url": "https://github.com/C360Studio/semteams",
+      "path": "/workspace/github-com-c360studio-semteams",
+      "languages": [
+        "go"
+      ],
+      "watch": false
+    }
+  ],
+  "source_roots": [
+    "/workspace"
+  ],
+  "graph": {
+    "index_workers": 4,
+    "coalesce_ms": 200
+  }
+}
