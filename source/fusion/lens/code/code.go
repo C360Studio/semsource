@@ -74,13 +74,13 @@ func IsPath(query string) bool {
 }
 
 // Edges are the code relationships to expand: calls, containment, and the type
-// dependency edges (extends/implements/references/embeds), and the Go signature and
+// dependency edges (extends/implements/references/embeds), and the signature and
 // receiver edges (parameter/returns/receiver). The impact facet BFSes
 // the incoming (reverse) direction of every impact-participating predicate, so the
 // dependency edges let code_impact and the relations facet surface a type's
 // dependents — subclasses (extended_by), implementers (implemented_by), referrers
-// (referenced_by), embedders (embedded_by), Go functions taking or returning it
-// (parameter_of, returned_by) and its Go methods (receiver_of) — instead of only
+// (referenced_by), embedders (embedded_by), functions taking or returning it
+// (parameter_of, returned_by) and its methods (receiver_of) — instead of only
 // its structural container chain.
 //
 // Containment is scoped to relations + paths only (Facets), NOT impact: a file/
@@ -112,9 +112,8 @@ func (*Lens) Edges() []fusion.EdgeSpec {
 		// Signature and receiver types (type-param-binding D3, #718; specs from
 		// #655): a function that takes or returns the seed, and a method of the
 		// seed, depend on it. Declared for every facet, but walked and projected
-		// only from Go sources: code-context's goSignatureClient and filterGraph
-		// drop these edges from any other language, whose parsers can still bind
-		// a signature type to the wrong declaration (#717).
+		// only from Go, Java and Python sources: code-context's signatureClient
+		// and filterGraph drop these edges from any other language (#804).
 		{Predicate: ast.CodeParameter, OutgoingRole: "parameter", IncomingRole: "parameter_of"},
 		{Predicate: ast.CodeReturns, OutgoingRole: "returns", IncomingRole: "returned_by"},
 		{Predicate: ast.CodeReceiver, OutgoingRole: "receiver", IncomingRole: "receiver_of"},
