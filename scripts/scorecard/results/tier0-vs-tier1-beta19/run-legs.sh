@@ -9,6 +9,8 @@
 # holds the corpora as dogfood/, rel/ and osh/ (SUMMARY-tier0-vs-tier1-beta19.md,
 # "How it ran"). Results go to results/beta19-<leg>-*.json and the cost record to
 # tier0-vs-tier1-beta19/evidence/<leg>/. The full service log stays in <workdir>.
+# LEG_HOOK, when set, names a script run with the evidence directory once the leg
+# is measured and before its stack is removed (#679).
 set -uo pipefail
 W=$(cd "${1:?usage: run-legs.sh <workdir> <leg>...}" && pwd); shift
 R=scripts/scorecard/results
@@ -92,6 +94,7 @@ leg() {
 	docker ps -s --filter "name=$P-" --format '{{.Names}} {{.Size}}' >>"$E/disk.txt"
 	grep -vE '^[0-9:]* *  \{| written: /' "$W/$name-run.txt" >"$E/run.txt"
 	docker logs $P-semsource-1 >"$W/$name-semsource.log" 2>&1
+	[ -z "${LEG_HOOK:-}" ] || "$LEG_HOOK" "$E"
 	dc down -v
 	wait $sampler
 	echo "$(now) leg $name finished rc=$rc"

@@ -1,6 +1,6 @@
 {
   "label": "inventory-rel-v1",
-  "version": 2005,
+  "version": 2006,
   "note": "Inventory questions over the corpus-rel.sh tree (#668). Each question names its key; every key must carry the same pins. Commands run from the corpus root under bash -o pipefail with CORPUS (the corpus root) and GOPLS (the pinned gopls) in the environment; allow lists the exit statuses that count as an answer (grep 1 = no line matched). Results record each command with $GOPLS shown as gopls and $CORPUS as <corpus>.",
   "questions": [
     {
@@ -316,6 +316,155 @@
           "tool": "code_search",
           "args": {
             "query": "json:\"index_interval\""
+          }
+        }
+      ]
+    },
+    {
+      "id": "I07",
+      "question": "What in semteams' UI (ui/src) reads GET /graph/triples, which semengine Go code registers, validates and answers that route, and which semengine spec governs it?",
+      "key": "results/rel-v1/inventory-key-I07.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.ts' --include='*.svelte' --exclude='*.test.ts' '/graph/triples' github-com-c360studio-semteams/ui/src"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnw --include='*.ts' --include='*.svelte' --exclude='*.test.ts' getTriples github-com-c360studio-semteams/ui/src"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.go' --exclude='*_test.go' '/graph/triples' github-com-c360studio-semengine"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semengine && \"$GOPLS\" references service/graph_triples_http.go:124:19) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semengine && \"$GOPLS\" references service/graph_triples_http.go:158:6) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.md' '/graph/triples' github-com-c360studio-semengine/docs/adr github-com-c360studio-semengine/openspec/specs"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "/graph/triples",
+            "limit": 50
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "getTriples"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "getTriples"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "handleGraphTriples"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "serveGraphTriples"
+          }
+        },
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "which semengine spec governs GET /graph/triples",
+            "limit": 40
+          }
+        }
+      ]
+    },
+    {
+      "id": "I08",
+      "question": "In semteams, which Go code declares, writes and checks the agent.run.approval-pending run marker, which UI code reads it, and which ADR decides it?",
+      "key": "results/rel-v1/inventory-key-I08.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.go' --exclude='*_test.go' 'agent.run.approval-pending' github-com-c360studio-semteams/cmd"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.ts' --include='*.svelte' --exclude='*.test.ts' 'agent.run.approval-pending' github-com-c360studio-semteams/ui/src"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "(cd github-com-c360studio-semteams && \"$GOPLS\" references cmd/semteams/approvalpause/pauser.go:18:2) | sed \"s|^$CORPUS/||\""
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnF --include='*.md' 'agent.run.approval-pending' github-com-c360studio-semteams/docs/adr github-com-c360studio-semteams/openspec/specs github-com-c360studio-semteams/AGENTS.md github-com-c360studio-semteams/README.md"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "agent.run.approval-pending",
+            "limit": 50
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "MarkerApprovalPending"
+          }
+        },
+        {
+          "tool": "code_context",
+          "args": {
+            "query": "MarkerApprovalPending"
+          }
+        },
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "which semteams ADR decides the agent.run.approval-pending run marker",
+            "limit": 40
           }
         }
       ]
