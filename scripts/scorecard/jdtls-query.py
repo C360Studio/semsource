@@ -9,7 +9,7 @@ It reads every `"$JDTLS" <op> <repo>/<path>:<line>:<col>` step of the sets, asks
 Eclipse JDT Language Server each one, and writes the answers with three timings
 per step. inventory.sh replays them (jdtls-replay.sh). It never reads a key.
 """
-import glob, json, queue, re, subprocess, sys, threading, time
+import glob, json, re, subprocess, sys, threading, time
 from urllib.parse import unquote
 
 home, root, repo, out, *sets = sys.argv[1:]
@@ -45,6 +45,10 @@ def pump():
         while True:
             line = p.stdout.readline()
             if not line:
+                p.wait()  # the server is gone: wake the waiters, which check
+                ready.set()
+                with replied:
+                    replied.notify_all()
                 return
             if line == b"\r\n":
                 break
@@ -76,8 +80,9 @@ def call(method, params, timeout=1800):
     i = next(ids)
     send({"id": i, "method": method, "params": params})
     with replied:
-        if not replied.wait_for(lambda: i in replies, timeout):
-            raise SystemExit(f"{method}: no reply in {timeout}s")
+        replied.wait_for(lambda: i in replies or p.poll() is not None, timeout)
+        if i not in replies:
+            raise SystemExit(f"{method}: no reply (server exit status {p.poll()}; see /work/jdtls.err)")
     if "error" in replies[i]:
         raise SystemExit(f"{method}: {replies[i]['error']}")
     return replies.pop(i)["result"]
@@ -92,7 +97,7 @@ call("initialize", {"processId": None, "rootUri": uri, "workspaceFolders": [{"ur
                     "capabilities": {"workspace": {"configuration": True, "workspaceFolders": True},
                                      "textDocument": {"implementation": {"linkSupport": False}}}})
 send({"method": "initialized", "params": {}})
-if not ready.wait(2400):
+if not ready.wait(2400) or p.poll() is not None:
     raise SystemExit("the server never became ready")
 call("java/buildWorkspace", True)   # a full build, so every project is indexed and compiled
 ready_s = round(time.time() - t0)
