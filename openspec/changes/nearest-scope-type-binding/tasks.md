@@ -7,13 +7,13 @@
 
 ## 1. Java (D1, D2, D3)
 
-- [ ] 1.1 Failing fixtures first, in `source/ast/java`, with each definition's emitted ID as the oracle: one top-level
+- [x] 1.1 Failing fixtures first, in `source/ast/java`, with each definition's emitted ID as the oracle: one top-level
   class with a nested enum used by a field, a parameter and a return; cases 2, 3 and 4; a private and a
   package-private inherited member type; a nested record and an interface's member type beside a top-level namesake;
   an unreadable ancestor; `Comparable` and `Exception` ancestors, and an in-tree `Error`.
   - Premise: `typeRefID` takes no scope (`source/ast/java/imports.go:109-126`).
   - Check: each fails on `main` or is marked a guard.
-- [ ] 1.2 Record member types in `collectTypeMembers`; walk them in `typeRefID`; callers skip an empty ID.
+- [x] 1.2 Record member types in `collectTypeMembers`; walk them in `typeRefID`; callers skip an empty ID.
   - Premise: `classMembers` holds no member types and `nextAncestors` hides an unresolved super
     (`source/ast/java/calls.go`).
   - Check: 1.1 passes; existing Java tests pass unchanged; `scripts/ateam mutate` on the walk reports no survivor
@@ -21,18 +21,18 @@
 
 ## 2. Python (D1, D4, D5)
 
-- [ ] 2.1 Failing fixtures first, in `source/ast/python`: cases 1, 5, 6 and 7, on parameters, returns and an annotated
+- [x] 2.1 Failing fixtures first, in `source/ast/python`: cases 1, 5, 6 and 7, on parameters, returns and an annotated
   module variable; a third class deriving from a rebound name; one fixture per binding form; a name bound once in a
   file with a star import.
   - Premise: imports are read before the local class (`source/ast/python/parser.go:954-963`).
   - Check: each fails on `main` or is marked a guard.
-- [ ] 2.2 The binding list, the annotation rule and the base rule.
+- [x] 2.2 The binding list, the annotation rule and the base rule.
   - Premise: one function serves bases and annotations (`source/ast/python/parser.go`, `typeNameToEntityID`).
   - Check: 2.1 passes; existing Python tests pass unchanged; mutation as in 1.2.
 
 ## 3. Reads
 
-- [ ] 3.1 Accept Java and Python sources in the signature filter; rename it and its comments, and the lens comment.
+- [x] 3.1 Accept Java and Python sources in the signature filter; rename it and its comments, and the lens comment.
   - Premise: `processor/code-context/signature_filter.go:31-36`; `source/fusion/lens/code/code.go:112-117`.
   - Check: in `signature_dependents_test.go` each of the seven cases is read through the dependents list on the right
     and the wrong seed; Java and Python seeds list the three roles; TypeScript still lists none and projects none.
@@ -40,11 +40,11 @@
 
 ## 4. Evidence and land
 
-- [ ] 4.1 Once the host is released: rerun PR #691's count table (comment 7671449094) for osh-core and httpx before and
+- [x] 4.1 Once the host is released: rerun PR #691's count table (comment 7671449094) for osh-core and httpx before and
   after, with parse time, and post it on the PR. Count Java fields and say how many edges D2 A keeps.
-- [ ] 4.2 `ROADMAP.md`: a note for the next release that stores need a clean reseed and that Java and Python seeds list
+- [x] 4.2 `ROADMAP.md`: a note for the next release that stores need a clean reseed and that Java and Python seeds list
   the three roles.
-- [ ] 4.3 File the issue D3 names, for the judge to place.
+- [x] 4.3 File the issue D3 names, for the judge to place.
 - [ ] 4.4 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
 - [ ] 4.5 Archive this change after the approving review record.
 

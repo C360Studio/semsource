@@ -126,6 +126,23 @@ with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; two of the band's misses are parked as
 ideas (#638, #639).
 
+## Next release
+
+**Move to it with a clean reseed, not in place.** Wrong Java and Python links
+already stored are cleared only by a fresh store, and nothing refuses a kept
+one. No entity ID changes.
+
+- **Java and Python types link to the nearest definition** (#804, OpenSpec
+  `nearest-scope-type-binding`). A Java field, parameter or return type now
+  links to a type nested in its own class, an enclosing class or an ancestor
+  before a top-level type of the same file. When an ancestor's source is not
+  indexed and no nearer type matches, there is no link, so some links to a
+  class from its own methods go away. A Python annotation links only when its
+  module binds the name once.
+- **Java and Python types list their methods and signature users.**
+  `code_impact` on such a type now has `receiver_of`, `parameter_of` and
+  `returned_by` entries, as Go has had since beta.18. Expect longer lists.
+
 ## v1.0.0-beta.19: Stale Answers and First Run
 
 The tenth SemEngine release. It carries milestones M (stale and missing

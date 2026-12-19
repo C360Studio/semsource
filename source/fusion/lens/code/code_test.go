@@ -257,9 +257,9 @@ func TestHandleSeedIsHandle(t *testing.T) {
 // method on it are the seed's dependents, each named once under its role; a
 // function whose only parameter is a built-in adds nothing, and containment
 // stays out of impact. The lens declares these edges for every language;
-// code-context restricts them to Go sources (type-param-binding D3, tested in
-// processor/code-context). Reused from #655 (PR #691 e0a951a).
-// spec: fusion-gateway / Impact walks Go signature and receiver edges
+// code-context restricts them by source language (signature_filter.go, tested
+// in processor/code-context). Reused from #655 (PR #691 e0a951a).
+// spec: fusion-gateway / Impact walks signature and receiver edges
 func TestCodeLens_ImpactWalksSignatureAndReceiverEdges(t *testing.T) {
 	cases := []struct {
 		lang, kind, seedName string
