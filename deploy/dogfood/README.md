@@ -15,7 +15,7 @@ its own server and volume (#351, semengine#740).
 
 Instance 1 sources (owner ruling on #390): `semsource`, `semengine`, `semteams`,
 `semvocab`, `semsparql`, `semconnect`, all on `main`, as remote `repo` sources that
-poll every 5 minutes. Tier 1 (`graph.semantic_search: true`).
+poll every 5 minutes. `semteams`, `semsource` (its `ui/`) and `semconnect` carry TypeScript and Svelte beside Go. Tier 1 (`graph.semantic_search: true`).
 
 ## Boot
 

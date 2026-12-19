@@ -658,7 +658,9 @@ it does not compare to 2002. Set version 2004 (#706, #709 design § D5 A) adds
 I03's `code_impact Enforce` step and I06's exact literal and struct-tag `code_search` steps; it does not compare to
 2003. Set version 2005 (#724) adds I01's `code_impact` and `code_context` steps for `ManifestType`, the question's
 second named symbol, and a second `doc_context` question on when the manifest is published and updated; it does not
-compare to 2004. A question names its key, its commands (each with the
+compare to 2004. Set version 2006 (#679) adds I07 and I08, whose answers are half Go and half TypeScript or Svelte
+([keys](results/rel-v1/inventory-keys-I07-I08.md)); I01–I06 are unchanged, so they compare with 2005 question by
+question, but the totals do not. A question names its key, its commands (each with the
 exit statuses that count as an answer; they run from the corpus root and read
 `$CORPUS` and `$GOPLS`, which the result records as `<corpus>` and `gopls`) and its
 calls (tool and arguments). It keeps every output and records bytes per way, with

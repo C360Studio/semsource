@@ -9,6 +9,9 @@
 # holds the corpora as dogfood/, rel/ and osh/ (SUMMARY-tier0-vs-tier1-beta19.md,
 # "How it ran"). Results go to results/beta19-<leg>-*.json and the cost record to
 # tier0-vs-tier1-beta19/evidence/<leg>/. The full service log stays in <workdir>.
+# LEG_HOOK, when set, names a script run with the evidence directory once the leg
+# is measured and before its stack is removed; LEG_CONFIG replaces the leg's
+# config file (#679).
 set -uo pipefail
 W=$(cd "${1:?usage: run-legs.sh <workdir> <leg>...}" && pwd); shift
 R=scripts/scorecard/results
@@ -63,8 +66,12 @@ leg() {
 	*1) cfg=$R/beta15-tier1/tier1.json ;;
 	*) echo "unknown leg $name" >&2; return 2 ;;
 	esac
-	E=$O/evidence/$name; rm -rf "$E"; mkdir -p "$E" "$W/configs"
-	cp "$cfg" "$W/configs/leg.json"
+	cfg=${LEG_CONFIG:-$cfg}
+	E=$O/evidence/$name
+	# Stage the config before anything is removed or started: <workdir> still holds
+	# the previous leg's, which must never be scored under this leg's name.
+	mkdir -p "$W/configs" && cp "$cfg" "$W/configs/leg.json" || return 1
+	rm -rf "$E" && mkdir -p "$E" || return 1
 	export TVT_CONFIGS=$W/configs TVT_CORPUS=$W/$corpus SEMSOURCE_CONFIG=leg.json
 	dc() { docker compose -p $P -f docker-compose.yml -f "$O/compose.tvt19.yml" --profile semantic "$@"; }
 	dc down -v >/dev/null 2>&1
@@ -92,6 +99,7 @@ leg() {
 	docker ps -s --filter "name=$P-" --format '{{.Names}} {{.Size}}' >>"$E/disk.txt"
 	grep -vE '^[0-9:]* *  \{| written: /' "$W/$name-run.txt" >"$E/run.txt"
 	docker logs $P-semsource-1 >"$W/$name-semsource.log" 2>&1
+	[ -z "${LEG_HOOK:-}" ] || "$LEG_HOOK" "$E" || { echo "LEG_HOOK failed" >&2; rc=1; }
 	dc down -v
 	wait $sampler
 	echo "$(now) leg $name finished rc=$rc"
