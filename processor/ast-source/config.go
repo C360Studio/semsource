@@ -17,6 +17,7 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 )

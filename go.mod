@@ -3,6 +3,7 @@ module github.com/c360studio/semsource
 go 1.26.12
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/c360studio/semvocab v0.2.2

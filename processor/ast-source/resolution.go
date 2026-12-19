@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 )
@@ -34,7 +35,7 @@ func (pw *pathWatcher) admitsDir(dir string) bool {
 			return false
 		}
 		cur = filepath.Join(cur, seg)
-		if gitboundary.IsBoundary(cur) {
+		if gitboundary.IsBoundary(cur) || buildoutput.IsCargoTarget(cur) {
 			return false
 		}
 	}

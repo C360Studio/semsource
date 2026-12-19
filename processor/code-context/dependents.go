@@ -336,10 +336,25 @@ type coverageRow struct {
 // (go-function-value-uses-disclosed D4, one-shot-relationship-links D3).
 const goCallableNote = goValueUseNote + " " + goCrossRepoNote + " " + goOneShotNote
 
+// The Rust notes: what the hand resolver never links, by kind (rust-parser,
+// #681). #800 is the open trial of a type-checked index.
+const (
+	rustCallableNote = "This index links a Rust function only to calls whose path names it: f(), module::f(), " +
+		"Type::f(), Self::f(), and self.m() on a method of the type itself. It never links a call on any other " +
+		"value, a trait method, a function used as a value, a call inside a macro other than the standard " +
+		"assertion and printing macros, or a call from another repository (#800)."
+	rustTypeNote = "This index links a Rust type or trait only to its impl blocks. It never links a derive, a " +
+		"field, parameter or return type, a supertrait, a use inside a body, or a use from another repository (#800)."
+	rustOtherNote = "This index links no use of this kind of Rust symbol (#800)."
+)
+
+// rustNotesTest shows every Rust row's claim.
+const rustNotesTest = "TestImpactDependentsRustSeedsCarryNotes"
+
 // coverage is the coverage table (#711, #709 D1 A). A seed whose language and
 // kind has no row, or a row without recordsEveryUse, is never complete. No row
-// records every use yet: every Go kind's note names uses the index skips, and
-// no other language stores uses inside bodies.
+// records every use yet: every Go kind's and every Rust kind's note names uses the
+// index skips, and no other language stores uses inside bodies.
 var coverage = map[coverageKey]coverageRow{
 	{"golang", string(ast.TypeInterface)}: {note: goOtherRepoNote + " " + goOtherRepoImplementerNote + " " + goInterfaceNote, test: "TestImpactDependentsGoInterfaceCarriesNote"},
 	// #670, the table's first row.
@@ -350,6 +365,18 @@ var coverage = map[coverageKey]coverageRow{
 	{"golang", string(ast.TypeConst)}:    {note: goOtherRepoNote + " " + goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
 	{"golang", string(ast.TypeVar)}:      {note: goOtherRepoNote + " " + goConstNote, test: "TestImpactDependentsGoNotesNameTheProvider"},
 	{"golang", string(ast.TypeField)}:    {note: goFieldNote, test: "TestImpactDependentsGoFieldListsCheckedUsers"},
+
+	{"rust", string(ast.TypeFunction)}: {note: rustCallableNote, test: rustNotesTest},
+	{"rust", string(ast.TypeMethod)}:   {note: rustCallableNote, test: rustNotesTest},
+	{"rust", string(ast.TypeStruct)}:   {note: rustTypeNote, test: rustNotesTest},
+	{"rust", string(ast.TypeEnum)}:     {note: rustTypeNote, test: rustNotesTest},
+	{"rust", string(ast.TypeTrait)}:    {note: rustTypeNote, test: rustNotesTest},
+	{"rust", string(ast.TypeType)}:     {note: rustTypeNote, test: rustNotesTest},
+	{"rust", string(ast.TypeImpl)}:     {note: rustOtherNote, test: rustNotesTest},
+	{"rust", string(ast.TypeModule)}:   {note: rustOtherNote, test: rustNotesTest},
+	{"rust", string(ast.TypeConst)}:    {note: rustOtherNote, test: rustNotesTest},
+	{"rust", string(ast.TypeVar)}:      {note: rustOtherNote, test: rustNotesTest},
+	{"rust", string(ast.TypeFile)}:     {note: rustOtherNote, test: rustNotesTest},
 }
 
 // newDependents is a seed's empty page before any read, carrying its coverage

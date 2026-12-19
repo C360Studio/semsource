@@ -12,6 +12,7 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 )
@@ -31,6 +32,7 @@ var languageDomains = map[string]string{
 	"svelte":     "svelte",
 	"c":          "c",
 	"cpp":        "cpp",
+	"rust":       "rust",
 }
 
 // TestCodeScopeCoversEveryRegisteredLanguage keeps a parsed language from being

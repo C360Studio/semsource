@@ -41,19 +41,19 @@ func TestEveryRegisteredParserIsMapped(t *testing.T) {
 	}
 }
 
-// TestUnknownLanguageIsNotSilentlyGo pins the specific regression. "rust" has no
+// TestUnknownLanguageIsNotSilentlyGo pins the specific regression. "cobol" has no
 // parser and no mapping; the old code answered "golang" and []string{".go"} for
 // it without complaint.
 func TestUnknownLanguageIsNotSilentlyGo(t *testing.T) {
-	if domain, ok := langToDomain("rust"); ok || domain == handler.DomainGolang {
+	if domain, ok := langToDomain("cobol"); ok || domain == handler.DomainGolang {
 		t.Errorf("unknown language mapped to domain %q (ok=%v); it must not resolve to Go", domain, ok)
 	}
-	if exts, ok := langToExtensions("rust"); ok || len(exts) > 0 {
+	if exts, ok := langToExtensions("cobol"); ok || len(exts) > 0 {
 		t.Errorf("unknown language mapped to extensions %v (ok=%v); it must not resolve to .go", exts, ok)
 	}
-	if err := validateLanguage("rust"); err == nil {
+	if err := validateLanguage("cobol"); err == nil {
 		t.Fatal("validateLanguage accepted an unsupported language")
-	} else if !strings.Contains(err.Error(), "rust") {
+	} else if !strings.Contains(err.Error(), "cobol") {
 		t.Errorf("error must name the offending language, got %v", err)
 	}
 }
@@ -70,6 +70,7 @@ func TestKnownLanguagesKeepTheirDomains(t *testing.T) {
 		"java":       "java",
 		"python":     "python",
 		"svelte":     "svelte",
+		"rust":       "rust",
 	} {
 		if got, ok := langToDomain(lang); !ok || got != want {
 			t.Errorf("langToDomain(%q) = %q (ok=%v), want %q", lang, got, ok, want)
@@ -99,9 +100,9 @@ func (s langConfig) GetProject() string          { return "proj" }
 // point rather than surfacing later as mislabelled entities.
 func TestIngestRejectsUnsupportedLanguage(t *testing.T) {
 	h := New(nil, testAuthority("acme"))
-	if _, err := h.Ingest(context.Background(), langConfig{lang: "rust", path: t.TempDir()}); err == nil {
+	if _, err := h.Ingest(context.Background(), langConfig{lang: "cobol", path: t.TempDir()}); err == nil {
 		t.Fatal("Ingest accepted an unsupported language")
-	} else if !strings.Contains(err.Error(), "rust") {
+	} else if !strings.Contains(err.Error(), "cobol") {
 		t.Errorf("error must name the language, got %v", err)
 	}
 }
@@ -110,9 +111,9 @@ func TestIngestRejectsUnsupportedLanguage(t *testing.T) {
 // resolves extensions separately and so could have failed differently.
 func TestWatchRejectsUnsupportedLanguage(t *testing.T) {
 	h := New(nil, testAuthority("acme"))
-	if _, err := h.Watch(context.Background(), langConfig{lang: "rust", path: t.TempDir()}); err == nil {
+	if _, err := h.Watch(context.Background(), langConfig{lang: "cobol", path: t.TempDir()}); err == nil {
 		t.Fatal("Watch accepted an unsupported language")
-	} else if !strings.Contains(err.Error(), "rust") {
+	} else if !strings.Contains(err.Error(), "cobol") {
 		t.Errorf("error must name the language, got %v", err)
 	}
 }

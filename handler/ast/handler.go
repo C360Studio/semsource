@@ -21,10 +21,12 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
 )
@@ -202,7 +204,7 @@ func parseDirectory(ctx context.Context, parser semsourceast.FileParser, root st
 			if strings.HasPrefix(base, ".") || base == "vendor" || base == "node_modules" {
 				return filepath.SkipDir
 			}
-			if path != root && gitboundary.IsBoundary(path) {
+			if path != root && (gitboundary.IsBoundary(path) || buildoutput.IsCargoTarget(path)) {
 				return filepath.SkipDir
 			}
 			return nil

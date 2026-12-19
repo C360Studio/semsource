@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/c360studio/semsource/entityid"
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/fsnotify/fsnotify"
@@ -229,7 +230,7 @@ func (w *Watcher) AdmitsDir(dir string) bool {
 			return false
 		}
 		cur = filepath.Join(cur, seg)
-		if gitboundary.IsBoundary(cur) {
+		if gitboundary.IsBoundary(cur) || buildoutput.IsCargoTarget(cur) {
 			return false
 		}
 	}
@@ -349,7 +350,7 @@ func (w *Watcher) addWatchesRecursive(ctx context.Context, root string) error {
 		}
 
 		// A nested git working tree is another source's scope.
-		if path != root && gitboundary.IsBoundary(path) {
+		if path != root && (gitboundary.IsBoundary(path) || buildoutput.IsCargoTarget(path)) {
 			return filepath.SkipDir
 		}
 
@@ -434,7 +435,8 @@ func (w *Watcher) handleNewDirectory(path string) {
 	if w.excludes[base] || strings.HasPrefix(base, ".") {
 		return
 	}
-	if gitboundary.IsBoundary(path) || gitboundary.Under(w.config.RepoRoot, path) {
+	if gitboundary.IsBoundary(path) || gitboundary.Under(w.config.RepoRoot, path) ||
+		buildoutput.IsCargoTarget(path) || buildoutput.Under(w.config.RepoRoot, path) {
 		return
 	}
 
@@ -475,7 +477,7 @@ func (w *Watcher) flushPending(ctx context.Context) {
 		// Checked at flush, not accumulate: a materializing submodule gains
 		// its .git gitlink only after its files are written, so this is the
 		// first moment the boundary is reliably visible.
-		if gitboundary.Under(w.config.RepoRoot, path) {
+		if gitboundary.Under(w.config.RepoRoot, path) || buildoutput.Under(w.config.RepoRoot, path) {
 			continue
 		}
 

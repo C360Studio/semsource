@@ -79,6 +79,7 @@ func TestDefaultScope(t *testing.T) {
 				"acme.test-a1b2c3.repo.svelte",
 				"acme.test-a1b2c3.repo.c",
 				"acme.test-a1b2c3.repo.cpp",
+				"acme.test-a1b2c3.repo.rust",
 			},
 		},
 		{

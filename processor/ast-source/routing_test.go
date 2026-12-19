@@ -167,13 +167,13 @@ func TestWatchPathRejectsUnregisteredLanguage(t *testing.T) {
 		Path:      "/tmp/x",
 		Org:       "acme",
 		Project:   "proj",
-		Languages: []string{"go", "rust"},
+		Languages: []string{"go", "cobol"},
 	}
 	err := wp.Validate()
 	if err == nil {
 		t.Fatal("a watch path declaring an unregistered language must not validate")
 	}
-	if !strings.Contains(err.Error(), "rust") {
+	if !strings.Contains(err.Error(), "cobol") {
 		t.Errorf("error must name the offending language, got %v", err)
 	}
 }
