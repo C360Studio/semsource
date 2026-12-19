@@ -7,9 +7,10 @@ Runs INSIDE the throwaway container, never beside a SemSource stack:
 
 It reads every `"$JDTLS" <op> <repo>/<path>:<line>:<col>` step of the sets, asks
 Eclipse JDT Language Server each one, and writes the answers with three timings
-per step. inventory.sh replays them (jdtls-replay.sh). It never reads a key.
+per step. JDTLS_JAVA is the Java the server itself runs on (1.64.0 needs 25);
+the project's Gradle build uses JAVA_HOME. inventory.sh replays them (jdtls-replay.sh). It never reads a key.
 """
-import glob, json, re, subprocess, sys, threading, time
+import glob, json, os, re, subprocess, sys, threading, time
 from urllib.parse import unquote
 
 home, root, repo, out, *sets = sys.argv[1:]
@@ -23,7 +24,7 @@ for s in sets:
 
 launcher = glob.glob(home + "/plugins/org.eclipse.equinox.launcher_*.jar")[0]
 p = subprocess.Popen(
-    ["java", "-Declipse.application=org.eclipse.jdt.ls.core.id1", "-Dosgi.bundles.defaultStartLevel=4",
+    [os.environ.get("JDTLS_JAVA", "java"), "-Declipse.application=org.eclipse.jdt.ls.core.id1", "-Dosgi.bundles.defaultStartLevel=4",
      "-Declipse.product=org.eclipse.jdt.ls.core.product", "-Xmx4g", "--add-modules=ALL-SYSTEM",
      "--add-opens", "java.base/java.util=ALL-UNNAMED", "--add-opens", "java.base/java.lang=ALL-UNNAMED",
      "-jar", launcher, "-configuration", home + "/config_linux", "-data", "/work/jdtls-data"],
@@ -57,7 +58,6 @@ def pump():
         m = json.loads(p.stdout.read(n))
         if "method" in m:
             if m["method"] == "language/status":
-                print(time.strftime("%H:%M:%S"), m["params"], flush=True)
                 if m["params"].get("type") == "ServiceReady":
                     ready.set()
             if m["method"] == "textDocument/publishDiagnostics":
@@ -88,7 +88,8 @@ def call(method, params, timeout=1800):
     return replies.pop(i)["result"]
 
 
-settings = {"java": {"import": {"gradle": {"enabled": True, "wrapper": {"enabled": True}}},
+settings = {"java": {"import": {"gradle": {"enabled": True, "wrapper": {"enabled": True},
+                                           "java": {"home": os.environ.get("JAVA_HOME")}}},
                      "autobuild": {"enabled": True}, "references": {"includeDecompiledSources": False}}}
 t0 = time.time()
 uri = "file://" + root
