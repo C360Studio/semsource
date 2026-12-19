@@ -162,6 +162,7 @@ func TestEveryContestedExtensionHasAnExplicitRule(t *testing.T) {
 // that task 2.4 called for already exists and works, rather than adding a second
 // one beside it. A declared language with no parser must fail here, not produce a
 // watch path that walks files and extracts nothing.
+// spec: ast-source-configuration / Declared languages are validated against registered parsers
 func TestWatchPathRejectsUnregisteredLanguage(t *testing.T) {
 	wp := &WatchPathConfig{
 		Path:      "/tmp/x",

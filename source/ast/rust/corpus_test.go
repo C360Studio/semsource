@@ -16,6 +16,12 @@ import (
 	"github.com/c360studio/semsource/source/ast"
 )
 
+// link is one call site and its target, "" when it got none.
+type link struct {
+	from         *ast.CodeEntity
+	call, target string
+}
+
 // TestCorpusCounts reports what the parser links in a real checkout and fails
 // on an edge to an ID nothing emitted. It reads and parses only. Run it with
 // RUST_CORPUS=<checkout>; RUST_SAMPLE=<n> also lists n links drawn by a fixed
@@ -28,10 +34,6 @@ func TestCorpusCounts(t *testing.T) {
 	}
 	p := NewParser(testAuthority, "corpus", root)
 	forms := map[string][2]int{}
-	type link struct {
-		from         *ast.CodeEntity
-		call, target string
-	}
 	var links, unlinked []link
 	p.onCall = func(from *ast.CodeEntity, form, text, target string) {
 		n := forms[form]
@@ -50,7 +52,7 @@ func TestCorpusCounts(t *testing.T) {
 	kinds := map[ast.CodeEntityType]int{}
 	byID := map[string]*ast.CodeEntity{}
 	ix := index{t: t}
-	files, broken, tests := 0, 0, 0
+	files, tests := 0, 0
 	ctx := ast.WithWalkScope(context.Background())
 	start := time.Now()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -75,19 +77,7 @@ func TestCorpusCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	elapsed := time.Since(start)
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && filepath.Ext(path) == ".rs" {
-			src, _ := os.ReadFile(path)
-			if tree, err := p.parser.ParseCtx(ctx, nil, src); err == nil {
-				if tree.RootNode().HasError() {
-					broken++
-					t.Logf("syntax error node in %s", path)
-				}
-				tree.Close()
-			}
-		}
-		return nil
-	})
+	broken := syntaxErrors(t, p, root)
 	edges := map[string]int{}
 	for _, e := range ix.all {
 		if old := byID[e.ID]; old != nil {
@@ -115,16 +105,19 @@ func TestCorpusCounts(t *testing.T) {
 		t.Logf("%-18s linked %5d  not linked %5d", f, forms[f][0], forms[f][1])
 	}
 	var n int
-	if _, err := fmt.Sscan(os.Getenv("RUST_SAMPLE"), &n); err != nil {
-		return
+	if _, err := fmt.Sscan(os.Getenv("RUST_SAMPLE"), &n); err == nil {
+		listSample(t, n, links, unlinked, byID, ix)
 	}
+}
+
+// listSample logs n links drawn by a fixed seed, then the calls left unlinked
+// whose name some indexed function has: where a missing link would show.
+func listSample(t *testing.T, n int, links, unlinked []link, byID map[string]*ast.CodeEntity, ix index) {
 	rand.New(rand.NewSource(681)).Shuffle(len(links), func(i, j int) { links[i], links[j] = links[j], links[i] })
 	for _, l := range links[:min(n, len(links))] {
 		to := byID[l.target]
 		t.Logf("%s:%d-%d %s: %s -> %s:%d %s", l.from.Path, l.from.StartLine, l.from.EndLine, l.from.Name, l.call, to.Path, to.StartLine, to.Signature)
 	}
-	// Calls left unlinked whose name some indexed function has: where a missing
-	// link would show.
 	callable := map[string]bool{}
 	for _, e := range ix.all {
 		callable[e.Name] = callable[e.Name] || e.Type == ast.TypeFunction || e.Type == ast.TypeMethod
@@ -138,4 +131,33 @@ func TestCorpusCounts(t *testing.T) {
 	for m, n := range misses {
 		t.Logf("unlinked namesake: %3d %s", n, m)
 	}
+}
+
+// syntaxErrors counts the files the grammar could not read in full.
+func syntaxErrors(t *testing.T, p *Parser, root string) int {
+	t.Helper()
+	broken := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".rs" {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		tree, err := p.parser.ParseCtx(context.Background(), nil, src)
+		if err != nil {
+			return err
+		}
+		defer tree.Close()
+		if tree.RootNode().HasError() {
+			broken++
+			t.Logf("syntax error node in %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return broken
 }

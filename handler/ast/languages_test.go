@@ -44,6 +44,7 @@ func TestEveryRegisteredParserIsMapped(t *testing.T) {
 // TestUnknownLanguageIsNotSilentlyGo pins the specific regression. "cobol" has no
 // parser and no mapping; the old code answered "golang" and []string{".go"} for
 // it without complaint.
+// spec: language-parser-resolution / An unsupported language fails loudly rather than defaulting
 func TestUnknownLanguageIsNotSilentlyGo(t *testing.T) {
 	if domain, ok := langToDomain("cobol"); ok || domain == handler.DomainGolang {
 		t.Errorf("unknown language mapped to domain %q (ok=%v); it must not resolve to Go", domain, ok)
@@ -61,6 +62,7 @@ func TestUnknownLanguageIsNotSilentlyGo(t *testing.T) {
 // TestKnownLanguagesKeepTheirDomains guards the behaviour this refactor had to
 // preserve exactly. These mappings are baked into existing entity IDs, so a
 // change here would silently re-identify an already-published graph.
+// spec: language-parser-resolution / An unsupported language fails loudly rather than defaulting
 func TestKnownLanguagesKeepTheirDomains(t *testing.T) {
 	for lang, want := range map[string]string{
 		"go":         handler.DomainGolang,
@@ -98,6 +100,7 @@ func (s langConfig) GetProject() string          { return "proj" }
 
 // TestIngestRejectsUnsupportedLanguage checks the failure is loud at the entry
 // point rather than surfacing later as mislabelled entities.
+// spec: language-parser-resolution / An unsupported language fails loudly rather than defaulting
 func TestIngestRejectsUnsupportedLanguage(t *testing.T) {
 	h := New(nil, testAuthority("acme"))
 	if _, err := h.Ingest(context.Background(), langConfig{lang: "cobol", path: t.TempDir()}); err == nil {
@@ -109,6 +112,7 @@ func TestIngestRejectsUnsupportedLanguage(t *testing.T) {
 
 // TestWatchRejectsUnsupportedLanguage covers the same for the watch path, which
 // resolves extensions separately and so could have failed differently.
+// spec: language-parser-resolution / An unsupported language fails loudly rather than defaulting
 func TestWatchRejectsUnsupportedLanguage(t *testing.T) {
 	h := New(nil, testAuthority("acme"))
 	if _, err := h.Watch(context.Background(), langConfig{lang: "cobol", path: t.TempDir()}); err == nil {

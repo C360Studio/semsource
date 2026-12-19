@@ -6,24 +6,24 @@
 
 ## 1. Entities (D1, D6)
 
-- [ ] 1.1 Parser package, kinds, ontology classes and the language tables.
+- [x] 1.1 Parser package, kinds, ontology classes and the language tables.
   - Premise: `handler/ast/languages.go:27`; `source/ontology/ontology.go:63`; `source/fusion/lens/code/code.go:59`.
   - Check: `TestCodeScopeCoversEveryRegisteredLanguage` and the `handler/ast` registry test fail with the parser
     registered and a table missing, and pass with all of them; a component config with `rust` validates.
-- [ ] 1.2 Fixtures for every construct in `rust-symbol-extraction`, with literal expected IDs; a Rust class in
+- [x] 1.2 Fixtures for every construct in `rust-symbol-extraction`, with literal expected IDs; a Rust class in
   `source/ast/testdata/idcollisions`.
   - Premise: `source/ast/idcollision_guard_test.go:28`.
   - Check: two traits' `fmt`, two `From` impls, `#[cfg]` twins and split impl blocks give the stated IDs.
-- [ ] 1.3 The test marker.
+- [x] 1.3 The test marker.
   - Premise: `source/ast/entities.go:285`.
   - Check: an inline test module, a file behind `#[cfg(test)] mod`, and `tests/` are marked; their neighbours are not.
 
 ## 2. Calls (D2, D3, D4)
 
-- [ ] 2.1 Failing fixtures first: one per scenario in the `code-call-graph` delta, plus shadowing by a parameter, a
+- [x] 2.1 Failing fixtures first: one per scenario in the `code-call-graph` delta, plus shadowing by a parameter, a
   `let`, a closure parameter, a match arm and a block `use`; a private function behind a glob; a missing module file.
   - Check: each positive fixture fails before 2.2; each expected target is the definition's own emitted ID.
-- [ ] 2.2 The crate model, the name lookup, `Cargo.toml`, macro arguments, and the impl block links.
+- [x] 2.2 The crate model, the name lookup, `Cargo.toml`, macro arguments, and the impl block links.
   - Premise: `source/ast/c/calls.go:155` (cache check); `processor/ast-source/resolution.go:150` (admission).
   - Check: 2.1 passes; parse order does not change a result; an edited callee file is seen on the next parse;
     `scripts/ateam mutate` on the lookup leaves no unexplained survivor; a fuzz target feeds arbitrary bytes to the
@@ -31,16 +31,16 @@
 
 ## 3. Build output (D7)
 
-- [ ] 3.1 One helper used by the walk, the lookup rule and the watcher.
+- [x] 3.1 One helper used by the walk, the lookup rule and the watcher.
   - Premise: `processor/ast-source/component.go:1191`; `resolution.go:27`; `source/ast/watcher.go:347`.
   - Check: a tagged `target` is skipped by all three; an untagged `target` module is indexed.
 
 ## 4. Answers (D5)
 
-- [ ] 4.1 A coverage row for each Rust kind.
+- [x] 4.1 A coverage row for each Rust kind.
   - Premise: `processor/code-context/dependents.go:343`.
   - Check: one test per row through `code_impact`, on a healthy and a failed read. No row says the list is whole.
-- [ ] 4.2 `README.md`'s coverage table, `docs/design/code-edges-by-language.md`, the AGENTS.md handler row, and
+- [x] 4.2 `README.md`'s coverage table, `docs/design/code-edges-by-language.md`, the AGENTS.md handler row, and
   `ROADMAP.md`'s language row.
 
 ## 5. Evidence and land

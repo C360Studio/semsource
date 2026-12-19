@@ -122,7 +122,7 @@ func symbolRemovedFromLiveFile(t *testing.T, lang, domain, name, both, onlyA str
 		t.Fatalf("not all entities indexed: file=%v A=%v B=%v", file != nil, a != nil, b != nil)
 	}
 
-	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
+	awaitRootWatching(t, ctx, tc.Client, root, lang, org+".test-a1b2c3."+system)
 
 	// Delete B from q.go; q.go stays. The watcher's edit triggers the pass
 	// (#458 D2); nothing else is requested, and no sweep runs.
@@ -297,7 +297,7 @@ func symbolReasonFollowsTheFile(t *testing.T, lang, domain, ext, both, onlyOther
 		t.Fatalf("not indexed: file=%v Run=%v", file != nil, run != nil)
 	}
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
-	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
+	awaitRootWatching(t, ctx, tc.Client, root, lang, org+".test-a1b2c3."+system)
 
 	// 1. Delete q.go: the watch delete's pass marks Run with a filesystem
 	// reason, and Run is still found by name (Tier 0's deletion contract).
@@ -356,11 +356,15 @@ func waitLookup(t *testing.T, ctx context.Context, qc *natsclient.Client, name, 
 // awaitRootWatching proves the watcher delivers events before a test acts once
 // (a delete cannot be re-applied; #458 review round 1, finding 5). The seed is
 // readable before the watcher starts, so it waits for the repo entity, which
-// the seed publishes after its walk, and then rewrites probe.go under root
+// the seed publishes after its walk, and then rewrites a probe file under root
 // with a new function each round until the graph shows one: a write made
 // before the watcher started is lost, and the next round's write is not.
-func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client, root, systemPrefix string) {
+func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client, root, lang, systemPrefix string) {
 	t.Helper()
+	probe, source := "probe.go", "package pkg\n\nfunc Probe%d() {}\n"
+	if lang == "rust" {
+		probe, source = "probe.rs", "fn Probe%d() {}\n"
+	}
 	deadline := time.Now().Add(30 * time.Second)
 	for round := 0; time.Now().Before(deadline); round++ {
 		ents := prefixAll(ctx, qc, systemPrefix)
@@ -374,7 +378,7 @@ func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client,
 			}
 		}
 		if pickByType(ents, semsourceast.TypeRepo) != nil {
-			writeSource(t, filepath.Join(root, "probe.go"), fmt.Sprintf("package pkg\n\nfunc Probe%d() {}\n", round))
+			writeSource(t, filepath.Join(root, probe), fmt.Sprintf(source, round))
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

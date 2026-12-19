@@ -41,7 +41,7 @@ type index struct {
 func parseAll(t *testing.T, p *Parser, root string, reverse bool) index {
 	t.Helper()
 	var files []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, _ fs.DirEntry, err error) error {
 		if err == nil && strings.HasSuffix(path, ".rs") {
 			files = append(files, path)
 		}

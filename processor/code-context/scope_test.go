@@ -53,6 +53,7 @@ func newScopeComponent(lensKind, org string) (*Component, *scopeCapturingGraph) 
 	return c, g
 }
 
+// spec: fusion-gateway / Domain-scoped NL retrieval per lens
 func TestDefaultScope(t *testing.T) {
 	tests := []struct {
 		name     string
