@@ -382,3 +382,31 @@ func TestResolutionIsOrderFreeAndSeesEdits(t *testing.T) {
 		}
 	}
 }
+
+// A macro can declare a module, which no macro expansion here sees. Its file's
+// own items still link; names of the crate around it do not.
+// spec: code-call-graph / Uncertain Rust calls never produce an edge
+func TestFileDeclaredInsideAMacro(t *testing.T) {
+	ix := parseTree(t, tree{
+		"Cargo.toml": "[package]\nname = \"app\"\nedition = \"2021\"\n",
+		"src/lib.rs": "cfg_if::cfg_if! { if #[cfg(unix)] { mod unix; } }\npub fn open() {}\npub trait Tr {}",
+		"src/unix/mod.rs": "mod fs;\nuse libc::close;\nuse crate::open as outer;\npub fn open() {}\npub trait Tr {}\nstruct S;\n" +
+			"impl crate::Tr for S {}\nfn local() {}\nfn shut() { close(1); }\nfn both() { local(); fs::flush(); }\nfn reopen() { crate::open(); outer(); }",
+		"src/unix/fs.rs": "pub fn close() {}\npub fn flush() {}\nfn local() {}",
+	})
+	ix.wantCalls("src/unix/mod.rs#shut")
+	ix.wantCalls("src/unix/mod.rs#reopen")
+	ix.wantCalls("src/unix/mod.rs#both", "src/unix/mod.rs#local", "src/unix/fs.rs#flush")
+	if e := ix.get("src/unix/mod.rs#impl crate::Tr for S"); len(e.Implements) != 0 {
+		t.Errorf("crate::Tr linked to %v", e.Implements)
+	}
+}
+
+// spec: code-call-graph / Uncertain Rust calls never produce an edge
+func TestSelfInALocalImplIsTheLocalType(t *testing.T) {
+	ix := parseTree(t, tree{"lib.rs": "struct S;\nimpl S { const fn zero() -> u8 { 0 }\n" +
+		"fn m(&self) { struct L; impl L { const X: u8 = Self::zero(); const fn zero() -> u8 { 1 } } Self::zero(); }\n" +
+		"fn n(&self) { struct L; impl L { const X: u8 = Self::zero(); const fn zero() -> u8 { 1 } } } }"})
+	ix.wantCalls("lib.rs#m", "lib.rs#zero")
+	ix.wantCalls("lib.rs#n")
+}

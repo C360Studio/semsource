@@ -187,6 +187,9 @@ func (r *resolver) usePath(m *mod, u useDecl, ns namespace) found {
 		if p[0] == "" {
 			p = p[1:]
 		}
+		if m.crate.detached {
+			return unknown
+		}
 		return r.path(m.crate.root, p, ns)
 	}
 	return r.path(m, u.path, ns)
@@ -244,6 +247,9 @@ func (r *resolver) walk(m *mod, segs []string, ns namespace, first func(string, 
 		}
 		cur, rest = r.crateNamed(m, rest[0]), rest[1:]
 	case "crate":
+		if m.crate.detached {
+			return unknown
+		}
 		cur.defs = []def{{mod: m.crate.root}}
 	case "self":
 		cur.defs = []def{{mod: m}}

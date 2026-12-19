@@ -45,12 +45,12 @@
 
 ## 5. Evidence and land
 
-- [ ] 5.1 Post on the PR, for `semembed` at `ac52a6276ad5` and (D8 A) the pinned `ripgrep`: resolved and unresolved
+- [x] 5.1 Post on the PR, for `semembed` at `ac52a6276ad5` and (D8 A) the pinned `ripgrep`: resolved and unresolved
   calls by form, entities by kind, parse errors and parse time, with zero links to an ID nothing emitted. For
   `ripgrep`, 30 links drawn by a fixed seed and checked by hand.
-- [ ] 5.2 An integration test: a symbol deleted from a live `.rs` file is marked stale and leaves code answers.
+- [x] 5.2 An integration test: a symbol deleted from a live `.rs` file is marked stale and leaves code answers.
   - Premise: the existing path in `processor/supersession` names no language.
-- [ ] 5.3 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
+- [x] 5.3 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
 - [ ] 5.4 Archive this change after the approving review record.
 
 No task changes a gate file.

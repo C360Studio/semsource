@@ -74,6 +74,10 @@ func parseFingerprint(r *semsourceast.ParseResult) string {
 			}
 			h.Write([]byte{2})
 		}
+		// Another file can decide this too: `#[cfg(test)] mod x;` marks x.rs.
+		if e.Test {
+			h.Write([]byte{3})
+		}
 		h.Write([]byte{1})
 	}
 	return r.Hash + ":" + hex.EncodeToString(h.Sum(nil))

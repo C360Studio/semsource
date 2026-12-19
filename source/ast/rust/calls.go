@@ -108,6 +108,7 @@ func (c caller) walk(n *sitter.Node, fr *frame) {
 		return
 	case "impl_item", "trait_item":
 		// The same for a local impl's methods; their Self is not indexed.
+		c.impl = nil
 		eachNamed(n.ChildByFieldName("body"), func(m *sitter.Node) { c.walk(m, fr) })
 		return
 	case "macro_invocation":

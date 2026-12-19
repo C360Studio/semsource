@@ -26,12 +26,15 @@ type world struct {
 
 // crate is one compiled unit: a root file and the modules it reaches.
 type crate struct {
-	w       *world
-	pkg     *pkg
-	root    *mod
-	mods    []*mod
-	macros  map[string]bool
-	methods map[string]map[string][]def // type ID → method name → inherent methods
+	w      *world
+	pkg    *pkg
+	root   *mod
+	mods   []*mod
+	macros map[string]bool
+	// detached: no crate root reaches root's file, so `crate::` names a module
+	// this model does not know.
+	detached bool
+	methods  map[string]map[string][]def // type ID → method name → inherent methods
 }
 
 // mod is a module of one crate. syn is nil when its items are unknown: no file,
@@ -202,8 +205,8 @@ func (w *world) fill(m *mod, f *fileSyntax, syn *scopeMod, childDir, pathBase st
 }
 
 // nodesFor returns the modules, over every crate of its package that reaches
-// the file, whose items are written in syntax. A file no crate reaches is
-// resolved as its own root.
+// the file, whose items are written in syntax. A file no crate reaches, as when
+// a macro declares its module, is resolved alone: its crate root is unknown.
 func (w *world) nodesFor(syntax *fileSyntax) []*mod {
 	rel := filepath.ToSlash(syntax.rel)
 	var out []*mod
@@ -214,11 +217,9 @@ func (w *world) nodesFor(syntax *fileSyntax) []*mod {
 			if t.test {
 				c.root.test = true
 			}
-			for _, m := range c.mods {
-				if filepath.ToSlash(m.file.rel) == rel {
-					m.test = m.test || t.test
-					out = append(out, m)
-				}
+			for _, m := range c.modsIn(rel) {
+				m.test = m.test || t.test
+				out = append(out, m)
 			}
 		}
 	}
@@ -226,7 +227,20 @@ func (w *world) nodesFor(syntax *fileSyntax) []*mod {
 		if p == nil {
 			p = &pkg{dir: path.Dir(rel)}
 		}
-		out = w.crateAt(rel, p).mods
+		c := w.crateAt(rel, p)
+		c.detached = true
+		out = c.modsIn(rel)
+	}
+	return out
+}
+
+// modsIn returns the crate's modules whose items are written in rel.
+func (c *crate) modsIn(rel string) []*mod {
+	var out []*mod
+	for _, m := range c.mods {
+		if filepath.ToSlash(m.file.rel) == rel {
+			out = append(out, m)
+		}
 	}
 	return out
 }

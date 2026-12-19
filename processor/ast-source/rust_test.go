@@ -63,3 +63,35 @@ func TestWalk_RustSkipsCargoOutput(t *testing.T) {
 		t.Errorf("calls %v", calls)
 	}
 }
+
+// A module's test marker can change with no edit to its own file, so a sweep
+// must see that file as changed.
+// spec: rust-symbol-extraction / Rust test code is marked as test code
+func TestFingerprint_CoversTheTestMarker(t *testing.T) {
+	root := t.TempDir()
+	parser, err := semsourceast.DefaultRegistry.CreateParser("rust", entityid.Authority{Org: "acme", Platform: "test"}, "proj", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtures := filepath.Join(root, "fixtures.rs")
+	if err := os.WriteFile(fixtures, []byte("pub fn f() {}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fingerprint := func(lib string) string {
+		if err := os.WriteFile(filepath.Join(root, "lib.rs"), []byte(lib), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r, err := parser.ParseFile(semsourceast.WithWalkScope(context.Background()), fixtures)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parseFingerprint(r)
+	}
+	plain := fingerprint("mod fixtures;")
+	if fingerprint("#[cfg(test)] mod fixtures;") == plain {
+		t.Error("a file that became test code keeps its fingerprint")
+	}
+	if fingerprint("mod fixtures; ") != plain {
+		t.Error("an unrelated edit to another file changed the fingerprint")
+	}
+}
