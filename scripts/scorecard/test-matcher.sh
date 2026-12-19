@@ -694,6 +694,42 @@ for other in first-fails whole; do
 done
 rm -rf "$td"
 
+echo "16. run-legs.sh scores a leg only on the config it names, and reports a failed LEG_HOOK"
+# The real runner and configs, with Docker, the scoring scripts and the waits
+# stubbed. The docker stub logs its calls and, on semsource's up, the languages of
+# the config it would mount.
+td=$(mktemp -d)
+rl=scripts/scorecard/results
+mkdir -p "$td/bin" "$td/w/configs" "$td/$rl/tier0-vs-tier1-beta19/evidence/rel-t0-x"
+cp "$here/results/tier0-vs-tier1-beta19/run-legs.sh" "$td/$rl/tier0-vs-tier1-beta19/"
+cp -R "$here/results/rel-v1" "$here/results/rel-set2006" "$td/$rl/"
+cat >"$td/bin/docker" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$STUB_LOG"
+case "$*" in *"up -d nats semsource"*) jq -c '[.sources[].languages[]] | unique' "$TVT_CONFIGS/leg.json" >>"$STUB_LOG" ;; esac
+EOF
+printf '#!/bin/sh\necho "x ready — total_entities=1"\n' >"$td/scripts/scorecard/run.sh"
+for s in bin/sleep bin/curl scripts/scorecard/inventory.sh; do printf '#!/bin/sh\nexit 0\n' >"$td/$s"; done
+chmod +x "$td"/bin/* "$td"/scripts/scorecard/*.sh
+leg_run() { # VAR=value... : one rel-t0-x leg over a stale config and earlier evidence
+	cp "$here/results/rel-v1/rel.json" "$td/w/configs/leg.json"
+	mkdir -p "$td/$rl/tier0-vs-tier1-beta19/evidence/rel-t0-x"
+	: >"$td/$rl/tier0-vs-tier1-beta19/evidence/rel-t0-x/sentinel"
+	: >"$td/log"
+	(cd "$td" && env -u LEG_CONFIG -u LEG_HOOK PATH="$td/bin:$PATH" STUB_LOG="$td/log" "$@" \
+		"$rl/tier0-vs-tier1-beta19/run-legs.sh" "$td/w" rel-t0-x) >"$td/out" 2>&1
+}
+leg_run LEG_CONFIG="$rl/rel-set2006/rel-go-onyl.json"; st=$?
+[ "$st" != 0 ] && [ ! -s "$td/log" ] && [ -f "$td/$rl/tier0-vs-tier1-beta19/evidence/rel-t0-x/sentinel" ] \
+	&& ok "a mistyped LEG_CONFIG fails before Docker is called, earlier evidence intact" || fail "mistyped LEG_CONFIG: exit $st, $(cat "$td/log")"
+leg_run LEG_CONFIG="$rl/rel-set2006/rel-go-only.json"; st=$?
+[ "$st" = 0 ] && grep -qxF -- '["go"]' "$td/log" && ok "a valid LEG_CONFIG replaces the stale config" || fail "valid LEG_CONFIG: exit $st, $(cat "$td/log" "$td/out")"
+leg_run; st=$?
+[ "$st" = 0 ] && grep -qF -- '"svelte"' "$td/log" && ok "without LEG_CONFIG a leg gets its own config" || fail "no LEG_CONFIG: exit $st, $(cat "$td/log" "$td/out")"
+leg_run LEG_HOOK=false; st=$?
+[ "$st" != 0 ] && tail -1 "$td/log" | grep -qF -- "down -v" && ok "a failed LEG_HOOK fails the leg, after its stack is removed" || fail "failed LEG_HOOK: exit $st, $(tail -2 "$td/log")"
+rm -rf "$td"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"
