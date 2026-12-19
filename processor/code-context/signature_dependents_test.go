@@ -207,7 +207,7 @@ func (b *(Box[(T)])) ParenEcho(v T) T { return v }
 // Box gets its own methods (#759); each
 // build variant's Platform gets only its own file's method. Expected lists are
 // written from the fixture by hand.
-// spec: fusion-gateway / Impact walks Go signature and receiver edges
+// spec: fusion-gateway / Impact walks signature and receiver edges
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
 func TestImpactDependentsGoSignaturesAndReceivers(t *testing.T) {
 	root := writeFixture(t, goSignatureFiles)
@@ -234,16 +234,17 @@ func TestImpactDependentsGoSignaturesAndReceivers(t *testing.T) {
 	}
 }
 
-// nonGoFiles holds one Java, one Python and one TypeScript file whose parsers
-// store receiver, parameter and return triples, the Java ones bound to the
-// top-level Config although the signature means Server.Config (#717 case 2).
-var nonGoFiles = map[string]string{
+// parsedSources holds one Java, one Python and one TypeScript file whose parsers
+// store receiver, parameter and return triples. Java's Config is declared twice,
+// and the signature means the nested one (#717 case 2).
+var parsedSources = map[string]string{
 	"a/Server.java": `package a;
 
 class Config {}
 
 class Server {
     static class Config {}
+    Config cfg;
     Config copy(Config c) { return c; }
 }
 `,
@@ -260,98 +261,158 @@ export function make(x: K): K { return x; }
 `,
 }
 
-// parseNonGo parses nonGoFiles with their own parsers into one graph.
-func parseNonGo(t *testing.T) (*fusiontest.MemGraph, map[string]string) {
+// nestedID is the ID of the type name nested in outer, which loadParsed leaves
+// out when the file declares a top-level type of that name first.
+func nestedID(t *testing.T, results []*ast.ParseResult, path, outer, name string) string {
 	t.Helper()
-	root := writeFixture(t, nonGoFiles)
-	ctx := context.Background()
+	for _, r := range results {
+		for _, e := range r.Entities {
+			if r.Path == path && e.Name == name && strings.Contains(e.ID, outer+"-"+name) {
+				return e.ID
+			}
+		}
+	}
+	t.Fatalf("fixture did not yield %s.%s in %s", outer, name, path)
+	return ""
+}
+
+// parseSources parses each file with its language's parser into one graph.
+func parseSources(t *testing.T, files map[string]string) (*fusiontest.MemGraph, map[string]string, []*ast.ParseResult) {
+	t.Helper()
+	root := writeFixture(t, files)
+	parsers := map[string]ast.FileParser{
+		".java": java.NewParser(sigAuthority, "fix", root),
+		".py":   python.NewParser(sigAuthority, "fix", root),
+		".ts":   ts.NewParser(sigAuthority, "fix", root),
+	}
 	var results []*ast.ParseResult
-	for path, parse := range map[string]func(string) (*ast.ParseResult, error){
-		"a/Server.java": func(p string) (*ast.ParseResult, error) {
-			return java.NewParser(sigAuthority, "fix", root).ParseFile(ctx, p)
-		},
-		"py/a.py": func(p string) (*ast.ParseResult, error) {
-			return python.NewParser(sigAuthority, "fix", root).ParseFile(ctx, p)
-		},
-		"web/a.ts": func(p string) (*ast.ParseResult, error) {
-			return ts.NewParser(sigAuthority, "fix", root).ParseFile(ctx, p)
-		},
-	} {
-		r, err := parse(filepath.Join(root, path))
+	for path := range files {
+		r, err := parsers[filepath.Ext(path)].ParseFile(context.Background(), filepath.Join(root, path))
 		if err != nil {
 			t.Fatal(err)
 		}
 		results = append(results, r)
 	}
 	g := fusiontest.NewMemGraph()
-	ids := loadParsed(t, g, results)
-	if top := ids["a/Server.java:Config"]; top == "" || strings.Contains(top, "Server-Config") {
-		t.Fatalf("a/Server.java:Config = %q, want the top-level Config", top)
-	}
-	return g, ids
+	return g, loadParsed(t, g, results), results
 }
 
-// nonGoHandles names both ends of each non-Go signature in nonGoFiles.
-var nonGoHandles = []string{
-	"a/Server.java:copy", "a/Server.java:Config", "py/a.py:build", "py/a.py:C", "py/a.py:m", "web/a.ts:make", "web/a.ts:K",
-}
-
-// TestSignatureEdgesNotWalkedOutsideGo: Java, Python and TypeScript store
-// receiver, parameter and return triples (checked first, so the test is not
-// vacuous), but no impact dependent, relation or graph edge of those
-// predicates comes from them, at either end of each signature.
-// spec: fusion-gateway / Impact walks Go signature and receiver edges
-func TestSignatureEdgesNotWalkedOutsideGo(t *testing.T) {
-	g, ids := parseNonGo(t)
-	copyID, build := mustID(t, ids, "a/Server.java:copy"), mustID(t, ids, "py/a.py:build")
-	for _, probe := range []struct{ id, pred string }{
-		{copyID, ast.CodeParameter}, {copyID, ast.CodeReturns}, {build, ast.CodeReturns},
-		{mustID(t, ids, "py/a.py:m"), ast.CodeReceiver}, {mustID(t, ids, "web/a.ts:make"), ast.CodeParameter},
-	} {
-		nb, _ := g.Neighbors(context.Background(), probe.id, []string{probe.pred}, fusion.Outgoing)
+// TestSignatureEdgesNotWalkedFromTypeScript: TypeScript stores parameter and
+// return triples (checked first, so the test is not vacuous), but no impact
+// dependent, relation or graph edge of those predicates comes from them, at
+// either end of the signature.
+// spec: fusion-gateway / Impact walks signature and receiver edges
+func TestSignatureEdgesNotWalkedFromTypeScript(t *testing.T) {
+	g, ids, _ := parseSources(t, parsedSources)
+	makeID := mustID(t, ids, "web/a.ts:make")
+	for _, pred := range []string{ast.CodeParameter, ast.CodeReturns} {
+		nb, _ := g.Neighbors(context.Background(), makeID, []string{pred}, fusion.Outgoing)
 		if len(nb.Edges) == 0 {
-			t.Fatalf("fixture stores no %s triple on %s", probe.pred, probe.id)
+			t.Fatalf("fixture stores no %s triple on make", pred)
 		}
 	}
 	c := sigComponent(t, g)
-	for _, key := range nonGoHandles {
+	for _, key := range []string{"web/a.ts:make", "web/a.ts:K"} {
 		h := mustID(t, ids, key)
-		for _, role := range dependentRoles(t, c, h) {
-			name, _, _ := strings.Cut(role, ":")
-			switch name {
-			case "parameter_of", "returned_by", "receiver_of":
-				t.Errorf("%s dependent %s, want no signature or receiver role outside Go", key, role)
-			}
+		if got := dependentRoles(t, c, h); len(got) > 0 {
+			t.Errorf("%s dependents = %v, want none", key, got)
 		}
 		resp := contextResponse(t, c, h, fusion.WantRelations, fusion.WantGraph)
 		for _, n := range resp.Nodes {
 			for _, role := range []string{"parameter", "returns", "receiver", "parameter_of", "returned_by", "receiver_of"} {
 				if len(n.Relations[role]) > 0 {
-					t.Errorf("%s relation %s = %+v, want none outside Go", key, role, n.Relations[role])
+					t.Errorf("%s relation %s = %+v, want none", key, role, n.Relations[role])
 				}
 			}
 		}
 		if got := signatureEdges(resp.Graph); len(got) > 0 {
-			t.Errorf("%s graph signature edges = %v, want none outside Go", key, got)
+			t.Errorf("%s graph signature edges = %v, want none", key, got)
 		}
 	}
 }
 
+// TestImpactDependentsJavaAndPythonSignatures: Java and Python seeds list their
+// methods and signature users, on the right one of two same-named types only,
+// for each of #717's seven cases. Each case names the declaration its
+// signatures mean and the one they must not reach.
+// spec: fusion-gateway / Impact walks signature and receiver edges
+func TestImpactDependentsJavaAndPythonSignatures(t *testing.T) {
+	const (
+		basePy  = "class Client: pass\nclass Other: pass\n"
+		adapter = "from .base import Client\nclass Client(Client):\n    def clone(self) -> Client: return self\ndef wrap(x: Client) -> Client: return x\n"
+	)
+	signatures := []string{"parameter_of:get", "returned_by:get"}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string // "path:name", or "path:Outer.name" for a nested type
+	}{
+		{"no namesake", map[string]string{"J.java": "class J { J copy(J j) { return j; } }", "c.py": parsedSources["py/a.py"]},
+			map[string][]string{
+				"J.java:J": {"parameter_of:copy", "receiver_of:copy", "returned_by:copy"},
+				"c.py:C":   {"receiver_of:m", "returned_by:build"},
+			}},
+		{"varargs", map[string]string{"J.java": "class T {}\nclass Job {\n enum Status { NEW }\n Job(Status... initial) {}\n void update(Status... states) {}\n void single(Status state) {}\n void array(Status[] states) {}\n <T> void add(T... xs) {}\n}"},
+			map[string][]string{
+				"J.java:Status": {"parameter_of:Job", "parameter_of:array", "parameter_of:single", "parameter_of:update"},
+				"J.java:T":      {},
+			}},
+		{"case 2", map[string]string{"S.java": parsedSources["a/Server.java"]}, map[string][]string{
+			"S.java:Server.Config": {"parameter_of:copy", "referenced_by:cfg", "returned_by:copy"},
+			"S.java:Config":        {},
+		}},
+		{"case 3", map[string]string{"S.java": "class Node {}\nclass Base { static class Node {} }\nclass Sub extends Base { Node get(Node n) { return n; } }"},
+			map[string][]string{"S.java:Base.Node": signatures, "S.java:Node": {}}},
+		{"case 4", map[string]string{
+			"Base.java": "public class Base { public static class Node {} }",
+			"Sub.java":  "class Node {}\npublic class Sub extends Base { Node get(Node n) { return n; } }",
+		}, map[string][]string{"Base.java:Node": signatures, "Sub.java:Node": {}}},
+		{"case 1", map[string]string{"base.py": basePy, "adapter.py": adapter}, map[string][]string{
+			"adapter.py:Client": {"receiver_of:clone"}, "base.py:Client": {"extended_by:Client"},
+		}},
+		{"case 7", map[string]string{"base.py": basePy, "adapter.py": "from __future__ import annotations\n" + adapter}, map[string][]string{
+			"adapter.py:Client": {"receiver_of:clone"}, "base.py:Client": {"extended_by:Client"},
+		}},
+		{"case 5", map[string]string{"base.py": basePy, "m.py": "from .base import Other\nOther = int\ndef alias(x: Other) -> Other: return x\n"},
+			map[string][]string{"base.py:Other": {}}},
+		{"case 6", map[string]string{"m.py": "class Config: pass\nclass Server:\n    class Config: pass\n    def copy(self, c: Config) -> Config: return c\n"},
+			map[string][]string{"m.py:Config": {}, "m.py:Server": {"receiver_of:copy"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, ids, results := parseSources(t, tc.files)
+			c := sigComponent(t, g)
+			for key, want := range tc.want {
+				path, name, _ := strings.Cut(key, ":")
+				h := ids[key]
+				if outer, inner, nested := strings.Cut(name, "."); nested {
+					h = nestedID(t, results, path, outer, inner)
+				}
+				if h == "" {
+					t.Fatalf("fixture did not yield %s; got %v", key, ids)
+				}
+				if got := dependentRoles(t, c, h); !slices.Equal(got, want) {
+					t.Errorf("%s dependents = %v, want %v", key, got, want)
+				}
+			}
+		})
+	}
+}
+
 // TestGraphProjectionKeepsOtherEdgesEvidenceAndTruncation: on both ends of the
-// Java copy signature the gateway's projection is the engine's own projection
+// TypeScript make signature the gateway's projection is the engine's own projection
 // minus exactly the edges of the three governed predicates: every other edge,
 // with its evidence, and the truncation mark are unchanged. The engine's
 // projection (read without the gateway) is the reference, and it must hold a
 // signature edge for the comparison to mean anything.
-// spec: fusion-gateway / Impact walks Go signature and receiver edges
+// spec: fusion-gateway / Impact walks signature and receiver edges
 func TestGraphProjectionKeepsOtherEdgesEvidenceAndTruncation(t *testing.T) {
-	g, ids := parseNonGo(t)
+	g, ids, _ := parseSources(t, parsedSources)
 	c := sigComponent(t, g)
 	raw, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"a/Server.java:copy", "a/Server.java:Config"} {
+	for _, key := range []string{"web/a.ts:make", "web/a.ts:K"} {
 		h := mustID(t, ids, key)
 		g.SetResolve(h, h)
 		ref, err := raw.Fuse(context.Background(), fusion.Request{Query: h, Want: []fusion.Want{fusion.WantGraph}}, code.New())
@@ -383,7 +444,7 @@ func TestGraphProjectionKeepsOtherEdgesEvidenceAndTruncation(t *testing.T) {
 // TestGraphProjectionShowsGoSignatureEdges: the Go positive control. F's
 // projection has its outgoing returns edge to T, G's its parameter edge, M's
 // its receiver edge, and T's projection has all three incoming.
-// spec: fusion-gateway / Impact walks Go signature and receiver edges
+// spec: fusion-gateway / Impact walks signature and receiver edges
 func TestGraphProjectionShowsGoSignatureEdges(t *testing.T) {
 	root := writeFixture(t, goSignatureFiles)
 	results, err := golang.NewParser(sigAuthority, "fix", root).ParseDirectory(context.Background(), root)
@@ -414,26 +475,26 @@ func TestGraphProjectionShowsGoSignatureEdges(t *testing.T) {
 	}
 }
 
-// TestGoSignatureClientJudgesTheTripleSubject: the Go-source rule reads the
+// TestSignatureClientJudgesTheTripleSubject: the source rule reads the
 // edge's source, the triple's subject: the queried ID on an outgoing read and
 // each edge's target on an incoming one, whatever the far end's language.
 // Synthetic IDs isolate the rule; every other predicate passes untouched.
-// spec: fusion-gateway / Impact walks Go signature and receiver edges
-func TestGoSignatureClientJudgesTheTripleSubject(t *testing.T) {
+// spec: fusion-gateway / Impact walks signature and receiver edges
+func TestSignatureClientJudgesTheTripleSubject(t *testing.T) {
 	const (
-		goFn    = "acme.p.s.golang.function.F"
-		goType  = "acme.p.s.golang.struct.T"
-		javaFn  = "acme.p.s.java.method.m"
-		javaCls = "acme.p.s.java.class.C"
+		goFn   = "acme.p.s.golang.function.F"
+		goType = "acme.p.s.golang.struct.T"
+		tsFn   = "acme.p.s.typescript.method.m"
+		tsCls  = "acme.p.s.typescript.class.C"
 	)
 	g := fusiontest.NewMemGraph()
-	for _, id := range []string{goFn, goType, javaFn, javaCls} {
+	for _, id := range []string{goFn, goType, tsFn, tsCls} {
 		g.AddEntity(id, map[string]any{ast.DcTitle: id})
 	}
-	g.AddEdge(goFn, ast.CodeParameter, javaCls)   // Go source, Java target: kept
-	g.AddEdge(javaFn, ast.CodeReturns, goType)    // Java source, Go target: dropped
-	g.AddEdge(javaFn, ast.CodeReferences, goType) // not governed: kept
-	c := goSignatureClient{g}
+	g.AddEdge(goFn, ast.CodeParameter, tsCls)   // Go source, TypeScript target: kept
+	g.AddEdge(tsFn, ast.CodeReturns, goType)    // TypeScript source, Go target: dropped
+	g.AddEdge(tsFn, ast.CodeReferences, goType) // not governed: kept
+	c := signatureClient{g}
 	read := func(id string, dir fusion.Direction) []string {
 		nb, err := c.Neighbors(context.Background(), id, []string{ast.CodeParameter, ast.CodeReturns, ast.CodeReferences}, dir)
 		if err != nil {
@@ -451,10 +512,10 @@ func TestGoSignatureClientJudgesTheTripleSubject(t *testing.T) {
 		dir  fusion.Direction
 		want []string
 	}{
-		{javaCls, fusion.Incoming, []string{ast.CodeParameter + " " + goFn}},
-		{goType, fusion.Incoming, []string{ast.CodeReferences + " " + javaFn}},
-		{goFn, fusion.Outgoing, []string{ast.CodeParameter + " " + javaCls}},
-		{javaFn, fusion.Outgoing, []string{ast.CodeReferences + " " + goType}},
+		{tsCls, fusion.Incoming, []string{ast.CodeParameter + " " + goFn}},
+		{goType, fusion.Incoming, []string{ast.CodeReferences + " " + tsFn}},
+		{goFn, fusion.Outgoing, []string{ast.CodeParameter + " " + tsCls}},
+		{tsFn, fusion.Outgoing, []string{ast.CodeReferences + " " + goType}},
 	} {
 		if got := read(tc.id, tc.dir); !slices.Equal(got, tc.want) {
 			t.Errorf("Neighbors(%s, %v) = %v, want %v", tc.id, tc.dir, got, tc.want)

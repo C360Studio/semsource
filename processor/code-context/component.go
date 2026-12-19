@@ -250,8 +250,8 @@ func (c *Component) buildEngines(resolver *fusion.BodyResolver, logger *slog.Log
 	}
 	// Both engines read relations through the link visibility filter, so a doc
 	// link with a stale end is hidden from every verb (doc-code-links D5), and
-	// through the Go-source rule for signature and receiver edges (#718 D3).
-	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{goSignatureClient{c.graph}}, lens: c.lensKind}
+	// through the source-language rule for signature and receiver edges (#718 D3).
+	scoped := repositoryClient{RetrievalClient: linkVisibilityClient{signatureClient{c.graph}}, lens: c.lensKind}
 	return c.setEngines(seedClients(scoped, c.lensKind, indexLiteralLookup(c.index)), resolver, logger, opts...)
 }
 
@@ -407,7 +407,7 @@ func (c *Component) fuse(ctx context.Context, verb string, r request) (reply, er
 	filterGraph(resp.Graph)
 	out := reply{Response: resp}
 	if r.page != nil {
-		out.Dependents = listDependents(ctx, goSignatureClient{c.graph}, lens, resp, *r.page)
+		out.Dependents = listDependents(ctx, signatureClient{c.graph}, lens, resp, *r.page)
 	}
 	if c.lensKind == "docs" && (len(req.Want) == 0 || slices.Contains(req.Want, fusion.WantRelations)) {
 		if out.UnlinkedMentions, err = listUnlinkedMentions(ctx, linkVisibilityClient{c.graph}, c.nameIndex(), c.authorityPrefix(), resp); err != nil {

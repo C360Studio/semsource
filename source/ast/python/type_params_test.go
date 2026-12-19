@@ -190,8 +190,9 @@ def foreign(x: W) -> W:
 // TypeVar binds however its assignment is grouped or spaced, and an annotation
 // without a value (`T: TypeVar`) leaves it bound. In each variant `value`,
 // `f`'s parameter and `f`'s return name the TypeVar (no edge) and `real`,
-// after `class T`, names the class. A TypeVar from another module binds
-// nothing, so its `value` and `f` name the later class (the control).
+// after `class T`, names the class. A TypeVar from another module is an ordinary
+// assignment, so `class T` binds the name a second time and nothing gets an
+// edge, `real` included (the control; nearest-scope-type-binding).
 // spec: code-reference-resolution / Unresolvable references never produce a wrong edge
 func TestParseFile_TypeVarSpellingsBind(t *testing.T) {
 	const tmpl = `import typing
@@ -226,9 +227,6 @@ def real(x: T) -> T:
 		t.Run(tc.name, func(t *testing.T) {
 			byKey, tID := parseTypeParamFixture(t, fmt.Sprintf(tmpl, tc.binding))
 			var before []string
-			if !tc.bound {
-				before = []string{tID}
-			}
 			if e := byKey["var:value"]; e == nil {
 				t.Fatalf("var:value not emitted")
 			} else if !reflect.DeepEqual(e.References, before) {
@@ -241,7 +239,10 @@ def real(x: T) -> T:
 			if !reflect.DeepEqual(f.Parameters, before) || !reflect.DeepEqual(f.Returns, before) {
 				t.Errorf("f parameters/returns = %v / %v, want %v", f.Parameters, f.Returns, before)
 			}
-			want := []string{tID}
+			var want []string
+			if tc.bound {
+				want = []string{tID}
+			}
 			if !reflect.DeepEqual(after.Parameters, want) || !reflect.DeepEqual(after.Returns, want) {
 				t.Errorf("real parameters/returns = %v / %v, want %v", after.Parameters, after.Returns, want)
 			}

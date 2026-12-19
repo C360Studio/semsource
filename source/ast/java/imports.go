@@ -103,19 +103,29 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 }
 
 // typeRefID builds the entity ID for an unknown-kind reference (a field, return,
-// or parameter type). Its kind is not knowable from position, so it resolves only
-// against a SAME-FILE definition via the local-kind table (D5); a cross-file
-// unknown-kind reference stays inert (a non-goal) rather than guess a kind.
-func (p *Parser) typeRefID(name, fromRelPath string) string {
+// or parameter type) written in the type declared at scope. A bare name is first
+// looked up as a member type from that scope outward (type_scope.go), which can
+// answer that it must give no edge: "". Otherwise its kind is not knowable from
+// position, so it resolves only against a SAME-FILE top-level definition via the
+// local-kind table (D5); any other cross-file unknown-kind reference stays inert
+// (a non-goal) rather than guess a kind.
+func (p *Parser) typeRefID(name, fromRelPath string, scope []string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return ""
 	}
+	if strings.Contains(name, ".") {
+		return "external:" + name
+	}
+	id, found := p.scopedTypeID(name, scope)
+	if id != "" {
+		return id
+	}
 	if isBuiltinType(name) {
 		return "builtin:" + name
 	}
-	if strings.Contains(name, ".") {
-		return "external:" + name
+	if found {
+		return ""
 	}
 	if kind, ok := p.localKinds[name]; ok {
 		return ast.NewCodeEntity(p.authority, "java", p.project, kind, name, fromRelPath).ID
