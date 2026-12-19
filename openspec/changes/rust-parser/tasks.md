@@ -2,8 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. The owner approves `proposal.md`, `design.md` and the spec
-  deltas at one digest.
+- [x] 0.1 The owner approved `proposal.md`, `design.md` and the spec deltas (2026-12-19) at sha256:624f2bc1f155.
 
 ## 1. Entities (D1, D6)
 
