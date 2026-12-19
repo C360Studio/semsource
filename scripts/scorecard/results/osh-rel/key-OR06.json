@@ -1,0 +1,62 @@
+{
+  "question": "Which commit added ${...} variable expansion to OSH's module configuration file, and which code outside tests expands variables today?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "C1",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "ee2ec047f0ecbdf55e0873ab8b66e08b0cdd3691",
+      "what": "2021-08-24, adds expand and its first caller"
+    },
+    {
+      "id": "U1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java",
+      "symbol": "nextString",
+      "lines": [
+        [
+          340,
+          356
+        ]
+      ],
+      "what": "expands every string read from the config file",
+      "symbols": [
+        "nextString",
+        "JsonReaderWithVarExpansion"
+      ]
+    },
+    {
+      "id": "U2",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java",
+      "symbol": "getKeyStoreInfo",
+      "lines": [
+        [
+          463,
+          480
+        ]
+      ],
+      "what": "the key store path, password and alias"
+    },
+    {
+      "id": "U3",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java",
+      "symbol": "getTrustStoreInfo",
+      "lines": [
+        [
+          482,
+          496
+        ]
+      ],
+      "what": "the trust store path and password"
+    }
+  ]
+}

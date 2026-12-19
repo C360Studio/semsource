@@ -1,0 +1,225 @@
+{
+ "server": "Eclipse JDT Language Server 1.64.0",
+ "pins": {
+  "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+ },
+ "ready_seconds": 45,
+ "projects": [
+  "file:/work/osh",
+  "file:/work/osh/lib-ogc/ogc-services-common",
+  "file:/work/osh/lib-ogc/ogc-services-sos",
+  "file:/work/osh/lib-ogc/ogc-services-sps",
+  "file:/work/osh/lib-ogc/ogc-services-swe",
+  "file:/work/osh/lib-ogc/sensorml-core",
+  "file:/work/osh/lib-ogc/swe-common-core",
+  "file:/work/osh/lib-ogc/swe-common-om",
+  "file:/work/osh/sensorhub-core",
+  "file:/work/osh/sensorhub-core-osgi",
+  "file:/work/osh/sensorhub-datastore-h2",
+  "file:/work/osh/sensorhub-service-consys",
+  "file:/work/osh/sensorhub-service-swe",
+  "file:/work/osh/sensorhub-utils-kryo",
+  "file:/work/osh/sensorhub-webui-core",
+  "file:/work/osh/sensorhub-webui-core/widgetset"
+ ],
+ "files_with_errors": [],
+ "answers": {
+  "implementation github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java:91:23": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/SensorSystem.java:54:14",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensor.java:29:14",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensorNetOnlyFois.java:29:14",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensorNetWithMembers.java:44:14",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensorWithPos.java:27:14",
+    "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/sensor/swe/SWEVirtualSensor.java:51:14"
+   ],
+   "latency_ms": [
+    2178,
+    96,
+    66
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:21:25": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:68:8",
+    "github-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:334:9",
+    "github-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:334:29",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java:21:8",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java:103:46",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:21:8",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:27:35",
+    "github-com-opensensorhub-osh-core/sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java:34:8",
+    "github-com-opensensorhub-osh-core/sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java:134:33"
+   ],
+   "latency_ms": [
+    228,
+    218,
+    136
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java:48:14": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java:49:8",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java:113:15",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java:193:34",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java:39:8",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java:76:15",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java:103:34",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java:45:8",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java:86:15",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java:205:34",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java:43:8",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java:85:15",
+    "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java:204:34"
+   ],
+   "latency_ms": [
+    95,
+    70,
+    74
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java:40:14": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java:27:8",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java:443:13",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:104:13",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:114:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:120:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:126:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:138:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:144:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:150:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:161:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:167:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:178:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:187:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:198:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:204:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:213:13",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:223:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:229:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:235:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:246:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:252:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:258:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:264:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:275:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:281:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:287:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:293:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:302:13",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:312:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:318:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:324:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:335:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:341:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:352:17",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:358:17"
+   ],
+   "latency_ms": [
+    54,
+    42,
+    43
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:253:26": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:464:40",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:470:43",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:476:35",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:483:42",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:489:45",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:16:72",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:76:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:80:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:84:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:88:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:99:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:103:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:107:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:111:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:122:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:126:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:130:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:134:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:145:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:149:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:153:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:157:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:168:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:172:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:176:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:180:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:190:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:194:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:198:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:202:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:213:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:217:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:221:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:225:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:256:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:260:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:264:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:268:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:278:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:282:38"
+   ],
+   "latency_ms": [
+    198,
+    154,
+    145
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:293:26": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java:351:32",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:247:94",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:249:28",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:255:16",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:17:23",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:235:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:238:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:242:38",
+    "github-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:246:38"
+   ],
+   "latency_ms": [
+    135,
+    118,
+    118
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:67:27": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:63:16",
+    "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:75:13",
+    "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSServlet.java:540:34"
+   ],
+   "latency_ms": [
+    141,
+    93,
+    90
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:73:26": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java:223:53"
+   ],
+   "latency_ms": [
+    71,
+    65,
+    64
+   ]
+  },
+  "references github-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:369:20": {
+   "lines": [
+    "github-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:258:21"
+   ],
+   "latency_ms": [
+    137,
+    86,
+    82
+   ]
+  }
+ }
+}

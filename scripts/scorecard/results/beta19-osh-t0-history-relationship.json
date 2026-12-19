@@ -1,0 +1,885 @@
+{
+  "headline": [
+    {
+      "way": "grep-gopls",
+      "found": 24,
+      "of": 24,
+      "wrong_assertions": 0
+    },
+    {
+      "way": "semsource",
+      "found": 17,
+      "of": 24,
+      "wrong_assertions": 0
+    }
+  ],
+  "status": "scored",
+  "label": "beta19-osh-t0-history-relationship",
+  "kind": "inventory-both-ways",
+  "set": "relationship-osh.json",
+  "set_label": "relationship-osh-v1",
+  "questions_version": 3001,
+  "local_heads": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "served_heads": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "total_entities": 32670,
+  "jdtls": "Eclipse JDT Language Server 1.64.0, replayed",
+  "host": {
+    "arch": "x86_64",
+    "os": "Darwin"
+  },
+  "tokens_note": "tokens_estimate is bytes/4, an estimate",
+  "total": {
+    "status": "scored",
+    "ways": [
+      {
+        "way": "grep-gopls",
+        "found": 24,
+        "of": 24,
+        "wrong_assertions": 0,
+        "calls": 16,
+        "bytes": 20134,
+        "tokens_estimate": 5033,
+        "latency_ms": 3575
+      },
+      {
+        "way": "semsource",
+        "found": 17,
+        "of": 24,
+        "wrong_assertions": 0,
+        "calls": 15,
+        "bytes": 124959,
+        "tokens_estimate": 31239,
+        "latency_ms": 2476
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "OR01",
+      "question": "Which classes outside tests and test fixtures extend OSH's AbstractSensorModule, and which sections of the guides explain it?",
+      "key": "results/osh-rel/key-OR01.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 2,
+          "bytes": 3790,
+          "tokens_estimate": 947,
+          "latency_ms": 69,
+          "found": 5,
+          "of": 5,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 4,
+          "entries": [
+            {
+              "id": "E1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "E2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "D1",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "D2",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "D3",
+              "kind": "doc",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            69,
+            63,
+            67
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 2,
+          "bytes": 38146,
+          "tokens_estimate": 9536,
+          "latency_ms": 339,
+          "found": 5,
+          "of": 5,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 1,
+          "entries": [
+            {
+              "id": "E1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "E2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "D1",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "D2",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "D3",
+              "kind": "doc",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            339,
+            224,
+            225
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" implementation github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java:91:23",
+          "bytes": 749,
+          "latency_ms": 24,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/SensorSystem.java:54:14\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensor.java:29:14\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensorNetOnlyFois.java:29:14\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensorNetWithMembers.java:44:14\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/testFixtures/java/org/sensorhub/impl/sensor/FakeSensorWithPos.java:27:14\ngithub-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/sensor/swe/SWEVirtualSensor.java:51:14\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.md' '\\bAbstractSensorModule\\b' github-com-opensensorhub-osh-core",
+          "bytes": 3041,
+          "latency_ms": 45,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/your-first-sensor.md:78:The sensor module class is the main entry point to the sensor driver implementation and must implement the generic [ISensorModule][] interface. You can implement this interface directly but in most cases you should derive from the [AbstractSensorModule][] class instead since it already provides some functionality common to most sensors. In both cases, your must further specify your class by setting the configuration class that you defined at the previous step as its generic parameter. \ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/your-first-sensor.md:83:public class FakeWeatherSensor extends AbstractSensorModule<FakeWeatherConfig>\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/your-first-sensor.md:88:For the Fake Weather example module, implementation is provided in [FakeWeatherSensor][]. This module only defines a single output and no control input. The next snippet shows the constructor where the output interface is instantiated, initialized, and appended to the output list using the `addOutput()` method provided by [AbstractSensorModule][]:\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/your-first-sensor.md:115:[AbstractSensorModule]: https://github.com/opensensorhub/osh-core/blob/master/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensor-api.md:41:In order to help you implement the API, we provide the [`AbstractSensorModule`](#AbstractSensorModule) class that is a simple partial implementation of `ISensorModule` and can be used as the base for most sensor modules. It provides default implementations of most methods in the API.\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensor-api.md:87:### AbstractSensorModule\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensor-api.md:89:The [`AbstractSensorModule`](https://github.com/opensensorhub/osh-core/blob/master/sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java) class can serve as a base to develop most sensor drivers. It provides default implementation for the following aspects:\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensor-api.md:99:Consequently, the `AbstractSensorModule` class returns _false_ in the two methods reporting support of these functionalities.\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensor-api.md:103:The default workflow shown on the figure below illustrates the way the current sensor decription is generated when you derive a concrete driver implementation from `AbstractSensorModule`:\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensor-api.md:107:1. Output, control inputs and configuration parameter descriptions are actually defined by concrete driver implementation but appending to SensorML is done in `AbstractSensorModule`\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"AbstractSensorModule\"}",
+          "bytes": 30190,
+          "latency_ms": 265,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-impl-sensor-AbstractSensorModule-java-AbstractSensorModule\":{\"entries\":[{\"role\":\"extended_by\",\"name\":\"SensorSystem\",\"kind\":\"class\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/sensor/SensorSystem.java\",\"line\":54,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-impl-sensor-SensorSystem-java-SensorSystem\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false},{\"role\":\"extended_by\",\"name\":\"SWEVirtualSensor\",\"kind\":\"class\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/sensor/swe/SWEVirtualSensor.java\",\"line\":51,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-service-swe-src-main-java-org-sensorhub-impl-sensor-swe-SWEVirtualSensor-java-SWEVirtualSensor\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false}],\"total\":2,\"offset\":0,\"complete\":false}},\"impact\":{\"nodes\":2,\"files\":2,\"truncated\":false},\"nodes\":[{\"body\":\"public abstract class AbstractSensorModule<T extends SensorConfig> extends AbstractModule<T> implements ISensorModule<T>\\n{\\n    public static final String DEFAULT_XMLID_PREFIX = \\\"SENSOR_\\\";\\n    protected static final String LOCATION_OUTPUT_ID = \\\"SENSOR_LOCATION\\\";\\n    protected static final String LOCATION_OUTPUT_NAME = \\\"sensorLocation\\\";\\n    protected static final String ORIENTATION_OUTPUT_ID = \\\"SENSOR_ORIENTATION\\\";\\n    protected static final String ORIENTATION_OUTPUT_NAME = \\\"sensorOrientation\\\";\\n\\n    protected static final String UUID_URI_PREFIX = \\\"urn:uuid:\\\";\\n    protected static final String STATE_UNIQUE_ID = \\\"UniqueID\\\";\\n    protected static final String STATE_LAST_SML_UPDATE = \\\"LastUpdatedSensorDescription\\\";\\n\\n    private final Map<String, IStreamingDataInterface> obsOutputs = new LinkedHashMap<>();\\n    private final Map<String, IStreamingDataInterface> statusOutputs = new LinkedHashMap<>();\\n    private final Map<String, IStreamingControlInterface> controlInputs = new LinkedHashMap<>();\\n    protected final Map<String, IFeature> foiMap = new TreeMap<>();\\n    \\n    protected ISystemGroupDriver<?> parentSystem;\\n    protected DefaultLocationOutput locationOutput;\\n    protected DefaultOrientationOutput orientationOutput;\\n    protected AbstractProcess sensorDescription = new PhysicalSystemImpl();\\n    protected volatile long lastUpdatedSensorDescription = Long.MIN_VALUE;\\n    protected final Object sensorDescLock = new Object();\\n\\n    protected boolean randomUniqueID;\\n    protected volatile String xmlID;\\n    protected volatile String uniqueID;\\n    \\n    \\n    @Override\\n    protected void beforeInit() throws SensorHubException\\n    {\\n        super.beforeInit();\\n\\n        // reset internal state\\n        this.uniqueID = null;\\n        this.xmlID = null;\\n        this.locationOutput = null;\\n        this.orientationOutput = null;\\n        this.sensorDescription = new PhysicalSystemImpl();\\n        removeAllOutputs();\\n        removeAllControlInputs();\\n    }\\n\\n\\n    /**\\n     * This method generates the following information:\\n     * <ul>\\n     * <li>A default unique ID and XML ID if none were provided by the driver</li>\\n     * <li>A default event source information object. If the system is member\\n     * of a group, all events are published to the parent group by default</li>\\n     * <li>The sensor description latest updated flag is set to the value \\n     * provided in the driver configuration</li>\\n     * <li>If location is provided in config, a generic feature interest\\n     * and a location output</li>\\n     * <li>If orientation is provided in config, a generic orientation output</li>\\n     * </ul>\\n     * In most cases, derived classes overriding this method must call it\\n     * using the super keyword.\\n     */\\n    @Override\\n    protected void afterInit() throws SensorHubException\\n    {\\n        // generate random unique ID in case sensor driver hasn't generate one\\n        // if a random UUID has already been generated, it will be restored by\\n        // loadState() method that is called after init()\\n        if (this.uniqueID == null)\\n        {\\n            String uuid = UUID.randomUUID().toString();\\n            this.uniqueID = UUID_URI_PREFIX + uuid;\\n\\n            if (this.xmlID == null)\\n                generateXmlIDFromUUID(uuid);\\n\\n            this.randomUniqueID = true;\\n        }\\n        \\n        // set last description update time if provided in config\\n        if (config.lastUpdated != null)\\n            this.lastUpdatedSensorDescription = config.lastUpdated.getTime();\\n\\n        // add location output and foi if a location is set in config\\n        if (config.getLocation() != null)\\n        {\\n            LLALocation loc = config.getLocation();\\n            \\n            if (locationOutput == null)\\n                addLocationOutput(Double.NaN);\\n        \\n            if (foiMap.isEmpty())\\n            {\\n                // add \\n                SamplingPoint sf = new SamplingPoint();\\n                sf.setId(\\\"FOI_\\\" + xmlID);\\n                sf.setUniqueIdentifier(uniqueID + \\\":foi\\\");\\n                if (config.name != null)\\n                    sf.setName(config.name);\\n                sf.setDescription(\\\"Sampling point for \\\" + config.name);\\n                sf.setHostedProcedureUID(uniqueID);\\n                Point point = new GMLFactory(true).newPoint();\\n                point.setSrsName(SWEConstants.REF_FRAME_4979);\\n                point.setSrsDimension(3);\\n                point.setPos(new double[] {loc.lat, loc.lon, loc.alt});\\n                sf.setShape(point);\\n                foiMap.put(sf.getUniqueIdentifier(), sf);\\n            }\\n        }\\n\\n        // add orientation output if an orientation is set in config\\n        if (config.getOrientation() != null)\\n        {\\n            if (orientationOutput == null)\\n                addOrientationOutput(Double.NaN);\\n        }\\n        \\n        super.afterInit();\\n    }\\n    \\n    \\n    /**\\n     * This method does the following:\\n     * <ul>\\n     * <li>Register the driver with the system registry if the driver is\\n     * connected to a hub (i.e. setParentHub() has been called)</li>\\n     * <li>Send a location data event if a location output has been created</li>\\n     * <li>Send an orientation data event if an orientation output has been created</li>\\n     * </ul>\\n     * In most cases, derived classes overriding this method must call it\\n     * using the super keyword.\\n     */\\n    @Override\\n    protected void beforeStart() throws SensorHubException\\n    {\\n        super.beforeStart();\\n\\n        if(getParentSystem() != null && !getParentSystem().isEnabled())\\n            throw new SensorException(\\\"Parent system must be started\\\");\\n\\n        // register sensor with registry if attached to a hub and we have no parent\\n        try\\n        {\\n            if (hasParentHub() && getParentHub().getSystemDriverRegistry() != null && getParentSystem() == null)\\n                getParentHub().getSystemDriverRegistry().register(this).get(); // for now, block here until init is also async\\n        }\\n        catch (InterruptedException e)\\n        {\\n            Thread.currentThread().interrupt();\\n            throw new ProcessingException(\\\"Interrupted while registering driver\\\", e);\\n        }\\n        catch (ExecutionException e)\\n        {\\n            throw new SensorException(\\\"Error registering driver\\\", e.getCause());\\n        }\\n        \\n        // send new location event\\n        var loc = config.getLocation();\\n        if (locationOutput != null && loc != null)\\n            locationOutput.updateLocation(System.currentTimeMillis()/1000., loc.lon, loc.lat, loc.alt, false);\\n\\n        // Send new orientation event\\n        var orient = config.getOrientation();\\n        if (orientationOutput != null && orient != null)\\n            orientationOutput.updateOrientation(System.currentTimeMillis()/1000., orient.heading, orient.pitch, orient.roll, false);\\n    }\\n    \\n    \\n    @Override\\n    protected void afterStop() throws SensorHubException\\n    {\\n        // unregister sensor if attached to a hub\\n        try\\n        {\\n            if (hasParentHub() && getParentHub().getSystemDriverRegistry() != null)\\n                getParentHub().getSystemDriverRegistry().unregister(this).get();\\n        }\\n        catch (InterruptedException e)\\n        {\\n            Thread.currentThread().interrupt();\\n            throw new ProcessingException(\\\"Interrupted while unregistering driver\\\", e);\\n        }\\n        catch (ExecutionException e)\\n        {\\n            throw new SensorException(\\\"Error unregistering driver\\\", e.getCause());\\n        }\\n        \\n        super.afterStop();\\n    }\\n\\n\\n    /**\\n     * Call this method to add each sensor observation or status output\\n     * @param dataInterface interface to add as sensor output\\n     * @param isStatus set to true when registering a status output\\n     */\\n    protected void addOutput(IStreamingDataInterface dataInterface, boolean isStatus)\\n    {\\n        Asserts.checkNotNull(dataInterface, IStreamingDataInterface.class);\\n        \\n        synchronized(obsOutputs)\\n        {\\n            if (isStatus)\\n                statusOutputs.put(dataInterface.getName(), dataInterface);\\n            else\\n                obsOutputs.put(dataInterface.getName(), dataInterface);\\n            \\n            try\\n            {\\n                // if output is added after start(), register it now\\n                if (isStarted() && hasParentHub() && getParentHub().getSystemDriverRegistry() != null)\\n                    getParentHub().getSystemDriverRegistry().register(dataInterface).get();\\n            }\\n            catch (InterruptedException e)\\n            {\\n                Thread.currentThread().interrupt();\\n                throw new IllegalStateException(\\\"Interrupted while registering sensor output\\\", e);\\n            }\\n            catch (ExecutionException e)\\n            {\\n                throw new IllegalStateException(\\\"Error registering sensor output\\\", e.getCause());\\n            }\\n        }\\n    }\\n\\n\\n    /**\\n     * Helper method to add a location output so that all sensors can update their location\\n     * in a consistent manner.\\n     * @param updatePeriod estimated location update period or NaN if sensor is mostly static\\n     */\\n    protected void addLocationOutput(double updatePeriod)\\n    {\\n        synchronized(obsOutputs)\\n        {\\n            if (locationOutput == null)\\n            {\\n                // TODO deal with other CRS than 4979\\n                locationOutput = new DefaultLocationOutputLLA(this, getLocalFrameID(), updatePeriod);\\n                addOutput(locationOutput, true);\\n            }\\n        }\\n    }\\n\\n\\n    /**\\n     * Helper method to add an orientation output so that all sensors can update their orientation\\n     * in a consistent manner.\\n     * @param updatePeriod estimated orientation update period or NaN if sensor is mostly static\\n     */\\n    protected void addOrientationOutput(double updatePeriod)\\n    {\\n        synchronized(obsOutputs)\\n        {\\n            if (orientationOutput == null)\\n            {\\n                orientationOutput = new DefaultOrientationOutputEuler(this, getLocalFrameID(), updatePeriod);\\n                addOutput(orientationOutput, true);\\n            }\\n        }\\n    }\\n\\n\\n    /**\\n     * Removes all outputs previously added to this sensor\\n     */\\n    protected void removeAllOutputs()\\n    {\\n        synchronized(obsOutputs)\\n        {\\n            statusOutputs.clear();\\n            obsOutputs.clear();\\n        }\\n    }\\n\\n\\n    /**\\n     * Call this method to add each sensor control input\\n     * @param controlInterface interface to add as sensor control input\\n     */\\n    protected void addControlInput(IStreamingControlInterface controlInterface)\\n    {\\n        Asserts.checkNotNull(controlInterface, IStreamingControlInterface.class);\\n        \\n        synchronized(controlInputs)\\n        {\\n            controlInputs.put(controlInterface.getName(), controlInterface);\\n            \\n            try\\n            {\\n                // if control input is added after start(), register it now\\n                if (isStarted() && hasParentHub() && getParentHub().getSystemDriverRegistry() != null)\\n                    getParentHub().getSystemDriverRegistry().register(controlInterface).get();\\n            }\\n            catch (InterruptedException e)\\n            {\\n                Thread.currentThread().interrupt();\\n                throw new IllegalStateException(\\\"Interrupted while registering command input\\\", e);\\n            }\\n            catch (ExecutionException e)\\n            {\\n                throw new IllegalStateException(\\\"Error registering command input\\\", e.getCause());\\n            }\\n        }\\n    }\\n\\n\\n    /**\\n     * Removes all control inputs previously added to this sensor\\n     */\\n    protected void removeAllControlInputs()\\n    {\\n        synchronized(controlInputs)\\n        {\\n            controlInputs.clear();\\n        }\\n    }\\n    \\n    \\n    /**\\n     * Adds a new FOI attached to this system driver\\n     * @param foi\\n     */\\n    protected void addFoi(IFeature foi)\\n    {\\n        Asserts.checkNotNull(foi, IFeature.class);\\n        OshAsserts.checkValidUID(foi.getUniqueIdentifier());\\n        \\n        synchronized(foiMap)\\n        {\\n            // add to driver map\\n            foiMap.put(foi.getUniqueIdentifier(), foi);\\n            \\n            // also register it if driver is already started\\n            if (isStarted())\\n            {\\n                try\\n                {\\n                    getParentHub().getSystemDriverRegistry().register(this, foi).get();\\n                }\\n                catch (InterruptedException e)\\n                {\\n                    Thread.currentThread().interrupt();\\n                    throw new IllegalStateException(\\\"Interrupted while registering FOI\\\", e);\\n                }\\n                catch (ExecutionException e)\\n                {\\n                    throw new IllegalStateException(\\\"Error registering new FOI\\\", e.getCause());\\n                }\\n            }\\n        }\\n    }\\n\\n\\n    @Override\\n    public String getUniqueIdentifier()\\n    {\\n        return uniqueID;\\n    }\\n\\n\\n    @Override\\n    public String getParentSystemUID()\\n    {\\n        synchronized (sensorDescLock)\\n        {\\n            return parentSystem != null ? parentSystem.getUniqueIdentifier() : null;\\n        }\\n    }\\n\\n\\n    @Override\\n    public ISystemGroupDriver<? extends ISystemDriver> getParentSystem()\\n    {\\n        synchronized (sensorDescLock)\\n        {\\n            return parentSystem;\\n        }\\n    }\\n    \\n    \\n    public void attachToParent(ISystemGroupDriver<? extends ISystemDriver> parentSystem)\\n    {\\n        synchronized (sensorDescLock)\\n        {\\n            this.parentSystem = parentSystem;\\n        }\\n    }\\n\\n\\n    @Override\\n    public AbstractProcess getCurrentDescription()\\n    {\\n        synchronized (sensorDescLock)\\n        {\\n            if (sensorDescription == null || !sensorDescription.isSetIdentifier())\\n                updateSensorDescription();\\n\\n            return sensorDescription;\\n        }\\n    }\\n\\n\\n    @Override\\n    public long getLatestDescriptionUpdate()\\n    {\\n        return lastUpdatedSensorDescription;\\n    }\\n\\n\\n    /**\\n     * This method should be called whenever the sensor description needs to be regenerated.<br/>\\n     * This default implementation reads the base description from the SensorML file if provided\\n     * and then appends the unique sensor identifier, time validity and the description of all\\n     * registered outputs and control inputs. This will also update the lastUpdatedSensorDescription\\n     * time stamp and send a SENSOR_CHANGED event when\\n     * @throws SensorException\\n     */\\n    protected void updateSensorDescription()\\n    {\\n        synchronized (sensorDescLock)\\n        {\\n            // by default we return the static description provided in config\\n            String smlUrl = config.getSensorDescriptionURL();\\n            if (smlUrl != null && smlUrl.length() > 0)\\n            {\\n                try\\n                {\\n                    SMLUtils utils = new SMLUtils(SMLUtils.V2_0);\\n                    InputStream is = new URL(smlUrl).openStream();\\n                    sensorDescription = utils.readProcess(is);\\n                }\\n                catch (IOException e)\\n                {\\n                    throw new IllegalStateException(\\\"Error while parsing static SensorML description for sensor \\\" +\\n                                                    MsgUtils.moduleString(this), e);\\n                }\\n            }\\n            else\\n            {\\n                sensorDescription = new PhysicalSystemImpl();\\n            }\\n\\n            //////////////////////////////////////////////////////////////\\n            // add stuffs if not already defined in static SensorML doc //\\n            //////////////////////////////////////////////////////////////\\n            if (lastUpdatedSensorDescription == Long.MIN_VALUE)\\n                lastUpdatedSensorDescription = System.currentTimeMillis();\\n            double newValidityTime = lastUpdatedSensorDescription / 1000.;\\n\\n            // default IDs\\n            String gmlId = sensorDescription.getId();\\n            if (gmlId == null || gmlId.length() == 0)\\n                sensorDescription.setId(xmlID);\\n            if (!sensorDescription.isSetIdentifier())\\n                sensorDescription.setUniqueIdentifier(uniqueID);\\n\\n            // name & description\\n            sensorDescription.setDefinition(SWEConstants.DEF_SENSOR);\\n            if (sensorDescription.getName() == null && config.name != null)\\n                sensorDescription.setName(config.name);\\n            if (sensorDescription.getDescription() == null && config.description != null)\\n                sensorDescription.setDescription(config.description);\\n            \\n            // time validity\\n            if (sensorDescription.getNumValidTimes() == 0)\\n            {\\n                GMLFactory fac = new GMLFactory();\\n                TimePosition begin = fac.newTimePosition(newValidityTime);\\n                TimePosition end = fac.newTimePosition();\\n                end.setIndeterminatePosition(TimeIndeterminateValue.NOW);\\n                sensorDescription.addValidTimeAsTimePeriod(fac.newTimePeriod(begin, end));\\n            }\\n\\n            // outputs\\n            if (sensorDescription.getNumOutputs() == 0)\\n            {\\n                for (Entry<String, ? extends IStreamingDataInterface> output: getOutputs().entrySet())\\n                {\\n                    DataComponent outputDesc = output.getValue().getRecordDescription();\\n                    if (outputDesc == null)\\n                        continue;\\n                    outputDesc = outputDesc.copy();\\n                    sensorDescription.addOutput(output.getKey(), outputDesc);\\n                }\\n            }\\n\\n            // control parameters\\n            if (sensorDescription.getNumParameters() == 0)\\n            {\\n                for (Entry<String, ? extends IStreamingControlInterface> param: getCommandInputs().entrySet())\\n                {\\n                    DataComponent paramDesc = param.getValue().getCommandDescription();\\n                    if (paramDesc == null)\\n                        continue;\\n                    paramDesc = paramDesc.copy();\\n                    paramDesc.setUpdatable(true);\\n                    sensorDescription.addParameter(param.getKey(), paramDesc);\\n                }\\n            }\\n\\n            // sensor position\\n            String localFrameRef = '#' + getLocalFrameID();\\n            GeoPosHelper fac = new GeoPosHelper();\\n            Vector locVector = null;\\n            Vector orientVector = null;\\n\\n            if (sensorDescription instanceof AbstractPhysicalProcess)\\n            {\\n                AbstractPhysicalProcess sensorDescWithPos = (AbstractPhysicalProcess)sensorDescription;\\n                \\n\\t            // get static location from config if available\\n\\t            LLALocation loc = config.getLocation();\\n\\t            if (loc != null)\\n\\t            {\\n\\t                // update GML location if point template was provided\\n\\t                if (sensorDescWithPos.getNumPositions() > 0)\\n\\t                {\\n                        Object smlLoc = sensorDescWithPos.getPositionList().get(0);\\n\\t                    if (smlLoc instanceof Point)\\n\\t                    {\\n\\t                        Point gmlLoc = (Point)smlLoc;\\n\\t                        double[] pos;\\n\\t\\n\\t                        if (Double.isNaN(loc.alt))\\n\\t                        {\\n\\t                            gmlLoc.setSrsName(SWEHelper.getEpsgUri(4326));\\n\\t                            pos = new double[2];\\n\\t                        }\\n\\t                        else\\n\\t                        {\\n\\t                            gmlLoc.setSrsName(SWEHelper.getEpsgUri(4979));\\n\\t                            pos = new double[3];\\n\\t                            pos[2] = loc.alt;\\n\\t                        }\\n\\t\\n\\t                        pos[0] = loc.lat;\\n\\t                        pos[1] = loc.lon;\\n\\t                        gmlLoc.setPos(pos);\\n\\t                    }\\n\\t                }\\n\\n\\t                // else include location as a SWE vector\\n\\t                else\\n\\t                {\\n\\t                    locVector = fac.newLocationVectorLLA(SWEConstants.DEF_SENSOR_LOC);\\n\\t                    locVector.assignNewDataBlock();\\n\\t                    locVector.getComponent(0).getData().setDoubleValue(loc.lat);\\n\\t                    locVector.getComponent(1).getData().setDoubleValue(loc.lon);\\n\\t                    locVector.getComponent(2).getData().setDoubleValue(loc.alt);\\n\\t                    locVector.setLocalFrame(localFrameRef);\\n\\t                }\\n\\t            }\\n\\n\\t            // get static orientation from config if available\\n\\t            EulerOrientation orient = config.getOrientation();\\n\\t            if (orient != null)\\n\\t            {\\n\\t                orientVector = fac.newEulerOrientationNED(SWEConstants.DEF_SENSOR_ORIENT);\\n\\t                orientVector.assignNewDataBlock();\\n\\t                orientVector.getComponent(0).getData().setDoubleValue(orient.heading);\\n\\t                orientVector.getComponent(1).getData().setDoubleValue(orient.pitch);\\n\\t                orientVector.getComponent(2).getData().setDoubleValue(orient.roll);\\n\\t                orientVector.setLocalFrame(localFrameRef);\\n\\t            }\\n\\t\\n\\t            if (locVector != null || orientVector != null)\\n\\t            {\\n\\t                if (orientVector == null) // only location\\n\\t                        sensorDescWithPos.addPositionAsVector(locVector);\\n\\t                else if (locVector == null) // only orientation\\n\\t                        sensorDescWithPos.addPositionAsVector(orientVector);\\n\\t                else // both\\n\\t                {\\n\\t                    DataRecord pos = fac.createRecord()\\n\\t                        .addField(\\\"location\\\", locVector)\\n\\t                        .addField(\\\"orientation\\\", orientVector)\\n\\t                        .build();\\n\\t                    sensorDescWithPos.addPositionAsDataRecord(pos);\\n\\t                }\\n\\t            }\\n\\t\\n\\t            // else reference location output if any\\n\\t            else if (locationOutput != null)\\n\\t            {\\n\\t                // if update rate is high, set sensorML location as link to output\\n\\t                if (locationOutput.getAverageSamplingPeriod() < 3600.)\\n\\t                {\\n\\t                    OgcProperty<?> linkProp = SWEHelper.newLinkProperty(\\\"#\\\" + LOCATION_OUTPUT_ID);\\n\\t                    sensorDescWithPos.getPositionList().add(linkProp);\\n\\t                }\\n\\t            }\\n\\t        }\\n        }\\n    }\\n\\n\\n    protected void notifyNewDescription(long updateTime)\\n    {\\n        // send event\\n        lastUpdatedSensorDescription = updateTime;\\n        eventHandler.publish(new SystemChangedEvent(updateTime, uniqueID));\\n    }\\n\\n\\n    protected String getLocalFrameID()\\n    {\\n        return \\\"REF_FRAME_\\\" + xmlID;\\n    }\\n\\n\\n    @Override\\n    public Map<String, ? extends IStreamingDataInterface> getOutputs()\\n    {\\n        Map<String, IStreamingDataInterface> allOutputs = new LinkedHashMap<>();\\n        \\n        synchronized (obsOutputs)\\n        {\\n            allOutputs.putAll(obsOutputs);\\n        }\\n        \\n        synchronized (statusOutputs)\\n        {\\n            allOutputs.putAll(statusOutputs);\\n        }\\n    \\n        return Collections.unmodifiableMap(allOutputs);\\n    }\\n\\n\\n    @Override\\n    public Map<String, ? extends IStreamingDataInterface> getStatusOutputs()\\n    {\\n        synchronized (statusOutputs)\\n        {\\n            return Collections.unmodifiableMap(statusOutputs);\\n        }\\n    }\\n\\n\\n    @Override\\n    public Map<String, ? extends IStreamingDataInterface> getObservationOutputs()\\n    {\\n        synchronized (obsOutputs)\\n        {\\n            return Collections.unmodifiableMap(obsOutputs);\\n        }\\n    }\\n\\n\\n    @Override\\n    public Map<String, IStreamingControlInterface> getCommandInputs()\\n    {\\n        synchronized (controlInputs)\\n        {\\n            return Collections.unmodifiableMap(controlInputs);\\n        }\\n    }\\n\\n\\n    @Override\\n    public Map<String, ? extends IFeature> getCurrentFeaturesOfInterest()\\n    {\\n        synchronized (foiMap)\\n        {\\n            return Collections.unmodifiableMap(foiMap);\\n        }\\n    }\\n\\n\\n    @Override\\n    public void updateConfig(T config) throws SensorHubException\\n    {\\n        super.updateConfig(config);\\n        if (config.sensorML != null)\\n        {\\n            // TODO detect if SensorML has really changed\\n            updateSensorDescription();\\n            notifyNewDescription(System.currentTimeMillis());\\n        }\\n    }\\n\\n\\n    @Override\\n    protected void setState(ModuleState newState)\\n    {\\n        super.setState(newState);\\n        \\n        // send system enabled/disabled events\\n        if (newState == ModuleState.STARTED && uniqueID != null)\\n            eventHandler.publish(new SystemEnabledEvent(uniqueID, getParentSystemUID()));\\n        else if (newState == ModuleState.STOPPED && uniqueID != null)\\n            eventHandler.publish(new SystemDisabledEvent(uniqueID, getParentSystemUID()));\\n    }\\n\\n\\n    @Override\\n    public synchronized void loadState(IModuleStateManager loader) throws SensorHubException\\n    {\\n        super.loadState(loader);\\n\\n        // set unique ID to the one previously saved\\n        String savedUniqueID = loader.getAsString(STATE_UNIQUE_ID);\\n        if (savedUniqueID != null && randomUniqueID)\\n        {\\n            this.uniqueID = savedUniqueID;\\n            this.generateXmlIDFromUUID(savedUniqueID);\\n        }\\n\\n        //Long lastUpdateTime = loader.getAsLong(STATE_LAST_SML_UPDATE);\\n        //if (lastUpdateTime != null)\\n        //    this.lastUpdatedSensorDescription = lastUpdateTime;\\n    }\\n\\n\\n    @Override\\n    public synchronized void saveState(IModuleStateManager saver) throws SensorHubException\\n    {\\n        super.saveState(saver);\\n\\n        // save unique ID if it was automatically generated as UUID\\n        if (uniqueID != null && randomUniqueID)\\n            saver.put(STATE_UNIQUE_ID, this.uniqueID);\\n\\n        saver.put(STATE_LAST_SML_UPDATE, this.lastUpdatedSensorDescription);\\n        saver.flush();\\n    }\\n\\n\\n    @Override\\n    public boolean isEnabled()\\n    {\\n        return isStarted();\\n    }\\n\\n\\n    protected String getDefaultIdSuffix()\\n    {\\n        String localID = getLocalID();\\n        int endIndex = Math.min(localID.length(), 8);\\n        String idSuffix = localID.substring(0, endIndex);\\n        return idSuffix.replaceAll(\\\"\\\\\\\\s+\\\", \\\"\\\");\\n    }\\n\\n\\n    /**\\n     * Generates the sensor unique ID by concatenating a prefix and suffix.<br/>\\n     * If no suffix is provided, the first 8 characters of the local ID are used\\n     * to make the ID more unique\\n     * @param prefix Unique ID prefix\\n     * @param suffix Unique ID suffix or null if autogenerated\\n     */\\n    protected void generateUniqueID(String prefix, String suffix)\\n    {\\n        if (suffix == null)\\n            suffix = getDefaultIdSuffix();\\n        else\\n            suffix = suffix.replaceAll(\\\"\\\\\\\\s+\\\", \\\"\\\"); // remove white spaces\\n\\n        this.uniqueID = prefix + suffix;\\n    }\\n\\n\\n    /**\\n     * Generates the sensor XML ID by concatenating a prefix and suffix.<br/>\\n     * If no suffix is provided, the first 8 characters of the local ID are used\\n     * to make the ID more unique\\n     * @param prefix XML ID prefix\\n     * @param suffix XML ID suffix or null if autogenerated\\n     */\\n    protected void generateXmlID(String prefix, String suffix)\\n    {\\n        if (suffix == null)\\n            suffix = getDefaultIdSuffix();\\n\\n        suffix = suffix.replaceAll(\\\"[^a-zA-Z0-9_\\\\\\\\-]\\\", \\\"_\\\");\\n        this.xmlID = prefix + suffix.toUpperCase();\\n    }\\n\\n\\n    protected void generateXmlIDFromUUID(String uuid)\\n    {\\n        int endIndex = Math.min(8, uuid.length());\\n        String shortId = uuid.substring(0, endIndex);\\n        this.xmlID = DEFAULT_XMLID_PREFIX + shortId.toUpperCase();\\n    }\\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-impl-sensor-AbstractSensorModule-java-AbstractSensorModule\",\"kind\":\"class\",\"lines\":[91,875],\"name\":\"AbstractSensorModule\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "doc_context {\"query\":\"how do I use the AbstractSensorModule base class to write a sensor driver\"}",
+          "bytes": 7956,
+          "latency_ms": 74,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"nodes\":[{\"fragment\":\"sensor-api\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230000\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"abstractsensormodule\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230005\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § AbstractSensorModule\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230010\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230009\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-configuration-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230004\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Configuration Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230015\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"isensormodule\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230001\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § ISensorModule\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230011\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"imoduledescriptor\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230007\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § IModuleDescriptor\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-output-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230016\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"define-the-output-data-structure-and-encoding\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230017\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class § Define the output data structure and encoding\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-descriptor-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230028\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Descriptor Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"maven-project\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230001\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § Maven Project\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-descriptor-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230027\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Descriptor Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-descriptor-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230026\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Descriptor Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-descriptor-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230029\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Descriptor Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-configuration-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230006\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Configuration Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-configuration-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230008\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Configuration Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-configuration-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230002\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Configuration Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230013\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"lexical\",\"truncated\":true}\n"
+        }
+      ]
+    },
+    {
+      "id": "OR02",
+      "question": "OSH's guides tell the author of a sensor network driver to implement IMultiSourceDataProducer. Where do they say so, and which commit removed that interface from the code?",
+      "key": "results/osh-rel/key-OR02.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 3,
+          "bytes": 1272,
+          "tokens_estimate": 318,
+          "latency_ms": 1075,
+          "found": 2,
+          "of": 2,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 0,
+          "entries": [
+            {
+              "id": "D1",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            1075,
+            1057,
+            1058
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 3,
+          "bytes": 15737,
+          "tokens_estimate": 3934,
+          "latency_ms": 133,
+          "found": 2,
+          "of": 2,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 4,
+          "entries": [
+            {
+              "id": "D1",
+              "kind": "doc",
+              "found": true
+            },
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            133,
+            125,
+            127
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.md' '\\bIMultiSourceDataProducer\\b' github-com-opensensorhub-osh-core",
+          "bytes": 855,
+          "latency_ms": 40,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensornet-api.md:6:In addition to the base sensor API methods, a sensor network module would have to implement the ['IMultiSourceDataProducer'](https://github.com/opensensorhub/osh-core/blob/master/sensorhub-core/src/main/java/org/sensorhub/api/data/IMultiSourceDataProducer.java) interface which allows providing [Sensor Descriptions](#Sensor_Descriptions) and [Features of Interest](#Features_of_Interest) (FOI) for multiple [Entities](#Entities):\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/site/markdown/sensornet-api.md:11:The 'IMultiSourceDataProducer' interface is based on the concept of _Entity_: An entity represents one member of the network. We use the term entity because this interface can also be used for other things than sensor networks, such as process grids.\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.java' '\\bIMultiSourceDataProducer\\b' github-com-opensensorhub-osh-core",
+          "bytes": 0,
+          "latency_ms": 171,
+          "ok": true,
+          "error": null,
+          "output": ""
+        },
+        {
+          "way": "grep-gopls",
+          "command": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' -S'interface IMultiSourceDataProducer' -- '*.java'",
+          "bytes": 417,
+          "latency_ms": 864,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core@c0dc771f3897895f152c639590b1077905201fa1 2021-09-18 [Core] Remove MultiProducer interface since it's not needed to produce data for multiple FOIs anymore\ngithub-com-opensensorhub-osh-core@cf0ad4b23cf08f6b94a7896b915a22722902992b 2015-05-31 Changes to add support for multi-source producers (e.g. sensor networks) in SOS and PERST storage + started testing with Metar Station Network\n"
+        },
+        {
+          "way": "semsource",
+          "command": "doc_context {\"query\":\"which interface must a sensor network driver implement for multiple entities\"}",
+          "bytes": 7417,
+          "latency_ms": 54,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"nodes\":[{\"fragment\":\"sensor-network-api\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230000\",\"kind\":\"passage\",\"name\":\"sensornet-api § Sensor Network API\",\"path\":\"sensorhub-core/src/site/markdown/sensornet-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"entities\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230001\",\"kind\":\"passage\",\"name\":\"sensornet-api § Sensor Network API § Entities\",\"path\":\"sensorhub-core/src/site/markdown/sensornet-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"sensor-descriptions\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230002\",\"kind\":\"passage\",\"name\":\"sensornet-api § Sensor Network API § Sensor Descriptions\",\"path\":\"sensorhub-core/src/site/markdown/sensornet-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"features-of-interest\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230003\",\"kind\":\"passage\",\"name\":\"sensornet-api § Sensor Network API § Features of Interest\",\"path\":\"sensorhub-core/src/site/markdown/sensornet-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"sensor-api\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230000\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230009\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"imoduledescriptor\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230007\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § IModuleDescriptor\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230013\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-output-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230016\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-module-descriptor-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230026\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Module Descriptor Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"isensormodule\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230001\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § ISensorModule\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"isensordatainterface\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230002\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § ISensorDataInterface\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230012\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"startstop-measurement-collection-thread\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230023\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Output Class § Start/stop measurement collection thread\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230014\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"sensorconfig\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensor-api_2emd_230004\",\"kind\":\"passage\",\"name\":\"sensor-api § Sensor API § SensorConfig\",\"path\":\"sensorhub-core/src/site/markdown/sensor-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"the-sensor-module-class\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fyour-first-sensor_2emd_230011\",\"kind\":\"passage\",\"name\":\"your-first-sensor § Your First Sensor Driver § The Sensor Module Class\",\"path\":\"sensorhub-core/src/site/markdown/your-first-sensor.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"opensensorhub\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.README_2emd_230001\",\"kind\":\"passage\",\"name\":\"README § OpenSensorHub\",\"path\":\"README.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"network-output\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230004\",\"kind\":\"passage\",\"name\":\"sensornet-api § Sensor Network API § Network Output\",\"path\":\"sensorhub-core/src/site/markdown/sensornet-api.md\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"fragment\":\"sensorhub-core-apis\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2findex_2emd_230000\",\"kind\":\"passage\",\"name\":\"index § SensorHub Core APIs\",\"path\":\"sensorhub-core/src/site/markdown/index.md\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"lexical\",\"truncated\":true}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_context {\"query\":\"IMultiSourceDataProducer\"}",
+          "bytes": 120,
+          "latency_ms": 28,
+          "ok": true,
+          "error": null,
+          "output": "{\"provenance\":\"deterministic\",\"misses\":[{\"query\":\"IMultiSourceDataProducer\"}],\"truncated\":false,\"contract_version\":\"2\"}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "graph_search {\"query\":\"which commit removed IMultiSourceDataProducer\"}",
+          "bytes": 8200,
+          "latency_ms": 51,
+          "ok": true,
+          "error": null,
+          "output": "{\"retrieval\":{\"rung\":\"entities_only\",\"community_backed\":false,\"answer_source\":\"template\",\"note\":\"NOT community-backed: these are word-search hits, not community or thematic reasoning — enable graph.enable_clustering for community-backed answers. The answer text is a deterministic template built from these results, not LLM-synthesized.\"},\"answer\":\"Found 8605 matching entities in 3 groups. Showing the first 25.\",\"matches\":[{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.203a2c813e1251e93ee900ac5058d6dd29a54bf2\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Started implementation of new multi source data producers and storage\",\"relevance\":30.27168300125058},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230000\",\"type\":\"chunk\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"sensornet-api § Sensor Network API\",\"relevance\":26.501062950563362},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.cf0ad4b23cf08f6b94a7896b915a22722902992b\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Changes to add support for multi-source producers (e.g. sensor networks) in SOS and PERST storage + started testing with Metar Station Network\",\"relevance\":24.33632701317339},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.file.sensorhub-core-src-main-java-org-sensorhub-api-event-IEventMultiTopicProducer-java\",\"type\":\"file\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"IEventMultiTopicProducer.java\",\"relevance\":24.050290244855773},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-api-feature-FoiAddedEvent-java-FoiAddedEvent-FoiAddedEvent-8a3881\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"FoiAddedEvent\",\"relevance\":23.277989486402724},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-api-feature-FoiAddedEvent-java-FoiAddedEvent-FoiAddedEvent-764566\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"FoiAddedEvent\",\"relevance\":23.04149246651533},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-webui-core-src-main-java-org-sensorhub-ui-ProcessFlowDiagram-java-ProcessFlowDiagram-addNewDataSource-1d8132\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"addNewDataSource\",\"relevance\":22.99744595292655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.interface.sensorhub-core-src-main-java-org-sensorhub-api-data-IDataProducerModule-java-IDataProducerModule\",\"type\":\"interface\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"IDataProducerModule\",\"relevance\":21.45896393394624},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.0b702eca6e85f39b3e86942f9ccf65e38e5c4c52\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Expose IMultiSourceStorage methods when available in underlying storage\",\"relevance\":21.14819386187255},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.c0dc771f3897895f152c639590b1077905201fa1\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[Core] Remove MultiProducer interface since it's not needed to produce data for multiple FOIs anymore\",\"relevance\":21.07291259020191},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-api-feature-FoiAddedEvent-java-FoiAddedEvent\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"FoiAddedEvent\",\"relevance\":21.00115490335588},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.interface.sensorhub-core-src-main-java-org-sensorhub-api-event-IEventMultiTopicProducer-java-IEventMultiTopicProducer\",\"type\":\"interface\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"IEventMultiTopicProducer\",\"relevance\":20.973064900420884},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.13ac705ac614f5f24d8fbe4b107b6cdac38e4ceb\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Refactoring of multi-producer interface\",\"relevance\":20.785418629314314},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.interface.sensorhub-core-src-main-java-org-sensorhub-api-data-IDataProducer-java-IDataProducer\",\"type\":\"interface\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"IDataProducer\",\"relevance\":20.598632991229394},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-processing-StreamDataSource-java-StreamDataSource-StreamDataSource-035558\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"StreamDataSource\",\"relevance\":20.309902976019167},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-system-SystemDriverTransactionHandler-java-SystemDriverTransactionHandler-doFinishRegister-f25e2d\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"doFinishRegister\",\"relevance\":19.74688749585298},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.a43b3e6ac8cb1f0d3af3bdbb685beaa90fec42a2\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated GenericStreamStorage + fixed multi-source subscriptions\",\"relevance\":17.96976860139415},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-webui-core-src-main-java-org-sensorhub-ui-ProcessAdminPanel-java-ProcessAdminPanel-addDataSource-33ed93\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"addDataSource\",\"relevance\":17.720923341376302},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.3a0ff87d0b82b4382d5b80c754c20d5396b812c7\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Fix support for getFoiTimeRanges() in Multi source PERST storage\",\"relevance\":17.55151819357067},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.362b1d01808a6edd18c501fa097366c868b4e5e1\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Removed use of TCPRepeater which was a custom hack for the FOSS4G workshop\",\"relevance\":17.481530664242968},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.559b11ed24b5bdaddae2de86c27ad9fa92fa87e2\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"New asynchronous event handler maintaining a separate queue for each listener, which allows us to completely multi-thread and isolate event delivery to different listeners\",\"relevance\":17.451681310146927},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.web.chunk.sensorhub-core_2fsrc_2fsite_2fmarkdown_2fsensornet-api_2emd_230001\",\"type\":\"chunk\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"sensornet-api § Sensor Network API § Entities\",\"relevance\":17.081297008474863},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-api-data-IStreamingDataInterface-java-IStreamingDataInterface-getParentProducer-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"getParentProducer\",\"relevance\":17.071131169258408},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-impl-processing-StreamDataSource-java-StreamDataSource\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"StreamDataSource\",\"relevance\":16.967177136499664},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-processing-SMLOutputInterface-java-SMLOutputInterface-getParentProducer-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"getParentProducer\",\"relevance\":16.958208854550325}],\"total_matches\":8605,\"truncated\":true}\n"
+        }
+      ]
+    },
+    {
+      "id": "OR03",
+      "question": "Which Gradle file declares the deep-cloning library (com.rits.cloning), at which version, and which classes use it?",
+      "key": "results/osh-rel/key-OR03.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 3,
+          "bytes": 2312,
+          "tokens_estimate": 578,
+          "latency_ms": 272,
+          "found": 5,
+          "of": 5,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 1,
+          "entries": [
+            {
+              "id": "B1",
+              "kind": "config",
+              "found": true
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U3",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U4",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            272,
+            270,
+            272
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 2,
+          "bytes": 7400,
+          "tokens_estimate": 1850,
+          "latency_ms": 64,
+          "found": 0,
+          "of": 5,
+          "missed": [
+            "B1",
+            "U1",
+            "U2",
+            "U3",
+            "U4"
+          ],
+          "wrong_assertions": [],
+          "files_outside_key": 0,
+          "entries": [
+            {
+              "id": "B1",
+              "kind": "config",
+              "found": false
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": false
+            },
+            {
+              "id": "U2",
+              "kind": "code",
+              "found": false
+            },
+            {
+              "id": "U3",
+              "kind": "code",
+              "found": false
+            },
+            {
+              "id": "U4",
+              "kind": "code",
+              "found": false
+            }
+          ],
+          "latency_samples": [
+            64,
+            62,
+            63
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.gradle' 'cloning' github-com-opensensorhub-osh-core",
+          "bytes": 297,
+          "latency_ms": 41,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/lib-ogc/swe-common-core/build.gradle:10:  api 'io.github.kostaskougios:cloning:1.10.3'\ngithub-com-opensensorhub-osh-core/sensorhub-utils-kryo/build.gradle:2:ext.details = 'Utility classes for serialization/deserialization/cloning of data model objects with Kryo'\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:21:25",
+          "bytes": 1009,
+          "latency_ms": 25,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:68:8\ngithub-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:334:9\ngithub-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:334:29\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java:21:8\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java:103:46\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:21:8\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:27:35\ngithub-com-opensensorhub-osh-core/sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java:34:8\ngithub-com-opensensorhub-osh-core/sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java:134:33\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.java' 'com\\.rits\\.cloning' github-com-opensensorhub-osh-core",
+          "bytes": 1006,
+          "latency_ms": 206,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java:21:import com.rits.cloning.Cloner;\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:21:import com.rits.cloning.Cloner;\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:22:import com.rits.cloning.FastClonerCustomCollection;\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:23:import com.rits.cloning.IDeepCloner;\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java:24:import com.rits.cloning.IFastCloner;\ngithub-com-opensensorhub-osh-core/sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java:34:import com.rits.cloning.Cloner;\ngithub-com-opensensorhub-osh-core/lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java:63:import com.rits.cloning.Cloner;\r\n"
+        },
+        {
+          "way": "semsource",
+          "command": "graph_search {\"query\":\"cloning library gradle dependency version\"}",
+          "bytes": 7281,
+          "latency_ms": 34,
+          "ok": true,
+          "error": null,
+          "output": "{\"retrieval\":{\"rung\":\"entities_only\",\"community_backed\":false,\"answer_source\":\"template\",\"note\":\"NOT community-backed: these are word-search hits, not community or thematic reasoning — enable graph.enable_clustering for community-backed answers. The answer text is a deterministic template built from these results, not LLM-synthesized.\"},\"answer\":\"Found 1562 matching entities in 1 groups. Showing the first 25.\",\"matches\":[{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.6fae6666396f507b2c0415a8fb4701f64929e9e3\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Had to add dependency to compile:     <dependency>     +     \\t<groupId>uk.com.robust-it</groupId>     +     \\t<artifactId>cloning</artifactId>     +     \\t<version>1.7.4</version>     +     </dependency>\",\"relevance\":29.59320093055266},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.cda86246afdcc4efa0323bff9d1ffe3367215427\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated cloning library\",\"relevance\":27.564639400119646},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.fc948e7cfb5906ad0fe616460bd1e4df60632887\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added cloning library to swe-common lib\",\"relevance\":26.555294147236996},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.46efa7b29cb6b519be25f803628a7ca3a5473f5b\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated cloning library to fix warnings with jdk > 10\",\"relevance\":26.23507413453237},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.d161da563bc9e27bcfab92a89d268ef78134a00c\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[Core] Add failsafe library as dependency to handle retries or other failure types.\",\"relevance\":21.735016679990522},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.6833519603cde1153d93b87c185c80ce871241e1\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated Gradle version and .gitignore for IJ\",\"relevance\":17.737450813188673},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.7ae0086c9c1831095705b24777ea6a4d8eb58022\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest library versions\",\"relevance\":17.64833924073631},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.914601d9babdef2ddd94ec22fd2d9acf9b8d06c4\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"New versions of SWE libraries\",\"relevance\":17.64833924073631},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.a0e975bec0302c53a5f740f3ab2d0d7ab66a7fe8\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of libraries\",\"relevance\":17.64833924073631},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.b095ca467418400a4066ea2be46f1d5c4dcac45c\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updates libraries to latest version\",\"relevance\":17.64833924073631},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.1dc4fcdac9187741f989b573e82c9a04cf9e27cc\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[GRADLE] Upgrade to version 7.1.1\",\"relevance\":17.52095107335105},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.21d7290a98083a0b72bff8dc4dc99f88bdc62a1f\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[GRADLE] Upgrade to version 7.1.1\",\"relevance\":17.52095107335105},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.04a40bc21bfc7c35df774b837285d56ff390b1a2\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of SWE libraries\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.0a0c10574c20879461a4ae73283b3f89b70da278\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Newest version of SWE Common library\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.0f3bc86af76aa8029bf4e2ee072bc3bd31865c69\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded to new SWE library versions\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.40eb6c8c14af5e558b8e12e77de852fec82fadab\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"New version of SWE Common Library\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.5cedc6d0f761064e54d5f21cf1f5b4997e0c6ebe\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of SWE libraries\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.79a3417c3f0061b893cc65414a2dc3977a0b3d3f\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of SWE libraries\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.b095d5c03fe2b48a5ddf17c821f512a848bb1965\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of SWE libraries\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.e6267be92d2837e03da2ce1803abf114ce5ef45d\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of SWE libraries\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.ef0e73bc5ba2f42bfc5a82b79c59c8dc94d020fb\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated to latest version of SWE libraries\",\"relevance\":17.430265413682655},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.5721768952d22b92f1f7356e8a54fb92bec62561\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgrade to latest Gradle version (can now use Java 21)\",\"relevance\":16.902042334978155},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.15a6d0d3ec12043353777d6bb691f913ea469136\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded dependencies to latest compatible version\",\"relevance\":16.820595586016985},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.8077205db0c3c4621b1db0a1ea33c60aa0c8dc86\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded dependencies to latest compatible version\",\"relevance\":16.820595586016985},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.69af470eca0e75b0f56499439fa01670e5f44f39\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"New version of library with better variable size array handling\",\"relevance\":16.807223959033884}],\"total_matches\":1562,\"truncated\":true}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_search {\"query\":\"com.rits.cloning.Cloner\"}",
+          "bytes": 119,
+          "latency_ms": 30,
+          "ok": true,
+          "error": null,
+          "output": "{\"provenance\":\"deterministic\",\"misses\":[{\"query\":\"com.rits.cloning.Cloner\"}],\"truncated\":false,\"contract_version\":\"2\"}\n"
+        }
+      ]
+    },
+    {
+      "id": "OR04",
+      "question": "Which Gradle file declares Lucene, at which version, which class uses it, and which datastore classes build that class?",
+      "key": "results/osh-rel/key-OR04.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 3,
+          "bytes": 2351,
+          "tokens_estimate": 587,
+          "latency_ms": 290,
+          "found": 6,
+          "of": 6,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 0,
+          "entries": [
+            {
+              "id": "B1",
+              "kind": "config",
+              "found": true
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S3",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S4",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            290,
+            289,
+            291
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 3,
+          "bytes": 16049,
+          "tokens_estimate": 4012,
+          "latency_ms": 384,
+          "found": 5,
+          "of": 6,
+          "missed": [
+            "B1"
+          ],
+          "wrong_assertions": [],
+          "files_outside_key": 0,
+          "entries": [
+            {
+              "id": "B1",
+              "kind": "config",
+              "found": false
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S3",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "S4",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            384,
+            332,
+            334
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.gradle' 'lucene' github-com-opensensorhub-osh-core",
+          "bytes": 137,
+          "latency_ms": 40,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/build.gradle:8:  embeddedApi 'org.apache.lucene:lucene-analyzers-common:8.11.2'\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "grep -rnE --include='*.java' 'org\\.apache\\.lucene' github-com-opensensorhub-osh-core",
+          "bytes": 563,
+          "latency_ms": 226,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java:23:import org.apache.lucene.analysis.TokenStream;\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java:24:import org.apache.lucene.analysis.en.EnglishAnalyzer;\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java:25:import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java:48:14",
+          "bytes": 1651,
+          "latency_ms": 24,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java:49:8\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java:113:15\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java:193:34\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java:39:8\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java:76:15\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java:103:34\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java:45:8\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java:86:15\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java:205:34\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java:43:8\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java:85:15\ngithub-com-opensensorhub-osh-core/sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java:204:34\n"
+        },
+        {
+          "way": "semsource",
+          "command": "graph_search {\"query\":\"lucene gradle dependency version\"}",
+          "bytes": 7265,
+          "latency_ms": 37,
+          "ok": true,
+          "error": null,
+          "output": "{\"retrieval\":{\"rung\":\"entities_only\",\"community_backed\":false,\"answer_source\":\"template\",\"note\":\"NOT community-backed: these are word-search hits, not community or thematic reasoning — enable graph.enable_clustering for community-backed answers. The answer text is a deterministic template built from these results, not LLM-synthesized.\"},\"answer\":\"Found 1533 matching entities in 1 groups. Showing the first 25.\",\"matches\":[{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.6833519603cde1153d93b87c185c80ce871241e1\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated Gradle version and .gitignore for IJ\",\"relevance\":17.737450813188673},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.1dc4fcdac9187741f989b573e82c9a04cf9e27cc\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[GRADLE] Upgrade to version 7.1.1\",\"relevance\":17.52095107335105},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.21d7290a98083a0b72bff8dc4dc99f88bdc62a1f\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[GRADLE] Upgrade to version 7.1.1\",\"relevance\":17.52095107335105},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.6fae6666396f507b2c0415a8fb4701f64929e9e3\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Had to add dependency to compile:     <dependency>     +     \\t<groupId>uk.com.robust-it</groupId>     +     \\t<artifactId>cloning</artifactId>     +     \\t<version>1.7.4</version>     +     </dependency>\",\"relevance\":17.290010148561095},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.5721768952d22b92f1f7356e8a54fb92bec62561\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgrade to latest Gradle version (can now use Java 21)\",\"relevance\":16.902042334978155},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.15a6d0d3ec12043353777d6bb691f913ea469136\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded dependencies to latest compatible version\",\"relevance\":16.820595586016985},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.8077205db0c3c4621b1db0a1ea33c60aa0c8dc86\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded dependencies to latest compatible version\",\"relevance\":16.820595586016985},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.02368a81f7ecb1f3b490994b8dff80d1cc56be8e\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded to Vaadin 8.6.1 + latest version of Gradle and Vaadin plugin\",\"relevance\":16.705342915623753},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.f3e7c1750334789fbf5a0c2fd4bb7c2606b1c437\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[Core] Upgrade to latest Gradle version (can now use Java 21)\",\"relevance\":16.705342915623753},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.54a696c2c69c44b328884fff5e7afa6e2da2bcac\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated dependency to new FakeGps version\",\"relevance\":16.615286795783227},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.6349b28f51b12b37052f8599070b2bfb223f0715\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Fix osgi build to only embed jars that are not substituted with a newer version by gradle\",\"relevance\":16.32536634045335},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.cefd1f409f68f7689d4993b0d9b38f1c484a6cf6\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated POMs to automatically fetch main sensorhub dependencies at current parent project version\",\"relevance\":15.659597391237028},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.5763548d65443ed282226a0d49300c7e23e1e36c\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[Gradle] Updated Gradle wrapper\",\"relevance\":13.474980582093377},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.773ddada8ab6b4f170d817aa4f2129cbecfe1796\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Upgraded Gradle\",\"relevance\":12.618731651907385},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.11e42ecc67ad8257331f2cda3d725a3baefbdf52\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Add gradle wrapper\",\"relevance\":12.45885572384531},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.311dbd0ee2300afd72ad5e38ecf060242a95c239\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added Gradle and Buildship config\",\"relevance\":12.30298028053304},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.4cc8c59d25946a3847c46d83ceed6ad0113eb3bd\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added gradle build scripts\",\"relevance\":12.30298028053304},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.9ef943d41f98a6aa85cfaaa81e346229d34457ce\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added Gradle and Buildship config\",\"relevance\":12.30298028053304},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.a62493597289bb7936c6f40f5612d2d1526f2079\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added Gradle and Buildship config\",\"relevance\":12.30298028053304},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.c589e9768e547abd87e1769c1223e2ce36b94906\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added Gradle and Buildship config\",\"relevance\":12.30298028053304},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.07c28bd491816367cba9170e46e56ae10f5e9948\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Migrate to Gradle 6.8.3\",\"relevance\":12.15095702455728},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.b6fb0a213f5088eb868bf4e75e4bcf3e6bdc9d13\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Force Gradle to use of Java 11\",\"relevance\":12.15095702455728},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.e216be07fca493115ecda2ab552b134175105fab\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Migrate to Gradle 6.8.3\",\"relevance\":12.15095702455728},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.f39aad3433af9f69ecb8df9b1f7122c03d6984d7\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[GRADLE] Fixes to avoid deprecation warnings\",\"relevance\":12.15095702455728},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.18fa790d483f60e0ca21ba488e864bb94016e9dc\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Updated vaadin widgetset gradle build config\",\"relevance\":12.002644898857755}],\"total_matches\":1533,\"truncated\":true}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_search {\"query\":\"org.apache.lucene\"}",
+          "bytes": 113,
+          "latency_ms": 32,
+          "ok": true,
+          "error": null,
+          "output": "{\"provenance\":\"deterministic\",\"misses\":[{\"query\":\"org.apache.lucene\"}],\"truncated\":false,\"contract_version\":\"2\"}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"FullTextIndex\"}",
+          "bytes": 8671,
+          "latency_ms": 315,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-index-FullTextIndex-java-FullTextIndex\":{\"entries\":[],\"total\":0,\"offset\":0,\"complete\":false},\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-index-FullTextIndex-java-FullTextIndex-FullTextIndex-19a492\":{\"entries\":[{\"role\":\"caller\",\"name\":\"init\",\"kind\":\"method\",\"path\":\"sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java\",\"line\":147,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVBaseFeatureStoreImpl-java-MVBaseFeatureStoreImpl-init-17899f\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false},{\"role\":\"caller\",\"name\":\"init\",\"kind\":\"method\",\"path\":\"sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java\",\"line\":84,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVBaseResourceStoreImpl-java-MVBaseResourceStoreImpl-init-17899f\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false},{\"role\":\"caller\",\"name\":\"init\",\"kind\":\"method\",\"path\":\"sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java\",\"line\":181,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVCommandStreamStoreImpl-java-MVCommandStreamStoreImpl-init-f46179\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false},{\"role\":\"caller\",\"name\":\"init\",\"kind\":\"method\",\"path\":\"sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java\",\"line\":180,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVDataStreamStoreImpl-java-MVDataStreamStoreImpl-init-079536\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false}],\"total\":4,\"offset\":0,\"complete\":false}},\"impact\":{\"nodes\":8,\"files\":4,\"truncated\":false},\"nodes\":[{\"body\":\"public class FullTextIndex<T extends IResource, K extends Comparable<?>> \\n{\\n    protected static final Pattern NUMBER_PATTERN = Pattern.compile(\\\"^\\\\\\\\.?\\\\\\\\d+(\\\\\\\\.\\\\\\\\d+)?\\\");\\n        \\n    //MVRadixTreeMap<byte[], K> radixTreeMap;\\n    MVBTreeMap<FullTextKey<K>, Boolean> btreeMap;\\n    \\n    /* Default analyzer */\\n    EnglishAnalyzer analyzer = new EnglishAnalyzer();\\n        \\n    \\n    public FullTextIndex(MVStore mvStore, String mapName, DataType valueType)\\n    {\\n        //this.radixTreeMap = mvStore.openMap(mapName, new MVRadixTreeMap.Builder<byte[], K>()\\n        //    .keyType(new ResourceRadixKeyDataType())\\n        //    .valueType(valueType));\\n        this.btreeMap = mvStore.openMap(mapName, new MVBTreeMap.Builder<FullTextKey<K>, Boolean>()\\n            .keyType(new FullTextKeyDataType(valueType))\\n            .valueType(new MVVoidDataType()));\\n    }\\n        \\n    \\n    public void add(K key, T res)\\n    {\\n        // we first create a token set to remove duplicates\\n        HashSet<String> tokenSet = new HashSet<>();\\n        addToTokenSet(res, tokenSet);\\n        for (String token: tokenSet)\\n            //radixTreeMap.put(token.getBytes(), key);\\n            btreeMap.put(new FullTextKey<>(token, key), Boolean.TRUE);\\n    }\\n    \\n        \\n    public void update(K key, T old, T new_)\\n    {\\n        remove(key, old);\\n        add(key, new_);\\n    }\\n    \\n    \\n    public void remove(K key, T res)\\n    {\\n        HashSet<String> tokenSet = new HashSet<>();\\n        addToTokenSet(res, tokenSet);\\n        for (String token: tokenSet)\\n            //radixTreeMap.remove(token.getBytes(), key);\\n            btreeMap.put(new FullTextKey<>(token, key), Boolean.TRUE);\\n    }\\n    \\n    \\n    public Stream<K> selectKeys(FullTextFilter filter)\\n    {\\n        //return getKeywordStream(filter)\\n        //    .flatMap(w -> radixTreeMap.entryCursor(w.getBytes()).valueStream())\\n        //    .distinct(); // remove duplicate IDs\\n        \\n        return getKeywordStream(filter)\\n            .flatMap(w -> {\\n                var startKey = new FullTextKey<K>(w, null);\\n                var endKey = new FullTextKey<K>(w + '\\\\uffff', null);\\n                return new RangeCursor<>(btreeMap, startKey, endKey).keyStream();\\n            })\\n            .map(k -> (K)k.getRefKey())\\n            .distinct(); // remove duplicate IDs*/\\n    }\\n    \\n    \\n    protected void addToTokenSet(T resource, Set<String> tokenSet)\\n    {\\n        if (!Strings.isNullOrEmpty(resource.getName()))\\n            addToTokenSet(resource.getName(), tokenSet);\\n        \\n        if (!Strings.isNullOrEmpty(resource.getDescription()))\\n            addToTokenSet(resource.getDescription(), tokenSet);\\n    }\\n    \\n    \\n    protected void addToTokenSet(String fieldValue, Set<String> tokenSet)\\n    {\\n        try (TokenStream tokenStream = analyzer.tokenStream(null, fieldValue))\\n        {\\n            CharTermAttribute attr = tokenStream.addAttribute(CharTermAttribute.class);\\n            tokenStream.reset();\\n            while (tokenStream.incrementToken())\\n            {\\n                String token = NUMBER_PATTERN.matcher(attr).replaceAll(\\\"\\\");\\n                if (!token.isEmpty())\\n                    tokenSet.add(token);\\n            }\\n        }\\n        catch (IOException e)\\n        {\\n            throw new IllegalStateException(\\\"Error analyzing text\\\", e);\\n        }\\n    }\\n    \\n    \\n    protected Stream<String> getKeywordStream(FullTextFilter filter)\\n    {\\n        Set<String> tokens = new HashSet<>();\\n        for (String keyword: filter.getKeywords())\\n            addToTokenSet(keyword, tokens);\\n        return tokens.stream();\\n    }\\n    \\n    \\n    public Stream<K> addFullTextPostFilter(Stream<K> pkStream, FullTextFilter filter)\\n    {\\n        /*Set<byte[]> keywordSet = getKeywordStream(filter)\\n            .map(String::getBytes)\\n            .collect(Collectors.toSet());\\n        \\n        return pkStream.filter(k -> {\\n            if (k == null)\\n                return false;\\n            for (byte[] w: keywordSet)\\n            {\\n                if (radixTreeMap.containsValue(w, k))\\n                    return true;\\n            }\\n            return false;\\n        });*/\\n        \\n        var keywordSet = getKeywordStream(filter)\\n            .collect(Collectors.toSet());\\n        \\n        return pkStream.filter(k -> {\\n            if (k == null)\\n                return false;\\n            for (var w: keywordSet)\\n            {\\n                var fullTextKey = new FullTextKey<>(w, k);\\n                if (btreeMap.containsKey(fullTextKey))\\n                    return true;\\n            }\\n            return false;\\n        });\\n    }\\n    \\n    \\n    public void clear()\\n    {\\n        //radixTreeMap.clear();\\n        btreeMap.clear();\\n    }\\n    \\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-index-FullTextIndex-java-FullTextIndex\",\"kind\":\"class\",\"lines\":[48,194],\"name\":\"FullTextIndex\",\"path\":\"sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"body\":\"    public FullTextIndex(MVStore mvStore, String mapName, DataType valueType)\\n    {\\n        //this.radixTreeMap = mvStore.openMap(mapName, new MVRadixTreeMap.Builder<byte[], K>()\\n        //    .keyType(new ResourceRadixKeyDataType())\\n        //    .valueType(valueType));\\n        this.btreeMap = mvStore.openMap(mapName, new MVBTreeMap.Builder<FullTextKey<K>, Boolean>()\\n            .keyType(new FullTextKeyDataType(valueType))\\n            .valueType(new MVVoidDataType()));\\n    }\",\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-index-FullTextIndex-java-FullTextIndex-FullTextIndex-19a492\",\"kind\":\"method\",\"lines\":[59,67],\"name\":\"FullTextIndex\",\"path\":\"sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        }
+      ]
+    },
+    {
+      "id": "OR05",
+      "question": "Which commit introduced OSH's ConfigValidator, and where does the code run it on a module's configuration?",
+      "key": "results/osh-rel/key-OR05.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 2,
+          "bytes": 4182,
+          "tokens_estimate": 1045,
+          "latency_ms": 947,
+          "found": 2,
+          "of": 2,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 1,
+          "entries": [
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            947,
+            907,
+            914
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 2,
+          "bytes": 23544,
+          "tokens_estimate": 5886,
+          "latency_ms": 922,
+          "found": 1,
+          "of": 2,
+          "missed": [
+            "C1"
+          ],
+          "wrong_assertions": [],
+          "files_outside_key": 1,
+          "entries": [
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": false
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            922,
+            903,
+            911
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' -S'class ConfigValidator' -- '*.java'",
+          "bytes": 157,
+          "latency_ms": 923,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core@c49cd27d48f26ddcc8b71212cd0dc23edc33ce91 2021-09-22 [Core] Added support for config params validation based on annotations\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java:40:14",
+          "bytes": 4025,
+          "latency_ms": 24,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java:27:8\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java:443:13\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:104:13\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:114:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:120:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:126:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:138:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:144:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:150:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:161:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:167:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:178:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:187:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:198:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:204:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:213:13\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:223:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:229:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:235:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:246:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:252:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:258:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:264:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:275:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:281:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:287:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:293:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:302:13\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:312:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:318:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:324:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:335:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:341:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:352:17\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestConfigValidator.java:358:17\n"
+        },
+        {
+          "way": "semsource",
+          "command": "graph_search {\"query\":\"which commit introduced ConfigValidator\"}",
+          "bytes": 8254,
+          "latency_ms": 45,
+          "ok": true,
+          "error": null,
+          "output": "{\"retrieval\":{\"rung\":\"entities_only\",\"community_backed\":false,\"answer_source\":\"template\",\"note\":\"NOT community-backed: these are word-search hits, not community or thematic reasoning — enable graph.enable_clustering for community-backed answers. The answer text is a deterministic template built from these results, not LLM-synthesized.\"},\"answer\":\"Found 1379 matching entities in 2 groups. Showing the first 25.\",\"matches\":[{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java-ConfigValidator-ConfigValidator-035558\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ConfigValidator\",\"relevance\":17.709169555223298},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.file.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java\",\"type\":\"file\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ConfigValidator.java\",\"relevance\":17.554818725226003},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.file.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java\",\"type\":\"file\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"TestConfigValidator.java\",\"relevance\":17.335186584705752},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.3f99533a48340276b4550cd69860254fbccec604\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"More work on events (introduced FoiEvent class)\",\"relevance\":16.60122997561071},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.79f150b97f215cb863d69fe77d048f43cc8be339\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[SWE] Fixed regression serializing Boolean objects introduced in 7cd0b4b + added unit test\",\"relevance\":15.837325275794036},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"TestConfigValidator\",\"relevance\":15.236793458621957},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-webui-core-src-main-java-org-sensorhub-ui-CustomUIConfig-java-CustomUIConfig-configClass\",\"type\":\"var\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"configClass\",\"relevance\":15.05750984520255},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-webui-core-src-main-java-org-sensorhub-ui-GenericConfigForm-java-GenericConfigForm-commit-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"commit\",\"relevance\":14.903882555468499},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidNumberRange-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidNumberRange\",\"relevance\":14.588583255139081},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.0d439a990cade339378b4ce9f955b73b41409b15\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[Core] Better fix for updateConfig deadlock (commit 0c3bae2 was still leading to a deadlock)\",\"relevance\":14.410436020578366},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidNumberPosNeg-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidNumberPosNeg\",\"relevance\":14.361762319884036},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidStringBlank-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidStringBlank\",\"relevance\":14.339376320943806},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleConfigJsonFile-java-ModuleConfigJsonFile-commit-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"commit\",\"relevance\":14.197794236884693},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidCollectionNull-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidCollectionNull\",\"relevance\":14.001275919449458},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidStringNull-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidStringNull\",\"relevance\":14.001275919449458},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidNumberMinMax-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidNumberMinMax\",\"relevance\":13.769375448659869},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidStringEmpty-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidStringEmpty\",\"relevance\":13.593593835676188},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVDatabaseConfig-java-MVDatabaseConfig\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"MVDatabaseConfig\",\"relevance\":13.276524895687814},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVFeatureDatabase-java-MVFeatureDatabase-doStart-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"doStart\",\"relevance\":13.201176908192526},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidStringPattern-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidStringPattern\",\"relevance\":13.018829557167518},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleRegistry-java-ModuleRegistry-saveConfiguration-6737d4\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"saveConfiguration\",\"relevance\":12.92207246003166},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidCollectionEmpty-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidCollectionEmpty\",\"relevance\":12.83789232044824},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-webui-core-src-main-java-org-sensorhub-ui-HttpServerConfigForm-java-HttpServerConfigForm\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"HttpServerConfigForm\",\"relevance\":12.656345874141671},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestConfigValidator-java-TestConfigValidator-testInvalidCollectionSize-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testInvalidCollectionSize\",\"relevance\":12.604323804941101},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java-ConfigValidator\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ConfigValidator\",\"relevance\":12.414928326483768}],\"total_matches\":1379,\"truncated\":true}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"ConfigValidator\"}",
+          "bytes": 15290,
+          "latency_ms": 877,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java-ConfigValidator\":{\"entries\":[],\"total\":0,\"offset\":0,\"complete\":false},\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java-ConfigValidator-ConfigValidator-035558\":{\"entries\":[{\"role\":\"caller\",\"name\":\"beforeInit\",\"kind\":\"method\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java\",\"line\":440,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-AbstractModule-java-AbstractModule-beforeInit-b33946\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false}],\"total\":1,\"offset\":0,\"complete\":false}},\"impact\":{\"nodes\":37,\"files\":18,\"truncated\":false},\"nodes\":[{\"body\":\"public class ConfigValidator\\n{\\n    Map<Class<?>, FieldValidator> validators;\\n    \\n    \\n    public interface FieldValidator\\n    {\\n        public void validate(Object bean, Field f, Annotation constraint);\\n    }\\n    \\n    \\n    public ConfigValidator()\\n    {\\n        // use default validators\\n        validators = ImmutableMap.<Class<?>, FieldValidator>builder()\\n            .put(Min.class, MIN_VALIDATOR)\\n            .put(Max.class, MAX_VALIDATOR)\\n            .put(ValueRange.class, RANGE_VALIDATOR)\\n            .put(Positive.class, POSITIVE_VALIDATOR)\\n            .put(PositiveOrZero.class, POSITIVEORZERO_VALIDATOR)\\n            .put(Negative.class, NEGATIVE_VALIDATOR)\\n            .put(NegativeOrZero.class, NEGATIVEORZERO_VALIDATOR)\\n            .put(NotNull.class, NOTNULL_VALIDATOR)\\n            .put(Required.class, NOTNULL_VALIDATOR)\\n            .put(NotEmpty.class, NOTEMPTY_VALIDATOR)\\n            .put(Size.class, SIZE_VALIDATOR)\\n            .put(NotBlank.class, NOTBLANK_VALIDATOR)\\n            .put(Pattern.class, REGEX_VALIDATOR)\\n            .build();\\n    }\\n    \\n    \\n    public void validate(Object bean)\\n    {\\n        Asserts.checkNotNull(bean, Object.class);\\n        \\n        // validate all public fields with javax.validation annotations by reflection\\n        Field[] fields = bean.getClass().getFields();\\n        for (Field f : fields)\\n        {\\n            if (!Modifier.isStatic(f.getModifiers()))\\n            {\\n                for (var annot: f.getAnnotations())\\n                {\\n                    var annotType = annot.annotationType();\\n                    var validator = validators.get(annotType);\\n                    if (validator != null)\\n                        validator.validate(bean, f, annot);\\n                }\\n            }\\n        }\\n    }\\n    \\n    \\n    private static void checkLongValue(Object bean, Field f, Range<Long> range) throws IllegalAccessException\\n    {\\n        var type = f.getType();\\n        long val;\\n        \\n        // first read field value as long\\n        if (Number.class.isAssignableFrom(f.getType()))\\n        {\\n            if (f.get(bean) == null) // null boxed value is ok\\n                return;\\n            val = ((Number)f.get(bean)).longValue();\\n        }\\n        else if (type == long.class || type == int.class || type == short.class || type == byte.class)\\n        {\\n            val = f.getLong(bean);\\n        }\\n        else if (type == double.class || type == float.class)\\n        {\\n            val = (long)f.getDouble(bean);\\n        }\\n        else\\n            throw new IllegalAccessException();\\n        \\n        // check value against range\\n        Asserts.checkValueInRange(val, range, f.getName());\\n    }\\n    \\n    \\n    public static FieldValidator MIN_VALIDATOR = new MinAnnotationValidator();\\n    public static class MinAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var range = Range.atLeast(((Min)constraint).value());\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"Min constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator MAX_VALIDATOR = new MaxAnnotationValidator();\\n    public static class MaxAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var range = Range.atMost(((Max)constraint).value());\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"Max constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator RANGE_VALIDATOR = new ValueRangeAnnotationValidator();\\n    public static class ValueRangeAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var r = (ValueRange)constraint;\\n                var range = r.minExclusive() && r.maxExclusive() ? Range.open(r.min(), r.max()) :\\n                    r.minExclusive() ? Range.openClosed(r.min(), r.max()) :\\n                    r.maxExclusive() ? Range.closedOpen(r.min(), r.max()) :\\n                    Range.closed(r.min(), r.max());\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"ValueRange constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator POSITIVE_VALIDATOR = new PostiveAnnotationValidator();\\n    public static class PostiveAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var range = Range.greaterThan(0L);\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"Positive constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator POSITIVEORZERO_VALIDATOR = new PostiveOrZeroAnnotationValidator();\\n    public static class PostiveOrZeroAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var range = Range.atLeast(0L);\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"PositiveOrZero constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator NEGATIVE_VALIDATOR = new NegativeAnnotationValidator();\\n    public static class NegativeAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var range = Range.lessThan(0L);\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"Negative constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator NEGATIVEORZERO_VALIDATOR = new NegativeOrZeroAnnotationValidator();\\n    public static class NegativeOrZeroAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var range = Range.atMost(0L);\\n                checkLongValue(bean, f, range);\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(\\\"NegativeOrZero constraint can only be used on a numeric field\\\");\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator NOTNULL_VALIDATOR = new NotNullAnnotationValidator();\\n    public static class NotNullAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                Asserts.checkNotNull(f.get(bean), f.getName());\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(e);\\n            }\\n        }\\n    };\\n    \\n    \\n    public static FieldValidator NOTEMPTY_VALIDATOR = new NotEmptyAnnotationValidator();\\n    public static class NotEmptyAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var fieldVal = f.get(bean);\\n                if (CharSequence.class.isAssignableFrom(f.getType()))\\n                    Asserts.checkNotNullOrEmpty((CharSequence)fieldVal, f.getName());\\n                else if (Collection.class.isAssignableFrom(f.getType()))\\n                    Asserts.checkNotNullOrEmpty((Collection<?>)fieldVal, f.getName());\\n                else if (Map.class.isAssignableFrom(f.getType()))\\n                    Asserts.checkNotNullOrEmpty(((Map<?,?>)fieldVal).keySet(), f.getName());\\n                else if (f.getType().isArray())\\n                    Asserts.checkNotNullOrEmpty(Arrays.asList(fieldVal), f.getName());\\n                else\\n                    throw new IllegalStateException(\\\"NotEmpty constraint can only be used on a field of type String, Collection, Array or Map\\\");\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(e);\\n            }\\n        }\\n    }\\n    \\n    \\n    public static FieldValidator SIZE_VALIDATOR = new SizeAnnotationValidator();\\n    public static class SizeAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var fieldVal = f.get(bean);\\n                Size size = (Size)constraint;\\n                \\n                if (CharSequence.class.isAssignableFrom(f.getType()))\\n                    Asserts.checkCharLength((CharSequence)fieldVal, f.getName(), size.min(), size.max());\\n                else if (Collection.class.isAssignableFrom(f.getType()))\\n                    Asserts.checkCollectionSize((Collection<?>)fieldVal, f.getName(), size.min(), size.max());\\n                else if (Map.class.isAssignableFrom(f.getType()))\\n                    Asserts.checkCollectionSize(((Map<?,?>)fieldVal).keySet(), f.getName(), size.min(), size.max());\\n                else if (f.getType().isArray())\\n                    Asserts.checkCollectionSize(Arrays.asList(fieldVal), f.getName(), size.min(), size.max());\\n                else\\n                    throw new IllegalStateException(\\\"Size constraint can only be used on a field of type String, Collection, Array or Map\\\");\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(e);\\n            }\\n        }\\n    }\\n    \\n    \\n    public static FieldValidator NOTBLANK_VALIDATOR = new NotBlankAnnotationValidator();\\n    public static class NotBlankAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var fieldVal = f.get(bean);\\n                if (f.getType() == String.class)\\n                    Asserts.checkNotNullOrBlank((String)fieldVal, f.getName());\\n                else\\n                    throw new IllegalStateException(\\\"NotBlank constraint can only be used on a field of type String\\\");\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(e);\\n            }\\n        }\\n    }\\n    \\n    \\n    public static FieldValidator REGEX_VALIDATOR = new RegexAnnotationValidator();\\n    public static class RegexAnnotationValidator implements FieldValidator\\n    {\\n        @Override\\n        public void validate(Object bean, Field f, Annotation constraint)\\n        {\\n            try {\\n                var fieldVal = f.get(bean);\\n                if (CharSequence.class.isAssignableFrom(f.getType())) {\\n                    if (fieldVal == null) // null is ok\\n                        return;\\n                    var pattern = java.util.regex.Pattern.compile(((Pattern)constraint).regexp());\\n                    if (!pattern.matcher((CharSequence)fieldVal).matches())\\n                        throw new IllegalArgumentException(f.getName() + \\\" does not match validation pattern\\\");\\n                }\\n                else\\n                    throw new IllegalStateException(\\\"Pattern constraint can only be used on a field of type String\\\");\\n            }\\n            catch (IllegalAccessException e) {\\n                throw new IllegalStateException(e);\\n            }\\n        }\\n    }\\n}\",\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java-ConfigValidator\",\"kind\":\"class\",\"lines\":[40,358],\"name\":\"ConfigValidator\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"body\":\"    public ConfigValidator()\\n    {\\n        // use default validators\\n        validators = ImmutableMap.<Class<?>, FieldValidator>builder()\\n            .put(Min.class, MIN_VALIDATOR)\\n            .put(Max.class, MAX_VALIDATOR)\\n            .put(ValueRange.class, RANGE_VALIDATOR)\\n            .put(Positive.class, POSITIVE_VALIDATOR)\\n            .put(PositiveOrZero.class, POSITIVEORZERO_VALIDATOR)\\n            .put(Negative.class, NEGATIVE_VALIDATOR)\\n            .put(NegativeOrZero.class, NEGATIVEORZERO_VALIDATOR)\\n            .put(NotNull.class, NOTNULL_VALIDATOR)\\n            .put(Required.class, NOTNULL_VALIDATOR)\\n            .put(NotEmpty.class, NOTEMPTY_VALIDATOR)\\n            .put(Size.class, SIZE_VALIDATOR)\\n            .put(NotBlank.class, NOTBLANK_VALIDATOR)\\n            .put(Pattern.class, REGEX_VALIDATOR)\\n            .build();\\n    }\",\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ConfigValidator-java-ConfigValidator-ConfigValidator-035558\",\"kind\":\"method\",\"lines\":[51,69],\"name\":\"ConfigValidator\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        }
+      ]
+    },
+    {
+      "id": "OR06",
+      "question": "Which commit added ${...} variable expansion to OSH's module configuration file, and which code outside tests expands variables today?",
+      "key": "results/osh-rel/key-OR06.json",
+      "status": "scored",
+      "failures": [],
+      "ways": [
+        {
+          "way": "grep-gopls",
+          "calls": 3,
+          "bytes": 6227,
+          "tokens_estimate": 1556,
+          "latency_ms": 922,
+          "found": 4,
+          "of": 4,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 2,
+          "entries": [
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U3",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            922,
+            922,
+            925
+          ]
+        },
+        {
+          "way": "semsource",
+          "calls": 3,
+          "bytes": 24083,
+          "tokens_estimate": 6020,
+          "latency_ms": 634,
+          "found": 4,
+          "of": 4,
+          "missed": [],
+          "wrong_assertions": [],
+          "files_outside_key": 8,
+          "entries": [
+            {
+              "id": "C1",
+              "kind": "commit",
+              "found": true
+            },
+            {
+              "id": "U1",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U2",
+              "kind": "code",
+              "found": true
+            },
+            {
+              "id": "U3",
+              "kind": "code",
+              "found": true
+            }
+          ],
+          "latency_samples": [
+            634,
+            607,
+            604
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "way": "grep-gopls",
+          "command": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' -S'ModuleUtils.expand(' -- '*.java'",
+          "bytes": 546,
+          "latency_ms": 876,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core@f85d57eccfb3f7da0ccde563df2e9eac15197a30 2022-06-30 [HTTP] Allow key alias to use variable expansion\ngithub-com-opensensorhub-osh-core@9803ace57971d04fd9ca9c388da1853c5a6c3771 2022-06-27 [HTTP] Generalizing ModuleUtils variable expansion capabilities and updating HttpServer to use it. Also separating some HttpServer configuration properties to make it more flexible.\ngithub-com-opensensorhub-osh-core@ee2ec047f0ecbdf55e0873ab8b66e08b0cdd3691 2021-08-24 [Core] Add support for variable expansion in config file\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:253:26",
+          "bytes": 4654,
+          "latency_ms": 23,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:464:40\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:470:43\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:476:35\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:483:42\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java:489:45\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:16:72\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:76:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:80:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:84:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:88:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:99:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:103:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:107:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:111:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:122:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:126:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:130:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:134:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:145:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:149:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:153:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:157:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:168:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:172:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:176:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:180:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:190:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:194:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:198:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:202:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:213:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:217:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:221:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:225:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:256:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:260:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:264:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:268:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:278:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:282:38\n"
+        },
+        {
+          "way": "grep-gopls",
+          "command": "\"jdtls\" references github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:293:26",
+          "bytes": 1027,
+          "latency_ms": 23,
+          "ok": true,
+          "error": null,
+          "output": "github-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java:351:32\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:247:94\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:249:28\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java:255:16\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:17:23\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:235:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:238:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:242:38\ngithub-com-opensensorhub-osh-core/sensorhub-core/src/test/java/org/sensorhub/utils/TestVariableExpansion.java:246:38\n"
+        },
+        {
+          "way": "semsource",
+          "command": "graph_search {\"query\":\"which commit added ModuleUtils.expand for variables in the config file\"}",
+          "bytes": 8011,
+          "latency_ms": 42,
+          "ok": true,
+          "error": null,
+          "output": "{\"retrieval\":{\"rung\":\"entities_only\",\"community_backed\":false,\"answer_source\":\"template\",\"note\":\"NOT community-backed: these are word-search hits, not community or thematic reasoning — enable graph.enable_clustering for community-backed answers. The answer text is a deterministic template built from these results, not LLM-synthesized.\"},\"answer\":\"Found 4463 matching entities in 2 groups. Showing the first 25.\",\"matches\":[{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-test-java-org-sensorhub-utils-TestVariableExpansion-java-TestVariableExpansion\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"TestVariableExpansion\",\"relevance\":28.845559377978113},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestVariableExpansion-java-TestVariableExpansion-testFile-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testFile\",\"relevance\":25.725779548214632},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.09c5d6c24200efb1668a108d89b47f88a6182a27\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added check for duplicate module ID when loading config file\",\"relevance\":25.192676092069775},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-impl-module-TestModuleConfigJsonFile-java-TestModuleConfigJsonFile-setup-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"setup\",\"relevance\":23.90359592984118},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ModuleUtils\",\"relevance\":23.69063387115859},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.ee2ec047f0ecbdf55e0873ab8b66e08b0cdd3691\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"[Core] Add support for variable expansion in config file\",\"relevance\":22.873275528649554},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleConfigJsonFile-java-ModuleConfigJsonFile-commit-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"commit\",\"relevance\":22.69760007725965},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleRegistry-java-ModuleRegistry-getModuleDataFolder-c6e67c\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"getModuleDataFolder\",\"relevance\":21.926737994402053},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestVariableExpansion-java-TestVariableExpansion-testSimpleEnvironment-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testSimpleEnvironment\",\"relevance\":21.869111253010537},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestVariableExpansion-java-TestVariableExpansion-testDefaultValues-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testDefaultValues\",\"relevance\":21.2036459821124},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestVariableExpansion-java-TestVariableExpansion-testDuplicateKey-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testDuplicateKey\",\"relevance\":21.19929670827942},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleConfigJsonFile-java-ModuleConfigJsonFile-ModuleConfigJsonFile-eaaf45\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ModuleConfigJsonFile\",\"relevance\":21.138857870536544},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-test-java-org-sensorhub-utils-TestVariableExpansion-java-TestVariableExpansion-testPrefixedSimpleEnvironment-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"testPrefixedSimpleEnvironment\",\"relevance\":21.08227582822174},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-FILE_PREFIX\",\"type\":\"var\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"FILE_PREFIX\",\"relevance\":21.016200908864604},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-test-java-org-sensorhub-impl-module-TestModuleConfigJsonFile-java-TestModuleConfigJsonFile\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"TestModuleConfigJsonFile\",\"relevance\":21.010342737484518},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleConfigJsonFile-java-ModuleConfigJsonFile\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ModuleConfigJsonFile\",\"relevance\":20.92432422714023},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVFeatureDatabase-java-MVFeatureDatabase-doStart-b33946\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"doStart\",\"relevance\":20.693949305223256},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.ec63b6abf1d18ad4263938c935a87eac249411be\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added travis CI config file\",\"relevance\":20.604185866988335},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.3cefdfda901e4778075e46dc2285cb66955f899c\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added gitignore file in dio module\",\"relevance\":20.26000198392597},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-datastore-h2-src-main-java-org-sensorhub-impl-datastore-h2-MVDatabaseConfig-java-MVDatabaseConfig\",\"type\":\"class\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"MVDatabaseConfig\",\"relevance\":20.104437918892053},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.file.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleConfigJsonFile-java\",\"type\":\"file\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"ModuleConfigJsonFile.java\",\"relevance\":20.075753204377687},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-webui-core-src-main-java-org-sensorhub-ui-CustomUIConfig-java-CustomUIConfig-configClass\",\"type\":\"var\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"configClass\",\"relevance\":20.03083630761983},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.git.commit.5b6b2374d1f1986653682feeb90139126bdb3605\",\"type\":\"commit\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"Added maxqueue size in config to accomodate for highly variable bandwidth (occurs in LTE networks for instance)\",\"relevance\":20.005993080371542},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.file.sensorhub-core-src-test-java-org-sensorhub-impl-module-TestModuleConfigJsonFile-java\",\"type\":\"file\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"TestModuleConfigJsonFile.java\",\"relevance\":19.830712618130633},{\"id\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-307d50\",\"type\":\"method\",\"repository\":\"github-com-opensensorhub-osh-core\",\"label\":\"expand\",\"relevance\":19.69992370593034}],\"total_matches\":4463,\"truncated\":true}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_impact {\"query\":\"expand\"}",
+          "bytes": 7303,
+          "latency_ms": 504,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"dependents\":{\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-307d50\":{\"entries\":[{\"role\":\"caller\",\"name\":\"nextString\",\"kind\":\"method\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java\",\"line\":347,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-module-ModuleConfigJsonFile-java-ModuleConfigJsonFile-JsonReaderWithVarExpansion-nextString-b33946\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false},{\"role\":\"caller\",\"name\":\"expand\",\"kind\":\"method\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"line\":253,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-c6e67c\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false}],\"total\":2,\"offset\":0,\"complete\":false},\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-c6e67c\":{\"entries\":[{\"role\":\"caller\",\"name\":\"getKeyStoreInfo\",\"kind\":\"method\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java\",\"line\":463,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServer-java-HttpServer-getKeyStoreInfo-22a766\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false},{\"role\":\"caller\",\"name\":\"getTrustStoreInfo\",\"kind\":\"method\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java\",\"line\":482,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServer-java-HttpServer-getTrustStoreInfo-22a766\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false}],\"total\":2,\"offset\":0,\"complete\":false},\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-service-consys-src-main-java-org-sensorhub-impl-service-consys-CurieResolver-java-CurieResolver-expand-c6e67c\":{\"entries\":[{\"role\":\"caller\",\"name\":\"maybeExpand\",\"kind\":\"method\",\"path\":\"sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/CurieResolver.java\",\"line\":82,\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-service-consys-src-main-java-org-sensorhub-impl-service-consys-CurieResolver-java-CurieResolver-maybeExpand-c6e67c\",\"repository\":\"github-com-opensensorhub-osh-core\",\"test\":false}],\"total\":1,\"offset\":0,\"complete\":false}},\"impact\":{\"nodes\":17,\"files\":13,\"truncated\":false},\"nodes\":[{\"body\":\"    public static String expand(String inputString, boolean honorLazyFlag)\\n    {\\n    \\t// A quick early exit check, to avoid NPEs and to avoid extra work on empty strings\\n    \\tif ((inputString == null) || (inputString.length() == 0)) {\\n    \\t\\treturn inputString;\\n    \\t}\\n\\n    \\tStringBuilder expandedString = new StringBuilder(inputString.length());\\n        Matcher matcher = VARIABLE_EXPANSION_REGEX.matcher(inputString);\\n    \\tint endOfLastMatch = 0;\\n        while (matcher.find())\\n        {\\n            String variableExpression = matcher.group();\\n        \\tint startOfThisMatch = matcher.start();\\n        \\tint endOfThisMatch = matcher.end();\\n        \\t// Add any intervening characters from end of last match (or beginning of string) up to the start of this\\n        \\t// match:\\n        \\texpandedString.append(inputString.substring(endOfLastMatch, startOfThisMatch));\\n\\n        \\t// If the variable expression starts with \\\"$$\\\", it's a \\\"lazy\\\" expansion. In cases where the value is\\n        \\t// being read from a configuration file, we don't want to immediately evaluate the variable expression.\\n        \\t// So the honorLazyFlag will be passed as \\\"true\\\" and we will ignore the expression for now. (It is expected\\n        \\t// that expand() will be called again by the module itself.)\\n            if (variableExpression.startsWith(\\\"$$\\\") && honorLazyFlag) {\\n            \\texpandedString.append(variableExpression);\\n            } else {\\n            \\tString prefix = matcher.group(PREFIX_GROUP);\\n                String name = matcher.group(NAME_GROUP);\\n                String defaultValue = matcher.group(DEFAULT_VALUE_GROUP);\\n                if (defaultValue == null) {\\n                \\tdefaultValue = \\\"\\\";\\n                }\\n                String expandedValue = getValue(prefix, name, defaultValue);\\n                expandedString.append(expandedValue);\\n            }\\n            \\n            endOfLastMatch = endOfThisMatch;\\n        }\\n        // Add any trailing characters\\n        expandedString.append(inputString.substring(endOfLastMatch, inputString.length()));\\n        \\n        return expandedString.toString();\\n    }\",\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-307d50\",\"kind\":\"method\",\"lines\":[293,335],\"name\":\"expand\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"body\":\"    public static String expand(String str)\\n    {\\n        return expand(str, false);\\n    }\",\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-c6e67c\",\"kind\":\"method\",\"lines\":[253,256],\"name\":\"expand\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"body\":\"    public String expand(final String id)\\n    {\\n        var m = CURIE_PATTERN.matcher(id);\\n        if (!m.matches())\\n            return null;\\n        \\n        // first try to map the entire id\\n        var curie = m.group(1);\\n        var uri = prefixMap.get(curie);\\n        if (uri == null)\\n        {\\n            // if nothing found try to map the prefix only\\n            var prefix = m.group(2);\\n            uri = prefixMap.get(prefix);\\n            if (uri == null)\\n                return null;\\n        \\n            var ref = m.group(3);\\n            if (ref != null)\\n            {\\n                var separator = uri.contains(\\\"/\\\") ? \\\"/\\\" : \\\":\\\";\\n                if (!uri.endsWith(separator))\\n                    uri += separator;\\n                return uri + ref.substring(1);\\n            }\\n        }\\n        \\n        return uri;\\n    }\",\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-service-consys-src-main-java-org-sensorhub-impl-service-consys-CurieResolver-java-CurieResolver-expand-c6e67c\",\"kind\":\"method\",\"lines\":[46,74],\"name\":\"expand\",\"path\":\"sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/CurieResolver.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"deterministic\",\"truncated\":false}\n"
+        },
+        {
+          "way": "semsource",
+          "command": "code_search {\"query\":\"where are ${name} variables in configuration values expanded\"}",
+          "bytes": 8769,
+          "latency_ms": 88,
+          "ok": true,
+          "error": null,
+          "output": "{\"contract_version\":\"2\",\"nodes\":[{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-307d50\",\"kind\":\"method\",\"lines\":[293,335],\"name\":\"expand\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-expand-c6e67c\",\"kind\":\"method\",\"lines\":[253,256],\"name\":\"expand\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-VARIABLE_EXPANSION_REGEX\",\"kind\":\"var\",\"lines\":[88,98],\"name\":\"VARIABLE_EXPANSION_REGEX\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils\",\"kind\":\"class\",\"lines\":[37,416],\"name\":\"ModuleUtils\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServerConfig-java-HttpServerConfig\",\"kind\":\"class\",\"lines\":[30,139],\"name\":\"HttpServerConfig\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServerConfig.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-ENVIRONMENT_VARIABLE_PREFIX\",\"kind\":\"var\",\"lines\":[60,60],\"name\":\"ENVIRONMENT_VARIABLE_PREFIX\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServerConfig-java-HttpServerConfig-keyStorePassword\",\"kind\":\"var\",\"lines\":[72,76],\"name\":\"keyStorePassword\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServerConfig.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServerConfig-java-HttpServerConfig-keyStorePath\",\"kind\":\"var\",\"lines\":[66,69],\"name\":\"keyStorePath\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServerConfig.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServerConfig-java-HttpServerConfig-trustStorePassword\",\"kind\":\"var\",\"lines\":[91,96],\"name\":\"trustStorePassword\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServerConfig.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-getValue-33ed93\",\"kind\":\"method\",\"lines\":[348,397],\"name\":\"getValue\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.class.lib-ogc-sensorml-core-src-main-java-net-opengis-sensorml-v20-impl-ModeImpl-java-ModeImpl\",\"kind\":\"class\",\"lines\":[28,70],\"name\":\"ModeImpl\",\"path\":\"lib-ogc/sensorml-core/src/main/java/net/opengis/sensorml/v20/impl/ModeImpl.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-impl-service-HttpServerConfig-java-HttpServerConfig-trustStorePath\",\"kind\":\"var\",\"lines\":[83,88],\"name\":\"trustStorePath\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServerConfig.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.lib-ogc-sensorml-core-src-main-java-net-opengis-sensorml-v20-impl-ModeImpl-java-ModeImpl-setConfiguration-b463f8\",\"kind\":\"method\",\"lines\":[64,68],\"name\":\"setConfiguration\",\"path\":\"lib-ogc/sensorml-core/src/main/java/net/opengis/sensorml/v20/impl/ModeImpl.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.lib-ogc-sensorml-core-src-main-java-net-opengis-sensorml-v20-impl-ModeImpl-java-ModeImpl-getConfiguration-b33946\",\"kind\":\"method\",\"lines\":[42,46],\"name\":\"getConfiguration\",\"path\":\"lib-ogc/sensorml-core/src/main/java/net/opengis/sensorml/v20/impl/ModeImpl.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.lib-ogc-swe-common-core-src-main-java-org-vast-util-Asserts-java-Asserts-checkArgumentInSet-2fa701\",\"kind\":\"method\",\"lines\":[108,112],\"name\":\"checkArgumentInSet\",\"path\":\"lib-ogc/swe-common-core/src/main/java/org/vast/util/Asserts.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000965\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.var.sensorhub-core-src-main-java-org-sensorhub-utils-ModuleUtils-java-ModuleUtils-SYSTEM_PROPERTY_PREFIX\",\"kind\":\"var\",\"lines\":[70,70],\"name\":\"SYSTEM_PROPERTY_PREFIX\",\"path\":\"sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.lib-ogc-sensorml-core-src-main-java-net-opengis-sensorml-v20-Mode-java-Mode-getConfigurationProperty-b33946\",\"kind\":\"method\",\"lines\":[39,39],\"name\":\"getConfigurationProperty\",\"path\":\"lib-ogc/sensorml-core/src/main/java/net/opengis/sensorml/v20/Mode.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.lib-ogc-sensorml-core-src-main-java-net-opengis-sensorml-v20-impl-ModeImpl-java-ModeImpl-getConfigurationProperty-b33946\",\"kind\":\"method\",\"lines\":[52,58],\"name\":\"getConfigurationProperty\",\"path\":\"lib-ogc/sensorml-core/src/main/java/net/opengis/sensorml/v20/impl/ModeImpl.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sos-CapabilitiesUpdater-java-CapabilitiesUpdater-replaceVariables-60e183\",\"kind\":\"method\",\"lines\":[164,180],\"name\":\"replaceVariables\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/CapabilitiesUpdater.java\",\"repository\":\"github-com-opensensorhub-osh-core\"},{\"class\":\"https://www.commoncoreontologies.org/ont00000653\",\"handle\":\"c360.semsource-641431.github-com-opensensorhub-osh-core.java.method.sensorhub-service-swe-src-main-java-org-sensorhub-impl-service-sps-CapabilitiesUpdater-java-CapabilitiesUpdater-replaceVariables-f8cf92\",\"kind\":\"method\",\"lines\":[83,99],\"name\":\"replaceVariables\",\"path\":\"sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sps/CapabilitiesUpdater.java\",\"repository\":\"github-com-opensensorhub-osh-core\"}],\"provenance\":\"lexical\",\"truncated\":true}\n"
+        }
+      ]
+    }
+  ]
+}

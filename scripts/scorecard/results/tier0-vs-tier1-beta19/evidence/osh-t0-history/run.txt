@@ -1,0 +1,46 @@
+18:59:46 waiting for phase=ready + index.ready + embedding (ready or disabled) + doc_links ...
+19:07:59 ready — total_entities=32670
+19:08:00 D01   doc        doc_context   correct    nodes=20  body=16655   top=824     
+19:08:01 D02   doc        doc_context   correct    nodes=12  body=10003   top=969     
+19:08:02 C01   code       code_context  correct    nodes=2   body=47639   top=47073   
+19:08:03 C02   code       code_context  correct    nodes=2   body=9560    top=9519    
+19:08:03 C03   code       code_search   miss       nodes=20  body=14278   top=141     none of expect_any present
+19:08:04 I01   impact     code_impact   correct    nodes=1   body=256     top=256     
+19:08:05 N01   negative   code_context  correct    nodes=0   body=0       top=0       
+19:08:06 N02   negative   doc_context   correct    nodes=20  body=16355   top=1263    
+19:08:07 P01   composition code_impact   correct    nodes=1   body=338     top=338     
+19:08:07 P02   composition code_impact   correct    nodes=1   body=343     top=343     
+19:08:08 G01   config     graph_search  correct    nodes=0   body=0       top=0       
+19:08:08 G02   config     graph_search  correct    nodes=0   body=0       top=0       
+19:08:09 G03   config     graph_search  correct    nodes=0   body=0       top=0       
+19:08:09 
+19:08:09 === beta19-osh-t0-history-B: 12/13  (repeats=3) ===
+19:08:09 code: 2/3
+19:08:09 composition: 2/2
+19:08:09 config: 3/3
+19:08:09 doc: 2/2
+19:08:09 impact: 1/1
+19:08:09 negative: 2/2
+19:08:09 
+19:08:09 --- evidence precision (doc bands) ---
+19:08:09 median top-node body: 969 bytes
+19:08:09 mean  total body:     13329 bytes
+19:08:09 mean  nodes/answer:   16
+19:08:09 
+19:08:09 --- latency (first call per question; same-machine comparisons only) ---
+19:08:09 code: median 119 ms, p95 171 ms (n=3)
+19:08:09 composition: median 225 ms, p95 225 ms (n=2)
+19:08:09 config: median 38 ms, p95 38 ms (n=3)
+19:08:09 doc: median 450 ms, p95 450 ms (n=2)
+19:08:09 impact: median 211 ms, p95 211 ms (n=1)
+19:08:09 negative: median 176 ms, p95 176 ms (n=2)
+19:08:09 
+19:08:09 --- context cost (first call per question; tokens ~ bytes/4, estimate) ---
+19:08:09 code: total 90071 B (~22517 tok), mean 30023 B
+19:08:09 composition: total 4635 B (~1158 tok), mean 2317 B
+19:08:09 config: total 25647 B (~6411 tok), mean 8549 B
+19:08:09 doc: total 45177 B (~11294 tok), mean 22588 B
+19:08:09 impact: total 4163 B (~1040 tok), mean 4163 B
+19:08:09 negative: total 27343 B (~6835 tok), mean 13671 B
+19:08:09 all bands: total 197036 B (~49259 tok)
+19:08:09 schema overhead (tools/list): 10615 B (~2653 tok), 9 tools — session-fixed, excluded from the figures above

@@ -1,0 +1,138 @@
+{
+  "question": "Which Gradle file declares Lucene, at which version, which class uses it, and which datastore classes build that class?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "B1",
+      "kind": "config",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-datastore-h2/build.gradle",
+      "name": "org.apache.lucene:lucene-analyzers-common",
+      "version": "8.11.2",
+      "lines": [
+        [
+          8,
+          8
+        ]
+      ],
+      "what": "declared with OSH's own `embeddedApi` configuration"
+    },
+    {
+      "id": "U1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java",
+      "symbol": "FullTextIndex",
+      "lines": [
+        [
+          23,
+          194
+        ]
+      ],
+      "what": "the only class importing Lucene",
+      "symbols": [
+        "FullTextIndex",
+        "addToTokenSet"
+      ]
+    },
+    {
+      "id": "S1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseResourceStoreImpl.java",
+      "symbol": "MVBaseResourceStoreImpl",
+      "lines": [
+        [
+          76,
+          106
+        ]
+      ],
+      "what": "builds it at line 103",
+      "symbols": [
+        "MVBaseResourceStoreImpl",
+        "init",
+        "fullTextIndex"
+      ],
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java",
+        "name": "FullTextIndex"
+      }
+    },
+    {
+      "id": "S2",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVBaseFeatureStoreImpl.java",
+      "symbol": "MVBaseFeatureStoreImpl",
+      "lines": [
+        [
+          113,
+          196
+        ]
+      ],
+      "what": "builds it at line 193",
+      "symbols": [
+        "MVBaseFeatureStoreImpl",
+        "init",
+        "fullTextIndex"
+      ],
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java",
+        "name": "FullTextIndex"
+      }
+    },
+    {
+      "id": "S3",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVDataStreamStoreImpl.java",
+      "symbol": "MVDataStreamStoreImpl",
+      "lines": [
+        [
+          85,
+          216
+        ]
+      ],
+      "what": "builds it at line 204",
+      "symbols": [
+        "MVDataStreamStoreImpl",
+        "init",
+        "fullTextIndex"
+      ],
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java",
+        "name": "FullTextIndex"
+      }
+    },
+    {
+      "id": "S4",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVCommandStreamStoreImpl.java",
+      "symbol": "MVCommandStreamStoreImpl",
+      "lines": [
+        [
+          86,
+          219
+        ]
+      ],
+      "what": "builds it at line 205",
+      "symbols": [
+        "MVCommandStreamStoreImpl",
+        "init",
+        "fullTextIndex"
+      ],
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/index/FullTextIndex.java",
+        "name": "FullTextIndex"
+      }
+    }
+  ]
+}

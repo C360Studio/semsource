@@ -107,7 +107,7 @@ validate_set() {
 }
 
 # render_cmd <cmd>: the command as a result records it, naming no local path.
-render_cmd() { local c="${1//\$GOPLS/gopls}"; printf '%s' "${c//\$CORPUS/<corpus>}"; }
+render_cmd() { local c="${1//\$GOPLS/gopls}"; c="${c//\$JDTLS/jdtls}"; printf '%s' "${c//\$CORPUS/<corpus>}"; }
 
 # grade_question <question-json> <steps-json> <key-file> <grade-jq>: prints one
 # question's result. A question with a failed step is unscorable and ungraded.
