@@ -121,7 +121,7 @@ ordered after milestone O and are not part of the gate.
 
 **Pass marks (owner, 2026-12-10).** Criteria 1 and 4 pass when the inventory
 question finds at least 80% of its key entries on each corpus (9 of 11 on
-sem*) with zero wrong claims, and the relationship band scores at least 5 of 7
+sem* when the mark was set with one question, 60 of 74 on today's eight) with zero wrong claims, and the relationship band scores at least 5 of 7
 with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; two of the band's misses are parked as
 ideas (#638, #639).
