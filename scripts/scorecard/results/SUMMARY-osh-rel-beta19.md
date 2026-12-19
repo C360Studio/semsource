@@ -8,6 +8,10 @@ the inventory question it finds 10 of 13 entries at both tiers, against 12.
 question nor an earlier answer gives; the author knew it from writing the key. Without calls like that SemSource finds
 **3 of 13** and the baseline 10. An agent starting from the question alone would land nearer those figures.
 
+**Later check (#814):** the figures here without supplied names came from a script that missed some steps, OR06's among
+them. One rule for every step gives lower scores for both ways, in
+[`SUMMARY-supplied-names-beta19.md`](SUMMARY-supplied-names-beta19.md). The figures below are as published.
+
 Tier 0 is word search only, the default. Tier 1 adds vector search through semembed.
 
 **Date:** 2026-12-19 (UTC). **Corpus:** osh-core at `235c0eab`, a full clone with its 4,235 commits. **Image, machine and
@@ -85,7 +89,7 @@ for t in 0 1; do
   LEG_CONFIG=$K/osh-rel-tier$t.json LEG_HOOK=$K/score.sh \
     scripts/scorecard/results/tier0-vs-tier1-beta19/run-legs.sh $W osh-t$t-history
 done
-$K/byhand.py scripts/scorecard/results/beta19-osh-t?-history-{relationship,inventory}.json   # without supplied names
+# Without supplied names: $K/byhand.py at d29e0a2, since replaced by scripts/scorecard/supplied-names.py (#814)
 ```
 
 - **Keys.** [`osh-rel/keys.md`](osh-rel/keys.md), read by hand in the checkout and committed in 9d87e50, before SemSource or

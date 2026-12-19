@@ -732,6 +732,21 @@ kind of evidence: a dependent named in each repository, the governing ADR and th
 governing capability spec, so an answer missing any of them misses (`AGENTS.md`
 counts toward the inventory, not toward R03).
 
+### Names supplied by hand
+
+A set's steps are fixed by someone who has read the key, so some ask about a symbol an agent would first have to find.
+Publish every inventory score twice: as graded, and without those steps (#814). `supplied-names.py <result.json>...`
+regrades saved results, for both ways, by one rule: **a name counts as supplied by hand unless the question gives it, or
+an earlier answer in the same question returned it.** Its header defines the terms.
+
+- **Show the check.** `--steps` prints each step with its names and the text that gave them. Commit that table beside the
+  summary, as [`supplied-names-steps-beta19.md`](results/supplied-names-steps-beta19.md) is.
+- **It covers all of `inventory-rel.json`, `inventory-osh.json` and `relationship-osh.json`.** A command, tool or server
+  position it does not know is an error, not a step kept unchecked. A new `gopls` or Java server step needs its symbol in
+  `POSITIONS`, read at the pin.
+- **It does not cover the one-call sets** (`questions*.json`). There the call is the question.
+- **It does not judge plain words.** `--steps` lists those the question lacks, for a reader to judge.
+
 ## The OSH relationship corpus — the same questions on Java
 
 `corpus-osh-rel.sh <target-dir>` clones osh-core **with its history** at the pin `corpus-osh.sh` archives, so a question
@@ -746,8 +761,7 @@ corpus**, and compare with nothing else. Keys are in [`results/osh-rel/keys.md`]
 - **The language server is Java's.** A step `"$JDTLS" references <path>:<line>:<col>` replays an answer that
   `jdtls-query.py` recorded in a container beforehand. Set `JDTLS_ANSWERS` to that file; a set that needs it is refused
   without it, or with answers recorded at another commit.
-- **Report the score without supplied names as well.** `results/osh-rel/byhand.py` drops every step that asks about a
-  symbol neither the question nor an earlier answer names, and grades the rest.
+- **Report the score without supplied names as well** (*Names supplied by hand*, above).
 
 Run it with `run-legs.sh` (`LEG_CONFIG` and `LEG_HOOK`), as
 [`SUMMARY-osh-rel-beta19.md`](results/SUMMARY-osh-rel-beta19.md) shows.

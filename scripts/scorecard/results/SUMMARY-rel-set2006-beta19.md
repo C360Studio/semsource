@@ -8,6 +8,10 @@ in Go only (#796).
 **Date:** 2026-12-19. **Machine:** the Intel Mac mini, one stack at a time, each from an empty store. **Image and corpus
 pins:** those of [`SUMMARY-tier0-vs-tier1-beta19.md`](SUMMARY-tier0-vs-tier1-beta19.md) (#678), the "before" here.
 
+**Later check (#814):** some steps, for both ways, use a symbol name that neither the question nor an earlier answer gives.
+Without them SemSource finds 44 at Tier 0 and 43 at Tier 1, and `grep` plus `gopls` 55
+([`SUMMARY-supplied-names-beta19.md`](SUMMARY-supplied-names-beta19.md)). The figures below are as published.
+
 ## The corpus already had TS and Svelte
 
 The issue says the corpus is three Go repositories. It was not: `deploy/dogfood/sem.json` and the scorecard's

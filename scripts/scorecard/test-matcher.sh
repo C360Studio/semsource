@@ -773,6 +773,62 @@ env -u JDTLS_ANSWERS "$here/inventory.sh" "$td/corpus" x "$here/inventory-osh.js
 [ "$st" = 2 ] && grep -q "set JDTLS_ANSWERS" "$td/out" && ok "a set asking the Java server is refused without its answers" || fail "no answers file: exit $st, $(cat "$td/out")"
 rm -rf "$td"
 
+echo "18. names supplied by hand: one rule for both ways, over every step of the sets (#814)"
+td=$(mktemp -d)
+sn="$here/supplied-names.py"
+# Each case is one way's steps, "command => answer"; the result says per step: y kept, n dropped.
+cat >"$td/cases.py" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("sn", sys.argv[1])
+sn = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sn)
+case = json.loads(sys.argv[2])
+if "sets" in case:
+    for path in case["sets"]:
+        for q in json.load(open(path))["questions"]:
+            for s in q["grep_gopls"]:
+                assert sn.of_step(s["cmd"].replace('"$GOPLS"', '"gopls"').replace('"$JDTLS"', '"jdtls"'))[0], s
+            for s in q["semsource"]:
+                names, words = sn.of_step(s["tool"] + " " + json.dumps(s["args"]))
+                assert names or words, s
+    print("all read")
+else:
+    steps = [dict(zip(("command", "output"), s)) for s in case["steps"]]
+    rows = sn.check(case["q"], steps, case.get("given", ()), case.get("any_order", False))
+    print("".join("y" if r["kept"] else "n" for r in rows))
+PY
+snc() { python3 "$td/cases.py" "$sn" "$1" 2>"$td/err" || echo "rc=$?"; }
+is "a name in the question is given, in a lookup and in a sentence" \
+	"$(snc '{"q":"who calls getFoo?","steps":[["code_impact {\"query\":\"getFoo\"}",""],["graph_search {\"query\":\"which commit added getFoo\"}",""]]}')" yy
+is "a name nobody gave is supplied, in a lookup, a sentence, a grep and a git log" \
+	"$(snc '{"q":"who reads it?","steps":[["code_impact {\"query\":\"getFoo\"}",""],["graph_search {\"query\":\"which commit added getFoo\"}",""],["grep -rnw getFoo r",""],["git -C r log -S'"'"'getFoo('"'"'",""]]}')" nnnn
+is "an earlier kept answer gives a name; a dropped step and its own answer do not" \
+	"$(snc '{"q":"who uses the route?","steps":[["grep -rn route r","r/a.go:1: handleRoute()"],["code_impact {\"query\":\"handleRoute\"}",""],["code_impact {\"query\":\"other\"}","other third"],["code_impact {\"query\":\"third\"}",""]]}')" yynn
+is "a later answer gives it only under --any-order" \
+	"$(snc '{"q":"the route","steps":[["code_impact {\"query\":\"handleRoute\"}",""],["grep -rn route r","handleRoute"]]}')$(snc '{"any_order":true,"q":"the route","steps":[["code_impact {\"query\":\"handleRoute\"}",""],["grep -rn route r","handleRoute"]]}')" nyyy
+is "part of a word gives nothing, and case must match unless the name is lower case" \
+	"$(snc '{"q":"which code expands Lucene in sourceRoots?","steps":[["code_impact {\"query\":\"expand\"}",""],["grep -rn lucene r",""],["code_impact {\"query\":\"SourceRoots\"}",""]]}')" nyn
+is "a name after an escaped newline in a JSON answer is whole" \
+	"$(snc '{"q":"x","steps":[["code_context {\"query\":\"x\"}","{\"body\":\"a\\nfoo()\"}"],["code_impact {\"query\":\"foo\"}",""]]}')" yy
+is "a server position stands for its symbol" \
+	"$(snc '{"q":"who implements SourceHandler?","steps":[["(cd r && \"gopls\" implementation handler/handler.go:62:6) | sed x",""],["(cd r && \"gopls\" references config/config.go:135:2) | sed x",""]]}')" yn
+is "every alternative of a pattern needs its name" "$(snc '{"q":"alpha","steps":[["grep -rnE '"'"'alpha|beta'"'"' r",""]]}')" n
+for bad in '(cd r && \"gopls\" references no/such.go:1:1)' 'find . -name x' 'grep -e foo r' 'new_tool {\"query\":\"x\"}'; do
+	is "a step it cannot read is refused: $bad" "$(snc "{\"q\":\"foo x\",\"steps\":[[\"$bad\",\"\"]]}")" "rc=2"
+done
+is "every step of the three sets is read" \
+	"$(snc "{\"sets\":[\"$here/inventory-rel.json\",\"$here/inventory-osh.json\",\"$here/relationship-osh.json\"]}")" "all read"
+# The saved beta.19 answers, per way: published found, then found without supplied names.
+snr() { "$sn" "$here/results/beta19-$1.json" | sed -n 's/^| \*\*All\*\* | [^|]* | \([0-9/]*\);[^|]*| \([0-9/]*\); whole: \([0-9]*\).*/\1 \2 \3/p' | paste -sd, -; }
+is "sem* inventory, Tier 0" "$(snr rel-t0-set2006-inventory)" "63/74 55/74 4,59/74 44/74 2"
+is "sem* inventory, Tier 1" "$(snr rel-t1-set2006-inventory)" "63/74 55/74 4,58/74 43/74 2"
+is "OSH inventory, both tiers" "$(snr osh-t0-history-inventory)+$(snr osh-t1-history-inventory)" "12/13 5/13 0,10/13 3/13 0+12/13 5/13 0,10/13 3/13 0"
+is "OSH relationship, Tier 0" "$(snr osh-t0-history-relationship)" "24/24 20/24 5,17/24 8/24 2"
+is "OSH relationship, Tier 1" "$(snr osh-t1-history-relationship)" "24/24 20/24 5,19/24 10/24 3"
+jq '(.questions[0].ways[0].found) = 1' "$here/results/beta19-osh-t0-history-inventory.json" >"$td/r.json"
+"$sn" "$td/r.json" >/dev/null 2>&1; is "a result whose answers no longer grade to its score is refused" "$?" 2
+rm -rf "$td"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"

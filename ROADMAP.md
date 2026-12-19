@@ -82,6 +82,22 @@ the beta.18 ones in
 [`SUMMARY-beta18-regrade.md`](scripts/scorecard/results/SUMMARY-beta18-regrade.md),
 and the inventory's method and key in
 [`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md).
+
+**Stricter scores, for comparison (#814).** Some steps behind the inventory and
+OSH figures above use a symbol name that neither the question nor an earlier
+answer gives. The table keeps the published scores. Without those steps, for both
+ways and by one rule
+([`SUMMARY-supplied-names-beta19.md`](scripts/scorecard/results/SUMMARY-supplied-names-beta19.md)):
+
+| | Baseline | SemSource Tier 0 | SemSource Tier 1 |
+| --- | --- | --- | --- |
+| sem* inventory, 74 entries | 63 → 55 | 59 → 44 | 58 → 43 |
+| sem* relationship band, 7 questions | never run | 4 → 4 | 4 → 4 |
+| OSH inventory, 13 entries | 12 → 5 | 10 → 3 | 10 → 3 |
+| OSH relationship, 6 questions | 6 → 5 | 3 → 2 | 4 → 3 |
+
+Which scores the pass marks below use is the owner's decision and is still open.
+
 Rust is in the set because C360 projects built on SemEngine will include it.
 
 **Not v1.** Tier 2 generative answers, the workbench beyond what ships today,
