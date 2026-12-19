@@ -45,7 +45,7 @@
 - [x] 4.2 `ROADMAP.md`: a note for the next release that stores need a clean reseed and that Java and Python seeds list
   the three roles.
 - [x] 4.3 File the issue D3 names, for the judge to place.
-- [ ] 4.4 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
+- [x] 4.4 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
 - [ ] 4.5 Archive this change after the approving review record.
 
 No gate file is changed by any task.
