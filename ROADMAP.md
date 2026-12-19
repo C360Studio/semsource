@@ -66,16 +66,18 @@ the tag at which this sentence holds, measured on the released image:
 
 | # | Criterion | Measured on beta.19 |
 | --- | --- | --- |
-| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 42 of 52 entries over six questions at both tiers; on the first, 11 of 11 at Tier 0 and 10 at Tier 1. `grep` plus `gopls` finds 43 and 11 |
-| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 141,123 B at Tier 0 and 135,294 B at Tier 1 against 63,590 B over the six questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
+| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 59 of 74 entries over eight questions at Tier 0 (79.7%, one entry short of the mark) and 58 at Tier 1; on the first, 11 of 11 and 10. `grep` plus `gopls` finds 63 and 11. Without the two questions that cross Go and TypeScript (#679) it is 42 of 52 at both tiers |
+| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 208,914 B at Tier 0 and 201,639 B at Tier 1 against 75,017 B over the eight questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers |
-| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three Go repositories, relationship band 4/7, inventory as above. OSH: no relationship questions |
-| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship and 42 of 52 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. OSH has no relationship or inventory questions yet (#680) |
+| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH: no relationship questions |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. OSH has no relationship or inventory questions yet (#680) |
 | 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
 | 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36, as on beta.18; OSH 13/13, as on beta.15 (Tier 0) |
 
 The beta.19 figures are in
-[`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md),
+[`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)
+and, for the sem* inventory,
+[`SUMMARY-rel-set2006-beta19.md`](scripts/scorecard/results/SUMMARY-rel-set2006-beta19.md),
 the beta.18 ones in
 [`SUMMARY-beta18-regrade.md`](scripts/scorecard/results/SUMMARY-beta18-regrade.md),
 and the inventory's method and key in
@@ -106,8 +108,8 @@ specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
   beta.19 (#678).
 - [Milestone O: v1 reach](https://github.com/C360Studio/semsource/milestone/28)
   carries the rest of the gate: the Tier 0 against Tier 1 comparison on a
-  current image (#678, measured on beta.19), the sem* corpus widened
-  beyond its three Go repositories (#679), relationship and inventory
+  current image (#678, measured on beta.19), sem* questions that cross Go
+  and TypeScript (#679, measured on beta.19), relationship and inventory
   questions over OSH (#680), a Rust parser with call edges (#681), and
   cross-repository call linking for Java and TS (#682).
 
