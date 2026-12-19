@@ -1,0 +1,39 @@
+{
+  "question": "Which commit introduced OSH's ConfigValidator, and where does the code run it on a module's configuration?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "C1",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "c49cd27d48f26ddcc8b71212cd0dc23edc33ce91",
+      "what": "2021-09-22, adds the class, its test and its caller"
+    },
+    {
+      "id": "U1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java",
+      "symbol": "beforeInit",
+      "lines": [
+        [
+          440,
+          444
+        ]
+      ],
+      "what": "beforeInit runs it before every module's doInit",
+      "symbols": [
+        "beforeInit",
+        "AbstractModule"
+      ],
+      "dependent_of": {
+        "repo": "github-com-opensensorhub-osh-core",
+        "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java",
+        "name": "ConfigValidator"
+      }
+    }
+  ]
+}

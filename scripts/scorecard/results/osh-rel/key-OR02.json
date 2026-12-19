@@ -1,0 +1,35 @@
+{
+  "question": "OSH's guides tell the author of a sensor network driver to implement IMultiSourceDataProducer. Where do they say so, and which commit removed that interface from the code?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "D1",
+      "kind": "doc",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/site/markdown/sensornet-api.md",
+      "sections": [
+        "Entities"
+      ],
+      "lines": [
+        [
+          1,
+          15
+        ]
+      ],
+      "what": "the page's introduction (line 6) and Entities (line 11) both name it",
+      "titles": [
+        "sensornet-api § Sensor Network API"
+      ]
+    },
+    {
+      "id": "C1",
+      "kind": "commit",
+      "repo": "github-com-opensensorhub-osh-core",
+      "sha": "c0dc771f3897895f152c639590b1077905201fa1",
+      "what": "2021-09-18, deletes the file; its message says \"MultiProducer interface\""
+    }
+  ]
+}

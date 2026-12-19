@@ -1,0 +1,95 @@
+{
+  "question": "Which Gradle file declares the deep-cloning library (com.rits.cloning), at which version, and which classes use it?",
+  "pins": {
+    "github-com-opensensorhub-osh-core": "235c0eabf24b6d6137b499b4402943d2794b70e6"
+  },
+  "matching": "an entry is found only by evidence in its own repository and file (a commit: by its full id). See inventory-grade.jq and SUMMARY-osh-rel-beta19.md",
+  "entries": [
+    {
+      "id": "B1",
+      "kind": "config",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "lib-ogc/swe-common-core/build.gradle",
+      "name": "io.github.kostaskougios:cloning",
+      "version": "1.10.3",
+      "lines": [
+        [
+          10,
+          10
+        ]
+      ],
+      "what": "an `api` dependency of swe-common-core, reaching the others through it"
+    },
+    {
+      "id": "U1",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java",
+      "symbol": "ConfigCloner",
+      "lines": [
+        [
+          21,
+          78
+        ]
+      ],
+      "what": "subclasses Cloner",
+      "symbols": [
+        "ConfigCloner",
+        "deepClone",
+        "FastClonerDate",
+        "FastClonerEnumSet",
+        "FastClonerPermissionSetting"
+      ]
+    },
+    {
+      "id": "U2",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java",
+      "symbol": "ModulePermissions",
+      "lines": [
+        [
+          21,
+          109
+        ]
+      ],
+      "what": "clones itself at line 103",
+      "symbols": [
+        "ModulePermissions",
+        "cloneAsTemplatePermission"
+      ]
+    },
+    {
+      "id": "U3",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java",
+      "symbol": "ProcessFlowDiagram",
+      "lines": [
+        [
+          34,
+          511
+        ]
+      ],
+      "what": "clones the process chain at line 134"
+    },
+    {
+      "id": "U4",
+      "kind": "code",
+      "repo": "github-com-opensensorhub-osh-core",
+      "path": "lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java",
+      "symbol": "SMLUtils",
+      "lines": [
+        [
+          63,
+          592
+        ]
+      ],
+      "what": "getExecutableInstance, lines 329-331",
+      "symbols": [
+        "SMLUtils",
+        "getExecutableInstance"
+      ]
+    }
+  ]
+}
