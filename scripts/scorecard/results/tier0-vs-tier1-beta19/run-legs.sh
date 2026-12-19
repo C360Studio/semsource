@@ -10,7 +10,8 @@
 # "How it ran"). Results go to results/beta19-<leg>-*.json and the cost record to
 # tier0-vs-tier1-beta19/evidence/<leg>/. The full service log stays in <workdir>.
 # LEG_HOOK, when set, names a script run with the evidence directory once the leg
-# is measured and before its stack is removed (#679).
+# is measured and before its stack is removed; LEG_CONFIG replaces the leg's
+# config file (#679).
 set -uo pipefail
 W=$(cd "${1:?usage: run-legs.sh <workdir> <leg>...}" && pwd); shift
 R=scripts/scorecard/results
@@ -65,6 +66,7 @@ leg() {
 	*1) cfg=$R/beta15-tier1/tier1.json ;;
 	*) echo "unknown leg $name" >&2; return 2 ;;
 	esac
+	cfg=${LEG_CONFIG:-$cfg}
 	E=$O/evidence/$name; rm -rf "$E"; mkdir -p "$E" "$W/configs"
 	cp "$cfg" "$W/configs/leg.json"
 	export TVT_CONFIGS=$W/configs TVT_CORPUS=$W/$corpus SEMSOURCE_CONFIG=leg.json
