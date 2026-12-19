@@ -23,7 +23,7 @@
 
 ## 2. Archive
 
-- [ ] 2.1 File or re-scope the follow-on issues named by the approved design, then archive this change.
+- [x] 2.1 File or re-scope the follow-on issues named by the approved design, then archive this change.
   - Premise, under the options the owner approves: D4 changes `source/ast/java/imports.go:109-126`,
     `source/ast/python/parser.go:954-963` and `processor/code-context/signature_filter.go:31-36`; D5 adds a Java view
     beside Go's (`processor/ast-source/peers.go:15-20`); D6 adds rows to
@@ -33,4 +33,4 @@
     `openspec validate --all` passes.
   - Filed 2026-12-19: #804 (D4) and #805 (D6), both awaiting placement; in Backlog, the trial issues #799
     (TypeScript and Svelte), #800 (Rust), #801 (Java), #802 (Python) and #803 (TypeScript across repositories). #681
-    and #682 carry their rows. The archive move is what remains.
+    and #682 carry their rows.
