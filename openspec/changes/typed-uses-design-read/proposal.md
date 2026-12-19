@@ -33,7 +33,12 @@ get, so that model is decided here, before their code lands.
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- The architect's read adds one bullet per decision here.
+- **TypeScript and Svelte code links.** When SemSource indexes TypeScript or Svelte, it keeps resolving names by reading the source and does not run the language's type checker. Calls made through a typed value stay unlinked, so a list of a method's callers can be short and says it may be partial. A type-checker trial waits in the backlog until a scored question is missed for want of types.
+- **Rust.** Rust arrives as a parser that links only the calls whose target is written out in the code. Calls on a value and through traits are not linked, and answers say so. The image and the first index cost what they cost today.
+- **Java and Python.** Neither gets a type checker now. Java spells out its types, so SemSource already links most Java calls, and the questions being written for the Java corpus decide whether that is enough. Python stays outside v1.
+- **Types in Java and Python signatures.** When a method or field names a type that could mean two declarations, SemSource links the nearest one it can establish and otherwise links nothing. A class then lists its methods, and the functions that take or return it, as dependents. A Python module that reuses an imported name for its own class gets no link there, where a right one exists. Stores need a reseed.
+- **Calls between repositories.** A Java call into another indexed repository is linked by package and class name. TypeScript calls between repositories wait in the backlog until an indexed repository imports another's TypeScript package; none does today.
+- **What partial answers say.** When a code tool lists what depends on a TypeScript, Svelte, Java, Rust or Python symbol, the answer names the kinds of use that language's index never links, so an agent knows when to look elsewhere.
 
 ## Non-goals
 
