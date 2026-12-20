@@ -65,32 +65,33 @@ func extractLocalKinds(root *sitter.Node, content []byte) map[string]ast.CodeEnt
 	return kinds
 }
 
-// hierarchyRefID builds the entity ID for an `extends`/`implements` target whose
-// kind is fixed by syntactic position (D2): a class-extends targets a class, an
-// implements targets an interface, an interface-extends targets an interface. The
-// ID is built through NewCodeEntity — the definition's own path — so the kind and
-// SystemSlug segments match (D1). The defining file is resolved via imports or
-// same-package layout (D3); an unresolved name falls back to the current file
-// (the common in-file base type), staying inert if no such entity exists.
-func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPath string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return ""
+// parentIDs builds the entity IDs of the types an `extends` or `implements`
+// clause names, written in the type declared at scope. A name is found as a
+// call's type is (resolveClass), so the stored edge and the call walk agree on
+// a type's parent, and the ID is the definition's own, with its real kind. A
+// name that resolves to no in-tree type and no `external:` or `builtin:`
+// marker gives nothing.
+func (p *Parser) parentIDs(names []string, fromRelPath string, scope []string) []string {
+	var ids []string
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if isBuiltinType(name) {
+			ids = append(ids, "builtin:"+name)
+			continue
+		}
+		cm, rel, ext := p.resolveClass(name, fromRelPath, strings.Join(scope, "."))
+		switch {
+		case cm != nil:
+			outer := cm.methodScope[:len(cm.methodScope)-1]
+			ids = append(ids, ast.NewScopedCodeEntity(p.authority, "java", p.project, cm.kind, outer, cm.name, rel).ID)
+		case ext != "":
+			ids = append(ids, "external:"+ext)
+		}
 	}
-	if isBuiltinType(name) {
-		return "builtin:" + name
-	}
-	if strings.Contains(name, ".") {
-		return "external:" + name // already-qualified reference (stdlib/third-party)
-	}
-	if rel, ext, ok := p.resolveJavaType(name, fromRelPath); ok {
-		return ast.NewCodeEntity(p.authority, "java", p.project, kind, name, rel).ID
-	} else if ext != "" {
-		return "external:" + ext
-	}
-	// Unknown: assume the type is defined in the current file (a same-file base
-	// type). Builds the definition ID when true; an inert (dropped) target if not.
-	return ast.NewCodeEntity(p.authority, "java", p.project, kind, name, fromRelPath).ID
+	return ids
 }
 
 // typeRefID builds the entity ID for an unknown-kind reference (a field, return,
@@ -126,18 +127,12 @@ func (p *Parser) typeRefID(name, fromRelPath string, scope []string) string {
 	return ast.NewCodeEntity(p.authority, "java", p.project, ast.TypeType, name, fromRelPath).ID
 }
 
-// resolveJavaType resolves an unqualified type name to the repo-root-relative
-// path of the file that defines it. It returns (relPath, "", true) for an in-tree
-// definition; ("", fqn, false) for an imported but out-of-tree type (caller emits
-// external:fqn); and ("", "", false) when the name is unknown (caller may assume
-// same-file). Import binding takes precedence over same-package layout.
-func (p *Parser) resolveJavaType(name, fromRelPath string) (relPath, external string, ok bool) {
-	return p.resolveJavaTypeIn(name, fromRelPath, p.importMap)
-}
-
-// resolveJavaTypeIn is resolveJavaType against an explicit import map, so a name
-// written in another file (an ancestor's `extends` clause) is bound by THAT
-// file's imports rather than the imports of the file currently being parsed.
+// resolveJavaTypeIn resolves an unqualified type name to the repo-root-relative
+// path of the file that defines it, binding it through importMap: the imports of
+// the file the name was written in. It returns (relPath, "", true) for an in-tree
+// definition; ("", fqn, false) for an imported but out-of-tree type; and
+// ("", "", false) when the name is unknown. Import binding takes precedence over
+// same-package layout.
 func (p *Parser) resolveJavaTypeIn(name, fromRelPath string, importMap map[string]string) (relPath, external string, ok bool) {
 	if fqn, imported := importMap[name]; imported {
 		if rel, found := p.fqnToRelPath(fqn, fromRelPath); found {
@@ -148,8 +143,7 @@ func (p *Parser) resolveJavaTypeIn(name, fromRelPath string, importMap map[strin
 	// Same package: assume the standard one-public-type-per-eponymous-file layout,
 	// so `Base` lives in a sibling `Base.java`. A package-private type sharing
 	// another file (e.g. `Base` declared inside `Types.java`) is not found here and
-	// the caller falls back to an inert same-file target — a missing edge, never a
-	// wrong one. Resolving that would need a sibling-file scan (as Go does); out of
+	// gives no edge — a missing edge, never a wrong one. Resolving that would need a sibling-file scan (as Go does); out of
 	// scope for the common Java case.
 	dir := filepath.ToSlash(filepath.Dir(fromRelPath))
 	cand := name + ".java"

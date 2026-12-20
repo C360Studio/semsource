@@ -222,6 +222,15 @@ public class Dog extends Animal implements Pet {
 	if err := os.WriteFile(filePath, []byte(code), 0644); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
+	// The parents exist: a name that resolves to no type gives no edge.
+	for name, src := range map[string]string{
+		"Animal.java": "package com.example;\npublic class Animal {}\n",
+		"Pet.java":    "package com.example;\npublic interface Pet {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(tmpDir, name), []byte(src), 0644); err != nil {
+			t.Fatalf("write file: %v", err)
+		}
+	}
 
 	p := NewParser(testAuthority("acme"), "test", tmpDir)
 	result, err := p.ParseFile(context.Background(), filePath)
@@ -244,16 +253,16 @@ public class Dog extends Animal implements Pet {
 	if len(dogClass.Extends) != 1 {
 		t.Errorf("Extends count = %d, want 1", len(dogClass.Extends))
 	}
-	if len(dogClass.Extends) > 0 && !strings.Contains(dogClass.Extends[0], "Animal") {
-		t.Errorf("Extends[0] = %q, want to contain 'Animal'", dogClass.Extends[0])
+	if want := "acme.test-platform.test.java.class.Animal-java-Animal"; len(dogClass.Extends) > 0 && dogClass.Extends[0] != want {
+		t.Errorf("Extends[0] = %q, want %q", dogClass.Extends[0], want)
 	}
 
 	// Check implements
 	if len(dogClass.Implements) != 1 {
 		t.Errorf("Implements count = %d, want 1", len(dogClass.Implements))
 	}
-	if len(dogClass.Implements) > 0 && !strings.Contains(dogClass.Implements[0], "Pet") {
-		t.Errorf("Implements[0] = %q, want to contain 'Pet'", dogClass.Implements[0])
+	if want := "acme.test-platform.test.java.interface.Pet-java-Pet"; len(dogClass.Implements) > 0 && dogClass.Implements[0] != want {
+		t.Errorf("Implements[0] = %q, want %q", dogClass.Implements[0], want)
 	}
 }
 

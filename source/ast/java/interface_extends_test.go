@@ -1,0 +1,223 @@
+package java
+
+import (
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/c360studio/semsource/source/ast"
+)
+
+// parentAndCallEdges labels each entity's extends, implements and call edges by
+// the definition whose own ID each one equals (labeledEdges).
+func parentAndCallEdges(t *testing.T, files map[string]string) map[string][]string {
+	t.Helper()
+	return labeledEdges(t, files, func(e *ast.CodeEntity) map[string][]string {
+		return map[string][]string{"extends": e.Extends, "implements": e.Implements, "call": e.Calls}
+	})
+}
+
+// wantEdges compares the listed members' edge sets exactly; an absent or empty
+// want means no edge to an entity.
+func wantEdges(t *testing.T, got, want map[string][]string) {
+	t.Helper()
+	for member, edges := range want {
+		have, ok := got[member]
+		if !ok {
+			t.Errorf("no member %s", member)
+			continue
+		}
+		if len(edges) == 0 && len(have) == 0 {
+			continue
+		}
+		sorted := slices.Sorted(slices.Values(edges))
+		if !reflect.DeepEqual(have, sorted) {
+			t.Errorf("%s = %v\n  want %v", member, have, sorted)
+		}
+	}
+}
+
+// TestParseFile_InterfaceParentsLink: an interface extends each interface it
+// names, generic or plain, in its file, its package or through an import. The
+// grammar gives the clause no field name, so a field lookup reads nothing.
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
+func TestParseFile_InterfaceParentsLink(t *testing.T) {
+	files := map[string]string{
+		"a/A.java":     "package a;\nimport b.C;\npublic interface A extends B, Repo<String>, C, java.io.Serializable {}\n",
+		"a/B.java":     "package a;\npublic interface B {}\n",
+		"a/Repo.java":  "package a;\npublic interface Repo<T> {}\n",
+		"a/Local.java": "package a;\ninterface Local extends Base {}\ninterface Base {}\n",
+		"b/C.java":     "package b;\npublic interface C {}\n",
+	}
+	wantEdges(t, parentAndCallEdges(t, files), map[string][]string{
+		"a/A.java:A":         {"extends a/B.java:B", "extends a/Repo.java:Repo", "extends b/C.java:C"},
+		"a/Local.java:Local": {"extends a/Local.java:Base"},
+	})
+	a := entityNamed(t, parseTree(t, files), "A")
+	if !slices.Contains(a.Extends, "external:java.io.Serializable") {
+		t.Errorf("A extends %v, want it to keep external:java.io.Serializable", a.Extends)
+	}
+}
+
+// TestParseFile_ParentNamesBindInScope: a parent named by its bare name is the
+// member type an enclosing type declares or inherits, innermost first, else the
+// file's, imported or same-package type (JLS 6.4.1, 8.5); a full name finds its
+// file. Each layout has a same-package namesake the name must not reach.
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
+func TestParseFile_ParentNamesBindInScope(t *testing.T) {
+	files := map[string]string{
+		"a/Node.java":  "package a;\npublic class Node {}\n",
+		"a/Shape.java": "package a;\npublic interface Shape {}\n",
+		"a/Kind.java":  "package a;\npublic class Kind {}\n",
+		"a/Tree.java": `package a;
+public class Tree {
+    static class Node {}
+    interface Shape {}
+    static class Leaf extends Node implements Shape {}
+    interface Sub extends Shape {}
+}`,
+		"a/Base.java": "package a;\npublic class Base { public static class Node {} public interface Shape {} }\n",
+		"a/Kid.java":  "package a;\npublic class Kid extends Base { static class Leaf extends Node implements Shape {} }\n",
+		"a/Other.java": `package a;
+public class Other {
+    static class Box { static class Node {} }
+    static class Leaf extends Node {}
+}`,
+		"a/Self.java": "package a;\npublic class Self extends Node { static class Node {} }\n",
+		"a/Both.java": `package a;
+class P { static class Kind {} }
+interface Q { class Kind {} }
+class Both extends P implements Q { static class K extends Kind {} }`,
+		"a/Dotted.java": "package a;\npublic class Dotted extends Base.Node {}\n",
+		"a/Full.java":   "package a;\npublic class Full extends b.Far implements b.Api {}\n",
+		"b/Far.java":    "package b;\npublic class Far {}\n",
+		"b/Api.java":    "package b;\npublic interface Api {}\n",
+	}
+	wantEdges(t, parentAndCallEdges(t, files), map[string][]string{
+		"a/Tree.java:Tree:Leaf":   {"extends a/Tree.java:Tree:Node", "implements a/Tree.java:Tree:Shape"},
+		"a/Tree.java:Tree:Sub":    {"extends a/Tree.java:Tree:Shape"},
+		"a/Kid.java:Kid":          {"extends a/Base.java:Base"},
+		"a/Kid.java:Kid:Leaf":     {"extends a/Base.java:Base:Node", "implements a/Base.java:Base:Shape"},
+		"a/Other.java:Other:Leaf": {"extends a/Node.java:Node"},
+		// A type's own member type is not in scope in its own header.
+		"a/Self.java:Self": {"extends a/Node.java:Node"},
+		// Kind is inherited from P and from Q at one distance.
+		"a/Both.java:Both:K": nil,
+		// shortcut: Outer.Inner gives no edge, until #825.
+		"a/Dotted.java:Dotted": nil,
+		"a/Full.java:Full":     {"extends b/Far.java:Far", "implements b/Api.java:Api"},
+	})
+}
+
+// TestCallsReachParentInterfaceMethods: a call finds a method declared by a
+// parent of an interface, one and two levels up, through a parameter, a bare call
+// in a class, and a bare call in a default method.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestCallsReachParentInterfaceMethods(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{"X.java": `
+interface B { void m(); }
+interface A extends B {}
+interface Top { void up(); }
+interface Mid extends Top {}
+interface Low extends Mid {}
+interface D extends A { default void dflt() { m(); } }
+abstract class Impl implements A { void bare() { m(); } }
+class C {
+    void viaParam(A a) { a.m(); }
+    void twoUp(Low l) { l.up(); }
+}`}), map[string][]string{
+		"X.java:C:viaParam": {"call X.java:B:m"},
+		"X.java:C:twoUp":    {"call X.java:Top:up"},
+		"X.java:Impl:bare":  {"call X.java:B:m"},
+		"X.java:D:dflt":     {"call X.java:B:m"},
+	})
+}
+
+// TestInheritedMethodOrderFollowsJava: a call links to the method its receiver
+// has as a member (JLS 8.4.8): its nearest inherited superclass method, else the
+// most specific interface declaration; unrelated declarations give no link.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestInheritedMethodOrderFollowsJava(t *testing.T) {
+	got := parentAndCallEdges(t, map[string]string{
+		"X.java": `
+class Base { public int id() { return 1; } }
+class Mid extends Base {}
+interface HasId { int id(); }
+class Item extends Mid implements HasId {}
+class Near extends Base implements HasId {}
+interface D { Object m(); }
+interface Y extends D { String m(); }
+interface Xi extends Y {}
+interface A2 extends Xi, D {}
+interface Root { Object w(); }
+interface Step extends Root {}
+interface Over extends Step { String w(); }
+interface A3 extends Over, Root {}
+class PB { private void p() {} }
+interface HasP { void p(); }
+class PC extends PB implements HasP {}
+interface SB { static void of(int i) {} private void hid() {} default void call() { hid(); } }
+interface SA extends SB {}
+class SC implements SA { void run() { of(1); hid(); } void own() { SB.of(1); } }
+interface U1 { void u(); }
+interface U2 { void u(); }
+class UC implements U1, U2 {}
+interface Identified { Object id(); }
+interface StringKeyed { String id(); }
+interface User extends StringKeyed {}
+interface Account extends User, Identified {}
+class Use {
+    void far(Item i) { i.id(); }
+    void near(Near n) { n.id(); }
+    void specific(A2 a) { a.m(); }
+    void specificFar(A3 a) { a.w(); }
+    void privateSuper(PC c) { c.p(); }
+    void unrelated(UC c) { c.u(); }
+    String key(Account a) { return a.id(); }
+}`,
+		"lib/Base.java":       "package lib;\npublic class Base { void reset() {} }\n",
+		"lib/Kid.java":        "package lib;\npublic class Kid extends Base {}\n",
+		"lib/UseKid.java":     "package lib;\nclass UseKid { void go(Kid k) { k.reset(); } }\n",
+		"app/Mid.java":        "package app;\nclass Mid extends lib.Base {}\n",
+		"app/Resettable.java": "package app;\ninterface Resettable { default void reset() {} }\n",
+		"app/Item.java":       "package app;\nclass Item extends Mid implements Resettable {}\n",
+		"app/Use.java":        "package app;\nclass Use { void clear(Item x) { x.reset(); } }\n",
+	})
+	wantEdges(t, got, map[string][]string{
+		"X.java:Use:far":          {"call X.java:Base:id"},
+		"X.java:Use:near":         {"call X.java:Base:id"},
+		"X.java:Use:specific":     {"call X.java:Y:m"},
+		"X.java:Use:specificFar":  {"call X.java:Over:w"},
+		"X.java:Use:privateSuper": {"call X.java:HasP:p"},
+		"X.java:SB:call":          {"call X.java:SB:hid"},
+		"X.java:SC:run":           nil,
+		"X.java:SC:own":           {"call X.java:SB:of"},
+		"X.java:Use:unrelated":    nil,
+		// StringKeyed.id is two steps away and Identified.id one; neither
+		// overrides the other.
+		"X.java:Use:key": nil,
+		// lib.Base.reset is package-private, so app.Mid does not inherit it.
+		"app/Use.java:Use:clear":    {"call app/Resettable.java:Resettable:reset"},
+		"lib/UseKid.java:UseKid:go": {"call lib/Base.java:Base:reset"},
+	})
+}
+
+// TestGenericOverrideGivesNoCall: an override of a generic parent's method is
+// written with other parameter types, so a call through it sees two methods of
+// one arity and links neither, until #824; so does a true overload beside it.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestGenericOverrideGivesNoCall(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{"X.java": `
+class User {}
+class Batch {}
+interface Repo<T> { void save(T t); }
+interface Users extends Repo<User> { void save(User u); }
+interface Batches extends Repo<User> { void save(Batch b); }
+class G {
+    void override(Users r, User u) { r.save(u); }
+    void overload(Batches r, User u) { r.save(u); }
+}`}), map[string][]string{
+		"X.java:G:override": nil,
+		"X.java:G:overload": nil,
+	})
+}

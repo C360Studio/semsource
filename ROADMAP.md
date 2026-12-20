@@ -172,6 +172,15 @@ one. No entity ID changes.
   does: inside the type that declares or inherits it. The methods and fields of
   a record or enum are still not indexed (#819), so a call on one gives no link,
   also when it inherits the method from an interface.
+- **A Java interface links to the interfaces it extends** (#813, OpenSpec
+  `java-interface-extends`), and a call reaches a method a parent interface
+  declares. A superclass's method wins over an interface's, as in Java, which
+  corrects calls that linked to an interface method a superclass implements. An
+  `extends` or `implements` naming a nested type by its bare name, or any type by
+  its full name, links to it. Two limits: a call through an override of a
+  generic parent's method gives no link (#824), and a parent written
+  `Outer.Inner` has none (#825). A store gains the links when its sources are
+  next parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

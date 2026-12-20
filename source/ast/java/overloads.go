@@ -30,6 +30,9 @@ type callableSig struct {
 	suffix  string // "-" + 6 hex chars of SHA-256(key)
 	params  int    // declared parameter count, excluding a receiver parameter
 	varargs bool   // last parameter is `T...`
+	// access decides whether a subtype inherits the method: an interface's
+	// static method counts as private.
+	access fieldAccess
 }
 
 // accepts reports whether a call with argc arguments can bind this callable by
