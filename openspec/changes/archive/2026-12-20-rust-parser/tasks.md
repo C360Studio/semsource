@@ -62,6 +62,6 @@
 - [x] 5.2 An integration test: a symbol deleted from a live `.rs` file is marked stale and leaves code answers.
   - Premise: the existing path in `processor/supersession` names no language.
 - [x] 5.3 `task lint` (exit code), `task verify`, and `go test -race -tags=integration` on the touched packages.
-- [ ] 5.4 Archive this change after the approving review record.
+- [x] 5.4 Archive this change after the approving review record.
 
 No task changes a gate file.
