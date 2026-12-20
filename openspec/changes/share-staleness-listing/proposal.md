@@ -1,6 +1,7 @@
 # Waiting staleness requests share one listing
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:0e72771eb20e
 
 Track: quick (modifies one existing `entity-staleness` Requirement; no new Requirement, exported name, boot path,
 durability or gate file; no `design_paths` are configured).
