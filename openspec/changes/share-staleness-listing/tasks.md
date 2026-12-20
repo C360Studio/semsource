@@ -45,6 +45,11 @@
 - [ ] 3.3 On the mini, only after the owner's separate go to start the stack: listings, busy time and CPU per resync
   cycle, before and after, posted on #733. No gate file changes in any task.
 
-## 4. Archive
+## 4. Review round 1 (a failed head refresh kept the listing)
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
+- [x] 4.1 A pass whose head refresh after marker writes fails drops the listing, and still succeeds when no link needed
+  the head: marks and clears, on a fresh and on a reused listing (`TestAFailedHeadRefreshDropsTheListing`).
+
+## 5. Archive
+
+- [ ] 5.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

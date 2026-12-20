@@ -272,14 +272,15 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		delete(c.staleSeen, id)
 	}
 
-	links := make(map[string][]message.Triple)
-	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, linkInput{
+	in := linkInput{
 		entities: append(slices.Clone(entities), omitted...), applied: applied,
 		head: listing.head, headErr: listing.headErr, budget: c.config.maxEntities() - len(entities) - found,
-		replaced: links,
-	}, conflictOnly || req.SeedSweep && transientOnly(failures), failures)
-	if failures == nil {
-		c.keepListing(listing, toMark, toClear, links)
+		replaced: make(map[string][]message.Triple),
+	}
+	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, &in, conflictOnly || req.SeedSweep && transientOnly(failures), failures)
+	// Any failed head read drops the listing, this pass's refresh included.
+	if failures == nil && in.headErr == nil {
+		c.keepListing(listing, toMark, toClear, in.replaced)
 	}
 
 	c.logger.Info("lifecycle pass complete",
@@ -317,7 +318,7 @@ func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut 
 	if after, err := c.entityStatesHead(ctx); err != nil || after != head {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w (head %d before, %d after, %v)", errListingMoved, head, after, err)
 	}
-	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, linkInput{
+	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, &linkInput{
 		entities: entities, applied: map[string]bool{},
 		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities),
 	}, true, nil)

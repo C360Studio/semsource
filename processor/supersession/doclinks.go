@@ -307,7 +307,9 @@ type linkInput struct {
 // attempt succeeded (failures is nil): links follow the markers the attempt
 // applied (D5), and a failed attempt is re-run or reported, so the next
 // successful one links. Otherwise it returns the attempt's outcome unchanged.
-func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut lifecycleMutator, in linkInput, conflictOnly bool, failures error) (bool, error) {
+// It leaves in in the head the linker used, or the error reading it, which
+// fails the attempt only when a link needed the head.
+func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut lifecycleMutator, in *linkInput, conflictOnly bool, failures error) (bool, error) {
 	if failures != nil {
 		return conflictOnly, failures
 	}
@@ -318,7 +320,7 @@ func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut l
 	if len(in.applied) > 0 && in.headErr == nil {
 		in.head, in.headErr = c.entityStatesHead(ctx)
 	}
-	return c.reconcileDocLinks(ctx, look, mut, in)
+	return c.reconcileDocLinks(ctx, look, mut, *in)
 }
 
 // reconcileDocLinks links the mentions of every passage the attempt holds

@@ -352,6 +352,45 @@ func TestAListingWithoutItsHeadIsNotShared(t *testing.T) {
 	r.want(2, 2)
 }
 
+// A pass that writes a marker reads the head again before linking. When that
+// read fails and no link needed it, the pass still succeeds, but its listing is
+// dropped (review round 1 on PR #820). The marked entity is a document: marking
+// code makes the linker need the head.
+// spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+func TestAFailedHeadRefreshDropsTheListing(t *testing.T) {
+	const doc = "acme.semsource.a.web.doc.guide"
+	for _, tt := range []struct {
+		name         string
+		files        []string // in a
+		before, want string   // the document's marker
+	}{
+		{"a clear", []string{"guide.md"}, "path_missing", ""},
+		{"a mark", nil, "", "path_missing"},
+	} {
+		for _, reused := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, listing reused %v", tt.name, reused), func(t *testing.T) {
+				w := newLinkWorld(owned(replayEntity(doc, tt.before), "a"))
+				w.headFailOn = 2 // the refresh; 1 is the listing's own
+				r := newListingRig(t, w, w)
+				kept := []bool{false, false}
+				if reused {
+					r.send(repo(t, "idle")) // makes the listing a reuses
+					kept = []bool{true, false, false}
+				}
+				r.send(repo(t, "a", tt.files...), repo(t, "b"))
+				r.drain()
+				r.want(len(kept), 2)
+				if !slices.Equal(r.kept, kept) {
+					t.Errorf("a listing is held after each pass: %v, want %v", r.kept, kept)
+				}
+				if got := r.reason(doc); got != tt.want {
+					t.Errorf("the document is marked %q, want %q", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
 const (
 	sharedFn      = sysSvc + "golang.function.a-go-Start"
 	sharedPassage = sysDocs + "web.chunk.p"

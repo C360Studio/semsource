@@ -42,9 +42,9 @@ func (c *Component) takeListing(ctx context.Context, q *prefixQuerier) (l *passL
 }
 
 // keepListing keeps the listing of a pass that succeeded, with what it wrote,
-// while a waiting request can use it. One whose head is unknown is not kept.
+// while a waiting request can use it.
 func (c *Component) keepListing(l *passListing, toMark []message.Triple, toClear []string, links map[string][]message.Triple) {
-	if l.headErr != nil || !c.lifecycle.anyListed() {
+	if !c.lifecycle.anyListed() {
 		return
 	}
 	l.record(toMark, toClear, links)
