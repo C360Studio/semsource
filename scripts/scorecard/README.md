@@ -91,7 +91,8 @@ shell with `grep`, `git` and a language server. It has its own results and never
 | `agent/baseline.sh`, `agent/check-baseline.py` | The baseline's container, without a network once it is up, and the check that it answers as the saved baseline did |
 | `agent/leg-hook.sh` | Asks the agent on a `run-legs.sh` stack before it is removed |
 | `agent/relationship-rel.json` | The sem\* relationship questions as sentences, with keys that name files, so the baseline can earn them too |
-| `agent/grade.py` | Scores the lists with `inventory-grade.jq`, applies the marks and the repeat rule, and lists items outside every key for a person to judge, without naming the arm |
+| `agent/grade.py` | Scores the lists with `inventory-grade.jq`, applies the marks, says which scores are close enough to repeat, and lists items outside every key for a person to judge, without naming the arm |
+| `agent/judge.py` | Checks the "what calls X?" extras by script and writes the rest, with what the corpus holds there, to a page for a person |
 | `agent/test.py` | Tests of all of it, against `agent/stub.py` in place of the API. No session, stack or container |
 
 **What differs from a person's own Claude Code.** An answer over about 50,000 characters normally goes to a file, with 2 KB

@@ -70,10 +70,18 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
   Post measured tokens, list-price cost and the projection on the PR, then stop.
   - Done 2026-12-20: six answered, $4.02 at list price, in `results/agent-beta19/`. The first stack was refused before any session,
     since a Tier 0 stack also reports its embedding as ready; the runner now reads the tier from the stack's config.
-- [ ] 3.2 Hold: OPEN-Q the owner decides on the runs after the trial.
-- [ ] 3.3 Baseline arm, one pass.
-- [ ] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with a `LEG_HOOK` that grades the
-  pass and applies the proposal's repeat rule before the stack is removed. I01 is asked again with the relationship set, for R03.
+- [x] 3.2 The owner decides on the runs after the trial. Owner, 2026-12-20, passed on by the coordinator: "#818: one pass, no
+  repeats, cap $80, usage credits are off".
+  - 57 more runs; the six trial answers count, so 63 in all. `claude-opus-5-5` at medium on the claude.ai Max login, v1.0.0-beta.19.
+  - $80 at list price in all, with the trial's $4.02 inside it: every run uses the same runs directory and `--cap 80`.
+  - **The proposal's repeat rule does not apply now.** No set is asked again, however near its mark; repeats are kept for the version
+    the owner would call v1. The summary marks the scores one answer could flip, and says what one pass cannot show. The approved
+    `proposal.md` is left as approved, since an edit would void its digest; this task overrides its repeat rule and its cap.
+  - Everything stops at the first limit error, or if any session reports `isUsingOverage` true.
+- [ ] 3.3 Baseline arm, one pass: 18 more runs.
+- [ ] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with `agent/leg-hook.sh`
+  as `LEG_HOOK`: 39 more runs, no repeats.
+- [ ] 3.5 Items outside the keys: `agent/judge.py` checks the "what calls X?" questions; a person judges the rest from its page.
 
 ## 4. Report
 

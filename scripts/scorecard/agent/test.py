@@ -9,7 +9,7 @@ import json, os, pathlib, shutil, socket, subprocess, sys, tempfile, time, unitt
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import grade, run  # noqa: E402
+import grade, judge, run  # noqa: E402
 
 REPO = "github-com-acme-app"
 GO = "package a\n\ntype T struct{}\n\nfunc (t *T) Load() {\n\tkey()\n}\n\nfunc key() {}\n"
@@ -136,6 +136,28 @@ class Grading(unittest.TestCase):
         for q in qs:
             if q["id"] in ("R04", "R05", "R06"):
                 self.assertEqual(q["question"], saved[q["id"]]["args"]["query"])
+
+
+class Judging(unittest.TestCase):
+    def test_only_a_real_call_is_recorded(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = pathlib.Path(t).resolve()
+            home = root / "github-com-acme-lib/msg"
+            (root / REPO).mkdir()
+            home.mkdir(parents=True)
+            imp = 'package a\n\nimport m "example.com/lib/msg"\n\n'
+            (root / REPO / "a.go").write_text(imp + "func Calls() {\n\tm.New(1)\n}\n\nfunc Says() {\n\t// m.New(1)\n}\n\nfunc Other() {\n\tx.New(1)\n}\n\nfunc (t *T) Same() {\n}\n\nfunc (u *U) Same() {\n\tm.New(2)\n}\n")
+            (root / REPO / "b.go").write_text('package a\n\nimport m "example.com/fork/msg"\n\nfunc Calls() {\n\tm.New(1)\n}\n')
+            (home / "m.go").write_text("package msg\n\nfunc New(i int) {\n}\n\nfunc Own() {\n\tNew(3)\n}\n")
+            target = ("New", "example.com/lib/msg", "github-com-acme-lib/msg")
+            def ask(path, symbol, repo=REPO, **more):
+                return judge.calls(target, {"kind": "code", "repository": repo, "path": path, "symbol": symbol, **more}, root)
+            self.assertEqual(ask("a.go", "Calls"), "line 6: m.New(1)")
+            self.assertEqual(ask("a.go", "Same", line=21), "line 21: m.New(2)")
+            self.assertEqual(ask("msg/m.go", "Own", repo="github-com-acme-lib"), "line 7: New(3)")
+            for path, symbol in (("a.go", "Says"), ("a.go", "Other"), ("a.go", "Absent"), ("b.go", "Calls"), ("c.go", "Calls")):
+                self.assertIsNone(ask(path, symbol), (path, symbol))
+            self.assertIsNone(ask("msg/m.go", "New", repo="github-com-acme-lib"), "its own declaration")
 
 
 FAKE = '''#!/usr/bin/env python3

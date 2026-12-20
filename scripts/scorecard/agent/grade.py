@@ -189,7 +189,8 @@ def grade(run, qs, root, verdicts):
 
 
 def decide(corpus, band, scores, wrong):
-    """What the set needs next, by the rule fixed before the runs: repeat or stop."""
+    """What the set needs next by the repeat rule: repeat or stop. The owner kept repeats for the
+    version they would call v1 (2026-12-20), so on beta.19 this only says which scores are close."""
     met = [s >= MARKS[corpus, band] for s in scores]
     if wrong:
         return "stop: a wrong claim has already failed the mark"
@@ -250,7 +251,7 @@ def main():
               + (", WRONG: called complete" if g["false_complete"] else "") + (f', WRONG: {len(g["false_items"])} false' if g["false_items"] else "")
               + (f', {g["unjudged"]} to judge' if g["unjudged"] else "") + (f'; missed {" ".join(g["missed"])}' if g["missed"] else ""))
     for m in marks:
-        print(f'{m["corpus"]} {m["set"]} {m["arm"]}: {m["scores"]} against {m["mark"]}, {m["wrong_claims"]} wrong, {m["unjudged"]} to judge; {m["next"]}')
+        print(f'{m["corpus"]} {m["set"]} {m["arm"]}: {m["scores"]} against {m["mark"]}, {m["wrong_claims"]} wrong, {m["unjudged"]} to judge; repeat rule, not applied on beta.19: {m["next"]}')
 
 
 if __name__ == "__main__":
