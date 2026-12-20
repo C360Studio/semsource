@@ -10,14 +10,14 @@ Drafted by claude (claude-opus-5-5, medium), the implementing run. Lines are in 
 - `methodCandidates` (`calls.go`) walks breadth-first. Classes and interfaces at one distance are equal there, and an
   interface that is nearer hides a superclass's method. Java does neither (JLS 8.4.8).
 - It matches an override by written, erased parameter types (`callableSig.key`, `overloads.go`), so `save(User)` does not
-  match `Repo<T>.save(T)`. Both then accept one argument, and the call gets no link.
+  match `Repo<T>.save(T)`. Both then accept one argument, and the call gets no link. This change keeps that (D2).
 - `hierarchyRefID` (`imports.go`) looks in the imports, the package and the file's top-level types. It never looks at
   nested types, and takes any name with a dot for an external one. `resolveClass` (`calls.go`) does, from the enclosing type outward, since #817, and it finds full names.
 
 ## Goals / Non-Goals
 
-Goals: every in-tree interface parent has a link; a call reaches a parent interface's method; no right link is lost and no
-wrong one is added. Non-goals: see the proposal.
+Goals: every in-tree interface parent has a link; a call reaches a parent interface's method; no wrong link is added, and
+no right one is lost except those D2 gives up. Non-goals: see the proposal.
 
 ## Decisions
 
@@ -32,9 +32,10 @@ Counts are osh-core calls against `main` (22,100).
   links a call to one of two overloads without knowing that the other exists.
 
 **D2. Overriding a generic parent's method.**
-- **A (recommended): carry the type arguments along the walk** and put them in the parent's parameter types before
-  comparing. Only the comparison changes; the link still uses the declaration's own ID. About 70 lines.
-- B: leave it. Four right links lost and 13 fewer gained. The issue asks for lost right links to be fixed.
+- **A (chosen by the owner on 2026-12-20: "#813: A, leave generic overrides unlinked"): no link, until #824.** Four
+  right links `main` has are lost, all through a narrowing interface such as `IDataStreamStore.add`; 13 are not gained.
+- B: carry the type arguments along the walk and fill them in before comparing. About 70 lines; trialled, kept all four
+  and gained the 13. Left to #824.
 - C: treat any parameter of type `T` as a match. Short, but `interface Store extends Repo<User> { void save(Batch b); }`
   would link `store.save(user)` to `save(Batch)`.
 
@@ -45,7 +46,7 @@ Counts are osh-core calls against `main` (22,100).
 - C: A for interfaces only. 339 class links stay missing.
 
 **D4. `Outer.Inner`.**
-- **A (recommended): no link, as today, and a new issue.** Full names such as `a.b.Node` do link. Six clauses on osh-core name an in-tree type this way.
+- **A (recommended): no link, as today; #825.** Full names such as `a.b.Node` do link. Six clauses on osh-core name an in-tree type this way.
 - B: here. `resolveClass` is shared, so receivers declared `Outer.Inner` would start to resolve as well.
 
 **Adopter seam.** Nothing to configure. `extended_by` and caller lists get longer. An unresolved parent leaves no marker
@@ -64,4 +65,4 @@ None beyond the next release's reseed. No ID changes.
 
 ## Open Questions
 
-None beyond the four decisions, each with its recommendation.
+None. D2 was ruled by the owner; D1, D3 and D4 carry recommendations.

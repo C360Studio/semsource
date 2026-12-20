@@ -18,15 +18,15 @@
   overrides wins when the overridden one is also named directly; a private superclass method, and a static or private
   interface one, is not inherited. Guard: two unrelated interfaces at one distance give no link. Premise:
   `methodCandidates` (`calls.go`).
-- [ ] 1.5 Generics: an override of `Repo<T>.save(T)` links to the override, through two generic levels and a generic
-  superclass; `save(Batch)` beside an inherited `save(User)` gives no link; a raw parent uses the bound.
+- [ ] 1.5 Generics: a call through an override of `Repo<T>.save(T)` gives no link (#824), and so does `save(Batch)` beside
+  an inherited `save(T)`.
 
 ## 2. Implementation
 
 - [ ] 2.1 One reader of the clause for `extractInterface` and the ancestor walk; `superInterfaces`, the `interfaces` flag
   and the `extends` field lookups go.
 - [ ] 2.2 `hierarchyRefID` finds the type through `resolveClass`.
-- [ ] 2.3 The ancestor order of D1 and the type arguments of D2.
+- [ ] 2.3 The ancestor order of D1.
 - [ ] 2.4 `ROADMAP.md`: a line for the next release. `docs/design/code-edges-by-language.md`: the order and the limits.
 
 ## 3. Verification
@@ -35,7 +35,7 @@
 - [ ] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [ ] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration` on the package, once the coordinator
   says the machine is free.
-- [ ] 3.4 File the issue D4 names, for the judge to place.
+- [x] 3.4 File the follow-ups, for judges to place: #824 (D2) and #825 (D4).
 
 ## 4. Archive
 

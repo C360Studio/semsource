@@ -49,9 +49,9 @@ contribute nothing. A call on a record or enum SHALL give no edge, because its o
 ### Requirement: The nearest Java ancestor follows Java's inheritance rules
 
 The walk SHALL take superclasses first, nearest first, then interfaces, an overriding one before the one it overrides.
-Private methods, and static ones of an interface, SHALL NOT be inherited. A generic parent's method SHALL count as
-overridden when the parameter types match once its type arguments are filled in. Unrelated interfaces declaring the
-method at one distance SHALL give no edge.
+Private methods, and static ones of an interface, SHALL NOT be inherited. Unrelated interfaces declaring the method at
+one distance SHALL give no edge, and so SHALL a generic parent's method beside an override written with other parameter
+types, until #824.
 
 #### Scenario: A superclass's method wins over an interface's
 
@@ -60,11 +60,11 @@ method at one distance SHALL give no edge.
 - **WHEN** a method calls `item.id()` on a parameter `Item item`
 - **THEN** it has one `calls` edge, to `Base`'s `id`
 
-#### Scenario: An override of a generic parent's method
+#### Scenario: An override of a generic parent's method gives no edge
 
 - **GIVEN** `interface Repo<T> { void save(T t); }` and `interface Users extends Repo<User> { void save(User u); }`
 - **WHEN** a method calls `users.save(u)` on a parameter `Users users`
-- **THEN** it has one `calls` edge, to `Users`'s `save`
+- **THEN** it has no `calls` edge, although `save(User)` overrides `save(T)`, until #824
 
 #### Scenario: An overload beside an inherited generic method
 
