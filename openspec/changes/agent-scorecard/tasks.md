@@ -4,7 +4,7 @@ No gate file is touched by any task.
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. No agent run, trial runs included, before it.
+- [x] 0.1 Owner approves `proposal.md`.
   This approval covers the six trial runs only (3.1).
 
 ## Basis of the cost estimate

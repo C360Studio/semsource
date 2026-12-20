@@ -1,6 +1,6 @@
 # Scorecard: measure the v1 marks with an agent that writes its own queries
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-20) sha256:5a6ee2564dc3
 Track: quick (instrument-only, `skip_specs: true`: adds no Requirement, touches no capability, exported surface, boot or
 durability path, or gate file).
 
