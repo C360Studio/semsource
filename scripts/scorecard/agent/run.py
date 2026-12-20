@@ -70,17 +70,27 @@ def login_problem(claude):
     return None if method == "claude.ai" else f"claude auth status reports authMethod {method!r}, not 'claude.ai'"
 
 
-def stack_problem(url, arm, pins):
+def tier_of(config):
+    """The tier a stack's config file sets. Its status cannot say: at Tier 0 the word search
+    also reports an embedding that is ready."""
+    c = json.loads(config.read_text())
+    return "t1" if ((c.get("model_registry") or {}).get("capabilities") or {}).get("embedding") else "t0"
+
+
+def stack_problem(url, config, arm, pins):
     """Why the stack on url is not this arm's, or None."""
+    if not config or not config.is_file() or tier_of(config) != arm:
+        return f"--config must name the stack's config file, and it must set {arm}"
     try:
         with urllib.request.urlopen(url + "/source-manifest/status", timeout=10) as r:
             s = json.load(r)
     except (OSError, ValueError) as e:
         return f"no status from {url}: {e}"
-    emb = s.get("embedding") or {}
-    tier = "t0" if emb.get("state") == "disabled" else "t1" if emb.get("ready") is True else None
-    if s.get("phase") != "ready" or (s.get("index") or {}).get("ready") is not True or tier != arm:
-        return f"the stack is not ready at {arm}: phase {s.get('phase')}, embedding {emb.get('state') or emb.get('ready')}"
+    emb, links = s.get("embedding") or {}, (s.get("doc_links") or {}).get("state")
+    ready = (s.get("phase") == "ready", (s.get("index") or {}).get("ready") is True, emb.get("ready") is True or emb.get("state") == "disabled",
+             links in (None, "reconciled", "none_requested"))   # inventory-lib.sh's stack_ready
+    if not all(ready):
+        return f"the stack is not ready: phase, index, embedding, doc_links are {ready}"
     served = {x["instance_name"].lower().replace("git-source-", "", 1): x.get("head_commit") for x in s.get("sources", []) if x.get("source_type") == "git"}
     wrong = {r: served.get(r) for r, pin in pins.items() if served.get(r) != pin}
     return f"the stack serves {wrong}, not the keys' pins" if wrong else None
@@ -244,6 +254,7 @@ def main():
     ap.add_argument("--pass", dest="passno", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--url", default="http://127.0.0.1:48080")
+    ap.add_argument("--config", type=pathlib.Path, help="for t0 and t1: the config file the stack on --url runs, which says its tier")
     ap.add_argument("--claude", default="claude")
     ap.add_argument("--stub", help="a loopback stand-in for the Claude API, with a dummy key: no real session")
     a = ap.parse_args()
@@ -268,7 +279,7 @@ def main():
         def server(n):
             return {"baseline": {"command": sys.executable, "args": [str(HERE / "shell.py"), container, str(20000 + 1000 * a.passno + n)]}}
     else:
-        problem = problem or stack_problem(a.url, a.arm, pins)
+        problem = problem or stack_problem(a.url, a.config, a.arm, pins)
         want = {f"mcp__semsource__{t}" for t in SEMSOURCE} | {ANSWER}
         tools = "The tools query SemSource, a service that has indexed the repositories: code, documents, configuration and commit history."
 

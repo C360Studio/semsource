@@ -178,7 +178,7 @@ class Stub:
         self.p.wait()
 
 
-def stack(embedding="disabled", pins=None):
+def stack(embedding="ready", pins=None):
     pins = pins or json.loads((HERE / "relationship-rel.json").read_text())["pins"]
     return {"phase": "ready", "index": {"ready": True}, "embedding": {"state": embedding, "ready": embedding == "ready"},
             "sources": [{"source_type": "git", "instance_name": "git-source-" + r, "head_commit": p} for r, p in pins.items()]}
@@ -194,14 +194,14 @@ class Running(unittest.TestCase):
         fake.write_text(FAKE)
         fake.chmod(0o755)
 
-    def start(self, events, asked="I02,I03", cap=15, env=None, script=None, arm="t0", jobs=1, auth="claude.ai", more=()):
+    def start(self, events, asked="I02,I03", cap=15, env=None, script=None, arm="t0", jobs=1, auth="claude.ai", config="rel-v1/rel.json"):
         stub = Stub(self.d, {"turns": [], "tools": [], "status": stack(), **(script or {})})
         self.addCleanup(stub.close)
         plan = self.d / "plan.json"
         plan.write_text(json.dumps({"auth": auth, "events": {self.texts.get(k, k): v for k, v in events.items()}}))
         clean = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
         p = subprocess.run([sys.executable, str(HERE / "run.py"), "--corpus", "sem", "--arm", arm, "--runs-dir", str(self.d / "runs"), "--cap", str(cap), "--questions", asked,
-                            "--jobs", str(jobs), "--url", stub.url, "--claude", str(self.d / "claude"), *more], capture_output=True, text=True,
+                            "--jobs", str(jobs), "--url", stub.url, "--claude", str(self.d / "claude"), "--config", str(grade.CARD / "results" / config)], capture_output=True, text=True,
                            env={**clean, "HOME": str(self.d), "FAKE_PLAN": str(plan), **(env or {})}, timeout=60)
         log = pathlib.Path(str(plan) + ".log")
         return p.returncode, p.stdout + p.stderr, [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
@@ -233,10 +233,20 @@ class Running(unittest.TestCase):
         self.assertIn("apiKeyHelper", out)
 
     def test_refuses_another_stack(self):
-        for status, arm in ((stack("ready"), "t0"), (stack(), "t1"), (stack(pins={"github-com-c360studio-semsource": "0"}), "t0"), (dict(stack(), phase="seeding"), "t0")):
-            rc, _, asked = self.start({"*": [INIT, DONE]}, script={"status": status}, arm=arm)
-            self.assertEqual((rc, asked), (2, []))
-        self.assertEqual(self.start({"*": [INIT, DONE]}, script={"status": stack("ready")}, arm="t1")[0], 0)
+        tier1 = "rel-v1-beta17-tier1/rel-tier1.json"
+        for status, arm, config in ((stack(), "t1", "rel-v1/rel.json"), (stack(), "t0", tier1), (stack(), "t0", "none.json"), (stack("building"), "t0", "rel-v1/rel.json"),
+                                    (stack(pins={"github-com-c360studio-semsource": "0"}), "t0", "rel-v1/rel.json"), (dict(stack(), phase="seeding"), "t0", "rel-v1/rel.json"),
+                                    (dict(stack(), doc_links={"state": "pending"}), "t0", "rel-v1/rel.json")):
+            rc, _, asked = self.start({"*": [INIT, DONE]}, script={"status": status}, arm=arm, config=config)
+            self.assertEqual((rc, asked), (2, []), (status, arm, config))
+        self.assertEqual(self.start({"*": [INIT, DONE]}, arm="t1", config=tier1)[0], 0)
+
+    def test_the_saved_statuses_do_not_tell_the_tier(self):
+        saved = grade.CARD / "results/tier0-vs-tier1-beta19/evidence"
+        for leg in ("rel-t0-set2006", "rel-t1-set2006"):
+            self.assertEqual(json.loads((saved / leg / "status-final.json").read_text())["embedding"]["state"], "ready")
+        for name, tier in (("osh-rel/osh-rel-tier0.json", "t0"), ("osh-rel/osh-rel-tier1.json", "t1"), ("rel-v1/rel.json", "t0"), ("rel-v1-beta17-tier1/rel-tier1.json", "t1")):
+            self.assertEqual(run.tier_of(grade.CARD / "results" / name), tier)
 
     def test_a_limit_stops_every_session(self):
         # The second session is running and the third is queued when the first meets the limit.
@@ -306,7 +316,8 @@ class Running(unittest.TestCase):
                   "turns": [{"tool": "mcp__semsource__code_search", "input": {"query": "x"}}, {"tool": "StructuredOutput", "input": answer}]}
         stub = Stub(self.d, script)
         self.addCleanup(stub.close)
-        argv = [sys.executable, str(HERE / "run.py"), "--corpus", "sem", "--arm", "t0", "--runs-dir", str(self.d / "runs"), "--cap", "15", "--questions", "I05", "--url", stub.url, "--stub", stub.url]
+        argv = [sys.executable, str(HERE / "run.py"), "--corpus", "sem", "--arm", "t0", "--runs-dir", str(self.d / "runs"), "--cap", "15", "--questions", "I05", "--url", stub.url, "--stub", stub.url,
+                "--config", str(grade.CARD / "results/rel-v1/rel.json")]
         p = subprocess.run(argv, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         got = json.loads((self.d / "runs/sem-t0/I05-p1.json").read_text())
