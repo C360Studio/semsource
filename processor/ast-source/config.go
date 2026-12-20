@@ -17,6 +17,7 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 )
@@ -39,7 +40,7 @@ type WatchPathConfig struct {
 	// versions of the same project receives distinct, non-colliding entity IDs.
 	Version string `json:"version,omitempty" schema:"type:string,description:Version/ref qualifier for entity-ID scoping (e.g. a dependency version); empty = version-independent"`
 
-	// Languages to parse (registered parser names: go, typescript, javascript, java, python, svelte)
+	// Languages to parse (registered parser names: go, typescript, javascript, java, python, svelte, rust, c, cpp)
 	Languages []string `json:"languages" schema:"type:array,description:Languages to parse,default:[go]"`
 
 	// Excludes are directory names to skip

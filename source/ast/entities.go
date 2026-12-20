@@ -46,6 +46,10 @@ type CodeEntity struct {
 	// Framework indicates the UI framework (svelte, react, vue) - optional
 	Framework string
 
+	// Test marks test code its path does not show, such as a Rust
+	// #[cfg(test)] module beside the code it tests.
+	Test bool
+
 	// Visibility indicates if exported
 	Visibility Visibility
 
@@ -233,7 +237,8 @@ func (e *CodeEntity) Triples() []message.Triple {
 func (e *CodeEntity) IndexingProfile() string {
 	switch e.Type {
 	case TypeFunction, TypeMethod, TypeStruct, TypeInterface, TypeClass,
-		TypeEnum, TypeComponent, TypeConst, TypeVar, TypeType, TypeField:
+		TypeEnum, TypeComponent, TypeConst, TypeVar, TypeType, TypeField,
+		TypeTrait, TypeModule:
 		return semvocab.IndexingProfileContent
 	default:
 		return semvocab.IndexingProfileControl
@@ -282,7 +287,7 @@ func (e *CodeEntity) identityTriples() []message.Triple {
 	// Demotion complement: test code sinks below production symbols in NL
 	// retrieval (exported TestXxx would otherwise ride the boost above the
 	// very code it tests — the audit's code_search failure mode).
-	if IsTestPath(e.Path) {
+	if e.Test || IsTestPath(e.Path) {
 		triples = append(triples, message.Triple{Subject: e.ID, Predicate: CodeTest, Object: "true"})
 	}
 	if e.StartLine > 0 {

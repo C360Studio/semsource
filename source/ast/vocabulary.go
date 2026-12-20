@@ -35,7 +35,7 @@ func registerArtifactPredicates() {
 		vocabulary.WithIRI(CodeNamespace+"hash"))
 
 	vocabulary.Register(CodeLanguage,
-		vocabulary.WithDescription("Programming language: go, typescript, javascript, java, python, svelte, c, cpp"),
+		vocabulary.WithDescription("Programming language: go, typescript, javascript, java, python, svelte, c, cpp, rust"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(CodeNamespace+"language"))
 

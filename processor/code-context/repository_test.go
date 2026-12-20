@@ -199,6 +199,7 @@ func TestRepositoryScope_NLSearchNarrowsTheScope(t *testing.T) {
 		"acme.semsource-1a2b3c.github-com-acme-b.svelte",
 		"acme.semsource-1a2b3c.github-com-acme-b.c",
 		"acme.semsource-1a2b3c.github-com-acme-b.cpp",
+		"acme.semsource-1a2b3c.github-com-acme-b.rust",
 	}
 	if len(g.resolves) != 1 || !slices.Equal(g.resolves[0].Scope, want) {
 		t.Fatalf("resolves = %+v, want one with scope %v", g.resolves, want)

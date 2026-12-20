@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,10 +22,12 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
 )
@@ -83,7 +86,7 @@ func (h *Handler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([]handl
 		return nil, fmt.Errorf("asthandler: create %s parser: %w", lang, err)
 	}
 
-	results, err := parseDirectory(ctx, parser, root)
+	results, err := parseDirectory(ctx, parser, lang, root)
 	if err != nil {
 		return nil, fmt.Errorf("asthandler: parse %s: %w", root, err)
 	}
@@ -177,7 +180,7 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 }
 
 // parseDirectory walks root and calls ParseFile on every file the parser handles.
-func parseDirectory(ctx context.Context, parser semsourceast.FileParser, root string) ([]*semsourceast.ParseResult, error) {
+func parseDirectory(ctx context.Context, parser semsourceast.FileParser, lang, root string) ([]*semsourceast.ParseResult, error) {
 	// Prefer the optional ParseDirectory method if available (Go parser supports it).
 	type directoryParser interface {
 		ParseDirectory(ctx context.Context, dirPath string) ([]*semsourceast.ParseResult, error)
@@ -187,6 +190,24 @@ func parseDirectory(ctx context.Context, parser semsourceast.FileParser, root st
 	}
 
 	// Fall back to walking the directory and calling ParseFile on each file.
+	exts, _ := langToExtensions(lang)
+	skips := func(dir string) bool {
+		base := filepath.Base(dir)
+		return strings.HasPrefix(base, ".") || base == "vendor" || base == "node_modules" ||
+			gitboundary.IsBoundary(dir) || buildoutput.IsCargoTarget(dir)
+	}
+	// The parser's lookups follow this walk, so a link never targets a file it
+	// skips.
+	if a, ok := parser.(interface{ SetDirAdmission(func(string) bool) }); ok {
+		a.SetDirAdmission(func(dir string) bool {
+			for dir = filepath.Clean(dir); dir != "."; dir = filepath.Dir(dir) {
+				if skips(filepath.Join(root, dir)) {
+					return false
+				}
+			}
+			return true
+		})
+	}
 	var results []*semsourceast.ParseResult
 	skipped, err := inroot.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
@@ -198,13 +219,12 @@ func parseDirectory(ctx context.Context, parser semsourceast.FileParser, root st
 		default:
 		}
 		if info.IsDir() {
-			base := filepath.Base(path)
-			if strings.HasPrefix(base, ".") || base == "vendor" || base == "node_modules" {
+			if path != root && skips(path) {
 				return filepath.SkipDir
 			}
-			if path != root && gitboundary.IsBoundary(path) {
-				return filepath.SkipDir
-			}
+			return nil
+		}
+		if !slices.Contains(exts, filepath.Ext(path)) {
 			return nil
 		}
 		result, parseErr := parser.ParseFile(ctx, path)

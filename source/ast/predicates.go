@@ -133,6 +133,10 @@ const (
 	// TypeField is an exported, named field of a top-level Go struct type
 	// (go-field-entities D1).
 	TypeField CodeEntityType = "field"
+	// Rust's own kinds (rust-parser D1).
+	TypeTrait  CodeEntityType = "trait"
+	TypeImpl   CodeEntityType = "impl"
+	TypeModule CodeEntityType = "module"
 )
 
 // Visibility indicates whether a symbol is exported

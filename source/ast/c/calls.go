@@ -9,6 +9,7 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 	cgrammar "github.com/smacker/go-tree-sitter/c"
 
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
@@ -91,7 +92,7 @@ func (p *Parser) buildDefIndex() {
 			if defSkipDirs[info.Name()] || strings.HasPrefix(info.Name(), ".") {
 				return filepath.SkipDir
 			}
-			if gitboundary.IsBoundary(path) {
+			if gitboundary.IsBoundary(path) || buildoutput.IsCargoTarget(path) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -134,7 +135,7 @@ func (p *Parser) corpusHasCPP() bool {
 		}
 		if info.IsDir() {
 			if path != p.repoRoot && (defSkipDirs[info.Name()] ||
-				strings.HasPrefix(info.Name(), ".") || gitboundary.IsBoundary(path)) {
+				strings.HasPrefix(info.Name(), ".") || gitboundary.IsBoundary(path) || buildoutput.IsCargoTarget(path)) {
 				return filepath.SkipDir
 			}
 			return nil

@@ -34,6 +34,7 @@ var languageDomains = map[string]string{
 	"java":       "java",
 	"python":     "python",
 	"svelte":     "svelte",
+	"rust":       "rust",
 }
 
 // languageExtensions maps a configured language name to the file extensions the
@@ -53,6 +54,7 @@ var languageExtensions = map[string][]string{
 	"java":       {".java"},
 	"python":     {".py"},
 	"svelte":     {".svelte"},
+	"rust":       {".rs"},
 }
 
 // langToDomain returns the {domain} segment for a language, and whether the

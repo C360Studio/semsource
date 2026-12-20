@@ -56,7 +56,7 @@ func (*Lens) ResolveMode(query string) fusion.ResolveMode {
 // here is excluded from code_context NL retrieval scope and its handles are not
 // followed. The ID domain is NOT the parser registration name (Go registers as
 // "go" but stamps "golang"), so this list is maintained by hand.
-var Domains = []string{"golang", "python", "typescript", "javascript", "java", "svelte", "c", "cpp"}
+var Domains = []string{"golang", "python", "typescript", "javascript", "java", "svelte", "c", "cpp", "rust"}
 
 // IsHandle reports whether query is a full entity ID in one of Domains: a node
 // handle, which processor/code-context resolves as exactly that entity. The

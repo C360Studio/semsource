@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/c360studio/semsource/entityid"
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
@@ -239,7 +240,7 @@ func (p *Parser) ParseDirectory(ctx context.Context, dirPath string) ([]*ast.Par
 
 		// Skip non-Go files and test files
 		if info.IsDir() {
-			if path != dirPath && gitboundary.IsBoundary(path) {
+			if path != dirPath && (gitboundary.IsBoundary(path) || buildoutput.IsCargoTarget(path)) {
 				return filepath.SkipDir
 			}
 			return nil

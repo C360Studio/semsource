@@ -47,7 +47,7 @@ func TestParseDirectory_ReadsNoLinkThatLeavesTheRoot(t *testing.T) {
 				if err != nil {
 					t.Fatalf("create parser: %v", err)
 				}
-				results, err := parseDirectory(context.Background(), parser, dir)
+				results, err := parseDirectory(context.Background(), parser, tc.lang, dir)
 				if err != nil {
 					t.Fatalf("parseDirectory(%s): %v", dir, err)
 				}
