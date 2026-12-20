@@ -1,6 +1,8 @@
 package supersession
 
 import (
+	"context"
+	"fmt"
 	"slices"
 
 	gtypes "github.com/c360studio/semengine/graph"
@@ -15,6 +17,38 @@ type passListing struct {
 	entities []gtypes.EntityState
 	head     uint64
 	headErr  error
+	// reused is set once a second pass takes it.
+	reused bool
+}
+
+// takeListing returns the kept listing, which is then no longer kept, or lists
+// the deployment. retry reports that the listing failed only transiently.
+func (c *Component) takeListing(ctx context.Context, q *prefixQuerier) (l *passListing, retry bool, err error) {
+	if l, c.shared = c.shared, nil; l != nil {
+		l.reused = true
+		return l, false, nil
+	}
+	c.lifecycle.beginListing()
+	// The head bounds the linker's index lookups below the listing (D3).
+	head, headErr := c.entityStatesHead(ctx)
+	entities, truncated, err := q.queryPrefixAll(ctx, c.authority.Org+"."+c.authority.Platform, c.config.maxEntities())
+	if err != nil {
+		return nil, transientOnly(err), fmt.Errorf("enumerate entities: %w", err)
+	}
+	if truncated {
+		return nil, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+	}
+	return &passListing{entities: entities, head: head, headErr: headErr}, false, nil
+}
+
+// keepListing keeps the listing of a pass that succeeded, with what it wrote,
+// while a waiting request can use it. One whose head is unknown is not kept.
+func (c *Component) keepListing(l *passListing, toMark []message.Triple, toClear []string, links map[string][]message.Triple) {
+	if l.headErr != nil || !c.lifecycle.anyListed() {
+		return
+	}
+	l.record(toMark, toClear, links)
+	c.shared = l
 }
 
 // record writes a successful pass's own writes into the listing, so the next

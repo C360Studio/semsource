@@ -1,6 +1,7 @@
 package supersession
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -434,11 +436,59 @@ func TestALinksOnlyPassEndsSharing(t *testing.T) {
 func TestAListingIsHeldOnlyWhileARequestCanUseIt(t *testing.T) {
 	w := newLinkWorld(fileIn("a", "gone", ""))
 	r := newListingRig(t, w, w)
+	var log bytes.Buffer
+	r.c.logger = slog.New(slog.NewTextHandler(&log, nil))
 	r.send(repo(t, "a"), repo(t, "b"), graph.LinksOnlyRequest("acme"))
 	r.drain()
 	if want := []bool{true, false, false}; !slices.Equal(r.kept, want) {
 		t.Errorf("a listing is held after each pass: %v, want %v", r.kept, want)
 	}
+	// The log tells an operator which pass listed.
+	var reused []string
+	for _, line := range strings.Split(log.String(), "\n") {
+		if _, v, ok := strings.Cut(line, "listing_reused="); ok {
+			reused = append(reused, v)
+		}
+	}
+	if want := []string{"false", "true"}; !slices.Equal(reused, want) {
+		t.Errorf("listing_reused logged as %v, want %v", reused, want)
+	}
+}
+
+// randomHistory is a small graph of two code systems and a docs system, with
+// markers and links set at random, and two to five requests over them.
+func randomHistory(seed uint64) (states []gtypes.EntityState, reqs []graph.LifecycleRunRequest) {
+	systems := []string{"svc", "other", "docs"}
+	rng := rand.New(rand.NewPCG(seed, 733))
+	pick := func(n int) bool { return rng.IntN(n) == 0 }
+	for _, system := range systems[:2] {
+		for _, name := range []string{"Run", "Stop"} {
+			e := owned(fn("acme.semsource."+system+".golang.function."+name, name, name+".go", system), system)
+			if pick(3) {
+				e.Triples = append(e.Triples, staleTriple(e.ID, graph.LifecycleReasonPathMissing))
+			}
+			states = append(states, e)
+		}
+	}
+	for i, mentions := range [][]string{{"Run"}, {"Stop"}, {"Run", "Stop"}} {
+		p := owned(passageWith(fmt.Sprintf("acme.semsource.docs.web.chunk.p%d", i), mentions...), "docs")
+		if pick(2) {
+			p.Triples = append(p.Triples, ref(source.DocLinkMentions, states[rng.IntN(4)].ID))
+		}
+		states = append(states, p)
+	}
+	for range 2 + rng.IntN(4) {
+		system := systems[rng.IntN(3)]
+		absent := []string{}
+		for _, path := range []string{"Run.go", "Stop.go", "docs/guide.md"} {
+			if pick(2) {
+				absent = append(absent, path)
+			}
+		}
+		reqs = append(reqs, graph.LifecycleRunRequest{Org: "acme", Systems: []string{system}, Owner: system,
+			Reason: graph.LifecycleReasonFileDeleted, Absent: absent})
+	}
+	return states, reqs
 }
 
 // Any run of waiting requests leaves the markers and links the same requests
@@ -446,41 +496,9 @@ func TestAListingIsHeldOnlyWhileARequestCanUseIt(t *testing.T) {
 // path, which the tests above pin with literals.
 // spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
 func TestSharedListingsMatchSeparateOnes(t *testing.T) {
-	systems := []string{"svc", "other", "docs"}
 	relinked := 0
 	for seed := range uint64(400) {
-		rng := rand.New(rand.NewPCG(seed, 733))
-		pick := func(n int) bool { return rng.IntN(n) == 0 }
-		var states []gtypes.EntityState
-		for _, system := range systems[:2] {
-			for _, name := range []string{"Run", "Stop"} {
-				e := owned(fn("acme.semsource."+system+".golang.function."+name, name, name+".go", system), system)
-				if pick(3) {
-					e.Triples = append(e.Triples, staleTriple(e.ID, graph.LifecycleReasonPathMissing))
-				}
-				states = append(states, e)
-			}
-		}
-		for i, mentions := range [][]string{{"Run"}, {"Stop"}, {"Run", "Stop"}} {
-			p := owned(passageWith(fmt.Sprintf("acme.semsource.docs.web.chunk.p%d", i), mentions...), "docs")
-			if pick(2) {
-				p.Triples = append(p.Triples, ref(source.DocLinkMentions, states[rng.IntN(4)].ID))
-			}
-			states = append(states, p)
-		}
-		var reqs []graph.LifecycleRunRequest
-		for range 2 + rng.IntN(4) {
-			system := systems[rng.IntN(3)]
-			absent := []string{}
-			for _, path := range []string{"Run.go", "Stop.go", "docs/guide.md"} {
-				if pick(2) {
-					absent = append(absent, path)
-				}
-			}
-			reqs = append(reqs, graph.LifecycleRunRequest{Org: "acme", Systems: []string{system}, Owner: system,
-				Reason: graph.LifecycleReasonFileDeleted, Absent: absent})
-		}
-
+		states, reqs := randomHistory(seed)
 		outcome := func(together bool) (map[string]string, *listingRig) {
 			w := newLinkWorld(states...)
 			r := newListingRig(t, w, w)
