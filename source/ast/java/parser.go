@@ -38,8 +38,8 @@ type Parser struct {
 	importMap  map[string]string             // simpleName -> fully-qualified import
 	localKinds map[string]ast.CodeEntityType // same-file type name -> kind (D5)
 
-	// Call-resolution state (see calls.go). selfMembers/selfByScope index the file
-	// being parsed and are refreshed each ParseFile. memberCache holds other files'
+	// Call-resolution state (see calls.go). selfByScope indexes the file
+	// being parsed and is refreshed each ParseFile. memberCache holds other files'
 	// type indexes across the run, keyed by content hash so an edited file is
 	// re-parsed rather than served stale. classFields is the enclosing class's
 	// field types, saved and restored around nested class bodies.
@@ -48,7 +48,6 @@ type Parser struct {
 	ambiguousFQNs map[string]bool      // FQNs found under several source roots
 
 	selfRel     string
-	selfMembers map[string][]*classMembers
 	selfByScope map[string]*classMembers
 	memberCache map[string]cachedMembers
 	classMemo   map[string]classResolution // type-name resolution, this ParseFile only
@@ -105,7 +104,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// Refresh call-resolution state (calls.go). The memo is reallocated, not
 	// reused, so an edited file is re-read rather than served from cache.
 	p.selfRel = relPath
-	p.selfMembers, p.selfByScope = p.collectFileMembers(rootNode, content)
+	p.selfByScope = p.collectFileMembers(rootNode, content)
 	p.classFields = nil
 	p.classMemo = make(map[string]classResolution)
 	p.sourceRoots = make(map[string][]string)
@@ -428,7 +427,7 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 		// method's receiver resolution. No inherited merge here — constants
 		// stay out of receiver typing entirely.
 		prevFields := p.classFields
-		p.classFields = ownFieldTable(p.collectFieldTypes(body, content), p.selfRel)
+		p.classFields = ownFieldTable(p.collectFieldTypes(body, content), p.selfRel, strings.Join(childScope, "."))
 		defer func() { p.classFields = prevFields }()
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)

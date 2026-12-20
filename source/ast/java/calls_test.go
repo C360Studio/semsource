@@ -460,18 +460,22 @@ func TestEnumMembersAreNotCallTargets(t *testing.T) {
 }
 
 // TestCallToClassNestedInInterfaceResolves: a class declared in an interface is
-// an entity, so a call to its method links to that method, and the same for an
-// annotation inside the interface.
+// an entity, so a call to its method from inside the interface links to that
+// method, and the same for an annotation inside the interface.
 // spec: code-call-graph / Java intra-class and static calls resolve to the declaring type
 func TestCallToClassNestedInInterfaceResolves(t *testing.T) {
 	ents := parseTree(t, map[string]string{"a/Codec.java": `package a;
 public interface Codec {
   class Json { public static void load() {} }
-  @interface Info { class Xml { public static void read() {} } }
+  default void run() { Json.load(); }
+  @interface Info {
+    class Xml { public static void read() {} }
+    class Use { void go() { Xml.read(); } }
+  }
 }
-class Svc { void run() { Json.load(); Xml.read(); } }
 `})
-	assertCallsExactly(t, ents, "run", entityNamed(t, ents, "load").ID, entityNamed(t, ents, "read").ID)
+	assertCallsExactly(t, ents, "run", entityNamed(t, ents, "load").ID)
+	assertCallsExactly(t, ents, "go", entityNamed(t, ents, "read").ID)
 }
 
 // TestCallOnNestedRecordIsInert: a record's methods are not entities, so a call

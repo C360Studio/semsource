@@ -161,8 +161,9 @@ one. No entity ID changes.
 - **Nested Java records and types nested in an interface are indexed** (#812,
   OpenSpec `java-nested-types`). Annotation types are indexed too, as
   interfaces, top-level ones included. A field, parameter or return type naming
-  one links to it. The methods and fields of a record or enum are still not
-  indexed.
+  one links to it. A call now reads a nested type's bare name only where Java
+  does: inside the type that declares or inherits it. The methods and fields of
+  a record or enum are still not indexed.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

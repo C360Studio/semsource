@@ -85,14 +85,28 @@ type fieldDecl struct {
 	access   fieldAccess
 }
 
-// typedField is a receiver-table entry: the declared type name AND the file it
-// was written in. The file matters as much as the name — an ancestor's `Perms`
+// typedField is a receiver-table entry: the declared type name AND the file and
+// type it was written in. The place matters as much as the name — an ancestor's `Perms`
 // binds through the ANCESTOR file's imports and package, where the same simple
 // name may denote a different type than in the subclass's file (the same
 // hazard cachedMembers.imports documents for the method walk).
 type typedField struct {
 	typeName string
 	declRel  string
+	// declScope is the declaring type's dotted scope (classMembers.scope).
+	declScope string
+}
+
+// scope is the type's scope chain, dotted: its key in a file's type index.
+func (cm *classMembers) scope() string { return strings.Join(cm.methodScope, ".") }
+
+// outerScope is the scope a type's own header is written in: the enclosing
+// type's, or "" for a top-level type.
+func outerScope(scope string) string {
+	if i := strings.LastIndex(scope, "."); i >= 0 {
+		return scope[:i]
+	}
+	return ""
 }
 
 // classRef pairs a resolved class with the file that defines it, which is what
@@ -105,28 +119,28 @@ type classRef struct {
 // callScope is the per-method context call resolution runs against.
 type callScope struct {
 	relPath    string
+	scope      string // dotted scope of the enclosing type
 	self       classRef
 	vars       map[string]typedField // receiver name -> declared type + declaring file
 	conflicted map[string]bool       // names declared with more than one type (inert)
 }
 
-// collectFileMembers indexes every type declaration in a file by simple name and
-// by scope chain. The by-name index resolves receivers; the by-scope index tells
-// a method being extracted which class encloses it.
-func (p *Parser) collectFileMembers(root *sitter.Node, content []byte) (map[string][]*classMembers, map[string]*classMembers) {
-	byName := make(map[string][]*classMembers)
+// collectFileMembers indexes every type declaration in a file by its dotted
+// scope chain. There is no index by simple name: a nested type's name means it
+// only inside its scope, so a name is looked up through resolveClass.
+func (p *Parser) collectFileMembers(root *sitter.Node, content []byte) map[string]*classMembers {
 	byScope := make(map[string]*classMembers)
 	for i := 0; i < int(root.NamedChildCount()); i++ {
-		p.collectTypeMembers(root.NamedChild(i), content, nil, nil, byName, byScope)
+		p.collectTypeMembers(root.NamedChild(i), content, nil, nil, byScope)
 	}
-	return byName, byScope
+	return byScope
 }
 
 // collectTypeMembers records one type declaration and recurses into the nested
 // types that parser.go also extracts: every type declared in a class or
 // interface body (typeDeclKind), and none declared in an enum or record body.
 func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []string, outerVars map[string]string,
-	byName map[string][]*classMembers, byScope map[string]*classMembers) {
+	byScope map[string]*classMembers) {
 	if _, ok := typeDeclKind(node.Type()); !ok {
 		return
 	}
@@ -146,8 +160,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 
 		superInterfaces: p.superInterfaceNames(node, content),
 	}
-	byName[name] = append(byName[name], cm)
-	byScope[strings.Join(cm.methodScope, ".")] = cm
+	byScope[cm.scope()] = cm
 
 	body := node.ChildByFieldName("body")
 	if body == nil {
@@ -166,7 +179,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 					cm.ctors = append(cm.ctors, callableSignature(child, content, true, cm.typeVars))
 				}
 			default:
-				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byName, byScope)
+				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
 			}
 		}
 	case "interface_declaration", "annotation_type_declaration":
@@ -176,7 +189,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 				cm.addMethod(child, content)
 				continue
 			}
-			p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byName, byScope)
+			p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
 		}
 	}
 	// enum_declaration / record_declaration deliberately expose no members:
@@ -231,9 +244,9 @@ func (p *Parser) superNames(node *sitter.Node, content []byte) []string {
 // letting the expensive part (the tree-sitter parse) be shared across the whole
 // run. Re-parsing per ParseFile instead cost 7x wall-clock on a 1,932-file tree,
 // because each file re-parsed every file it references.
-func (p *Parser) fileMembers(relPath string) map[string][]*classMembers {
-	if relPath == p.selfRel && p.selfMembers != nil {
-		return p.selfMembers
+func (p *Parser) fileMembers(relPath string) map[string]*classMembers {
+	if relPath == p.selfRel && p.selfByScope != nil {
+		return p.selfByScope
 	}
 	content, err := ast.ReadInRoot(p.repoRoot, filepath.Join(p.repoRoot, relPath))
 	if err != nil {
@@ -243,13 +256,13 @@ func (p *Parser) fileMembers(relPath string) map[string][]*classMembers {
 	if cached, ok := p.memberCache[relPath]; ok && cached.hash == hash {
 		return cached.members
 	}
-	members := make(map[string][]*classMembers)
+	members := make(map[string]*classMembers)
 	imports := make(map[string]string)
 	var pkg string
 	mp := sitter.NewParser()
 	mp.SetLanguage(java.GetLanguage())
 	if tree, terr := mp.ParseCtx(context.Background(), nil, content); terr == nil {
-		members, _ = p.collectFileMembers(tree.RootNode(), content)
+		members = p.collectFileMembers(tree.RootNode(), content)
 		imports = extractImportMap(tree.RootNode(), content)
 		pkg = p.extractPackageName(tree.RootNode(), content)
 		tree.Close()
@@ -294,32 +307,25 @@ func (p *Parser) packageFor(relPath string) string {
 // fully-qualified type than it does in the file being parsed.
 type cachedMembers struct {
 	hash    string
-	members map[string][]*classMembers
+	members map[string]*classMembers
 	imports map[string]string
 	pkg     string
 }
 
-// uniqueMember returns the single class a simple name denotes in one file, or nil
-// when the file declares more than one (ambiguous — dropped, never guessed).
-func uniqueMember(index map[string][]*classMembers, name string) *classMembers {
-	if defs := index[name]; len(defs) == 1 {
-		return defs[0]
-	}
-	return nil
-}
-
-// resolveClass resolves a type name, as written in fromRelPath, to the class it
-// denotes. Returns the class and its file, or an `external:` payload when the
-// name binds to an import that leaves the source tree, or nothing at all.
-func (p *Parser) resolveClass(typeName, fromRelPath string) (cm *classMembers, rel, external string) {
+// resolveClass resolves a type name, as written in fromRelPath inside the type
+// at scope ("" at file level), to the class it denotes. Returns the class and
+// its file, or an `external:` payload when the name binds to an import that
+// leaves the source tree, or nothing at all.
+func (p *Parser) resolveClass(typeName, fromRelPath, scope string) (cm *classMembers, rel, external string) {
 	// A busy method resolves the same type at every call site through it. The
-	// memo is keyed by the referrer too, because an ancestor walk resolves names
-	// as written in ANOTHER file, and it lives only for this ParseFile.
-	key := typeName + "\x00" + fromRelPath
+	// memo is keyed by the referrer too, file and scope, because an ancestor walk
+	// resolves names as written in ANOTHER file and one name means different
+	// types in different scopes. It lives only for this ParseFile.
+	key := typeName + "\x00" + fromRelPath + "\x00" + scope
 	if hit, ok := p.classMemo[key]; ok {
 		return hit.cm, hit.rel, hit.external
 	}
-	cm, rel, external = p.resolveClassUncached(typeName, fromRelPath)
+	cm, rel, external = p.resolveClassUncached(typeName, fromRelPath, scope)
 	if p.classMemo == nil {
 		p.classMemo = make(map[string]classResolution)
 	}
@@ -334,7 +340,7 @@ type classResolution struct {
 	external string
 }
 
-func (p *Parser) resolveClassUncached(typeName, fromRelPath string) (cm *classMembers, rel, external string) {
+func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *classMembers, rel, external string) {
 	typeName = strings.TrimSpace(typeName)
 	// `var` carries no declared type, and a builtin's methods are not in-tree.
 	if typeName == "" || typeName == "var" || isBuiltinType(typeName) {
@@ -344,16 +350,33 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath string) (cm *classMe
 		// An already-qualified name can still name an in-tree file; probing is
 		// exact (the file must exist), so it is safe to try before giving up.
 		if probe, ok := p.fqnToRelPath(typeName, fromRelPath); ok {
-			if m := uniqueMember(p.fileMembers(probe), simpleTypeName(typeName)); m != nil {
+			if m := p.fileMembers(probe)[simpleTypeName(typeName)]; m != nil {
 				return m, probe, ""
 			}
 		}
 		return nil, "", typeName
 	}
-	// A type declared in the REFERRER's own file cannot be shadowed by an import,
+	// Member types bind from the innermost enclosing type outward. Every name
+	// resolved on the way is written at a shorter scope, so this terminates.
+	if scope != "" {
+		if self := p.fileMembers(fromRelPath)[scope]; self != nil {
+			owner, _, found := p.memberTypeOwner(typeName, classRef{cm: self, rel: fromRelPath}, false)
+			if owner.cm != nil {
+				return p.fileMembers(owner.rel)[owner.cm.scope()+"."+typeName], owner.rel, ""
+			}
+			if found {
+				return nil, "", "" // declared twice at one depth
+			}
+		}
+		return p.resolveClass(typeName, fromRelPath, outerScope(scope))
+	}
+	// A top-level type of the REFERRER's own file cannot be shadowed by an import,
 	// so that file's declarations bind first. fromRelPath is the file the name was
 	// written in, which during an ancestor walk is not the file being parsed.
-	if m := uniqueMember(p.fileMembers(fromRelPath), typeName); m != nil {
+	if m := p.fileMembers(fromRelPath)[typeName]; m != nil {
+		return m, fromRelPath, ""
+	}
+	if m := p.ownImportedMember(typeName, fromRelPath); m != nil {
 		return m, fromRelPath, ""
 	}
 	defRel, ext, ok := p.resolveJavaTypeIn(typeName, fromRelPath, p.importsFor(fromRelPath))
@@ -366,10 +389,23 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath string) (cm *classMe
 		}
 		return nil, "", ext
 	}
-	if m := uniqueMember(p.fileMembers(defRel), typeName); m != nil {
+	if m := p.fileMembers(defRel)[typeName]; m != nil {
 		return m, defRel, ""
 	}
 	return nil, "", ""
+}
+
+// ownImportedMember returns the nested type of relPath's own file that the file
+// imports by this simple name, which makes it visible file-wide.
+func (p *Parser) ownImportedMember(typeName, relPath string) *classMembers {
+	fqn := p.importsFor(relPath)[typeName]
+	if pkg := p.packageFor(relPath); pkg != "" {
+		var inPackage bool
+		if fqn, inPackage = strings.CutPrefix(fqn, pkg+"."); !inPackage {
+			return nil
+		}
+	}
+	return p.fileMembers(relPath)[fqn]
 }
 
 // simpleTypeName strips a qualified name down to its last segment.
@@ -437,9 +473,9 @@ func (p *Parser) nextAncestors(level []classRef, visited map[string]bool, interf
 			supers = append(supers[:len(supers):len(supers)], cr.cm.superInterfaces...)
 		}
 		for _, super := range supers {
-			scm, srel, _ := p.resolveClass(super, cr.rel)
+			scm, srel, _ := p.resolveClass(super, cr.rel, outerScope(cr.cm.scope()))
 			if scm == nil {
-				unread = unread || !p.isJavaLangType(super, cr.rel)
+				unread = unread || !p.isJavaLangType(super, cr)
 				continue
 			}
 			ref := classRef{cm: scm, rel: srel}
@@ -481,7 +517,7 @@ func classKey(cr classRef) string {
 // than one distinct type as conflicted, which makes it inert. Measured on OSH
 // Core, that costs 0.5% of call sites and removes the whole class of mis-typed
 // receivers a flattened table would otherwise admit.
-func (p *Parser) receiverTypes(node *sitter.Node, content []byte) (map[string]typedField, map[string]bool) {
+func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) (map[string]typedField, map[string]bool) {
 	vars := make(map[string]typedField, len(p.classFields))
 	conflicted := make(map[string]bool)
 	for name, decl := range p.classFields {
@@ -499,7 +535,7 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte) (map[string]ty
 		if prev, ok := vars[name]; ok && prev.typeName != typeName {
 			conflicted[name] = true
 		}
-		vars[name] = typedField{typeName: typeName, declRel: p.selfRel}
+		vars[name] = typedField{typeName: typeName, declRel: p.selfRel, declScope: scope}
 	}
 	if params := node.ChildByFieldName("parameters"); params != nil {
 		p.collectParamTypes(params, content, note)
@@ -655,20 +691,17 @@ func fieldAccessOf(field *sitter.Node, content []byte) fieldAccess {
 // receiver resolve: the OSH P01 gap (#141), where `rootPerm` lives on the
 // superclass in another file.
 func (p *Parser) classFieldsWithInherited(start classRef, own map[string]string) map[string]typedField {
-	merged := make(map[string]typedField, len(own))
-	for name, typeName := range own {
-		merged[name] = typedField{typeName: typeName, declRel: start.rel}
-	}
 	if start.cm == nil {
-		return merged
+		return ownFieldTable(own, start.rel, "")
 	}
+	merged := ownFieldTable(own, start.rel, start.cm.scope())
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
 	for depth := 0; depth < ancestorDepthCap && len(level) > 0; depth++ {
 		var next []classRef
 		for _, cr := range level {
 			for _, super := range cr.cm.supers {
-				scm, srel, _ := p.resolveClass(super, cr.rel)
+				scm, srel, _ := p.resolveClass(super, cr.rel, outerScope(cr.cm.scope()))
 				if scm == nil {
 					continue
 				}
@@ -700,7 +733,7 @@ func (p *Parser) classFieldsWithInherited(start classRef, own map[string]string)
 				if _, shadowed := merged[name]; shadowed {
 					continue
 				}
-				entry := typedField{typeName: decl.typeName, declRel: cr.rel}
+				entry := typedField{typeName: decl.typeName, declRel: cr.rel, declScope: cr.cm.scope()}
 				if prev, ok := levelSeen[name]; ok && prev != entry {
 					levelDrop[name] = true
 					continue
@@ -809,14 +842,14 @@ func (p *Parser) callTargetID(node *sitter.Node, content []byte, cs callScope) s
 		// Resolve the type name as written in its DECLARING file — for an
 		// inherited field that is the ancestor's file, whose package and
 		// imports may bind the simple name differently than this one's.
-		cm, rel, external := p.resolveClass(decl.typeName, decl.declRel)
+		cm, rel, external := p.resolveClass(decl.typeName, decl.declRel, decl.declScope)
 		if external != "" {
 			return "external:" + external + "." + method
 		}
 		return p.methodIDIn(classRef{cm: cm, rel: rel}, method, argc)
 	}
 	// Not a declared variable: treat the name as a type, i.e. a static call.
-	cm, rel, external := p.resolveClass(name, cs.relPath)
+	cm, rel, external := p.resolveClass(name, cs.relPath, cs.scope)
 	if external != "" {
 		return "external:" + external + "." + method
 	}
@@ -843,7 +876,7 @@ func (p *Parser) methodIDIn(start classRef, method string, argc int) string {
 // dangling target; so does a call no single constructor accepts.
 func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callScope) string {
 	typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
-	cm, rel, _ := p.resolveClass(typeName, cs.relPath)
+	cm, rel, _ := p.resolveClass(typeName, cs.relPath, cs.scope)
 	argc := argCount(node)
 	if cm == nil || argc < 0 {
 		return ""
@@ -861,21 +894,23 @@ func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callS
 
 // callScopeFor builds the resolution context for a member declared at scope.
 func (p *Parser) callScopeFor(node *sitter.Node, content []byte, filePath string, scope []string) callScope {
-	vars, conflicted := p.receiverTypes(node, content)
+	dotted := strings.Join(scope, ".")
+	vars, conflicted := p.receiverTypes(node, content, dotted)
 	return callScope{
 		relPath:    filePath,
-		self:       classRef{cm: p.selfByScope[strings.Join(scope, ".")], rel: p.selfRel},
+		scope:      dotted,
+		self:       classRef{cm: p.selfByScope[dotted], rel: p.selfRel},
 		vars:       vars,
 		conflicted: conflicted,
 	}
 }
 
 // ownFieldTable lifts an own-class field map into receiver-table entries, all
-// declared in the current file.
-func ownFieldTable(own map[string]string, selfRel string) map[string]typedField {
+// declared in one type.
+func ownFieldTable(own map[string]string, declRel, declScope string) map[string]typedField {
 	table := make(map[string]typedField, len(own))
 	for name, typeName := range own {
-		table[name] = typedField{typeName: typeName, declRel: selfRel}
+		table[name] = typedField{typeName: typeName, declRel: declRel, declScope: declScope}
 	}
 	return table
 }
