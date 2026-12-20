@@ -24,9 +24,11 @@ no right one is lost except those D2 gives up. Non-goals: see the proposal.
 Counts are osh-core calls against `main` (22,100).
 
 **D1. Order of the ancestors in a call.**
-- **A (recommended): superclasses first, nearest first; then interfaces, each at its longest distance.** The longest
-  distance puts an overriding interface before the one it overrides, also when a type names both. A superclass's private
-  method and an interface's private or static one are not inherited, so they are skipped.
+- **A (recommended, in the judge's wording of 2026-12-20):** For each signature, take the nearest inherited superclass
+  method first. Skip package-private methods where inheritance crosses a package boundary. Among eligible interface
+  declarations, discard those overridden by a more specific interface. If unrelated declarations remain, emit no link
+  regardless of distance. A superclass's private method and an interface's private or static one are not inherited,
+  so they are skipped.
 - B: only let the existing walk follow interface parents. 979 gained, 31 right links lost, the nine wrong ones stay.
 - C: try interface parents only when the existing walk finds nothing. Loses nothing, but keeps the nine wrong links and
   links a call to one of two overloads without knowing that the other exists.

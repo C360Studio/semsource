@@ -48,10 +48,10 @@ contribute nothing. A call on a record or enum SHALL give no edge, because its o
 
 ### Requirement: The nearest Java ancestor follows Java's inheritance rules
 
-The walk SHALL take superclasses first, nearest first, then interfaces, an overriding one before the one it overrides.
-Private methods, and static ones of an interface, SHALL NOT be inherited. Unrelated interfaces declaring the method at
-one distance SHALL give no edge, and so SHALL a generic parent's method beside an override written with other parameter
-types, until #824.
+For each signature, the walk SHALL take the nearest inherited superclass method first, skipping package-private methods
+where inheritance crosses a package boundary. Among eligible interface declarations, it SHALL discard those overridden
+by a more specific interface; if unrelated declarations remain, no edge, regardless of distance. Private methods, and an
+interface's static ones, SHALL NOT be inherited.
 
 #### Scenario: A superclass's method wins over an interface's
 

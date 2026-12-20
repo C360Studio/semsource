@@ -16,8 +16,11 @@
   a default method. Premise: `nextAncestors` (`calls.go`).
 - [ ] 1.4 Order: a superclass's method wins over an interface's at the same and at a shorter distance; an interface that
   overrides wins when the overridden one is also named directly; a private superclass method, and a static or private
-  interface one, is not inherited. Guard: two unrelated interfaces at one distance give no link. Premise:
-  `methodCandidates` (`calls.go`).
+  interface one, is not inherited. Guard: two unrelated interfaces at one distance give no link. Guard (judge): `lib.Base`
+  declares package-private `reset()`, `app.Mid extends lib.Base`, `app.Item extends Mid implements Resettable` with a
+  default `reset()`; `x.reset()` on an `Item` links to `Resettable.reset`. Guard (judge): `Account extends User,
+  Identified`, `User extends StringKeyed`, `StringKeyed` declares `String id()` and `Identified` `Object id()`; `a.id()`
+  on an `Account` gives no link. Premise: `methodCandidates` (`calls.go`).
 - [ ] 1.5 Generics: a call through an override of `Repo<T>.save(T)` gives no link (#824), and so does `save(Batch)` beside
   an inherited `save(T)`.
 
