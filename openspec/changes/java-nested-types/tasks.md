@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval.
+- [x] 0.1 Owner approves `proposal.md` and the spec delta.
 
 ## 1. Tests that fail on main unless marked a guard, in `source/ast/java`
 

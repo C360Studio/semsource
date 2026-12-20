@@ -1,6 +1,6 @@
 # Java records nested in a class, and types nested in an interface, are indexed
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-20) sha256:958c564249bf
 
 Track: quick (one capability, one Requirement modified and none added, no exported surface, no path the review policy
 lists as design). Implements #812.
