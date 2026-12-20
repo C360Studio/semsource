@@ -1,6 +1,7 @@
 # A Java interface that extends another links to it, and calls reach its parents' methods
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:1f28f11049b8
 
 Track: design (changes `code-reference-resolution` and `code-call-graph`, two capabilities). Implements #813.
 
