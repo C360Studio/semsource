@@ -1,6 +1,7 @@
 # Java records nested in a class, and types nested in an interface, are indexed
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:3aecb1962935
 
 Track: design (changes `code-reference-resolution` and `code-call-graph`, two capabilities). Implements #812. First
 approved as `quick` at sha256:958c564249bf; review of PR #817 added the limit on calls below.
