@@ -158,6 +158,13 @@ one. No entity ID changes.
 - **Java and Python types list their methods and signature users.**
   `code_impact` on such a type now has `receiver_of`, `parameter_of` and
   `returned_by` entries, as Go has had since beta.18. Expect longer lists.
+- **Nested Java records and types nested in an interface are indexed** (#812,
+  OpenSpec `java-nested-types`). Annotation types are indexed too, as
+  interfaces, top-level ones included. A field, parameter or return type naming
+  one links to it. A call now reads a nested type's bare name only where Java
+  does: inside the type that declares or inherits it. The methods and fields of
+  a record or enum are still not indexed (#819), so a call on one gives no link,
+  also when it inherits the method from an interface.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 
