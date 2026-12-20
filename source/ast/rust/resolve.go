@@ -1,6 +1,9 @@
 package rust
 
-import "slices"
+import (
+	"reflect"
+	"slices"
+)
 
 // namespace is one of the two Rust namespaces a path segment is looked up in.
 type namespace int
@@ -17,6 +20,9 @@ type def struct {
 	in   *mod
 	// method is set for an inherent method; its item is nil.
 	method *method
+	// args are the type arguments of a type once its aliases are followed, nil
+	// when the compiler infers them; for a method, its impl block's.
+	args []typ
 }
 
 func (d def) same(o def) bool {
@@ -26,7 +32,8 @@ func (d def) same(o def) bool {
 	case d.method != nil && o.method != nil:
 		return d.method.id == o.method.id
 	case d.item != nil && o.item != nil:
-		return d.item.id == o.item.id && (d.item.id != "" || d.item == o.item) && d.item.kind != kindAlias
+		return d.item.id == o.item.id && (d.item.id != "" || d.item == o.item) && d.item.kind != kindAlias &&
+			reflect.DeepEqual(d.args, o.args)
 	}
 	return false
 }
@@ -61,7 +68,8 @@ type resolver struct {
 	w     *world
 	steps int
 	busy  map[lookupKey]bool
-	cuts  int // lookups that led back to a name still being resolved
+	uses  map[blockUse]bool // a block's imports being resolved
+	cuts  int               // lookups that led back to a name still being resolved
 }
 
 type lookupKey struct {
@@ -70,9 +78,26 @@ type lookupKey struct {
 	ns   namespace
 }
 
+// blockUse is the i'th import of a function's block, asked for a name in ns.
+type blockUse struct {
+	fr *frame
+	i  int
+	ns namespace
+}
+
+// lookup finds a path's first name from where the path is written.
+type lookup func(name string, ns namespace) found
+
 const maxSteps = 20000
 
-func newResolver(w *world) *resolver { return &resolver{w: w, busy: map[lookupKey]bool{}} }
+func newResolver(w *world) *resolver {
+	return &resolver{w: w, busy: map[lookupKey]bool{}, uses: map[blockUse]bool{}}
+}
+
+// inModule is the lookup of a path written outside any function body.
+func (r *resolver) inModule(m *mod) lookup {
+	return func(name string, ns namespace) found { return r.lookup(m, name, ns, m) }
+}
 
 // sees reports whether from can see something of visibility vis in module m.
 func sees(from, m *mod, vis visibility) bool {
@@ -126,7 +151,7 @@ func (r *resolver) lookup(m *mod, name string, ns namespace, from *mod) found {
 	}
 	for _, u := range m.syn.uses {
 		if !u.glob && u.name == name && sees(from, m, u.vis) {
-			res.add(r.use(m, u, ns))
+			res.add(r.use(m, u, ns, r.inModule(m)))
 		}
 	}
 	if !res.empty() {
@@ -134,7 +159,7 @@ func (r *resolver) lookup(m *mod, name string, ns namespace, from *mod) found {
 	}
 	for _, u := range m.syn.uses {
 		if u.glob && sees(from, m, u.vis) {
-			res.add(r.glob(m, u, name, ns))
+			res.add(r.glob(m, u, name, ns, r.inModule(m)))
 		}
 	}
 	if len(res.defs) > 0 {
@@ -158,16 +183,16 @@ func (it *item) inNamespace(ns namespace) bool {
 // use resolves a named import. It is empty when the import holds nothing in ns,
 // or leads back to the name it defines (`mod parse; pub use self::parse::parse`,
 // asked for the module), and unknown when it holds nothing the parser can see.
-func (r *resolver) use(m *mod, u useDecl, ns namespace) found {
+func (r *resolver) use(m *mod, u useDecl, ns namespace, first lookup) found {
 	if u.typeOnly && ns == nsValue {
 		return found{}
 	}
 	cuts := r.cuts
-	res := r.usePath(m, u, ns)
+	res := r.usePath(m, u, ns, first)
 	if res.empty() && r.cuts > cuts {
 		return found{}
 	}
-	if res.empty() && !u.typeOnly && !r.usePath(m, u, nsType+nsValue-ns).empty() {
+	if res.empty() && !u.typeOnly && !r.usePath(m, u, nsType+nsValue-ns, first).empty() {
 		return found{}
 	}
 	if res.empty() {
@@ -176,7 +201,7 @@ func (r *resolver) use(m *mod, u useDecl, ns namespace) found {
 	return res
 }
 
-func (r *resolver) usePath(m *mod, u useDecl, ns namespace) found {
+func (r *resolver) usePath(m *mod, u useDecl, ns namespace, first lookup) found {
 	switch {
 	case u.external && u.path[0] == "self":
 		return found{defs: []def{{mod: m.crate.root}}}
@@ -192,15 +217,15 @@ func (r *resolver) usePath(m *mod, u useDecl, ns namespace) found {
 		}
 		return r.path(m.crate.root, p, ns)
 	}
-	return r.path(m, u.path, ns)
+	return r.walk(m, u.path, nil, ns, first)
 }
 
 // glob looks name up through `use path::*`. An unreadable path is unknown.
-func (r *resolver) glob(m *mod, u useDecl, name string, ns namespace) found {
+func (r *resolver) glob(m *mod, u useDecl, name string, ns namespace, first lookup) found {
 	var res found
-	target := r.usePath(m, u, nsType)
+	target := r.usePath(m, u, nsType, first)
 	res.unknown = target.unknown || target.empty()
-	for _, d := range r.unalias(target).defs {
+	for _, d := range r.unalias(target, nil).defs {
 		switch {
 		case d.mod != nil:
 			res.add(r.lookup(d.mod, name, ns, m))
@@ -226,11 +251,12 @@ func (r *resolver) crateNamed(m *mod, name string) found {
 
 // path resolves a path written in module m, outside any function body.
 func (r *resolver) path(m *mod, segs []string, ns namespace) found {
-	return r.walk(m, segs, ns, func(name string, ns namespace) found { return r.lookup(m, name, ns, m) })
+	return r.walk(m, segs, nil, ns, r.inModule(m))
 }
 
-// walk resolves a path whose first plain segment is found by first.
-func (r *resolver) walk(m *mod, segs []string, ns namespace, first func(string, namespace) found) found {
+// walk resolves a path whose first plain segment is found by first. args are the
+// type arguments written on its type, nil when there are none.
+func (r *resolver) walk(m *mod, segs []string, args []typ, ns namespace, first lookup) found {
 	if len(segs) == 0 {
 		return unknown
 	}
@@ -269,14 +295,14 @@ func (r *resolver) walk(m *mod, segs []string, ns namespace, first func(string, 
 		if i == len(rest)-1 {
 			segNS = ns
 		}
-		cur = r.step(cur, seg, segNS, m)
+		cur = r.step(cur, args, seg, segNS, m)
 	}
 	return cur
 }
 
 // step resolves seg inside every definition of cur.
-func (r *resolver) step(cur found, seg string, ns namespace, from *mod) found {
-	cur = r.unalias(cur)
+func (r *resolver) step(cur found, args []typ, seg string, ns namespace, from *mod) found {
+	cur = r.unalias(cur, args)
 	res := found{unknown: cur.unknown, hard: cur.hard}
 	for _, d := range cur.defs {
 		switch {
@@ -296,23 +322,36 @@ func (r *resolver) step(cur found, seg string, ns namespace, from *mod) found {
 	return res
 }
 
-// unalias replaces each type alias with the type it names.
-func (r *resolver) unalias(f found) found {
+// unalias replaces each type alias with the type it names. args are the type
+// arguments written on f, nil when there are none.
+func (r *resolver) unalias(f found, args []typ) found {
 	res := found{unknown: f.unknown, hard: f.hard}
 	for _, d := range f.defs {
 		if d.item == nil || d.item.kind != kindAlias {
+			if d.args == nil {
+				d.args = args
+			}
 			res.add(found{defs: []def{d}})
 			continue
 		}
 		if r.steps += 100; r.steps > maxSteps {
 			return unknown
 		}
-		res.add(r.unalias(r.path(d.in, d.item.alias, nsType)))
+		bound := map[string]typ{}
+		for i, p := range d.item.params {
+			bound[p] = typ{kind: typInfer}
+			if args != nil {
+				bound[p] = argAt(args, i)
+			}
+		}
+		target := r.typeArgs(d.item.args, d.in, bound, r.inModule(d.in))
+		res.add(r.unalias(r.path(d.in, d.item.alias, nsType), target))
 	}
 	return res
 }
 
-// associated finds the inherent method seg of the type d. A trait's method, an
+// associated finds the inherent method seg of the type d, in the impl blocks
+// that certainly cover its type arguments. A trait's method, an
 // enum's variant and anything else is not one, so it is unknown.
 func (r *resolver) associated(d def, seg string, onSelf bool) found {
 	if d.item == nil || (d.item.kind != kindStruct && d.item.kind != kindEnum) {
@@ -320,7 +359,7 @@ func (r *resolver) associated(d def, seg string, onSelf bool) found {
 	}
 	var res found
 	for _, m := range r.methods(d.in.crate)[d.item.id][seg] {
-		if !onSelf || m.method.hasSelf {
+		if (!onSelf || m.method.hasSelf) && r.fits(d.args, m.args, len(d.item.params)) {
 			res.add(found{defs: []def{m}})
 		}
 	}
@@ -343,7 +382,8 @@ func (r *resolver) methods(c *crate) map[string]map[string][]def {
 				continue
 			}
 			own := newResolver(r.w)
-			for _, d := range own.unalias(own.path(m, impl.self, nsType)).defs {
+			args := own.typeArgs(impl.args, m, bindParams(impl.params, typParam), own.inModule(m))
+			for _, d := range own.unalias(own.path(m, impl.self, nsType), args).defs {
 				if d.item == nil || d.item.id == "" {
 					continue
 				}
@@ -354,7 +394,7 @@ func (r *resolver) methods(c *crate) map[string]map[string][]def {
 				}
 				for i := range impl.methods {
 					me := &impl.methods[i]
-					byName[me.name] = append(byName[me.name], def{method: me, in: m})
+					byName[me.name] = append(byName[me.name], def{method: me, in: m, args: d.args})
 				}
 			}
 		}

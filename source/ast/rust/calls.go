@@ -22,6 +22,17 @@ type frame struct {
 
 func (f *frame) child() *frame { return &frame{up: f, values: map[string]bool{}} }
 
+// params lists the type parameters in scope.
+func (f *frame) params() []string {
+	var out []string
+	for ; f != nil; f = f.up {
+		for t := range f.types {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // caller is the declaration whose body is being walked.
 type caller struct {
 	p     *Parser
@@ -295,14 +306,22 @@ func (c caller) target(fn *sitter.Node, fr *frame) (form string, resolve func(*r
 	if len(segs) > 1 {
 		form = "path::f()"
 	}
+	params := fr.params()
+	refs := typeArgs(fn, params, c.src)
 	return form, func(r *resolver, m *mod) found {
-		return r.walk(m, segs, nsValue, func(name string, ns namespace) found { return r.lexical(m, name, ns, fr) })
+		first := func(name string, ns namespace) found { return r.lexical(m, name, ns, fr, false) }
+		var args []typ
+		if refs != nil {
+			args = r.typeArgs(refs, m, bindParams(params, typRigid), first)
+		}
+		return r.walk(m, segs, args, nsValue, first)
 	}
 }
 
 // onSelf finds the inherent method name of an impl block's own type.
 func (r *resolver) onSelf(m *mod, impl *implDecl, name string, onSelf bool) found {
-	self := r.unalias(r.path(m, impl.self, nsType))
+	args := r.typeArgs(impl.args, m, bindParams(impl.params, typRigid), r.inModule(m))
+	self := r.unalias(r.path(m, impl.self, nsType), args)
 	res := found{unknown: self.unknown}
 	for _, d := range self.defs {
 		res.add(r.associated(d, name, onSelf))
@@ -311,25 +330,45 @@ func (r *resolver) onSelf(m *mod, impl *implDecl, name string, onSelf bool) foun
 }
 
 // lexical finds a name from inside a body: each enclosing block's bindings,
-// items and imports, innermost first, then the module.
-func (r *resolver) lexical(m *mod, name string, ns namespace, fr *frame) found {
-	locals := true
+// items and imports, innermost first, then the module. inUse marks the first
+// name of a block's own import, which a local binding does not hide.
+func (r *resolver) lexical(m *mod, name string, ns namespace, fr *frame, inUse bool) found {
+	if r.steps++; r.steps > maxSteps {
+		return unknown
+	}
+	locals := !inUse
 	for ; fr != nil; fr = fr.up {
 		if fr.items[name] || ns == nsValue && locals && fr.values[name] || ns == nsType && fr.types[name] {
 			return unknown
 		}
 		var res found
-		for _, u := range fr.uses {
+		scope := fr
+		first := func(name string, ns namespace) found { return r.lexical(m, name, ns, scope, true) }
+		// An import does not define its own first name.
+		once := func(i int, read func() found) {
+			key := blockUse{scope, i, ns}
+			if r.uses[key] {
+				r.cuts++
+				return
+			}
+			r.uses[key] = true
+			res.add(read())
+			delete(r.uses, key)
+		}
+		for i, u := range fr.uses {
 			if !u.glob && u.name == name {
-				res.add(r.use(m, u, ns))
+				once(i, func() found { return r.use(m, u, ns, first) })
 			}
 		}
 		if !res.empty() {
 			return res
 		}
-		for _, u := range fr.uses {
-			if u.glob {
-				res.add(r.glob(m, u, name, ns))
+		// shortcut: a glob's first name is sought in its sibling globs, and theirs
+		// once more, but no deeper, or a block of many globs tries every order;
+		// upgrade when real code chains globs further.
+		for i, u := range fr.uses {
+			if u.glob && len(r.uses) < 3 {
+				once(i, func() found { return r.glob(m, u, name, ns, first) })
 			}
 		}
 		if len(res.defs) > 0 {

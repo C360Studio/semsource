@@ -22,6 +22,7 @@ type world struct {
 	pkgs      map[string]*pkg
 	crates    map[string]*crate
 	published map[string]bool
+	linked    map[string]bool // directories the walk reaches only through a link
 }
 
 // crate is one compiled unit: a root file and the modules it reaches.
@@ -56,7 +57,7 @@ type worldKey struct{ p *Parser }
 func (p *Parser) worldFor(ctx context.Context, syntax *fileSyntax) *world {
 	fresh := func() *world {
 		return &world{p: p, checked: map[string]*fileSyntax{}, manifests: map[string]*cargoToml{},
-			pkgs: map[string]*pkg{}, crates: map[string]*crate{}, published: map[string]bool{}}
+			pkgs: map[string]*pkg{}, crates: map[string]*crate{}, published: map[string]bool{}, linked: map[string]bool{}}
 	}
 	scope := ast.WalkScopeFrom(ctx)
 	if scope == nil {
@@ -84,9 +85,27 @@ func (w *world) readable(rel string) bool {
 	} else if dir != "." && slices.ContainsFunc(strings.Split(dir, "/"), hiddenOrExcluded) {
 		return false
 	}
+	if w.viaLink(path.Dir(rel)) {
+		return false
+	}
 	abs := w.abs(rel)
 	st, err := os.Stat(abs)
 	return err == nil && st.Mode().IsRegular() && !inroot.Escapes(w.p.repoRoot, abs)
+}
+
+// viaLink reports whether dir, or a directory above it in the source, is a
+// symbolic link: the walk lists one without descending it.
+func (w *world) viaLink(dir string) bool {
+	if dir == "." {
+		return false
+	}
+	linked, seen := w.linked[dir]
+	if !seen {
+		st, err := os.Lstat(w.abs(dir))
+		linked = err == nil && st.Mode()&os.ModeSymlink != 0 || w.viaLink(path.Dir(dir))
+		w.linked[dir] = linked
+	}
+	return linked
 }
 
 func hiddenOrExcluded(seg string) bool { return strings.HasPrefix(seg, ".") || seg == "node_modules" }

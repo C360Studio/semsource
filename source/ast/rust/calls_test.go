@@ -410,3 +410,147 @@ func TestSelfInALocalImplIsTheLocalType(t *testing.T) {
 	ix.wantCalls("lib.rs#m", "lib.rs#zero")
 	ix.wantCalls("lib.rs#n")
 }
+
+// An inherent impl for one set of type arguments answers only a path that can
+// mean it. Expectations follow rustc: an elided or `_` argument is inferred.
+// spec: code-call-graph / Rust calls link only where the path names the function
+// spec: code-call-graph / Uncertain Rust calls never produce an edge
+func TestTypeArgumentsPickTheImpl(t *testing.T) {
+	ix := parseTree(t, tree{
+		"lib.rs": `mod state; mod other;
+use state::Open;
+pub struct Buffer<T>(T);
+trait Reset { fn reset(&self); }
+impl Buffer<u8> { fn reset(&self) {} fn new() -> Self { Buffer(0) } fn only() {} }
+impl Reset for Buffer<u16> { fn reset(&self) { self.only(); } }
+impl Buffer<u16> { fn new() -> Self { Buffer(0) } }
+impl<T> Buffer<T> { fn any(&self) { self.reset(); Self::only(); self.every(); } }
+impl<U> Buffer<U> { fn every(&self) {} }
+type Bytes = Buffer<u8>;
+type Of<X> = Buffer<X>;
+fn clear() { Buffer::<u16>::reset(&Buffer(0u16)); }
+fn bytes() { Buffer::<u8>::new(); }
+fn wide() { Buffer::<u16>::new(); }
+fn either() { Buffer::new(); Buffer::<_>::new(); }
+fn inferred() { Buffer::only(); }
+fn alias() { Bytes::new(); Bytes::any(); }
+fn generic_alias() { Of::<u16>::new(); }
+fn elided_alias() { Of::only(); }
+fn generic<T>() { Buffer::<T>::only(); Buffer::<T>::any(); }
+pub struct Door<S>(S);
+impl Door<Open> { fn shut(&self) { self.lock(); self.knock(); } }
+impl Door<state::Shut> { fn lock(&self) {} fn open() {} }
+impl Door<Open> { fn knock(&self) {} fn open() {} }
+fn door() { Door::<crate::state::Shut>::open(); }
+pub struct Pair<A, B = u8>(A, B);
+impl<T> Pair<T, T> { fn twin() {} }
+impl<A> Pair<A> { fn byte() {} }
+fn pairs() { Pair::<u8, u16>::twin(); Pair::<u8, u16>::byte(); }
+fn twins() { Pair::<u16, u16>::twin(); }
+fn defaulted() { Pair::<u16>::byte(); }
+impl<'a> Buffer<&'a [u8]> { fn slice(&self) { self.part() } fn part(&self) {} }
+pub struct Arr<const N: usize>;
+impl Arr<4> { fn four() {} }
+fn arrays() { Arr::<5>::four(); }
+pub struct Pile<T>(T);
+impl Pile<Vec<String>> { pub fn sort() {} }
+fn fours() { Arr::<4>::four(); }
+`,
+		"state.rs": "pub struct Open;\npub struct Shut;",
+		"other.rs": "struct Open;\nfn f() { crate::Door::<Open>::open(); }\nfn g() { super::Buffer::<u8>::new(); }\nfn h() { crate::Pile::<Vec<String>>::sort(); }\nfn i() { crate::Pile::<Vec<u8>>::sort(); }",
+	})
+	ix.wantCalls("lib.rs#clear")
+	ix.wantCalls("lib.rs#reset@6")
+	ix.wantCalls("lib.rs#bytes", "lib.rs#new@5")
+	ix.wantCalls("lib.rs#wide", "lib.rs#new@7")
+	ix.wantCalls("lib.rs#either")
+	ix.wantCalls("lib.rs#inferred", "lib.rs#only")
+	ix.wantCalls("lib.rs#any", "lib.rs#every")
+	ix.wantCalls("lib.rs#alias", "lib.rs#new@5", "lib.rs#any")
+	ix.wantCalls("lib.rs#generic_alias", "lib.rs#new@7")
+	ix.wantCalls("lib.rs#elided_alias", "lib.rs#only")
+	ix.wantCalls("lib.rs#generic", "lib.rs#any")
+	ix.wantCalls("lib.rs#shut", "lib.rs#knock")
+	ix.wantCalls("lib.rs#door", "lib.rs#open@23")
+	ix.wantCalls("lib.rs#pairs")
+	ix.wantCalls("lib.rs#twins", "lib.rs#twin")
+	ix.wantCalls("lib.rs#defaulted", "lib.rs#byte")
+	ix.wantCalls("lib.rs#slice", "lib.rs#part")
+	ix.wantCalls("lib.rs#arrays")
+	ix.wantCalls("lib.rs#fours", "lib.rs#four")
+	ix.wantCalls("other.rs#f")
+	ix.wantCalls("other.rs#g", "lib.rs#new@5")
+	ix.wantCalls("other.rs#h", "lib.rs#sort")
+	ix.wantCalls("other.rs#i")
+	ix.noDangling()
+}
+
+// The first name of a block's import is looked up from the block.
+// spec: code-call-graph / Rust calls link only where the path names the function
+func TestBlockImportStartsAtTheBlock(t *testing.T) {
+	ix := parseTree(t, tree{"lib.rs": `mod api { pub fn load() -> u8 { 0 } }
+mod mock { pub fn load() -> u16 { 1 }
+pub mod deep { pub fn load() {} } }
+mod m1 {} mod m2 {} mod m3 {} mod m4 {} mod m5 {} mod m6 {} mod m7 {} mod m8 {} mod m9 {}
+fn named() { use crate::mock as api; use api::load; load(); }
+fn glob() { use crate::mock as api; use api::*; load(); }
+fn outer() { use crate::mock as api; { use api::deep::load; load(); } }
+fn plain() { use api::load; load(); }
+fn itself() { use api::load as api; api(); }
+fn same_name() { use api::{self}; api::load(); }
+fn item() { mod api { pub fn load() {} } use api::load; load(); }
+fn local() { let api = 1; use api::load; load(); }
+fn top() {}
+fn renamed(top: u8) { use top as t; t(); }
+mod prelude { pub use crate::mock as api; }
+fn sibling() { use prelude::*; use api::*; load(); }
+fn many() { use m1::*; use m2::*; use m3::*; use m4::*; use m5::*; use m6::*; use m7::*; use m8::*; use m9::*; use api::*; load(); }
+`})
+	ix.wantCalls("lib.rs#named", "lib.rs#load@2")
+	ix.wantCalls("lib.rs#glob", "lib.rs#load@2")
+	ix.wantCalls("lib.rs#outer", "lib.rs#load@3")
+	for _, f := range []string{"plain", "itself", "same_name", "local"} {
+		ix.wantCalls("lib.rs#"+f, "lib.rs#load@1")
+	}
+	ix.wantCalls("lib.rs#item")
+	ix.wantCalls("lib.rs#renamed", "lib.rs#top")
+	ix.wantCalls("lib.rs#sibling", "lib.rs#load@2")
+	ix.wantCalls("lib.rs#many", "lib.rs#load@1")
+}
+
+// The walk never descends a linked directory, so nothing is linked there.
+// spec: code-call-graph / Rust calls link only where the path names the function
+func TestLinkedDirectoryIsNotSource(t *testing.T) {
+	root := t.TempDir()
+	tree{
+		"Cargo.toml":        "[package]\nname = \"app\"\nedition = \"2021\"\n[dependencies]\ndep = { path = \"dep\" }\n",
+		"src/lib.rs":        "mod shared;\nmod file;\n#[path = \"shared/in/deep.rs\"] mod deep;\nfn init() { shared::load(); dep::run(); file::f(); deep::g(); }\nimpl shared::Tr for shared::S {}",
+		"common/mod.rs":     "pub fn load() {}\npub trait Tr {}\npub struct S;",
+		"common/one.rs":     "pub fn f() {}",
+		"common/in/deep.rs": "pub fn g() {}",
+		"real/Cargo.toml":   "[package]\nname = \"dep\"\nedition = \"2021\"\n",
+		"real/src/lib.rs":   "pub fn run() {}",
+	}.write(t, root)
+	for link, to := range map[string]string{"src/shared": "../common", "dep": "real", "src/file.rs": "../common/one.rs"} {
+		if err := os.Symlink(to, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := filepath.Join(t.TempDir(), "root")
+	if err := os.Symlink(root, linked); err != nil {
+		t.Fatal(err)
+	}
+	ix := parseAll(t, NewParser(testAuthority, "proj", root), root, false)
+	ix.wantCalls("src/lib.rs#init", "src/file.rs#f")
+	ix.noDangling()
+
+	// A root that is itself a link is the source.
+	p := NewParser(testAuthority, "proj", linked)
+	res, err := p.ParseFile(context.Background(), filepath.Join(linked, "src/lib.rs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := (index{t: t, all: res.Entities}).get("src/lib.rs#init").Calls; len(got) != 1 {
+		t.Errorf("through a linked root, init calls %v", got)
+	}
+}

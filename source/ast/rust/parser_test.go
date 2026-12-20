@@ -198,6 +198,15 @@ func TestImplTitleIgnoresLayoutAndParameterNames(t *testing.T) {
 			t.Errorf("%s: %s and %s", tt.title, a, b)
 		}
 	}
+	// A comment is layout too.
+	for _, c := range []string{"/* cached */ ", "// cached\n"} {
+		ix := parseTree(t, tree{"p.rs": "impl<K, V> Cache<K, V> { fn a() {} }\nimpl<K, V> Cache<K, " + c + "V> { fn b() {} }\n" +
+			"impl Tr<(A)> for P { fn m() {} }\nimpl Tr2<(A, " + c + ")> for P { fn n() {} }"})
+		if cache := ix.get("p.rs#impl Cache"); len(cache.Contains) != 2 || ix.get("p.rs#b").ContainedBy != cache.ID {
+			t.Errorf("%q: impl Cache contains %v", c, cache.Contains)
+		}
+		ix.get("p.rs#impl Tr2<(A, )> for P")
+	}
 	// Not parameters, and not one type.
 	ix := parseTree(t, tree{"p.rs": "impl<T> Tr<m::T> for P {}\nimpl Tr<(A,)> for P {}\nimpl Tr<(A)> for P {}"})
 	ix.get("p.rs#impl Tr<m::T> for P")

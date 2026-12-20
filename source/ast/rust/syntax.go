@@ -64,7 +64,9 @@ type item struct {
 	kind     itemKind
 	vis      visibility
 	id       string
-	alias    []string // an alias's target path; nil when it is not a path
+	alias    []string  // an alias's target path; nil when it is not a path
+	args     []typeRef // the type arguments on that path
+	params   []string  // type and const parameters
 	variants map[string]bool
 	tuple    bool // a tuple or unit struct, which is also a value
 }
@@ -72,6 +74,8 @@ type item struct {
 // implDecl is one impl block.
 type implDecl struct {
 	self    []string // the self type's path; nil when it names no single type
+	args    []typeRef
+	params  []string
 	trait   []string // nil for an inherent block
 	isTrait bool
 	methods []method
@@ -229,7 +233,7 @@ func (x *extractor) module(n *sitter.Node, m *scopeMod, parent *ast.CodeEntity, 
 }
 
 func (x *extractor) typeItem(n *sitter.Node, m *scopeMod, parent *ast.CodeEntity, lead leading, name string, vis visibility, test bool) {
-	it := item{name: name, vis: vis}
+	it := item{name: name, vis: vis, params: typeParams(n, x.src)}
 	kind := ast.TypeStruct
 	switch n.Type() {
 	case "struct_item", "union_item":
@@ -249,7 +253,8 @@ func (x *extractor) typeItem(n *sitter.Node, m *scopeMod, parent *ast.CodeEntity
 	case "type_item":
 		it.kind, kind = kindAlias, ast.TypeType
 		it.alias = pathOf(n.ChildByFieldName("type"), x.src)
-		if len(it.alias) == 1 && slices.Contains(typeParams(n, x.src), it.alias[0]) {
+		it.args = typeArgs(n.ChildByFieldName("type"), it.params, x.src)
+		if len(it.alias) == 1 && slices.Contains(it.params, it.alias[0]) {
 			it.alias = nil
 		}
 	}
@@ -270,7 +275,7 @@ func (x *extractor) implBlock(n *sitter.Node, m *scopeMod, parent *ast.CodeEntit
 	if selfType == nil {
 		return
 	}
-	impl := &implDecl{self: pathOf(selfType, x.src), isTrait: trait != nil}
+	impl := &implDecl{self: pathOf(selfType, x.src), args: typeArgs(selfType, params, x.src), params: params, isTrait: trait != nil}
 	if len(impl.self) == 1 && slices.Contains(params, impl.self[0]) {
 		impl.self = nil // a blanket impl: no one type
 	}
@@ -552,7 +557,7 @@ func selfLabel(n *sitter.Node, params []string, src []byte) string {
 		plain := true
 		eachNamed(n.ChildByFieldName("type_arguments"), func(a *sitter.Node) {
 			s := text(a, src)
-			if a.Type() != "lifetime" && s != "_" && !slices.Contains(params, s) {
+			if a.Type() != "lifetime" && !isComment(a) && s != "_" && !slices.Contains(params, s) {
 				plain = false
 			}
 		})
@@ -571,7 +576,7 @@ func typeLabel(n *sitter.Node, params []string, src []byte) string {
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
 		switch {
-		case strings.HasSuffix(n.Type(), "_comment"):
+		case isComment(n):
 		case n.Type() == "lifetime":
 			s := text(n, src)
 			if s != "'static" {
@@ -585,7 +590,7 @@ func typeLabel(n *sitter.Node, params []string, src []byte) string {
 				s = "_"
 			}
 			last := len(toks) - 1
-			oneTuple := p != nil && p.Type() == "tuple_type" && p.NamedChildCount() == 1
+			oneTuple := p != nil && p.Type() == "tuple_type" && elements(p) == 1
 			if (s == ">" || s == ")" || s == "]") && last >= 0 && toks[last] == "," && !oneTuple {
 				toks = toks[:last]
 			}
@@ -605,6 +610,18 @@ func typeLabel(n *sitter.Node, params []string, src []byte) string {
 		b.WriteString(s)
 	}
 	return b.String()
+}
+
+func isComment(n *sitter.Node) bool { return strings.HasSuffix(n.Type(), "_comment") }
+
+// elements counts a node's named children other than comments.
+func elements(n *sitter.Node) (count int) {
+	eachNamed(n, func(c *sitter.Node) {
+		if !isComment(c) {
+			count++
+		}
+	})
+	return count
 }
 
 // lastSegment reports the T of `m::T`, which is never a type parameter.
