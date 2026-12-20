@@ -1,0 +1,6 @@
+{"run": "sem-base/I05-p1", "status": "answered", "cost_usd": 0.2676806, "reported": true}
+{"run": "sem-base/I01-p1", "status": "answered", "cost_usd": 1.4769898000000001, "reported": true}
+{"run": "osh-base/OR05-p1", "status": "answered", "cost_usd": 0.145696, "reported": true}
+{"run": "osh-t0/OR05-p1", "status": "answered", "cost_usd": 0.3004492, "reported": true}
+{"run": "osh-t0/OR06-p1", "status": "answered", "cost_usd": 0.7329224, "reported": true}
+{"run": "osh-t0/OI01-p1", "status": "answered", "cost_usd": 1.0923403999999999, "reported": true}

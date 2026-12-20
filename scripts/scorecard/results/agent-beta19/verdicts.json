@@ -1,0 +1,246 @@
+{
+ "I05|code|github-com-c360studio-semengine|internal/smoke/smoke_integration_test.go|checkSpatial|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/smoke_integration_test.go|checkTemporal|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/stack_integration_test.go|encodeInput|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessagePreservesCodedPayloadValidationError|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessageValidateRefusesTypeGrammar|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Creation|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_ID|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_ImplementsInterface|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Meta|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_NoRouteMethod|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Payload|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Type|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Validate|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_WithTime|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/decoder_fuzz_test.go|FuzzDecoderRoundTrip|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/decoder_fuzz_test.go|FuzzDecoderStrings|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_fuzz_test.go|FuzzGenericJSONShapes|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_shape_test.go|TestGenericJSONAcceptsJSONShapedValues|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_shape_test.go|requireRefused|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageMetaSurvivesTheWire|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageRefusesSourceThatIsNotUTF8|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageRefusesTypeThatIsNotUTF8|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageTimestampsAreMilliseconds|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/reviewer_numeric_probe_test.go|TestReviewerGenericJSONPreservesIntegerValue|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|pkg/lifecycle/harness_entity_test.go|TestHarnessEntity_RoundTrip|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/authority_gate_integration_test.go|publishFact|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/component_integration_test.go|TestComponent_StartContextEndStopsNothing|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/dataflow_integration_test.go|TestIntegration_DataFlowCountsInputMessages|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/derived_time_test.go|TestDerivedStatementsCarryTriggeringTime|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/fact_lane_guards_test.go|TestStorageRefExtraction_ConsumerLiftsRefOntoEntity|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/fact_lane_guards_test.go|TestStorageRefExtraction_NonStorablePayloadLeavesRefNil|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/guard_generation_integration_test.go|publishTriples|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_FloorMetric_FiresExactlyOnFloor|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_Graphable_IndexingProfilerWins|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_Graphable_NoProfilerFallsToFloor|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_ReArrival_DoesNotAccumulateOrReProfile|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/keyed_ingest_integration_test.go|TestIntegration_KeyedIngest_PublishedEntityIngestsThroughPool|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/keyed_ingest_integration_test.go|TestIntegration_KeyedIngest_SameEntityUpdatesStayOrdered|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/merge_entity_integration_test.go|TestIntegration_StreamIngest_CreateStampsUpdatedAt|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/merge_entity_integration_test.go|TestIntegration_StreamIngest_DoesNotClobber|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/readiness_integration_test.go|publishEntity|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/statement_metadata_test.go|TestStreamLaneRefusesEmptyArrival|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/statement_metadata_test.go|streamLaneData|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/delivery_integration_test.go|wireMessage|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_match_test.go|messageOf|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|TestReadMessage|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|TestUnreadableCounted|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|receive|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|service/message_logger_decode_test.go|TestMessageLoggerDecodesPayloadsFromItsRegistry|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/stored_message_test.go|TestStoredMessageRoundTripsThroughDecoder|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/stored_message_test.go|TestStoredMessageValidate|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/write_integration_test.go|wire|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|cmd/semsource/graph_stream_integration_test.go|publishEntity|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|cmd/semsource/payload_envelope_test.go|TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|handler/git/touches_test.go|TestIngest_CommitTouchesBound|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|handler/git/touches_test.go|decodedTouches|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|internal/governance/live_graph_integration_test.go|publishSemsourcePayload|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|internal/governance/stale_predicate_integration_test.go|TestIntegration_ReingestKeepsOtherSourcesStatements|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "OI01|code|github-com-opensensorhub-osh-core|sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java|EXT_REPLAY|": {
+  "verdict": "true",
+  "evidence": "SOSProviderUtils.java defines the replay extension's parameter name"
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java|expand|": {
+  "verdict": "true",
+  "evidence": "ModuleUtils.java: part of the expansion itself"
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java|getValue|": {
+  "verdict": "true",
+  "evidence": "ModuleUtils.java: part of the expansion itself"
+ }
+}

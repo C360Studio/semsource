@@ -66,8 +66,10 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
 
 ## 3. Runs (after 0.1; stacks only on the coordinator's word, one at a time)
 
-- [ ] 3.1 Trial, six runs, at most $15 at list price: baseline I01, I05, OR05; SemSource OI01, OR05, OR06 on leg osh-t0-history.
+- [x] 3.1 Trial, six runs, at most $15 at list price: baseline I01, I05, OR05; SemSource OI01, OR05, OR06 on leg osh-t0-history.
   Post measured tokens, list-price cost and the projection on the PR, then stop.
+  - Done 2026-12-20: six answered, $4.02 at list price, in `results/agent-beta19/`. The first stack was refused before any session,
+    since a Tier 0 stack also reports its embedding as ready; the runner now reads the tier from the stack's config.
 - [ ] 3.2 Hold: OPEN-Q the owner decides on the runs after the trial.
 - [ ] 3.3 Baseline arm, one pass.
 - [ ] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with a `LEG_HOOK` that grades the

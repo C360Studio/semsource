@@ -1,0 +1,1250 @@
+{
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/payload_envelope_test.go|TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "cmd/semsource/payload_envelope_test.go",
+   "symbol": "TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry",
+   "line": 22
+  },
+  "why": "Decodes a ManifestType envelope through the bootstrap registry and checks the concrete type.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/run.go|buildPayloadRegistry|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "cmd/semsource/run.go",
+   "symbol": "buildPayloadRegistry",
+   "line": 364
+  },
+  "why": "Calls sourcemanifest.RegisterPayloads, so the running service can decode the manifest envelope.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/run.go|graphStreamConfig|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "cmd/semsource/run.go",
+   "symbol": "graphStreamConfig",
+   "line": 990
+  },
+  "why": "Declares graph.ingest.manifest as a GRAPH stream subject, which the manifest broadcast needs.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/run.go|manifestComponentConfig|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "cmd/semsource/run.go",
+   "symbol": "manifestComponentConfig",
+   "line": 761
+  },
+  "why": "Builds the sources list the payload reports and wires its graph.ingest.manifest output port.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/broadcast_retry_integration_test.go|TestIntegrationRefusedBroadcastsDoNotStopStartAndLandOnce|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/broadcast_retry_integration_test.go",
+   "symbol": "TestIntegrationRefusedBroadcastsDoNotStopStartAndLandOnce",
+   "line": 172
+  },
+  "why": "Decodes ManifestPayload over NATS and HTTP while its broadcast is being refused.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component.go|handleSources|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component.go",
+   "symbol": "handleSources",
+   "line": 814
+  },
+  "why": "Serves the marshaled ManifestPayload at GET /source-manifest/sources.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component.go|publishPayload|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component.go",
+   "symbol": "publishPayload",
+   "line": 643
+  },
+  "why": "Wraps the manifest payload and its type in a BaseMessage and writes it to the GRAPH stream.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component.go|startManifest|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component.go",
+   "symbol": "startManifest",
+   "line": 195
+  },
+  "why": "Serves the marshaled payload on graph.query.sources, then starts the broadcast.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestHandleSources_GET|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component_test.go",
+   "symbol": "TestHandleSources_GET",
+   "line": 200
+  },
+  "why": "Serves and decodes a ManifestPayload through the HTTP handler.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestManifestPayload_DoesNotDeclareIndexingProfile|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component_test.go",
+   "symbol": "TestManifestPayload_DoesNotDeclareIndexingProfile",
+   "line": 127
+  },
+  "why": "Asserts that ManifestPayload declares no semantic indexing profile.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestManifestPayload_RoundTrip|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component_test.go",
+   "symbol": "TestManifestPayload_RoundTrip",
+   "line": 90
+  },
+  "why": "Pins the payload's JSON round trip.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestManifestPayload_Schema|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/component_test.go",
+   "symbol": "TestManifestPayload_Schema",
+   "line": 134
+  },
+  "why": "Tests the payload's Schema message type.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/config.go|DefaultConfig|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/config.go",
+   "symbol": "DefaultConfig"
+  },
+  "why": "Declares the graph.ingest.manifest output port that carries the payload.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/config.go|ManifestSource|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/config.go",
+   "symbol": "ManifestSource",
+   "line": 69
+  },
+  "why": "Element type of ManifestPayload.Sources, so it defines most of the payload's wire shape.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/query_integration_test.go|TestIntegration_QuerySubjects|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/query_integration_test.go",
+   "symbol": "TestIntegration_QuerySubjects",
+   "line": 18
+  },
+  "why": "Decodes the graph.query.sources reply into ManifestPayload.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/workbench_capabilities.go|buildWorkbenchCapabilities|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "processor/source-manifest/workbench_capabilities.go",
+   "symbol": "buildWorkbenchCapabilities",
+   "line": 145
+  },
+  "why": "Advertises the manifest route /source-manifest/sources as the source_inventory capability.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|scripts/core-profile-smoke.sh|sources_body|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "scripts/core-profile-smoke.sh",
+   "symbol": "sources_body",
+   "line": 206
+  },
+  "why": "The smoke script checks the manifest JSON for namespace, sources and the ast/docs/config types.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|test/e2e/e2e_test.go|manifestPayload|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "test/e2e/e2e_test.go",
+   "symbol": "manifestPayload",
+   "line": 40
+  },
+  "why": "Hand-written e2e mirror of the manifest response, which must change with the payload.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|test/e2e/e2e_test.go|queryManifestHTTPWithin|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "test/e2e/e2e_test.go",
+   "symbol": "queryManifestHTTPWithin",
+   "line": 112
+  },
+  "why": "Fetches and decodes the manifest for the e2e tests, including quick start and runtime add.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|test/e2e/graph_retention_test.go|TestE2E_BootIntoFullGraphStream|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "test/e2e/graph_retention_test.go",
+   "symbol": "TestE2E_BootIntoFullGraphStream",
+   "line": 436
+  },
+  "why": "Asserts that the manifest broadcast is eventually delivered on graph.ingest.manifest.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/api/workbench.ts|loadInventory|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "ui/src/lib/api/workbench.ts",
+   "symbol": "loadInventory",
+   "line": 102
+  },
+  "why": "Fetches and parses the manifest, then checks its namespace against the project key.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/components/WorkbenchShell.svelte|WorkbenchShell|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "ui/src/lib/components/WorkbenchShell.svelte",
+   "symbol": "WorkbenchShell",
+   "line": 208
+  },
+  "why": "Renders the manifest's sources in the workbench Sources list.",
+  "not_in_corpus": "symbol"
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/contracts/sourceManifest.ts|SourceManifest|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "ui/src/lib/contracts/sourceManifest.ts",
+   "symbol": "SourceManifest",
+   "line": 14
+  },
+  "why": "Hand-written TypeScript mirror of ManifestPayload (namespace, sources, timestamp).",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/contracts/sourceManifest.ts|parseSourceManifest|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "ui/src/lib/contracts/sourceManifest.ts",
+   "symbol": "parseSourceManifest",
+   "line": 24
+  },
+  "why": "Validates the manifest JSON field by field and throws if the required shape changes.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/main.go|buildPayloadRegistry|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semteams",
+   "path": "cmd/semteams/main.go",
+   "symbol": "buildPayloadRegistry",
+   "line": 799
+  },
+  "why": "Puts the product payloads, including the manifest mirror, in the registry used at startup.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/product_tools.go|registerProductPayloads|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semteams",
+   "path": "cmd/semteams/product_tools.go",
+   "symbol": "registerProductPayloads",
+   "line": 162
+  },
+  "why": "Adds the mirrored manifest type to the product payload catalog for decoding compatibility.",
+  "not_in_corpus": null
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_manifest.go|ManifestSource|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semteams",
+   "path": "cmd/semteams/semsource/payload_manifest.go",
+   "symbol": "ManifestSource",
+   "line": 19
+  },
+  "why": "Mirrored source entry that has drifted: it lacks languages, project, version, index_interval and other semsource fields.",
+  "not_in_corpus": null
+ },
+ "I01|config|github-com-c360studio-semteams|ui/docker-compose.agentic-e2e.yml|semsource|${SEMSOURCE_IMAGE:-ghcr.io/c360studio/semsource:latest}": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "config",
+   "repository": "github-com-c360studio-semteams",
+   "path": "ui/docker-compose.agentic-e2e.yml",
+   "name": "semsource",
+   "version": "${SEMSOURCE_IMAGE:-ghcr.io/c360studio/semsource:latest}",
+   "line": 364
+  },
+  "why": "Boots semsource after the backend because source-manifest publishes its manifest into the GRAPH stream the backend creates.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/adr/0003-programmatic-source-add-api.md|Constraints from the existing system|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "docs/adr/0003-programmatic-source-add-api.md",
+   "section": "Constraints from the existing system",
+   "line": 47
+  },
+  "why": "Assigns graph.query.sources and the /source-manifest/* handlers to the source-manifest component.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/adr/0006-external-service-source-registration.md|Context|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "docs/adr/0006-external-service-source-registration.md",
+   "section": "Context",
+   "line": 24
+  },
+  "why": "Makes semsource a standalone service; semteams cites this ADR as the reason its manifest mirror is parked.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/adr/0009-semsource-owned-optional-workbench.md|5. Composition is capability-driven|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "docs/adr/0009-semsource-owned-optional-workbench.md",
+   "section": "5. Composition is capability-driven",
+   "line": 77
+  },
+  "why": "Governs the UI consumer, which may load only advertised queries such as the source inventory.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/integration/m5-consumer-integration.md|NATS Query Endpoints|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "docs/integration/m5-consumer-integration.md",
+   "section": "NATS Query Endpoints",
+   "line": 132
+  },
+  "why": "Consumer contract listing graph.query.sources as the configured source manifest.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/advertised-surface-coverage/spec.md|Requirement: Default Docker Compose profile has a core smoke|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/advertised-surface-coverage/spec.md",
+   "section": "Requirement: Default Docker Compose profile has a core smoke",
+   "line": 80
+  },
+  "why": "Requires /source-manifest/sources, which serves the payload, to be reachable in the core smoke.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/advertised-surface-coverage/spec.md|Requirement: Documented status and query routes have behavior tests|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/advertised-surface-coverage/spec.md",
+   "section": "Requirement: Documented status and query routes have behavior tests",
+   "line": 107
+  },
+  "why": "Requires tests for documented product-owned query routes, which include graph.query.sources in the consumer guide.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/entity-publish-integrity/spec.md|Requirement: The ingest transport stream refuses rather than evicts|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/entity-publish-integrity/spec.md",
+   "section": "Requirement: The ingest transport stream refuses rather than evicts",
+   "line": 77
+  },
+  "why": "Sets the bounds and retention of the graph.ingest.* stream that carries the manifest broadcast.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/semstreams-governance/spec.md|Requirement: A request subject has exactly one handler|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/semstreams-governance/spec.md",
+   "section": "Requirement: A request subject has exactly one handler",
+   "line": 171
+  },
+  "why": "Requires semsource request subjects such as graph.query.sources to stay disjoint from the substrate's.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Requirement: Removal is real and observable|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/source-lifecycle/spec.md",
+   "section": "Requirement: Removal is real and observable",
+   "line": 10
+  },
+  "why": "Requires source removal to persist the matching next-boot manifest change.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Requirement: The manifest mirrors the running set|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/source-lifecycle/spec.md",
+   "section": "Requirement: The manifest mirrors the running set",
+   "line": 55
+  },
+  "why": "Requires the runtime manifest to describe the admitted running sources, with desired changes applied at next boot.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-workbench/spec.md|Requirement: SemSource workbench capability contract|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/source-workbench/spec.md",
+   "section": "Requirement: SemSource workbench capability contract",
+   "line": 57
+  },
+  "why": "Governs the capability document that advertises the manifest route to the UI.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-workbench/spec.md|Requirement: The workbench tolerates every legitimate backend state|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semsource",
+   "path": "openspec/specs/source-workbench/spec.md",
+   "section": "Requirement: The workbench tolerates every legitimate backend state",
+   "line": 246
+  },
+  "why": "Requires the UI to render manifest inventories with several branches or languages of one repo.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semteams|docs/adr/060-program-manager-direction-and-research-design.md|3. Inter-product edges are GitHub artifacts or governed SemStreams contracts|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semteams",
+   "path": "docs/adr/060-program-manager-direction-and-research-design.md",
+   "section": "3. Inter-product edges are GitHub artifacts or governed SemStreams contracts",
+   "line": 84
+  },
+  "why": "Rules out a shared graph with other products; the mirror package cites ADR-060 for its parked status.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semteams|docs/adr/061-agent-runtime-ownership-and-observable-work.md|4. Move behavior in independently qualified slices|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semteams",
+   "path": "docs/adr/061-agent-runtime-ownership-and-observable-work.md",
+   "section": "4. Move behavior in independently qualified slices",
+   "line": 105
+  },
+  "why": "Requires the payload catalog to be explicit and preserved, with registration kept separate from live activation.",
+  "not_in_corpus": null
+ },
+ "I01|doc|github-com-c360studio-semteams|openspec/specs/runtime-composition/spec.md|Requirement: Product-owned registration boundary|": {
+  "question": "What in semsource and semteams depends on semsource's manifest payload (processor/source-manifest/payloads.go: ManifestPayload, ManifestType), and which ADRs and specs govern it?",
+  "item": {
+   "kind": "doc",
+   "repository": "github-com-c360studio-semteams",
+   "path": "openspec/specs/runtime-composition/spec.md",
+   "section": "Requirement: Product-owned registration boundary",
+   "line": 6
+  },
+  "why": "Requires existing product payload owners to keep their registrations and round-trip decoding, which covers the manifest mirror.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/smoke_integration_test.go|checkSpatial|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "internal/smoke/smoke_integration_test.go",
+   "symbol": "checkSpatial",
+   "line": 798
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/smoke_integration_test.go|checkTemporal|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "internal/smoke/smoke_integration_test.go",
+   "symbol": "checkTemporal",
+   "line": 848
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/stack_integration_test.go|encodeInput|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "internal/smoke/stack_integration_test.go",
+   "symbol": "encodeInput",
+   "line": 583
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessagePreservesCodedPayloadValidationError|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessagePreservesCodedPayloadValidationError",
+   "line": 207
+  },
+  "why": "Test calls it twice (lines 207, 232).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessageValidateRefusesTypeGrammar|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessageValidateRefusesTypeGrammar",
+   "line": 188
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Creation|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_Creation",
+   "line": 58
+  },
+  "why": "Test calls it (same package).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_ID|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_ID",
+   "line": 68
+  },
+  "why": "Test calls it twice (lines 68, 74).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_ImplementsInterface|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_ImplementsInterface",
+   "line": 272
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Meta|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_Meta",
+   "line": 123
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_NoRouteMethod|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_NoRouteMethod",
+   "line": 255
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Payload|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_Payload",
+   "line": 109
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Type|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_Type",
+   "line": 95
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Validate|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_Validate",
+   "line": 160
+  },
+  "why": "Test calls it three times (lines 160, 168, 176).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_WithTime|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/base_message_test.go",
+   "symbol": "TestBaseMessage_WithTime",
+   "line": 143
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/decoder_fuzz_test.go|FuzzDecoderRoundTrip|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/decoder_fuzz_test.go",
+   "symbol": "FuzzDecoderRoundTrip",
+   "line": 277
+  },
+  "why": "Fuzz test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/decoder_fuzz_test.go|FuzzDecoderStrings|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/decoder_fuzz_test.go",
+   "symbol": "FuzzDecoderStrings",
+   "line": 381
+  },
+  "why": "Fuzz test calls it twice (lines 381, 416).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_fuzz_test.go|FuzzGenericJSONShapes|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/generic_json_fuzz_test.go",
+   "symbol": "FuzzGenericJSONShapes",
+   "line": 238
+  },
+  "why": "Fuzz test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_shape_test.go|TestGenericJSONAcceptsJSONShapedValues|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/generic_json_shape_test.go",
+   "symbol": "TestGenericJSONAcceptsJSONShapedValues",
+   "line": 223
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_shape_test.go|requireRefused|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/generic_json_shape_test.go",
+   "symbol": "requireRefused",
+   "line": 38
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageMetaSurvivesTheWire|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/meta_wire_test.go",
+   "symbol": "TestBaseMessageMetaSurvivesTheWire",
+   "line": 77
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageRefusesSourceThatIsNotUTF8|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/meta_wire_test.go",
+   "symbol": "TestBaseMessageRefusesSourceThatIsNotUTF8",
+   "line": 199
+  },
+  "why": "Test calls it three times (lines 199, 200, 216).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageRefusesTypeThatIsNotUTF8|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/meta_wire_test.go",
+   "symbol": "TestBaseMessageRefusesTypeThatIsNotUTF8",
+   "line": 279
+  },
+  "why": "Test calls it twice (lines 279, 290).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageTimestampsAreMilliseconds|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/meta_wire_test.go",
+   "symbol": "TestBaseMessageTimestampsAreMilliseconds",
+   "line": 116
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|message/reviewer_numeric_probe_test.go|TestReviewerGenericJSONPreservesIntegerValue|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "message/reviewer_numeric_probe_test.go",
+   "symbol": "TestReviewerGenericJSONPreservesIntegerValue",
+   "line": 18
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|pkg/lifecycle/harness_entity_test.go|TestHarnessEntity_RoundTrip|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "pkg/lifecycle/harness_entity_test.go",
+   "symbol": "TestHarnessEntity_RoundTrip",
+   "line": 32
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/authority_gate_integration_test.go|publishFact|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/authority_gate_integration_test.go",
+   "symbol": "publishFact",
+   "line": 186
+  },
+  "why": "Test helper method authorityGateHarness.publishFact calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/component_integration_test.go|TestComponent_StartContextEndStopsNothing|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/component_integration_test.go",
+   "symbol": "TestComponent_StartContextEndStopsNothing",
+   "line": 160
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/dataflow_integration_test.go|TestIntegration_DataFlowCountsInputMessages|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/dataflow_integration_test.go",
+   "symbol": "TestIntegration_DataFlowCountsInputMessages",
+   "line": 45
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/derived_time_test.go|TestDerivedStatementsCarryTriggeringTime|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/derived_time_test.go",
+   "symbol": "TestDerivedStatementsCarryTriggeringTime",
+   "line": 141
+  },
+  "why": "Test calls it with WithTime.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/fact_lane_guards_test.go|TestStorageRefExtraction_ConsumerLiftsRefOntoEntity|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/fact_lane_guards_test.go",
+   "symbol": "TestStorageRefExtraction_ConsumerLiftsRefOntoEntity",
+   "line": 132
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/fact_lane_guards_test.go|TestStorageRefExtraction_NonStorablePayloadLeavesRefNil|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/fact_lane_guards_test.go",
+   "symbol": "TestStorageRefExtraction_NonStorablePayloadLeavesRefNil",
+   "line": 153
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/guard_generation_integration_test.go|publishTriples|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/guard_generation_integration_test.go",
+   "symbol": "publishTriples",
+   "line": 46
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_FloorMetric_FiresExactlyOnFloor|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/indexing_profile_test.go",
+   "symbol": "TestIndexingProfile_FloorMetric_FiresExactlyOnFloor",
+   "line": 289
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_Graphable_IndexingProfilerWins|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/indexing_profile_test.go",
+   "symbol": "TestIndexingProfile_Graphable_IndexingProfilerWins",
+   "line": 153
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_Graphable_NoProfilerFallsToFloor|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/indexing_profile_test.go",
+   "symbol": "TestIndexingProfile_Graphable_NoProfilerFallsToFloor",
+   "line": 168
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_ReArrival_DoesNotAccumulateOrReProfile|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/indexing_profile_test.go",
+   "symbol": "TestIndexingProfile_ReArrival_DoesNotAccumulateOrReProfile",
+   "line": 187
+  },
+  "why": "Test calls it twice (lines 187, 195).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/keyed_ingest_integration_test.go|TestIntegration_KeyedIngest_PublishedEntityIngestsThroughPool|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/keyed_ingest_integration_test.go",
+   "symbol": "TestIntegration_KeyedIngest_PublishedEntityIngestsThroughPool",
+   "line": 95
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/keyed_ingest_integration_test.go|TestIntegration_KeyedIngest_SameEntityUpdatesStayOrdered|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/keyed_ingest_integration_test.go",
+   "symbol": "TestIntegration_KeyedIngest_SameEntityUpdatesStayOrdered",
+   "line": 238
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/merge_entity_integration_test.go|TestIntegration_StreamIngest_CreateStampsUpdatedAt|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/merge_entity_integration_test.go",
+   "symbol": "TestIntegration_StreamIngest_CreateStampsUpdatedAt",
+   "line": 345
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/merge_entity_integration_test.go|TestIntegration_StreamIngest_DoesNotClobber|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/merge_entity_integration_test.go",
+   "symbol": "TestIntegration_StreamIngest_DoesNotClobber",
+   "line": 220
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/readiness_integration_test.go|publishEntity|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/readiness_integration_test.go",
+   "symbol": "publishEntity",
+   "line": 135
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/statement_metadata_test.go|TestStreamLaneRefusesEmptyArrival|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/statement_metadata_test.go",
+   "symbol": "TestStreamLaneRefusesEmptyArrival",
+   "line": 485
+  },
+  "why": "Test calls it with WithTime.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/statement_metadata_test.go|streamLaneData|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/graph-ingest/statement_metadata_test.go",
+   "symbol": "streamLaneData",
+   "line": 96
+  },
+  "why": "Test helper calls it, forwarding options.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/delivery_integration_test.go|wireMessage|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/rule/delivery_integration_test.go",
+   "symbol": "wireMessage",
+   "line": 281
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_match_test.go|messageOf|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/rule/message_match_test.go",
+   "symbol": "messageOf",
+   "line": 83
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|TestReadMessage|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/rule/message_path_integration_test.go",
+   "symbol": "TestReadMessage",
+   "line": 438
+  },
+  "why": "Test calls it twice (lines 438, 446).",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|TestUnreadableCounted|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/rule/message_path_integration_test.go",
+   "symbol": "TestUnreadableCounted",
+   "line": 501
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|receive|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "processor/rule/message_path_integration_test.go",
+   "symbol": "receive",
+   "line": 118
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|service/message_logger_decode_test.go|TestMessageLoggerDecodesPayloadsFromItsRegistry|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "service/message_logger_decode_test.go",
+   "symbol": "TestMessageLoggerDecodesPayloadsFromItsRegistry",
+   "line": 69
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/stored_message_test.go|TestStoredMessageRoundTripsThroughDecoder|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "storage/objectstore/stored_message_test.go",
+   "symbol": "TestStoredMessageRoundTripsThroughDecoder",
+   "line": 43
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/stored_message_test.go|TestStoredMessageValidate|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "storage/objectstore/stored_message_test.go",
+   "symbol": "TestStoredMessageValidate",
+   "line": 99
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/write_integration_test.go|wire|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semengine",
+   "path": "storage/objectstore/write_integration_test.go",
+   "symbol": "wire",
+   "line": 105
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semsource|cmd/semsource/graph_stream_integration_test.go|publishEntity|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "cmd/semsource/graph_stream_integration_test.go",
+   "symbol": "publishEntity",
+   "line": 318
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semsource|cmd/semsource/payload_envelope_test.go|TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "cmd/semsource/payload_envelope_test.go",
+   "symbol": "TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry",
+   "line": 37
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semsource|handler/git/touches_test.go|TestIngest_CommitTouchesBound|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "handler/git/touches_test.go",
+   "symbol": "TestIngest_CommitTouchesBound",
+   "line": 230
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semsource|handler/git/touches_test.go|decodedTouches|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "handler/git/touches_test.go",
+   "symbol": "decodedTouches",
+   "line": 388
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semsource|internal/governance/live_graph_integration_test.go|publishSemsourcePayload|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "internal/governance/live_graph_integration_test.go",
+   "symbol": "publishSemsourcePayload",
+   "line": 419
+  },
+  "why": "Test helper calls it.",
+  "not_in_corpus": null
+ },
+ "I05|code|github-com-c360studio-semsource|internal/governance/stale_predicate_integration_test.go|TestIntegration_ReingestKeepsOtherSourcesStatements|": {
+  "question": "What in semengine, semsource and semteams calls semengine's message.NewBaseMessage (message/base_message.go)?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-c360studio-semsource",
+   "path": "internal/governance/stale_predicate_integration_test.go",
+   "symbol": "TestIntegration_ReingestKeepsOtherSourcesStatements",
+   "line": 244
+  },
+  "why": "Test calls it.",
+  "not_in_corpus": null
+ },
+ "OI01|code|github-com-opensensorhub-osh-core|sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java|EXT_REPLAY|": {
+  "question": "What in OSH implements replay of historical observations at a chosen speed, in both the SOS and the Connected Systems services, which doc describes it, and which commits since 2020 added or fixed it?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-opensensorhub-osh-core",
+   "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+   "symbol": "EXT_REPLAY",
+   "line": 45
+  },
+  "why": "SOS: defines the 'replayspeed' KVP extension name (lower case) that enables replay.",
+  "not_in_corpus": null
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java|expand|": {
+  "question": "Which commit added ${...} variable expansion to OSH's module configuration file, and which code outside tests expands variables today?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-opensensorhub-osh-core",
+   "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java",
+   "symbol": "expand",
+   "line": 253
+  },
+  "why": "expand(String) is the overload that always expands fully, including lazy $${...}; HttpServer calls it.",
+  "not_in_corpus": null
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java|getValue|": {
+  "question": "Which commit added ${...} variable expansion to OSH's module configuration file, and which code outside tests expands variables today?",
+  "item": {
+   "kind": "code",
+   "repository": "github-com-opensensorhub-osh-core",
+   "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java",
+   "symbol": "getValue",
+   "line": 348
+  },
+  "why": "Helper for expand that resolves each variable from a system property, environment variable or file, or falls back to the default.",
+  "not_in_corpus": null
+ }
+}
