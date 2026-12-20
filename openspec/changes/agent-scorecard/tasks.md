@@ -4,7 +4,8 @@ No gate file is touched by any task.
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. No paid agent run, trial runs included, before it.
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval. No agent run, trial runs included, before it.
+  This approval covers the six trial runs only (3.1).
 
 ## Basis of the cost estimate
 
@@ -22,18 +23,26 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
   call averages (208,914 B over 32 calls), 2.5 B per token, 8 turns and 8 k output. The 12 calls, 8 turns and 8 k are assumptions.
 - *High* is the median of 32 past Opus 5.5 subagent runs in this repository (20 turns, 23 calls, 2.5 B per token measured).
   Those did reviews and searches, not these questions, and carried a 27 k prefix.
-- Time: those runs' median was 4.8 minutes. 126 SemSource runs, three at once on one stack, at 3 to 5 minutes, plus 1 h 51 min
-  of seeding measured on beta.19. The 63 baseline runs need no stack.
+- Time: those runs' median was 4.8 minutes; 3 to 5 is assumed here, three runs at once. Seeding the four stacks took 1 h 51 min on
+  beta.19. One pass is 42 SemSource runs (42 to 70 minutes) and 21 baseline runs, which need no stack. Repeats are asked on the
+  same stack before it is removed, so nothing is seeded twice.
 
 ## 1. Runner, no paid run
 
-- [ ] 1.1 `scripts/scorecard/agent-run.py <set> <arm> <label>`: one `claude -p` per question and repeat, with `--restricted
+- [ ] 1.1 `scripts/scorecard/agent-run.py <set> <arm> <label>`: one `claude -p` per question and pass, with `--restricted
   --strict-mcp-config --setting-sources "" --tools "" --system-prompt --json-schema --max-budget-usd 2.5
   --no-session-persistence`, stream-json kept as the transcript. `add_source` and `remove_source` are denied. The run is void
   unless the session's tool list is exactly the arm's and the model is the approved one. It stops at the total cap.
   - Premise, checked 2026-12-20 against a local stub with no API call: with these flags the request carries no tools but
     `StructuredOutput`, no project or user instructions and no memory. That used a dummy key; 3.1 rechecks under the real login.
   - Tool results must reach the agent whole: raise Claude Code's MCP output limit for both arms and prove it in the test.
+- [ ] 1.1a Login and stopping. The runner refuses to start unless `claude auth status` reports `authMethod` `claude.ai`, and
+  `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and any `apiKeyHelper` are absent; it never passes `--bare`.
+  It stops every running and queued session at the first usage-limit or rate-limit error, reading `is_error` and the error fields,
+  never `subtype`. Each finished run is saved under its question, arm and pass; a restart skips those and reruns unfinished ones.
+  - Premise, checked 2026-12-20: the login reports `claude.ai` and Max, and none of the four is set; a failed `-p` result against the
+    local stub had `is_error` true with `subtype` `success`.
+  - Check: saved events for a limit error, a plain API error and a success; each forbidden setting refuses; a restart repeats nothing.
 - [ ] 1.2 Baseline shell: a small stdio MCP server with one `shell` tool that runs in a container with `--network none`, the
   corpus read-only. The corpus is fetched at the pins only, since a full clone's later commits hold the answer keys
   (`corpus-rel.sh` deletes them from the working tree only). `jdtls-query.py` gains a mode that stays up and answers one query at a time.
@@ -52,14 +61,16 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
 
 ## 3. Runs (after 0.1; stacks only on the coordinator's word, one at a time)
 
-- [ ] 3.1 Trial: three baseline runs (I01, I05, OR05), then three SemSource runs in the first leg. Never scored. Post measured
-  tokens and the projection on the PR; stop if it passes the cap.
-- [ ] 3.2 Baseline arm, 63 runs.
-- [ ] 3.3 SemSource arm: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with a `LEG_HOOK`; 126 runs.
+- [ ] 3.1 Trial, six runs, at most $15 at list price: baseline I01, I05, OR05; SemSource OI01, OR05, OR06 on leg osh-t0-history.
+  Post measured tokens, list-price cost and the projection on the PR, then stop.
+- [ ] 3.2 Hold: OPEN-Q the owner decides on the runs after the trial.
+- [ ] 3.3 Baseline arm, one pass.
+- [ ] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with a `LEG_HOOK` that grades the
+  pass and applies the proposal's repeat rule before the stack is removed. I01 is asked again with the relationship set, for R03.
 
 ## 4. Report
 
-- [ ] 4.1 `results/SUMMARY-agent-beta19.md`: each mark met or not, the spread, misses and causes, wrong claims and causes, bytes and
+- [ ] 4.1 `results/SUMMARY-agent-beta19.md`: each mark met or not, every pass's score, misses and causes, wrong claims and causes, bytes and
   calls, model, effort and Claude Code version. Transcripts are checked for local paths and account details before commit.
 - [ ] 4.2 README section; ROADMAP gate table and the sentence under the #814 table on which scores the marks use.
 - [ ] 4.3 `test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
