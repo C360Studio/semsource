@@ -1,6 +1,6 @@
 # Rust sources become code entities, with call links where the path names the function
 
-Approved-by: Coby Leuschke (2026-12-20) sha256:1916d5f692e6
+Approved-by:
 
 Track: design (a new capability, and Requirements in `code-call-graph` and `fusion-gateway`). Implements #681. The
 shape is settled: the owner approved D2 A of #717 ("#717: approve sha256:405b09886b21"): a parser in the family
@@ -16,7 +16,8 @@ Rust is one of the v1 languages and the only one SemSource cannot read. A source
 - A code source accepts `rust`. Functions, methods, structs, enums, unions, traits, impl blocks, modules, constants,
   statics and type aliases become entities.
 - A call links when its path names the function: `f()`, `module::f()`, `Type::f()`, `Self::f()`, and `self.m()` on a
-  method of the type itself. Anything uncertain gets no link.
+  method of the type itself. Anything uncertain gets no link. On a type with type parameters that leaves out some calls
+  a reader could settle, such as `Buffer::<u8>::new()` beside a `new` on `Buffer<u16>` (#822).
 - Every Rust answer about dependents says it is partial, what is never linked, and that #800 tracks the gap.
 - Nothing changes for other languages, except that one kind of build folder is skipped (below). No reseed.
 
@@ -37,10 +38,11 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **Build output.** After a local build, Cargo's output folder holds generated and copied source. We recommend skipping a folder carrying Cargo's own marker, for every code source. Otherwise each user must exclude it by hand.
 - **A second repository for the count.** `semembed` is one source file, so it cannot show that links between files and packages are right. We recommend also counting on a public copy of `ripgrep`, read-only and pinned. Otherwise only our own test files cover that.
 - **Two operators on one type (new since the first approval, D9).** A generic vector often has two multiplications, by a number and by another vector. The rule approved first gives both one name, and one is silently lost. We recommend keeping them apart, with a name that also survives reformatting. Otherwise the loss stays, and fixing it after a release means a reseed.
+- **Methods of generic types (new since the last approval, D10).** When a type takes type parameters, a call to its method links only if no other block of the type has a method of that name and no trait may give it one. Otherwise there is no link, and the note says so. The owner chose this on 2026-12-20: "#681: A, no link when uncertain". Who hits it: anyone asking who calls `new` or `reset` on such a type. It gives up 13 of 4,123 links on `ripgrep` and none on `semembed`; #822 holds them.
 
 ## Non-goals
 
-- Calls on a value and trait methods (#800, settled by #717); a Rust toolchain; macro expansion.
+- Calls on a value and trait methods (#800, settled by #717); comparing type arguments to pick a method (#822); a Rust toolchain; macro expansion.
 - Links into another repository (#682); struct fields, enum variants and macro definitions as entities.
 
 ## Consumers

@@ -44,7 +44,7 @@ Four functions are only handed to a router as values (D5). It has one file, one 
   glob imports, honouring visibility. A local that shadows a function stops the link.
 - A link needs exactly one definition. Two (`#[cfg]` twins in different files, a file reached from two crate roots
   that disagree) give none. Twins in one file share one ID and fold (`source/ast/fold.go:17`).
-- A type alias is followed. A trait method gives no link however it is written (`T::m()`, `<A as T>::m()`).
+- Methods of a type with type parameters follow D10. A type alias is followed. A trait method gives no link however it is written (`T::m()`, `<A as T>::m()`).
 - **IDs.** Scope is the inline module chain, then the self type, then the trait for a trait impl. So `fmt` under
   `Display` and under `Debug` differ, and `from` under `From<A>` and `From<B>` differ. Type arguments count as
   D9 says. Two `impl Foo` blocks in one file are one entity holding both sets of methods.
@@ -98,6 +98,11 @@ Goal: the Definition of Done of #681, with zero wrong links. Non-goals are in `p
 | --- | --- | --- | --- |
 | **A (recommended)** | A trait keeps its arguments, with the impl's own parameters and lifetimes written `_`: `Mul<_>` and `Mul` differ. Layout does not count. A self type still drops arguments that are only its own parameters | One function. Prototyped, not committed. Titles show `_` | nothing |
 | B | Keep the approved sentence | None. Who hits it: generic maths types with `impl<T> Mul<T>` beside `impl<T> Mul`; the second impl and its calls are lost with no note | a fix without a reseed |
+### D10 Methods of a type with type parameters (added after the 1916d5f692e6 approval; D1-D9 are unchanged)
+| Option | What changes | Cost and blast radius | Forecloses |
+| --- | --- | --- | --- |
+| **A (recommended; the owner's choice)** | `Type::f()`, `Self::f()` and `self.m()` link only to the one inherent method of that name, and only when no trait may give the type that name. Type arguments and bounds are never compared. A type without type parameters is certain: its own method always wins | Gives up 13 of 4,123 links on `ripgrep`, ten of them `self.m()` from a block with the method's own bounds, and 0 of 29 on `semembed`. #822 tracks them | nothing |
+| B | Compare type arguments and bounds to pick the block | Each version tried linked a wrong method: bounds, defaulted parameters, `?Sized`. A correct one repeats part of the compiler's type checking | nothing |
 
 **Adopter seam.** A Rust source needs `rust` in `languages`. Doing nothing changes nothing: Rust is never added to a source by itself.
 
@@ -106,13 +111,10 @@ Goal: the Definition of Done of #681, with zero wrong links. Non-goals are in `p
 - Items a macro generates are not seen. A call to one gives no link.
 - An edit to a called file reaches its callers at the next sweep, as for every language (`resolution.go:52`).
 - `new` names many methods. A search for it is ambiguous, as a common method name is in any language today.
-- Overlap with PR #806: both change `fusion-gateway` (different Requirements), `source/fusion/lens/code/code.go` (its
-  edge comment, our domain list) and `ROADMAP.md`. `signature_filter.go`, `code-reference-resolution` and the Java and
-  Python parsers are not touched here. Whichever lands second merges `main`.
+- D10 does not see a trait impl that a macro writes or that stands in a function body, nor a blanket impl of an outside crate other than the standard library.
 
 ## Migration Plan
 Additive. No existing ID or edge changes. A checkout holding build output loses those files under D7 A.
 
 ## Open Questions
-D9 needs the owner's ruling; D1-D8 were approved as A. Recommended: A for every one. D2, D3, D5, D6 and D7 each choose between fixing a
-case users will reach and documenting it; D5 A is the only one that recommends documenting.
+D10 needs the owner's approval in this text; D1-D9 were approved as A. Recommended: A for every one. D5 A and D10 A document a case users will reach instead of fixing it.

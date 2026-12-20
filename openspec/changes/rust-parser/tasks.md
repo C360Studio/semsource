@@ -4,6 +4,8 @@
 
 - [x] 0.1 The owner approved `proposal.md`, `design.md` and the spec deltas (2026-12-19) at sha256:624f2bc1f155.
 - [x] 0.2 The review of the code added D9; the owner approved it (2026-12-20) at sha256:1916d5f692e6.
+- [ ] 0.3 Hold: OPEN-Q proposal awaits owner approval. D10 writes the owner's 2026-12-20 decision into the text, so the
+  owner approves a new digest. A judge's ruling on PR #811 also comes before any code change.
 
 ## 1. Entities (D1, D6)
 
@@ -32,6 +34,12 @@
   - Check: 2.1 passes; parse order does not change a result; an edited callee file is seen on the next parse;
     `scripts/ateam mutate` on the lookup leaves no unexplained survivor; a fuzz target feeds arbitrary bytes to the
     parser and asserts no panic and valid IDs.
+
+- [ ] 2.3 Methods of generic types (D10): drop the two exemptions for generic types, and add #822 to the function note.
+  - Premise: `source/ast/rust/resolve.go:350`; `processor/code-context/dependents.go:342`.
+  - Check: every scenario of the new Requirement, and the review's defaulted type and const parameter, alias, macro,
+    `Self`, `self` and `?Sized` cases, have no edge; a type without type parameters keeps its links; the `ripgrep` and
+    `semembed` counts are posted again.
 
 ## 3. Build output (D7)
 

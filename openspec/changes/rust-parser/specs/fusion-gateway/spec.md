@@ -11,7 +11,8 @@ aliases, and the last text every other kind.
 - **THEN** it reads "This index links a Rust function only to calls whose path names it: f(), module::f(), Type::f(),
   Self::f(), and self.m() on a method of the type itself. It never links a call on any other value, a trait method, a
   function used as a value, a call inside a macro other than the standard assertion and printing macros, or a call from
-  another repository (#800)."
+  another repository (#800). On a type with type parameters it also omits a method whose name another impl block or a
+  trait may give (#822)."
 
 #### Scenario: The type text
 
