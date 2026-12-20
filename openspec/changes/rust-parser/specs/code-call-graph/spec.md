@@ -76,7 +76,8 @@ decides. The method MAY be in any file of the crate. Every edge SHALL name an ID
 ### Requirement: Methods of generic Rust types link only when certain
 
 On a type that declares type or const parameters, `Type::f()`, `Self::f()` and `self.m()` SHALL link only when the type
-has exactly one inherent method of that name and no trait may give the type that name. Type arguments and bounds SHALL
+has exactly one inherent function of that name, with or without `self`, and no trait may give the type that name. A
+`self.m()` call also needs `m` to take `self`. Type arguments and bounds SHALL
 NOT be compared, so a call they would settle has no edge (#822). On any other type an inherent method SHALL win over a
 trait's.
 
@@ -85,6 +86,18 @@ trait's.
 - **GIVEN** `impl Buffer<u8> { fn new() -> Self { .. } }` and `impl Buffer<u16> { fn new() -> Self { .. } }`
 - **WHEN** functions call `Buffer::<u8>::new()`, `Buffer::<u16>::new()` and `Buffer::new()`
 - **THEN** none has an edge
+
+#### Scenario: Two blocks, one method taking self
+
+- **GIVEN** `impl Buffer<u8> { fn size(&self) {} fn go(&self) { self.size() } }` and `impl Buffer<u16> { fn size() {} }`
+- **WHEN** the file is parsed
+- **THEN** `go` has no edge
+
+#### Scenario: An alias, a macro argument and self follow the same rule
+
+- **GIVEN** the types of the next two scenarios
+- **WHEN** the call is written through a type alias, inside `dbg!(..)`, as `Self::reset(self)` or as `self.reset()`
+- **THEN** it has an edge only where the direct path has one
 
 #### Scenario: A trait gives the same name
 
