@@ -201,21 +201,30 @@ const indexRetryWait = 2 * time.Second
 // one a re-run can pass (owner ruling on #424).
 const lifecycleAttempts = 3
 
-// lifecycleAttempt is one read-decide-write pass. conflictOnly reports that
+// lifecycleAttempt is one read-decide-write pass. It takes the listing an
+// earlier pass kept for this request, or makes its own, and keeps it for the
+// waiting requests it covers only when it succeeds: after any failure the
+// re-run and the next request list again (#733). conflictOnly reports that
 // every failure it returns is a revision_mismatch refusal, which wrote nothing,
 // or, for a seed sweep, a transient listing or marker failure.
 func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (resp graph.LifecycleRunResponse, conflictOnly bool, err error) {
-	prefix := c.authority.Org + "." + c.authority.Platform
-	// The head bounds the linker's index lookups below the listing (D3).
-	head, headErr := c.entityStatesHead(ctx)
-	entities, truncated, err := q.queryPrefixAll(ctx, prefix, c.config.maxEntities())
-	if err != nil {
-		return graph.LifecycleRunResponse{}, req.SeedSweep && transientOnly(err), fmt.Errorf("enumerate entities: %w", err)
+	listing := c.shared
+	c.shared = nil
+	reused := listing != nil
+	if !reused {
+		c.lifecycle.beginListing()
+		// The head bounds the linker's index lookups below the listing (D3).
+		head, headErr := c.entityStatesHead(ctx)
+		listed, truncated, err := q.queryPrefixAll(ctx, c.authority.Org+"."+c.authority.Platform, c.config.maxEntities())
+		if err != nil {
+			return graph.LifecycleRunResponse{}, req.SeedSweep && transientOnly(err), fmt.Errorf("enumerate entities: %w", err)
+		}
+		if truncated {
+			return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
+		}
+		listing = &passListing{entities: listed, head: head, headErr: headErr}
 	}
-
-	if truncated {
-		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
-	}
+	entities := listing.entities
 	systemSet := make(map[string]struct{}, len(req.Systems))
 	for _, s := range req.Systems {
 		systemSet[s] = struct{}{}
@@ -275,15 +284,21 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		delete(c.staleSeen, id)
 	}
 
+	links := make(map[string][]message.Triple)
 	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, linkInput{
 		entities: append(slices.Clone(entities), omitted...), applied: applied,
-		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities) - found,
+		head: listing.head, headErr: listing.headErr, budget: c.config.maxEntities() - len(entities) - found,
+		replaced: links,
 	}, conflictOnly || req.SeedSweep && transientOnly(failures), failures)
+	if failures == nil && listing.headErr == nil && c.lifecycle.anyListed() {
+		listing.record(toMark, toClear, links)
+		c.shared = listing
+	}
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
 		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared,
-		"omitted_judged", len(omitted))
+		"omitted_judged", len(omitted), "listing_reused", reused)
 	return resp, conflictOnly, failures
 }
 

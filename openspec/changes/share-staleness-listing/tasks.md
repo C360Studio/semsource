@@ -2,37 +2,37 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md` and the spec delta.
+- [x] 0.1 Owner (or judge) approves `proposal.md` and the spec delta.
 
 ## 1. Tests (`processor/supersession`; each fails on main unless marked a guard)
 
-- [ ] 1.1 Requests for three repositories waiting when a listing starts are served by that one listing, and each
+- [x] 1.1 Requests for three repositories waiting when a listing starts are served by that one listing, and each
   repository gets the marks and clears a literal table gives; the same table holds with one listing each (guard).
-- [ ] 1.2 Requests accepted after the listing began do not use it: the first lists again and sees its change, and the
+- [x] 1.2 Requests accepted after the listing began do not use it: the first lists again and sees its change, and the
   others waiting by then share that new listing.
-- [ ] 1.3 A request merged after the listing began into a waiting one gets a new listing, for an identical request and
+- [x] 1.3 A request merged after the listing began into a waiting one gets a new listing, for an identical request and
   for a delete joining an adjacent delete (guard).
-- [ ] 1.4 Two waiting requests over one scope: the second sees the marker the first wrote and does not write it again;
+- [x] 1.4 Two waiting requests over one scope: the second sees the marker the first wrote and does not write it again;
   absent sets `{x}` then `{y}` from one listing end with only `y` marked.
-- [ ] 1.5 A `revision_mismatch` re-run and a passage newer than the head list again; a failed listing, and a listing a
+- [x] 1.5 A `revision_mismatch` re-run and a passage newer than the head list again; a failed listing, and a listing a
   failed pass used, do not serve the next request (guard).
-- [ ] 1.6 Two roots waiting together, a docs root and a code root: the docs pass links a passage to the only live
+- [x] 1.6 Two roots waiting together, a docs root and a code root: the docs pass links a passage to the only live
   function of that name, then the code pass finds that function's file missing. The function ends marked and the
   passage ends with no link, as with separate listings. A second case removes a link in the first pass.
-- [ ] 1.7 A links-only request waiting between others makes its own listing and both head checks, and the request after
+- [x] 1.7 A links-only request waiting between others makes its own listing and both head checks, and the request after
   it does not use a listing begun before it.
-- [ ] 1.8 No listing is held once no waiting request can use it.
+- [x] 1.8 No listing is held once no waiting request can use it.
 
 ## 2. Implementation
 
-- [ ] 2.1 `lifecycle_queue.go`: a waiting entry records whether a listing began after it was accepted. It is set on
+- [x] 2.1 `lifecycle_queue.go`: a waiting entry records whether a listing began after it was accepted. It is set on
   every waiting entry under the queue lock, before the head is read; an identical merge and a delete union clear it.
   - Premise: `push` merges into a waiting entry in place (`lifecycle_queue.go:65-93`).
-- [ ] 2.2 `lifecycle.go`: `lifecycleAttempt` uses the kept listing and its head when the worker offers one, else lists.
+- [x] 2.2 `lifecycle.go`: `lifecycleAttempt` uses the kept listing and its head when the worker offers one, else lists.
   After a successful pass it applies that pass's marker and link changes to the kept listing. Any failure, a failed
   head read, or a links-only pass drops it.
   - Premise: the head read and listing open `lifecycleAttempt` (`lifecycle.go:207-214`).
-- [ ] 2.3 `doclinks.go`: the linker returns each passage's successful link replacement, an empty one included, so 2.2 can
+- [x] 2.3 `doclinks.go`: the linker returns each passage's successful link replacement, an empty one included, so 2.2 can
   apply it. `linkAfterMarkers` keeps its head refresh as it is.
   - Premise: the holder lookup skips a scheduled passage (`doclinks.go:447`) and equal links skip its exact read
     (`:492`), so a listing missing a written link hides it; the desired group is built at `:682-697`.

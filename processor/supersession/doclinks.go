@@ -292,13 +292,15 @@ type linkLookup interface {
 // linkInput is what one attempt hands the linker: every entity it judged, the
 // markers it applied (true marked, false cleared), the ENTITY_STATES head read
 // before its listing (or the error reading it), and how many more entities the
-// enumeration budget allows.
+// enumeration budget allows. The linker adds to replaced, unless it is nil,
+// each passage whose links it replaced, with the links it wrote, possibly none.
 type linkInput struct {
 	entities []gtypes.EntityState
 	applied  map[string]bool
 	head     uint64
 	headErr  error
 	budget   int
+	replaced map[string][]message.Triple
 }
 
 // linkAfterMarkers runs the linker only when every marker write of the
@@ -708,6 +710,9 @@ func (l *linker) write(ctx context.Context, id string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("reconcile links of %s: %w", id, err)
+	}
+	if l.in.replaced != nil {
+		l.in.replaced[id] = triples
 	}
 	return nil
 }
