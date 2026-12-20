@@ -172,6 +172,35 @@ The staleness service SHALL validate a lifecycle request synchronously, reply wi
   the same delete naming `q.go` arrive
 - **THEN** three passes run in that order, and `q.go`'s entities end with `file_deleted`
 
+#### Scenario: Waiting requests share a listing
+
+- **WHEN** requests for several repositories are waiting when a pass starts its listing, and the passes succeed
+- **THEN** that one listing serves them all, in arrival order
+- **AND** each repository gets the marks, clears and document links its own listing would have given
+
+#### Scenario: A request accepted after the listing began
+
+- **WHEN** a request is accepted, or merges into a waiting one, after a pass started its listing
+- **THEN** that listing does not serve it
+- **AND** it is served by a listing begun later, which other requests waiting by then may share
+
+#### Scenario: A later pass sees an earlier pass's writes
+
+- **WHEN** two waiting requests share a listing, the first pass links a passage to a function, and the second marks that
+  function stale
+- **THEN** the link is removed
+- **AND** a marker the first pass wrote or cleared, with its reason, is what the second pass judges
+
+#### Scenario: A failure is never shared
+
+- **WHEN** a listing fails, or a pass fails after using one
+- **THEN** the pass's re-run, and the next request's pass, make a new listing
+
+#### Scenario: A links-only pass keeps its own listing
+
+- **WHEN** a links-only request runs between requests that share a listing
+- **THEN** it makes its own listing, and the requests after it are not served by one begun before it
+
 ### Requirement: Stop ends a running staleness pass
 
 Stopping the staleness service SHALL cancel the pass that is running and discard the queued requests, and SHALL return within its stop context.

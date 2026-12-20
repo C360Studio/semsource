@@ -292,20 +292,24 @@ type linkLookup interface {
 // linkInput is what one attempt hands the linker: every entity it judged, the
 // markers it applied (true marked, false cleared), the ENTITY_STATES head read
 // before its listing (or the error reading it), and how many more entities the
-// enumeration budget allows.
+// enumeration budget allows. The linker adds to replaced, unless it is nil,
+// each passage whose links it replaced, with the links it wrote, possibly none.
 type linkInput struct {
 	entities []gtypes.EntityState
 	applied  map[string]bool
 	head     uint64
 	headErr  error
 	budget   int
+	replaced map[string][]message.Triple
 }
 
 // linkAfterMarkers runs the linker only when every marker write of the
 // attempt succeeded (failures is nil): links follow the markers the attempt
 // applied (D5), and a failed attempt is re-run or reported, so the next
 // successful one links. Otherwise it returns the attempt's outcome unchanged.
-func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut lifecycleMutator, in linkInput, conflictOnly bool, failures error) (bool, error) {
+// It leaves in in the head the linker used, or the error reading it, which
+// fails the attempt only when a link needed the head.
+func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut lifecycleMutator, in *linkInput, conflictOnly bool, failures error) (bool, error) {
 	if failures != nil {
 		return conflictOnly, failures
 	}
@@ -316,7 +320,7 @@ func (c *Component) linkAfterMarkers(ctx context.Context, look linkLookup, mut l
 	if len(in.applied) > 0 && in.headErr == nil {
 		in.head, in.headErr = c.entityStatesHead(ctx)
 	}
-	return c.reconcileDocLinks(ctx, look, mut, in)
+	return c.reconcileDocLinks(ctx, look, mut, *in)
 }
 
 // reconcileDocLinks links the mentions of every passage the attempt holds
@@ -708,6 +712,9 @@ func (l *linker) write(ctx context.Context, id string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("reconcile links of %s: %w", id, err)
+	}
+	if l.in.replaced != nil {
+		l.in.replaced[id] = triples
 	}
 	return nil
 }

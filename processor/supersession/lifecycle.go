@@ -201,21 +201,18 @@ const indexRetryWait = 2 * time.Second
 // one a re-run can pass (owner ruling on #424).
 const lifecycleAttempts = 3
 
-// lifecycleAttempt is one read-decide-write pass. conflictOnly reports that
+// lifecycleAttempt is one read-decide-write pass. It takes the listing an
+// earlier pass kept for this request, or makes its own, and keeps it for the
+// waiting requests it covers only when it succeeds: after any failure the
+// re-run and the next request list again (#733). conflictOnly reports that
 // every failure it returns is a revision_mismatch refusal, which wrote nothing,
 // or, for a seed sweep, a transient listing or marker failure.
 func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut lifecycleMutator, req graph.LifecycleRunRequest) (resp graph.LifecycleRunResponse, conflictOnly bool, err error) {
-	prefix := c.authority.Org + "." + c.authority.Platform
-	// The head bounds the linker's index lookups below the listing (D3).
-	head, headErr := c.entityStatesHead(ctx)
-	entities, truncated, err := q.queryPrefixAll(ctx, prefix, c.config.maxEntities())
+	listing, retry, err := c.takeListing(ctx, q)
 	if err != nil {
-		return graph.LifecycleRunResponse{}, req.SeedSweep && transientOnly(err), fmt.Errorf("enumerate entities: %w", err)
+		return graph.LifecycleRunResponse{}, req.SeedSweep && retry, err
 	}
-
-	if truncated {
-		return graph.LifecycleRunResponse{}, false, fmt.Errorf("lifecycle enumeration truncated at max_entities")
-	}
+	entities := listing.entities
 	systemSet := make(map[string]struct{}, len(req.Systems))
 	for _, s := range req.Systems {
 		systemSet[s] = struct{}{}
@@ -275,15 +272,21 @@ func (c *Component) lifecycleAttempt(ctx context.Context, q *prefixQuerier, mut 
 		delete(c.staleSeen, id)
 	}
 
-	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, linkInput{
+	in := linkInput{
 		entities: append(slices.Clone(entities), omitted...), applied: applied,
-		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities) - found,
-	}, conflictOnly || req.SeedSweep && transientOnly(failures), failures)
+		head: listing.head, headErr: listing.headErr, budget: c.config.maxEntities() - len(entities) - found,
+		replaced: make(map[string][]message.Triple),
+	}
+	conflictOnly, failures = c.linkAfterMarkers(ctx, q, mut, &in, conflictOnly || req.SeedSweep && transientOnly(failures), failures)
+	// Any failed head read drops the listing, this pass's refresh included.
+	if failures == nil && in.headErr == nil {
+		c.keepListing(listing, toMark, toClear, in.replaced)
+	}
 
 	c.logger.Info("lifecycle pass complete",
 		"org", req.Org, "systems", req.Systems, "reason", req.Reason, "root_path", req.RootPath,
 		"entities", resp.Entities, "paths", resp.Paths, "marked", resp.Marked, "cleared", resp.Cleared,
-		"omitted_judged", len(omitted))
+		"omitted_judged", len(omitted), "listing_reused", listing.reused)
 	return resp, conflictOnly, failures
 }
 
@@ -315,7 +318,7 @@ func (c *Component) linksOnlyAttempt(ctx context.Context, q *prefixQuerier, mut 
 	if after, err := c.entityStatesHead(ctx); err != nil || after != head {
 		return graph.LifecycleRunResponse{}, false, fmt.Errorf("%w (head %d before, %d after, %v)", errListingMoved, head, after, err)
 	}
-	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, linkInput{
+	conflictOnly, err := c.linkAfterMarkers(ctx, q, mut, &linkInput{
 		entities: entities, applied: map[string]bool{},
 		head: head, headErr: headErr, budget: c.config.maxEntities() - len(entities),
 	}, true, nil)
