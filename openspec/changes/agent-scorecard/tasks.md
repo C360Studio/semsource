@@ -78,10 +78,16 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
     the owner would call v1. The summary marks the scores one answer could flip, and says what one pass cannot show. The approved
     `proposal.md` is left as approved, since an edit would void its digest; this task overrides its repeat rule and its cap.
   - Everything stops at the first limit error, or if any session reports `isUsingOverage` true.
-- [ ] 3.3 Baseline arm, one pass: 18 more runs.
+- [x] 3.3 Baseline arm, one pass: 18 more runs. Done 2026-12-20, all answered.
 - [ ] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with `agent/leg-hook.sh`
   as `LEG_HOOK`: 39 more runs, no repeats.
-- [ ] 3.5 Items outside the keys: `agent/judge.py` checks the "what calls X?" questions; a person judges the rest from its page.
+  - 2026-12-20: osh-t0, osh-t1 and rel-t0 done, 25 runs, all answered. **rel-t1 not run**: `run-legs.sh` stopped its stack at
+    11 GiB free disk while the embedding index was 40% built, before any session; 14 runs remain. The Tier 1 SemSource container
+    alone had grown to 2.5 GB. A first rel-t0 attempt seeded nothing, because `run-legs.sh` reads the sem* corpora from `rel/`.
+- [x] 3.5 Items outside the keys: `agent/judge.py` checks the "what calls X?" questions; a person judges the rest from its page.
+  - 2026-12-20: 73 checked by script; 195 judged by two fresh agents given only the page, which does not name the arm. One
+    override: the 12 I05 callers in semteams call `semstreams`' `NewBaseMessage`, not semengine's, which I05 asks for; the judge
+    had marked them true and named exactly that doubt. All verdicts are in `results/agent-beta19/verdicts.json`.
 
 ## 4. Report
 

@@ -1,0 +1,146 @@
+{
+ "id": "I06",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/api/workbench.ts",
+    "symbol": "loadInventory",
+    "line": 102,
+    "why": "Only caller of parseSourceManifest; fetches the route advertised as source_inventory and parses the result."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/routes/+page.svelte",
+    "symbol": "bootstrap",
+    "line": 25,
+    "why": "Bootstrap controller that calls loadInventory (and so parseSourceManifest) after loading capabilities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "buildWorkbenchCapabilities",
+    "line": 145,
+    "why": "Advertises queries.source_inventory as GET /source-manifest/sources, which the UI resolves."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "capabilityForSignal",
+    "line": 370,
+    "why": "Builds the advertised method/route capability entry for source_inventory."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "handleWorkbenchCapabilities",
+    "line": 120,
+    "why": "Serves the capabilities JSON that holds the source_inventory route."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "marshalManifest",
+    "line": 221,
+    "why": "Builds the ManifestPayload (namespace, sources, timestamp), marshals it and stores it in responseData."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "ManifestPayload",
+    "line": 15,
+    "why": "Go struct whose JSON (namespace/sources/timestamp) matches the TS SourceManifest that is parsed."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/config.go",
+    "symbol": "ManifestSource",
+    "line": 69,
+    "why": "Go struct for each source entry, mirroring the TS ManifestSource fields."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "startManifest",
+    "line": 196,
+    "why": "Calls marshalManifest to build the initial manifest response."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "publishManifest",
+    "line": 243,
+    "why": "Calls marshalManifest to rebuild the manifest response when sources change."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "RegisterHTTPHandlers",
+    "line": 763,
+    "why": "Maps GET <prefix>sources to handleSources and <prefix>capabilities to handleWorkbenchCapabilities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "handleSources",
+    "line": 814,
+    "why": "Serves the stored responseData manifest JSON as application/json on GET."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 14,
+ "tools": {
+  "code_context": 8,
+  "code_impact": 2,
+  "code_search": 4
+ },
+ "bytes": 57287,
+ "cost_usd": 0.330673,
+ "usage": {
+  "input_tokens": 14,
+  "cache_creation_input_tokens": 29104,
+  "cache_read_input_tokens": 94625,
+  "output_tokens": 3943,
+  "output_tokens_details": {
+   "thinking_tokens": 248
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 29104,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 16,
+ "seconds": 43,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

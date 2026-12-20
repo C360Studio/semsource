@@ -1,0 +1,102 @@
+{
+ "id": "OR06",
+ "corpus": "osh",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "commit",
+    "repository": "github-com-opensensorhub-osh-core",
+    "commit": "ee2ec047f0ecbdf55e0873ab8b66e08b0cdd3691",
+    "why": "\"[Core] Add support for variable expansion in config file\" — added expansion to ModuleConfigJsonFile and ModuleUtils."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java",
+    "symbol": "expand",
+    "line": 293,
+    "why": "Core ${...} expansion implementation (with lazy $${} flag); expand(String) at line 253 calls it."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java",
+    "symbol": "getValue",
+    "line": 348,
+    "why": "Resolves env;/prop;/file; prefixes and defaults during expansion."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java",
+    "symbol": "JsonReaderWithVarExpansion",
+    "line": 351,
+    "why": "nextString() expands every JSON string of the module config file via ModuleUtils.expand(str, true)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java",
+    "symbol": "readJSON",
+    "line": 305,
+    "why": "Reads the config file through JsonReaderWithVarExpansion."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java",
+    "symbol": "getKeyStoreInfo",
+    "line": 463,
+    "why": "Expands keyStorePath, keyStorePassword, keyAlias with ModuleUtils.expand."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/impl/service/HttpServer.java",
+    "symbol": "getTrustStoreInfo",
+    "line": 483,
+    "why": "Expands trustStorePath and trustStorePassword with ModuleUtils.expand."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 5,
+ "tools": {
+  "shell": 5
+ },
+ "bytes": 13879,
+ "cost_usd": 0.11786060000000001,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 7389,
+  "cache_read_input_tokens": 29903,
+  "output_tokens": 2636,
+  "output_tokens_details": {
+   "thinking_tokens": 119
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 7389,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 7,
+ "seconds": 30,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

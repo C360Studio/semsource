@@ -1,0 +1,89 @@
+{
+ "id": "OR03",
+ "corpus": "osh",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "config",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "lib-ogc/swe-common-core/build.gradle",
+    "line": 10,
+    "name": "io.github.kostaskougios:cloning",
+    "version": "1.10.3",
+    "why": "Only Gradle declaration of the com.rits.cloning library, as an api dependency (exposed transitively)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java",
+    "line": 27,
+    "symbol": "ConfigCloner",
+    "why": "Extends com.rits.cloning.Cloner and registers custom IFastCloner implementations."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java",
+    "line": 101,
+    "symbol": "cloneAsTemplatePermission",
+    "why": "Uses new Cloner().deepClone(this) in class ModulePermissions."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java",
+    "line": 132,
+    "symbol": "ProcessFlowDiagram",
+    "why": "Constructor deep-clones the process chain with com.rits.cloning.Cloner."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java",
+    "line": 327,
+    "symbol": "getExecutableInstance",
+    "why": "SMLUtils method that creates a com.rits.cloning.Cloner to clone the process."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 4,
+ "tools": {
+  "shell": 4
+ },
+ "bytes": 7304,
+ "cost_usd": 0.0871508,
+ "usage": {
+  "input_tokens": 10,
+  "cache_creation_input_tokens": 5150,
+  "cache_read_input_tokens": 16054,
+  "output_tokens": 2135,
+  "output_tokens_details": {
+   "thinking_tokens": 163
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 5150,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 6,
+ "seconds": 27,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

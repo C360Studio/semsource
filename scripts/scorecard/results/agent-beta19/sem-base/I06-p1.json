@@ -1,0 +1,155 @@
+{
+ "id": "I06",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/api/workbench.ts",
+    "symbol": "loadInventory",
+    "line": 102,
+    "why": "Only non-test caller of parseSourceManifest; fetches the advertised source_inventory GET route and parses the response."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/state/bootstrap.ts",
+    "symbol": "createBootstrapController",
+    "why": "Calls dependencies.loadInventory after capabilities load, which triggers parseSourceManifest."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/routes/+page.svelte",
+    "why": "Wires loadInventory(fetch, …) into the bootstrap controller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "buildWorkbenchCapabilities",
+    "line": 145,
+    "why": "Advertises source_inventory as GET /source-manifest/sources, which is the href loadInventory resolves."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "handleWorkbenchCapabilities",
+    "line": 120,
+    "why": "Serves the capabilities document that contains the source_inventory advertisement."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "capabilityForSignal",
+    "line": 370,
+    "why": "Builds the advertised capability entry (method, href, readiness) for source_inventory."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "ManifestPayload",
+    "why": "Go type of the JSON: namespace, sources, timestamp, matching the TS SourceManifest."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/config.go",
+    "symbol": "ManifestSource",
+    "line": 69,
+    "why": "Go type of each source entry; its JSON tags match the TS ManifestSource fields (watch always emitted)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "marshalManifest",
+    "line": 221,
+    "why": "Builds the ManifestPayload (namespace, sources, time.Now) and caches the marshaled bytes in responseData."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "startManifest",
+    "line": 196,
+    "why": "Seeds manifestSources from config and calls marshalManifest at startup; the same bytes answer the NATS query."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "RegisterHTTPHandlers",
+    "why": "Registers GET <prefix>sources to handleSources."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "handleSources",
+    "line": 814,
+    "why": "Serves the cached manifest JSON (responseData) that parseSourceManifest parses."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "manifestComponentConfig",
+    "line": 761,
+    "why": "Builds the source-manifest config (namespace=org, sources list) that becomes the manifest content."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/ingest.go",
+    "symbol": "sourceEntryToManifestSource",
+    "line": 289,
+    "why": "Converts config.SourceEntry to ManifestSource (through ManifestSourceFromEntry) for the manifest sources."
+   }
+  ],
+  "complete": true
+ },
+ "cut": 0,
+ "calls": 7,
+ "tools": {
+  "shell": 7
+ },
+ "bytes": 37021,
+ "cost_usd": 0.2412968,
+ "usage": {
+  "input_tokens": 14,
+  "cache_creation_input_tokens": 18359,
+  "cache_read_input_tokens": 62244,
+  "output_tokens": 4096,
+  "output_tokens_details": {
+   "thinking_tokens": 296
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 18359,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 9,
+ "seconds": 44,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}
