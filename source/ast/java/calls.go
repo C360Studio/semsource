@@ -67,9 +67,6 @@ type classMembers struct {
 	// superInterfaces holds what an interface extends, as written, for the
 	// member-type walk only (#813).
 	superInterfaces []string
-	// constants names what an interface body declares besides methods and types.
-	// It only tells a constant from a type in a call (constantInScope).
-	constants map[string]bool
 }
 
 // fieldAccess is a field's declared visibility, deciding whether an ancestor
@@ -189,7 +186,6 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 			}
 		}
 	case "interface_declaration", "annotation_type_declaration":
-		cm.constants = constantNames(body, content)
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
 			if child.Type() == "method_declaration" {
@@ -203,47 +199,6 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 	// extractEnum and extractRecord create the type entity and stop, so a call
 	// to an enum method has no entity to target and must stay inert
 	// (methodCandidates).
-}
-
-// constantNames reads the names of an interface or annotation body's constants.
-func constantNames(body *sitter.Node, content []byte) map[string]bool {
-	names := make(map[string]bool)
-	for i := 0; i < int(body.NamedChildCount()); i++ {
-		decl := body.NamedChild(i)
-		if decl.Type() != "constant_declaration" {
-			continue
-		}
-		for j := 0; j < int(decl.NamedChildCount()); j++ {
-			if name := decl.NamedChild(j).ChildByFieldName("name"); name != nil {
-				names[string(content[name.StartByte():name.EndByte()])] = true
-			}
-		}
-	}
-	return names
-}
-
-// constantInScope reports whether name is a constant of an interface that the
-// type at scope in this file, or one enclosing it, is or inherits from. Such a
-// name is a variable and never a type (JLS 6.4.2).
-func (p *Parser) constantInScope(name, scope string) bool {
-	for ; scope != ""; scope = outerScope(scope) {
-		cm := p.selfByScope[scope]
-		if cm == nil {
-			continue
-		}
-		start := classRef{cm: cm, rel: p.selfRel}
-		visited := map[string]bool{classKey(start): true}
-		level := []classRef{start}
-		for depth := 0; depth <= ancestorDepthCap && len(level) > 0; depth++ {
-			for _, cr := range level {
-				if cr.cm.constants[name] {
-					return true
-				}
-			}
-			level, _ = p.nextAncestors(level, visited, true)
-		}
-	}
-	return false
 }
 
 // addMethod records one method_declaration's overload signature under its name,
@@ -910,9 +865,6 @@ func (p *Parser) callTargetID(node *sitter.Node, content []byte, cs callScope) s
 	cm, rel, external := p.resolveClass(name, cs.relPath, cs.scope)
 	if external != "" {
 		return "external:" + external + "." + method
-	}
-	if cm != nil && p.constantInScope(name, cs.scope) {
-		return "" // an interface constant, whose type is not read (#819)
 	}
 	return p.methodIDIn(classRef{cm: cm, rel: rel}, method, argc)
 }

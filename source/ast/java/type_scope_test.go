@@ -365,13 +365,12 @@ class Service extends Exception { Service at; }`}, map[string][]string{svc + ":a
 	}
 }
 
-// TestParseFile_UnindexedMembersGiveNoCall: a record's, enum's, interface
-// constant's or annotation element's declaration is not an entity (#819), so a
-// call it may answer links to nothing, never to the inherited method or the type
-// it hides. Records and enums give no inherited call either: their own methods,
-// accessors and implicit ones (Enum.name) are not read, so which one a call binds
-// is unknown.
-// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+// TestParseFile_UnindexedMembersGiveNoCall: a call whose receiver type is a
+// record or enum links to nothing until #819. What such a type declares, its
+// accessors and its implicit methods (Enum.name) are not indexed, so an override
+// cannot be told from a method it inherits. A class receiver still links, and an
+// annotation's element, not indexed either, gives nothing.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
 func TestParseFile_UnindexedMembersGiveNoCall(t *testing.T) {
 	const svc = "a/Service.java:Service"
 	const named = `package a;
@@ -389,7 +388,8 @@ public interface Named { default String title() { return "default"; } default St
     String label(Label l) { return l.title(); }
     String other(Other o) { return o.title(); }
     String state(State s) { return s.title(); }
-    String plain(Plain s) { return s.name(); }
+    String plainName(Plain s) { return s.name(); }
+    String plainTitle(Plain s) { return s.title(); }
     String kept(Kept k) { return k.title(); }
 `
 	calls := func(edges []string) []string {
@@ -402,7 +402,8 @@ public interface Named { default String title() { return "default"; } default St
 		return out
 	}
 	receivers := map[string][]string{
-		svc + ":run": {}, svc + ":label": {}, svc + ":other": {}, svc + ":state": {}, svc + ":plain": {},
+		svc + ":run": {}, svc + ":label": {}, svc + ":other": {}, svc + ":state": {},
+		svc + ":plainName": {}, svc + ":plainTitle": {},
 		svc + ":kept": {"call a/Named.java:Named:title"},
 	}
 	for _, tc := range []struct {
@@ -417,21 +418,17 @@ public interface Named { default String title() { return "default"; } default St
 			"a/Service.java": "package a;\npublic class Service {" + types + uses + "}"}, receivers},
 		{"top-level types of the caller's file", map[string]string{"a/Named.java": named,
 			"a/Service.java": "package a;\npublic class Service {" + uses + "}" + types}, receivers},
+		{"top-level types, each in its own file", map[string]string{"a/Named.java": named,
+			"a/Line.java":    "package a;\npublic record Line(int n) implements Named { @Override public String title() { return \"line\"; } }",
+			"a/Label.java":   "package a;\npublic record Label(String title) implements Named {}",
+			"a/Other.java":   "package a;\npublic record Other(int n) implements Named {}",
+			"a/State.java":   "package a;\npublic enum State implements Named { ON, OFF; public String title() { return \"state\"; } }",
+			"a/Plain.java":   "package a;\npublic enum Plain implements Named { ON }",
+			"a/Kept.java":    "package a;\npublic class Kept implements Named {}",
+			"a/Service.java": "package a;\npublic class Service {" + uses + "}"}, receivers},
 		{"an annotation's element", map[string]string{
 			"a/Service.java": "package a;\n@interface Tag { String value(); }\nclass Service { String run(Tag t) { return t.value(); } }"},
 			map[string][]string{svc + ":run": {}}},
-		{"an interface's constant hides a type of its name", map[string]string{
-			"a/JSON.java":    "package a;\npublic class JSON { public static void load() {} }",
-			"a/Base.java":    "package a;\npublic interface Base { Codec JSON = null; }",
-			"a/Formats.java": "package a;\npublic interface Formats extends Base { default void own() { JSON.load(); } }",
-			"a/Service.java": `package a;
-public class Service implements Formats {
-    void run() { JSON.load(); }
-    static class In { void deep() { JSON.load(); } }
-}
-class Free { void run() { JSON.load(); } }`}, map[string][]string{
-			svc + ":run": {}, svc + ":In:deep": {}, "a/Formats.java:Formats:own": {},
-			"a/Service.java:Free:run": {"call a/JSON.java:JSON:load"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := typeEdges(t, tc.files)
