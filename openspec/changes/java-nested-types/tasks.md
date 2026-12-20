@@ -27,7 +27,7 @@
 
 - [x] 3.1 Rerun the osh-core comparison with the built code, with parse time, and post it on the PR.
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor, the same-depth check included.
-- [ ] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration` on the touched packages.
+- [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration` on the touched packages.
 - [x] 3.4 File the issue the second decision names, for the judge to place. Filed as #819.
 
 ## 4. Archive
