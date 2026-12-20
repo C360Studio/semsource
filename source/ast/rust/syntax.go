@@ -3,6 +3,8 @@ package rust
 import (
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	sitter "github.com/smacker/go-tree-sitter"
 
@@ -272,7 +274,7 @@ func (x *extractor) implBlock(n *sitter.Node, m *scopeMod, parent *ast.CodeEntit
 	if len(impl.self) == 1 && slices.Contains(params, impl.self[0]) {
 		impl.self = nil // a blanket impl: no one type
 	}
-	self := typeLabel(selfType, params, x.src)
+	self := selfLabel(selfType, params, x.src)
 	scope := appended(m.scope, self)
 	// The title is also the ID's last part, as for every symbol: a version diff
 	// matches a symbol whose ID was cut by its title.
@@ -543,9 +545,9 @@ func pathOf(n *sitter.Node, src []byte) []string {
 	return nil
 }
 
-// typeLabel is a type's text for an entity ID. Type arguments that are only the
-// impl's own parameters say nothing, so `Foo<T>` reads `Foo`.
-func typeLabel(n *sitter.Node, params []string, src []byte) string {
+// selfLabel is a self type's label. Type arguments that are only the impl's own
+// parameters say nothing, so `Foo<T>` reads `Foo`.
+func selfLabel(n *sitter.Node, params []string, src []byte) string {
 	if n.Type() == "generic_type" {
 		plain := true
 		eachNamed(n.ChildByFieldName("type_arguments"), func(a *sitter.Node) {
@@ -558,7 +560,71 @@ func typeLabel(n *sitter.Node, params []string, src []byte) string {
 			n = n.ChildByFieldName("type")
 		}
 	}
-	return collapse(text(n, src))
+	return typeLabel(n, params, src)
+}
+
+// typeLabel is a type's text for an entity ID, the same however the source is
+// laid out, with `_` for each of the impl's own parameters: two impls that differ
+// only in those would overlap, and renaming one must not move the ID.
+func typeLabel(n *sitter.Node, params []string, src []byte) string {
+	var toks []string
+	var walk func(n *sitter.Node)
+	walk = func(n *sitter.Node) {
+		switch {
+		case strings.HasSuffix(n.Type(), "_comment"):
+		case n.Type() == "lifetime":
+			s := text(n, src)
+			if s != "'static" {
+				s = "'_"
+			}
+			toks = append(toks, s)
+		case n.ChildCount() == 0:
+			s := text(n, src)
+			p := n.Parent()
+			if !lastSegment(n) && slices.Contains(params, s) {
+				s = "_"
+			}
+			last := len(toks) - 1
+			oneTuple := p != nil && p.Type() == "tuple_type" && p.NamedChildCount() == 1
+			if (s == ">" || s == ")" || s == "]") && last >= 0 && toks[last] == "," && !oneTuple {
+				toks = toks[:last]
+			}
+			toks = append(toks, s)
+		default:
+			for i := 0; i < int(n.ChildCount()); i++ {
+				walk(n.Child(i))
+			}
+		}
+	}
+	walk(n)
+	var b strings.Builder
+	for i, s := range toks {
+		if i > 0 && (wordEnd(toks[i-1]) && wordStart(s) || slices.Contains([]string{",", ";", "->", "+", "="}, toks[i-1]) || slices.Contains([]string{"->", "+", "="}, s)) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(s)
+	}
+	return b.String()
+}
+
+// lastSegment reports the T of `m::T`, which is never a type parameter.
+func lastSegment(n *sitter.Node) bool {
+	p := n.Parent()
+	if p == nil || !strings.HasPrefix(p.Type(), "scoped_") {
+		return false
+	}
+	name := p.ChildByFieldName("name")
+	return name != nil && name.Equal(n)
+}
+
+func wordEnd(s string) bool {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+func wordStart(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return r == '_' || r == '\'' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // typeParams lists an item's type and const parameters.

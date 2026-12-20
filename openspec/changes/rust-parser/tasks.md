@@ -18,7 +18,7 @@
 - [x] 1.3 The test marker.
   - Premise: `source/ast/entities.go:285`.
   - Check: an inline test module, a file behind `#[cfg(test)] mod`, and `tests/` are marked; their neighbours are not.
-- [ ] 1.4 Type arguments in an impl's ID (D9).
+- [x] 1.4 Type arguments in an impl's ID (D9).
   - Premise: `source/ast/rust/syntax.go:548`.
   - Check: the two new scenarios fail before and pass after; `ripgrep`'s entity and link counts are posted again.
 

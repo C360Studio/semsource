@@ -162,6 +162,50 @@ impl !Send for P {}
 	ix.noDangling()
 }
 
+// spec: rust-symbol-extraction / Rust entity IDs separate what Rust separates
+func TestOperatorImplsStayApart(t *testing.T) {
+	ix := parseTree(t, tree{"v.rs": `struct V<T>(T);
+impl<T: Copy> Mul<T> for V<T> { fn mul(self, k: T) { scale(); } }
+impl<T: Copy> Mul for V<T> { fn mul(self, o: Self) { dot(); } }
+fn scale() {}
+fn dot() {}
+`})
+	one, two := ix.get("v.rs#impl Mul<_> for V"), ix.get("v.rs#impl Mul for V")
+	if one.ID == two.ID || ix.get("v.rs#mul@2").ID == ix.get("v.rs#mul@3").ID {
+		t.Error("the two impls share an ID")
+	}
+	ix.wantCalls("v.rs#mul@2", "v.rs#scale")
+	ix.wantCalls("v.rs#mul@3", "v.rs#dot")
+	ix.noDangling()
+}
+
+// spec: rust-symbol-extraction / Rust entity IDs separate what Rust separates
+func TestImplTitleIgnoresLayoutAndParameterNames(t *testing.T) {
+	for _, tt := range []struct{ title, a, b string }{
+		{"impl From<(Vec<_>, A)> for P", "impl<T> From<(Vec<T>, A)> for P", "impl<U> From<(\n\tVec<U>, // x\n\tA,\n)> for P"},
+		{"impl Visitor<'_> for V", "impl<'de> Visitor<'de> for V", "impl<'a> Visitor< 'a > for V"},
+		{"impl Tr<&'_ mut _> for Foo", "impl<'a, T> Tr<&'a mut T> for Foo<'a, T>", "impl<'b, U> Tr<&'b  mut U> for Foo<'b, U>"},
+		{"impl Tr for [_; _]", "impl<T, const N: usize> Tr for [T; N]", "impl<U, const M: usize> Tr for [U;M]"},
+		{"impl Tr<_::Item> for P", "impl<T: I> Tr<T::Item> for P", "impl<U: I> Tr<U :: Item> for P"},
+		{"impl Tr for Box<dyn Fn(u8) -> &'static str + Send>", "impl Tr for Box<dyn Fn(u8) -> &'static str + Send>", "impl Tr for Box<dyn Fn( u8 )->&'static str+Send>"},
+	} {
+		method := func(header string) string {
+			ix := parseTree(t, tree{"p.rs": header + " { fn m() {} }"})
+			ix.get("p.rs#" + tt.title)
+			return ix.get("p.rs#m").ID
+		}
+		if a, b := method(tt.a), method(tt.b); a != b {
+			t.Errorf("%s: %s and %s", tt.title, a, b)
+		}
+	}
+	// Not parameters, and not one type.
+	ix := parseTree(t, tree{"p.rs": "impl<T> Tr<m::T> for P {}\nimpl Tr<(A,)> for P {}\nimpl Tr<(A)> for P {}"})
+	ix.get("p.rs#impl Tr<m::T> for P")
+	if ix.get("p.rs#impl Tr<(A, )> for P").ID == ix.get("p.rs#impl Tr<(A)> for P").ID {
+		t.Error("a one-element tuple and its element share an ID")
+	}
+}
+
 // spec: rust-symbol-extraction / Rust test code is marked as test code
 func TestTestCodeIsMarked(t *testing.T) {
 	ix := parseTree(t, tree{
@@ -240,7 +284,7 @@ impl Drain for Vec<Q> {}
 		"src/b.rs#impl Drain for Q":             {{q}, {drain}},
 		"src/b.rs#impl Drain for R":             {{ix.get("src/b.rs#R").ID}, {drain}},
 		"src/b.rs#impl std::fmt::Display for Q": {{q}, nil},
-		"src/b.rs#impl Drain for T":             {nil, {drain}},
+		"src/b.rs#impl Drain for _":             {nil, {drain}},
 		"src/b.rs#impl !Drain for Q":            {{q}, nil},
 		"src/b.rs#impl Q":                       {{q}, nil},
 		"src/b.rs#impl Drain for Vec<Q>":        {nil, {drain}},
