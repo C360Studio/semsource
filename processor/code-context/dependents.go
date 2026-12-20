@@ -342,7 +342,8 @@ const (
 	rustCallableNote = "This index links a Rust function only to calls whose path names it: f(), module::f(), " +
 		"Type::f(), Self::f(), and self.m() on a method of the type itself. It never links a call on any other " +
 		"value, a trait method, a function used as a value, a call inside a macro other than the standard " +
-		"assertion and printing macros, or a call from another repository (#800)."
+		"assertion and printing macros, or a call from another repository (#800). On a type with type parameters it " +
+		"also omits a method whose name another impl block or a trait may give (#822)."
 	rustTypeNote = "This index links a Rust type or trait only to its impl blocks. It never links a derive, a " +
 		"field, parameter or return type, a supertrait, a use inside a body, or a use from another repository (#800)."
 	rustOtherNote = "This index links no use of this kind of Rust symbol (#800)."

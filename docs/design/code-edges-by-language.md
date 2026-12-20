@@ -202,8 +202,8 @@ A call links where its path names the function: `f()`, `module::f()`, `Type::f()
 declarations from each crate root, then `use` declarations, globs, re-exports, type
 aliases and visibility, and crosses crates only through a `path` dependency in
 `Cargo.toml`. A name with two possible definitions gets no edge. Type arguments are never
-compared, so `new` on both `Buffer<u8>` and `Buffer<u16>` is two definitions. A method whose impl block holds for
-some type arguments only gets no edge when a trait may give the type the same name. The arguments of the
+compared, so `new` on both `Buffer<u8>` and `Buffer<u16>` is two definitions. A method of a type with type
+parameters gets no edge when a trait may give the type the same name, `self.m()` included (#822). The arguments of the
 standard assertion and printing macros are read as expressions; no macro is expanded.
 
 A call on any other value (`x.m()`), a trait method, a call in another macro and a
@@ -215,7 +215,7 @@ only, with no edge to an ID nothing emitted:
 | Repository | Linked call sites | Calls on a value | Other calls not linked |
 | --- | --- | --- | --- |
 | `C360Studio/semembed` at `ac52a62` (1 file) | 29 | 306 | 138 |
-| `BurntSushi/ripgrep` at `3e85c6c` (105 files) | 4,123 | 10,123 | 3,183 |
+| `BurntSushi/ripgrep` at `3e85c6c` (105 files) | 4,110 | 10,123 | 3,196 |
 
 The last column is mostly the standard library, other crates and tuple constructors. On
 `semembed` 11 of the calls on a value reach its own methods.

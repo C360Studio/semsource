@@ -305,7 +305,7 @@ func (r *resolver) onSelf(m *mod, impl *implDecl, name string, onSelf bool) foun
 	self := r.unalias(r.path(m, impl.self, nsType))
 	res := found{unknown: self.unknown}
 	for _, d := range self.defs {
-		res.add(r.associated(d, name, impl, onSelf, m))
+		res.add(r.associated(d, name, onSelf, m))
 	}
 	return res
 }

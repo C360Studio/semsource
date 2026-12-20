@@ -411,100 +411,140 @@ func TestSelfInALocalImplIsTheLocalType(t *testing.T) {
 	ix.wantCalls("lib.rs#n")
 }
 
-// Type arguments are never compared: two inherent methods of one name give no
-// link, nor does one whose block holds for some arguments only when a trait
-// gives the type that name.
-// spec: code-call-graph / Rust calls link only where the path names the function
+// Type arguments are never compared. On a type with type or const parameters a
+// method links only when it is the one inherent function of its name and no
+// trait may give the name. The fixture is written to compile as a library.
+// spec: code-call-graph / Methods of generic Rust types link only when certain
 // spec: code-call-graph / Uncertain Rust calls never produce an edge
 func TestGenericTypesMethods(t *testing.T) {
 	ix := parseTree(t, tree{
 		"lib.rs": `mod other;
+pub trait Reset { fn reset(&mut self); }
+pub struct Session;
+
+// Two blocks, one name.
 pub struct Buffer<T>(T);
-trait Reset { fn reset(&self); }
-impl Buffer<u8> { fn reset(&self) {} fn new() -> Self { Buffer(0) } fn only() {} }
-impl Reset for Buffer<u16> { fn reset(&self) { self.reset(); } }
+impl Buffer<u8> { fn new() -> Self { Buffer(0) } fn only() {} fn reset(&mut self) {} }
 impl Buffer<u16> { fn new() -> Self { Buffer(0) } }
-impl<T> Buffer<T> { fn any(&self) { self.every(); Self::only(); } }
+impl Reset for Buffer<u16> { fn reset(&mut self) {} }
+impl<T> Buffer<T> { fn any(&self) { self.every(); } fn any_type(&self) { Self::every(self); } }
 impl<U> Buffer<U> { fn every(&self) {} }
 type Bytes = Buffer<u8>;
-fn clear() { Buffer::<u16>::reset(&Buffer(0u16)); }
-fn bytes() { Buffer::<u8>::new(); Bytes::new(); }
-fn one() { Buffer::<u8>::only(); Bytes::only(); Buffer::only(); Bytes::any(); }
+fn new_u8() -> Buffer<u8> { Buffer::<u8>::new() }
+fn new_u16() -> Buffer<u16> { Buffer::<u16>::new() }
+fn new_alias() -> Bytes { Bytes::new() }
+fn clear(b: &mut Buffer<u16>) { Buffer::<u16>::reset(b); }
+fn only_u8() { Buffer::<u8>::only(); }
+fn only_alias() { Bytes::only(); }
+fn only_inferred() { Buffer::only(); }
 
+// Two blocks, one of the two functions taking self.
+struct Meter<T>(T);
+impl Meter<u8> { fn read(&self) {} fn poll(&self) { self.read(); } }
+impl Meter<u16> { fn read() {} }
+
+// A bound decides whether the block applies.
 struct Cache<T>(T);
-struct Session;
-impl<T: Default> Cache<T> { fn reset(&mut self) { self.0 = T::default(); } fn size(&self) {} }
-impl Reset for Cache<Session> { fn reset(&mut self) {} }
+impl<T: Default> Cache<T> { fn reset(&mut self) { self.0 = T::default(); } fn same_block(&mut self) { self.reset(); } }
+impl<T: Default> Cache<T> { fn again(&mut self) { self.reset(); } fn again_type(&mut self) { Self::reset(self); } }
+impl Reset for Cache<Session> { fn reset(&mut self) { self.0 = Session; } }
+impl Cache<Session> { fn cache_self(&mut self) { self.reset(); } fn cache_type(&mut self) { Self::reset(self); } }
 type Sessions = Cache<Session>;
-fn bounded(c: &mut Cache<Session>) { Cache::<Session>::reset(c); Sessions::reset(c); }
-impl Cache<Session> { fn both(&mut self) { self.reset(); Self::reset(self); assert!(Self::reset(self)); self.size(); } }
+fn cache_session(c: &mut Cache<Session>) { Cache::<Session>::reset(c); }
+fn cache_u32(c: &mut Cache<u32>) { Cache::<u32>::reset(c); }
+fn cache_alias(c: &mut Sessions) { Sessions::reset(c); }
+fn cache_macro(c: &mut Sessions) { dbg!(Sessions::reset(c)); }
 struct Pool<T>(T);
-impl<T> Pool<T> where T: Default { fn reset(&self) {} }
-impl Reset for Pool<Session> { fn reset(&self) {} }
-fn clause(p: &Pool<Session>) { Pool::<Session>::reset(p); }
+impl<T> Pool<T> where T: Default { fn reset(&mut self) {} }
+impl Reset for Pool<Session> { fn reset(&mut self) {} }
+fn pool(p: &mut Pool<Session>) { Pool::<Session>::reset(p); }
 
+// A default fixes an argument the block does not write.
+struct Local;
+struct Remote;
+struct Store<T, S = Local>(T, S);
+impl<T> Store<T> { fn reset(&mut self) {} }
+impl<T> Reset for Store<T, Remote> { fn reset(&mut self) {} }
+impl<T> Store<T, Remote> { fn store_self(&mut self) { self.reset(); } fn store_type(&mut self) { Self::reset(self); } }
+type RemoteStore = Store<u32, Remote>;
+fn store_direct(s: &mut Store<u32, Remote>) { Store::<u32, Remote>::reset(s); }
+fn store_alias(s: &mut RemoteStore) { RemoteStore::reset(s); }
+fn store_macro(s: &mut RemoteStore) { dbg!(RemoteStore::reset(s)); }
+struct Table<T, const N: usize = 8>([T; N]);
+impl<T> Table<T> { fn reset(&mut self) {} }
+impl<T> Reset for Table<T, 16> { fn reset(&mut self) {} }
+fn table(t: &mut Table<u8, 16>) { Table::<u8, 16>::reset(t); }
+struct Dial<T = u64>(T);
+impl Dial { fn reset(&mut self) {} }
+impl Reset for Dial<u16> { fn reset(&mut self) {} }
+fn dial(d: &mut Dial<u16>) { Dial::<u16>::reset(d); }
+
+// So does an implicit Sized bound, and an alias the block is written on.
+struct View<T: ?Sized>(T);
+trait Inspect { fn inspect(&self); }
+impl<T> View<T> { fn inspect(&self) {} }
+impl Inspect for View<str> { fn inspect(&self) {} }
+fn view(v: &View<str>) { View::<str>::inspect(v); }
+struct Ring<T>(T);
+type Pairs<X> = Ring<(X, X)>;
+impl<X> Pairs<X> { fn reset(&mut self) {} }
+impl Reset for Ring<u8> { fn reset(&mut self) {} }
+fn ring(r: &mut Ring<u8>) { Ring::<u8>::reset(r); }
+
+// A block for every argument follows the same rule.
+struct Sure<'a, T, const N: usize>(&'a [T; N]);
+impl<'a, T, const N: usize> Sure<'a, T, N> { fn reset(&mut self) {} }
+impl<'a, const N: usize> Reset for Sure<'a, u8, N> { fn reset(&mut self) {} }
+fn sure(s: &mut Sure<u8, 4>) { Sure::<u8, 4>::reset(s); }
+
+// One function and no trait that may give its name.
 type UserId = u64;
 struct Key<T = u64>(T);
 impl Key<u64> { fn make(id: u64) -> Self { Key(id) } }
 type UserKey = Key<UserId>;
 type DefaultKey = Key;
-fn by_alias() { Key::<UserId>::make(42); }
-fn by_path() { UserKey::make(42); }
-fn by_default() { DefaultKey::make(42); }
-fn direct() { Key::<u64>::make(42); }
+fn key_argument() -> UserKey { Key::<UserId>::make(42) }
+fn key_alias() -> UserKey { UserKey::make(42) }
+fn key_default() -> DefaultKey { DefaultKey::make(42) }
+fn key_direct() -> UserKey { Key::<u64>::make(42) }
 
-struct Sure<'a, T, const N: usize>(&'a T);
-impl<'a, T, const N: usize> Sure<'a, T, N> { fn reset(&self) {} }
-impl<'a, const N: usize> Reset for Sure<'a, u8, N> { fn reset(&self) {} }
-fn sure() { Sure::<u8, 4>::reset(s); }
+// A type with no parameters: its own method always wins.
 struct Plain;
-impl Plain { fn reset(&self) {} }
-impl Reset for Plain { fn reset(&self) { self.reset(); } }
-fn plain() { Plain::reset(&p); }
-struct Twin<A, B>(A, B);
-impl<T> Twin<T, T> { fn reset(&self) {} }
-impl Reset for Twin<u8, u16> { fn reset(&self) {} }
-impl<T: Default> Cache<T> { fn again(&mut self) { self.reset(); Self::reset(self); } }
-impl<T: Default> Reset for Cache<(T,)> { fn reset(&mut self) { self.reset(); } }
-impl<T: Clone> Cache<T> { fn cloned(&mut self) { self.reset(); } }
-mod inner { trait Default {} use super::Cache; impl<T: Default> Cache<T> { fn elsewhere(&mut self) { self.reset(); } } }
-impl Key { fn reset(&self) {} }
-impl Reset for Key<u16> { fn reset(&self) {} }
-fn fixed() { Key::<u16>::reset(k); }
-struct Ring<T>(T);
-type Pairs<X> = Ring<(X, X)>;
-impl<X> Pairs<X> { fn reset(&self) {} }
-impl Reset for Ring<u8> { fn reset(&self) {} }
-fn through_alias() { Ring::<u8>::reset(r); }
-fn twin() { Twin::<u8, u16>::reset(t); }
+impl Plain { fn reset(&mut self) {} fn plain_self(&mut self) { self.reset(); } }
+impl Reset for Plain { fn reset(&mut self) {} }
+fn plain(p: &mut Plain) { Plain::reset(p); }
 `,
-		"other.rs": "fn f() { crate::Buffer::<u8>::only(); }",
+		"other.rs": "fn only_elsewhere() { crate::Buffer::<u8>::only(); }",
 	})
-	ix.wantCalls("lib.rs#clear")
-	ix.wantCalls("lib.rs#reset@5")
-	ix.wantCalls("lib.rs#bytes")
-	ix.wantCalls("lib.rs#one", "lib.rs#only", "lib.rs#any")
-	ix.wantCalls("lib.rs#any", "lib.rs#every", "lib.rs#only")
-	ix.wantCalls("lib.rs#bounded")
-	ix.wantCalls("lib.rs#both", "lib.rs#size")
-	ix.wantCalls("lib.rs#clause")
-	for _, f := range []string{"by_alias", "by_path", "by_default", "direct"} {
-		ix.wantCalls("lib.rs#"+f, "lib.rs#make")
+	const (
+		only  = idPrefix + "method.lib-rs-Buffer-u8--980c9100-only"
+		every = idPrefix + "method.lib-rs-Buffer-every"
+		made  = idPrefix + "method.lib-rs-Key-u64--6e83d48e-make"
+		own   = idPrefix + "method.lib-rs-Plain-reset"
+	)
+	for _, tt := range []struct{ caller, target string }{
+		{"new_u8", ""}, {"new_u16", ""}, {"new_alias", ""}, {"clear", ""}, {"poll", ""},
+		{"only_u8", only}, {"only_alias", only}, {"only_inferred", only}, {"only_elsewhere", only},
+		{"any", every}, {"any_type", every},
+		{"same_block", ""}, {"again", ""}, {"again_type", ""}, {"cache_self", ""}, {"cache_type", ""},
+		{"cache_session", ""}, {"cache_u32", ""}, {"cache_alias", ""}, {"cache_macro", ""}, {"pool", ""},
+		{"store_self", ""}, {"store_type", ""}, {"store_direct", ""}, {"store_alias", ""}, {"store_macro", ""},
+		{"table", ""}, {"dial", ""}, {"view", ""}, {"ring", ""}, {"sure", ""},
+		{"key_argument", made}, {"key_alias", made}, {"key_default", made}, {"key_direct", made},
+		{"plain", own}, {"plain_self", own},
+	} {
+		file := "lib.rs#"
+		if tt.caller == "only_elsewhere" {
+			file = "other.rs#"
+		}
+		var want []string
+		if tt.target != "" {
+			want = []string{tt.target}
+		}
+		if got := ix.get(file + tt.caller).Calls; !slices.Equal(got, want) {
+			t.Errorf("%s calls %v, want %v", tt.caller, got, want)
+		}
 	}
-	// A block for every argument, and one of a type with none, always wins.
-	ix.wantCalls("lib.rs#sure", "lib.rs#reset@37")
-	ix.wantCalls("lib.rs#plain", "lib.rs#reset@41")
-	ix.wantCalls("lib.rs#reset@42", "lib.rs#reset@41")
-	ix.wantCalls("lib.rs#twin")
-	// These fix the arguments without writing them.
-	ix.wantCalls("lib.rs#fixed")
-	ix.wantCalls("lib.rs#through_alias")
-	// A block with the same parameters, bounds and self type proves the method.
-	ix.wantCalls("lib.rs#again", "lib.rs#reset@16")
-	ix.wantCalls("lib.rs#reset@48")
-	ix.wantCalls("lib.rs#cloned")
-	ix.wantCalls("lib.rs#elsewhere")
-	ix.wantCalls("other.rs#f", "lib.rs#only")
 	ix.noDangling()
 }
 

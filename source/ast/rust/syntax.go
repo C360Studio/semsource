@@ -78,12 +78,6 @@ type implDecl struct {
 	on      []string // the same with references taken off
 	trait   []string // nil for an inherent block
 	isTrait bool
-	// always marks a block for every type its self path can name: it fixes no
-	// type argument and sets no bound.
-	always bool
-	// header is the block's parameters, self type and where clause: what holds
-	// in one block holds in every block of the module with the same.
-	header string
 	// blanket marks a trait block for a type parameter, or a reference to one.
 	blanket bool
 	methods []method
@@ -292,7 +286,7 @@ func (x *extractor) implBlock(n *sitter.Node, m *scopeMod, parent *ast.CodeEntit
 	for bare.Type() == "reference_type" && bare.ChildByFieldName("type") != nil {
 		bare = bare.ChildByFieldName("type") // a method call reaches &T's methods too
 	}
-	impl := &implDecl{self: pathOf(selfType, x.src), on: pathOf(bare, x.src), isTrait: trait != nil, always: unconditional(n, params, x.src), header: header(n, x.src)}
+	impl := &implDecl{self: pathOf(selfType, x.src), on: pathOf(bare, x.src), isTrait: trait != nil}
 	if len(impl.on) == 1 && slices.Contains(params, impl.on[0]) {
 		impl.self, impl.on, impl.blanket = nil, nil, true // no one type
 	}
@@ -582,43 +576,6 @@ func pathOf(n *sitter.Node, src []byte) []string {
 		return append(head, last...)
 	}
 	return nil
-}
-
-func header(impl *sitter.Node, src []byte) string {
-	out := text(impl.ChildByFieldName("type_parameters"), src) + " " + text(impl.ChildByFieldName("type"), src)
-	eachNamed(impl, func(c *sitter.Node) {
-		if c.Type() == "where_clause" {
-			out += " " + text(c, src)
-		}
-	})
-	return collapse(out)
-}
-
-// unconditional reports whether an impl block holds for every choice of its self
-// type's arguments: each is a parameter of its own with no bound.
-func unconditional(impl *sitter.Node, params []string, src []byte) bool {
-	for i := range int(impl.NamedChildCount()) {
-		if impl.NamedChild(i).Type() == "where_clause" {
-			return false
-		}
-	}
-	plain := true
-	eachNamed(impl.ChildByFieldName("type_parameters"), func(p *sitter.Node) {
-		if p.ChildByFieldName("bounds") != nil {
-			plain = false
-		}
-	})
-	self, args := impl.ChildByFieldName("type"), 0
-	if self.Type() == "generic_type" {
-		eachNamed(self.ChildByFieldName("type_arguments"), func(a *sitter.Node) {
-			if a.Type() == "lifetime" || isComment(a) {
-				return
-			}
-			plain = plain && slices.Contains(params, text(a, src))
-			args++
-		})
-	}
-	return plain && args > 0 && args == len(params) // one used twice is counted twice
 }
 
 // selfLabel is a self type's label. Type arguments that are only the impl's own

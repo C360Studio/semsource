@@ -33,7 +33,7 @@
     `scripts/ateam mutate` on the lookup leaves no unexplained survivor; a fuzz target feeds arbitrary bytes to the
     parser and asserts no panic and valid IDs.
 
-- [ ] 2.3 Methods of generic types (D10): drop the two exemptions for generic types, and add #822 to the function note.
+- [x] 2.3 Methods of generic types (D10): drop the two exemptions for generic types, and add #822 to the function note.
   - Premise: `source/ast/rust/resolve.go:350`; `processor/code-context/dependents.go:342`.
   - Check: Check each caller separately against its scenario’s expected result. Assert no edge for the ruling’s
     ambiguous cases, including defaulted type and const parameters, implicit Sized on a ?Sized type, and the alias,

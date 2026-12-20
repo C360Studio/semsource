@@ -17,9 +17,6 @@ type def struct {
 	in   *mod
 	// method is set for an inherent method; its item is nil.
 	method *method
-	// impl is a method's block; always marks one for every type argument.
-	impl   *implDecl
-	always bool
 }
 
 func (d def) same(o def) bool {
@@ -309,7 +306,7 @@ func (r *resolver) step(cur found, seg string, ns namespace, from *mod) found {
 		case d.mod != nil:
 			res.add(r.lookup(d.mod, seg, ns, from))
 		case ns == nsValue:
-			res.add(r.associated(d, seg, nil, false, from))
+			res.add(r.associated(d, seg, false, from))
 		default:
 			return unknown
 		}
@@ -334,26 +331,24 @@ func (r *resolver) unalias(f found) found {
 }
 
 // associated finds the inherent method seg of the type d, for a path or a self
-// written in module from; caller is the block self stands in. A trait's method, an enum's variant and anything else
-// is not one, so it is unknown.
+// written in module from; onSelf marks a dot call, whose method must take self.
+// A trait's method, an enum's variant and anything else is not one, so it is
+// unknown.
 //
-// Type arguments are never compared. Two inherent methods of one name are two
-// definitions. One that holds only for some arguments may not be the method
-// meant when a trait gives the type that name too, so it is unknown then, unless
-// the caller's block holds for the same arguments.
-func (r *resolver) associated(d def, seg string, caller *implDecl, onSelf bool, from *mod) found {
+// Type arguments are never compared. Two inherent functions of one name are two
+// definitions, whether or not they take self. On a type with type parameters a
+// single one may not cover the arguments in use, so it is unknown when a trait
+// may give the type that name too (rust-parser D10, #822).
+func (r *resolver) associated(d def, seg string, onSelf bool, from *mod) found {
 	if d.item == nil || (d.item.kind != kindStruct && d.item.kind != kindEnum) {
 		return unknown
 	}
 	var res found
-	always := !d.item.generic
 	for _, m := range r.methods(d.in.crate).inherent[d.item.id][seg] {
-		if !onSelf || m.method.hasSelf {
-			res.add(found{defs: []def{m}})
-			always = always || m.always || caller != nil && m.in == from && m.impl.header == caller.header
-		}
+		res.add(found{defs: []def{m}})
 	}
-	if res.empty() || !always && r.traitGives(d, seg, from) {
+	switch {
+	case len(res.defs) != 1, onSelf && !res.defs[0].method.hasSelf, d.item.generic && r.traitGives(d, seg, from):
 		return unknown
 	}
 	return res
@@ -448,10 +443,7 @@ func (r *resolver) methods(c *crate) *methodIndex {
 			if impl.on == nil {
 				continue
 			}
-			named := own.path(m, impl.on, nsType)
-			// An alias can fix arguments the block does not show.
-			always := impl.always && !slices.ContainsFunc(named.defs, func(d def) bool { return d.item != nil && d.item.kind == kindAlias })
-			for _, d := range own.unalias(named).defs {
+			for _, d := range own.unalias(own.path(m, impl.on, nsType)).defs {
 				if d.item == nil || d.item.id == "" {
 					continue
 				}
@@ -470,7 +462,7 @@ func (r *resolver) methods(c *crate) *methodIndex {
 				}
 				for i := range impl.methods {
 					me := &impl.methods[i]
-					ix.inherent[id][me.name] = append(ix.inherent[id][me.name], def{method: me, in: m, impl: impl, always: always})
+					ix.inherent[id][me.name] = append(ix.inherent[id][me.name], def{method: me, in: m})
 				}
 			}
 		}
