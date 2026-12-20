@@ -39,6 +39,7 @@ const ancestorDepthCap = 12
 // a call edge at an entity that does not exist.
 type classMembers struct {
 	name string
+	kind ast.CodeEntityType
 	// methodScope is the scope chain entities declared in this type are built
 	// with — the enclosing chain plus this type's own name, matching the
 	// childScope extractClass/extractInterface pass to their members.
@@ -66,6 +67,9 @@ type classMembers struct {
 	// superInterfaces holds what an interface extends, as written, for the
 	// member-type walk only (#813).
 	superInterfaces []string
+	// constants names what an interface body declares besides methods and types.
+	// It only tells a constant from a type in a call (constantInScope).
+	constants map[string]bool
 }
 
 // fieldAccess is a field's declared visibility, deciding whether an ancestor
@@ -141,7 +145,8 @@ func (p *Parser) collectFileMembers(root *sitter.Node, content []byte) map[strin
 // interface body (typeDeclKind), and none declared in an enum or record body.
 func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []string, outerVars map[string]string,
 	byScope map[string]*classMembers) {
-	if _, ok := typeDeclKind(node.Type()); !ok {
+	kind, ok := typeDeclKind(node.Type())
+	if !ok {
 		return
 	}
 	nameNode := node.ChildByFieldName("name")
@@ -152,6 +157,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 
 	cm := &classMembers{
 		name:        name,
+		kind:        kind,
 		methodScope: extendScope(scope, name),
 		methods:     make(map[string][]callableSig),
 		typeVars:    typeVarBounds(node.ChildByFieldName("type_parameters"), content, outerVars),
@@ -183,6 +189,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 			}
 		}
 	case "interface_declaration", "annotation_type_declaration":
+		cm.constants = constantNames(body, content)
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
 			if child.Type() == "method_declaration" {
@@ -194,7 +201,49 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 	}
 	// enum_declaration / record_declaration deliberately expose no members:
 	// extractEnum and extractRecord create the type entity and stop, so a call
-	// to an enum method has no entity to target and must stay inert.
+	// to an enum method has no entity to target and must stay inert
+	// (methodCandidates).
+}
+
+// constantNames reads the names of an interface or annotation body's constants.
+func constantNames(body *sitter.Node, content []byte) map[string]bool {
+	names := make(map[string]bool)
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		decl := body.NamedChild(i)
+		if decl.Type() != "constant_declaration" {
+			continue
+		}
+		for j := 0; j < int(decl.NamedChildCount()); j++ {
+			if name := decl.NamedChild(j).ChildByFieldName("name"); name != nil {
+				names[string(content[name.StartByte():name.EndByte()])] = true
+			}
+		}
+	}
+	return names
+}
+
+// constantInScope reports whether name is a constant of an interface that the
+// type at scope in this file, or one enclosing it, is or inherits from. Such a
+// name is a variable and never a type (JLS 6.4.2).
+func (p *Parser) constantInScope(name, scope string) bool {
+	for ; scope != ""; scope = outerScope(scope) {
+		cm := p.selfByScope[scope]
+		if cm == nil {
+			continue
+		}
+		start := classRef{cm: cm, rel: p.selfRel}
+		visited := map[string]bool{classKey(start): true}
+		level := []classRef{start}
+		for depth := 0; depth <= ancestorDepthCap && len(level) > 0; depth++ {
+			for _, cr := range level {
+				if cr.cm.constants[name] {
+					return true
+				}
+			}
+			level, _ = p.nextAncestors(level, visited, true)
+		}
+	}
+	return false
 }
 
 // addMethod records one method_declaration's overload signature under its name,
@@ -431,7 +480,16 @@ type overloadCandidate struct {
 // NEAREST declaring class. Ancestors whose names do not resolve in-tree —
 // external or unresolved supers — contribute nothing and do not stop the walk
 // (Q1, option B): a unique in-repo match still links.
+//
+// A record or enum receiver has no candidates. Its own methods, accessors and
+// implicit ones are not read, and any of them may hide the inherited one.
+//
+// shortcut: inherited calls on records and enums get no edge, until #819 indexes
+// what they declare.
 func (p *Parser) methodCandidates(start classRef, method string) []overloadCandidate {
+	if start.cm.kind == ast.TypeStruct || start.cm.kind == ast.TypeEnum {
+		return nil
+	}
 	var cands []overloadCandidate
 	seen := make(map[string]bool) // signature keys already taken by a nearer class
 	visited := map[string]bool{classKey(start): true}
@@ -852,6 +910,9 @@ func (p *Parser) callTargetID(node *sitter.Node, content []byte, cs callScope) s
 	cm, rel, external := p.resolveClass(name, cs.relPath, cs.scope)
 	if external != "" {
 		return "external:" + external + "." + method
+	}
+	if cm != nil && p.constantInScope(name, cs.scope) {
+		return "" // an interface constant, whose type is not read (#819)
 	}
 	return p.methodIDIn(classRef{cm: cm, rel: rel}, method, argc)
 }

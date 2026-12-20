@@ -163,7 +163,8 @@ one. No entity ID changes.
   interfaces, top-level ones included. A field, parameter or return type naming
   one links to it. A call now reads a nested type's bare name only where Java
   does: inside the type that declares or inherits it. The methods and fields of
-  a record or enum are still not indexed.
+  a record or enum are still not indexed (#819), so a call on one gives no link,
+  also when it inherits the method from an interface.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

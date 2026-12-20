@@ -350,10 +350,6 @@ class Service { interface Codec { class Json { static void load() {} } } void ru
 		{"an enclosing type's member named like a java.lang ancestor is unread", map[string]string{"a/Service.java": `package a;
 class Node {}
 class Service { static class Exception {} static class In extends Exception { Node n; } }`}, map[string][]string{svc + ":In:n": {}}},
-		{"a method a nested record inherits", map[string]string{"a/Service.java": `package a;
-interface Named { default void name() {} }
-class Service { record Line(int n) implements Named {} void run(Line l) { l.name(); } }`}, map[string][]string{
-			svc + ":run": {"call a/Service.java:Named:name", "param " + svc + ":Line"}}},
 		{"a member type named like a java.lang ancestor", map[string]string{"a/Service.java": `package a;
 interface Codec { class Exception {} }
 class Service extends Exception { Service at; }`}, map[string][]string{svc + ":at": {"field " + svc}}},
@@ -363,6 +359,85 @@ class Service extends Exception { Service at; }`}, map[string][]string{svc + ":a
 			for member, want := range tc.want {
 				if edges, ok := got[member]; !ok || !reflect.DeepEqual(edges, want) {
 					t.Errorf("%s edges = %v, want %v", member, edges, want)
+				}
+			}
+		})
+	}
+}
+
+// TestParseFile_UnindexedMembersGiveNoCall: a record's, enum's, interface
+// constant's or annotation element's declaration is not an entity (#819), so a
+// call it may answer links to nothing, never to the inherited method or the type
+// it hides. Records and enums give no inherited call either: their own methods,
+// accessors and implicit ones (Enum.name) are not read, so which one a call binds
+// is unknown.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestParseFile_UnindexedMembersGiveNoCall(t *testing.T) {
+	const svc = "a/Service.java:Service"
+	const named = `package a;
+public interface Named { default String title() { return "default"; } default String name() { return ""; } }`
+	const types = `
+    record Line(int n) implements Named { @Override public String title() { return "line"; } }
+    record Label(String title) implements Named {}
+    record Other(int n) implements Named {}
+    enum State implements Named { ON, OFF; public String title() { return "state"; } }
+    enum Plain implements Named { ON }
+    class Kept implements Named {}
+`
+	const uses = `
+    String run(Line l) { return l.title(); }
+    String label(Label l) { return l.title(); }
+    String other(Other o) { return o.title(); }
+    String state(State s) { return s.title(); }
+    String plain(Plain s) { return s.name(); }
+    String kept(Kept k) { return k.title(); }
+`
+	calls := func(edges []string) []string {
+		out := []string{}
+		for _, e := range edges {
+			if strings.HasPrefix(e, "call ") {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	receivers := map[string][]string{
+		svc + ":run": {}, svc + ":label": {}, svc + ":other": {}, svc + ":state": {}, svc + ":plain": {},
+		svc + ":kept": {"call a/Named.java:Named:title"},
+	}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string
+	}{
+		{"types inherited from another file", map[string]string{"a/Named.java": named,
+			"a/Codec.java":   "package a;\npublic interface Codec {" + types + "}",
+			"a/Service.java": "package a;\npublic class Service implements Codec {" + uses + "}"}, receivers},
+		{"types nested in the caller", map[string]string{"a/Named.java": named,
+			"a/Service.java": "package a;\npublic class Service {" + types + uses + "}"}, receivers},
+		{"top-level types of the caller's file", map[string]string{"a/Named.java": named,
+			"a/Service.java": "package a;\npublic class Service {" + uses + "}" + types}, receivers},
+		{"an annotation's element", map[string]string{
+			"a/Service.java": "package a;\n@interface Tag { String value(); }\nclass Service { String run(Tag t) { return t.value(); } }"},
+			map[string][]string{svc + ":run": {}}},
+		{"an interface's constant hides a type of its name", map[string]string{
+			"a/JSON.java":    "package a;\npublic class JSON { public static void load() {} }",
+			"a/Base.java":    "package a;\npublic interface Base { Codec JSON = null; }",
+			"a/Formats.java": "package a;\npublic interface Formats extends Base { default void own() { JSON.load(); } }",
+			"a/Service.java": `package a;
+public class Service implements Formats {
+    void run() { JSON.load(); }
+    static class In { void deep() { JSON.load(); } }
+}
+class Free { void run() { JSON.load(); } }`}, map[string][]string{
+			svc + ":run": {}, svc + ":In:deep": {}, "a/Formats.java:Formats:own": {},
+			"a/Service.java:Free:run": {"call a/JSON.java:JSON:load"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := typeEdges(t, tc.files)
+			for member, want := range tc.want {
+				if edges, ok := got[member]; !ok || !reflect.DeepEqual(calls(edges), want) {
+					t.Errorf("%s calls = %v, want %v", member, calls(edges), want)
 				}
 			}
 		})
