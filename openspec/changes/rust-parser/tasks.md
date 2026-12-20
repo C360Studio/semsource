@@ -4,8 +4,6 @@
 
 - [x] 0.1 The owner approved `proposal.md`, `design.md` and the spec deltas (2026-12-19) at sha256:624f2bc1f155.
 - [x] 0.2 The review of the code added D9; the owner approved it (2026-12-20) at sha256:1916d5f692e6.
-- [ ] 0.3 Hold: OPEN-Q proposal awaits owner approval. D10 writes the owner's 2026-12-20 decision into the text, so the
-  owner approves a new digest. A judge's ruling on PR #811 also comes before any code change.
 
 ## 1. Entities (D1, D6)
 
