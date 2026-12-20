@@ -37,9 +37,10 @@
 
 - [ ] 2.3 Methods of generic types (D10): drop the two exemptions for generic types, and add #822 to the function note.
   - Premise: `source/ast/rust/resolve.go:350`; `processor/code-context/dependents.go:342`.
-  - Check: every scenario of the new Requirement, and the review's defaulted type and const parameter, alias, macro,
-    `Self`, `self` and `?Sized` cases, have no edge, each caller asserted alone; a type without type parameters keeps its links; the `ripgrep` and
-    `semembed` counts are posted again.
+  - Check: Check each caller separately against its scenario’s expected result. Assert no edge for the ruling’s
+    ambiguous cases, including defaulted type and const parameters, implicit Sized on a ?Sized type, and the alias,
+    macro, Self and self variants. Assert exact target IDs for Plain, the unique generic method without a competing
+    trait and all four Key spellings. Repost both corpus counts with zero dangling edges.
 
 ## 3. Build output (D7)
 
