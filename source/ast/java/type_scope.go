@@ -17,36 +17,25 @@ import (
 type memberType struct {
 	kind   ast.CodeEntityType
 	access fieldAccess
-	// entity reports whether parser.go emits an entity for it. A nested record
-	// or annotation, and any type in an interface body, has none: it shadows an
-	// outer type of its name but gives no edge (#812).
-	entity bool
 }
 
-// memberTypes reads the types a type declaration's body declares directly.
+// memberTypes reads the types a type declaration's body declares directly. An
+// enum's or record's are left out: parser.go emits no entity for them.
 func memberTypes(node *sitter.Node, content []byte) map[string]memberType {
 	body := node.ChildByFieldName("body")
-	inInterface := node.Type() == "interface_declaration"
-	if body == nil || !inInterface && node.Type() != "class_declaration" {
+	kind, _ := typeDeclKind(node.Type())
+	if body == nil || kind != ast.TypeClass && kind != ast.TypeInterface {
 		return nil
 	}
 	types := make(map[string]memberType)
 	for i := 0; i < int(body.NamedChildCount()); i++ {
 		child := body.NamedChild(i)
-		mt := memberType{access: fieldAccessOf(child, content), entity: !inInterface}
-		switch child.Type() {
-		case "class_declaration":
-			mt.kind = ast.TypeClass
-		case "interface_declaration":
-			mt.kind = ast.TypeInterface
-		case "enum_declaration":
-			mt.kind = ast.TypeEnum
-		case "record_declaration", "annotation_type_declaration":
-			mt.entity = false
-		default:
+		childKind, ok := typeDeclKind(child.Type())
+		if !ok {
 			continue
 		}
-		if inInterface {
+		mt := memberType{kind: childKind, access: fieldAccessOf(child, content)}
+		if kind == ast.TypeInterface {
 			mt.access = accessPublic
 		}
 		if name := child.ChildByFieldName("name"); name != nil {
@@ -93,12 +82,24 @@ func (p *Parser) scopedTypeID(name string, scope []string) (id string, found boo
 	return "", false
 }
 
-// memberTypeID looks name up in start's own member types, then in its
-// ancestors' visible ones, nearest level first. Two declarations at one level,
-// or an unreadable ancestor before a match, leave the name uncertain.
+// memberTypeID is the ID of the member type name denotes from start, "" when the
+// lookup is uncertain; found is false when no level declares it.
 func (p *Parser) memberTypeID(name string, start classRef) (id string, found bool) {
+	owner, mt, found := p.memberTypeOwner(name, start, true)
+	if owner.cm == nil {
+		return "", found
+	}
+	return p.memberTypeEntityID(name, owner, mt), true
+}
+
+// memberTypeOwner looks name up in start's own member types, then in its
+// ancestors' visible ones, nearest level first, and returns the type declaring
+// it. found with no owner means uncertain: two declarations at one level or, for
+// strict, an unreadable ancestor before a match. A call is not strict: there such
+// an ancestor contributes nothing, as in methodCandidates.
+func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owner classRef, mt memberType, found bool) {
 	if mt, ok := start.cm.memberTypes[name]; ok {
-		return p.memberTypeEntityID(name, start, mt), true
+		return start, mt, true
 	}
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
@@ -106,44 +107,52 @@ func (p *Parser) memberTypeID(name string, start classRef) (id string, found boo
 		next, unread := p.nextAncestors(level, visited, true)
 		matches := 0
 		for _, cr := range next {
-			if mt, ok := cr.cm.memberTypes[name]; ok && fieldVisibleToSubclass(mt.access, cr.rel, start.rel) {
+			if m, ok := cr.cm.memberTypes[name]; ok && fieldVisibleToSubclass(m.access, cr.rel, start.rel) {
 				matches++
-				id = p.memberTypeEntityID(name, cr, mt)
+				owner, mt = cr, m
 			}
 		}
 		switch {
 		case matches == 1:
-			return id, true
-		case matches > 1 || unread:
-			return "", true
+			return owner, mt, true
+		case matches > 1 || unread && strict:
+			return classRef{}, memberType{}, true
 		case len(next) == 0:
-			return "", false
+			return classRef{}, memberType{}, false
 		}
 		level = next
 	}
-	return "", true
+	return classRef{}, memberType{}, true
 }
 
-// memberTypeEntityID is the ID owner's member type was emitted with, or "" when
-// it has no entity.
+// memberTypeEntityID is the ID owner's member type was emitted with.
 func (p *Parser) memberTypeEntityID(name string, owner classRef, mt memberType) string {
-	if !mt.entity {
-		return ""
-	}
 	return ast.NewScopedCodeEntity(p.authority, "java", p.project, mt.kind, owner.cm.methodScope, name, owner.rel).ID
 }
 
-// isJavaLangType reports a bare name that means the java.lang type on the
-// built-in list: nothing in the referrer's file, imports or package declares
-// it. None of the extendable ones has a member type a subclass inherits, so as
-// an ancestor it counts as read (D2 A).
-func (p *Parser) isJavaLangType(name, fromRelPath string) bool {
-	if !isBuiltinType(name) || len(p.fileMembers(fromRelPath)[name]) > 0 {
+// isJavaLangType reports a bare name in by's header that means the java.lang
+// type on the built-in list: no enclosing type, nor the file, its imports or its
+// package, declares it. None of the extendable ones has a member type a subclass
+// inherits, so as an ancestor it counts as read (D2 A).
+func (p *Parser) isJavaLangType(name string, by classRef) bool {
+	if !isBuiltinType(name) {
 		return false
 	}
-	if _, imported := p.importsFor(fromRelPath)[name]; imported {
+	types := p.fileMembers(by.rel)
+	for scope := outerScope(by.cm.scope()); scope != ""; scope = outerScope(scope) {
+		if types[scope] == nil {
+			return false
+		}
+		if _, _, found := p.memberTypeOwner(name, classRef{cm: types[scope], rel: by.rel}, false); found {
+			return false
+		}
+	}
+	if types[name] != nil {
 		return false
 	}
-	_, _, inPackage := p.resolveJavaTypeIn(name, fromRelPath, nil)
+	if _, imported := p.importsFor(by.rel)[name]; imported {
+		return false
+	}
+	_, _, inPackage := p.resolveJavaTypeIn(name, by.rel, nil)
 	return !inPackage
 }

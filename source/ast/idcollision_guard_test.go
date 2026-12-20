@@ -17,6 +17,7 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 )
@@ -25,7 +26,7 @@ import (
 // ID (entity-identity-safety, "One entity ID per declaration within a parse
 // pass"). C precedes C++ so ".h" is read as C, the routing that folds C++
 // overloads in a C-routed header (#338).
-var guardLanguages = []string{"go", "java", "typescript", "javascript", "svelte", "python", "c", "cpp"}
+var guardLanguages = []string{"go", "java", "typescript", "javascript", "svelte", "python", "c", "cpp", "rust"}
 
 // duplicateIDs parses every file under root with the guarded parsers and
 // returns, per entity ID declared more than once within one file, the
@@ -105,7 +106,7 @@ func reportDuplicates(t *testing.T, dups map[string][]string) {
 // prototypes, #if twins and redefined macros) and fails on any entity ID declared twice in one file.
 // spec: openspec/specs/entity-identity-safety/spec.md#Requirement: One entity ID per declaration within a parse pass
 func TestParseResultIDsAreUnique(t *testing.T) {
-	for _, class := range []string{"java", "ts", "golang", "python", "c", "cpp"} {
+	for _, class := range []string{"java", "ts", "golang", "python", "c", "cpp", "rust"} {
 		t.Run(class, func(t *testing.T) {
 			root := filepath.Join("testdata", "idcollisions", class)
 			reportDuplicates(t, duplicateIDs(t, root, func(string) bool { return false }))

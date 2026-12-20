@@ -37,7 +37,19 @@ import (
 // clears the marker.
 //
 // spec: entity-staleness / A symbol removed from a file that still exists goes stale
+// spec: rust-symbol-extraction / Rust sources contribute code symbols
 func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
+	t.Run("go", func(t *testing.T) {
+		symbolRemovedFromLiveFile(t, "go", "golang", "q.go",
+			"package pkg\n\nfunc A() int {\n\treturn 1\n}\n\nfunc B() int {\n\treturn 2\n}\n",
+			"package pkg\n\nfunc A() int {\n\treturn 1\n}\n")
+	})
+	t.Run("rust", func(t *testing.T) {
+		symbolRemovedFromLiveFile(t, "rust", "rust", "q.rs", "fn A() -> u8 { 1 }\n\nfn B() -> u8 { 2 }\n", "fn A() -> u8 { 1 }\n")
+	})
+}
+
+func symbolRemovedFromLiveFile(t *testing.T, lang, domain, name, both, onlyA string) {
 	ctx := context.Background()
 	tc := natstest.New(t,
 		natstest.WithJetStream(),
@@ -61,13 +73,11 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 
 	const org, project, instance = "acme", "svc", "ast-source-svc"
 	root := t.TempDir()
-	qPath := filepath.Join(root, "q.go")
-	const both = "package pkg\n\nfunc A() int {\n\treturn 1\n}\n\nfunc B() int {\n\treturn 2\n}\n"
-	const onlyA = "package pkg\n\nfunc A() int {\n\treturn 1\n}\n"
+	qPath := filepath.Join(root, name)
 	writeSource(t, qPath, both)
 
 	astCfg, _ := json.Marshal(map[string]any{
-		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{"go"}}},
+		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{lang}}},
 		"instance_name":  instance,
 		"watch_enabled":  true,
 		"index_interval": "", // no sweep: only the watcher's own triggers run the pass (#458 round 1, finding 2)
@@ -97,12 +107,12 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 	t.Cleanup(func() { _ = stopWithin(5*time.Second, scomp.Stop) })
 
 	system := entityid.ScopedSystemSlug(project, "")
-	prefix := org + ".test-a1b2c3." + system + ".golang"
+	prefix := org + ".test-a1b2c3." + system + "." + domain
 	var file, a, b *semgraph.EntityState
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		ents := prefixAll(ctx, tc.Client, prefix)
-		file, a, b = pickFileEntity(ents, "q.go"), pickByNameVersion(ents, "A", ""), pickByNameVersion(ents, "B", "")
+		file, a, b = pickFileEntity(ents, name), pickByNameVersion(ents, "A", ""), pickByNameVersion(ents, "B", "")
 		if file != nil && a != nil && b != nil && listsChild(file, b.ID) {
 			break
 		}
@@ -112,7 +122,7 @@ func TestIntegration_SymbolRemovedFromLiveFile(t *testing.T) {
 		t.Fatalf("not all entities indexed: file=%v A=%v B=%v", file != nil, a != nil, b != nil)
 	}
 
-	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
+	awaitRootWatching(t, ctx, tc.Client, root, lang, org+".test-a1b2c3."+system)
 
 	// Delete B from q.go; q.go stays. The watcher's edit triggers the pass
 	// (#458 D2); nothing else is requested, and no sweep runs.
@@ -189,7 +199,20 @@ func waitContains(t *testing.T, ctx context.Context, qc *natsclient.Client, pare
 //
 // spec: entity-staleness / A symbol removed from a file that still exists goes stale
 // spec: fusion-gateway / Code answers leave out symbols removed from a live file
+// spec: rust-symbol-extraction / Rust sources contribute code symbols
 func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
+	t.Run("go", func(t *testing.T) {
+		symbolReasonFollowsTheFile(t, "go", "golang", "go",
+			"package pkg\n\nfunc Run() int {\n\treturn 1\n}\n\nfunc Other() int {\n\treturn 2\n}\n",
+			"package pkg\n\nfunc Other() int {\n\treturn 2\n}\n", "package pkg\n\nfunc Sibling() {}\n")
+	})
+	t.Run("rust", func(t *testing.T) {
+		symbolReasonFollowsTheFile(t, "rust", "rust", "rs", "fn Run() -> u8 { 1 }\n\nfn Other() -> u8 { 2 }\n",
+			"fn Other() -> u8 { 2 }\n", "fn Sibling() {}\n")
+	})
+}
+
+func symbolReasonFollowsTheFile(t *testing.T, lang, domain, ext, both, onlyOther, sibling string) {
 	ctx := context.Background()
 	tc := natstest.New(t,
 		natstest.WithJetStream(),
@@ -213,9 +236,8 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 
 	const org, project, instance = "acme", "svc", "ast-source-svc"
 	root := t.TempDir()
-	qPath := filepath.Join(root, "q.go")
-	const both = "package pkg\n\nfunc Run() int {\n\treturn 1\n}\n\nfunc Other() int {\n\treturn 2\n}\n"
-	const onlyOther = "package pkg\n\nfunc Other() int {\n\treturn 2\n}\n"
+	name := "q." + ext
+	qPath := filepath.Join(root, name)
 	writeSource(t, qPath, both)
 
 	scfg, _ := json.Marshal(map[string]any{"max_entities": 1000})
@@ -230,7 +252,7 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 	t.Cleanup(func() { _ = stopWithin(5*time.Second, scomp.Stop) })
 
 	astCfg, _ := json.Marshal(map[string]any{
-		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{"go"}}},
+		"watch_paths":    []map[string]any{{"path": root, "org": org, "project": project, "languages": []string{lang}}},
 		"instance_name":  instance,
 		"watch_enabled":  true,
 		"index_interval": "", // no sweep: only the watcher's own triggers run the pass
@@ -260,12 +282,12 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = stopWithin(5*time.Second, ccomp.Stop) })
 
-	prefix := org + ".test-a1b2c3." + system + ".golang"
+	prefix := org + ".test-a1b2c3." + system + "." + domain
 	var file, run *semgraph.EntityState
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		ents := prefixAll(ctx, tc.Client, prefix)
-		file, run = pickFileEntity(ents, "q.go"), pickByNameVersion(ents, "Run", "")
+		file, run = pickFileEntity(ents, name), pickByNameVersion(ents, "Run", "")
 		if file != nil && run != nil && listsChild(file, run.ID) {
 			break
 		}
@@ -275,7 +297,7 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 		t.Fatalf("not indexed: file=%v Run=%v", file != nil, run != nil)
 	}
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
-	awaitRootWatching(t, ctx, tc.Client, root, org+".test-a1b2c3."+system)
+	awaitRootWatching(t, ctx, tc.Client, root, lang, org+".test-a1b2c3."+system)
 
 	// 1. Delete q.go: the watch delete's pass marks Run with a filesystem
 	// reason, and Run is still found by name (Tier 0's deletion contract).
@@ -300,7 +322,7 @@ func TestIntegration_SymbolReasonFollowsTheFile(t *testing.T) {
 	// is sent first, so this rarely orders the sibling's first; the reverse
 	// order is TestDecideRequest_ObservedDeleteNamesTheReasonInEitherOrder,
 	// and on this stack the delete request delayed 2 s (#458 round 2, 3).
-	writeSource(t, filepath.Join(root, "s.go"), "package pkg\n\nfunc Sibling() {}\n")
+	writeSource(t, filepath.Join(root, "s."+ext), sibling)
 	waitTriple(t, ctx, tc.Client, run.ID, source.EntityLifecycleStale, source.LifecycleReasonFileDeleted, 20*time.Second)
 	waitLookup(t, ctx, tc.Client, "Run", run.ID, true, 20*time.Second)
 }
@@ -334,11 +356,15 @@ func waitLookup(t *testing.T, ctx context.Context, qc *natsclient.Client, name, 
 // awaitRootWatching proves the watcher delivers events before a test acts once
 // (a delete cannot be re-applied; #458 review round 1, finding 5). The seed is
 // readable before the watcher starts, so it waits for the repo entity, which
-// the seed publishes after its walk, and then rewrites probe.go under root
+// the seed publishes after its walk, and then rewrites a probe file under root
 // with a new function each round until the graph shows one: a write made
 // before the watcher started is lost, and the next round's write is not.
-func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client, root, systemPrefix string) {
+func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client, root, lang, systemPrefix string) {
 	t.Helper()
+	probe, source := "probe.go", "package pkg\n\nfunc Probe%d() {}\n"
+	if lang == "rust" {
+		probe, source = "probe.rs", "fn Probe%d() {}\n"
+	}
 	deadline := time.Now().Add(30 * time.Second)
 	for round := 0; time.Now().Before(deadline); round++ {
 		ents := prefixAll(ctx, qc, systemPrefix)
@@ -352,7 +378,7 @@ func awaitRootWatching(t *testing.T, ctx context.Context, qc *natsclient.Client,
 			}
 		}
 		if pickByType(ents, semsourceast.TypeRepo) != nil {
-			writeSource(t, filepath.Join(root, "probe.go"), fmt.Sprintf("package pkg\n\nfunc Probe%d() {}\n", round))
+			writeSource(t, filepath.Join(root, probe), fmt.Sprintf(source, round))
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

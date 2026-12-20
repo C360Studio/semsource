@@ -71,7 +71,7 @@ the tag at which this sentence holds, measured on the released image:
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH, with its git history: 3 of 6 relationship questions at Tier 0 and 4 at Tier 1, and 10 of 13 inventory entries at both, against 6 and 12 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand ([`SUMMARY-osh-rel-beta19.md`](scripts/scorecard/results/SUMMARY-osh-rel-beta19.md)) |
 | 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. The OSH relationship and inventory questions (#680) also ran at both; row 4 has the scores |
-| 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
+| 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, Rust, TS/JS, Svelte and Python; Rust links a call only where its path names the function (#681). Calls link across repositories for Go only (#587) |
 | 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36, as on beta.18; OSH 13/13, as on beta.15 (Tier 0) |
 
 The beta.19 figures are in
@@ -158,6 +158,20 @@ one. No entity ID changes.
 - **Java and Python types list their methods and signature users.**
   `code_impact` on such a type now has `receiver_of`, `parameter_of` and
   `returned_by` entries, as Go has had since beta.18. Expect longer lists.
+- **Rust is a code language** (#681, OpenSpec `rust-parser`). Name `rust` in a
+  source's `languages`; it is never added by itself. A call links only where its
+  path names the function, such as `f()`, `module::f()` or `Type::f()`, or is
+  `self.m()` on the type's own method. A call on any other value is not linked,
+  and every Rust answer says so (#800).
+- **Cargo's output folder is skipped.** Every code source leaves out a `target`
+  directory that holds Cargo's `CACHEDIR.TAG`.
+- **Nested Java records and types nested in an interface are indexed** (#812,
+  OpenSpec `java-nested-types`). Annotation types are indexed too, as
+  interfaces, top-level ones included. A field, parameter or return type naming
+  one links to it. A call now reads a nested type's bare name only where Java
+  does: inside the type that declares or inherits it. The methods and fields of
+  a record or enum are still not indexed (#819), so a call on one gives no link,
+  also when it inherits the method from an interface.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

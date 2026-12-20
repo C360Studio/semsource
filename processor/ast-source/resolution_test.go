@@ -135,12 +135,16 @@ func TestReindex_DependencyEditReconcilesUnchangedCaller(t *testing.T) {
 // and anything under a nested git root (finding 5).
 //
 // spec: code-call-graph / Unresolved Go selector calls never produce a wrong edge
+// spec: rust-symbol-extraction / Cargo build output is not source
 func TestPathWatcher_AdmitsDirMatchesTheWalk(t *testing.T) {
 	root := t.TempDir()
-	for _, d := range []string{"pkg/inner", "gen/x", ".hidden/x", "sub/.git", "sub/pkg"} {
+	for _, d := range []string{"pkg/inner", "gen/x", ".hidden/x", "sub/.git", "sub/pkg", "target/out", "src/target"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "target", "CACHEDIR.TAG"), nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
 	pw := &pathWatcher{root: root, excludes: map[string]bool{"gen": true}}
 	for dir, want := range map[string]bool{
@@ -151,6 +155,10 @@ func TestPathWatcher_AdmitsDirMatchesTheWalk(t *testing.T) {
 		".hidden/x": false,
 		"sub":       false,
 		"sub/pkg":   false,
+
+		"target":     false, // Cargo's output, by its tag
+		"target/out": false,
+		"src/target": true,
 	} {
 		if got := pw.admitsDir(dir); got != want {
 			t.Errorf("admitsDir(%q) = %v, want %v", dir, got, want)

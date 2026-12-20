@@ -30,6 +30,7 @@ import (
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/graph/prefixlist"
 	"github.com/c360studio/semsource/handler"
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/degraded"
 	"github.com/c360studio/semsource/internal/entitypub"
 	"github.com/c360studio/semsource/internal/gitboundary"
@@ -1189,6 +1190,9 @@ func (c *Component) walkPass(ctx context.Context, pw *pathWatcher) ([]*semsource
 		if info.IsDir() {
 			base := filepath.Base(path)
 			if pw.excludes[base] || strings.HasPrefix(base, ".") {
+				return filepath.SkipDir
+			}
+			if path != pw.root && buildoutput.IsCargoTarget(path) {
 				return filepath.SkipDir
 			}
 			if path != pw.root && gitboundary.IsBoundary(path) {

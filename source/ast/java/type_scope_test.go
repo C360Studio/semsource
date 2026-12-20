@@ -12,8 +12,8 @@ import (
 	"github.com/c360studio/semsource/source/ast"
 )
 
-// typeEdges parses files and returns each wanted member's field, parameter and
-// return edges as "role target", a target being the dotted path of the entity
+// typeEdges parses files and returns each member's field, parameter, return and
+// call edges as "role target", a target being the dotted path of the entity
 // whose own emitted ID it equals, prefixed by its file. A builtin: or external:
 // marker is left out, and any other ID no entity owns reads "dangling". Members
 // are keyed the same way.
@@ -52,7 +52,7 @@ func typeEdges(t *testing.T, files map[string]string) map[string][]string {
 	out := map[string][]string{}
 	for _, e := range all {
 		edges := []string{}
-		for role, ids := range map[string][]string{"field": e.References, "param": e.Parameters, "returns": e.Returns} {
+		for role, ids := range map[string][]string{"field": e.References, "param": e.Parameters, "returns": e.Returns, "call": e.Calls} {
 			for _, id := range ids {
 				if id == "" {
 					t.Errorf("%s has an empty %s ID", labels[e.ID], role)
@@ -73,8 +73,7 @@ func typeEdges(t *testing.T, files map[string]string) map[string][]string {
 
 // TestParseFile_TypesBindToNearestScope: a bare field, parameter or return type
 // binds to the nearest member type, own or inherited, else to the file's
-// top-level type, and gives no edge when the nearest match is uncertain or has
-// no entity. Expected targets follow Java's scoping rules (JLS 6.4.1, 8.5).
+// top-level type, and gives no edge when the nearest match is uncertain. Expected targets follow Java's scoping rules (JLS 6.4.1, 8.5).
 // spec: code-reference-resolution / A Java signature or field type binds to the nearest scope or to nothing
 func TestParseFile_TypesBindToNearestScope(t *testing.T) {
 	const both = "a/A.java:"
@@ -154,13 +153,37 @@ class Sub extends Base { Node get() { return null; } }`}, map[string][]string{
 			both + "Sub:n": {"field a/Near.java:Near:Node"},
 			both + "Out:n": {"field a/A.java:Node"},
 		}},
-		{"a type with no entity shadows and gives no edge", map[string]string{"a/A.java": `package a;
+		{"a nested record or annotation binds over a top-level namesake", map[string]string{"a/A.java": `package a;
 class Line {}
-class Order { record Line(int n) {} Line first; }
+class Mark {}
+class Order {
+    record Line(int n) {}
+    @interface Mark {}
+    Line first;
+    Line swap(Line l) { return l; }
+    Mark mark;
+    Mark keep(Mark m) { return m; }
+}`}, map[string][]string{
+			both + "Order:first": {"field a/A.java:Order:Line"},
+			both + "Order:swap":  {"param a/A.java:Order:Line", "returns a/A.java:Order:Line"},
+			both + "Order:mark":  {"field a/A.java:Order:Mark"},
+			both + "Order:keep":  {"param a/A.java:Order:Mark", "returns a/A.java:Order:Mark"},
+		}},
+		{"a top-level annotation binds in its file", map[string]string{"a/A.java": `package a;
+@interface Tag {}
+class Use { Tag tag; }`}, map[string][]string{
+			both + "Use:tag": {"field a/A.java:Tag"},
+		}},
+		{"a type nested in an interface binds from it and its subtypes", map[string]string{"a/A.java": `package a;
+class Line {}
 interface Codec { enum Line { A } Line kind(); }
-class Json implements Codec { Line kind; public Line kind() { return null; } }
+class Json implements Codec { Line last; public Line kind() { return null; } void set(Line l) {} }
 interface Sub extends Codec { Line sub(); }`}, map[string][]string{
-			both + "Order:first": {}, both + "Codec:kind": {}, both + "Json:kind": {}, both + "Sub:sub": {},
+			both + "Codec:kind": {"returns a/A.java:Codec:Line"},
+			both + "Json:last":  {"field a/A.java:Codec:Line"},
+			both + "Json:kind":  {"returns a/A.java:Codec:Line"},
+			both + "Json:set":   {"param a/A.java:Codec:Line"},
+			both + "Sub:sub":    {"returns a/A.java:Codec:Line"},
 		}},
 		{"an unreadable ancestor gives no edge past it", map[string]string{"a/A.java": `package a;
 import com.vendor.Base;
@@ -184,13 +207,18 @@ class Sub extends Widget { Node n; }`}, map[string][]string{
 			"a/A.java":     "package a;\nimport b.Codec;\nclass Line {}\nclass Json implements Codec { Line line; }",
 			"b/Codec.java": "package b;\npublic interface Codec { enum Line { A } }",
 		}, map[string][]string{
-			both + "Json:line": {},
+			both + "Json:line": {"field b/Codec.java:Codec:Line"},
 		}},
 		{"a basic Java ancestor keeps edges", map[string]string{"a/A.java": `package a;
 class Version implements Comparable<Version> { Version parent; }
 class Failure extends Exception { Version at; }`}, map[string][]string{
 			both + "Version:parent": {"field a/A.java:Version"},
 			both + "Failure:at":     {"field a/A.java:Version"},
+		}},
+		{"a basic Java ancestor inside a type with an unreadable one", map[string]string{"a/A.java": `package a;
+import com.vendor.Base;
+class Merge extends Base { class Source implements Comparable<Source> { int compareTo(Source other) { return 0; } } }`}, map[string][]string{
+			both + "Merge:Source:compareTo": {"param a/A.java:Merge:Source"},
 		}},
 		{"an in-tree type named like a basic one is unreadable", map[string]string{
 			"a/A.java":     "package a;\nclass Node {}\nclass Mine extends Error { Node n; }",
@@ -224,6 +252,270 @@ class Job { enum Error { A } Error last; String name; }`}, map[string][]string{
 				}
 			}
 		})
+	}
+}
+
+// TestParseFile_MemberTypeNamesStayInScope: in a call, a receiver, a constructor
+// and an extends clause, a bare name means the member type of the nearest
+// enclosing type that declares or inherits it, else a top-level, imported or
+// same-package type. A member type never answers for its name elsewhere in its
+// file (JLS 6.3, 6.4.1).
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestParseFile_MemberTypeNamesStayInScope(t *testing.T) {
+	const (
+		svc  = "a/Service.java:Service"
+		json = `public class Json {
+    public Json(int n) {}
+    public static void load() {}
+    public void read() {}
+}`
+		codec = `interface Codec {
+        class Json { Json(int n) {} static void load() {} void read() {} }
+        Json held();
+        default void inside(Json j) { Json.load(); j.read(); new Json(1); }
+        class Impl extends Json { Json kept; void deep() { read(); kept.read(); } }
+    }`
+		uses = `Json kept;
+    void run(Json j) { Json.load(); j.read(); new Json(1); kept.read(); }
+    static class Sub extends Json { void up() { read(); } }`
+	)
+	outside := func(target string) map[string][]string {
+		run := []string{"call " + target + ":Json", "call " + target + ":load", "call " + target + ":read"}
+		if strings.HasPrefix(target, "a/Service.java") {
+			run = append(run, "param "+target)
+		} else {
+			run = append(run, "param dangling") // a cross-file parameter type keeps its inert ID
+		}
+		return map[string][]string{
+			svc + ":run":    run,
+			svc + ":Sub:up": {"call " + target + ":read"},
+			svc + ":Codec:inside": {"call " + svc + ":Codec:Json:Json", "call " + svc + ":Codec:Json:load",
+				"call " + svc + ":Codec:Json:read", "param " + svc + ":Codec:Json"},
+			svc + ":Codec:Impl:deep": {"call " + svc + ":Codec:Json:read"},
+			svc + ":Codec:held":      {"returns " + svc + ":Codec:Json"},
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string
+	}{
+		{"sibling, used outside first", map[string]string{"a/Json.java": "package a;\n" + json,
+			"a/Service.java": "package a;\nclass Service {\n" + uses + codec + "}"}, outside("a/Json.java:Json")},
+		{"sibling, used inside first", map[string]string{"a/Json.java": "package a;\n" + json,
+			"a/Service.java": "package a;\nclass Service {\n" + codec + uses + "}"}, outside("a/Json.java:Json")},
+		{"import, used outside first", map[string]string{"b/Json.java": "package b;\n" + json,
+			"a/Service.java": "package a;\nimport b.Json;\nclass Service {\n" + uses + codec + "}"}, outside("b/Json.java:Json")},
+		{"import, used inside first", map[string]string{"b/Json.java": "package b;\n" + json,
+			"a/Service.java": "package a;\nimport b.Json;\nclass Service {\n" + codec + uses + "}"}, outside("b/Json.java:Json")},
+		{"top-level type of the same file", map[string]string{
+			"a/Service.java": "package a;\nclass Service {\n" + codec + uses + "}\n" + json}, outside("a/Service.java:Json")},
+		{"no other type of the name", map[string]string{
+			"a/Service.java": "package a;\nclass Service {\n" + codec + uses + "}"}, map[string][]string{
+			svc + ":run": {"param dangling"}, svc + ":Sub:up": {}}},
+		{"a namesake nested in the file a sibling name leads to", map[string]string{
+			"a/Json.java":    "package a;\n" + json + "\ninterface Other { class Json { static void load() {} } }",
+			"a/Service.java": "package a;\nclass Service { void run() { Json.load(); } }"}, map[string][]string{
+			svc + ":run": {"call a/Json.java:Json:load"}}},
+		{"an inherited member type, over a sibling", map[string]string{
+			"a/Json.java":    "package a;\n" + json,
+			"b/Codec.java":   "package b;\npublic interface Codec { class Json { public static void load() {} } }",
+			"a/Service.java": "package a;\nimport b.Codec;\nclass Service implements Codec { void run() { Json.load(); } }"},
+			map[string][]string{svc + ":run": {"call b/Codec.java:Codec:Json:load"}}},
+		{"an inherited field binds in its declarer's scope", map[string]string{
+			"a/Json.java":    "package a;\n" + json,
+			"b/Base.java":    "package b;\npublic class Base { public static class Json { public void read() {} } protected Json held; }",
+			"a/Service.java": "package a;\nimport b.Base;\nclass Service { static class Json { void read() {} } static class Sub extends Base { void run() { held.read(); } } }"},
+			map[string][]string{svc + ":Sub:run": {"call b/Base.java:Base:Json:read"}}},
+		{"inherited twice at one depth", map[string]string{
+			"a/Json.java": "package a;\n" + json,
+			"a/Service.java": `package a;
+class P { static class Json { static void load() {} } }
+interface Q { class Json { static void load() {} } }
+class Service extends P implements Q { void run() { Json.load(); } }`}, map[string][]string{svc + ":run": {}}},
+		{"the file's own member type, imported", map[string]string{"a/Service.java": `package a;
+import a.Service.Codec.Json;
+class Service { interface Codec { class Json { static void load() {} } } void run() { Json.load(); } }`},
+			map[string][]string{svc + ":run": {"call " + svc + ":Codec:Json:load"}}},
+		{"an unread ancestor does not stop a call", map[string]string{"a/Json.java": "package a;\n" + json,
+			"a/Service.java": "package a;\nimport com.vendor.Base;\nclass Service extends Base { void run() { Json.load(); } }"},
+			map[string][]string{svc + ":run": {"call a/Json.java:Json:load"}}},
+		{"a type's own member type is not in scope in its header", map[string]string{"a/Json.java": "package a;\n" + json,
+			"a/Service.java": "package a;\nclass Service extends Json { static class Json { void read() {} } void run() { read(); } }"},
+			map[string][]string{svc + ":run": {"call a/Json.java:Json:read"}}},
+		{"a field inherited from a nested type", map[string]string{
+			"a/Base.java":    "package a;\nclass Base {}",
+			"a/Service.java": "package a;\nclass Service { static class Repo { void go() {} } static class Base { Repo repo; } static class Sub extends Base { void run() { repo.go(); } } }"},
+			map[string][]string{svc + ":Sub:run": {"call " + svc + ":Repo:go"}}},
+		{"an enclosing type's member named like a java.lang ancestor is unread", map[string]string{"a/Service.java": `package a;
+class Node {}
+class Service { static class Exception {} static class In extends Exception { Node n; } }`}, map[string][]string{svc + ":In:n": {}}},
+		{"a member type named like a java.lang ancestor", map[string]string{"a/Service.java": `package a;
+interface Codec { class Exception {} }
+class Service extends Exception { Service at; }`}, map[string][]string{svc + ":at": {"field " + svc}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := typeEdges(t, tc.files)
+			for member, want := range tc.want {
+				if edges, ok := got[member]; !ok || !reflect.DeepEqual(edges, want) {
+					t.Errorf("%s edges = %v, want %v", member, edges, want)
+				}
+			}
+		})
+	}
+}
+
+// TestParseFile_UnindexedMembersGiveNoCall: a call whose receiver type is a
+// record or enum links to nothing until #819. What such a type declares, its
+// accessors and its implicit methods (Enum.name) are not indexed, so an override
+// cannot be told from a method it inherits. A class receiver still links, and an
+// annotation's element, not indexed either, gives nothing.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestParseFile_UnindexedMembersGiveNoCall(t *testing.T) {
+	const svc = "a/Service.java:Service"
+	const named = `package a;
+public interface Named { default String title() { return "default"; } default String name() { return ""; } }`
+	const types = `
+    record Line(int n) implements Named { @Override public String title() { return "line"; } }
+    record Label(String title) implements Named {}
+    record Other(int n) implements Named {}
+    enum State implements Named { ON, OFF; public String title() { return "state"; } }
+    enum Plain implements Named { ON }
+    class Kept implements Named {}
+`
+	const uses = `
+    String run(Line l) { return l.title(); }
+    String label(Label l) { return l.title(); }
+    String other(Other o) { return o.title(); }
+    String state(State s) { return s.title(); }
+    String plainName(Plain s) { return s.name(); }
+    String plainTitle(Plain s) { return s.title(); }
+    String kept(Kept k) { return k.title(); }
+`
+	calls := func(edges []string) []string {
+		out := []string{}
+		for _, e := range edges {
+			if strings.HasPrefix(e, "call ") {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	receivers := map[string][]string{
+		svc + ":run": {}, svc + ":label": {}, svc + ":other": {}, svc + ":state": {},
+		svc + ":plainName": {}, svc + ":plainTitle": {},
+		svc + ":kept": {"call a/Named.java:Named:title"},
+	}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  map[string][]string
+	}{
+		{"types inherited from another file", map[string]string{"a/Named.java": named,
+			"a/Codec.java":   "package a;\npublic interface Codec {" + types + "}",
+			"a/Service.java": "package a;\npublic class Service implements Codec {" + uses + "}"}, receivers},
+		{"types nested in the caller", map[string]string{"a/Named.java": named,
+			"a/Service.java": "package a;\npublic class Service {" + types + uses + "}"}, receivers},
+		{"top-level types of the caller's file", map[string]string{"a/Named.java": named,
+			"a/Service.java": "package a;\npublic class Service {" + uses + "}" + types}, receivers},
+		{"top-level types, each in its own file", map[string]string{"a/Named.java": named,
+			"a/Line.java":    "package a;\npublic record Line(int n) implements Named { @Override public String title() { return \"line\"; } }",
+			"a/Label.java":   "package a;\npublic record Label(String title) implements Named {}",
+			"a/Other.java":   "package a;\npublic record Other(int n) implements Named {}",
+			"a/State.java":   "package a;\npublic enum State implements Named { ON, OFF; public String title() { return \"state\"; } }",
+			"a/Plain.java":   "package a;\npublic enum Plain implements Named { ON }",
+			"a/Kept.java":    "package a;\npublic class Kept implements Named {}",
+			"a/Service.java": "package a;\npublic class Service {" + uses + "}"}, receivers},
+		{"an annotation's element", map[string]string{
+			"a/Service.java": "package a;\n@interface Tag { String value(); }\nclass Service { String run(Tag t) { return t.value(); } }"},
+			map[string][]string{svc + ":run": {}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := typeEdges(t, tc.files)
+			for member, want := range tc.want {
+				if edges, ok := got[member]; !ok || !reflect.DeepEqual(calls(edges), want) {
+					t.Errorf("%s calls = %v, want %v", member, calls(edges), want)
+				}
+			}
+		})
+	}
+}
+
+// TestParseFile_NestedTypesAreEntities: every type declared in a class, interface
+// or annotation body is an entity its declarer contains, public when the declarer
+// is an interface or annotation (JLS 9.5). The IDs are literals, so a change to
+// how a nested type is identified shows here.
+// spec: code-reference-resolution / A Java signature or field type binds to the nearest scope or to nothing
+func TestParseFile_NestedTypesAreEntities(t *testing.T) {
+	ents := parseTree(t, map[string]string{"a/A.java": `package a;
+class Order {
+    static class C {}
+    interface I {}
+    enum E { X }
+    private record R(int n) {}
+    @interface An {}
+}
+interface Codec {
+    void run();
+    class C { class Deep {} }
+    interface I {}
+    enum E { X }
+    record R(int n) {}
+    @interface An {}
+}
+@interface Info {
+    int value();
+    @interface Field { enum Type { A } }
+}`})
+	byID := map[string]*ast.CodeEntity{}
+	var file *ast.CodeEntity
+	for _, e := range ents {
+		if byID[e.ID] != nil {
+			t.Errorf("ID %s emitted twice", e.ID)
+		}
+		byID[e.ID] = e
+		if e.Type == ast.TypeFile {
+			file = e
+		}
+	}
+	id := func(kind ast.CodeEntityType, instance string) string {
+		return "acme.test-platform.test.java." + string(kind) + "." + instance
+	}
+	pub, priv := ast.VisibilityPublic, ast.VisibilityPrivate // package-private reads private
+	for _, w := range []struct {
+		id, container string
+		kind          ast.CodeEntityType
+		visibility    ast.Visibility
+	}{
+		{id(ast.TypeClass, "a-A-java-Order"), file.ID, ast.TypeClass, priv},
+		{id(ast.TypeClass, "a-A-java-Order-C"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeClass, priv},
+		{id(ast.TypeInterface, "a-A-java-Order-I"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeInterface, priv},
+		{id(ast.TypeEnum, "a-A-java-Order-E"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeEnum, priv},
+		{id(ast.TypeStruct, "a-A-java-Order-R"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeStruct, priv},
+		{id(ast.TypeInterface, "a-A-java-Order-An"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeInterface, priv},
+		{id(ast.TypeInterface, "a-A-java-Codec"), file.ID, ast.TypeInterface, priv},
+		{id(ast.TypeClass, "a-A-java-Codec-C"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeClass, pub},
+		{id(ast.TypeClass, "a-A-java-Codec-C-Deep"), id(ast.TypeClass, "a-A-java-Codec-C"), ast.TypeClass, priv},
+		{id(ast.TypeInterface, "a-A-java-Codec-I"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeInterface, pub},
+		{id(ast.TypeEnum, "a-A-java-Codec-E"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeEnum, pub},
+		{id(ast.TypeStruct, "a-A-java-Codec-R"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeStruct, pub},
+		{id(ast.TypeInterface, "a-A-java-Codec-An"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeInterface, pub},
+		{id(ast.TypeInterface, "a-A-java-Info"), file.ID, ast.TypeInterface, priv},
+		{id(ast.TypeInterface, "a-A-java-Info-Field"), id(ast.TypeInterface, "a-A-java-Info"), ast.TypeInterface, pub},
+		{id(ast.TypeEnum, "a-A-java-Info-Field-Type"), id(ast.TypeInterface, "a-A-java-Info-Field"), ast.TypeEnum, pub},
+	} {
+		e := byID[w.id]
+		if e == nil {
+			t.Errorf("no entity %s", w.id)
+			continue
+		}
+		if e.Type != w.kind || e.Visibility != w.visibility || e.ContainedBy != w.container {
+			t.Errorf("%s = %s, %s, in %s; want %s, %s, in %s",
+				w.id, e.Type, e.Visibility, e.ContainedBy, w.kind, w.visibility, w.container)
+		}
+		if c := byID[w.container]; c != nil && !containsID(c.Contains, w.id) {
+			t.Errorf("%s does not list %s", w.container, w.id)
+		}
 	}
 }
 

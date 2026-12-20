@@ -233,7 +233,7 @@ func parseS3Flags(args []string) (*config.SourceEntry, error) {
 func parseASTFlags(args []string) (*config.SourceEntry, error) {
 	fs := flag.NewFlagSet("add ast", flag.ContinueOnError)
 	path := fs.String("path", ".", "root path to scan")
-	language := fs.String("language", "", "language (go, typescript, python, java, svelte)")
+	language := fs.String("language", "", "language (go, typescript, python, java, svelte, rust, c, cpp)")
 	watch := fs.Bool("watch", true, "watch for changes")
 	// Explicit identity (the config file's project/version pair): same
 	// project at two versions is what code_changes diffs; omission keeps

@@ -114,6 +114,7 @@ func TestIntegration_DomainScopedRetrieval_OnTheWire(t *testing.T) {
 			"acme.test-a1b2c3.fixture.svelte",
 			"acme.test-a1b2c3.fixture.c",
 			"acme.test-a1b2c3.fixture.cpp",
+			"acme.test-a1b2c3.fixture.rust",
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("semantic scope = %v, want %v", got, want)

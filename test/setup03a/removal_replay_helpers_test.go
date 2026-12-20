@@ -480,7 +480,7 @@ func (p *replayQualification) isASTSibling(id string) bool {
 		return false
 	}
 	switch parts[3] {
-	case "code", "golang", "typescript", "javascript", "java", "python", "svelte", "c", "cpp":
+	case "code", "golang", "typescript", "javascript", "java", "python", "svelte", "c", "cpp", "rust":
 		return true
 	}
 	return false

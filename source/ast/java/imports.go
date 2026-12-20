@@ -54,17 +54,8 @@ func extractLocalKinds(root *sitter.Node, content []byte) map[string]ast.CodeEnt
 	kinds := make(map[string]ast.CodeEntityType)
 	for i := 0; i < int(root.NamedChildCount()); i++ {
 		child := root.NamedChild(i)
-		var kind ast.CodeEntityType
-		switch child.Type() {
-		case "class_declaration":
-			kind = ast.TypeClass
-		case "interface_declaration":
-			kind = ast.TypeInterface
-		case "enum_declaration":
-			kind = ast.TypeEnum
-		case "record_declaration":
-			kind = ast.TypeStruct
-		default:
+		kind, ok := typeDeclKind(child.Type())
+		if !ok {
 			continue
 		}
 		if nameNode := child.ChildByFieldName("name"); nameNode != nil {
