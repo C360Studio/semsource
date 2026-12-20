@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner approves `proposal.md` and the spec delta.
+- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval.
 
 ## 1. Tests that fail on main unless marked a guard, in `source/ast/java`
 
@@ -17,11 +17,18 @@
 - [x] 1.4 Calls: a call to a method of a class declared in an interface resolves to that method's own ID; a static-style
   call on a nested record gives no edge, also when a sibling file declares a class of the record's name.
 
+- [x] 1.5 Review round 1: a member type's bare name in a call binds only in its scope
+  (`TestParseFile_MemberTypeNamesStayInScope`). Premise: `resolveClass` (`calls.go:368`).
+- [x] 1.6 Review round 2: no call link where a type's own members are not indexed
+  (`TestParseFile_UnindexedMembersGiveNoCall`). Premise: `methodCandidates` (`calls.go:489`).
+
 ## 2. Implementation
 
 - [x] 2.1 One table from declaration node to kind, read by `extractTopLevelNode`, `extractClassBody`, `extractInterface`,
   `extractLocalKinds`, `collectTypeMembers` and `memberTypes`; `memberType.entity` goes.
 - [x] 2.2 `ROADMAP.md`: a line for the next release.
+- [x] 2.3 Calls use the nearest-scope lookup; a record or enum receiver has no candidates.
+- [x] 2.4 `docs/design/code-edges-by-language.md` states the limit on records and enums.
 
 ## 3. Verification
 

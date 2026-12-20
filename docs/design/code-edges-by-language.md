@@ -182,6 +182,12 @@ receivers, static imports, a receiver name declared with two different types in
 one method, a type name matching several files, and — importantly — enum and
 record members, which have no member entities at all, so naming one would dangle.
 
+**A call on a record or enum gives no edge, even when the type inherits the
+method from an interface** (#819). Its own methods, record accessors and implicit
+methods such as `Enum.name()` are not indexed, so the parser cannot tell an
+inherited method from one the type declares itself. `code_impact` on an interface
+method therefore misses callers that hold a record or enum.
+
 ### Multi-module repos
 
 Gradle and Maven give each module its own source root, and resolution originally
