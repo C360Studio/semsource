@@ -45,6 +45,10 @@ type Parser struct {
 	// typeVars holds the module-level names bound to a typing TypeVar at the
 	// statement being extracted, in source order (#718).
 	typeVars map[string]bool
+	// bindings lists the module's bindings of each name, and classBindings those
+	// of the class body being extracted (bindings.go).
+	bindings      map[string][]nameBinding
+	classBindings map[string][]nameBinding
 
 	// Per-file resolution memos, reset each ParseFile. moduleRelPathMemo caches
 	// module→file lookups (a call-heavy file resolves the same import many times);
@@ -115,6 +119,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	// task #45). Refreshed per file alongside the import bindings.
 	p.localFuncs = extractLocalFunctions(rootNode, content)
 	p.typeVars = map[string]bool{}
+	p.bindings, p.classBindings = p.collectBindings(rootNode, content), nil
 	p.moduleRelPathMemo = make(map[string]moduleRelPath)
 	p.moduleFuncsMemo = make(map[string]map[string]bool)
 
@@ -353,17 +358,7 @@ func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string
 	entity.EndLine = int(node.EndPoint().Row) + 1
 	entity.Visibility = p.determineVisibility(name)
 
-	// Extract base classes (extends)
-	if argList := node.ChildByFieldName("superclasses"); argList != nil {
-		for i := 0; i < int(argList.NamedChildCount()); i++ {
-			arg := argList.NamedChild(i)
-			baseName := string(content[arg.StartByte():arg.EndByte()])
-			// Filter out metaclass and other keyword arguments
-			if !strings.Contains(baseName, "=") {
-				entity.Extends = append(entity.Extends, p.typeNameToEntityID(baseName, filePath))
-			}
-		}
-	}
+	entity.Extends = p.baseClassIDs(node, content, filePath, entity.ID)
 
 	// Extract docstring
 	if body := node.ChildByFieldName("body"); body != nil {
@@ -376,6 +371,8 @@ func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string
 	// Extract methods and class variables. methodNames gates self/cls call
 	// resolution to methods actually defined on this class (task #45).
 	if body := node.ChildByFieldName("body"); body != nil {
+		p.classBindings = p.collectBindings(body, content)
+		defer func() { p.classBindings = nil }()
 		methodNames := classMethodNames(node, content)
 		methodIDs := make([]string, 0)
 		for i := 0; i < int(body.NamedChildCount()); i++ {
@@ -420,6 +417,27 @@ func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string
 	return allEntities
 }
 
+// baseClassIDs resolves a class statement's base list. classID is the class's
+// own ID: a redefinition (`class A(A)`) shares it, and gets no self edge.
+func (p *Parser) baseClassIDs(node *sitter.Node, content []byte, filePath, classID string) []string {
+	argList := node.ChildByFieldName("superclasses")
+	if argList == nil {
+		return nil
+	}
+	var ids []string
+	for i := 0; i < int(argList.NamedChildCount()); i++ {
+		baseName := nodeText(argList.NamedChild(i), content)
+		// Filter out metaclass and other keyword arguments
+		if strings.Contains(baseName, "=") {
+			continue
+		}
+		if id := p.baseID(baseName, filePath, node.StartByte()); id != "" && id != classID {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // extractFunction extracts a function or method entity. scope is the chain
 // of containing class names; pass nil for module-level functions. classMethods is
 // the enclosing class's method set (nil for module-level), used to resolve
@@ -454,7 +472,9 @@ func (p *Parser) extractFunction(node *sitter.Node, content []byte, filePath str
 	if returnType := node.ChildByFieldName("return_type"); returnType != nil {
 		typeStr := string(content[returnType.StartByte():returnType.EndByte()])
 		if !bound[annotationName(typeStr)] {
-			entity.Returns = append(entity.Returns, p.typeNameToEntityID(typeStr, filePath))
+			if id := p.annotationID(typeStr, filePath); id != "" {
+				entity.Returns = append(entity.Returns, id)
+			}
 		}
 	}
 
@@ -538,22 +558,28 @@ func (p *Parser) trackTypeVar(node *sitter.Node, content []byte) {
 				continue
 			}
 			left := unparenPy(asg.ChildByFieldName("left"))
-			right := unparenPy(asg.ChildByFieldName("right"))
 			// An annotation without a value (`T: TypeVar`) binds nothing.
-			if left == nil || left.Type() != "identifier" || right == nil {
+			if left == nil || left.Type() != "identifier" || asg.ChildByFieldName("right") == nil {
 				continue
 			}
 			name := nodeText(left, content)
 			delete(p.typeVars, name)
-			if right.Type() != "call" {
-				continue
-			}
-			module, origin, level, ok := lookupBinding(dottedName(right.ChildByFieldName("function"), content), p.imports)
-			if ok && module == "typing" && origin == "TypeVar" && level == 0 {
+			if p.assignsTypeVar(asg, content) {
 				p.typeVars[name] = true
 			}
 		}
 	}
+}
+
+// assignsTypeVar reports an assignment of a typing TypeVar to one name.
+func (p *Parser) assignsTypeVar(asg *sitter.Node, content []byte) bool {
+	left := unparenPy(asg.ChildByFieldName("left"))
+	right := unparenPy(asg.ChildByFieldName("right"))
+	if left == nil || left.Type() != "identifier" || right == nil || right.Type() != "call" {
+		return false
+	}
+	module, origin, level, ok := lookupBinding(dottedName(right.ChildByFieldName("function"), content), p.imports)
+	return ok && module == "typing" && origin == "TypeVar" && level == 0
 }
 
 // unparenPy returns the expression n's grouping parentheses wrap, skipping
@@ -622,7 +648,9 @@ func (p *Parser) extractParameters(node *sitter.Node, content []byte, filePath s
 				if bound[annotationName(typeStr)] {
 					continue
 				}
-				params = append(params, p.typeNameToEntityID(typeStr, filePath))
+				if id := p.annotationID(typeStr, filePath); id != "" {
+					params = append(params, id)
+				}
 			}
 		case "identifier":
 			// Untyped parameter - use "any"
@@ -673,8 +701,8 @@ func (p *Parser) extractAssignment(node *sitter.Node, content []byte, filePath s
 			// no declaration, so it gives no edge (#718).
 			if typeNode := child.ChildByFieldName("type"); typeNode != nil {
 				typeStr := string(content[typeNode.StartByte():typeNode.EndByte()])
-				if !p.typeVars[annotationName(typeStr)] {
-					entity.References = append(entity.References, p.typeNameToEntityID(typeStr, filePath))
+				if id := p.annotationID(typeStr, filePath); id != "" && !p.typeVars[annotationName(typeStr)] {
+					entity.References = append(entity.References, id)
 				}
 			}
 
@@ -952,14 +980,7 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 	// fabricated same-file id that no entity owns (spec: unresolved stays inert,
 	// never a wrong entity).
 	if module, origin, level, imported := lookupBinding(typeName, p.imports); imported {
-		if origin != "" {
-			if defRel, ok := p.moduleToRelPath(module, filePath, level); ok {
-				return ast.NewCodeEntity(p.authority, "python", p.project, ast.TypeClass, origin, defRel).ID
-			}
-		}
-		// Imported but not resolvable to an in-tree definition (out-of-tree module,
-		// or a plain `import m` used bare): external, never a fabricated same-file id.
-		return fmt.Sprintf("external:%s", typeName)
+		return p.importedTypeID(typeName, filePath, module, origin, level)
 	}
 
 	// Module-qualified but not import-bound (e.g. fully-qualified third-party):
@@ -977,6 +998,18 @@ func (p *Parser) typeNameToEntityID(typeName, filePath string) string {
 	// same-file target); a non-class name — a local TypeVar/alias — yields an inert
 	// dangling id the engine simply drops.
 	return ast.NewCodeEntity(p.authority, "python", p.project, ast.TypeClass, typeName, filePath).ID
+}
+
+// importedTypeID is the entity ID of the class an import binds typeName to:
+// origin in an in-tree module. An out-of-tree module, or a plain `import m` used
+// bare, is external, never a fabricated same-file id.
+func (p *Parser) importedTypeID(typeName, filePath, module, origin string, level int) string {
+	if origin != "" {
+		if defRel, ok := p.moduleToRelPath(module, filePath, level); ok {
+			return ast.NewCodeEntity(p.authority, "python", p.project, ast.TypeClass, origin, defRel).ID
+		}
+	}
+	return fmt.Sprintf("external:%s", typeName)
 }
 
 // isBuiltinType returns true if the type is a Python built-in type.

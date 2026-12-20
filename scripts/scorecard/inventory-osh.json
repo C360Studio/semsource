@@ -1,0 +1,91 @@
+{
+  "label": "inventory-osh-v1",
+  "version": 3001,
+  "note": "The inventory question over OSH (#680). Corpus: corpus-osh-rel.sh. The grep_gopls way is grep, git log and a Java language server here: \"$JDTLS\" <op> <place> replays an answer jdtls-query.py recorded, since the server never runs beside a stack.",
+  "questions": [
+    {
+      "id": "OI01",
+      "question": "What in OSH implements replay of historical observations at a chosen speed, in both the SOS and the Connected Systems services, which doc describes it, and which commits since 2020 added or fixed it?",
+      "key": "results/osh-rel/key-OI01.json",
+      "grep_gopls": [
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rniE --include='*.java' 'replayspeed|replaystream' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:67:27"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java:73:26"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "\"$JDTLS\" references github-com-opensensorhub-osh-core/sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java:369:20"
+        },
+        {
+          "allow": [
+            0,
+            1
+          ],
+          "cmd": "grep -rnE --include='*.md' '[Rr]eplay' github-com-opensensorhub-osh-core"
+        },
+        {
+          "allow": [
+            0
+          ],
+          "cmd": "git -C github-com-opensensorhub-osh-core log --date=short --format='github-com-opensensorhub-osh-core@%H %ad %s' --since=2020-01-01 -i --grep=replay"
+        }
+      ],
+      "semsource": [
+        {
+          "tool": "code_search",
+          "args": {
+            "query": "replaySpeed"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "isReplayRequest"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "getReplaySpeed"
+          }
+        },
+        {
+          "tool": "code_impact",
+          "args": {
+            "query": "startReplayStream"
+          }
+        },
+        {
+          "tool": "doc_context",
+          "args": {
+            "query": "how does replaying historical observations at a chosen speed work",
+            "limit": 40
+          }
+        },
+        {
+          "tool": "graph_search",
+          "args": {
+            "query": "commits that added or fixed replay of historical observations"
+          }
+        }
+      ]
+    }
+  ]
+}

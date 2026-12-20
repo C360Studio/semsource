@@ -1,0 +1,40 @@
+{
+  "namespace": "c360",
+  "sources": [
+    {
+      "type": "repo",
+      "url": "https://github.com/opensensorhub/osh-core",
+      "path": "/workspace/github-com-opensensorhub-osh-core",
+      "languages": [
+        "java",
+        "javascript"
+      ],
+      "watch": false
+    }
+  ],
+  "source_roots": [
+    "/workspace"
+  ],
+  "graph": {
+    "index_workers": 4,
+    "coalesce_ms": 200,
+    "semantic_search": true
+  },
+  "model_registry": {
+    "endpoints": {
+      "semembed": {
+        "provider": "openai",
+        "url": "http://semembed:8081/v1",
+        "model": "Snowflake/snowflake-arctic-embed-s",
+        "dimensions": 384
+      }
+    },
+    "capabilities": {
+      "embedding": {
+        "preferred": [
+          "semembed"
+        ]
+      }
+    }
+  }
+}

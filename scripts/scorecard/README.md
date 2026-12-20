@@ -732,6 +732,41 @@ kind of evidence: a dependent named in each repository, the governing ADR and th
 governing capability spec, so an answer missing any of them misses (`AGENTS.md`
 counts toward the inventory, not toward R03).
 
+### Names supplied by hand
+
+A set's steps are fixed by someone who has read the key, so some ask about a symbol an agent would first have to find.
+Publish every inventory score twice: as graded, and without those steps (#814). `supplied-names.py <result.json>...`
+regrades saved results, for both ways, by one rule: **a name counts as supplied by hand unless the question gives it, or
+an earlier answer in the same question returned it.** Its header defines the terms.
+
+- **Show the check.** `--steps` prints each step with its names and the text that gave them. Commit that table beside the
+  summary, as [`supplied-names-steps-beta19.md`](results/supplied-names-steps-beta19.md) is.
+- **It covers all of `inventory-rel.json`, `inventory-osh.json` and `relationship-osh.json`.** A command form, tool or server
+  position it does not know is an error (exit 2), not a step kept unchecked. Join an option to its value
+  (`--include='*.go'`, `-S'text'`): apart, the value could pass for the search text, so that spelling is refused. A new `gopls` or Java server step needs its symbol in
+  `POSITIONS`, read at the pin.
+- **It does not cover the one-call sets** (`questions*.json`). There the call is the question.
+- **It does not judge plain words.** `--steps` lists those the question lacks, for a reader to judge.
+
+## The OSH relationship corpus — the same questions on Java
+
+`corpus-osh-rel.sh <target-dir>` clones osh-core **with its history** at the pin `corpus-osh.sh` archives, so a question
+can ask about a commit (#680). Two sets run over it, both with `inventory.sh`: `relationship-osh.json` (six questions,
+each needing two kinds of thing) and `inventory-osh.json` (one). Both are version 3001. **Versions from 3000 on are this
+corpus**, and compare with nothing else. Keys are in [`results/osh-rel/keys.md`](results/osh-rel/keys.md).
+
+- **A relationship question is correct only when every entry of its key is found.** `inventory.sh` prints entries; count
+  the questions with nothing missed. Unlike the sem\* band, a question here takes two or three calls.
+- **Commits and dependencies are entries too.** A commit is found by its full id. A dependency is found by its name,
+  version and manifest together.
+- **The language server is Java's.** A step `"$JDTLS" references <path>:<line>:<col>` replays an answer that
+  `jdtls-query.py` recorded in a container beforehand. Set `JDTLS_ANSWERS` to that file; a set that needs it is refused
+  without it, or with answers recorded at another commit.
+- **Report the score without supplied names as well** (*Names supplied by hand*, above).
+
+Run it with `run-legs.sh` (`LEG_CONFIG` and `LEG_HOOK`), as
+[`SUMMARY-osh-rel-beta19.md`](results/SUMMARY-osh-rel-beta19.md) shows.
+
 ## Arm-D readiness — dormant LLM-cost fields
 
 A future research-graph deep-search arm will spend LLM calls at query time. The

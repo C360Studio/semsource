@@ -9,17 +9,16 @@ import (
 	"github.com/c360studio/semsource/source/ast"
 )
 
-// The code lens declares the signature and receiver edges for every language
-// (type-param-binding D3, #718), but only the Go parser binds them reliably:
-// Java and Python can still bind a signature type to a declaration it does
-// not name (#717). One Go-source rule keeps an edge of these predicates only
-// when its source, the triple's subject, is a Go entity. It is applied where
-// the engine and the dependents list read edges (goSignatureClient) and to
-// the graph projection, whose outgoing edges come from the seed's own triples
-// rather than Neighbors (filterGraph). Code-context is the only code-lens
-// consumer; a new one must apply the same rule.
+// The code lens declares the signature and receiver edges for every language,
+// but only the Go, Java and Python parsers bind them reliably (#718, #804); no
+// audit has covered TypeScript's. One rule keeps an edge of these predicates
+// only when its source, the triple's subject, is an entity of those languages.
+// It is applied where the engine and the dependents list read edges
+// (signatureClient) and to the graph projection, whose outgoing edges come from
+// the seed's own triples rather than Neighbors (filterGraph). Code-context is
+// the only code-lens consumer; a new one must apply the same rule.
 
-// isSignaturePredicate reports the predicates the Go-source rule governs.
+// isSignaturePredicate reports the predicates the source-language rule governs.
 func isSignaturePredicate(p string) bool {
 	switch p {
 	case ast.CodeParameter, ast.CodeReturns, ast.CodeReceiver:
@@ -28,22 +27,30 @@ func isSignaturePredicate(p string) bool {
 	return false
 }
 
-// goSource reports whether id is a Go entity: the domain, the fourth of its
-// six segments, is golang. Nothing is read.
-func goSource(id string) bool {
+// bindsSignatures reports whether id is an entity of a language whose parser
+// binds signature types reliably: its domain, the fourth of its six segments,
+// is golang, java or python. Nothing is read.
+func bindsSignatures(id string) bool {
 	eid, err := message.ParseEntityID(id)
-	return err == nil && eid.Domain == "golang"
+	if err != nil {
+		return false
+	}
+	switch eid.Domain {
+	case "golang", "java", "python":
+		return true
+	}
+	return false
 }
 
-// goSignatureClient applies the Go-source rule to Neighbors reads: the source
+// signatureClient applies the source-language rule to Neighbors reads: the source
 // is the queried ID on an outgoing read and each edge's target on an incoming
 // one. Every other edge, and every other method, passes through unchanged.
-type goSignatureClient struct {
+type signatureClient struct {
 	fusion.RetrievalClient
 }
 
-// Neighbors drops the signature and receiver edges whose source is not Go.
-func (c goSignatureClient) Neighbors(ctx context.Context, id string, predicates []string, dir fusion.Direction) (fusion.Neighbors, error) {
+// Neighbors drops the signature and receiver edges of any other source language.
+func (c signatureClient) Neighbors(ctx context.Context, id string, predicates []string, dir fusion.Direction) (fusion.Neighbors, error) {
 	read, err := c.RetrievalClient.Neighbors(ctx, id, predicates, dir)
 	if err != nil {
 		return read, err
@@ -54,7 +61,7 @@ func (c goSignatureClient) Neighbors(ctx context.Context, id string, predicates 
 		if dir == fusion.Incoming {
 			source = e.Target
 		}
-		if isSignaturePredicate(e.Predicate) && !goSource(source) {
+		if isSignaturePredicate(e.Predicate) && !bindsSignatures(source) {
 			continue
 		}
 		kept = append(kept, e)
@@ -63,7 +70,7 @@ func (c goSignatureClient) Neighbors(ctx context.Context, id string, predicates 
 	return read, nil
 }
 
-// filterGraph applies the Go-source rule to a graph projection's directed
+// filterGraph applies the source-language rule to a graph projection's directed
 // edges by each edge's source. Nodes, facts, evidence, the other edges and
 // every truncation mark are kept as the engine returned them.
 func filterGraph(g *fusion.GraphProjection) {
@@ -72,7 +79,7 @@ func filterGraph(g *fusion.GraphProjection) {
 	}
 	kept := g.Edges[:0:0]
 	for _, e := range g.Edges {
-		if isSignaturePredicate(e.Predicate) && !goSource(e.Source) {
+		if isSignaturePredicate(e.Predicate) && !bindsSignatures(e.Source) {
 			continue
 		}
 		kept = append(kept, e)

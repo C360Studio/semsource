@@ -730,6 +730,130 @@ leg_run LEG_HOOK=false; st=$?
 [ "$st" != 0 ] && tail -1 "$td/log" | grep -qF -- "down -v" && ok "a failed LEG_HOOK fails the leg, after its stack is removed" || fail "failed LEG_HOOK: exit $st, $(tail -2 "$td/log")"
 rm -rf "$td"
 
+echo "17. the OSH keys: commits, dependencies, alternative names, and replayed Java answers (#680)"
+osh=github-com-opensensorhub-osh-core
+ograde() { # <key id> <step>...: the ids found, per way
+	local k="$here/results/osh-rel/key-$1.json"; shift
+	jq -n --argjson steps "[$(IFS=,; echo "$*")]" --slurpfile key "$k" -f "$here/inventory-grade.jq" \
+		| jq -r '[.ways[] | [.entries[] | select(.found) | .id] | join("+")] | join("|")' 2>/dev/null || echo GRADER-FAILED
+}
+is() { [ "$2" = "$3" ] && ok "$1" || fail "$1: got '$2', want '$3'"; }
+sha=c49cd27d48f26ddcc8b71212cd0dc23edc33ce91
+is "a git log line with the full id earns the commit" "$(ograde OR05 "$(gstep "$osh@$sha 2021-09-22 subject")")" "C1|"
+is "another commit, or the id in another repository, does not" \
+	"$(ograde OR05 "$(gstep "$osh@${sha%1}2 2021-09-22 subject
+github-com-x@$sha 2021-09-22 subject")")" "|"
+cm() { mstep "$(jq -cn --arg id "c360.p.$osh.git.$1.$sha" --arg t "$1" --arg r "$2" '{matches: [{id: $id, type: $t, repository: $r, label: "x"}]}')"; }
+is "a graph_search commit match earns it" "$(ograde OR05 "$(cm commit "$osh")")" "|C1"
+is "a match that is not a commit does not" "$(ograde OR05 "$(cm branch "$osh")")" "|"
+dm() { mstep "$(jq -cn --arg r "$osh" --arg v "$1" --arg f "/workspace/$osh/$2" '{matches: [{id: "c360.p.r.config.dependency.x", type: "dependency", repository: $r,
+	properties: {"source.config.dependency-name": "org.apache.lucene:lucene-analyzers-common", "source.config.dependency-version": $v, "source.config.file-path": $f}}]}')"; }
+is "a dependency match with its version and manifest earns the config entry" "$(ograde OR04 "$(dm 8.11.2 sensorhub-datastore-h2/build.gradle)")" "|B1"
+is "the same dependency at another version does not" "$(ograde OR04 "$(dm 8.11.3 sensorhub-datastore-h2/build.gradle)")" "|"
+is "the same dependency in another manifest does not" "$(ograde OR04 "$(dm 8.11.2 sensorhub-core/build.gradle)")" "|"
+nm() { mstep "$(jq -cn --arg r "$osh" --arg p "$1" --arg n "$2" '{nodes: [{repository: $r, path: $p, name: $n}]}')"; }
+jf=sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java
+is "either accepted name earns a code entry" "$(ograde OR06 "$(nm $jf nextString)")$(ograde OR06 "$(nm $jf JsonReaderWithVarExpansion)")" "|U1|U1"
+is "part of an accepted name does not" "$(ograde OR06 "$(nm $jf next)")" "|"
+sn=sensorhub-core/src/site/markdown/sensornet-api.md
+is "a page's introduction earns the entry by its exact title" "$(ograde OR02 "$(nm $sn "sensornet-api § Sensor Network API")")" "|D1"
+is "another section under that title does not" "$(ograde OR02 "$(nm $sn "sensornet-api § Sensor Network API § Network Output")")" "|"
+td=$(mktemp -d)
+echo '{"answers": {"references a:1:2": {"lines": ["a:3:4"]}, "references a:5:6": {"lines": []}}}' >"$td/a.json"
+jr() { JDTLS_ANSWERS="$td/a.json" "$here/jdtls-replay.sh" "$@" 2>/dev/null; echo "rc=$?"; }
+is "a recorded answer is replayed" "$(jr references a:1:2)" "a:3:4
+rc=0"
+is "a recorded empty answer is an answer" "$(jr references a:5:6)" "rc=0"
+case "$(jr references a:9:9)" in rc=0) fail "an unrecorded question passed as an empty answer" ;; *) ok "an unrecorded question fails" ;; esac
+printf '%s\n' '{}' >"$td/pins.json"
+mkdir "$td/corpus"
+JDTLS_ANSWERS="$td/pins.json" "$here/inventory.sh" "$td/corpus" x "$here/inventory-osh.json" >"$td/out" 2>&1; st=$?
+[ "$st" = 2 ] && grep -q "was recorded at" "$td/out" && ok "answers recorded at another commit are refused" || fail "answers at another commit: exit $st, $(cat "$td/out")"
+env -u JDTLS_ANSWERS "$here/inventory.sh" "$td/corpus" x "$here/inventory-osh.json" >"$td/out" 2>&1; st=$?
+[ "$st" = 2 ] && grep -q "set JDTLS_ANSWERS" "$td/out" && ok "a set asking the Java server is refused without its answers" || fail "no answers file: exit $st, $(cat "$td/out")"
+rm -rf "$td"
+
+echo "18. names supplied by hand: one rule for both ways, over every step of the sets (#814)"
+td=$(mktemp -d)
+sn="$here/supplied-names.py"
+# Each case is one way's steps, "command => answer"; the result says per step: y kept, n dropped.
+cat >"$td/cases.py" <<'PY'
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("sn", sys.argv[1])
+sn = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sn)
+case = json.loads(sys.argv[2])
+if "sets" in case:
+    for path in case["sets"]:
+        for q in json.load(open(path))["questions"]:
+            for s in q["grep_gopls"]:
+                assert sn.of_step(s["cmd"])[0], s
+            for s in q["semsource"]:
+                names, words = sn.of_step(s["tool"] + " " + json.dumps(s["args"]))
+                assert names or words, s
+    print("all read")
+elif "names" in case:
+    print(" ".join(sn.of_step(case["names"])[0]))
+else:
+    steps = [dict(zip(("command", "output"), s)) for s in case["steps"]]
+    rows = sn.check(case["q"], steps, case.get("given", ()), case.get("any_order", False))
+    print("".join("y" if r["kept"] else "n" for r in rows))
+PY
+snc() { python3 "$td/cases.py" "$sn" "$1" 2>"$td/err" || echo "rc=$?"; }
+is "a name in the question is given, in a lookup and in a sentence" \
+	"$(snc '{"q":"who calls getFoo?","steps":[["code_impact {\"query\":\"getFoo\"}",""],["graph_search {\"query\":\"which commit added getFoo\"}",""]]}')" yy
+is "a name nobody gave is supplied, in a lookup, a sentence, a grep and a git log" \
+	"$(snc '{"q":"who reads it?","steps":[["code_impact {\"query\":\"getFoo\"}",""],["graph_search {\"query\":\"which commit added getFoo\"}",""],["grep -rnw getFoo r",""],["git -C r log -S'"'"'getFoo('"'"'",""]]}')" nnnn
+is "an earlier kept answer gives a name; a dropped step and its own answer do not" \
+	"$(snc '{"q":"who uses the route?","steps":[["grep -rn route r","r/a.go:1: handleRoute()"],["code_impact {\"query\":\"handleRoute\"}",""],["code_impact {\"query\":\"other\"}","other third"],["code_impact {\"query\":\"third\"}",""]]}')" yynn
+is "a later answer gives it only under --any-order" \
+	"$(snc '{"q":"the route","steps":[["code_impact {\"query\":\"handleRoute\"}",""],["grep -rn route r","handleRoute"]]}')$(snc '{"any_order":true,"q":"the route","steps":[["code_impact {\"query\":\"handleRoute\"}",""],["grep -rn route r","handleRoute"]]}')" nyyy
+is "part of a word gives nothing, and case must match unless the name is lower case" \
+	"$(snc '{"q":"which code expands Lucene in sourceRoots?","steps":[["code_impact {\"query\":\"expand\"}",""],["grep -rn lucene r",""],["code_impact {\"query\":\"SourceRoots\"}",""]]}')" nyn
+is "a name after an escaped newline in a JSON answer is whole" \
+	"$(snc '{"q":"x","steps":[["code_context {\"query\":\"x\"}","{\"body\":\"a\\nfoo()\"}"],["code_impact {\"query\":\"foo\"}",""]]}')" yy
+is "a server position stands for its symbol" \
+	"$(snc '{"q":"who implements SourceHandler?","steps":[["(cd r && \"gopls\" implementation handler/handler.go:62:6) | sed \"s|^<corpus>/||\"",""],["(cd r && \"gopls\" references config/config.go:135:2) | sed \"s|^<corpus>/||\"",""]]}')" yn
+is "every alternative of a pattern needs its name" "$(snc '{"q":"alpha","steps":[["grep -rnE '"'"'alpha|beta'"'"' r",""]]}')" n
+for bad in '(cd r && \"gopls\" references no/such.go:1:1) | sed \"s|^<corpus>/||\"' 'find . -name x' 'grep -e foo r' 'new_tool {\"query\":\"x\"}'; do
+	is "a step it cannot read is refused: $bad" "$(snc "{\"q\":\"foo x\",\"steps\":[[\"$bad\",\"\"]]}")" "rc=2"
+done
+# An option's value must never pass for the search text: joined it is read, separated it is refused.
+for pair in \
+	"grep -rnw --include='*.go' source_inventory r|grep -rnw --include '*.go' source_inventory r|source_inventory" \
+	"grep -rn --exclude='*.ts' getFoo r|grep -rn --exclude '*.ts' getFoo r|getFoo" \
+	"git -C r log -i -S'A.expand(' -- '*.java'|git -C r log -i -S 'A.expand(' -- '*.java'|A expand" \
+	"git -C r log --since=2020-01-01 --grep=replay|git -C r log --since=2020-01-01 --grep replay|replay" \
+	"git -C r log --since=2020-01-01 --grep=replay|git -C r log --since 2020-01-01 --grep=replay|replay"; do
+	IFS='|' read -r joined apart want <<<"$pair"
+	is "joined: $joined" "$(snc "$(jq -cn --arg c "$joined" '{names: $c}')")" "$want"
+	is "separated, refused: $apart" "$(snc "$(jq -cn --arg c "$apart" '{names: $c}')")" "rc=2"
+done
+for bad in 'grep -rn -C 2 getFoo r' 'grep -rnC2 getFoo r' 'grep -rn getFoo' 'grep -rn getFoo r -e bar' 'grep -rn foo r;grep bar r' \
+	$'grep -rn foo r\ngrep bar r' 'grep -rn . r' 'git -C r log -S' 'git -C r log --oneline' 'git -C r log -Sfoo main' \
+	'grep -rn getFoo r | "jdtls" references a:1:1' 'code_search {"query":""}'; do
+	is "refused: $bad" "$(snc "$(jq -cn --arg c "$bad" '{names: $c}')")" "rc=2"
+done
+is "every step of the three sets is read" \
+	"$(snc "{\"sets\":[\"$here/inventory-rel.json\",\"$here/inventory-osh.json\",\"$here/relationship-osh.json\"]}")" "all read"
+# The saved beta.19 answers, per way: published found, then found without supplied names.
+snr() { "$sn" "$here/results/beta19-$1.json" | sed -n 's/^| \*\*All\*\* | [^|]* | \([0-9/]*\);[^|]*| \([0-9/]*\); whole: \([0-9]*\).*/\1 \2 \3/p' | paste -sd, -; }
+is "sem* inventory, Tier 0" "$(snr rel-t0-set2006-inventory)" "63/74 55/74 4,59/74 44/74 2"
+is "sem* inventory, Tier 1" "$(snr rel-t1-set2006-inventory)" "63/74 55/74 4,58/74 43/74 2"
+is "OSH inventory, both tiers" "$(snr osh-t0-history-inventory)+$(snr osh-t1-history-inventory)" "12/13 5/13 0,10/13 3/13 0+12/13 5/13 0,10/13 3/13 0"
+is "OSH relationship, Tier 0" "$(snr osh-t0-history-relationship)" "24/24 20/24 5,17/24 8/24 2"
+is "OSH relationship, Tier 1" "$(snr osh-t1-history-relationship)" "24/24 20/24 5,19/24 10/24 3"
+jq '(.questions[0].ways[0].found) = 1' "$here/results/beta19-osh-t0-history-inventory.json" >"$td/r.json"
+"$sn" "$td/r.json" >/dev/null 2>&1; is "a result whose answers no longer grade to its score is refused" "$?" 2
+# The review's two spellings of real saved answers: refused before any score is printed.
+for edit in 'rel-t0-set2006-inventory|--include=|--include ' "osh-t0-history-relationship|-S'ModuleUtils|-S 'ModuleUtils"; do
+	IFS='|' read -r file from to <<<"$edit"
+	jq --arg a "$from" --arg b "$to" '(.questions[].steps[].command) |= (split($a) | join($b))' "$here/results/beta19-$file.json" >"$td/r.json"
+	grep -qF -- "$to" "$td/r.json" || fail "the edit of $file changed nothing"
+	out=$("$sn" "$td/r.json" 2>/dev/null); is "saved answers with '$to' are refused, with no score" "$?:$(grep -c '^|' <<<"$out")" "2:0"
+done
+rm -rf "$td"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"

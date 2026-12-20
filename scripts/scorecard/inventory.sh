@@ -34,6 +34,9 @@
 #
 # Knobs: SEMSOURCE_HOST, SEMSOURCE_HTTP_PORT (default 38080, compose.rel.yml),
 # GOPLS (a gopls binary; default: go install the pinned version into a temp dir),
+# JDTLS_ANSWERS (a jdtls-query.py answers file, needed by a set whose steps run
+# "$JDTLS": the Java server's answers are recorded beforehand and replayed, so
+# their latency here is not the server's),
 # SCORECARD_CALL_TIMEOUT.
 set -euo pipefail
 
@@ -58,6 +61,17 @@ refuse() { echo "refusing: $*" >&2; exit 2; }
 [ -f "$set_file" ] || refuse "no set file $set_file"
 pins=$(validate_set "$set_file" "$here") || refuse "set $set_file: $pins"
 corpus="$(cd "$corpus_arg" 2>/dev/null && pwd)" || refuse "no corpus directory $corpus_arg"
+
+# A set runs a language server only where a step names it.
+uses() { jq -e --arg v "\$$1" 'any(.questions[].grep_gopls[].cmd; contains($v))' "$set_file" >/dev/null; }
+jdtls_answers=""
+if uses JDTLS; then
+	jdtls_answers="${JDTLS_ANSWERS:-}"
+	[ -f "$jdtls_answers" ] || refuse "the set asks a Java language server: set JDTLS_ANSWERS to a jdtls-query.py answers file"
+	jdtls_answers="$(cd "$(dirname "$jdtls_answers")" && pwd)/$(basename "$jdtls_answers")"
+	[ "$(jq -cS .pins "$jdtls_answers")" = "$(jq -cS . <<<"$pins")" ] \
+		|| refuse "$jdtls_answers was recorded at $(jq -c .pins "$jdtls_answers"), the keys are written against $pins"
+fi
 
 # --- the corpus and the stack are the ones the keys are written against -------
 # The keys' pins are checked against what is actually measured, and the result
@@ -87,19 +101,25 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . "$here/timing.sh"
 
-gopls="${GOPLS:-}"
-if [ -z "$gopls" ]; then
-	GOBIN="$work/bin" go install "golang.org/x/tools/gopls@$GOPLS_VERSION"
-	gopls="$work/bin/gopls"
+jdtls_version="" gopls="${GOPLS:-}" gopls_version=""
+if [ -n "$jdtls_answers" ]; then
+	jdtls_version="$(jq -r .server "$jdtls_answers"), replayed"
+	export JDTLS="$here/jdtls-replay.sh" JDTLS_ANSWERS="$jdtls_answers"
 fi
-gopls_version=$("$gopls" version | head -1)
-# The workspace file lives outside the corpus so the corpus stays exactly the
-# tree the stack ingested.
-# The clone directories are named by URL slug (corpus-rel.sh), the keys' pins.
-mods=()
-while IFS= read -r r; do mods+=("$corpus/$r"); done < <(jq -r 'keys[]' <<<"$pins")
-(cd "$work" && go work init "${mods[@]}")
-export GOWORK="$work/go.work"
+if uses GOPLS; then
+	if [ -z "$gopls" ]; then
+		GOBIN="$work/bin" go install "golang.org/x/tools/gopls@$GOPLS_VERSION"
+		gopls="$work/bin/gopls"
+	fi
+	gopls_version=$("$gopls" version | head -1)
+	# The workspace file lives outside the corpus so the corpus stays exactly the
+	# tree the stack ingested.
+	# The clone directories are named by URL slug (corpus-rel.sh), the keys' pins.
+	mods=()
+	while IFS= read -r r; do mods+=("$corpus/$r"); done < <(jq -r 'keys[]' <<<"$pins")
+	(cd "$work" && go work init "${mods[@]}")
+	export GOWORK="$work/go.work"
+fi
 
 steps="[]"
 # record <way> <command-as-text> <output-file> <ms> <ok> <error>
@@ -210,14 +230,14 @@ total=$(total_of <"$work/questions.jsonl")
 case "$set_file" in "$here"/*) set_shown="${set_file#"$here"/}" ;; *) set_shown="$(basename "$set_file")" ;; esac
 verdict=$(jq -r .status <<<"$total")
 jq -n --argjson headline "$(headline_of "$total")" --arg label "$label" --arg status "$verdict" \
-	--arg set "$set_shown" --slurpfile setdoc "$set_file" --arg gopls "$gopls_version" \
+	--arg set "$set_shown" --slurpfile setdoc "$set_file" --arg gopls "$gopls_version" --arg jdtls "$jdtls_version" \
 	--argjson local_heads "$local_heads" --argjson served_heads "$served_heads" \
 	--argjson entities "$entities" --argjson host "$(host_json)" --argjson total "$total" \
 	--slurpfile questions "$work/questions.jsonl" '
 	{headline: $headline, status: $status, label: $label, kind: "inventory-both-ways",
 	 set: $set, set_label: $setdoc[0].label, questions_version: $setdoc[0].version,
 	 local_heads: $local_heads, served_heads: $served_heads,
-	 total_entities: $entities, gopls: $gopls, host: $host,
+	 total_entities: $entities, gopls: $gopls, jdtls: $jdtls, host: $host} | with_entries(select(.value != "")) + {
 	 tokens_note: "tokens_estimate is bytes/4, an estimate",
 	 total: $total, questions: $questions}' >"$out"
 

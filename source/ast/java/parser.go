@@ -505,14 +505,16 @@ func (p *Parser) extractMethod(node *sitter.Node, content []byte, filePath strin
 
 	// Extract parameters
 	if params := node.ChildByFieldName("parameters"); params != nil {
-		entity.Parameters = p.extractParameters(params, content, filePath, bound)
+		entity.Parameters = p.extractParameters(params, content, filePath, bound, scope)
 	}
 
 	// Extract return type
 	if returnType := node.ChildByFieldName("type"); returnType != nil {
 		typeName := p.extractTypeReference(returnType, content)
 		if _, isVar := bound[typeName]; typeName != "" && typeName != "void" && !isVar {
-			entity.Returns = append(entity.Returns, p.typeRefID(typeName, filePath))
+			if id := p.typeRefID(typeName, filePath, scope); id != "" {
+				entity.Returns = append(entity.Returns, id)
+			}
 		}
 	}
 
@@ -538,6 +540,7 @@ func (p *Parser) extractFieldDeclaration(node *sitter.Node, content []byte, file
 	if _, isVar := p.typeVarsAt(nil, content, scope)[typeName]; isVar {
 		typeName = "" // an enclosing type's type variable: no edge (#718)
 	}
+	typeID := p.typeRefID(typeName, filePath, scope)
 
 	// Extract visibility and modifiers
 	visibility := p.extractVisibility(node, content)
@@ -560,8 +563,8 @@ func (p *Parser) extractFieldDeclaration(node *sitter.Node, content []byte, file
 			entity.EndLine = int(node.EndPoint().Row) + 1
 			entity.Visibility = visibility
 
-			if typeName != "" {
-				entity.References = append(entity.References, p.typeRefID(typeName, filePath))
+			if typeID != "" {
+				entity.References = append(entity.References, typeID)
 			}
 
 			entity.DocComment = ast.CombineDocComment(javadoc, metadata)
@@ -676,7 +679,7 @@ func (p *Parser) extractConstructor(node *sitter.Node, content []byte, filePath 
 
 	// Extract parameters
 	if params := node.ChildByFieldName("parameters"); params != nil {
-		entity.Parameters = p.extractParameters(params, content, filePath, p.typeVarsAt(node, content, scope))
+		entity.Parameters = p.extractParameters(params, content, filePath, p.typeVarsAt(node, content, scope), scope)
 	}
 
 	if body := node.ChildByFieldName("body"); body != nil {
@@ -714,18 +717,24 @@ func (p *Parser) typeVarsAt(decl *sitter.Node, content []byte, scope []string) m
 
 // extractParameters extracts parameter type entity IDs, skipping a type
 // variable in bound.
-func (p *Parser) extractParameters(params *sitter.Node, content []byte, filePath string, bound map[string]string) []string {
+func (p *Parser) extractParameters(params *sitter.Node, content []byte, filePath string, bound map[string]string, scope []string) []string {
 	var paramTypes []string
 
 	for i := 0; i < int(params.NamedChildCount()); i++ {
 		child := params.NamedChild(i)
-		if child.Type() == "formal_parameter" || child.Type() == "spread_parameter" {
-			if typeNode := child.ChildByFieldName("type"); typeNode != nil {
-				typeName := p.extractTypeReference(typeNode, content)
-				if _, isVar := bound[typeName]; typeName != "" && !isVar {
-					paramTypes = append(paramTypes, p.typeRefID(typeName, filePath))
-				}
-			}
+		var typeNode *sitter.Node
+		switch child.Type() {
+		case "formal_parameter":
+			typeNode = child.ChildByFieldName("type")
+		case "spread_parameter":
+			typeNode = spreadElementType(child) // `T...` has no type field
+		}
+		typeName := p.extractTypeReference(typeNode, content)
+		if _, isVar := bound[typeName]; isVar {
+			continue
+		}
+		if id := p.typeRefID(typeName, filePath, scope); id != "" {
+			paramTypes = append(paramTypes, id)
 		}
 	}
 

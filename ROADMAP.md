@@ -69,8 +69,8 @@ the tag at which this sentence holds, measured on the released image:
 | 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 59 of 74 entries over eight questions at Tier 0 (79.7%, one entry short of the mark) and 58 at Tier 1; on the first, 11 of 11 and 10. `grep` plus `gopls` finds 63 and 11. Without the two questions that cross Go and TypeScript (#679) it is 42 of 52 at both tiers |
 | 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 208,914 B at Tier 0 and 201,639 B at Tier 1 against 75,017 B over the eight questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers |
-| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH: no relationship questions |
-| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. OSH has no relationship or inventory questions yet (#680) |
+| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH, with its git history: 3 of 6 relationship questions at Tier 0 and 4 at Tier 1, and 10 of 13 inventory entries at both, against 6 and 12 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand ([`SUMMARY-osh-rel-beta19.md`](scripts/scorecard/results/SUMMARY-osh-rel-beta19.md)) |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. The OSH relationship and inventory questions (#680) also ran at both; row 4 has the scores |
 | 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, Rust, TS/JS, Svelte and Python; Rust links a call only where its path names the function (#681). Calls link across repositories for Go only (#587) |
 | 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36, as on beta.18; OSH 13/13, as on beta.15 (Tier 0) |
 
@@ -82,6 +82,22 @@ the beta.18 ones in
 [`SUMMARY-beta18-regrade.md`](scripts/scorecard/results/SUMMARY-beta18-regrade.md),
 and the inventory's method and key in
 [`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md).
+
+**Stricter scores, for comparison (#814).** Some steps behind the inventory and
+OSH figures above use a symbol name that neither the question nor an earlier
+answer gives. The table keeps the published scores. Without those steps, for both
+ways and by one rule
+([`SUMMARY-supplied-names-beta19.md`](scripts/scorecard/results/SUMMARY-supplied-names-beta19.md)):
+
+| | Baseline | SemSource Tier 0 | SemSource Tier 1 |
+| --- | --- | --- | --- |
+| sem* inventory, 74 entries | 63 → 55 | 59 → 44 | 58 → 43 |
+| sem* relationship band, 7 questions | never run | 4 → 4 | 4 → 4 |
+| OSH inventory, 13 entries | 12 → 5 | 10 → 3 | 10 → 3 |
+| OSH relationship, 6 questions | 6 → 5 | 3 → 2 | 4 → 3 |
+
+Which scores the pass marks below use is the owner's decision and is still open.
+
 Rust is in the set because C360 projects built on SemEngine will include it.
 
 **Not v1.** Tier 2 generative answers, the workbench beyond what ships today,
@@ -110,7 +126,7 @@ specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
   carries the rest of the gate: the Tier 0 against Tier 1 comparison on a
   current image (#678, measured on beta.19), sem* questions that cross Go
   and TypeScript (#679, measured on beta.19), relationship and inventory
-  questions over OSH (#680), a Rust parser with call edges (#681), and
+  questions over OSH (#680, measured on beta.19), a Rust parser with call edges (#681), and
   cross-repository call linking for Java and TS (#682).
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
@@ -125,6 +141,30 @@ sem* when the mark was set with one question, 60 of 74 on today's eight) with ze
 with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; two of the band's misses are parked as
 ideas (#638, #639).
+
+## Next release
+
+**Move to it with a clean reseed, not in place.** Wrong Java and Python links
+already stored are cleared only by a fresh store, and nothing refuses a kept
+one. No entity ID changes.
+
+- **Java and Python types link to the nearest definition** (#804, OpenSpec
+  `nearest-scope-type-binding`). A Java field, parameter or return type now
+  links to a type nested in its own class, an enclosing class or an ancestor
+  before a top-level type of the same file. When an ancestor's source is not
+  indexed and no nearer type matches, there is no link, so some links to a
+  class from its own methods go away. A Python annotation links only when its
+  module binds the name once.
+- **Java and Python types list their methods and signature users.**
+  `code_impact` on such a type now has `receiver_of`, `parameter_of` and
+  `returned_by` entries, as Go has had since beta.18. Expect longer lists.
+- **Rust is a code language** (#681, OpenSpec `rust-parser`). Name `rust` in a
+  source's `languages`; it is never added by itself. A call links only where its
+  path names the function, such as `f()`, `module::f()` or `Type::f()`, or is
+  `self.m()` on the type's own method. A call on any other value is not linked,
+  and every Rust answer says so (#800).
+- **Cargo's output folder is skipped.** Every code source leaves out a `target`
+  directory that holds Cargo's `CACHEDIR.TAG`.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

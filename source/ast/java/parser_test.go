@@ -748,12 +748,13 @@ func TestParseFile_NonExistent(t *testing.T) {
 	}
 }
 
+// spec: code-reference-resolution / Unresolvable references never produce a wrong edge
 func TestTypeNameToEntityID_Builtin(t *testing.T) {
 	p := NewParser(testAuthority("acme"), "test", "/tmp")
 
 	builtins := []string{"int", "String", "boolean", "Integer", "Double", "Object"}
 	for _, b := range builtins {
-		result := p.typeRefID(b, "Test.java")
+		result := p.typeRefID(b, "Test.java", nil)
 		expected := "builtin:" + b
 		if result != expected {
 			t.Errorf("typeRefID(%q) = %q, want %q", b, result, expected)
@@ -761,26 +762,28 @@ func TestTypeNameToEntityID_Builtin(t *testing.T) {
 	}
 }
 
+// spec: code-reference-resolution / Unresolvable references never produce a wrong edge
 func TestTypeNameToEntityID_FullyQualified(t *testing.T) {
 	p := NewParser(testAuthority("acme"), "test", "/tmp")
 
-	result := p.typeRefID("java.util.List", "Test.java")
+	result := p.typeRefID("java.util.List", "Test.java", nil)
 	expected := "external:java.util.List"
 	if result != expected {
 		t.Errorf("typeRefID(java.util.List) = %q, want %q", result, expected)
 	}
 
-	result = p.typeRefID("com.example.MyClass", "Test.java")
+	result = p.typeRefID("com.example.MyClass", "Test.java", nil)
 	expected = "external:com.example.MyClass"
 	if result != expected {
 		t.Errorf("typeRefID(com.example.MyClass) = %q, want %q", result, expected)
 	}
 }
 
+// spec: code-reference-resolution / Unresolvable references never produce a wrong edge
 func TestTypeNameToEntityID_LocalType(t *testing.T) {
 	p := NewParser(testAuthority("acme"), "myproject", "/tmp")
 
-	result := p.typeRefID("User", "models/User.java")
+	result := p.typeRefID("User", "models/User.java", nil)
 	if !strings.HasPrefix(result, "acme.test-platform.myproject.java.type.") {
 		t.Errorf("typeRefID(User) = %q, want prefix 'acme.test-platform.myproject.java.type.'", result)
 	}

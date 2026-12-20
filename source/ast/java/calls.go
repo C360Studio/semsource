@@ -60,6 +60,12 @@ type classMembers struct {
 	// gap, #141). Interface constants stay excluded, same as the own-class
 	// table.
 	fields map[string]fieldDecl
+	// memberTypes maps the name of every type declared directly in a class or
+	// interface body to its declaration (type_scope.go).
+	memberTypes map[string]memberType
+	// superInterfaces holds what an interface extends, as written, for the
+	// member-type walk only (#813).
+	superInterfaces []string
 }
 
 // fieldAccess is a field's declared visibility, deciding whether an ancestor
@@ -139,6 +145,9 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 		methods:     make(map[string][]callableSig),
 		typeVars:    typeVarBounds(node.ChildByFieldName("type_parameters"), content, outerVars),
 		supers:      p.superNames(node, content),
+		memberTypes: memberTypes(node, content),
+
+		superInterfaces: p.superInterfaceNames(node, content),
 	}
 	byName[name] = append(byName[name], cm)
 	byScope[strings.Join(cm.methodScope, ".")] = cm
@@ -412,19 +421,26 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 		for key := range levelIdx {
 			seen[key] = true
 		}
-		level = p.nextAncestors(level, visited)
+		level, _ = p.nextAncestors(level, visited, false)
 	}
 	return cands
 }
 
 // nextAncestors resolves one BFS level's supers to the in-tree classes not yet
-// visited. An unresolvable super is skipped.
-func (p *Parser) nextAncestors(level []classRef, visited map[string]bool) []classRef {
-	var next []classRef
+// visited. An unresolvable super is skipped, and unread reports that one was:
+// its members are unknown. A java.lang super with no member types is not.
+// interfaces also follows an interface's own extends clause, which the call
+// walk has never read (#813).
+func (p *Parser) nextAncestors(level []classRef, visited map[string]bool, interfaces bool) (next []classRef, unread bool) {
 	for _, cr := range level {
-		for _, super := range cr.cm.supers {
+		supers := cr.cm.supers
+		if interfaces {
+			supers = append(supers[:len(supers):len(supers)], cr.cm.superInterfaces...)
+		}
+		for _, super := range supers {
 			scm, srel, _ := p.resolveClass(super, cr.rel)
 			if scm == nil {
+				unread = unread || !p.isJavaLangType(super, cr.rel)
 				continue
 			}
 			ref := classRef{cm: scm, rel: srel}
@@ -435,7 +451,7 @@ func (p *Parser) nextAncestors(level []classRef, visited map[string]bool) []clas
 			next = append(next, ref)
 		}
 	}
-	return next
+	return next, unread
 }
 
 // selectByArity returns the unique candidate whose parameter count accepts
