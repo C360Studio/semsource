@@ -1,0 +1,31 @@
+{
+  "note": "The sem* relationship questions as sentences, and keys that name the evidence their literals stand for (#818). questions-rel.json is unchanged: each entry comes from that question's expect_* and why, read at the pins. R04-R06 keep their query text and R03 is inventory I01's question, graded from I01's run. any: one entry is enough, where the question has expect_any.",
+  "pins": {
+    "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+    "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+    "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+  },
+  "questions": [
+    {"id": "R01", "question": "What calls semengine's NewBodyResolver?", "entries": [
+      {"id": "K1", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/supersession/versiondiff_serve.go", "symbol": "buildBodyResolver", "lines": [[36, 48]]}]},
+    {"id": "R02", "question": "What calls semengine's SeedIDs?", "entries": [
+      {"id": "K1", "kind": "code", "repo": "github-com-c360studio-semengine", "path": "pkg/fusion/engine_lens.go", "symbol": "fuseSeeds", "lines": [[155, 225]]},
+      {"id": "K2", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/code-context/path_seed.go", "symbol": "resolveCodeFile", "lines": [[70, 95]]}]},
+    {"id": "R03", "same_run_as": "I01", "entries": [
+      {"id": "K1", "kind": "code", "repo": "github-com-c360studio-semsource", "path": "processor/source-manifest/component.go", "symbol": "marshalManifest", "lines": [[221, 239]]},
+      {"id": "K2", "kind": "code", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/payload_registry_test.go", "symbol": "TestProductionPayloadRegistryDecodesProductPayloads", "lines": [[97, 121]]},
+      {"id": "D1", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/adr/0003-programmatic-source-add-api.md", "sections": ["What is out of scope for v1"], "lines": [[240, 247]]},
+      {"id": "D2", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "openspec/specs/advertised-surface-coverage/spec.md", "sections": ["Published envelopes decode through the bootstrap registry"], "lines": [[287, 296]]}]},
+    {"id": "R04", "question": "which tools publish on SemSource's graph.ingest.add subject and what does SemSource do with the request", "entries": [
+      {"id": "D1", "kind": "doc", "repo": "github-com-c360studio-semteams", "path": "cmd/semteams/tools/README.md", "sections": ["What lives here"], "lines": [[13, 13]]},
+      {"id": "D2", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "docs/adr/0003-programmatic-source-add-api.md", "sections": ["Wire shape"], "lines": [[74, 74]]}]},
+    {"id": "R05", "question": "which version of the sem framework module does each repository's go.mod require", "entries": [
+      {"id": "B1", "kind": "config", "repo": "github-com-c360studio-semsource", "path": "go.mod", "name": "github.com/c360studio/semengine", "version": "v0.1.0-alpha.8.0.20261127190819-b4def727267a", "lines": [[39, 39]]},
+      {"id": "B2", "kind": "config", "repo": "github-com-c360studio-semteams", "path": "go.mod", "name": "github.com/c360studio/semstreams", "version": "v1.0.0-beta.162.0.20260930150212-8b99efe9c66a", "lines": [[6, 6]]}]},
+    {"id": "R06", "question": "which semengine commit introduced NewBodyResolver", "entries": [
+      {"id": "C1", "kind": "commit", "repo": "github-com-c360studio-semengine", "sha": "7901bfda7c5893e69b70845e22131e54737a37f9"}]},
+    {"id": "R07", "question": "Which docs govern semsource's buildPayloadRegistry?", "any": true, "entries": [
+      {"id": "D1", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "AGENTS.md", "sections": ["Component pattern"], "lines": [[98, 127]]},
+      {"id": "D2", "kind": "doc", "repo": "github-com-c360studio-semsource", "path": "AGENTS.md", "sections": ["Components, payloads, and the substrate boundary"], "lines": [[144, 153]]}]}
+  ]
+}

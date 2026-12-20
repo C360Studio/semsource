@@ -29,35 +29,40 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
 
 ## 1. Runner, no paid run
 
-- [ ] 1.1 `scripts/scorecard/agent-run.py <set> <arm> <label>`: one `claude -p` per question and pass, with `--restricted
+- [x] 1.1 `scripts/scorecard/agent/run.py`: one `claude -p` per question and pass, with `--restricted
   --strict-mcp-config --setting-sources "" --tools "" --system-prompt --json-schema --max-budget-usd 2.5
   --no-session-persistence`, stream-json kept as the transcript. `add_source` and `remove_source` are denied. The run is void
   unless the session's tool list is exactly the arm's and the model is the approved one. It stops at the total cap.
   - Premise, checked 2026-12-20 against a local stub with no API call: with these flags the request carries no tools but
     `StructuredOutput`, no project or user instructions and no memory. That used a dummy key; 3.1 rechecks under the real login.
-  - Tool results must reach the agent whole: raise Claude Code's MCP output limit for both arms and prove it in the test.
-- [ ] 1.1a Login and stopping. The runner refuses to start unless `claude auth status` reports `authMethod` `claude.ai`, and
+  - Tool results must reach the agent whole. Raising Claude Code's MCP output limit was not enough: it still put an answer over
+    about 50,000 characters into a file, and SemSource's reach 53 KB. `agent/relay.py` passes SemSource through and marks its
+    tools for larger answers; `agent/test.py` shows a 120 KB answer arriving whole.
+- [x] 1.1a Login and stopping. The runner refuses to start unless `claude auth status` reports `authMethod` `claude.ai`, and
   `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and any `apiKeyHelper` are absent; it never passes `--bare`.
   It stops every running and queued session at the first usage-limit or rate-limit error, reading `is_error` and the error fields,
   never `subtype`. Each finished run is saved under its question, arm and pass; a restart skips those and reruns unfinished ones.
   - Premise, checked 2026-12-20: the login reports `claude.ai` and Max, and none of the four is set; a failed `-p` result against the
     local stub had `is_error` true with `subtype` `success`.
   - Check: saved events for a limit error, a plain API error and a success; each forbidden setting refuses; a restart repeats nothing.
-- [ ] 1.2 Baseline shell: a small stdio MCP server with one `shell` tool that runs in a container with `--network none`, the
+- [x] 1.2 Baseline shell: a small stdio MCP server with one `shell` tool that runs in a container with `--network none`, the
   corpus read-only. The corpus is fetched at the pins only, since a full clone's later commits hold the answer keys
   (`corpus-rel.sh` deletes them from the working tree only). `jdtls-query.py` gains a mode that stays up and answers one query at a time.
   - Check: in the container `git log --all` finds no `inventory-key*`, the network is unreachable, and `gopls references` and a
     Java `references` query return what the saved answers hold.
-- [ ] 1.3 Grading: the agent's list becomes the evidence records `inventory-grade.jq` already reads, so the grader is unchanged.
+  - Done 2026-12-20 with `agent/check-baseline.py`: all 10 `gopls` answers match. The 9 Java answers matched through an earlier
+    form of the same comparison; 3.1 runs the check again on both. A first try downloaded each module's own dependencies only,
+    and `gopls` then returned 15 of 50 references without a warning.
+- [x] 1.3 Grading: the agent's list becomes the evidence records `inventory-grade.jq` already reads, so the grader is unchanged.
   Keys for R01, R02 and R04-R07 in the same format, each entry from the question's `expect_*` and `why`, read at the pins.
-- [ ] 1.4 Wrong claims: a script lists false "complete" answers and entries absent from the corpus; every other entry outside the
+- [x] 1.4 Wrong claims: a script lists false "complete" answers and entries absent from the corpus; every other entry outside the
   key is listed once across all runs with its arm hidden, judged by hand against the corpus, and recorded with its evidence.
-- [ ] 1.5 `test-matcher.sh` section: a made-up transcript per verdict (found by symbol, by line, by section, by commit, by
+- [x] 1.5 `test-matcher.sh` section: a made-up transcript per verdict (found by symbol, by line, by section, by commit, by
   version; missed; false complete; absent file; void tool list; cap reached) with hand-written expected results.
 
 ## 2. Corpora and prompt
 
-- [ ] 2.1 One prompt for both arms, differing only in the line naming the tools; committed before the trial.
+- [x] 2.1 One prompt for both arms, differing only in the line naming the tools; committed before the trial.
 
 ## 3. Runs (after 0.1; stacks only on the coordinator's word, one at a time)
 

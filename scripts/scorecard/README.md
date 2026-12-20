@@ -77,6 +77,27 @@ stays 32/36. Questions are unchanged.
   latency (*Latency*, below). Recall and bytes stay
   comparable across machines; milliseconds do not.
 
+## The agent measurement: an agent that writes its own queries (#818)
+
+The sets above follow fixed queries, and some hold a name the question never gives. `agent/` asks the same questions of
+a headless Claude Code agent that gets only the question text and one tool server: SemSource's seven read tools, or a
+shell with `grep`, `git` and a language server. It has its own results and never compares with the fixed-query scores.
+
+| File | What it does |
+| --- | --- |
+| `agent/run.py` | One session per question. Its header states the accounting: the claude.ai login only, a cap it counts itself, a stop at the first usage limit, and resuming without repeats |
+| `agent/prompt.md`, `agent/schema.json` | The prompt, the same for both arms but for one line on the tools, and the answer's shape |
+| `agent/corpus.sh` | The corpora with no commit later than the pins: semsource's later history holds the answer keys |
+| `agent/baseline.sh`, `agent/check-baseline.py` | The baseline's container, without a network once it is up, and the check that it answers as the saved baseline did |
+| `agent/leg-hook.sh` | Asks the agent on a `run-legs.sh` stack before it is removed |
+| `agent/relationship-rel.json` | The sem\* relationship questions as sentences, with keys that name files, so the baseline can earn them too |
+| `agent/grade.py` | Scores the lists with `inventory-grade.jq`, applies the marks and the repeat rule, and lists items outside every key for a person to judge, without naming the arm |
+| `agent/test.py` | Tests of all of it, against `agent/stub.py` in place of the API. No session, stack or container |
+
+**What differs from a person's own Claude Code.** An answer over about 50,000 characters normally goes to a file, with 2 KB
+shown. These agents have no file tool and SemSource's answers reach 53 KB, so `agent/relay.py` marks its tools to be shown
+whole. The baseline's shell cuts output at 30,000 characters, as Claude Code's own does.
+
 ## What this does NOT measure
 
 The scorecard grades the **fusion** MCP tools (`code_context`, `code_impact`, `code_search`,
