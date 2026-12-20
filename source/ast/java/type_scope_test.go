@@ -350,6 +350,10 @@ class Service { interface Codec { class Json { static void load() {} } } void ru
 		{"an enclosing type's member named like a java.lang ancestor is unread", map[string]string{"a/Service.java": `package a;
 class Node {}
 class Service { static class Exception {} static class In extends Exception { Node n; } }`}, map[string][]string{svc + ":In:n": {}}},
+		{"a method a nested record inherits", map[string]string{"a/Service.java": `package a;
+interface Named { default void name() {} }
+class Service { record Line(int n) implements Named {} void run(Line l) { l.name(); } }`}, map[string][]string{
+			svc + ":run": {"call a/Service.java:Named:name", "param " + svc + ":Line"}}},
 		{"a member type named like a java.lang ancestor", map[string]string{"a/Service.java": `package a;
 interface Codec { class Exception {} }
 class Service extends Exception { Service at; }`}, map[string][]string{svc + ":at": {"field " + svc}}},
