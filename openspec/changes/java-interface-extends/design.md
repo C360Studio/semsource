@@ -1,0 +1,67 @@
+# Design: Java interface parents, in links and in calls
+
+Drafted by claude (claude-opus-5-5, medium), the implementing run. Lines are in `source/ast/java` at `1e5b99d`.
+
+## Context
+
+- `extractInterface` (`parser.go:402`) and `superNames` ask an interface for a field `extends`. The grammar has none, only
+  a child `extends_interfaces`. `superInterfaceNames` (`type_scope.go:50`) reads that child, for the member-type walk only.
+- `nextAncestors` (`calls.go`) takes a flag so that walk follows interface parents and the call walk does not.
+- `methodCandidates` (`calls.go`) walks breadth-first. Classes and interfaces at one distance are equal there, and an
+  interface that is nearer hides a superclass's method. Java does neither (JLS 8.4.8).
+- It matches an override by written, erased parameter types (`callableSig.key`, `overloads.go`), so `save(User)` does not
+  match `Repo<T>.save(T)`. Both then accept one argument, and the call gets no link.
+- `hierarchyRefID` (`imports.go`) looks in the imports, the package and the file's top-level types. It never looks at
+  nested types, and takes any name with a dot for an external one. `resolveClass` (`calls.go`) does, from the enclosing type outward, since #817, and it finds full names.
+
+## Goals / Non-Goals
+
+Goals: every in-tree interface parent has a link; a call reaches a parent interface's method; no right link is lost and no
+wrong one is added. Non-goals: see the proposal.
+
+## Decisions
+
+Counts are osh-core calls against `main` (22,100).
+
+**D1. Order of the ancestors in a call.**
+- **A (recommended): superclasses first, nearest first; then interfaces, each at its longest distance.** The longest
+  distance puts an overriding interface before the one it overrides, also when a type names both. A superclass's private
+  method and an interface's private or static one are not inherited, so they are skipped.
+- B: only let the existing walk follow interface parents. 979 gained, 31 right links lost, the nine wrong ones stay.
+- C: try interface parents only when the existing walk finds nothing. Loses nothing, but keeps the nine wrong links and
+  links a call to one of two overloads without knowing that the other exists.
+
+**D2. Overriding a generic parent's method.**
+- **A (recommended): carry the type arguments along the walk** and put them in the parent's parameter types before
+  comparing. Only the comparison changes; the link still uses the declaration's own ID. About 70 lines.
+- B: leave it. Four right links lost and 13 fewer gained. The issue asks for lost right links to be fixed.
+- C: treat any parameter of type `T` as a match. Short, but `interface Store extends Repo<User> { void save(Batch b); }`
+  would link `store.save(user)` to `save(Batch)`.
+
+**D3. How an `extends` or `implements` name is found.**
+- **A (recommended): `resolveClass`, for all three clauses.** One lookup, so a link and the call walk agree on a type's
+  parent. An unreadable ancestor does not stop it, as for calls.
+- B: the strict lookup field types use, which stops at an unreadable ancestor. It loses 28 right links `main` has.
+- C: A for interfaces only. 339 class links stay missing.
+
+**D4. `Outer.Inner`.**
+- **A (recommended): no link, as today, and a new issue.** Full names such as `a.b.Node` do link. Six clauses on osh-core name an in-tree type this way.
+- B: here. `resolveClass` is shared, so receivers declared `Outer.Inner` would start to resolve as well.
+
+**Adopter seam.** Nothing to configure. `extended_by` and caller lists get longer. An unresolved parent leaves no marker
+the reader can see, as today.
+
+## Risks / Trade-offs
+
+- A name that resolves to no type gave an ID that matched no entity; now it gives nothing. No answer changes.
+- An external superclass may declare the method itself; the call then links to the in-tree interface's declaration, which
+  that method implements. `code-call-graph` already accepts this.
+- The walk visits more types per call. Parse time rises about 7% on osh-core.
+
+## Migration Plan
+
+None beyond the next release's reseed. No ID changes.
+
+## Open Questions
+
+None beyond the four decisions, each with its recommendation.
