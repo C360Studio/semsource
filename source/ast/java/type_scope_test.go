@@ -73,8 +73,7 @@ func typeEdges(t *testing.T, files map[string]string) map[string][]string {
 
 // TestParseFile_TypesBindToNearestScope: a bare field, parameter or return type
 // binds to the nearest member type, own or inherited, else to the file's
-// top-level type, and gives no edge when the nearest match is uncertain or has
-// no entity. Expected targets follow Java's scoping rules (JLS 6.4.1, 8.5).
+// top-level type, and gives no edge when the nearest match is uncertain. Expected targets follow Java's scoping rules (JLS 6.4.1, 8.5).
 // spec: code-reference-resolution / A Java signature or field type binds to the nearest scope or to nothing
 func TestParseFile_TypesBindToNearestScope(t *testing.T) {
 	const both = "a/A.java:"
@@ -154,13 +153,37 @@ class Sub extends Base { Node get() { return null; } }`}, map[string][]string{
 			both + "Sub:n": {"field a/Near.java:Near:Node"},
 			both + "Out:n": {"field a/A.java:Node"},
 		}},
-		{"a type with no entity shadows and gives no edge", map[string]string{"a/A.java": `package a;
+		{"a nested record or annotation binds over a top-level namesake", map[string]string{"a/A.java": `package a;
 class Line {}
-class Order { record Line(int n) {} Line first; }
+class Mark {}
+class Order {
+    record Line(int n) {}
+    @interface Mark {}
+    Line first;
+    Line swap(Line l) { return l; }
+    Mark mark;
+    Mark keep(Mark m) { return m; }
+}`}, map[string][]string{
+			both + "Order:first": {"field a/A.java:Order:Line"},
+			both + "Order:swap":  {"param a/A.java:Order:Line", "returns a/A.java:Order:Line"},
+			both + "Order:mark":  {"field a/A.java:Order:Mark"},
+			both + "Order:keep":  {"param a/A.java:Order:Mark", "returns a/A.java:Order:Mark"},
+		}},
+		{"a top-level annotation binds in its file", map[string]string{"a/A.java": `package a;
+@interface Tag {}
+class Use { Tag tag; }`}, map[string][]string{
+			both + "Use:tag": {"field a/A.java:Tag"},
+		}},
+		{"a type nested in an interface binds from it and its subtypes", map[string]string{"a/A.java": `package a;
+class Line {}
 interface Codec { enum Line { A } Line kind(); }
-class Json implements Codec { Line kind; public Line kind() { return null; } }
+class Json implements Codec { Line last; public Line kind() { return null; } void set(Line l) {} }
 interface Sub extends Codec { Line sub(); }`}, map[string][]string{
-			both + "Order:first": {}, both + "Codec:kind": {}, both + "Json:kind": {}, both + "Sub:sub": {},
+			both + "Codec:kind": {"returns a/A.java:Codec:Line"},
+			both + "Json:last":  {"field a/A.java:Codec:Line"},
+			both + "Json:kind":  {"returns a/A.java:Codec:Line"},
+			both + "Json:set":   {"param a/A.java:Codec:Line"},
+			both + "Sub:sub":    {"returns a/A.java:Codec:Line"},
 		}},
 		{"an unreadable ancestor gives no edge past it", map[string]string{"a/A.java": `package a;
 import com.vendor.Base;
@@ -184,7 +207,7 @@ class Sub extends Widget { Node n; }`}, map[string][]string{
 			"a/A.java":     "package a;\nimport b.Codec;\nclass Line {}\nclass Json implements Codec { Line line; }",
 			"b/Codec.java": "package b;\npublic interface Codec { enum Line { A } }",
 		}, map[string][]string{
-			both + "Json:line": {},
+			both + "Json:line": {"field b/Codec.java:Codec:Line"},
 		}},
 		{"a basic Java ancestor keeps edges", map[string]string{"a/A.java": `package a;
 class Version implements Comparable<Version> { Version parent; }
@@ -224,6 +247,84 @@ class Job { enum Error { A } Error last; String name; }`}, map[string][]string{
 				}
 			}
 		})
+	}
+}
+
+// TestParseFile_NestedTypesAreEntities: every type declared in a class, interface
+// or annotation body is an entity its declarer contains, public when the declarer
+// is an interface or annotation (JLS 9.5). The IDs are literals, so a change to
+// how a nested type is identified shows here.
+// spec: code-reference-resolution / A Java signature or field type binds to the nearest scope or to nothing
+func TestParseFile_NestedTypesAreEntities(t *testing.T) {
+	ents := parseTree(t, map[string]string{"a/A.java": `package a;
+class Order {
+    static class C {}
+    interface I {}
+    enum E { X }
+    private record R(int n) {}
+    @interface An {}
+}
+interface Codec {
+    void run();
+    class C { class Deep {} }
+    interface I {}
+    enum E { X }
+    record R(int n) {}
+    @interface An {}
+}
+@interface Info {
+    int value();
+    @interface Field { enum Type { A } }
+}`})
+	byID := map[string]*ast.CodeEntity{}
+	var file *ast.CodeEntity
+	for _, e := range ents {
+		if byID[e.ID] != nil {
+			t.Errorf("ID %s emitted twice", e.ID)
+		}
+		byID[e.ID] = e
+		if e.Type == ast.TypeFile {
+			file = e
+		}
+	}
+	id := func(kind ast.CodeEntityType, instance string) string {
+		return "acme.test-platform.test.java." + string(kind) + "." + instance
+	}
+	pub, priv := ast.VisibilityPublic, ast.VisibilityPrivate // package-private reads private
+	for _, w := range []struct {
+		id, container string
+		kind          ast.CodeEntityType
+		visibility    ast.Visibility
+	}{
+		{id(ast.TypeClass, "a-A-java-Order"), file.ID, ast.TypeClass, priv},
+		{id(ast.TypeClass, "a-A-java-Order-C"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeClass, priv},
+		{id(ast.TypeInterface, "a-A-java-Order-I"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeInterface, priv},
+		{id(ast.TypeEnum, "a-A-java-Order-E"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeEnum, priv},
+		{id(ast.TypeStruct, "a-A-java-Order-R"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeStruct, priv},
+		{id(ast.TypeInterface, "a-A-java-Order-An"), id(ast.TypeClass, "a-A-java-Order"), ast.TypeInterface, priv},
+		{id(ast.TypeInterface, "a-A-java-Codec"), file.ID, ast.TypeInterface, priv},
+		{id(ast.TypeClass, "a-A-java-Codec-C"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeClass, pub},
+		{id(ast.TypeClass, "a-A-java-Codec-C-Deep"), id(ast.TypeClass, "a-A-java-Codec-C"), ast.TypeClass, priv},
+		{id(ast.TypeInterface, "a-A-java-Codec-I"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeInterface, pub},
+		{id(ast.TypeEnum, "a-A-java-Codec-E"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeEnum, pub},
+		{id(ast.TypeStruct, "a-A-java-Codec-R"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeStruct, pub},
+		{id(ast.TypeInterface, "a-A-java-Codec-An"), id(ast.TypeInterface, "a-A-java-Codec"), ast.TypeInterface, pub},
+		{id(ast.TypeInterface, "a-A-java-Info"), file.ID, ast.TypeInterface, priv},
+		{id(ast.TypeInterface, "a-A-java-Info-Field"), id(ast.TypeInterface, "a-A-java-Info"), ast.TypeInterface, pub},
+		{id(ast.TypeEnum, "a-A-java-Info-Field-Type"), id(ast.TypeInterface, "a-A-java-Info-Field"), ast.TypeEnum, pub},
+	} {
+		e := byID[w.id]
+		if e == nil {
+			t.Errorf("no entity %s", w.id)
+			continue
+		}
+		if e.Type != w.kind || e.Visibility != w.visibility || e.ContainedBy != w.container {
+			t.Errorf("%s = %s, %s, in %s; want %s, %s, in %s",
+				w.id, e.Type, e.Visibility, e.ContainedBy, w.kind, w.visibility, w.container)
+		}
+		if c := byID[w.container]; c != nil && !containsID(c.Contains, w.id) {
+			t.Errorf("%s does not list %s", w.container, w.id)
+		}
 	}
 }
 

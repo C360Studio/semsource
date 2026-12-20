@@ -273,26 +273,6 @@ func (p *Parser) extractTopLevelNode(node *sitter.Node, content []byte, _ /* par
 	var entities []*ast.CodeEntity
 
 	switch node.Type() {
-	case "class_declaration":
-		classEntities := p.extractClass(node, content, filePath, scope)
-		entities = append(entities, classEntities...)
-
-	case "interface_declaration":
-		interfaceEntities := p.extractInterface(node, content, filePath, scope)
-		entities = append(entities, interfaceEntities...)
-
-	case "enum_declaration":
-		entity := p.extractEnum(node, content, filePath, scope)
-		if entity != nil {
-			entities = append(entities, entity)
-		}
-
-	case "record_declaration":
-		entity := p.extractRecord(node, content, filePath, scope)
-		if entity != nil {
-			entities = append(entities, entity)
-		}
-
 	case "field_declaration":
 		entities = append(entities, p.extractFieldDeclaration(node, content, filePath, scope)...)
 
@@ -301,9 +281,49 @@ func (p *Parser) extractTopLevelNode(node *sitter.Node, content []byte, _ /* par
 		if entity != nil {
 			entities = append(entities, entity)
 		}
+
+	default:
+		entities = p.extractType(node, content, filePath, scope)
 	}
 
 	return entities
+}
+
+// typeDeclKind returns the entity kind a type declaration node gets; ok is false
+// for any other node. The entity walk, the call index and the type-name lookups
+// all read it, so they agree on which declarations are entities.
+func typeDeclKind(nodeType string) (kind ast.CodeEntityType, ok bool) {
+	switch nodeType {
+	case "class_declaration":
+		return ast.TypeClass, true
+	case "interface_declaration", "annotation_type_declaration":
+		return ast.TypeInterface, true // an annotation is an interface (JLS 9.6)
+	case "enum_declaration":
+		return ast.TypeEnum, true
+	case "record_declaration":
+		return ast.TypeStruct, true
+	}
+	return "", false
+}
+
+// extractType extracts a type declaration, itself first and then everything it
+// contains, or nothing for any other node.
+func (p *Parser) extractType(node *sitter.Node, content []byte, filePath string, scope []string) []*ast.CodeEntity {
+	var entity *ast.CodeEntity
+	switch kind, _ := typeDeclKind(node.Type()); kind {
+	case ast.TypeClass:
+		return p.extractClass(node, content, filePath, scope)
+	case ast.TypeInterface:
+		return p.extractInterface(node, content, filePath, scope)
+	case ast.TypeEnum:
+		entity = p.extractEnum(node, content, filePath, scope)
+	case ast.TypeStruct:
+		entity = p.extractRecord(node, content, filePath, scope)
+	}
+	if entity == nil {
+		return nil
+	}
+	return []*ast.CodeEntity{entity}
 }
 
 // extractClass extracts a class entity and all its members.
@@ -397,7 +417,7 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 		}
 	}
 
-	// Extract body (method signatures)
+	// Extract body (method signatures and nested types)
 	allEntities := []*ast.CodeEntity{entity}
 	if body := node.ChildByFieldName("body"); body != nil {
 		childIDs := make([]string, 0)
@@ -419,6 +439,13 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 					childIDs = append(childIDs, method.ID)
 					allEntities = append(allEntities, method)
 				}
+				continue
+			}
+			if nested := p.extractType(child, content, filePath, childScope); len(nested) > 0 {
+				nested[0].ContainedBy = entity.ID
+				nested[0].Visibility = ast.VisibilityPublic // implicitly (JLS 9.5)
+				childIDs = append(childIDs, nested[0].ID)
+				allEntities = append(allEntities, nested...)
 			}
 		}
 		entity.Contains = childIDs
@@ -624,29 +651,11 @@ func (p *Parser) extractClassBody(body *sitter.Node, content []byte, classEntity
 				allChildEntities = append(allChildEntities, field)
 			}
 
-		case "class_declaration":
-			innerClassEntities := p.extractClass(child, content, filePath, scope)
-			if len(innerClassEntities) > 0 {
-				// First entity is the class itself
-				innerClassEntities[0].ContainedBy = classEntity.ID
-				childIDs = append(childIDs, innerClassEntities[0].ID)
-				allChildEntities = append(allChildEntities, innerClassEntities...)
-			}
-
-		case "interface_declaration":
-			innerInterfaceEntities := p.extractInterface(child, content, filePath, scope)
-			if len(innerInterfaceEntities) > 0 {
-				innerInterfaceEntities[0].ContainedBy = classEntity.ID
-				childIDs = append(childIDs, innerInterfaceEntities[0].ID)
-				allChildEntities = append(allChildEntities, innerInterfaceEntities...)
-			}
-
-		case "enum_declaration":
-			innerEnum := p.extractEnum(child, content, filePath, scope)
-			if innerEnum != nil {
-				innerEnum.ContainedBy = classEntity.ID
-				childIDs = append(childIDs, innerEnum.ID)
-				allChildEntities = append(allChildEntities, innerEnum)
+		default:
+			if nested := p.extractType(child, content, filePath, scope); len(nested) > 0 {
+				nested[0].ContainedBy = classEntity.ID
+				childIDs = append(childIDs, nested[0].ID)
+				allChildEntities = append(allChildEntities, nested...)
 			}
 		}
 	}

@@ -123,14 +123,11 @@ func (p *Parser) collectFileMembers(root *sitter.Node, content []byte) (map[stri
 }
 
 // collectTypeMembers records one type declaration and recurses into the nested
-// types that parser.go also extracts. The recursion mirrors extractClassBody
-// exactly — a class body yields nested class/interface/enum entities, an
-// interface body yields only methods — so the two views cannot diverge.
+// types that parser.go also extracts: every type declared in a class or
+// interface body (typeDeclKind), and none declared in an enum or record body.
 func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []string, outerVars map[string]string,
 	byName map[string][]*classMembers, byScope map[string]*classMembers) {
-	switch node.Type() {
-	case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration":
-	default:
+	if _, ok := typeDeclKind(node.Type()); !ok {
 		return
 	}
 	nameNode := node.ChildByFieldName("name")
@@ -168,16 +165,18 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 				if child.ChildByFieldName("name") != nil {
 					cm.ctors = append(cm.ctors, callableSignature(child, content, true, cm.typeVars))
 				}
-			case "class_declaration", "interface_declaration", "enum_declaration":
+			default:
 				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byName, byScope)
 			}
 		}
-	case "interface_declaration":
+	case "interface_declaration", "annotation_type_declaration":
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
 			if child.Type() == "method_declaration" {
 				cm.addMethod(child, content)
+				continue
 			}
+			p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byName, byScope)
 		}
 	}
 	// enum_declaration / record_declaration deliberately expose no members:

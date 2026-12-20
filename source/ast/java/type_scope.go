@@ -17,36 +17,25 @@ import (
 type memberType struct {
 	kind   ast.CodeEntityType
 	access fieldAccess
-	// entity reports whether parser.go emits an entity for it. A nested record
-	// or annotation, and any type in an interface body, has none: it shadows an
-	// outer type of its name but gives no edge (#812).
-	entity bool
 }
 
-// memberTypes reads the types a type declaration's body declares directly.
+// memberTypes reads the types a type declaration's body declares directly. An
+// enum's or record's are left out: parser.go emits no entity for them.
 func memberTypes(node *sitter.Node, content []byte) map[string]memberType {
 	body := node.ChildByFieldName("body")
-	inInterface := node.Type() == "interface_declaration"
-	if body == nil || !inInterface && node.Type() != "class_declaration" {
+	kind, _ := typeDeclKind(node.Type())
+	if body == nil || kind != ast.TypeClass && kind != ast.TypeInterface {
 		return nil
 	}
 	types := make(map[string]memberType)
 	for i := 0; i < int(body.NamedChildCount()); i++ {
 		child := body.NamedChild(i)
-		mt := memberType{access: fieldAccessOf(child, content), entity: !inInterface}
-		switch child.Type() {
-		case "class_declaration":
-			mt.kind = ast.TypeClass
-		case "interface_declaration":
-			mt.kind = ast.TypeInterface
-		case "enum_declaration":
-			mt.kind = ast.TypeEnum
-		case "record_declaration", "annotation_type_declaration":
-			mt.entity = false
-		default:
+		childKind, ok := typeDeclKind(child.Type())
+		if !ok {
 			continue
 		}
-		if inInterface {
+		mt := memberType{kind: childKind, access: fieldAccessOf(child, content)}
+		if kind == ast.TypeInterface {
 			mt.access = accessPublic
 		}
 		if name := child.ChildByFieldName("name"); name != nil {
@@ -124,12 +113,8 @@ func (p *Parser) memberTypeID(name string, start classRef) (id string, found boo
 	return "", true
 }
 
-// memberTypeEntityID is the ID owner's member type was emitted with, or "" when
-// it has no entity.
+// memberTypeEntityID is the ID owner's member type was emitted with.
 func (p *Parser) memberTypeEntityID(name string, owner classRef, mt memberType) string {
-	if !mt.entity {
-		return ""
-	}
 	return ast.NewScopedCodeEntity(p.authority, "java", p.project, mt.kind, owner.cm.methodScope, name, owner.rel).ID
 }
 
