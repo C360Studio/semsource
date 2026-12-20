@@ -2,7 +2,7 @@
 
 ### Requirement: A lifecycle request is accepted and queued, not run inside the request
 
-The staleness service SHALL validate a lifecycle request synchronously, refuse an invalid one, and queue a valid one, replying accepted without waiting for its pass. A request with neither an absent set nor deleted paths SHALL merge into an identical waiting one; one naming deleted paths only into the newest waiting one, if that also names some and differs only in them. Passes SHALL run in arrival order, and SHALL share a listing only if it began after every request it serves was accepted.
+The staleness service SHALL validate a lifecycle request synchronously, reply with an error to one it refuses, and queue a valid one, replying accepted without waiting for its pass, which runs on its own run context. A request with neither an absent set nor deleted paths SHALL merge into an identical waiting one. A request naming deleted paths SHALL merge only into the newest waiting request, if it also names deleted paths and differs only in them. Every other request runs in arrival order.
 
 #### Scenario: A long pass does not hold the request
 
@@ -40,21 +40,29 @@ The staleness service SHALL validate a lifecycle request synchronously, refuse a
 
 #### Scenario: Waiting requests share a listing
 
-- **WHEN** requests for several repositories are waiting when a pass starts its listing
+- **WHEN** requests for several repositories are waiting when a pass starts its listing, and the passes succeed
 - **THEN** that one listing serves them all, in arrival order
-- **AND** each repository gets the marks and clears its own listing would have given
+- **AND** each repository gets the marks, clears and document links its own listing would have given
 
 #### Scenario: A request accepted after the listing began
 
 - **WHEN** a request is accepted, or merges into a waiting one, after a pass started its listing
-- **THEN** that request's pass makes a new listing
+- **THEN** that listing does not serve it
+- **AND** it is served by a listing begun later, which other requests waiting by then may share
 
-#### Scenario: A later pass sees an earlier pass's markers
+#### Scenario: A later pass sees an earlier pass's writes
 
-- **WHEN** two waiting requests over one scope share a listing and the first marks an entity
-- **THEN** the second judges that entity as marked
+- **WHEN** two waiting requests share a listing, the first pass links a passage to a function, and the second marks that
+  function stale
+- **THEN** the link is removed
+- **AND** a marker the first pass wrote or cleared, with its reason, is what the second pass judges
 
-#### Scenario: A pass that fails shares nothing
+#### Scenario: A failure is never shared
 
-- **WHEN** a pass fails after making or using a listing
-- **THEN** its re-run, and the next request's pass, make a new listing
+- **WHEN** a listing fails, or a pass fails after using one
+- **THEN** the pass's re-run, and the next request's pass, make a new listing
+
+#### Scenario: A links-only pass keeps its own listing
+
+- **WHEN** a links-only request runs between requests that share a listing
+- **THEN** it makes its own listing, and the requests after it are not served by one begun before it
