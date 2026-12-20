@@ -201,8 +201,9 @@ A call links where its path names the function: `f()`, `module::f()`, `Type::f()
 `Self::f()`, and `self.m()` on a method of the type itself. The parser follows `mod`
 declarations from each crate root, then `use` declarations, globs, re-exports, type
 aliases and visibility, and crosses crates only through a `path` dependency in
-`Cargo.toml`. A name with two possible definitions gets no edge, and `Type::<u8>::f()` links only to an impl block
-that certainly covers `u8`. The arguments of the
+`Cargo.toml`. A name with two possible definitions gets no edge. Type arguments are never
+compared, so `new` on both `Buffer<u8>` and `Buffer<u16>` is two definitions. A method whose impl block holds for
+some type arguments only gets no edge when a trait may give the type the same name. The arguments of the
 standard assertion and printing macros are read as expressions; no macro is expanded.
 
 A call on any other value (`x.m()`), a trait method, a call in another macro and a

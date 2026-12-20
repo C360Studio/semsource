@@ -22,17 +22,6 @@ type frame struct {
 
 func (f *frame) child() *frame { return &frame{up: f, values: map[string]bool{}} }
 
-// params lists the type parameters in scope.
-func (f *frame) params() []string {
-	var out []string
-	for ; f != nil; f = f.up {
-		for t := range f.types {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
 // caller is the declaration whose body is being walked.
 type caller struct {
 	p     *Parser
@@ -306,25 +295,17 @@ func (c caller) target(fn *sitter.Node, fr *frame) (form string, resolve func(*r
 	if len(segs) > 1 {
 		form = "path::f()"
 	}
-	params := fr.params()
-	refs := typeArgs(fn, params, c.src)
 	return form, func(r *resolver, m *mod) found {
-		first := func(name string, ns namespace) found { return r.lexical(m, name, ns, fr, false) }
-		var args []typ
-		if refs != nil {
-			args = r.typeArgs(refs, m, bindParams(params, typRigid), first)
-		}
-		return r.walk(m, segs, args, nsValue, first)
+		return r.walk(m, segs, nsValue, func(name string, ns namespace) found { return r.lexical(m, name, ns, fr, false) })
 	}
 }
 
 // onSelf finds the inherent method name of an impl block's own type.
 func (r *resolver) onSelf(m *mod, impl *implDecl, name string, onSelf bool) found {
-	args := r.typeArgs(impl.args, m, bindParams(impl.params, typRigid), r.inModule(m))
-	self := r.unalias(r.path(m, impl.self, nsType), args)
+	self := r.unalias(r.path(m, impl.self, nsType))
 	res := found{unknown: self.unknown}
 	for _, d := range self.defs {
-		res.add(r.associated(d, name, onSelf))
+		res.add(r.associated(d, name, impl, onSelf, m))
 	}
 	return res
 }

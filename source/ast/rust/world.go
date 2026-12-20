@@ -35,7 +35,7 @@ type crate struct {
 	// detached: no crate root reaches root's file, so `crate::` names a module
 	// this model does not know.
 	detached bool
-	methods  map[string]map[string][]def // type ID → method name → inherent methods
+	methods  *methodIndex // nil until first asked
 }
 
 // mod is a module of one crate. syn is nil when its items are unknown: no file,

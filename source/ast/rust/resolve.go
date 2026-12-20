@@ -1,9 +1,6 @@
 package rust
 
-import (
-	"reflect"
-	"slices"
-)
+import "slices"
 
 // namespace is one of the two Rust namespaces a path segment is looked up in.
 type namespace int
@@ -20,9 +17,9 @@ type def struct {
 	in   *mod
 	// method is set for an inherent method; its item is nil.
 	method *method
-	// args are the type arguments of a type once its aliases are followed, nil
-	// when the compiler infers them; for a method, its impl block's.
-	args []typ
+	// impl is a method's block; always marks one for every type argument.
+	impl   *implDecl
+	always bool
 }
 
 func (d def) same(o def) bool {
@@ -32,8 +29,7 @@ func (d def) same(o def) bool {
 	case d.method != nil && o.method != nil:
 		return d.method.id == o.method.id
 	case d.item != nil && o.item != nil:
-		return d.item.id == o.item.id && (d.item.id != "" || d.item == o.item) && d.item.kind != kindAlias &&
-			reflect.DeepEqual(d.args, o.args)
+		return d.item.id == o.item.id && (d.item.id != "" || d.item == o.item) && d.item.kind != kindAlias
 	}
 	return false
 }
@@ -217,7 +213,7 @@ func (r *resolver) usePath(m *mod, u useDecl, ns namespace, first lookup) found 
 		}
 		return r.path(m.crate.root, p, ns)
 	}
-	return r.walk(m, u.path, nil, ns, first)
+	return r.walk(m, u.path, ns, first)
 }
 
 // glob looks name up through `use path::*`. An unreadable path is unknown.
@@ -225,7 +221,7 @@ func (r *resolver) glob(m *mod, u useDecl, name string, ns namespace, first look
 	var res found
 	target := r.usePath(m, u, nsType, first)
 	res.unknown = target.unknown || target.empty()
-	for _, d := range r.unalias(target, nil).defs {
+	for _, d := range r.unalias(target).defs {
 		switch {
 		case d.mod != nil:
 			res.add(r.lookup(d.mod, name, ns, m))
@@ -251,12 +247,11 @@ func (r *resolver) crateNamed(m *mod, name string) found {
 
 // path resolves a path written in module m, outside any function body.
 func (r *resolver) path(m *mod, segs []string, ns namespace) found {
-	return r.walk(m, segs, nil, ns, r.inModule(m))
+	return r.walk(m, segs, ns, r.inModule(m))
 }
 
-// walk resolves a path whose first plain segment is found by first. args are the
-// type arguments written on its type, nil when there are none.
-func (r *resolver) walk(m *mod, segs []string, args []typ, ns namespace, first lookup) found {
+// walk resolves a path whose first plain segment is found by first.
+func (r *resolver) walk(m *mod, segs []string, ns namespace, first lookup) found {
 	if len(segs) == 0 {
 		return unknown
 	}
@@ -295,14 +290,14 @@ func (r *resolver) walk(m *mod, segs []string, args []typ, ns namespace, first l
 		if i == len(rest)-1 {
 			segNS = ns
 		}
-		cur = r.step(cur, args, seg, segNS, m)
+		cur = r.step(cur, seg, segNS, m)
 	}
 	return cur
 }
 
 // step resolves seg inside every definition of cur.
-func (r *resolver) step(cur found, args []typ, seg string, ns namespace, from *mod) found {
-	cur = r.unalias(cur, args)
+func (r *resolver) step(cur found, seg string, ns namespace, from *mod) found {
+	cur = r.unalias(cur)
 	res := found{unknown: cur.unknown, hard: cur.hard}
 	for _, d := range cur.defs {
 		switch {
@@ -314,7 +309,7 @@ func (r *resolver) step(cur found, args []typ, seg string, ns namespace, from *m
 		case d.mod != nil:
 			res.add(r.lookup(d.mod, seg, ns, from))
 		case ns == nsValue:
-			res.add(r.associated(d, seg, false))
+			res.add(r.associated(d, seg, nil, false, from))
 		default:
 			return unknown
 		}
@@ -322,84 +317,187 @@ func (r *resolver) step(cur found, args []typ, seg string, ns namespace, from *m
 	return res
 }
 
-// unalias replaces each type alias with the type it names. args are the type
-// arguments written on f, nil when there are none.
-func (r *resolver) unalias(f found, args []typ) found {
+// unalias replaces each type alias with the type it names.
+func (r *resolver) unalias(f found) found {
 	res := found{unknown: f.unknown, hard: f.hard}
 	for _, d := range f.defs {
 		if d.item == nil || d.item.kind != kindAlias {
-			if d.args == nil {
-				d.args = args
-			}
 			res.add(found{defs: []def{d}})
 			continue
 		}
 		if r.steps += 100; r.steps > maxSteps {
 			return unknown
 		}
-		bound := map[string]typ{}
-		for i, p := range d.item.params {
-			bound[p] = typ{kind: typInfer}
-			if args != nil {
-				bound[p] = argAt(args, i)
-			}
-		}
-		target := r.typeArgs(d.item.args, d.in, bound, r.inModule(d.in))
-		res.add(r.unalias(r.path(d.in, d.item.alias, nsType), target))
+		res.add(r.unalias(r.path(d.in, d.item.alias, nsType)))
 	}
 	return res
 }
 
-// associated finds the inherent method seg of the type d, in the impl blocks
-// that certainly cover its type arguments. A trait's method, an
-// enum's variant and anything else is not one, so it is unknown.
-func (r *resolver) associated(d def, seg string, onSelf bool) found {
+// associated finds the inherent method seg of the type d, for a path or a self
+// written in module from; caller is the block self stands in. A trait's method, an enum's variant and anything else
+// is not one, so it is unknown.
+//
+// Type arguments are never compared. Two inherent methods of one name are two
+// definitions. One that holds only for some arguments may not be the method
+// meant when a trait gives the type that name too, so it is unknown then, unless
+// the caller's block holds for the same arguments.
+func (r *resolver) associated(d def, seg string, caller *implDecl, onSelf bool, from *mod) found {
 	if d.item == nil || (d.item.kind != kindStruct && d.item.kind != kindEnum) {
 		return unknown
 	}
 	var res found
-	for _, m := range r.methods(d.in.crate)[d.item.id][seg] {
-		if (!onSelf || m.method.hasSelf) && r.fits(d.args, m.args, len(d.item.params)) {
+	always := !d.item.generic
+	for _, m := range r.methods(d.in.crate).inherent[d.item.id][seg] {
+		if !onSelf || m.method.hasSelf {
 			res.add(found{defs: []def{m}})
+			always = always || m.always || caller != nil && m.in == from && m.impl.header == caller.header
 		}
 	}
-	if res.empty() {
+	if res.empty() || !always && r.traitGives(d, seg, from) {
 		return unknown
 	}
 	return res
 }
 
-// methods indexes a crate's inherent methods by the type they belong to. An
-// inherent impl can stand in any module of the type's crate.
-func (r *resolver) methods(c *crate) map[string]map[string][]def {
+// traitGives reports whether a trait impl gives the type d a method name. The
+// impl stands in the crate of the type or of the trait, and a trait in use in
+// from comes from that crate or one it depends on.
+func (r *resolver) traitGives(d def, name string, from *mod) bool {
+	seen := map[*crate]bool{}
+	var in func(c *crate) bool
+	in = func(c *crate) bool {
+		if seen[c] {
+			return false
+		}
+		seen[c] = true
+		ms := r.methods(c)
+		if ms.blanket[name] || ms.byTrait[d.item.id][name] || name != "new" && ms.byTrait[d.item.id][anyMethod] {
+			return true
+		}
+		if c.pkg.libRoot != "" && in(r.w.crateAt(c.pkg.libRoot, c.pkg)) {
+			return true
+		}
+		for _, root := range c.pkg.deps {
+			if root != "" && in(r.w.crateAt(root, r.w.packageOf(root))) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, t := range d.item.derives {
+		if names := outsideTrait(t); slices.Contains(names, name) || name != "new" && slices.Contains(names, anyMethod) {
+			return true
+		}
+	}
+	return slices.Contains(onEveryType, name) || in(d.in.crate) || in(from.crate)
+}
+
+// anyMethod stands for every name but new, which these standard traits never give.
+const anyMethod = "*"
+
+// onEveryType are the methods the standard library's blanket impls can give.
+var onEveryType = []string{"from", "into", "try_from", "try_into", "to_owned", "clone_into", "to_string", "borrow", "borrow_mut", "type_id"}
+
+// outsideTraits are common traits from outside the source with all they give.
+// Deref gives another type's methods. A trait not listed can give any name.
+var outsideTraits = map[string][]string{
+	"Clone": {"clone", "clone_from"}, "Copy": nil, "Debug": {"fmt"}, "Display": {"fmt"},
+	"Default": {"default"}, "Drop": {"drop"}, "PartialEq": {"eq", "ne"}, "Eq": nil,
+	"PartialOrd": {"partial_cmp", "lt", "le", "gt", "ge"}, "Ord": {"cmp", "max", "min", "clamp"},
+	"Hash": {"hash", "hash_slice"}, "From": {"from"}, "TryFrom": {"try_from"}, "FromStr": {"from_str"},
+	"AsRef": {"as_ref"}, "Error": {"source", "description", "cause", "provide"}, "Send": nil, "Sync": nil,
+	"IntoIterator": {"into_iter"}, "Serialize": {"serialize"}, "Deserialize": {"deserialize", "deserialize_in_place"},
+	"Iterator": {anyMethod}, "DoubleEndedIterator": {anyMethod}, "ExactSizeIterator": {anyMethod}, "Future": {anyMethod},
+	"Read": {anyMethod}, "BufRead": {anyMethod}, "Write": {anyMethod}, "Seek": {anyMethod},
+	"Deref": {anyMethod}, "DerefMut": {anyMethod},
+}
+
+func outsideTrait(name string) []string {
+	if names, ok := outsideTraits[name]; ok {
+		return names
+	}
+	return []string{anyMethod, "new"}
+}
+
+// methodIndex is a crate's impl blocks by the type ID they belong to. An impl
+// can stand in any module.
+type methodIndex struct {
+	inherent map[string]map[string][]def
+	byTrait  map[string]map[string]bool
+	blanket  map[string]bool // given by a trait to a type parameter, so to any type
+}
+
+func (r *resolver) methods(c *crate) *methodIndex {
 	if c.methods != nil {
 		return c.methods
 	}
-	c.methods = map[string]map[string][]def{}
+	ix := &methodIndex{inherent: map[string]map[string][]def{}, byTrait: map[string]map[string]bool{}, blanket: map[string]bool{}}
+	c.methods = ix
 	for _, m := range c.mods {
 		for _, impl := range m.syn.impls {
-			if impl.isTrait || impl.self == nil {
+			own := newResolver(r.w)
+			var names []string
+			if impl.isTrait {
+				names = own.traitMethods(m, impl)
+			}
+			if impl.blanket {
+				for _, name := range names {
+					ix.blanket[name] = true
+				}
+			}
+			if impl.on == nil {
 				continue
 			}
-			own := newResolver(r.w)
-			args := own.typeArgs(impl.args, m, bindParams(impl.params, typParam), own.inModule(m))
-			for _, d := range own.unalias(own.path(m, impl.self, nsType), args).defs {
+			named := own.path(m, impl.on, nsType)
+			// An alias can fix arguments the block does not show.
+			always := impl.always && !slices.ContainsFunc(named.defs, func(d def) bool { return d.item != nil && d.item.kind == kindAlias })
+			for _, d := range own.unalias(named).defs {
 				if d.item == nil || d.item.id == "" {
 					continue
 				}
-				byName := c.methods[d.item.id]
-				if byName == nil {
-					byName = map[string][]def{}
-					c.methods[d.item.id] = byName
+				id := d.item.id
+				if impl.isTrait {
+					if ix.byTrait[id] == nil {
+						ix.byTrait[id] = map[string]bool{}
+					}
+					for _, name := range names {
+						ix.byTrait[id][name] = true
+					}
+					continue
+				}
+				if ix.inherent[id] == nil {
+					ix.inherent[id] = map[string][]def{}
 				}
 				for i := range impl.methods {
 					me := &impl.methods[i]
-					byName[me.name] = append(byName[me.name], def{method: me, in: m, args: d.args})
+					ix.inherent[id][me.name] = append(ix.inherent[id][me.name], def{method: me, in: m, impl: impl, always: always})
 				}
 			}
 		}
 	}
-	return c.methods
+	return ix
+}
+
+// traitMethods lists what a trait impl gives its type: the methods it writes
+// and the trait's own, defaults included.
+func (r *resolver) traitMethods(m *mod, impl *implDecl) []string {
+	var names []string
+	for _, me := range impl.methods {
+		names = append(names, me.name)
+	}
+	if impl.trait == nil {
+		return names // a negative impl
+	}
+	f := r.path(m, impl.trait, nsType)
+	for _, d := range f.defs {
+		if d.item != nil {
+			names = append(names, d.item.methods...)
+		}
+	}
+	if len(f.defs) == 0 {
+		names = append(names, outsideTrait(impl.trait[len(impl.trait)-1])...)
+	}
+	return names
 }
 
 // callee returns the one function or method f names, if the source emits it.

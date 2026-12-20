@@ -64,9 +64,10 @@ type item struct {
 	kind     itemKind
 	vis      visibility
 	id       string
-	alias    []string  // an alias's target path; nil when it is not a path
-	args     []typeRef // the type arguments on that path
-	params   []string  // type and const parameters
+	alias    []string // an alias's target path; nil when it is not a path
+	generic  bool     // it has type or const parameters
+	methods  []string // a trait's
+	derives  []string // a type's derived traits, by last name
 	variants map[string]bool
 	tuple    bool // a tuple or unit struct, which is also a value
 }
@@ -74,10 +75,17 @@ type item struct {
 // implDecl is one impl block.
 type implDecl struct {
 	self    []string // the self type's path; nil when it names no single type
-	args    []typeRef
-	params  []string
+	on      []string // the same with references taken off
 	trait   []string // nil for an inherent block
 	isTrait bool
+	// always marks a block for every type its self path can name: it fixes no
+	// type argument and sets no bound.
+	always bool
+	// header is the block's parameters, self type and where clause: what holds
+	// in one block holds in every block of the module with the same.
+	header string
+	// blanket marks a trait block for a type parameter, or a reference to one.
+	blanket bool
 	methods []method
 }
 
@@ -233,7 +241,8 @@ func (x *extractor) module(n *sitter.Node, m *scopeMod, parent *ast.CodeEntity, 
 }
 
 func (x *extractor) typeItem(n *sitter.Node, m *scopeMod, parent *ast.CodeEntity, lead leading, name string, vis visibility, test bool) {
-	it := item{name: name, vis: vis, params: typeParams(n, x.src)}
+	params := typeParams(n, x.src)
+	it := item{name: name, vis: vis, generic: len(params) > 0, derives: lead.derives(x.src)}
 	kind := ast.TypeStruct
 	switch n.Type() {
 	case "struct_item", "union_item":
@@ -253,14 +262,18 @@ func (x *extractor) typeItem(n *sitter.Node, m *scopeMod, parent *ast.CodeEntity
 	case "type_item":
 		it.kind, kind = kindAlias, ast.TypeType
 		it.alias = pathOf(n.ChildByFieldName("type"), x.src)
-		it.args = typeArgs(n.ChildByFieldName("type"), it.params, x.src)
-		if len(it.alias) == 1 && slices.Contains(it.params, it.alias[0]) {
+		if len(it.alias) == 1 && slices.Contains(params, it.alias[0]) {
 			it.alias = nil
 		}
 	}
 	e := x.entity(kind, n, m.scope, name, vis, test, lead)
 	x.add(e, parent)
 	it.id = e.ID
+	if it.kind == kindTrait {
+		eachNamed(n.ChildByFieldName("body"), func(c *sitter.Node) {
+			it.methods = append(it.methods, nameOf(c, "name", x.src))
+		})
+	}
 	m.items = append(m.items, it)
 	if it.kind == kindTrait {
 		x.members(n, m, appended(m.scope, name), e, vis, test, nil)
@@ -275,9 +288,13 @@ func (x *extractor) implBlock(n *sitter.Node, m *scopeMod, parent *ast.CodeEntit
 	if selfType == nil {
 		return
 	}
-	impl := &implDecl{self: pathOf(selfType, x.src), args: typeArgs(selfType, params, x.src), params: params, isTrait: trait != nil}
-	if len(impl.self) == 1 && slices.Contains(params, impl.self[0]) {
-		impl.self = nil // a blanket impl: no one type
+	bare := selfType
+	for bare.Type() == "reference_type" && bare.ChildByFieldName("type") != nil {
+		bare = bare.ChildByFieldName("type") // a method call reaches &T's methods too
+	}
+	impl := &implDecl{self: pathOf(selfType, x.src), on: pathOf(bare, x.src), isTrait: trait != nil, always: unconditional(n, params, x.src), header: header(n, x.src)}
+	if len(impl.on) == 1 && slices.Contains(params, impl.on[0]) {
+		impl.self, impl.on, impl.blanket = nil, nil, true // no one type
 	}
 	self := selfLabel(selfType, params, x.src)
 	scope := appended(m.scope, self)
@@ -396,6 +413,23 @@ func (l *leading) addDoc(n *sitter.Node, src []byte) {
 
 func (l leading) test(src []byte) bool {
 	return slices.ContainsFunc(l.attrs, func(n *sitter.Node) bool { return isTestAttr(attrText(n, src)) })
+}
+
+// derives lists the traits of #[derive(..)], each by its last name.
+func (l leading) derives(src []byte) []string {
+	var out []string
+	for _, n := range l.attrs {
+		list, ok := strings.CutPrefix(attrText(n, src), "derive(")
+		if !ok {
+			continue
+		}
+		for _, t := range strings.Split(strings.TrimSuffix(list, ")"), ",") {
+			if t != "" {
+				out = append(out, t[strings.LastIndex(t, ":")+1:])
+			}
+		}
+	}
+	return out
 }
 
 // modPath reads #[path = ".."]. A path under #[cfg_attr] depends on the build.
@@ -548,6 +582,43 @@ func pathOf(n *sitter.Node, src []byte) []string {
 		return append(head, last...)
 	}
 	return nil
+}
+
+func header(impl *sitter.Node, src []byte) string {
+	out := text(impl.ChildByFieldName("type_parameters"), src) + " " + text(impl.ChildByFieldName("type"), src)
+	eachNamed(impl, func(c *sitter.Node) {
+		if c.Type() == "where_clause" {
+			out += " " + text(c, src)
+		}
+	})
+	return collapse(out)
+}
+
+// unconditional reports whether an impl block holds for every choice of its self
+// type's arguments: each is a parameter of its own with no bound.
+func unconditional(impl *sitter.Node, params []string, src []byte) bool {
+	for i := range int(impl.NamedChildCount()) {
+		if impl.NamedChild(i).Type() == "where_clause" {
+			return false
+		}
+	}
+	plain := true
+	eachNamed(impl.ChildByFieldName("type_parameters"), func(p *sitter.Node) {
+		if p.ChildByFieldName("bounds") != nil {
+			plain = false
+		}
+	})
+	self, args := impl.ChildByFieldName("type"), 0
+	if self.Type() == "generic_type" {
+		eachNamed(self.ChildByFieldName("type_arguments"), func(a *sitter.Node) {
+			if a.Type() == "lifetime" || isComment(a) {
+				return
+			}
+			plain = plain && slices.Contains(params, text(a, src))
+			args++
+		})
+	}
+	return plain && args > 0 && args == len(params) // one used twice is counted twice
 }
 
 // selfLabel is a self type's label. Type arguments that are only the impl's own

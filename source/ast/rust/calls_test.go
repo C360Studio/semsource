@@ -411,78 +411,169 @@ func TestSelfInALocalImplIsTheLocalType(t *testing.T) {
 	ix.wantCalls("lib.rs#n")
 }
 
-// An inherent impl for one set of type arguments answers only a path that can
-// mean it. Expectations follow rustc: an elided or `_` argument is inferred.
+// Type arguments are never compared: two inherent methods of one name give no
+// link, nor does one whose block holds for some arguments only when a trait
+// gives the type that name.
 // spec: code-call-graph / Rust calls link only where the path names the function
 // spec: code-call-graph / Uncertain Rust calls never produce an edge
-func TestTypeArgumentsPickTheImpl(t *testing.T) {
+func TestGenericTypesMethods(t *testing.T) {
 	ix := parseTree(t, tree{
-		"lib.rs": `mod state; mod other;
-use state::Open;
+		"lib.rs": `mod other;
 pub struct Buffer<T>(T);
 trait Reset { fn reset(&self); }
 impl Buffer<u8> { fn reset(&self) {} fn new() -> Self { Buffer(0) } fn only() {} }
-impl Reset for Buffer<u16> { fn reset(&self) { self.only(); } }
+impl Reset for Buffer<u16> { fn reset(&self) { self.reset(); } }
 impl Buffer<u16> { fn new() -> Self { Buffer(0) } }
-impl<T> Buffer<T> { fn any(&self) { self.reset(); Self::only(); self.every(); } }
+impl<T> Buffer<T> { fn any(&self) { self.every(); Self::only(); } }
 impl<U> Buffer<U> { fn every(&self) {} }
 type Bytes = Buffer<u8>;
-type Of<X> = Buffer<X>;
 fn clear() { Buffer::<u16>::reset(&Buffer(0u16)); }
-fn bytes() { Buffer::<u8>::new(); }
-fn wide() { Buffer::<u16>::new(); }
-fn either() { Buffer::new(); Buffer::<_>::new(); }
-fn inferred() { Buffer::only(); }
-fn alias() { Bytes::new(); Bytes::any(); }
-fn generic_alias() { Of::<u16>::new(); }
-fn elided_alias() { Of::only(); }
-fn generic<T>() { Buffer::<T>::only(); Buffer::<T>::any(); }
-pub struct Door<S>(S);
-impl Door<Open> { fn shut(&self) { self.lock(); self.knock(); } }
-impl Door<state::Shut> { fn lock(&self) {} fn open() {} }
-impl Door<Open> { fn knock(&self) {} fn open() {} }
-fn door() { Door::<crate::state::Shut>::open(); }
-pub struct Pair<A, B = u8>(A, B);
-impl<T> Pair<T, T> { fn twin() {} }
-impl<A> Pair<A> { fn byte() {} }
-fn pairs() { Pair::<u8, u16>::twin(); Pair::<u8, u16>::byte(); }
-fn twins() { Pair::<u16, u16>::twin(); }
-fn defaulted() { Pair::<u16>::byte(); }
-impl<'a> Buffer<&'a [u8]> { fn slice(&self) { self.part() } fn part(&self) {} }
-pub struct Arr<const N: usize>;
-impl Arr<4> { fn four() {} }
-fn arrays() { Arr::<5>::four(); }
-pub struct Pile<T>(T);
-impl Pile<Vec<String>> { pub fn sort() {} }
-fn fours() { Arr::<4>::four(); }
+fn bytes() { Buffer::<u8>::new(); Bytes::new(); }
+fn one() { Buffer::<u8>::only(); Bytes::only(); Buffer::only(); Bytes::any(); }
+
+struct Cache<T>(T);
+struct Session;
+impl<T: Default> Cache<T> { fn reset(&mut self) { self.0 = T::default(); } fn size(&self) {} }
+impl Reset for Cache<Session> { fn reset(&mut self) {} }
+type Sessions = Cache<Session>;
+fn bounded(c: &mut Cache<Session>) { Cache::<Session>::reset(c); Sessions::reset(c); }
+impl Cache<Session> { fn both(&mut self) { self.reset(); Self::reset(self); assert!(Self::reset(self)); self.size(); } }
+struct Pool<T>(T);
+impl<T> Pool<T> where T: Default { fn reset(&self) {} }
+impl Reset for Pool<Session> { fn reset(&self) {} }
+fn clause(p: &Pool<Session>) { Pool::<Session>::reset(p); }
+
+type UserId = u64;
+struct Key<T = u64>(T);
+impl Key<u64> { fn make(id: u64) -> Self { Key(id) } }
+type UserKey = Key<UserId>;
+type DefaultKey = Key;
+fn by_alias() { Key::<UserId>::make(42); }
+fn by_path() { UserKey::make(42); }
+fn by_default() { DefaultKey::make(42); }
+fn direct() { Key::<u64>::make(42); }
+
+struct Sure<'a, T, const N: usize>(&'a T);
+impl<'a, T, const N: usize> Sure<'a, T, N> { fn reset(&self) {} }
+impl<'a, const N: usize> Reset for Sure<'a, u8, N> { fn reset(&self) {} }
+fn sure() { Sure::<u8, 4>::reset(s); }
+struct Plain;
+impl Plain { fn reset(&self) {} }
+impl Reset for Plain { fn reset(&self) { self.reset(); } }
+fn plain() { Plain::reset(&p); }
+struct Twin<A, B>(A, B);
+impl<T> Twin<T, T> { fn reset(&self) {} }
+impl Reset for Twin<u8, u16> { fn reset(&self) {} }
+impl<T: Default> Cache<T> { fn again(&mut self) { self.reset(); Self::reset(self); } }
+impl<T: Default> Reset for Cache<(T,)> { fn reset(&mut self) { self.reset(); } }
+impl<T: Clone> Cache<T> { fn cloned(&mut self) { self.reset(); } }
+mod inner { trait Default {} use super::Cache; impl<T: Default> Cache<T> { fn elsewhere(&mut self) { self.reset(); } } }
+impl Key { fn reset(&self) {} }
+impl Reset for Key<u16> { fn reset(&self) {} }
+fn fixed() { Key::<u16>::reset(k); }
+struct Ring<T>(T);
+type Pairs<X> = Ring<(X, X)>;
+impl<X> Pairs<X> { fn reset(&self) {} }
+impl Reset for Ring<u8> { fn reset(&self) {} }
+fn through_alias() { Ring::<u8>::reset(r); }
+fn twin() { Twin::<u8, u16>::reset(t); }
 `,
-		"state.rs": "pub struct Open;\npub struct Shut;",
-		"other.rs": "struct Open;\nfn f() { crate::Door::<Open>::open(); }\nfn g() { super::Buffer::<u8>::new(); }\nfn h() { crate::Pile::<Vec<String>>::sort(); }\nfn i() { crate::Pile::<Vec<u8>>::sort(); }",
+		"other.rs": "fn f() { crate::Buffer::<u8>::only(); }",
 	})
 	ix.wantCalls("lib.rs#clear")
-	ix.wantCalls("lib.rs#reset@6")
-	ix.wantCalls("lib.rs#bytes", "lib.rs#new@5")
-	ix.wantCalls("lib.rs#wide", "lib.rs#new@7")
-	ix.wantCalls("lib.rs#either")
-	ix.wantCalls("lib.rs#inferred", "lib.rs#only")
-	ix.wantCalls("lib.rs#any", "lib.rs#every")
-	ix.wantCalls("lib.rs#alias", "lib.rs#new@5", "lib.rs#any")
-	ix.wantCalls("lib.rs#generic_alias", "lib.rs#new@7")
-	ix.wantCalls("lib.rs#elided_alias", "lib.rs#only")
-	ix.wantCalls("lib.rs#generic", "lib.rs#any")
-	ix.wantCalls("lib.rs#shut", "lib.rs#knock")
-	ix.wantCalls("lib.rs#door", "lib.rs#open@23")
-	ix.wantCalls("lib.rs#pairs")
-	ix.wantCalls("lib.rs#twins", "lib.rs#twin")
-	ix.wantCalls("lib.rs#defaulted", "lib.rs#byte")
-	ix.wantCalls("lib.rs#slice", "lib.rs#part")
-	ix.wantCalls("lib.rs#arrays")
-	ix.wantCalls("lib.rs#fours", "lib.rs#four")
-	ix.wantCalls("other.rs#f")
-	ix.wantCalls("other.rs#g", "lib.rs#new@5")
-	ix.wantCalls("other.rs#h", "lib.rs#sort")
-	ix.wantCalls("other.rs#i")
+	ix.wantCalls("lib.rs#reset@5")
+	ix.wantCalls("lib.rs#bytes")
+	ix.wantCalls("lib.rs#one", "lib.rs#only", "lib.rs#any")
+	ix.wantCalls("lib.rs#any", "lib.rs#every", "lib.rs#only")
+	ix.wantCalls("lib.rs#bounded")
+	ix.wantCalls("lib.rs#both", "lib.rs#size")
+	ix.wantCalls("lib.rs#clause")
+	for _, f := range []string{"by_alias", "by_path", "by_default", "direct"} {
+		ix.wantCalls("lib.rs#"+f, "lib.rs#make")
+	}
+	// A block for every argument, and one of a type with none, always wins.
+	ix.wantCalls("lib.rs#sure", "lib.rs#reset@37")
+	ix.wantCalls("lib.rs#plain", "lib.rs#reset@41")
+	ix.wantCalls("lib.rs#reset@42", "lib.rs#reset@41")
+	ix.wantCalls("lib.rs#twin")
+	// These fix the arguments without writing them.
+	ix.wantCalls("lib.rs#fixed")
+	ix.wantCalls("lib.rs#through_alias")
+	// A block with the same parameters, bounds and self type proves the method.
+	ix.wantCalls("lib.rs#again", "lib.rs#reset@16")
+	ix.wantCalls("lib.rs#reset@48")
+	ix.wantCalls("lib.rs#cloned")
+	ix.wantCalls("lib.rs#elsewhere")
+	ix.wantCalls("other.rs#f", "lib.rs#only")
 	ix.noDangling()
+}
+
+// A trait can give a type a method its impl does not write, through a blanket
+// or a reference, or from another crate of the workspace.
+// spec: code-call-graph / Uncertain Rust calls never produce an edge
+func TestWhereATraitsMethodComesFrom(t *testing.T) {
+	cache := "pub struct Cache<T>(T);\nimpl<T: Default> Cache<T> { pub fn reset(&self) {} pub fn size(&self) {} }\npub struct Session;\n"
+	for name, rest := range map[string]string{
+		"default method":    "trait Reset { fn reset(&self) {} }\nimpl Reset for Cache<Session> {}",
+		"blanket":           "trait Reset { fn reset(&self); }\nimpl<T> Reset for T { fn reset(&self) {} }",
+		"blanket reference": "trait Reset { fn reset(&self); }\nimpl<T> Reset for &T { fn reset(&self) {} }",
+		"reference":         "trait Reset { fn reset(&self); }\nimpl<'a> Reset for &'a Cache<Session> { fn reset(&self) {} }",
+		"alias":             "trait Reset { fn reset(&self); }\ntype S = Cache<Session>;\nimpl Reset for S { fn reset(&self) {} }",
+		"outside trait":     "impl std::fmt::Display for Cache<Session> { fn reset(&self) {} }",
+	} {
+		ix := parseTree(t, tree{"lib.rs": cache + rest + "\nimpl Cache<Session> { fn go(&self) { self.reset(); Self::reset(self); self.size(); } }"})
+		if got := ix.get("lib.rs#go").Calls; !slices.Equal(got, []string{ix.get("lib.rs#size").ID}) {
+			t.Errorf("%s: go calls %v, want size alone", name, got)
+		}
+	}
+
+	// The methods of a trait from outside the source are not written anywhere
+	// in it. A common one gives a known few; any other can give any.
+	for name, tt := range map[string]struct {
+		rest string
+		size bool
+		made bool
+	}{
+		"deref":    {"impl std::ops::Deref for Cache<Session> { fn deref(&self) {} }", false, true},
+		"iterator": {"impl Iterator for Cache<Session> { fn next(&mut self) {} }", false, true},
+		"unknown":  {"impl digest::Digest for Cache<Session> {}", false, false},
+		"debug":    {"impl<T> std::fmt::Debug for Cache<T> { fn fmt(&self) {} }", true, true},
+		"none":     {"", true, true},
+	} {
+		ix := parseTree(t, tree{"lib.rs": cache + tt.rest + "\nimpl<T: Default> Cache<T> { fn new() {} }\nfn go() { Cache::<Session>::size(c); }\nfn make() { Cache::<Session>::new(); }"})
+		if got := len(ix.get("lib.rs#go").Calls) == 1; got != tt.size {
+			t.Errorf("%s: link to size is %v, want %v", name, got, tt.size)
+		}
+		if got := len(ix.get("lib.rs#make").Calls) == 1; got != tt.made {
+			t.Errorf("%s: link to new is %v, want %v", name, got, tt.made)
+		}
+	}
+	ix := parseTree(t, tree{"lib.rs": "#[derive(Clone, std::fmt::Debug)]\nstruct D<T>(T);\n" +
+		"impl D<u8> { fn clone(&self) {} fn into(self) {} fn own(&self) {} }\nfn go() { D::<u16>::clone(d); D::<u16>::into(d); D::<u8>::own(d); }"})
+	ix.wantCalls("lib.rs#go", "lib.rs#own")
+
+	manifest := func(name string, deps ...string) string {
+		s := "[package]\nname = \"" + name + "\"\nedition = \"2021\"\n[dependencies]\n"
+		for _, d := range deps {
+			s += d + " = { path = \"../" + d + "\" }\n"
+		}
+		return s
+	}
+	ix = parseTree(t, tree{
+		"store/Cargo.toml":  manifest("store"),
+		"store/src/lib.rs":  cache,
+		"ext/Cargo.toml":    manifest("ext", "store"),
+		"ext/src/lib.rs":    "pub trait Reset { fn reset(&self); }\nimpl Reset for store::Cache<store::Session> { fn reset(&self) {} }",
+		"facade/Cargo.toml": manifest("facade", "ext"),
+		"facade/src/lib.rs": "pub use ext::Reset;",
+		"app/Cargo.toml":    manifest("app", "store", "facade"),
+		"app/src/main.rs":   "use facade::Reset;\nfn main() { store::Cache::<store::Session>::reset(c); store::Cache::<u8>::size(c); }",
+		"free/Cargo.toml":   manifest("free", "store"),
+		"free/src/main.rs":  "fn main() { store::Cache::<u8>::reset(c); }",
+	})
+	ix.wantCalls("app/src/main.rs#main", "store/src/lib.rs#size")
+	// No trait this crate can use gives the name.
+	ix.wantCalls("free/src/main.rs#main", "store/src/lib.rs#reset")
 }
 
 // The first name of a block's import is looked up from the block.
