@@ -39,9 +39,9 @@
 
 ## 3. Verification
 
-- [ ] 3.1 `task verify`, `go test -race -tags=integration ./processor/supersession/`, `task spec:check`, and
+- [x] 3.1 `task verify`, `go test -race -tags=integration ./processor/supersession/`, `task spec:check`, and
   `scripts/ateam test-spec --base origin/main`.
-- [ ] 3.2 Overlay mutants (`scripts/ateam mutate`) of each changed branch are caught.
+- [x] 3.2 Overlay mutants (`scripts/ateam mutate`) of each changed branch are caught.
 - [ ] 3.3 On the mini, only after the owner's separate go to start the stack: listings, busy time and CPU per resync
   cycle, before and after, posted on #733. No gate file changes in any task.
 
