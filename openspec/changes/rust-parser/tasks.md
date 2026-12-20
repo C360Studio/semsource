@@ -3,8 +3,7 @@
 ## 0. Approval
 
 - [x] 0.1 The owner approved `proposal.md`, `design.md` and the spec deltas (2026-12-19) at sha256:624f2bc1f155.
-- [ ] 0.2 Hold: OPEN-Q proposal awaits owner approval. The review of the code added D9, which changes a sentence of the
-  `rust-symbol-extraction` delta, so the owner approves a new digest. Tasks 1.1 to 5.3 other than 1.4 are unaffected.
+- [x] 0.2 The review of the code added D9; the owner approved it (2026-12-20) at sha256:1916d5f692e6.
 
 ## 1. Entities (D1, D6)
 

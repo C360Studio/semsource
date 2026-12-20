@@ -1,6 +1,6 @@
 # Rust sources become code entities, with call links where the path names the function
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-20) sha256:1916d5f692e6
 
 Track: design (a new capability, and Requirements in `code-call-graph` and `fusion-gateway`). Implements #681. The
 shape is settled: the owner approved D2 A of #717 ("#717: approve sha256:405b09886b21"): a parser in the family
