@@ -406,10 +406,11 @@ initializer. No entity ID SHALL change.
 
 ### Requirement: A Java signature or field type binds to the nearest scope or to nothing
 
-A bare Java field, parameter or return type SHALL bind to the first type of that name from the declaring type outward:
-each enclosing type's own member type, else one visible to it from its nearest ancestors; then a top-level type of the
-file. There SHALL be no edge when that match is not an entity or is declared by two ancestors at one depth, or when an
-unreadable ancestor is reached first. A `java.lang` ancestor on the parser's built-in list counts as read.
+A Java type declared in a file, class, interface or annotation SHALL be an entity its declarer contains. A
+bare field, parameter or return type SHALL bind to the first type of that name from the declaring type outward: each
+enclosing type's own member type, else its nearest ancestors' visible one; then the file's top-level types. Two
+ancestors declaring it at one depth, or an unreadable one reached first, SHALL give no edge. A `java.lang` ancestor on
+the parser's built-in list counts as read.
 
 #### Scenario: A nested enum used in its own class binds
 - **GIVEN** a file whose only top-level type is `class Job { enum Status { NEW } Status status; Status next(Status s) { return s; } }`
@@ -431,10 +432,25 @@ unreadable ancestor is reached first. A `java.lang` ancestor on the parser's bui
 - **WHEN** `Sub.java` is parsed
 - **THEN** `get` returns the top-level `Node` of `Sub.java`
 
-#### Scenario: A shadowing type with no entity gives no edge
+#### Scenario: A nested record is an entity and binds over a top-level namesake
 - **GIVEN** `class Line {}` beside `class Order { record Line(int n) {} Line first; }`
 - **WHEN** the file is parsed
-- **THEN** `first` has no `references` edge to an entity
+- **THEN** `Order` contains the entity `Order.Line`, `first` references it, and nothing references the top-level `Line`
+
+#### Scenario: A type nested in an interface is an entity and is inherited
+- **GIVEN** `Codec.java` with `public interface Codec { enum Kind { JSON } }`, and `Json.java` with `class Json implements Codec { Kind kind; }`
+- **WHEN** both files are parsed
+- **THEN** `Codec` contains the public entity `Codec.Kind`, and `kind` references it by the ID built against `Codec.java`
+
+#### Scenario: An annotation is an interface entity, nested or not
+- **GIVEN** `@interface Info { @interface Field { enum Type { A } } }` as a file's only top-level type
+- **WHEN** the file is parsed
+- **THEN** the file contains the interface `Info`, `Info` contains the interface `Info.Field`, and that contains the enum `Info.Field.Type`
+
+#### Scenario: A name inherited from a class and an interface gives no edge
+- **GIVEN** `class P { static class Kind {} }`, `interface Q { class Kind {} }` and `class Both extends P implements Q { Kind k; }`
+- **WHEN** the file is parsed
+- **THEN** `k` has no `references` edge to an entity
 
 #### Scenario: An unreadable ancestor gives no edge
 - **GIVEN** `class Node {}` beside `class Sub extends com.vendor.Base { enum Kind { A } Node node; Kind kind; }`, with `com.vendor.Base` outside the source root
