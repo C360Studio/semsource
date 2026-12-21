@@ -65,6 +65,16 @@
 - [x] R2.2 The two-parameter lambda control uses `Map.forEach` (`TestScopedBindingsShadowComponents`).
 - [x] R2.3 osh-core rerun, mutation on the new lines, `task lint`, `task verify`, race run of the package.
 
+## Review round 3 (REQUEST CHANGES at `5075217`; judge's ruling, owner's choice)
+
+- [x] R3.1 The judge's rule: a parameter takes precedence throughout; each body declaration of a bare name counts once,
+  typed or not; a collision with another binding or declaration suppresses the name, import fallback included; a sole
+  declaration supplies its own type, none when untyped; a local type's header and body and an anonymous body are their
+  own scope (`TestDisjointDeclarationsCollide`, `TestLocalTypeDeclarationsAreTheirOwnScope`).
+- [x] R3.2 The owner's choice ("#819: keep same-type links"): colliding declarations that all resolve to one known type
+  link through it (`sameTypeCollisionsLink`, one line); an unknown or differing type suppresses.
+- [x] R3.3 osh-core against `470fb5d`, every changed link accounted for; mutation, `task lint`, `task verify`, race run.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

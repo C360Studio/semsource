@@ -296,8 +296,8 @@ public record Snapshot(int n) {
 	assertCallsExactly(t, ents, "scalar", "external:java.util.UUID.toString", javaID+"method.a-Item-java-Item-clone-b33946")
 	assertCallsExactly(t, ents, "loop", "external:java.util.UUID.toString")
 	// osh-core's SubmissionPublisherRetroflow.tryStart shape: a catch parameter
-	// of a java.lang type beside a local of the same name keeps the local's link.
-	assertCallsExactly(t, ents, "caught", javaID+"method.a-Item-java-Item-clone-b33946")
+	// beside a local of the same name is two declarations, so neither links.
+	assertNoCalls(t, ents, "caught")
 }
 
 // TestScopedBindingsShadowComponents: a lambda parameter, typed or not, and a
@@ -389,12 +389,12 @@ public interface Codec {
 	assertCallsExactly(t, ents, "nearParam", groupName)
 }
 
-// TestBlockBindingsMakeAShadowedNameInert: any name a method body binds in a
-// block (a for-each variable, a catch parameter, single or multi-catch, a local)
-// that a component, field or enclosing name also has makes the name inert for
-// the whole method, before and after the block too. A local whose type resolves
-// to the field's own type keeps the link, own or inherited; a local declared in
-// an anonymous class body does not touch the enclosing method.
+// TestBlockBindingsMakeAShadowedNameInert: any name a method body declares (a
+// for-each variable, a catch parameter, single or multi-catch, a local, a
+// pattern variable) that a component, field or enclosing name also has makes
+// the name inert for the whole method, before and after the block too; a
+// local of the field's own type follows sameTypeCollisionsLink. A local
+// declared in an anonymous class body does not touch the enclosing method.
 // spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
 func TestBlockBindingsMakeAShadowedNameInert(t *testing.T) {
 	ents := parseTree(t, map[string]string{
@@ -457,14 +457,142 @@ public class Locks extends Base {
   void anonLocal(Info x) { x.get(); new Runnable() { public void run() { String x = ""; } }; }
 }`,
 	})
-	for _, caller := range []string{"single", "multi", "title", "read", "other", "loop", "named"} {
+	for _, caller := range []string{"single", "multi", "title", "read", "other", "loop"} {
 		assertNoCalls(t, ents, caller)
 	}
 	assertCallsExactly(t, ents, "plainError", "external:java.io.IOException.getMessage")
 	assertNoCalls(t, ents, "outer") // an enclosing name has no target
 	assertCallsExactly(t, ents, "direct", javaID+"method.a-Directory-java-Directory-User-name-b33946")
-	assertCallsExactly(t, ents, "own", "external:java.util.concurrent.locks.ReentrantLock.lock")
-	assertCallsExactly(t, ents, "inherited", "external:java.util.concurrent.locks.ReentrantLock.unlock")
+	// A sole pattern variable supplies its own declared type, never the import.
+	assertCallsExactly(t, ents, "named", javaID+"method.a-Info-java-Info-get-b33946")
+	// The lock idiom: a local of the field's own type, own or inherited, links
+	// through that type (sameTypeCollisionsLink); otherwise it is inert.
+	lock, unlock := []string{}, []string{}
+	if sameTypeCollisionsLink {
+		lock = []string{"external:java.util.concurrent.locks.ReentrantLock.lock"}
+		unlock = []string{"external:java.util.concurrent.locks.ReentrantLock.unlock"}
+	}
+	assertCallsExactly(t, ents, "own", lock...)
+	assertCallsExactly(t, ents, "inherited", unlock...)
 	assertCallsExactly(t, ents, "anonymous", javaID+"method.a-Info-java-Info-get-b33946")
 	assertCallsExactly(t, ents, "anonLocal", javaID+"method.a-Info-java-Info-get-b33946")
+}
+
+// TestDisjointDeclarationsCollide: two declarations of one name in a method body,
+// typed or not, make the name inert, so a pattern, lambda or catch variable
+// never borrows a disjoint local's type; one typed declaration links, and a
+// parameter takes precedence over a field throughout the method.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestDisjointDeclarationsCollide(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/User.java":  "package a;\npublic class User { public String name() { return \"\"; } public String displayName() { return \"\"; } }",
+		"a/Group.java": "package a;\npublic class Group { public String name() { return \"\"; } }",
+		"a/Pair.java":  "package a;\npublic record Pair(Group a, Group b) {}",
+		"a/Report.java": `package a;
+import java.io.IOException;
+import java.util.List;
+public record Report(User current, IOException failure) {
+  String inspect(Object obj) {
+    if (obj instanceof Group item) return item.name();
+    User item = current;
+    return item.displayName();
+  }
+  String lambda(List<Group> groups) {
+    groups.forEach(item -> item.name());
+    User item = current;
+    return item.displayName();
+  }
+  String typedLambda(List<Group> groups) {
+    groups.forEach((Group item) -> item.name());
+    User item = current;
+    return item.displayName();
+  }
+  String arrow(Object obj) {
+    String s = switch (obj) { case Group item -> item.name(); default -> ""; };
+    User item = current;
+    return item.displayName();
+  }
+  String recordPattern(Object obj) {
+    if (obj instanceof Pair(Group item, Group b)) return item.name();
+    User item = current;
+    return item.displayName();
+  }
+  String caught(Runnable action) {
+    try { IOException error = failure; action.run(); return error.toString(); }
+    catch (RuntimeException error) { return error.getMessage(); }
+  }
+  String multiCaught(Runnable action) {
+    try { IOException error = failure; action.run(); return error.toString(); }
+    catch (IllegalArgumentException | IllegalStateException error) { return error.getMessage(); }
+  }
+  String unique() { User only = current; return only.displayName(); }
+  String soleCatch(java.io.Reader r) { try { r.read(); } catch (IOException ex) { return ex.getMessage(); } return ""; }
+  String soleSwitch(Object o) { return switch (o) { case Group g -> g.name(); default -> ""; }; }
+  String soleRecord(Object o) { if (o instanceof Pair(Group a1, Group b1)) { return a1.name(); } return ""; }
+  void samePair(boolean b) { if (b) { User u = current; u.name(); } else { User u = current; u.displayName(); } }
+  void samePairLambda(boolean b, List<User> us) {
+    if (b) { User u = current; u.name(); } else { User u = current; u.displayName(); }
+    us.forEach(u -> u.name());
+  }
+  void differingPair(boolean b) { if (b) { User u = current; u.name(); } else { Group u = null; u.name(); } }
+}`,
+		"a/Param.java": "package a;\npublic class Param { Group owner; String p(User owner) { owner.displayName(); return owner.name(); } }",
+	})
+	for _, caller := range []string{"inspect", "recordPattern", "caught", "multiCaught", "arrow"} {
+		assertNoCalls(t, ents, caller)
+	}
+	for _, caller := range []string{"lambda", "typedLambda"} {
+		assertCallsExactly(t, ents, caller, "external:java.util.List.forEach")
+	}
+	user := javaID + "method.a-User-java-User-"
+	assertCallsExactly(t, ents, "unique", user+"displayName-b33946")
+	// A sole catch, switch-pattern or record-pattern variable supplies its type.
+	assertCallsExactly(t, ents, "soleCatch", "external:java.io.Reader.read", "external:java.io.IOException.getMessage")
+	assertCallsExactly(t, ents, "soleSwitch", javaID+"method.a-Group-java-Group-name-b33946")
+	assertCallsExactly(t, ents, "soleRecord", javaID+"method.a-Group-java-Group-name-b33946")
+	// Two declarations of one known type link through it (sameTypeCollisionsLink);
+	// an untyped lambda binding of the name, or a differing type, suppresses.
+	if sameTypeCollisionsLink {
+		assertCallsExactly(t, ents, "samePair", user+"name-b33946", user+"displayName-b33946")
+	} else {
+		assertNoCalls(t, ents, "samePair")
+	}
+	assertCallsExactly(t, ents, "samePairLambda", "external:java.util.List.forEach")
+	assertNoCalls(t, ents, "differingPair")
+	assertCallsExactly(t, ents, "p", user+"displayName-b33946", user+"name-b33946")
+}
+
+// TestLocalTypeDeclarationsAreTheirOwnScope: a local record's, enum's or
+// interface's header and body bind nothing in the enclosing method, so a call
+// there through a field of the same name still links, constructor arguments
+// included.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestLocalTypeDeclarationsAreTheirOwnScope(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/User.java": "package a;\npublic class User { public String name() { return \"\"; } }",
+		"a/Service.java": `package a;
+public class Service {
+  User owner;
+  String summary() {
+    record Row(String owner) {}
+    return new Row(owner.name()).owner();
+  }
+  String enumerated() {
+    enum Kind { A; String f(User owner) { User local = owner; return ""; } String g() { String owner = ""; return owner; } }
+    return owner.name();
+  }
+  String iface() {
+    interface Fmt { String f(User owner); default String g() { String owner = ""; return owner; } }
+    return owner.name();
+  }
+}`,
+	})
+	name := javaID + "method.a-User-java-User-name-b33946"
+	assertCallsExactly(t, ents, "enumerated", name)
+	assertCallsExactly(t, ents, "iface", name)
+	for _, e := range ents {
+		if e.Name == "summary" && !hasCall(e.Calls, name) {
+			t.Errorf("summary calls = %v, want %s among them", e.Calls, name)
+		}
+	}
 }

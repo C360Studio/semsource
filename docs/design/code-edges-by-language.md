@@ -207,12 +207,15 @@ record component type a receiver like a field and win over a type imported
 under the same name. A receiver that is an array (a field, constant, component,
 parameter, varargs parameter or local) or an enum constant gives no edge: its
 name stops the lookup, so neither the element type nor an import answers. A
-method parameter binds for the whole body. Any other name a body binds in a
-block (a local, loop variable, resource, catch parameter, lambda parameter or
-pattern variable) that a field, component or enclosing name also has makes the
-name inert in the whole method, since the parser does not track block scope;
-the exception is a local whose type resolves to the field's own type, which
-gives the same target either way. A nested type keeps the enclosing
+method parameter takes precedence for the whole body. Each other declaration a
+body makes (a local, loop variable, resource, catch parameter, lambda parameter
+or pattern variable) counts once: a sole one types its name, or gives no target
+when it has no type. A name declared twice, or declared beside a field,
+component or enclosing name, gives no edge, not even to an imported type of
+that name, since the parser does not track block scope; the exception is when
+every declaration resolves to one known type (`ReentrantLock lock =
+this.lock;`), which links through it. A local type's header and body are its
+own scope. A nested type keeps the enclosing
 type's variable names with no target, so a bare name there never falls through
 to a type import. An enum constant's own body is an anonymous class and stays
 inert; the constants are not entities.
