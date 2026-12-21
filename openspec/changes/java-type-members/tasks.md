@@ -55,6 +55,16 @@
   (`TestParseFile_TypeMembersAreEntities`).
 - [x] R1.5 osh-core rerun, mutation on the new lines, `task lint`, `task verify`, race run of the package.
 
+## Review round 2 (REQUEST CHANGES at `0962b07`)
+
+- [x] R2.1 One rule replaces the per-kind shadowing: a method parameter binds for the whole body; any other name the
+  body binds (local, for and for-each variable, resource, catch parameter including multi-catch, lambda parameter,
+  pattern variable) that a field, component or enclosing name also has makes the name inert for the whole method,
+  unless every such binding is a local whose type resolves to the field's own type. Untyped bindings are inert. A
+  nested type's body is its own scope (`TestBlockBindingsMakeAShadowedNameInert`).
+- [x] R2.2 The two-parameter lambda control uses `Map.forEach` (`TestScopedBindingsShadowComponents`).
+- [x] R2.3 osh-core rerun, mutation on the new lines, `task lint`, `task verify`, race run of the package.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

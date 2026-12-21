@@ -314,7 +314,7 @@ func TestScopedBindingsShadowComponents(t *testing.T) {
 import java.util.List;
 public record Team(User owner) {
   void inferred(List<Group> groups) { groups.forEach(owner -> owner.name()); }
-  void inferredTwo(List<Group> groups) { groups.forEach((owner, n) -> owner.name()); }
+  void inferredTwo(java.util.Map<Group, Integer> groups) { groups.forEach((owner, n) -> owner.name()); }
   void typed(List<Group> groups) { groups.forEach((Group owner) -> owner.name()); }
   String pattern(Object value) { if (value instanceof Group owner) { return owner.name(); } return ""; }
   String record(Object value) { if (value instanceof Pair(Group owner, Group b)) { return owner.name(); } return ""; }
@@ -331,7 +331,8 @@ public class Holder {
 }`,
 	})
 	userName, forEach := javaID+"method.a-User-java-User-name-b33946", "external:java.util.List.forEach"
-	for _, caller := range []string{"inferredTwo", "typed", "captures"} {
+	assertCallsExactly(t, ents, "inferredTwo", "external:java.util.Map.forEach")
+	for _, caller := range []string{"typed", "captures"} {
 		want := []string{forEach}
 		if caller == "captures" {
 			want = append(want, userName)
@@ -386,4 +387,84 @@ public interface Codec {
 	}
 	assertCallsExactly(t, ents, "nearField", groupName)
 	assertCallsExactly(t, ents, "nearParam", groupName)
+}
+
+// TestBlockBindingsMakeAShadowedNameInert: any name a method body binds in a
+// block (a for-each variable, a catch parameter, single or multi-catch, a local)
+// that a component, field or enclosing name also has makes the name inert for
+// the whole method, before and after the block too. A local whose type resolves
+// to the field's own type keeps the link, own or inherited; a local declared in
+// an anonymous class body does not touch the enclosing method.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestBlockBindingsMakeAShadowedNameInert(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Failure.java": `package a;
+import java.io.IOException;
+public record Failure(IOException error) {
+  String single(Runnable action) {
+    try { action.run(); } catch (RuntimeException error) { return error.getMessage(); }
+    return "";
+  }
+  String multi(Runnable action) {
+    try { action.run(); } catch (IllegalArgumentException | IllegalStateException error) { return error.getMessage(); }
+    return "";
+  }
+  String plainError() { return error.getMessage(); }
+}`,
+		"a/Directory.java": `package a;
+import java.util.List;
+public record Directory(User owner) {
+  static class User { String name() { return ""; } }
+  static class Group { String name() { return ""; } boolean active() { return true; } }
+  class View {
+    String title(List<Group> owners) {
+      owner.name();
+      for (Group owner : owners) {
+        if (owner.active()) return "managed";
+      }
+      return owner.name();
+    }
+    String outer() { return owner.name(); }
+  }
+  String direct() { return owner.name(); }
+  String loop(List<Group> owners) { for (Group owner : owners) { owner.name(); } return ""; }
+}`,
+		"a/Batch.java": `package a;
+import java.util.List;
+import java.util.UUID;
+public record Batch(UUID[] ids) {
+  class Reader {
+    UUID[] read(List<UUID> all) {
+      for (UUID ids : all) { ids.toString(); }
+      return ids.clone();
+    }
+  }
+}`,
+		"a/Info.java": "package a;\npublic class Info { public void get() {} }",
+		"a/Pattern.java": "package a;\nimport com.alibaba.fastjson.JSON;\n" +
+			"public class Pattern { String named(Object v) { if (v instanceof Info JSON) { JSON.get(); } return \"\"; } }",
+		"a/Base.java": "package a;\nimport java.util.concurrent.locks.ReentrantLock;\n" +
+			"public class Base { protected final ReentrantLock shared = new ReentrantLock(); }",
+		"a/Locks.java": `package a;
+import java.util.concurrent.locks.ReentrantLock;
+public class Locks extends Base {
+  final ReentrantLock lock = new ReentrantLock();
+  Info info;
+  void own() { final ReentrantLock lock = this.lock; lock.lock(); }
+  void inherited() { ReentrantLock shared = this.shared; shared.unlock(); }
+  void other() { if (info != null) { Info lock = info; lock.get(); } lock.lock(); }
+  void anonymous() { info.get(); new Runnable() { public void run() { var info = 1; } }; }
+  void anonLocal(Info x) { x.get(); new Runnable() { public void run() { String x = ""; } }; }
+}`,
+	})
+	for _, caller := range []string{"single", "multi", "title", "read", "other", "loop", "named"} {
+		assertNoCalls(t, ents, caller)
+	}
+	assertCallsExactly(t, ents, "plainError", "external:java.io.IOException.getMessage")
+	assertNoCalls(t, ents, "outer") // an enclosing name has no target
+	assertCallsExactly(t, ents, "direct", javaID+"method.a-Directory-java-Directory-User-name-b33946")
+	assertCallsExactly(t, ents, "own", "external:java.util.concurrent.locks.ReentrantLock.lock")
+	assertCallsExactly(t, ents, "inherited", "external:java.util.concurrent.locks.ReentrantLock.unlock")
+	assertCallsExactly(t, ents, "anonymous", javaID+"method.a-Info-java-Info-get-b33946")
+	assertCallsExactly(t, ents, "anonLocal", javaID+"method.a-Info-java-Info-get-b33946")
 }

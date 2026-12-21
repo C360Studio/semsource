@@ -795,11 +795,10 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	}
 	// Params and locals are written in THIS file, so their type names bind
 	// through it; an inherited field's entry keeps its ancestor file instead.
-	// Conflict is judged on the type NAME: a local that shadows a field with
-	// the same simple name and type overwrites it (nearest declaration), one
-	// with a different type marks the name inert.
-	// An array's arrayType keeps the name with no target; an unread type
-	// (empty) records nothing, as before.
+	// A parameter binds for the whole body: it replaces an enclosing type's
+	// name, and one that shadows a field with another type makes it inert. An
+	// array's arrayType keeps the name with no target; an unread type (empty)
+	// records nothing.
 	note := func(name, typeName string) {
 		if name == "" || typeName == "" {
 			return
@@ -812,59 +811,81 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	if params := node.ChildByFieldName("parameters"); params != nil {
 		p.collectParamTypes(params, content, note)
 	}
-	if body := node.ChildByFieldName("body"); body != nil {
-		p.collectLocalTypes(body, content, note)
-		// A lambda parameter or pattern variable may shadow a field only in
-		// its own scope, which the flattened table cannot tell: inert.
-		collectScopedBindings(body, content, func(name string) { conflicted[name] = true })
+	body := node.ChildByFieldName("body")
+	if body == nil {
+		return vars, conflicted
+	}
+	// Any other name the body binds holds only in its block, which the
+	// flattened table cannot tell. One that a field, component or enclosing
+	// name also has makes the name inert for the whole method, and so does one
+	// no local declaration types (a catch, lambda or pattern variable). The
+	// one exception: when every binding of the name is a local whose type
+	// resolves to the field's own type, either meaning gives one target
+	// (`ReentrantLock lock = this.lock;`). Locals that take no field's name are
+	// typed as before.
+	bound, sameAsField := map[string]int{}, map[string]int{}
+	collectBindings(body, content, func(name string) { bound[name]++ })
+	p.collectLocalTypes(body, content, func(name, typeName string) {
+		field, ok := p.classFields[name]
+		if !ok {
+			note(name, typeName)
+			return
+		}
+		if typeName != "" && field.typeName != "" && p.sameType(typeName, p.selfRel, scope, field) {
+			sameAsField[name]++
+		}
+	})
+	for name, n := range bound {
+		_, isField := p.classFields[name]
+		if _, typed := vars[name]; isField && sameAsField[name] != n || !typed {
+			conflicted[name] = true
+		}
 	}
 	return vars, conflicted
 }
 
-// collectScopedBindings reports every lambda parameter and pattern variable in
-// a body: `x ->`, `(x, y) ->`, `(T x) ->`, `instanceof T x`, and the variables
-// of a type or record pattern in an instanceof or a switch.
-func collectScopedBindings(node *sitter.Node, content []byte, mark func(name string)) {
+// sameType reports whether a type name written at rel and scope denotes the
+// type a field's declared type does, as each binds in its own file. Two names
+// that resolve to nothing count as the same: neither gives an edge.
+func (p *Parser) sameType(typeName, rel, scope string, field typedField) bool {
+	cm, crel, ext := p.resolveClass(typeName, rel, scope)
+	fcm, frel, fext := p.resolveClass(field.typeName, field.declRel, field.declScope)
+	return cm == fcm && crel == frel && ext == fext
+}
+
+// collectBindings reports every variable a body binds outside a nested type's
+// body: each declaration whose `name` field names it (locals, for and
+// for-each variables, resources, catch parameters, typed lambda parameters,
+// `instanceof T x`), inferred lambda parameters, and the variables of type
+// and record patterns.
+func collectBindings(node *sitter.Node, content []byte, mark func(name string)) {
 	text := func(n *sitter.Node) {
 		if n != nil && n.Type() == "identifier" {
 			mark(string(content[n.StartByte():n.EndByte()]))
 		}
 	}
-	last := func(n *sitter.Node) *sitter.Node {
-		if c := n.NamedChildCount(); c > 0 {
-			return n.NamedChild(int(c) - 1)
-		}
-		return nil
-	}
 	switch node.Type() {
+	case "class_body":
+		return // an anonymous or local type's own scope
+	case "variable_declarator", "formal_parameter", "catch_formal_parameter", "enhanced_for_statement",
+		"resource", "instanceof_expression":
+		text(node.ChildByFieldName("name"))
 	case "lambda_expression":
-		params := node.ChildByFieldName("parameters")
-		if params == nil {
-			break
-		}
-		if params.Type() == "identifier" {
-			text(params)
-			break
-		}
-		for i := 0; i < int(params.NamedChildCount()); i++ {
-			switch param := params.NamedChild(i); param.Type() {
-			case "identifier":
-				text(param)
-			case "formal_parameter":
-				text(param.ChildByFieldName("name"))
-			case "spread_parameter":
-				if d := last(param); d != nil {
-					text(d.ChildByFieldName("name"))
+		if params := node.ChildByFieldName("parameters"); params != nil {
+			text(params) // `x -> ...`
+			if params.Type() == "inferred_parameters" {
+				for i := 0; i < int(params.NamedChildCount()); i++ {
+					text(params.NamedChild(i))
 				}
 			}
 		}
-	case "instanceof_expression":
-		text(node.ChildByFieldName("name"))
 	case "type_pattern", "record_pattern_component":
-		text(last(node))
+		if c := node.NamedChildCount(); c > 0 {
+			text(node.NamedChild(int(c) - 1))
+		}
 	}
 	for i := 0; i < int(node.NamedChildCount()); i++ {
-		collectScopedBindings(node.NamedChild(i), content, mark)
+		collectBindings(node.NamedChild(i), content, mark)
 	}
 }
 
@@ -897,6 +918,8 @@ func (p *Parser) collectParamTypes(params *sitter.Node, content []byte, note fun
 // enhanced-for variables, catch parameters, and try-with-resources resources.
 func (p *Parser) collectLocalTypes(node *sitter.Node, content []byte, note func(name, typeName string)) {
 	switch node.Type() {
+	case "class_body":
+		return // an anonymous or local type's own scope
 	case "local_variable_declaration":
 		typeNode := node.ChildByFieldName("type")
 		for i := 0; i < int(node.NamedChildCount()); i++ {
