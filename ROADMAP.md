@@ -104,13 +104,15 @@ language server. False items are those outside the key that judges found untrue
 
 | | Baseline | SemSource Tier 0 | SemSource Tier 1 |
 | --- | --- | --- | --- |
-| sem* inventory, 74 entries | 70, 12 false | 67, 20 false | 65, 18 false |
+| sem* inventory, 74 entries | 70, 12 false | 67, 19 false | 65, 16 false |
 | sem* relationship, 7 questions | 6, 9 false, 1 wrongly complete | 6, 9 false, 1 wrongly complete | 6, 6 false, 1 wrongly complete |
 | OSH inventory, 13 entries | 12, 1 wrongly complete | 11, 0 wrong | 10, 1 false |
 | OSH relationship, 6 questions | 6, 0 wrong | 5, 1 false | 4, 5 false |
 
-Which of these scores the pass marks below use, the published ones, the
-stricter ones or the agent's, is the owner's decision and is still open.
+Measuring the marks with an agent is the owner's recorded choice for #818; this
+table is one pass of it, without repeats. Whether this single pass, or any of
+the scores above, is what the pass marks below use for v1 is the owner's
+decision and is still open.
 
 Rust is in the set because C360 projects built on SemEngine will include it.
 

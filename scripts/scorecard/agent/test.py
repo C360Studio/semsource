@@ -126,6 +126,21 @@ class Grading(unittest.TestCase):
         self.assertEqual([(s["pass"], s["score"], s["of"], s["whole_set"], s["bytes"]) for s in sets], [(1, 1, 2, True, 10), (2, 1, 1, False, 5)])
         self.assertEqual([(m["scores"], m["score_met"]) for m in marks], [([1], False)], "half a pass is no score")
 
+    def test_score_alone(self):
+        g = lambda found, of, whole=False: {"found": ["x"] * found, "of": of, "whole": whole}  # noqa: E731
+        self.assertTrue(grade.flips("inventory", [g(8, 10), g(53, 64)], 60), "losing the first question's 8 leaves 53")
+        self.assertFalse(grade.flips("inventory", [g(3, 3)] * 22, 60), "66, and no question holds more than 3")
+        self.assertTrue(grade.flips("inventory", [g(5, 10), g(50, 64)], 60), "the first question's 5 missing would reach 60")
+        self.assertFalse(grade.flips("inventory", [g(5, 6), g(50, 52)], 60), "at most 2 more")
+        self.assertTrue(grade.flips("relationship", [g(1, 1, True)] * 5 + [g(0, 1)] * 2, 5))
+        self.assertFalse(grade.flips("relationship", [g(1, 1, True)] * 6 + [g(0, 1)], 5))
+        self.assertTrue(grade.flips("relationship", [g(1, 1, True)] * 4 + [g(0, 1)] * 2, 5))
+
+    def test_one_session_counts_once(self):
+        row = {"corpus": "sem", "arm": "t0", "pass": 1, "bytes": 100, "calls": 3, "cost_usd": 0.5}
+        got = grade.sessions([dict(row, id="I01", run="I01"), dict(row, id="R03", run="I01"), dict(row, id="I02", run="I02", bytes=10, calls=1)])
+        self.assertEqual([(s["sessions"], s["bytes"], s["calls"], s["cost_usd"]) for s in got], [(2, 110, 4, 1.0)])
+
     def test_the_sets(self):
         qs = grade.questions()
         self.assertEqual({(c, s): sum(len(q["entries"]) if s == "inventory" else 1 for q in qs if (q["corpus"], q["set"]) == (c, s)) for c, s in grade.MARKS},

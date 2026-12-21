@@ -201,6 +201,24 @@ def decide(corpus, band, scores, wrong):
     return "stop: the passes agree" if len(scores) == 2 else "stop: the third pass decides"
 
 
+def flips(band, rows, mark):
+    """Score alone: could one question's answer move the set across its mark? Wrong claims aside."""
+    score = sum(len(g["found"]) if band == "inventory" else g["whole"] for g in rows)
+    if score >= mark:
+        return any(score - (len(g["found"]) if band == "inventory" else g["whole"]) < mark for g in rows)
+    return any(score + ((g["of"] - len(g["found"])) if band == "inventory" else (not g["whole"])) >= mark for g in rows)
+
+
+def sessions(grades):
+    """Per corpus, arm and pass: each session counted once, though one session can answer two questions (I01 and R03)."""
+    out = {}
+    for g in grades:
+        row = out.setdefault((g["corpus"], g["arm"], g["pass"]), {"corpus": g["corpus"], "arm": g["arm"], "pass": g["pass"], "runs": {}})
+        row["runs"][g["run"]] = (g["bytes"], g["calls"], g["cost_usd"])
+    return [{**{k: v for k, v in r.items() if k != "runs"}, "sessions": len(r["runs"]), "bytes": sum(b for b, _, _ in r["runs"].values()),
+             "calls": sum(c for _, c, _ in r["runs"].values()), "cost_usd": round(sum(u for _, _, u in r["runs"].values()), 4)} for r in out.values()]
+
+
 def total(grades, qs):
     """Per corpus, set, arm and pass: the score, wrong claims and cost; then each mark."""
     sets, marks = [], []
@@ -217,6 +235,7 @@ def total(grades, qs):
                        "false_complete": sum(g["false_complete"] for g in rows), "false_items": sum(len(g["false_items"]) for g in rows),
                        "unjudged": sum(g["unjudged"] for g in rows), "bytes": sum(g["bytes"] for g in rows), "calls": sum(g["calls"] for g in rows)}
                 sets.append(row)
+                row["one_answer_flips_score"] = flips(band, rows, mark) if row["whole_set"] else None
                 scored += [row] if row["whole_set"] else []
             if scored and arm != "base":
                 wrong = sum(r["false_complete"] + r["false_items"] for r in scored)
@@ -244,14 +263,18 @@ def main():
     (a.runs / "outside.json").write_text(json.dumps(dict(sorted(outside.items())), indent=1, ensure_ascii=False) + "\n")
     sets, marks = total(grades, qs)
     if a.json:
-        print(json.dumps({"questions": grades, "sets": sets, "marks": marks}, indent=1))
+        print(json.dumps({"questions": grades, "sets": sets, "marks": marks, "sessions": sessions(grades)}, indent=1))
         return
     for g in grades:
         print(f'{g["id"]:5} {g["arm"]:4} pass {g["pass"]}: {len(g["found"])}/{g["of"]}{" whole" if g["whole"] else ""}, {g["calls"]} calls, {g["bytes"]} bytes'
               + (", WRONG: called complete" if g["false_complete"] else "") + (f', WRONG: {len(g["false_items"])} false' if g["false_items"] else "")
               + (f', {g["unjudged"]} to judge' if g["unjudged"] else "") + (f'; missed {" ".join(g["missed"])}' if g["missed"] else ""))
     for m in marks:
-        print(f'{m["corpus"]} {m["set"]} {m["arm"]}: {m["scores"]} against {m["mark"]}, {m["wrong_claims"]} wrong, {m["unjudged"]} to judge; repeat rule, not applied on beta.19: {m["next"]}')
+        close = [r["one_answer_flips_score"] for r in sets if (r["corpus"], r["set"], r["arm"]) == (m["corpus"], m["set"], m["arm"]) and r["whole_set"]]
+        print(f'{m["corpus"]} {m["set"]} {m["arm"]}: {m["scores"]} against {m["mark"]}, {m["wrong_claims"]} wrong, {m["unjudged"]} to judge; '
+              f'score alone: {"one answer could flip it" if close[-1] else "no one answer flips it"}; repeat rule, not applied on beta.19: {m["next"]}')
+    for t in sessions(grades):
+        print(f'{t["corpus"]} {t["arm"]} pass {t["pass"]}: {t["sessions"]} sessions, {t["bytes"]} bytes, {t["calls"]} calls, ${t["cost_usd"]}, each session once')
 
 
 if __name__ == "__main__":

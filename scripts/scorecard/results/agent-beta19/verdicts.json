@@ -768,8 +768,8 @@
   "evidence": "blind judge: docs/design/media-support.md:225 sketches an ImageHandler with signatures that do not match SourceHandler"
  },
  "I02|doc|github-com-c360studio-semsource|docs/spec/semsource-spec-v3.md|10. Milestones|": {
-  "verdict": "false",
-  "evidence": "blind judge: semsource-spec-v3.md:587 only a milestone checkbox to implement the interface; describes nothing"
+  "verdict": "true",
+  "evidence": "corrected on review of PR #821: the answer describes M1, and semsource-spec-v3.md:587 under \"M1 — Repo & Scaffold\" is key entry D3 itself; only the heading named is broader (the blind judge had said false)"
  },
  "I02|doc|github-com-c360studio-semsource|docs/spec/semsource-spec-v3.md|5.1 MVP Handler Set|": {
   "verdict": "true",
@@ -1364,8 +1364,8 @@
   "evidence": "blind judge: source-lifecycle/spec.md:113,119 scenarios for linked root and nonexistent path under source_roots"
  },
  "I04|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client.go|request|": {
-  "verdict": "false",
-  "evidence": "blind judge: fusionnats/client.go:457 generic request helper for every verb; the graph.query.entity sender is Client.Entity (:239-240), unsure: helper does do the send"
+  "verdict": "true",
+  "evidence": "corrected on review of PR #821: client.go:457-462 request sends RequestClassified on the verb subject, and Client.Entity (:239-240) calls it with the entity verb, graph.query.entity (graph/query_verbs.go:115) (the blind judge had said false, naming this doubt)"
  },
  "I06|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|MarshalJSON|": {
   "verdict": "true",
