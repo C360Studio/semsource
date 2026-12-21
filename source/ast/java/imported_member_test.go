@@ -488,13 +488,13 @@ func TestImportedMemberTypeMarkers(t *testing.T) {
 
 // TestImportedMemberParameterMatchesOverride: a bare parameter type imported as
 // a nested type compares by its declaration, so it overrides the outer's own
-// spelling (#828's member-import case); a full name through a nested type is
-// unchanged and still gives no link (#828).
+// spelling (#828's member-import case), and so does a full name through a
+// nested type (#828).
 // spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
 func TestImportedMemberParameterMatchesOverride(t *testing.T) {
 	wantEdges(t, parentAndCallEdges(t, importedMemberFixture), map[string][]string{
 		"app/Port2.java:Port2:fwd":  {"call app/Port2.java:Port2:put"},
-		"app/Stream.java:Stream:fw": nil,
+		"app/Stream.java:Stream:fw": {"call app/Stream.java:Stream:put"},
 	})
 }
 

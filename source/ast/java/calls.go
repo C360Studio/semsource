@@ -681,7 +681,7 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 	if _, ok := p.fqnToRelPath(fqn, relPath); ok || p.ownImportedMember(name, relPath) != nil {
 		return false
 	}
-	_, _, inTree := p.importedType(fqn, relPath)
+	_, _, inTree := p.importedType(fqn, relPath, 1)
 	return inTree
 }
 
@@ -692,13 +692,14 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 // static import by its type's name (7.5.3), and javac rejects a package that
 // clashes with a type, so at most one prefix names a file. inTree reports that
 // one did, matched or not; an ambiguous prefix (under several source roots)
-// counts as in-tree, giving no type.
-func (p *Parser) importedType(fqn, relPath string) (cm *classMembers, rel string, inTree bool) {
+// counts as in-tree, giving no type. minSegs is the fewest segments a prefix may
+// have: 2 when the first segment is known to be a package, never a type.
+func (p *Parser) importedType(fqn, relPath string, minSegs int) (cm *classMembers, rel string, inTree bool) {
 	if defRel, ok := p.fqnToRelPath(fqn, relPath); ok {
 		return p.fileMembers(defRel)[simpleTypeName(fqn)], defRel, true
 	}
 	segs := strings.Split(fqn, ".")
-	for i := len(segs) - 1; i >= 1; i-- {
+	for i := len(segs) - 1; i >= minSegs; i-- {
 		prefix := strings.Join(segs[:i], ".")
 		defRel, ok := p.fqnToRelPath(prefix, relPath)
 		if !ok {
@@ -742,6 +743,14 @@ func (p *Parser) dottedBinding(typeName, first, rest, relPath, scope string, sha
 	case ofqn != "":
 		b.proved = ofqn + "." + rest
 	case !doubt && first == strings.ToLower(first):
+		// No type of that name is in scope, so the first segment is a package
+		// (JLS 6.5.5.2) and the name is full. Through a nested type (#828) it is
+		// the in-tree type its longest package-qualified prefix declares, with the
+		// rest walked strictly; a prefix that matches but does not prove the member
+		// is withheld. A full name no in-tree file declares proves itself.
+		if cm, rel, inTree := p.importedType(typeName, relPath, 2); inTree {
+			return typeBinding{cm: cm, rel: rel, withheld: cm == nil}
+		}
 		b.proved = typeName
 	}
 	return b
@@ -788,7 +797,7 @@ func (p *Parser) dottedOuter(first, relPath, scope string, shadows map[string]bo
 		return cm, relPath, "", false
 	}
 	if imp, imported := p.importsFor(relPath)[first]; imported {
-		cm, rel, inTree := p.importedType(imp, relPath)
+		cm, rel, inTree := p.importedType(imp, relPath, 1)
 		switch {
 		case cm != nil:
 			return cm, rel, "", false

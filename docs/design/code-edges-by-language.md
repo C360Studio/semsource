@@ -232,8 +232,14 @@ Each later segment is a member type of the one before, declared or inherited,
 by the strict lookup: an unread ancestor before the match gives no edge. An
 outer outside the tree keeps its marker (`Map.Entry`); an in-tree outer whose
 member is inherited from outside (`JdkMap.Entry`) gives neither edge nor marker.
-A full name through a nested type (`p.Outer.Inner`) keeps its marker, and field,
-parameter and return types written `Outer.Inner` are unchanged. On osh-core the
+A full name through a nested type (`p.Outer.Inner`, #828) binds when its first
+segment, lower-case, names no type in scope by the rule above: it is a package,
+and the longest prefix of two or more segments that names an in-tree file's
+top-level type (`p/Outer.java`) binds, then the rest by the strict lookup. A
+matched outer whose member is unproved gives neither edge nor marker; a full
+name no in-tree file declares keeps its marker. Override comparison reads this
+binding too, so `p.Outer.Inner` and `Inner` written inside `Outer` are one type.
+Field, parameter and return types written `Outer.Inner` are unchanged. On osh-core the
 rule gives up 17 constructor and method calls that the earlier unconditional
 rule linked: each is written in a class extending a type outside the index
 (Vaadin, servlet, gson), which could supply its own outer type.
