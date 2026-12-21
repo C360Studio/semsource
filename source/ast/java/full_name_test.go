@@ -220,3 +220,126 @@ func TestFullNestedNameGuards(t *testing.T) {
 		t.Errorf("CX extends %v, want the external marker", got)
 	}
 }
+
+// substitutedFullNameFixture compiles with javac 21 as written (review round 1
+// on #833), with ext.Framework and ext.Api on the class path outside the tree:
+// a nested parameter type spelled two ways in a signature with a substituted
+// type variable, or as the substituted argument itself.
+var substitutedFullNameFixture = map[string]string{
+	"app/IRelay.java": `package app;
+import lib.Bus.Event;
+import lib.Port;
+public interface IRelay extends Port<Event> {
+    @Override void put(lib.Bus.Event e);
+    default void forward(Event e) { put(e); }
+}
+`,
+	"app/IShell.java": `package app;
+public interface IShell extends ext.Api, lib.Port<lib.Bus.Event> {
+    @Override void put(lib.Bus.Event e);
+    default void forward(lib.Bus.Event e) { put(e); }
+}
+`,
+	"app/MapSink.java": `package app;
+import java.util.Map;
+public class MapSink extends lib.Base<Map.Entry<String, String>> {
+    public void put(lib.Base.Event e, java.util.Map.Entry<String, String> v) {}
+    void forward(lib.Base.Event e, Map.Entry<String, String> v) { put(e, v); }
+}
+`,
+	"app/Relay.java": `package app;
+import lib.Bus.Event;
+import lib.Port;
+public class Relay implements Port<Event> {
+    @Override public void put(lib.Bus.Event e) {}
+    void forward(Event e) { put(e); }
+}
+`,
+	"app/Relay2.java": `package app;
+import lib.Port;
+public class Relay2 implements Port<lib.Bus.Event> {
+    @Override public void put(lib.Bus.Event e) {}
+    void forward(lib.Bus.Event e) { put(e); }
+}
+`,
+	"app/Shell.java": `package app;
+public class Shell extends ext.Framework implements lib.Port<lib.Bus.Event> {
+    @Override public void put(lib.Bus.Event e) {}
+    void forward(lib.Bus.Event e) { put(e); }
+}
+`,
+	"lib/Base.java": `package lib;
+public class Base<T> {
+    public static class Event {}
+    public void put(lib.Base.Event e, T value) {}
+}
+`,
+	"lib/Bus.java": `package lib;
+public interface Bus<T> { class Event {} void put(Event e, T value); }
+`,
+	"lib/FBus.java": `package lib;
+public interface FBus<T> { class Ev {} void put(lib.FBus.Ev e, T value); }
+`,
+	"lib/FStream.java": `package lib;
+public interface FStream extends FBus<String> {
+    @Override void put(Ev e, String value);
+    default void forward(lib.FBus.Ev e) { put(e, "ok"); }
+}
+`,
+	"lib/Mixed.java": `package lib;
+public class Mixed extends Base<String> {
+    public void put(lib.Other.Event e, String value) {}
+    void forward(lib.Base.Event e) { put(e, "ok"); }
+}
+`,
+	"lib/Other.java": `package lib;
+public class Other { public static class Event {} }
+`,
+	"lib/Port.java": `package lib;
+public interface Port<T> { void put(T value); }
+`,
+	"lib/Sink.java": `package lib;
+public class Sink extends Base<String> {
+    @Override public void put(Event e, String value) {}
+    void forward(lib.Base.Event e) { put(e, "ok"); }
+}
+`,
+	"lib/Stream.java": `package lib;
+public interface Stream extends Bus<String> {
+    @Override void put(lib.Bus.Event e, String value);
+    default void forward(Event e) { put(e, "ok"); }
+}
+`,
+}
+
+// TestSubstitutedFullNestedNameLinks: review round 1 on #833. When any
+// parameter is substituted, the adapted comparison reads the same occurrence
+// binding as the rest (provenName via boundKey), so a full, imported or short
+// spelling of one nested type proves one type. javap: each forward invokes the
+// parent's descriptor (put:(Llib/Bus$Event;Ljava/lang/String;)V and so on),
+// which the child overrides. All seven positives miss at 6f04c0b and f355f80.
+// Negatives: Mixed's put(lib.Other.Event, String) is an overload of
+// Base.put(lib.Base.Event, T) (javap: put:(Llib/Base$Event;Ljava/lang/Object;)V),
+// so the same-arity call gets no link; beside an unread ancestor (ext.Framework,
+// ext.Api) the full name is withheld on class and interface paths: no link
+// (missed, not wrong).
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestSubstitutedFullNestedNameLinks(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, substitutedFullNameFixture), map[string][]string{
+		// Interface path: full in the child, then full in the parent.
+		"lib/Stream.java:Stream:forward":   {"call lib/Stream.java:Stream:put"},
+		"lib/FStream.java:FStream:forward": {"call lib/FStream.java:FStream:put"},
+		// Class path: full in the parent, short in the child.
+		"lib/Sink.java:Sink:forward": {"call lib/Sink.java:Sink:put"},
+		// The substituted argument itself names the nested type: imported
+		// (class and interface) or full.
+		"app/Relay.java:Relay:forward":   {"call app/Relay.java:Relay:put"},
+		"app/IRelay.java:IRelay:forward": {"call app/IRelay.java:IRelay:put"},
+		"app/Relay2.java:Relay2:forward": {"call app/Relay2.java:Relay2:put"},
+		// A type outside the tree, imported against full: one proved name.
+		"app/MapSink.java:MapSink:forward": {"call app/MapSink.java:MapSink:put"},
+		"lib/Mixed.java:Mixed:forward":     nil,
+		"app/Shell.java:Shell:forward":     nil,
+		"app/IShell.java:IShell:forward":   nil,
+	})
+}

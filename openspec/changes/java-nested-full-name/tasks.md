@@ -29,6 +29,17 @@
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
+## 5. Review round 1 (REQUEST CHANGES at f355f80)
+
+- [x] 5.1 The adapted comparison of a substituted signature (`overrides` -> `erasedMatch` -> `provenType` ->
+  `provenName`) reads the shared occurrence binding for a dotted name and for a name a single-type import binds
+  (`boundKey`): an in-tree type is its `classKey`, a type proved outside the tree its full name, withheld or unbound
+  proves nothing. No second prefix walk; #830's rules for other simple names, bounds and type arguments are unchanged.
+- [x] 5.2 The reviewer's `Bus<T>`/`Stream`, `Base<T>`/`Sink` and `Relay implements Port<Event>` with interface (`FStream`,
+  `IRelay`) and full-argument (`Relay2`) variants and an outside type (`MapSink`); distinct-owner (`Mixed`) and
+  unread-ancestor (`Shell`, `IShell`) negatives; javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify,
+  race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

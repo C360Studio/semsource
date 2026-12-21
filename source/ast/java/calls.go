@@ -1207,12 +1207,13 @@ var argTokens = map[string]bool{
 // provenName returns a key for the type a name denotes as written in
 // relPath inside the type at scope, equal for two occurrences only when they
 // denote one type, or ok false when that cannot be shown. A primitive is
-// itself. A dotted name proves only as a full name of a type in the tree. A
-// simple name binds, in Java's order, to a member type in scope (an unread
-// ancestor that could declare it makes it unproved, unreadAncestor), then at
-// file level to a top-level type of its file, a single-type import or the
-// eponymous file of its package. A name no member type can shadow and no
-// file-level binding resolves is keyed by its file and spelling: written
+// itself. A dotted name, and a simple name a single-type import binds, read
+// the shared occurrence binding (boundKey). Any other simple name binds, in
+// Java's order, to a member type in scope (an unread ancestor that could
+// declare it makes it unproved, unreadAncestor), then at file level to a
+// top-level type of its file or the eponymous file of its package. A name no
+// member type can shadow and no file-level binding resolves is keyed by its
+// file and spelling: written
 // twice in one file it binds alike, by whatever package supplies it, but
 // across files it proves nothing (#824, the judge's ruling on round 3).
 func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
@@ -1220,12 +1221,7 @@ func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
 		return name, true
 	}
 	if strings.Contains(name, ".") {
-		if rel, ok := p.fqnToRelPath(name, relPath); ok {
-			if cm := p.fileMembers(rel)[simpleTypeName(name)]; cm != nil {
-				return classKey(classRef{cm: cm, rel: rel}), true
-			}
-		}
-		return "", false
+		return p.boundKey(name, relPath, scope)
 	}
 	for s := scope; s != ""; s = outerScope(s) {
 		self := p.fileMembers(relPath)[s]
@@ -1249,14 +1245,8 @@ func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
 	if cm := p.fileMembers(relPath)[name]; cm != nil {
 		return classKey(classRef{cm: cm, rel: relPath}), true
 	}
-	if fqn, imported := p.importsFor(relPath)[name]; imported {
-		if rel, ok := p.fqnToRelPath(fqn, relPath); ok {
-			if cm := p.fileMembers(rel)[name]; cm != nil {
-				return classKey(classRef{cm: cm, rel: rel}), true
-			}
-			return "", false
-		}
-		return fqn, !p.fqnIsAmbiguous(fqn)
+	if _, imported := p.importsFor(relPath)[name]; imported {
+		return p.boundKey(name, relPath, scope)
 	}
 	if rel, _, ok := p.resolveJavaTypeIn(name, relPath, nil); ok {
 		if cm := p.fileMembers(rel)[name]; cm != nil {
@@ -1265,6 +1255,24 @@ func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
 		return "", false
 	}
 	return "spelled:" + relPath + ":" + name, true
+}
+
+// boundKey is provenName's reading of the shared occurrence binding (#828, as
+// #832's ruling has paramType read it): an in-tree type is its classKey, so a
+// full, imported or short spelling of one nested type proves the same key; a
+// type proved outside the tree is its full name; a withheld or unbound name
+// proves nothing.
+func (p *Parser) boundKey(name, relPath, scope string) (string, bool) {
+	b := p.bindingOf(name, relPath, scope)
+	switch {
+	case b.cm != nil:
+		return classKey(classRef{cm: b.cm, rel: b.rel}), true
+	case b.withheld:
+		return "", false
+	case b.proved != "":
+		return b.proved, true
+	}
+	return "", false
 }
 
 // unreadAncestor reports whether start has an ancestor outside the index

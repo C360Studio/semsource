@@ -213,9 +213,11 @@ bound that is a variable or carries an annotation proves nothing. A supertype
 outside the index makes a name unproved unless it is a JDK type whose member
 types are listed (`Map` declares `Entry`, `Predicate` none). Type-argument names
 are read by syntax node kind, never by spelling. A qualifying type with type
-arguments (`Container<String>.Entry`), a dotted name that is not a full name in
-the tree, a type variable inside type arguments, and a child method with its own
-type parameters prove nothing.
+arguments (`Container<String>.Entry`), a dotted name the shared occurrence
+binding below does not prove, a type variable inside type arguments, and a child
+method with its own type parameters prove nothing. A dotted name, and a name a
+single-type import binds, read that same binding (#828), so `lib.Bus.Event`,
+an imported `Event` and `Event` inside `Bus` prove one type here too.
 
 **A type written `Outer.Inner` binds as Java binds it** (#825), as a parent and
 as the type a call's receiver is declared with. A full name keeps its exact
