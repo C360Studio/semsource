@@ -377,6 +377,220 @@ public interface Repo<T> { void save(T t); }
 	})
 }
 
+// TestGenericOverrideNeedsProof: where a type argument replaces a parent's
+// type variable, a parent is hidden only on proof (#824, review round 1 on
+// #830). Each shape runs through a class chain and an interface chain, and
+// every fixture compiles with javac 21. No link: a same-file name the child's
+// member type shadows (Mid.User against the header's rv.User), a qualifying
+// type with arguments (Container<String>.Entry against Container<Integer>.Entry),
+// and an explicitly imported namesake of a java.lang type (model.Error against
+// java.lang.Error); a full name does not hide a qualifying type's arguments
+// (FqItems). A member type in scope (Nest.Item) and a type declared in the
+// same file (Tag) do prove a match. A child method with its own type parameter, here only in its
+// return type, proves nothing, so the varargs parent still takes a two-argument
+// call. A JDK supertype the index cannot read hides a name only through a
+// member type it is known to declare: Map's Entry shadows the package's Entry
+// in Table's body (no link), and Predicate declares none (UserFilter links);
+// any other unread supertype could declare one (ExtUsers, no link). A
+// package-private namesake of a java.lang type in a file named otherwise binds
+// first (rv.Number in Kinds.java), so NumLeaf's java.lang.Number is an overload.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestGenericOverrideNeedsProof(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"model/Error.java": `package model;
+public class Error {}
+`,
+		"nums/NumLeaf.java": `package nums;
+public class NumLeaf extends rv.NumMid {
+    public void put(Number n) {}
+    void go(Number n) { put(n); }
+}
+`,
+		"rv/Base.java": `package rv;
+public class Base<T> { void save(T x) {} }
+`,
+		"rv/Config.java": `package rv;
+public class Config extends Reader<String> {
+    <R> R read(String[] keys) { return null; }
+    Object go() { return read("a", "b"); }
+}
+`,
+		"rv/Container.java": `package rv;
+public class Container<T> { public class Entry {} }
+`,
+		"rv/Entry.java": `package rv;
+public class Entry {}
+`,
+		"rv/Errors.java": `package rv;
+public class Errors extends Logger<Error> {}
+`,
+		"rv/ExtUsers.java": `package rv;
+public class ExtUsers extends Base<User> implements org.ext.Thing {
+    void save(User u) {}
+    void go(User u) { save(u); }
+}
+`,
+		"rv/Filter.java": `package rv;
+public abstract class Filter<T> implements java.util.function.Predicate<T> { public boolean test(T t) { return false; } }
+`,
+		"rv/FqItems.java": `package rv;
+public class FqItems extends Base<rv.Container<String>.Entry> {
+    void save(rv.Container<Integer>.Entry e) {}
+    void go(rv.Container<String>.Entry e) { save(e); }
+}
+`,
+		"rv/IBase.java": `package rv;
+public interface IBase<T> { void save(T x); }
+`,
+		"rv/IConfig.java": `package rv;
+public interface IConfig extends IReader<String> {
+    <R> R read(String[] keys);
+    default Object go() { return read("a", "b"); }
+}
+`,
+		"rv/IErrors.java": `package rv;
+public interface IErrors extends ILogger<Error> {}
+`,
+		"rv/IFilter.java": `package rv;
+public interface IFilter<T> extends java.util.function.Predicate<T> {}
+`,
+		"rv/IItems.java": `package rv;
+public interface IItems extends IBase<Container<String>.Entry> {
+    void save(Container<Integer>.Entry e);
+    default void go(Container<String>.Entry e) { save(e); }
+}
+`,
+		"rv/IKeep.java": `package rv;
+public interface IKeep<T> { void put(T t); }
+`,
+		"rv/ILogger.java": `package rv;
+public interface ILogger<T> { void log(T e); }
+`,
+		"rv/IMid.java": `package rv;
+import java.util.List;
+public interface IMid extends IBase<List<User>> {
+    class User {}
+    void save(List<User> x);
+    default void go(List<rv.User> u) { save(u); }
+}
+`,
+		"rv/IReader.java": `package rv;
+public interface IReader<T> { Object read(T... keys); }
+`,
+		"rv/IReporter.java": `package rv;
+import model.Error;
+public interface IReporter extends IErrors {
+    void log(Error e);
+    default void go(java.lang.Error e) { log(e); }
+}
+`,
+		"rv/ITable.java": `package rv;
+public interface ITable extends IKeep<Entry>, java.util.Map<String, String> {
+    void put(Entry e);
+    default void go(Entry e) { put(e); }
+}
+`,
+		"rv/IUserFilter.java": `package rv;
+public interface IUserFilter extends IFilter<User> {
+    boolean test(User u);
+    default boolean go(User u) { return test(u); }
+}
+`,
+		"rv/Items.java": `package rv;
+public class Items extends Base<Container<String>.Entry> {
+    void save(Container<Integer>.Entry e) {}
+    void go(Container<String>.Entry e) { save(e); }
+}
+`,
+		"rv/Keep.java": `package rv;
+public class Keep<T> { void put(T t) {} }
+`,
+		"rv/Kinds.java": `package rv;
+class Kinds {}
+class Number {}
+`,
+		"rv/Logger.java": `package rv;
+public class Logger<T> { public void log(T e) {} }
+`,
+		"rv/Mid.java": `package rv;
+import java.util.List;
+public class Mid extends Base<List<User>> {
+    static class User {}
+    void save(List<User> x) {}
+}
+`,
+		"rv/Nest.java": `package rv;
+public class Nest {
+    static class Item {}
+    static class Sub extends Base<Item> {
+        void save(Item i) {}
+        void go(Item i) { save(i); }
+    }
+}
+`,
+		"rv/Num.java": `package rv;
+public class Num<T> { public void put(T t) {} }
+`,
+		"rv/NumMid.java": `package rv;
+public class NumMid extends Num<Number> {}
+`,
+		"rv/Reader.java": `package rv;
+public class Reader<T> { Object read(T... keys) { return null; } }
+`,
+		"rv/Reporter.java": `package rv;
+import model.Error;
+public class Reporter extends Errors {
+    public void log(Error e) {}
+    public void go(java.lang.Error e) { log(e); }
+}
+`,
+		"rv/Table.java": `package rv;
+public abstract class Table extends Keep<Entry> implements java.util.Map<String, String> {
+    void put(Entry e) {}
+    void go(Entry e) { put(e); }
+}
+`,
+		"rv/Tags.java": `package rv;
+class Tag {}
+public class Tags extends Base<Tag> {
+    void save(Tag t) {}
+    void go(Tag t) { save(t); }
+}
+`,
+		"rv/Use.java": `package rv;
+import java.util.List;
+class Use { void go(Mid m, List<User> u) { m.save(u); } }
+`,
+		"rv/User.java": `package rv;
+public class User {}
+`,
+		"rv/UserFilter.java": `package rv;
+public class UserFilter extends Filter<User> {
+    public boolean test(User u) { return true; }
+    boolean go(User u) { return test(u); }
+}
+`,
+	}), map[string][]string{
+		"rv/Use.java:Use:go":                 nil,
+		"rv/IMid.java:IMid:go":               nil,
+		"rv/Items.java:Items:go":             nil,
+		"rv/IItems.java:IItems:go":           nil,
+		"rv/Reporter.java:Reporter:go":       nil,
+		"rv/IReporter.java:IReporter:go":     nil,
+		"rv/Config.java:Config:go":           {"call rv/Reader.java:Reader:read"},
+		"rv/Table.java:Table:go":             nil,
+		"rv/ITable.java:ITable:go":           nil,
+		"rv/UserFilter.java:UserFilter:go":   {"call rv/UserFilter.java:UserFilter:test"},
+		"rv/IUserFilter.java:IUserFilter:go": {"call rv/IUserFilter.java:IUserFilter:test"},
+		"rv/ExtUsers.java:ExtUsers:go":       nil,
+		"nums/NumLeaf.java:NumLeaf:go":       nil,
+		"rv/FqItems.java:FqItems:go":         nil,
+		"rv/Nest.java:Nest:Sub:go":           {"call rv/Nest.java:Nest:Sub:save"},
+		"rv/Tags.java:Tags:go":               {"call rv/Tags.java:Tags:save"},
+		"rv/IConfig.java:IConfig:go":         {"call rv/IReader.java:IReader:read"},
+	})
+}
+
 // TestMismatchedTypeArgumentsGiveNoCall: a supertype given the wrong number of
 // type arguments, as a half-edited file under watch can hold, binds nothing:
 // no panic, and the parent's method stays erased, an overload.

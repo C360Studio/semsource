@@ -200,9 +200,14 @@ through a child's own variable. Where a parameter's type variable is replaced,
 the parent is hidden only when the child's signature matches the parent's so
 adapted, or is its erasure; equal erasures alone are not an override, so
 `save(List<Integer>)` beside `Repo<List<String>>.save(T)` gives no edge. A raw
-supertype keeps the parent erased. Type arguments must be written alike in one
-file with no type variable in them, and a method-generic override of a
-substituted signature is not matched: both give no edge.
+supertype keeps the parent erased. Only proof hides the parent; anything
+uncertain gives no edge. A name proves its type only when nothing can shadow it
+where it is written: a member type in scope, a type of its file, a single-type
+import, any type of its package, and only then `java.lang`. A supertype outside
+the index makes a name unproved unless it is a JDK type whose member types are
+listed (`Map` declares `Entry`, `Predicate` none). A qualifying type with type
+arguments (`Container<String>.Entry`), a type variable inside type arguments,
+and a child method with its own type parameters prove nothing.
 
 **A call on a record or enum links to the method it declares or inherits**
 (#819). What Java supplies with no declaration gives no edge: a record's

@@ -2,6 +2,7 @@ package java
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -137,6 +138,7 @@ type typeArg struct {
 	text, rel, scope string
 	args             string
 	argVars          bool
+	qualified        bool
 	varKey           string
 }
 
@@ -381,7 +383,8 @@ func typeArgTexts(t *sitter.Node, content []byte, vars map[string]string) []type
 			return nil
 		}
 		sh := shapeOf(arg, content, nil, vars)
-		args = append(args, typeArg{text: sigTypeText(arg, content, nil), args: sh.args, argVars: sh.argVars})
+		args = append(args, typeArg{text: sigTypeText(arg, content, nil), args: sh.args, argVars: sh.argVars,
+			qualified: sh.qualified})
 	}
 	return args
 }
@@ -778,14 +781,15 @@ func (p *Parser) paramTypes(cr classRef, sig callableSig) []paramType {
 }
 
 // adaptedParam is one parameter of a declaration as a member of the walk's
-// start type (JLS 8.4.2): its erasure, plus what erasure drops.
+// start type (JLS 8.4.2): its erased name with brackets and where that is
+// written, plus what erasure drops.
 type adaptedParam struct {
-	erased    paramType
-	varKey    string // the class type variable it is, by identity, with brackets
-	methodVar bool
-	args      string // its type arguments as written
-	argsRel   string // the file they were written in
-	argVars   bool   // they name a type variable
+	text, rel, scope string
+	varKey           string // the class type variable it is, by identity, with brackets
+	methodVar        bool
+	args             string // its type arguments as written, in rel and scope
+	argVars          bool   // they name a type variable
+	qualified        bool   // a qualifying type has type arguments
 }
 
 // substitutes reports whether a parameter of c is typed by a type variable
@@ -799,10 +803,10 @@ func substitutes(c overloadCandidate) bool {
 	return false
 }
 
-// adapted resolves c's parameters with its class's bound type variables
-// replaced by their arguments, each resolved where it was written. An unbound
-// one keeps its identity.
-func (p *Parser) adapted(c overloadCandidate) []adaptedParam {
+// adapted gives c's parameters with its class's bound type variables replaced
+// by their arguments, each kept where it was written. An unbound one keeps its
+// identity.
+func adapted(c overloadCandidate) []adaptedParam {
 	cr := c.decl
 	out := make([]adaptedParam, len(c.sig.types))
 	for i, t := range c.sig.types {
@@ -811,11 +815,11 @@ func (p *Parser) adapted(c overloadCandidate) []adaptedParam {
 			sh = c.sig.shapes[i]
 		}
 		dims := t[len(strings.TrimRight(t, "[]")):]
-		ap := adaptedParam{erased: p.paramType(t, cr.rel, cr.cm.scope()), methodVar: sh.methodVar,
-			args: sh.args, argsRel: cr.rel, argVars: sh.argVars}
+		ap := adaptedParam{text: t, rel: cr.rel, scope: cr.cm.scope(), methodVar: sh.methodVar,
+			args: sh.args, argVars: sh.argVars, qualified: sh.qualified}
 		if arg, ok := cr.args[sh.classVar]; ok && sh.classVar != "" {
-			ap.erased = p.paramType(arg.text+dims, arg.rel, arg.scope)
-			ap.args, ap.argsRel, ap.argVars, ap.varKey = arg.args, arg.rel, arg.argVars, arg.varKey
+			ap = adaptedParam{text: arg.text + dims, rel: arg.rel, scope: arg.scope, varKey: arg.varKey,
+				args: arg.args, argVars: arg.argVars, qualified: arg.qualified}
 			if ap.varKey != "" {
 				ap.varKey += dims
 			}
@@ -829,21 +833,32 @@ func (p *Parser) adapted(c overloadCandidate) []adaptedParam {
 
 // overrides decides, for a signature with a substituted type variable, whether
 // child overrides parent (#824, the judge's rule on #830): only when child's
-// signature matches parent's adapted to child, or is the erasure of that
-// signature. Equal erasures alone are not enough, so `save(List<Integer>)`
-// beside `Repo<List<String>>.save(T)` and `save(B)` beside `save(T)` with T
-// bound to A are overloads. A method's own type variable never proves a match.
-// Uncertain is false: both stay, and a call of that arity gets no link.
+// signature provably matches parent's adapted to child, or is the erasure of
+// that signature. Only proof hides the parent; anything uncertain is false,
+// so both stay and a call of that arity gets no link (review round 1):
+//   - a name proves its type only through provenName;
+//   - type arguments prove theirs only as provenArgs reads them, and a
+//     qualifying type with arguments (`Container<String>.Entry`) proves nothing;
+//   - a child method with its own type parameters proves nothing, wherever
+//     they appear, and a method's own type variable never matches.
 //
-// shortcut: type arguments match only when written alike in one file with no
-// type variable in them, and a method-generic override of a substituted
-// signature is not matched; both give no link, until a corpus shows the miss.
+// shortcut: a generic child method's override of a substituted signature, and
+// a qualified name in type arguments, are never proved; both give no link,
+// until a corpus shows the miss.
 func (p *Parser) overrides(child, parent overloadCandidate) bool {
-	cp, pp := p.adapted(child), p.adapted(parent)
+	if child.sig.generic {
+		return false
+	}
+	cp, pp := adapted(child), adapted(parent)
 	exact, erasure := true, true
 	for i := range cp {
 		c, q := cp[i], pp[i]
-		sameErased := c.erased.compare(q.erased) == typesSame
+		if c.qualified || q.qualified {
+			return false
+		}
+		ct, cok := p.provenType(c.text, c.rel, c.scope)
+		qt, qok := p.provenType(q.text, q.rel, q.scope)
+		sameErased := cok && qok && ct == qt
 		erasure = erasure && sameErased && c.varKey == "" && !c.methodVar && c.args == ""
 		switch {
 		case c.methodVar || q.methodVar:
@@ -851,11 +866,177 @@ func (p *Parser) overrides(child, parent overloadCandidate) bool {
 		case c.varKey != "" || q.varKey != "":
 			exact = exact && c.varKey == q.varKey
 		default:
-			exact = exact && sameErased && c.args == q.args &&
-				(c.args == "" || (c.argsRel == q.argsRel && !c.argVars && !q.argVars))
+			ca, caok := p.provenArgs(c)
+			qa, qaok := p.provenArgs(q)
+			exact = exact && sameErased && caok && qaok && ca == qa
 		}
 	}
 	return exact || erasure
+}
+
+// provenType is provenName for an erased name with its array brackets.
+func (p *Parser) provenType(t, relPath, scope string) (string, bool) {
+	base := strings.TrimRight(t, "[]")
+	b, ok := p.provenName(base, relPath, scope)
+	return b + t[len(base):], ok
+}
+
+// provenArgs rewrites a parameter's type arguments with every name replaced
+// by the type it provably denotes where it was written. ok is false when one
+// is a type variable, a qualified name, or not proved.
+func (p *Parser) provenArgs(ap adaptedParam) (string, bool) {
+	if ap.args == "" {
+		return "", true
+	}
+	if ap.argVars {
+		return "", false
+	}
+	var out []string
+	for _, tok := range strings.Fields(ap.args) {
+		switch {
+		case tok == ".":
+			return "", false
+		case tok == "extends" || tok == "super" || !isIdentStart(tok[0]):
+			out = append(out, tok)
+		default:
+			b, ok := p.provenName(tok, ap.rel, ap.scope)
+			if !ok {
+				return "", false
+			}
+			out = append(out, b)
+		}
+	}
+	return strings.Join(out, " "), true
+}
+
+func isIdentStart(c byte) bool {
+	return c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// provenName returns the type a name certainly denotes as written in relPath
+// inside the type at scope, or ok false when anything could shadow it. A
+// primitive is itself. A simple name binds, in Java's order, to a member type
+// in scope (an unread ancestor that could declare it makes it unproved,
+// unreadAncestor), a top-level type of its
+// file, a single-type import, a type of its package (only the eponymous file
+// proves one; a namesake in another file of the package proves nothing), and
+// only then java.lang. A name on demand proves nothing, and neither does a
+// dotted name unless it is a full name in the tree or starts with a package.
+//
+// shortcut: the package is read in the referrer's directory only, not another
+// source root's, until a corpus shows a split package hiding a java.lang name.
+func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
+	if isBuiltinType(name) && name == strings.ToLower(name) {
+		return name, true
+	}
+	if first, _, dotted := strings.Cut(name, "."); dotted {
+		if rel, ok := p.fqnToRelPath(name, relPath); ok {
+			if cm := p.fileMembers(rel)[simpleTypeName(name)]; cm != nil {
+				return classKey(classRef{cm: cm, rel: rel}), true
+			}
+			return "", false
+		}
+		return name, first == strings.ToLower(first) && !p.fqnIsAmbiguous(name)
+	}
+	for s := scope; s != ""; s = outerScope(s) {
+		self := p.fileMembers(relPath)[s]
+		if self == nil {
+			return "", false
+		}
+		if p.unreadAncestor(classRef{cm: self, rel: relPath}, name) {
+			return "", false
+		}
+		owner, _, found := p.memberTypeOwner(name, classRef{cm: self, rel: relPath}, false)
+		if owner.cm != nil {
+			if cm := p.fileMembers(owner.rel)[owner.cm.scope()+"."+name]; cm != nil {
+				return classKey(classRef{cm: cm, rel: owner.rel}), true
+			}
+			return "", false
+		}
+		if found {
+			return "", false
+		}
+	}
+	if cm := p.fileMembers(relPath)[name]; cm != nil {
+		return classKey(classRef{cm: cm, rel: relPath}), true
+	}
+	if fqn, imported := p.importsFor(relPath)[name]; imported {
+		if rel, ok := p.fqnToRelPath(fqn, relPath); ok {
+			if cm := p.fileMembers(rel)[name]; cm != nil {
+				return classKey(classRef{cm: cm, rel: rel}), true
+			}
+			return "", false
+		}
+		return fqn, !p.fqnIsAmbiguous(fqn)
+	}
+	if rel, _, ok := p.resolveJavaTypeIn(name, relPath, nil); ok {
+		if cm := p.fileMembers(rel)[name]; cm != nil {
+			return classKey(classRef{cm: cm, rel: rel}), true
+		}
+		return "", false
+	}
+	if p.packageDeclares(name, relPath) || !isBuiltinType(name) {
+		return "", false
+	}
+	return "java.lang." + name, true
+}
+
+// unreadAncestor reports whether start has an ancestor outside the index
+// that could declare a member type called name. A java.lang type declares
+// none a call reaches; a JDK type listed in jdkMemberTypes declares exactly
+// the member types listed. Any other unread ancestor could (#824, review round
+// 1 on #830).
+func (p *Parser) unreadAncestor(start classRef, name string) bool {
+	visited := map[string]bool{classKey(start): true}
+	level := []classRef{start}
+	for depth := 0; depth < ancestorDepthCap && len(level) > 0; depth++ {
+		for _, cr := range level {
+			for _, super := range cr.cm.supers {
+				cm, _, ext := p.resolveClass(super, cr.rel, outerScope(cr.cm.scope()))
+				if cm == nil && !p.isJavaLangType(super, cr) {
+					members, listed := jdkMemberTypes[ext]
+					if !listed || slices.Contains(members, name) {
+						return true
+					}
+				}
+			}
+		}
+		level, _ = p.nextAncestors(level, visited)
+	}
+	return false
+}
+
+// jdkMemberTypes lists, for JDK supertypes the index cannot read, every member
+// type each declares (JDK 21 API), so a name they cannot shadow is still proved.
+//
+// shortcut: only the JDK supertypes osh-core's generic overrides inherit are
+// listed; any other makes a name unproved (no link) until a corpus needs it.
+var jdkMemberTypes = map[string][]string{
+	"java.util.Map":                {"Entry"},
+	"java.util.function.Predicate": nil,
+}
+
+// packageDeclares reports whether any file in relPath's directory declares a
+// top-level type name. Memoized for this ParseFile.
+func (p *Parser) packageDeclares(name, relPath string) bool {
+	dir := filepath.Dir(relPath)
+	key := dir + "\x00" + name
+	if hit, ok := p.packageMemo[key]; ok {
+		return hit
+	}
+	found := false
+	entries, _ := os.ReadDir(filepath.Join(p.repoRoot, dir))
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".java") && p.fileMembers(filepath.Join(dir, e.Name()))[name] != nil {
+			found = true
+			break
+		}
+	}
+	if p.packageMemo == nil {
+		p.packageMemo = make(map[string]bool)
+	}
+	p.packageMemo[key] = found
+	return found
 }
 
 // paramType resolves one erased type name, with its array brackets, as

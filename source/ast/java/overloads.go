@@ -30,7 +30,10 @@ type callableSig struct {
 	types []string // the erased parameter types as written, in key's order
 	// shapes keeps, per parameter, what erasure drops and an override check
 	// needs (#824): which type variable it is and its type arguments.
-	shapes  []paramShape
+	shapes []paramShape
+	// generic marks a method with its own type parameters: an override check
+	// on a substituted signature proves nothing about it.
+	generic bool
 	suffix  string // "-" + 6 hex chars of SHA-256(key)
 	params  int    // declared parameter count, excluding a receiver parameter
 	varargs bool   // last parameter is `T...`
@@ -89,6 +92,7 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 	sig.params = len(types)
 	sig.types = types
 	sig.shapes = shapes
+	sig.generic = len(own) > 0
 	sig.key = kind + "(" + strings.Join(types, ",") + ")"
 	sum := sha256.Sum256([]byte(sig.key))
 	sig.suffix = "-" + hex.EncodeToString(sum[:3])
@@ -98,12 +102,14 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 // paramShape is what a parameter type's erasure drops: the enclosing type's
 // variable it is (`T`, `T[]`), whether it is a method's own type variable, and
 // its type arguments as written (`<String>` of `List<String>`), with whether
-// they name any type variable.
+// they name any type variable, and whether a qualifying type has arguments
+// (`Container<String>.Entry`), which erasure and args both drop.
 type paramShape struct {
 	classVar  string
 	methodVar bool
 	args      string
 	argVars   bool
+	qualified bool
 }
 
 // shapeOf reads a parameter type's shape. own holds the method's own type
@@ -128,8 +134,26 @@ func shapeOf(n *sitter.Node, content []byte, own, vars map[string]string) paramS
 		}
 	default:
 		sh.args, sh.argVars = typeArgsOf(n, content, vars)
+		base := n
+		if n.Type() == "generic_type" && n.NamedChildCount() > 0 {
+			base = n.NamedChild(0)
+		}
+		sh.qualified = hasType(base, "type_arguments")
 	}
 	return sh
+}
+
+// hasType reports whether n or a node under it has the given type.
+func hasType(n *sitter.Node, typ string) bool {
+	if n.Type() == typ {
+		return true
+	}
+	for i := 0; i < int(n.NamedChildCount()); i++ {
+		if hasType(n.NamedChild(i), typ) {
+			return true
+		}
+	}
+	return false
 }
 
 // typeArgsOf returns a generic type's type arguments as written, annotations,
