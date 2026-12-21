@@ -1314,5 +1314,89 @@
  "OR06|commit|github-com-opensensorhub-osh-core|8ce54907571bf4f9b0c2e03ac77c987973b26436||": {
   "verdict": "false",
   "evidence": "blind judge: commit 8ce5490 (2022-06-27) generalized ModuleUtils/HttpServer expansion; config-file expansion was added by ee2ec04 (2021-08-24)"
+ },
+ "I01|doc|github-com-c360studio-semsource|.agents/skills/new-payload/SKILL.md|Step 5: Wire into bootstrap|": {
+  "verdict": "false",
+  "evidence": "blind judge: SKILL.md:99-111 generic new-payload checklist; mentions sourcemanifest only as an already-wired example, governs payload registration in general"
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/testing/setup-03a/compatibility.md|Concrete compatibility handoff|": {
+  "verdict": "false",
+  "evidence": "blind judge: compatibility.md:112-115 one sentence in a long migration handoff list on source-manifest payload category grammar; passing mention, not an ADR/spec governing ManifestPayload"
+ },
+ "I02|doc|github-com-c360studio-semsource|docs/design/media-support.md|Phase 1 Milestones (Image Support) -- COMPLETE|": {
+  "verdict": "false",
+  "evidence": "blind judge: media-support.md:393 milestone line says ImageHandler implemented with Ingest/Watch; passing mention, does not describe the SourceHandler interface"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/specs/typed-source-change-events/spec.md|Purpose|": {
+  "verdict": "true",
+  "evidence": "blind judge: typed-source-change-events/spec.md:3-17 specifies the handler Watch ChangeEvent contract and Ingest vs IngestEntityStates usage per handler (handler.go:62-76)"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/gitdata_test.go|TestEnforce_GitSourceHistoryStaysInsideTheRoots|": {
+  "verdict": "true",
+  "evidence": "blind judge: gitdata_test.go:54 exercises source_roots enforcement for git sources (spec: source-lifecycle)"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/sourceallow_test.go|TestEnforce|": {
+  "verdict": "true",
+  "evidence": "blind judge: sourceallow_test.go:17 TestEnforce unit-tests source_roots containment/link/.. refusal"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/source-manifest/http_sources_test.go|TestHandleAddHTTP_PathNoAllowlistRejected|": {
+  "verdict": "true",
+  "evidence": "blind judge: http_sources_test.go:213 asserts path add is 403 with no AllowedRoots (source_roots) configured"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/source-manifest/http_sources_test.go|TestHandleAddHTTP_PathSourceAllowedRoot|": {
+  "verdict": "true",
+  "evidence": "blind judge: http_sources_test.go:97 sets cfg.AllowedRoots and asserts an in-root path add is accepted"
+ },
+ "I03|doc|github-com-c360studio-semsource|README.md|Config File|": {
+  "verdict": "true",
+  "evidence": "blind judge: README.md:445 config table documents source_roots semantics and cites ADR-0007"
+ },
+ "I03|doc|github-com-c360studio-semsource|ROADMAP.md|v1.0.0-beta.12: Dogfood Hardening|": {
+  "verdict": "true",
+  "evidence": "blind judge: ROADMAP.md:448-455 beta.12 notes source_roots resolves links and requires git data inside source_roots (#507)"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Scenario: A path that resolves outside every root is refused · Scenario: A path with a parent segment is refused|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-lifecycle/spec.md:92,99 scenarios refusing outside-root and '..' paths naming source_roots"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Scenario: A root that is itself a link still admits its contents · Scenario: A path that does not exist is refused|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-lifecycle/spec.md:113,119 scenarios for linked root and nonexistent path under source_roots"
+ },
+ "I04|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client.go|request|": {
+  "verdict": "false",
+  "evidence": "blind judge: fusionnats/client.go:457 generic request helper for every verb; the graph.query.entity sender is Client.Entity (:239-240), unsure: helper does do the send"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|MarshalJSON|": {
+  "verdict": "true",
+  "evidence": "blind judge: payloads.go:28 MarshalJSON is invoked by json.Marshal in component.go:230 marshalManifest, producing the responseData served by handleSources (:814)"
+ },
+ "I06|code|github-com-c360studio-semsource|ui/src/lib/contracts/sourceManifest.ts|parseSourceManifest|": {
+  "verdict": "false",
+  "evidence": "blind judge: sourceManifest.ts:24 is parseSourceManifest itself, the asked-about thing, not a caller or Go producer"
+ },
+ "I08|doc|github-com-c360studio-semteams|configs/rules/agent-run/README.md|Tool-gate pause + resume (4c — rules `12`/`13` + the `approvalpause` subscriber)|": {
+  "verdict": "false",
+  "evidence": "blind judge: configs/rules/agent-run/README.md:103 is a README, not Go/UI/ADR, and stale: describes approval_resumed marker which no longer exists in code (ADR-029 addendum replaced it with answered/outstanding)"
+ },
+ "I08|doc|github-com-c360studio-semteams|docs/adr/029-product-shell-wiring.md|Addendum 2026-10-01: execution-correlated approval projection § Lifecycle and migration boundaries|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/029-product-shell-wiring.md:203-215 deciding ADR addendum section on rules 12/13 over the approval-pending markers and UI suppression"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|persistDesiredManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:191 add handler calls persistDesiredManifest (:419) to rewrite next-boot manifest after an add"
+ },
+ "R04|doc|github-com-c360studio-semsource|docs/adr/0003-programmatic-source-add-api.md|Reply shape · Authorization|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/0003-programmatic-source-add-api.md:109-133 reply shape and subject-permission authorization for graph.ingest.add"
+ },
+ "R05|code|github-com-c360studio-semengine|internal/harness/contract/boundaries_test.go|TestNoSemStreamsImport|": {
+  "verdict": "false",
+  "evidence": "blind judge: boundaries_test.go:30 forbids SemStreams imports; states no required framework version"
+ },
+ "R05|doc|github-com-c360studio-semsource|docs/adr/0013-substrate-cutover-to-semengine.md|ADR-0013: SemSource's substrate is SemEngine; SemStreams is retired § Decision|": {
+  "verdict": "false",
+  "evidence": "blind judge: docs/adr/0013:33-41 lists historical pins alpha.4/5/6; current go.mod requires semengine v0.1.0-alpha.8.0.20261127190819-b4def727267a, so it does not answer which version is required"
  }
 }

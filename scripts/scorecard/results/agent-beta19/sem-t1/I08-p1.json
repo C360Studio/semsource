@@ -1,0 +1,169 @@
+{
+ "id": "I08",
+ "corpus": "sem",
+ "arm": "t1",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/pauser.go",
+    "symbol": "MarkerApprovalPending",
+    "line": 18,
+    "why": "Declares the constant MarkerApprovalPending = \"agent.run.approval-pending\"."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/vocab/vocab.go",
+    "symbol": "predicates",
+    "line": 46,
+    "why": "Vocabulary predicate table that contains the agent.run.approval-pending literal (found by exact-literal match; body not opened)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/pauser.go",
+    "symbol": "HandlePending",
+    "line": 94,
+    "why": "Handles agent.approval_pending events and stamps the approval-pending marker on the run entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/pauser.go",
+    "symbol": "stampRunMarker",
+    "line": 127,
+    "why": "Finds the gated loop's run anchor and calls projection.RecordApproval to write the marker."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/projection.go",
+    "symbol": "approvalFacts",
+    "line": 194,
+    "why": "Builds the MarkerApprovalPending pair fact and checks stored pending tuples (invalid, duplicate, answered-not-in-pending, count mismatch, fresh storage)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/projection.go",
+    "symbol": "approvalPredicates",
+    "line": 58,
+    "why": "Lists approval-pending among the three predicates that RecordApproval reconciles together."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/projection.go",
+    "symbol": "sameApprovalFacts",
+    "line": 278,
+    "why": "Compares the desired facts with the stored approval-pending/answered/outstanding facts."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/pauser_test.go",
+    "symbol": "TestHandlePending_InheritAnchor",
+    "line": 67,
+    "why": "Test checking that HandlePending writes MarkerApprovalPending with the [loop, execution] pair on the run entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "test/contract/agent_run_pack_test.go",
+    "symbol": "TestAgentRunPack_PauseDisambiguation4bVs4c",
+    "line": 666,
+    "why": "Contract test referencing agent.run.approval-pending to keep the tool-gate pause separate from the clarification pause."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/stores/runStatus.svelte.ts",
+    "symbol": "createRunStatusStore",
+    "line": 198,
+    "why": "pollOnce fetches triples with predicate agent.run.approval-pending (and approval-answered)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/stores/runStatus.svelte.ts",
+    "symbol": "deriveRunStatuses",
+    "line": 87,
+    "why": "Reads approval-pending pairs, subtracts answered pairs and sets a tool_gate pause on the run."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/stores/runStatus.test.ts",
+    "symbol": "approvalTriple",
+    "line": 25,
+    "why": "UI test helper that builds agent.run.approval-pending triples."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/adr/029-product-shell-wiring.md",
+    "section": "Addendum 2026-10-01: execution-correlated approval projection § Decision and framework alignment",
+    "why": "ADR decision defining agent.run.approval-pending (with answered and outstanding) as JSON pair sets on the run entity."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/adr/029-product-shell-wiring.md",
+    "section": "Addendum 2026-10-01: execution-correlated approval projection § Lifecycle and migration boundaries",
+    "why": "Same ADR addendum: rules 12/13 pause and resume, fresh storage, UI hides waits on terminal runs."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/README.md",
+    "section": "Tool-gate pause + resume (4c — rules `12`/`13` + the `approvalpause` subscriber)",
+    "why": "ADR-053 Phase 4c design: the approvalpause subscriber stamps agent.run.approval-pending on the run entity."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 13,
+ "tools": {
+  "code_context": 4,
+  "code_impact": 1,
+  "code_search": 5,
+  "doc_context": 2,
+  "graph_search": 1
+ },
+ "bytes": 90865,
+ "cost_usd": 0.4954802,
+ "usage": {
+  "input_tokens": 16,
+  "cache_creation_input_tokens": 44285,
+  "cache_read_input_tokens": 181381,
+  "output_tokens": 5243,
+  "output_tokens_details": {
+   "thinking_tokens": 587
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 44285,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 15,
+ "seconds": 53,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

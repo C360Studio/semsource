@@ -95,6 +95,10 @@ shell with `grep`, `git` and a language server. It has its own results and never
 | `agent/judge.py` | Checks the "what calls X?" extras by script and writes the rest, with what the corpus holds there, to a page for a person |
 | `agent/test.py` | Tests of all of it, against `agent/stub.py` in place of the API. No session, stack or container |
 
+Results on beta.19: [`results/SUMMARY-agent-beta19.md`](results/SUMMARY-agent-beta19.md), with every record, verdict and
+transcript in `results/agent-beta19/`. To grade them again: `python3 agent/grade.py results/agent-beta19 --corpora <dir>`,
+where `<dir>` holds `sem/` and `osh/` as `agent/corpus.sh` makes them.
+
 **What differs from a person's own Claude Code.** An answer over about 50,000 characters normally goes to a file, with 2 KB
 shown. These agents have no file tool and SemSource's answers reach 53 KB, so `agent/relay.py` marks its tools to be shown
 whole. The baseline's shell cuts output at 30,000 characters, as Claude Code's own does.

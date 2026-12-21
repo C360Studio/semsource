@@ -47,3 +47,17 @@
 {"run": "sem-t0/R04-p1", "status": "answered", "cost_usd": 0.3069612, "reported": true}
 {"run": "sem-t0/R07-p1", "status": "answered", "cost_usd": 0.1516664, "reported": true}
 {"run": "sem-t0/R06-p1", "status": "answered", "cost_usd": 0.5377474, "reported": true}
+{"run": "sem-t1/I02-p1", "status": "answered", "cost_usd": 0.38335260000000004, "reported": true}
+{"run": "sem-t1/I03-p1", "status": "answered", "cost_usd": 0.46151719999999996, "reported": true}
+{"run": "sem-t1/I01-p1", "status": "answered", "cost_usd": 0.863742, "reported": true}
+{"run": "sem-t1/I06-p1", "status": "answered", "cost_usd": 0.349837, "reported": true}
+{"run": "sem-t1/I04-p1", "status": "answered", "cost_usd": 1.2754006, "reported": true}
+{"run": "sem-t1/I05-p1", "status": "answered", "cost_usd": 0.9077986000000001, "reported": true}
+{"run": "sem-t1/I07-p1", "status": "answered", "cost_usd": 0.2762296, "reported": true}
+{"run": "sem-t1/I08-p1", "status": "answered", "cost_usd": 0.4954802, "reported": true}
+{"run": "sem-t1/R02-p1", "status": "answered", "cost_usd": 0.0836288, "reported": true}
+{"run": "sem-t1/R01-p1", "status": "answered", "cost_usd": 0.1975484, "reported": true}
+{"run": "sem-t1/R05-p1", "status": "answered", "cost_usd": 0.177902, "reported": true}
+{"run": "sem-t1/R07-p1", "status": "answered", "cost_usd": 0.1182136, "reported": true}
+{"run": "sem-t1/R04-p1", "status": "answered", "cost_usd": 0.4213622, "reported": true}
+{"run": "sem-t1/R06-p1", "status": "answered", "cost_usd": 0.6866988, "reported": true}

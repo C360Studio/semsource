@@ -79,22 +79,24 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
     `proposal.md` is left as approved, since an edit would void its digest; this task overrides its repeat rule and its cap.
   - Everything stops at the first limit error, or if any session reports `isUsingOverage` true.
 - [x] 3.3 Baseline arm, one pass: 18 more runs. Done 2026-12-20, all answered.
-- [ ] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with `agent/leg-hook.sh`
+- [x] 3.4 SemSource arm, one pass: `run-legs.sh` legs rel-t0, rel-t1, osh-t0-history, osh-t1-history with `agent/leg-hook.sh`
   as `LEG_HOOK`: 39 more runs, no repeats.
   - 2026-12-20: osh-t0, osh-t1 and rel-t0 done, 25 runs, all answered. **rel-t1 not run**: `run-legs.sh` stopped its stack at
     11 GiB free disk while the embedding index was 40% built, before any session; 14 runs remain. The Tier 1 SemSource container
     alone had grown to 2.5 GB. A first rel-t0 attempt seeded nothing, because `run-legs.sh` reads the sem* corpora from `rel/`.
+  - 2026-12-20: rel-t1 ran once 19 GiB was free; its 14 runs answered. All 63 runs, $24.03 at list price.
 - [x] 3.5 Items outside the keys: `agent/judge.py` checks the "what calls X?" questions; a person judges the rest from its page.
-  - 2026-12-20: 73 checked by script; 195 judged by two fresh agents given only the page, which does not name the arm. One
-    override: the 12 I05 callers in semteams call `semstreams`' `NewBaseMessage`, not semengine's, which I05 asks for; the judge
-    had marked them true and named exactly that doubt. All verdicts are in `results/agent-beta19/verdicts.json`.
+  - 2026-12-20: of 350 items, 131 checked by script, 216 judged by three fresh agents given only the page, which does not name
+    the arm, and 3 from the trial by the developer. One override: the 12 I05 callers in semteams call `semstreams`'
+    `NewBaseMessage`, not semengine's, which I05 asks for; the judge had marked them true and named exactly that doubt. All
+    verdicts are in `results/agent-beta19/verdicts.json`.
 
 ## 4. Report
 
-- [ ] 4.1 `results/SUMMARY-agent-beta19.md`: each mark met or not, every pass's score, misses and causes, wrong claims and causes, bytes and
+- [x] 4.1 `results/SUMMARY-agent-beta19.md`: each mark met or not, every pass's score, misses and causes, wrong claims and causes, bytes and
   calls, model, effort and Claude Code version. Transcripts are checked for local paths and account details before commit.
-- [ ] 4.2 README section; ROADMAP gate table and the sentence under the #814 table on which scores the marks use.
-- [ ] 4.3 `test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
+- [x] 4.2 README section; ROADMAP gate table and the sentence under the #814 table on which scores the marks use.
+- [x] 4.3 `test-matcher.sh`, `task lint` and `task ui:image:release:test` pass.
 
 ## 5. Archive
 

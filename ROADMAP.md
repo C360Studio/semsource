@@ -68,7 +68,7 @@ the tag at which this sentence holds, measured on the released image:
 | --- | --- | --- |
 | 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 59 of 74 entries over eight questions at Tier 0 (79.7%, one entry short of the mark) and 58 at Tier 1; on the first, 11 of 11 and 10. `grep` plus `gopls` finds 63 and 11. Without the two questions that cross Go and TypeScript (#679) it is 42 of 52 at both tiers |
 | 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 208,914 B at Tier 0 and 201,639 B at Tier 1 against 75,017 B over the eight questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
-| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers |
+| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers with the fixed queries. An agent writing its own queries (#818) makes a wrong claim in 7 of the 8 SemSource sets, and the baseline in 3 of 4 |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH, with its git history: 3 of 6 relationship questions at Tier 0 and 4 at Tier 1, and 10 of 13 inventory entries at both, against 6 and 12 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand ([`SUMMARY-osh-rel-beta19.md`](scripts/scorecard/results/SUMMARY-osh-rel-beta19.md)) |
 | 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. The OSH relationship and inventory questions (#680) also ran at both; row 4 has the scores |
 | 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, TS/JS, Svelte and Python. There is no Rust parser. Calls link across repositories for Go only (#587) |
@@ -96,7 +96,21 @@ ways and by one rule
 | OSH inventory, 13 entries | 12 → 5 | 10 → 3 | 10 → 3 |
 | OSH relationship, 6 questions | 6 → 5 | 3 → 2 | 4 → 3 |
 
-Which scores the pass marks below use is the owner's decision and is still open.
+**Asked by an agent (#818).** The same questions, asked once each by a headless
+Claude Code agent (`claude-opus-5-5`, effort medium) that gets only the question
+and one tool server: SemSource's read tools, or a shell with `grep`, `git` and a
+language server. False items are those outside the key that judges found untrue
+([`SUMMARY-agent-beta19.md`](scripts/scorecard/results/SUMMARY-agent-beta19.md)):
+
+| | Baseline | SemSource Tier 0 | SemSource Tier 1 |
+| --- | --- | --- | --- |
+| sem* inventory, 74 entries | 70, 12 false | 67, 20 false | 65, 18 false |
+| sem* relationship, 7 questions | 6, 9 false, 1 wrongly complete | 6, 9 false, 1 wrongly complete | 6, 6 false, 1 wrongly complete |
+| OSH inventory, 13 entries | 12, 1 wrongly complete | 11, 0 wrong | 10, 1 false |
+| OSH relationship, 6 questions | 6, 0 wrong | 5, 1 false | 4, 5 false |
+
+Which of these scores the pass marks below use, the published ones, the
+stricter ones or the agent's, is the owner's decision and is still open.
 
 Rust is in the set because C360 projects built on SemEngine will include it.
 

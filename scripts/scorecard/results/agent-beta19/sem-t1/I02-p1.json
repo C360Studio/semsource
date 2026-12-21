@@ -1,0 +1,179 @@
+{
+ "id": "I02",
+ "corpus": "sem",
+ "arm": "t1",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/handler.go",
+    "symbol": "SourceHandler",
+    "line": 62,
+    "why": "The interface itself: SourceType, Ingest, Watch, Supports."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/ast/handler.go",
+    "symbol": "Handler",
+    "line": 48,
+    "why": "AST handler struct implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/audio/handler.go",
+    "symbol": "Handler",
+    "line": 61,
+    "why": "Audio handler struct implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/cfgfile/handler.go",
+    "symbol": "ConfigHandler",
+    "line": 54,
+    "why": "Config-file handler implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/git/handler.go",
+    "symbol": "Handler",
+    "line": 81,
+    "why": "Git handler struct implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/image/handler.go",
+    "symbol": "Handler",
+    "line": 59,
+    "why": "Image handler struct implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/url/handler.go",
+    "symbol": "URLHandler",
+    "line": 36,
+    "why": "URL handler implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/video/handler.go",
+    "symbol": "Handler",
+    "line": 59,
+    "why": "Video handler struct implements SourceHandler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/handler_test.go",
+    "symbol": "mockHandler",
+    "line": 30,
+    "why": "Test-only mock implementing SourceHandler (used by TestSourceHandler_Interface)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/spec/semsource-spec-v3.md",
+    "section": "5.2 Handler Interface",
+    "why": "Spec section defining the SourceHandler interface."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/spec/semsource-spec-v3.md",
+    "section": "5.3 Watch Support by Handler",
+    "why": "Spec table of each handler's Watch mechanism."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/spec/semsource-spec-v3.md",
+    "section": "10. Milestones",
+    "why": "Milestone M1 'Implement SourceHandler interface including Watch()' and M2 core handlers."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "AGENTS.md",
+    "section": "Architecture",
+    "why": "States all handlers implement SourceHandler (Ingest, Watch, Supports, SourceType) with a handler table."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/contracts/go-component-reviewer.md",
+    "section": "Source Handler Interface",
+    "why": "Review checklist for implementing SourceHandler's four methods."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/design/media-support.md",
+    "section": "Handler Interface",
+    "why": "Design doc giving the ImageHandler's SourceHandler-style method signatures."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/design/media-support.md",
+    "section": "Phase 1 Milestones (Image Support) -- COMPLETE",
+    "why": "Records the ImageHandler implemented with Ingest/Watch."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/typed-source-change-events/spec.md",
+    "section": "Purpose",
+    "why": "Spec for the handler Watch/ChangeEvent contract; notes which handlers still use the RawEntity Ingest."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 11,
+ "tools": {
+  "code_context": 5,
+  "code_impact": 1,
+  "code_search": 3,
+  "doc_context": 2
+ },
+ "bytes": 65784,
+ "cost_usd": 0.38335260000000004,
+ "usage": {
+  "input_tokens": 14,
+  "cache_creation_input_tokens": 34773,
+  "cache_read_input_tokens": 105063,
+  "output_tokens": 4205,
+  "output_tokens_details": {
+   "thinking_tokens": 357
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 34773,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 13,
+ "seconds": 46,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}
