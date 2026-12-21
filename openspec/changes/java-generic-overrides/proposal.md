@@ -1,6 +1,7 @@
 # A Java call through an override of a generic parent's method links to the override
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:30a742ef58c5
 
 Track: quick (one capability, `code-call-graph`; one Requirement's scenarios change, none added; no exported surface,
 boot path or gate file). Implements #824.
