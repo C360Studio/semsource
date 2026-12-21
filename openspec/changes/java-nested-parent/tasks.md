@@ -7,13 +7,13 @@
 ## 1. Tests in `source/ast/java`, each fixture compiled with javac
 
 - [ ] 1.1 Links, exact edge sets: `extends Outer.Inner` and `implements Outer.Inner` in the same file, across files in
-  one package and across packages; an imported outer; a generic outer and a generic nested type; deeper nesting
-  (`A.B.C`); a member type inherited from the outer's supertype; an interface extending `Outer.Inner`; over a same-named
-  top-level type. Premise: `resolveClassUncached` (`calls.go`).
-- [ ] 1.2 Guards, no wrong edge: a member type inherited twice at one distance; a member type behind an unread ancestor;
-  a full package name still links; an outer outside the tree keeps its marker.
-- [ ] 1.3 Calls: through a variable and a `new` written `Outer.Inner`, and through a subclass of one to the parent's
-  method.
+  one package and across packages; an imported outer over a same-package namesake; a generic outer (`G<String>.In`)
+  and a generic nested type; deeper nesting (`A.B.C`); a member type inherited from the outer's superclass; an
+  interface extending `Outer.Inner`; over a same-named top-level type. Premise: `resolveClassUncached` (`calls.go`).
+- [ ] 1.2 Guards: one match beside an unread JDK ancestor links; a match only past one gives no link (kills the lenient
+  lookup); a member inherited from an unread JDK type gives no link; a full name through a nested type keeps its marker.
+- [ ] 1.3 Calls: through a field, a local and a `new` written `Outer.Inner`, through `A.B.C`, and bare calls in a
+  subclass of one to the parent's method.
 
 ## 2. Implementation
 
