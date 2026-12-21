@@ -16,7 +16,10 @@ this?" on `Users.save` misses every call made through a `Users`. #813 kept this 
 - Each ancestor the call walk reaches carries the type arguments its child wrote (`Repo<User>` binds `T` to `User`),
   through any number of generic levels, through superclass chains, and through a child's own variable (`Mid<U>
   extends Base<U>`). A parent's parameter typed by a bound variable is compared as the argument, resolved in the file
-  that wrote it, with the judged three-way comparison of #813 (same, distinct, unknown; unknown gives no link).
+  that wrote it. For a substitution, the parent is discarded only when the child signature matches the adapted parent
+  signature or is itself the erasure of that signature. Enough argument and variable identity is kept to prove the
+  match; equal erasures alone are insufficient. When uncertain both candidates stay, giving no same-arity link.
+  Declaration IDs and receiver binding are unchanged.
 - A raw supertype (`extends Base`) binds nothing, so its methods stay erased and a namesake is an overload, as in Java.
 - A method's own type parameter (`<T> void put(T t)`) is never replaced. No ID changes.
 
@@ -37,7 +40,9 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 - **A generic parent's method counts as overridden once its type is filled in (recommended; the judge scheduled it on
   #824).** A call through `Users` links to `Users.save`. A same-arity method beside an inherited generic one still gives
-  no link, and an argument whose type cannot be known gives no link.
+  no link, and an argument whose type cannot be known gives no link. Equal erasures alone are not an override:
+  `save(List<Integer>)` beside `Repo<List<String>>`, `save(B)` beside `Repo<A>` with one bound, and a method-generic
+  `<U extends User> save(U, Class<U>)` beside `Store<User>.save(T, Class<?>)` each keep both, so no link.
 - **A raw supertype keeps the parent's methods erased (recommended).** This is Java's rule; filling the bound in
   instead could pick an overload as an override.
 - **The type arguments written on a receiver's declared type are not used (recommended).** `Repo<User> r; r.save(u)`
@@ -51,8 +56,8 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 ## Risk
 
-A wrong argument would invent an override. Mitigation: arguments resolve with the same three-way comparison #813's
-review settled, and the sibling shapes (class and interface parents, chains, private intermediates, raw types,
+A wrong argument would invent an override. Mitigation: the parent is discarded only on a proved match of the adapted
+signature, never on equal erasures, and the sibling shapes (class and interface parents, chains, private intermediates, raw types,
 wildcards, nested generics, arrays and varargs of `T`) are fixtures checked with javac before review.
 
 ## Consumers

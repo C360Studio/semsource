@@ -13,7 +13,11 @@
   Serializable>`). Exact edge sets. Premise: `methodCandidates`, `paramTypes` (`calls.go`).
 - [ ] 1.2 Guards, no link: a raw supertype and a raw intermediate; a same-arity overload beside an inherited generic
   method (class and interface); an argument naming another package's namesake; a method-level generic beside a
-  concrete one; two same-arity methods where one is the child's own generic.
+  concrete one; two same-arity methods where one is the child's own generic. Beside the nested and bounded positives
+  of 1.1, the judge's three equal-erasure overloads: `Batch extends Repo<List<String>>` declaring
+  `save(List<Integer>)`; `Split<A extends Number, B extends Number> extends Repo<A>` declaring `save(B)`; `Store<T>`
+  declaring `save(T, Class<?>)` and `Users extends Store<User>` declaring `<U extends User> void save(U x, Class<U>
+  type)`. Each gives no link.
 
 ## 2. Implementation
 
@@ -23,7 +27,9 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Rerun the osh-core comparison with the built code; explain every lost or retargeted link; post it.
+- [ ] 3.1 Rerun the osh-core comparison with the built code and post it. It must recover all four links #813 gave up
+  (`IDataStreamStore.add`, `ICommandStreamStore.add`, two `AbstractModule.init`), and every gained, lost or retargeted
+  link is inspected for a wrong link.
 - [ ] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [ ] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
