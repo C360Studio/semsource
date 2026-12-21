@@ -180,7 +180,9 @@ one. No entity ID changes.
   its full name, links to it. Three limits: a call through an override of a
   generic parent's method gives no link (#824), a parent written
   `Outer.Inner` has none (#825), and neither does a bare parent imported as a
-  nested type, `import lib.Events.Listener` (#826). A store gains the links when its sources are
+  nested type, `import lib.Events.Listener` (#826). A call gives no link when the
+  override's parameter types cannot be shown to match, such as a name imported
+  with a wildcard in two packages. A store gains the links when its sources are
   next parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run

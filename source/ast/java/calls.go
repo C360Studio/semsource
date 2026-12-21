@@ -424,14 +424,16 @@ type overloadCandidate struct {
 // methodCandidates collects, for each signature, the one in-repo declaration of
 // method that start has as a member (JLS 8.4.8): its own, else the nearest
 // superclass's that it inherits, else an interface's that no more specific
-// interface overrides. A class's declaration hides every one of the same arity
-// farther up its superclass chain, and the receiver's own also every interface
-// one, whose parameter types are not certainly different (certainlyDistinct).
-// Other inherited declarations match only on certain bindings (inheritKey), so a
-// superclass's and an interface's with uncertain types are two methods. Two unrelated interface declarations of one signature,
-// at any distance, make it ambiguous. Ancestors whose names do not resolve
-// in-tree contribute nothing and do not stop the walk (Q1, option B): a unique
-// in-repo match still links.
+// interface overrides. Only declarations start has as members take part, so a
+// superclass's private or out-of-package method hides nothing. One comparison
+// (compareSigs) decides every override: a declaration hides another only when
+// each parameter type is the same; a distinct or unknown one keeps both, so a
+// call of that arity gives no link (selectByArity). A class declaration hides a
+// same one farther up its superclass chain and in any interface; a more
+// specific interface's hides a same one in an interface it extends. Two
+// unrelated interface declarations of one signature, at any distance, make it
+// ambiguous. Ancestors whose names do not resolve in-tree contribute nothing
+// and do not stop the walk (Q1, option B): a unique in-repo match still links.
 //
 // A record or enum receiver has no candidates. Its own methods, accessors and
 // implicit ones are not read, and any of them may hide the inherited one.
@@ -442,128 +444,188 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	if start.cm.kind == ast.TypeStruct || start.cm.kind == ast.TypeEnum {
 		return nil
 	}
-	var cands []overloadCandidate
-	taken := make(map[string]bool) // signature keys a class already answers
-	// hidden reports a declaration one in a nearer type of below overrides: one
-	// of the same arity whose parameters are not certainly other types.
-	hidden := func(below []classRef, cr classRef, sig callableSig) bool {
-		return slices.ContainsFunc(below, func(n classRef) bool {
-			return slices.ContainsFunc(n.cm.methods[method], func(o callableSig) bool {
-				return o.params == sig.params && o.varargs == sig.varargs && !p.certainlyDistinct(n, o, cr, sig)
-			})
-		})
-	}
 	chain := p.superclassChain(start)
+	var classDecls []overloadCandidate // nearest first
 	for i, cr := range chain {
 		for _, sig := range cr.cm.methods[method] {
-			if i > 0 && (hidden(chain[:i], cr, sig) || !p.inherited(sig.access, cr, chain[:i])) {
-				continue
-			}
-			if key := p.inheritKey(cr, sig); !taken[key] {
-				taken[key] = true
-				cands = append(cands, overloadCandidate{decl: cr, sig: sig})
+			if i == 0 || p.inherited(sig.access, cr, chain[:i]) {
+				classDecls = append(classDecls, overloadCandidate{decl: cr, sig: sig})
 			}
 		}
 	}
 	ifaces, above := p.interfaceAncestors(chain)
-	var keys []string
-	decls := make(map[string][]overloadCandidate)
+	var ifaceDecls []overloadCandidate
 	for _, cr := range ifaces {
 		if classKey(cr) == classKey(start) {
 			continue // an interface receiver's own methods are in already
 		}
 		for _, sig := range cr.cm.methods[method] {
-			key := p.inheritKey(cr, sig)
-			if taken[key] || sig.access == accessPrivate || hidden(chain[:1], cr, sig) {
-				continue
+			if sig.access != accessPrivate {
+				ifaceDecls = append(ifaceDecls, overloadCandidate{decl: cr, sig: sig})
 			}
-			if decls[key] == nil {
-				keys = append(keys, key)
-			}
-			decls[key] = append(decls[key], overloadCandidate{decl: cr, sig: sig})
 		}
 	}
-	for _, key := range keys {
-		all := decls[key]
-		// A declaration another one's interface extends is overridden by it.
-		kept := slices.DeleteFunc(slices.Clone(all), func(c overloadCandidate) bool {
-			return slices.ContainsFunc(all, func(o overloadCandidate) bool {
-				return above[classKey(o.decl)][classKey(c.decl)]
+	same := func(a, b overloadCandidate) bool { return p.compareSigs(a, b) == typesSame }
+	var cands []overloadCandidate
+	for i, c := range classDecls {
+		if !slices.ContainsFunc(classDecls[:i], func(n overloadCandidate) bool { return same(n, c) }) {
+			cands = append(cands, c)
+		}
+	}
+	fromIfaces := len(cands)
+	for _, c := range ifaceDecls {
+		ck := classKey(c.decl)
+		overridden := slices.ContainsFunc(classDecls, func(n overloadCandidate) bool { return same(n, c) }) ||
+			slices.ContainsFunc(ifaceDecls, func(o overloadCandidate) bool {
+				ok := classKey(o.decl)
+				// On a cycle, which the compiler rejects but a half-edited file under
+				// watch can hold, each extends the other and neither overrides.
+				return ok != ck && above[ok][ck] && !above[ck][ok] && same(o, c)
 			})
-		})
-		if len(kept) == 0 {
-			// Only a cyclic hierarchy, which the compiler rejects but a half-edited
-			// file under watch can hold, overrides every declaration. The
-			// signature still occupies its arity, so a call emits no edge.
-			cands = append(cands, overloadCandidate{decl: all[0].decl, sig: all[0].sig, ambiguous: true})
+		if overridden {
 			continue
 		}
-		cands = append(cands, overloadCandidate{decl: kept[0].decl, sig: kept[0].sig, ambiguous: len(kept) > 1})
+		if j := slices.IndexFunc(cands[fromIfaces:], func(o overloadCandidate) bool { return same(o, c) }); j >= 0 {
+			cands[fromIfaces+j].ambiguous = true
+			continue
+		}
+		cands = append(cands, overloadCandidate{decl: c.decl, sig: c.sig, ambiguous: above[ck][ck]})
 	}
 	return cands
 }
 
-// inheritKey is sig's identity for matching inherited declarations against
-// each other: its kind plus each parameter's binding (paramBindings). Two keys
-// are equal only when every parameter binds with certainty to the same type, or
-// is spelled the same in the same file, so `accept(Date)` under `java.sql.*` and
-// under `java.util.*` stay two methods. The entity ID keeps the written-name
-// suffix.
-func (p *Parser) inheritKey(cr classRef, sig callableSig) string {
-	kind, _, _ := strings.Cut(sig.key, "(")
-	types := make([]string, len(sig.types))
-	for i, b := range p.paramBindings(cr, sig) {
-		types[i] = b.token
-	}
-	return kind + "(" + strings.Join(types, ",") + ")"
-}
+// typeMatch is what two parameter types, each as written in its declaring
+// scope, are known to be.
+type typeMatch int
 
-// certainlyDistinct reports two same-arity declarations some parameter of which
-// binds with certainty to two different types, so neither overrides the other.
-func (p *Parser) certainlyDistinct(acr classRef, a callableSig, bcr classRef, b callableSig) bool {
-	ab, bb := p.paramBindings(acr, a), p.paramBindings(bcr, b)
-	for i := range min(len(ab), len(bb)) {
-		if ab[i].certain && bb[i].certain && ab[i].token != bb[i].token {
-			return true
+const (
+	typesUnknown typeMatch = iota
+	typesSame
+	typesDistinct
+)
+
+// compareSigs compares two declarations' signatures. Another kind, arity or
+// varargs, or any distinct parameter pair, is distinct; all pairs same is same;
+// otherwise unknown. The entity ID keeps its written-name suffix.
+func (p *Parser) compareSigs(a, b overloadCandidate) typeMatch {
+	ak, _, _ := strings.Cut(a.sig.key, "(")
+	bk, _, _ := strings.Cut(b.sig.key, "(")
+	if ak != bk || a.sig.params != b.sig.params || a.sig.varargs != b.sig.varargs ||
+		len(a.sig.types) != len(b.sig.types) {
+		return typesDistinct
+	}
+	at, bt := p.paramTypes(a.decl, a.sig), p.paramTypes(b.decl, b.sig)
+	result := typesSame
+	for i := range at {
+		switch at[i].compare(bt[i]) {
+		case typesDistinct:
+			return typesDistinct
+		case typesUnknown:
+			result = typesUnknown
 		}
 	}
-	return false
+	return result
 }
 
-// paramBinding is the type one written parameter type denotes: token names it,
-// and certain says Java binds the spelling to it without doubt.
-type paramBinding struct {
-	token   string
-	certain bool
+// paramType is one erased parameter type as written, with what its declaring
+// scope tells about the type it denotes.
+type paramType struct {
+	simple   string // last segment of the written name
+	dims     string // array brackets
+	spelling string // the written name, without brackets
+	binding  string // the type it certainly denotes, or "" when not known
+	pkg      string // the declaring file's package
+	onDemand string // the declaring file's wildcard imports, sorted
 }
 
-// paramBindings resolves sig's parameter types as written in cr's file and
-// scope. Certain: a primitive, an in-tree type, a full or explicitly imported
-// name, a java.lang built-in. Otherwise (an on-demand import, a member type
-// spelled through its outer type) the token is the spelling within its file.
+// compare decides whether a and b denote one type. Different array ranks or
+// simple names, or two known different bindings, are distinct. Two known equal
+// bindings are the same; so is a known type T beside an unknown name the other
+// file can only bind to T: one its package, java.lang or a wildcard import
+// names. Two unknown names are the same only when spelled alike in one package
+// under the same wildcard imports, where Java binds them alike. Otherwise
+// unknown: a missing index entry proves no binding, and matching wildcard
+// imports in two packages may still bind two package types.
 //
-// shortcut: on-demand imports and Outer.Inner spellings are never certain, so a
-// call that needs one to match an inherited override gets no edge; resolve
-// them when a corpus shows the loss.
-func (p *Parser) paramBindings(cr classRef, sig callableSig) []paramBinding {
-	out := make([]paramBinding, len(sig.types))
+// shortcut: a member type an out-of-tree supertype contributes can shadow an
+// unknown name and is not read, until a corpus shows such a namesake.
+func (a paramType) compare(b paramType) typeMatch {
+	switch {
+	case a.dims != b.dims || a.simple != b.simple:
+		return typesDistinct
+	case a.binding != "" && b.binding != "":
+		if a.binding == b.binding {
+			return typesSame
+		}
+		return typesDistinct
+	case a.binding != "":
+		return b.couldOnlyBe(a.binding)
+	case b.binding != "":
+		return a.couldOnlyBe(b.binding)
+	case a.spelling == b.spelling && a.pkg == b.pkg && a.onDemand == b.onDemand:
+		return typesSame
+	}
+	return typesUnknown
+}
+
+// couldOnlyBe reports same when the unknown name a can only denote fqn in its
+// own file: fqn's package is a's, java.lang or one a's file imports on demand.
+func (a paramType) couldOnlyBe(fqn string) typeMatch {
+	if a.spelling != a.simple {
+		return typesUnknown // an Outer.Inner that did not resolve
+	}
+	i := strings.LastIndex(fqn, ".")
+	if i < 0 || strings.Contains(fqn, "#") {
+		return typesUnknown // an in-tree type's binding is its classKey, no name
+	}
+	pkg := fqn[:i]
+	if pkg == a.pkg || pkg == "java.lang" || slices.Contains(strings.Split(a.onDemand, ","), pkg) {
+		return typesSame
+	}
+	return typesUnknown
+}
+
+// paramTypes resolves sig's parameter types as written in cr's file and scope.
+// Known: a primitive, an in-tree type, a full or explicitly imported name, a
+// java.lang built-in, an Outer.Inner whose Outer is one of those. A name on
+// demand, or spelled through such a name, is not; compare weighs it by its file's package and wildcard imports.
+func (p *Parser) paramTypes(cr classRef, sig callableSig) []paramType {
+	var onDemand []string
+	for k, fqn := range p.importsFor(cr.rel) {
+		if strings.HasSuffix(k, ".*") {
+			onDemand = append(onDemand, fqn)
+		}
+	}
+	slices.Sort(onDemand)
+	out := make([]paramType, len(sig.types))
 	for i, t := range sig.types {
 		base := strings.TrimRight(t, "[]")
-		dims := t[len(base):]
+		pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
+			pkg: p.packageFor(cr.rel), onDemand: strings.Join(onDemand, ",")}
 		cm, rel, ext := p.resolveClass(base, cr.rel, cr.cm.scope())
-		first, _, dotted := strings.Cut(base, ".")
+		first, rest, dotted := strings.Cut(base, ".")
+		if outer := dotted && first != strings.ToLower(first); outer {
+			// Outer.Inner: Outer binds as any name does, then Inner is its member.
+			cm, rel, ext = nil, "", ""
+			if ocm, orel, oext := p.resolveClass(first, cr.rel, cr.cm.scope()); ocm != nil {
+				if cm = p.fileMembers(orel)[ocm.scope()+"."+rest]; cm != nil {
+					rel = orel
+				}
+			} else if oext != "" && strings.Contains(oext, ".") {
+				ext = oext + "." + rest
+			}
+		}
 		switch {
 		case cm != nil:
-			out[i] = paramBinding{classKey(classRef{cm: cm, rel: rel}) + dims, true}
-		case ext != "" && !(dotted && first != strings.ToLower(first)):
-			out[i] = paramBinding{ext + dims, true}
+			pt.binding = classKey(classRef{cm: cm, rel: rel})
+		case ext != "":
+			pt.binding = ext
 		case isBuiltinType(base) && base == strings.ToLower(base):
-			out[i] = paramBinding{t, true} // a primitive or void
+			pt.binding = base // a primitive
 		case isBuiltinType(base):
-			out[i] = paramBinding{"java.lang." + t, true}
-		default:
-			out[i] = paramBinding{"?" + cr.rel + ":" + t, false}
+			pt.binding = "java.lang." + base
 		}
+		out[i] = pt
 	}
 	return out
 }

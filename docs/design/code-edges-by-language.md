@@ -188,7 +188,9 @@ record members, which have no member entities at all, so naming one would dangle
 it inherits (a private one never, a package-private one only within its
 package); then an interface's, an interface's parents included, unless a more
 specific interface overrides it. Two declarations are one override only when
-each parameter names the same type, as resolved in its own file. Two unrelated
+each parameter names the same type, as resolved in its own file; when that is
+unknown, as for a name imported with a wildcard compared across two packages, the
+call gives no edge, and so do two distinct same-arity overloads. Two unrelated
 interface declarations of one signature give no edge at any distance, and so does
 an override of a generic parent's method, since its erased parameter types
 differ (#824).

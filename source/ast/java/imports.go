@@ -17,8 +17,9 @@ import (
 // instead of dangling (task #46, code-reference-resolution).
 
 // extractImportMap builds simpleName -> fully-qualified name from a file's
-// `import a.b.C;` declarations. Wildcard imports (`import a.b.*;`) are skipped —
-// they cannot bind a specific simple name (a non-goal, left inert).
+// `import a.b.C;` declarations. A wildcard import (`import a.b.*;`) cannot bind
+// a specific simple name, so it is kept only as the key "a.b.*", which no simple
+// name equals: onDemandImports reads it back as evidence of what a name can mean.
 func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 	m := make(map[string]string)
 	for i := 0; i < int(root.NamedChildCount()); i++ {
@@ -27,16 +28,16 @@ func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 			continue
 		}
 		raw := string(content[child.StartByte():child.EndByte()])
-		if strings.Contains(raw, "*") {
-			continue // wildcard import — no specific simple name to bind
-		}
+		wildcard := strings.Contains(raw, "*")
 		for j := 0; j < int(child.NamedChildCount()); j++ {
 			n := child.NamedChild(j)
 			if n.Type() != "scoped_identifier" && n.Type() != "identifier" {
 				continue
 			}
 			fqn := string(content[n.StartByte():n.EndByte()])
-			if idx := strings.LastIndex(fqn, "."); idx >= 0 {
+			if wildcard {
+				m[fqn+".*"] = fqn
+			} else if idx := strings.LastIndex(fqn, "."); idx >= 0 {
 				m[fqn[idx+1:]] = fqn
 			} else {
 				m[fqn] = fqn
