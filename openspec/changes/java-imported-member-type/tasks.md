@@ -51,6 +51,15 @@
   deeper (`Model.Mid.Result`), generic-outer (`GModel.Result`), unread-ancestor (`XModel.Result`) and top-level outer
   (`ta.Model`/`tb.Model`) variants; javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify, race.
 
+## 7. Review round 3 (REQUEST CHANGES at e9039f0; the judge's ruling)
+
+- [x] 7.1 `paramType` compares the whole type's binding from the shared occurrence resolver (`bindingOf`), carried with
+  its proof from the point of lookup (`typeBinding.withheld`); the signature-only first-segment probe, bare retry and
+  second suffix walk are cut. `dottedBinding` tells a proved outside name from the marker it echoes on doubt.
+- [x] 7.2 The judge's `Shell` negatives (explicit import and same-package `Model` beside `ext.Framework`) and their
+  `@Override` `Direct` controls, a type-variable qualifier (`tv`), and an outer imported from outside the tree (`em`);
+  javac-compiled, javap-checked; mutation; osh-core rerun; `task lint`, `task verify`, race run.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

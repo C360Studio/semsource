@@ -7,7 +7,8 @@ import (
 
 // importedMemberFixture compiles with javac 21 as written (#826), with
 // ext.Framework (public class Framework { public interface Listener { void
-// changed(); } }) on the class path and outside the tree; javap confirms each
+// changed(); } public static class Model { public static class Result {} } })
+// on the class path and outside the tree; javap confirms each
 // expected target. app/Listener.java is the namesake the import must beat.
 var importedMemberFixture = map[string]string{
 	"lib/Events.java": `package lib;
@@ -301,6 +302,75 @@ public class TSame extends TParent {
     void fwd(ta.Base.Result e) { send(e); }
 }
 `,
+	"lib/Base.java": `package lib;
+public class Base { public static class Result {} }
+`,
+	"lib/Model.java": `package lib;
+public class Model extends Base {}
+`,
+	"sc/Port.java": `package sc;
+import lib.Base;
+public interface Port { default void send(Base.Result r) {} }
+`,
+	"sc/Shell.java": `package sc;
+import lib.Base;
+import lib.Model;
+public class Shell extends ext.Framework implements Port {
+    public void send(Model.Result r) {}
+    void forward(Base.Result r) { send(r); }
+}
+`,
+	"sc/Direct.java": `package sc;
+import lib.Base;
+import lib.Model;
+public class Direct implements Port {
+    @Override public void send(Model.Result r) {}
+    void forward(Base.Result r) { send(r); }
+}
+`,
+	"sc2/Model.java": `package sc2;
+public class Model extends lib.Base {}
+`,
+	"sc2/Port.java": `package sc2;
+import lib.Base;
+public interface Port { default void send(Base.Result r) {} }
+`,
+	"sc2/Shell.java": `package sc2;
+import lib.Base;
+public class Shell extends ext.Framework implements Port {
+    public void send(Model.Result r) {}
+    void forward(Base.Result r) { send(r); }
+}
+`,
+	"sc2/Direct.java": `package sc2;
+import lib.Base;
+public class Direct implements Port {
+    @Override public void send(Model.Result r) {}
+    void forward(Base.Result r) { send(r); }
+}
+`,
+	"lib/Other.java": `package lib;
+public class Other { public static class Result {} }
+`,
+	"tv/P.java": `package tv;
+public class P<M extends lib.Base> { public void send(M.Result r) {} }
+`,
+	"tv/C.java": `package tv;
+public class C<M extends lib.Other> extends P<lib.Base> {
+    public void send(M.Result r) {}
+    void fwd(lib.Base.Result r) { send(r); }
+}
+`,
+	"em/EP.java": `package em;
+import java.util.Map;
+public class EP { public void put(Map.Entry<String, String> e) {} }
+`,
+	"em/EC.java": `package em;
+public class EC extends EP {
+    @Override public void put(java.util.Map.Entry<String, String> e) {}
+    void fwd(java.util.Map.Entry<String, String> e) { put(e); }
+}
+`,
 	"app/GParent.java": `package app;
 import lib.Input.Event;
 public class GParent<T> implements java.io.Serializable { public void send(T t, Event e) {} }
@@ -440,7 +510,10 @@ func TestImportedMemberParameterMatchesOverride(t *testing.T) {
 // deeper (Model.Mid.Result) or under a generic outer (GModel.Result), so the
 // Input and Output overloads stay apart (RChild) and RSame's overrides link
 // (review round 2); a segment found only past an unread ancestor proves
-// nothing (RSame.fwdSer). javap shows
+// nothing (RSame.fwdSer). The outer itself binds by the occurrence rule, so an
+// unread superclass that could supply Model withholds Model.Result whether
+// Model is imported or in the package (Shell, the judge's ruling on the third
+// review); with no such superclass the override links (Direct). javap shows
 // each forward calls the parent's overload, so neither gets the link. A
 // proved override (Port2) and a same-type call (Solo) still link.
 // spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
@@ -465,7 +538,19 @@ func TestWithheldImportStaysUnknown(t *testing.T) {
 		"app/RSame.java:RSame:fwdSer": nil,
 		"app/TChild.java:TChild:fwd":  nil,
 		"app/TSame.java:TSame:fwd":    {"call app/TSame.java:TSame:send"},
-		"app/Solo.java:Solo:go":       {"call app/Solo.java:Solo:send"},
-		"app/Port2.java:Port2:fwd":    {"call app/Port2.java:Port2:put"},
+		// ext.Framework, outside the tree, supplies the Model javac binds
+		// (javap: Shell.send takes ext/Framework$Model$Result; forward
+		// calls Port.send), whether Model is imported or in the package.
+		"sc/Shell.java:Shell:forward":    nil,
+		"sc2/Shell.java:Shell:forward":   nil,
+		"sc/Direct.java:Direct:forward":  {"call sc/Direct.java:Direct:send"},
+		"sc2/Direct.java:Direct:forward": {"call sc2/Direct.java:Direct:send"},
+		// M.Result through each class's own type variable proves nothing, so
+		// equal spelling cannot match them (javap: fwd calls P.send).
+		"tv/C.java:C:fwd": nil,
+		// An outer imported from outside the tree proves its full name.
+		"em/EC.java:EC:fwd":        {"call em/EC.java:EC:put"},
+		"app/Solo.java:Solo:go":    {"call app/Solo.java:Solo:send"},
+		"app/Port2.java:Port2:fwd": {"call app/Port2.java:Port2:put"},
 	})
 }
