@@ -40,4 +40,3 @@ interface's static ones, SHALL NOT be inherited.
 - **GIVEN** the same `Repo<T>` and `interface Batches extends Repo<User> { void save(Batch b); }`
 - **WHEN** a method calls `batches.save(u)` on a parameter `Batches batches`
 - **THEN** it has no `calls` edge, because both methods take one argument
-

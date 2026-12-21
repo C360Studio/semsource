@@ -40,7 +40,7 @@
 - [x] 5.2 The four review cases as tests on class and interface paths (`TestGenericOverrideNeedsProof`), plus guards for
   the JDK table, a package namesake, a full name and positive member and file types; every fixture compiled with javac.
 - [x] 5.3 Mutation on the new branches; osh-core rerun accounting for every change; `task lint`, `task verify`, race run.
-- [ ] 5.4 The spec delta's trailing blank line is dropped in the archive commit: editing it now invalidates the judged
+- [x] 5.4 The spec delta's trailing blank line is dropped in the archive commit: editing it now invalidates the judged
   digest sha256:30a742ef58c5.
 
 ## 6. Review round 2 (REQUEST CHANGES at 51a185b)
@@ -69,6 +69,6 @@
 
 ## 4. Archive
 
-- [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
+- [x] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
 
 This change touches no gate file.
