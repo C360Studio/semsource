@@ -443,8 +443,8 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	chain := p.superclassChain(start)
 	for i, cr := range chain {
 		for _, sig := range cr.cm.methods[method] {
-			if !taken[sig.key] && (i == 0 || p.inherited(sig.access, cr, chain[:i])) {
-				taken[sig.key] = true
+			if key := p.inheritKey(cr, sig); !taken[key] && (i == 0 || p.inherited(sig.access, cr, chain[:i])) {
+				taken[key] = true
 				cands = append(cands, overloadCandidate{decl: cr, sig: sig})
 			}
 		}
@@ -454,25 +454,67 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	decls := make(map[string][]overloadCandidate)
 	for _, cr := range ifaces {
 		for _, sig := range cr.cm.methods[method] {
-			if taken[sig.key] || sig.access == accessPrivate {
+			key := p.inheritKey(cr, sig)
+			if taken[key] || sig.access == accessPrivate {
 				continue
 			}
-			if decls[sig.key] == nil {
-				keys = append(keys, sig.key)
+			if decls[key] == nil {
+				keys = append(keys, key)
 			}
-			decls[sig.key] = append(decls[sig.key], overloadCandidate{decl: cr, sig: sig})
+			decls[key] = append(decls[key], overloadCandidate{decl: cr, sig: sig})
 		}
 	}
 	for _, key := range keys {
+		all := decls[key]
 		// A declaration another one's interface extends is overridden by it.
-		kept := slices.DeleteFunc(decls[key], func(c overloadCandidate) bool {
-			return slices.ContainsFunc(decls[key], func(o overloadCandidate) bool {
+		kept := slices.DeleteFunc(slices.Clone(all), func(c overloadCandidate) bool {
+			return slices.ContainsFunc(all, func(o overloadCandidate) bool {
 				return above[classKey(o.decl)][classKey(c.decl)]
 			})
 		})
+		if len(kept) == 0 {
+			// Only a cyclic hierarchy, which the compiler rejects but a half-edited
+			// file under watch can hold, overrides every declaration. The
+			// signature still occupies its arity, so a call emits no edge.
+			cands = append(cands, overloadCandidate{decl: all[0].decl, sig: all[0].sig, ambiguous: true})
+			continue
+		}
 		cands = append(cands, overloadCandidate{decl: kept[0].decl, sig: kept[0].sig, ambiguous: len(kept) > 1})
 	}
 	return cands
+}
+
+// inheritKey is sig's identity for override matching: its kind plus each
+// parameter's type as Java resolves the written name in the declaring file and
+// type. Two keys equal only for declarations with the same parameter types, so
+// `accept(Event)` over two different Event types is an overload and
+// `send(Instant)` beside `send(java.time.Instant)` is an override. The entity ID
+// keeps the written-name suffix.
+//
+// shortcut: a name that resolves to nothing (a wildcard import, an unlisted
+// java.lang type) keys by its written text, so two such names match only each
+// other, as on main; resolve wildcard imports when a corpus shows a collision.
+func (p *Parser) inheritKey(cr classRef, sig callableSig) string {
+	kind, _, _ := strings.Cut(sig.key, "(")
+	types := make([]string, len(sig.types))
+	for i, t := range sig.types {
+		base := strings.TrimRight(t, "[]")
+		dims := t[len(base):]
+		cm, rel, ext := p.resolveClass(base, cr.rel, cr.cm.scope())
+		switch {
+		case cm != nil:
+			types[i] = classKey(classRef{cm: cm, rel: rel}) + dims
+		case ext != "":
+			types[i] = ext + dims
+		case isBuiltinType(base) && base == strings.ToLower(base):
+			types[i] = t // a primitive or void
+		case isBuiltinType(base):
+			types[i] = "java.lang." + t
+		default:
+			types[i] = "?" + t
+		}
+	}
+	return kind + "(" + strings.Join(types, ",") + ")"
 }
 
 // superclassChain is start followed by its in-tree superclasses, nearest first,

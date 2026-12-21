@@ -27,9 +27,10 @@ type callableSig struct {
 	// key is the hash input: kind plus erased parameter types. Two declarations
 	// with an equal key in one hierarchy are an override, not an overload.
 	key     string
-	suffix  string // "-" + 6 hex chars of SHA-256(key)
-	params  int    // declared parameter count, excluding a receiver parameter
-	varargs bool   // last parameter is `T...`
+	types   []string // the erased parameter types as written, in key's order
+	suffix  string   // "-" + 6 hex chars of SHA-256(key)
+	params  int      // declared parameter count, excluding a receiver parameter
+	varargs bool     // last parameter is `T...`
 	// access decides whether a subtype inherits the method: an interface's
 	// static method counts as private.
 	access fieldAccess
@@ -76,6 +77,7 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 		kind = "ctor"
 	}
 	sig.params = len(types)
+	sig.types = types
 	sig.key = kind + "(" + strings.Join(types, ",") + ")"
 	sum := sha256.Sum256([]byte(sig.key))
 	sig.suffix = "-" + hex.EncodeToString(sum[:3])

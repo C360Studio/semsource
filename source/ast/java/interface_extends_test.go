@@ -221,3 +221,50 @@ class G {
 		"X.java:G:overload": nil,
 	})
 }
+
+// TestInheritanceComparesParameterTypes: an override is matched on the types its
+// parameter names denote, each resolved in its own file. One simple name over two
+// types is an overload, so the call links neither; an imported name beside its
+// full name is one override, so the call links the nearest.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestInheritanceComparesParameterTypes(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"legacy/Event.java":     "package legacy;\npublic class Event {}\n",
+		"current/Event.java":    "package current;\npublic class Event {}\n",
+		"legacy/Base.java":      "package legacy;\npublic class Base { public void accept(Event e) {} }\n",
+		"legacy/Sink.java":      "package legacy;\npublic interface Sink { void take(Event e); }\n",
+		"current/Consumer.java": "package current;\npublic interface Consumer { default void accept(Event e) {} }\n",
+		"current/Adapter.java": "package current;\npublic class Adapter extends legacy.Base implements Consumer {\n" +
+			"    public void consume(Event e) { accept(e); }\n}\n",
+		"current/Taker.java":    "package current;\npublic interface Taker extends legacy.Sink { default void take(Event e) {} }\n",
+		"current/UseTaker.java": "package current;\nclass UseTaker { void go(Taker t, Event e) { t.take(e); } }\n",
+		"api/Parent.java":       "package api;\nimport java.time.Instant;\npublic class Parent { void send(Instant when) {} void log(String s) {} }\n",
+		"api/Child.java":        "package api;\npublic class Child extends Parent {\n    @Override void send(java.time.Instant when) {}\n    @Override void log(java.lang.String s) {}\n}\n",
+		"api/Via.java":          "package api;\nclass Via {\n    void via(Child c, java.time.Instant time) { c.send(time); }\n    void note(Child c) { c.log(\"x\"); }\n}\n",
+		"api/Notice.java":       "package api;\nimport java.time.Instant;\npublic interface Notice { void at(Instant when); }\n",
+		"api/Alarm.java":        "package api;\npublic interface Alarm extends Notice { void at(java.time.Instant when); }\n",
+		"api/Ring.java":         "package api;\nclass Ring { void ring(Alarm a, java.time.Instant t) { a.at(t); } }\n",
+	}), map[string][]string{
+		"current/Adapter.java:Adapter:consume": nil,
+		"current/UseTaker.java:UseTaker:go":    nil,
+		"api/Via.java:Via:via":                 {"call api/Child.java:Child:send"},
+		"api/Via.java:Via:note":                {"call api/Child.java:Child:log"},
+		"api/Ring.java:Ring:ring":              {"call api/Alarm.java:Alarm:at"},
+	})
+}
+
+// TestCyclicInterfacesGiveNoCall: a cycle the compiler rejects, as a half-edited
+// file under watch can hold, gives no call edge and no panic, and does not
+// hand a call to another overload of the same arity.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestCyclicInterfacesGiveNoCall(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{"X.java": `
+interface A extends B { void m(); void n(int i); }
+interface C { void n(long x); }
+interface B extends A, C {}
+class U { void go(B b) { b.m(); } void one(B b) { b.n(1); } }`}), map[string][]string{
+		"X.java:U:go": nil,
+		// The cycle hides A.n, but it still takes its arity from C.n.
+		"X.java:U:one": nil,
+	})
+}
