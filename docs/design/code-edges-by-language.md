@@ -238,6 +238,20 @@ rule gives up 17 constructor and method calls that the earlier unconditional
 rule linked: each is written in a class extending a type outside the index
 (Vaadin, servlet, gson), which could supply its own outer type.
 
+**A bare name imported as a nested type binds as that outer does** (#826).
+When a single-type or static import names no file of its own
+(`import lib.Events.Listener`), it is resolved as the longest prefix naming an
+in-tree file's top-level type (`lib/Events.java`), then its member types by the
+strict lookup. The bare name then binds by the occurrence rule above, before
+any `java.lang` reading, so an imported `lib.Response.Error` is not
+`java.lang.Error`. Doubt, or a member the strict lookup cannot prove, gives
+neither edge nor marker; an import leaving the tree keeps its marker, and a
+prefix found under several source roots gives neither. On-demand imports and
+signature types are unchanged. Override comparison reads the same binding of
+each parameter type, carried with its proof: one the occurrence rule or the
+strict member walk withheld proves nothing, so neither its spelling, its
+package and imports, nor a `java.lang` namesake can make two overloads equal.
+
 **A call on a record or enum links to the method it declares or inherits**
 (#819). What Java supplies with no declaration gives no edge: a record's
 accessors and implicit canonical constructor, an enum's `values()` and

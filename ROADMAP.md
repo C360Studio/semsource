@@ -223,6 +223,14 @@ one. No entity ID changes.
   index, which could supply its own `Outer`, or where a type variable is named
   `Outer`, it gives no link. Signature types written that way still give none.
   A store gains the links when its sources are next parsed. No entity ID changes.
+- **A bare Java type imported as a nested type links to it** (#826, OpenSpec
+  `java-imported-member-type`): `import lib.Events.Listener;` then `extends
+  Listener` links to the `Listener` that `lib/Events.java` declares, and calls
+  through it reach its methods, also when the name is a `java.lang` one such as
+  `Error`. The name binds as the outer of `Outer.Inner` does: inside a subclass
+  of a type outside the index, or where a local type or type variable has the
+  name, it gives no link. A store gains the links when its sources are next
+  parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 
