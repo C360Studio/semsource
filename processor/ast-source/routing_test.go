@@ -162,18 +162,19 @@ func TestEveryContestedExtensionHasAnExplicitRule(t *testing.T) {
 // that task 2.4 called for already exists and works, rather than adding a second
 // one beside it. A declared language with no parser must fail here, not produce a
 // watch path that walks files and extracts nothing.
+// spec: ast-source-configuration / Declared languages are validated against registered parsers
 func TestWatchPathRejectsUnregisteredLanguage(t *testing.T) {
 	wp := &WatchPathConfig{
 		Path:      "/tmp/x",
 		Org:       "acme",
 		Project:   "proj",
-		Languages: []string{"go", "rust"},
+		Languages: []string{"go", "cobol"},
 	}
 	err := wp.Validate()
 	if err == nil {
 		t.Fatal("a watch path declaring an unregistered language must not validate")
 	}
-	if !strings.Contains(err.Error(), "rust") {
+	if !strings.Contains(err.Error(), "cobol") {
 		t.Errorf("error must name the offending language, got %v", err)
 	}
 }

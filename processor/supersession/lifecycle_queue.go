@@ -37,9 +37,17 @@ var (
 // refused.
 type lifecycleQueue struct {
 	mu      sync.Mutex
-	pending []graph.LifecycleRunRequest
+	pending []pendingRequest
 	wake    chan struct{}
 	sealed  bool
+}
+
+// pendingRequest is one waiting request. listed records that a listing began
+// after it, and everything merged into it, was accepted, so that listing covers
+// the change it is about (#733).
+type pendingRequest struct {
+	graph.LifecycleRunRequest
+	listed bool
 }
 
 // wakeLocked returns the worker's wake-up channel; q.mu must be held.
@@ -59,6 +67,9 @@ func (q *lifecycleQueue) wakeLocked() chan struct{} {
 // into an earlier slot it would run before a different Absent request sent in
 // between, which would then undo it (A{x}, B{y}, A{x} merged runs A, B, and B
 // clears x).
+//
+// A merge into a request a listing covers uncovers it: the new request may be
+// about a change made after that listing began.
 func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -67,7 +78,8 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 	}
 	if req.Absent == nil && len(req.Deleted) == 0 {
 		for i := range q.pending {
-			if reflect.DeepEqual(q.pending[i], req) {
+			if reflect.DeepEqual(q.pending[i].LifecycleRunRequest, req) {
+				q.pending[i].listed = false
 				return true, nil
 			}
 		}
@@ -80,15 +92,16 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 		// and could undo it; merged into a request naming none, it would
 		// change that request's own reason for unnamed paths (#458 review
 		// round 3, finding 4). A contiguous burst still collapses into one.
-		if n := len(q.pending); n > 0 && len(q.pending[n-1].Deleted) > 0 && sameButDeleted(q.pending[n-1], req) {
+		if n := len(q.pending); n > 0 && len(q.pending[n-1].Deleted) > 0 && sameButDeleted(q.pending[n-1].LifecycleRunRequest, req) {
 			q.pending[n-1].Deleted = unionPaths(q.pending[n-1].Deleted, req.Deleted)
+			q.pending[n-1].listed = false
 			return true, nil
 		}
 	}
 	if len(q.pending) >= lifecycleQueueLimit {
 		return false, errLifecycleQueueFull
 	}
-	q.pending = append(q.pending, req)
+	q.pending = append(q.pending, pendingRequest{LifecycleRunRequest: req})
 	select {
 	case q.wakeLocked() <- struct{}{}:
 	default:
@@ -98,7 +111,7 @@ func (q *lifecycleQueue) push(req graph.LifecycleRunRequest) (merged bool, err e
 
 // next removes and returns the oldest pending request, waiting for one until
 // ctx ends.
-func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, bool) {
+func (q *lifecycleQueue) next(ctx context.Context) (pendingRequest, bool) {
 	for {
 		q.mu.Lock()
 		if len(q.pending) > 0 {
@@ -111,10 +124,28 @@ func (q *lifecycleQueue) next(ctx context.Context) (graph.LifecycleRunRequest, b
 		q.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return graph.LifecycleRunRequest{}, false
+			return pendingRequest{}, false
 		case <-wake:
 		}
 	}
+}
+
+// beginListing records that a listing begins now, so it covers every pending
+// request but a links-only one, which makes its own. Call it before reading
+// the listing's head.
+func (q *lifecycleQueue) beginListing() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i := range q.pending {
+		q.pending[i].listed = !q.pending[i].LinksOnly
+	}
+}
+
+// anyListed reports whether a pending request is covered by the last listing.
+func (q *lifecycleQueue) anyListed() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.ContainsFunc(q.pending, func(p pendingRequest) bool { return p.listed })
 }
 
 // discard drops every pending request. They are derived state: the next
@@ -188,12 +219,21 @@ func unionPaths(a, b []string) []string {
 // Stop cancels ctx, which ends the running pass, and the pending requests are
 // discarded.
 func (c *Component) runLifecycleQueue(ctx context.Context) {
-	defer c.lifecycle.discard()
+	defer func() {
+		c.lifecycle.discard()
+		c.shared = nil
+	}()
 	for {
-		req, ok := c.lifecycle.next(ctx)
+		next, ok := c.lifecycle.next(ctx)
 		if !ok {
 			return
 		}
+		if !next.listed {
+			// Accepted after the kept listing began, or links-only, whose link
+			// writes that listing would not show.
+			c.shared = nil
+		}
+		req := next.LifecycleRunRequest
 		if !c.runQueuedPass(ctx, req) {
 			return
 		}

@@ -15,6 +15,7 @@ func EntityDomainDelegations() []semtypes.EntityDomainDelegation {
 		{Producer: "semsource", Domain: "svelte"},
 		{Producer: "semsource", Domain: "c"},
 		{Producer: "semsource", Domain: "cpp"},
+		{Producer: "semsource", Domain: "rust"},
 		{Producer: "semsource", Domain: "git"},
 		{Producer: "semsource", Domain: "web"},
 		{Producer: "semsource", Domain: "config"},

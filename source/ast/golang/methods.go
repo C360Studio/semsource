@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/c360studio/semsource/internal/buildoutput"
 	"github.com/c360studio/semsource/internal/gitboundary"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -158,7 +159,7 @@ func (p *Parser) admitsDir(dir string) bool {
 // it, so a directory reached through a linked segment is never indexed. Past
 // that, the owning source's rule decides; without one, the rule of this
 // parser's own ParseDirectory: no path containing "vendor/", no nested git
-// root.
+// root, no Cargo output.
 func (p *Parser) dirAdmitted(dir string) bool {
 	dir = filepath.Clean(dir)
 	if dir == "." {
@@ -174,7 +175,7 @@ func (p *Parser) dirAdmitted(dir string) bool {
 		if err != nil || info.Mode()&os.ModeSymlink != 0 {
 			return false
 		}
-		if p.admitDir == nil && gitboundary.IsBoundary(cur) {
+		if p.admitDir == nil && (gitboundary.IsBoundary(cur) || buildoutput.IsCargoTarget(cur)) {
 			return false
 		}
 	}

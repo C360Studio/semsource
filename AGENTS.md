@@ -67,7 +67,7 @@ Follows the SemEngine pattern **Listen → Process → Persist → Publish**. Al
 | Handler | Sources | Watch mechanism |
 | --- | --- | --- |
 | `GitHandler` | Local/remote repos | git hook / polling |
-| `ASTHandler` | Go, TS/JS, Java, Python, Svelte | fsnotify |
+| `ASTHandler` | Go, TS/JS, Java, Python, Svelte, Rust, C/C++ | fsnotify |
 | `DocHandler` | Markdown, plain text | fsnotify |
 | `ConfigHandler` | go.mod, package.json, Dockerfile | fsnotify |
 | `URLHandler` | HTTP/S URLs | configurable polling |

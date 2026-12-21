@@ -18,6 +18,7 @@ import (
 	_ "github.com/c360studio/semsource/source/ast/golang"
 	_ "github.com/c360studio/semsource/source/ast/java"
 	_ "github.com/c360studio/semsource/source/ast/python"
+	_ "github.com/c360studio/semsource/source/ast/rust"
 	_ "github.com/c360studio/semsource/source/ast/svelte"
 	_ "github.com/c360studio/semsource/source/ast/ts"
 )
@@ -330,6 +331,7 @@ var probeFiles = []struct{ lang, file, text string }{
 	{"java", "X.java", "package p;\npublic class X {\n  int _a;\n  int $b;\n  X() {}\n  X(int i) {}\n  void $m(int a) {}\n  void $m(String a) {}\n  void é() {}\n  class _In { void m() {} }\n  interface _Itf { void n(); }\n  enum _E { P }\n  record _R(int a) {}\n}\n"},
 	{"cpp", "x.cpp", "namespace _n {\nclass A { public: A(); ~A(); bool operator==(const A& o); int _v; };\nA::A() {}\nA::~A() {}\nbool A::operator==(const A& o) { return true; }\nint _f(int a) { return a; }\nint _f(long a) { return 1; }\ntemplate <typename T> T id(T t) { return t; }\nstruct _S { int a; };\nenum _E { Q };\n}\n"},
 	{"c", "x.c", "#define _M 1\nstruct _s { int a; };\nenum _e { Q };\ntypedef int _t;\nstatic int _v = 1;\nint _f(int a) { return a; }\nint g(void) { return 1; }\n"},
+	{"rust", "mod.rs", "struct _A;\nenum _E { Q }\npub trait Tr<T> { const _K: u8; fn _m(&self); }\nimpl<T> Tr<T> for _A { fn _m(&self) {} }\nimpl Tr<u8> for _A { fn _m(&self) {} }\nimpl _A { fn _m(&self) {} }\nmod _n { fn _f() {} pub struct _A; impl _A { fn _m() {} } }\nfn r#match() {}\nfn é() {}\ntype _T = u8;\nstatic _S: u8 = 0;\n"},
 	{"svelte", "+page.svelte", "<script lang=\"ts\">\n  export let _p = 1;\n  const $c = 2;\n  let { _q } = $props();\n  interface _I { a: number }\n  type $T = string;\n  function _f() {}\n  const h = () => 1;\n</script>\n<p>x</p>\n"},
 }
 

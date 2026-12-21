@@ -25,7 +25,7 @@ func (w *astWizard) Prompts(term *Term) (*config.SourceEntry, error) {
 	// Auto-detect language from project files.
 	detectedLang := detectLanguage()
 
-	langOptions := []string{"auto-detect", "go", "typescript", "python", "java", "svelte", "c", "cpp"}
+	langOptions := []string{"auto-detect", "go", "typescript", "python", "java", "svelte", "c", "cpp", "rust"}
 	defaultIdx := 0
 	if detectedLang != "" {
 		for i, opt := range langOptions {

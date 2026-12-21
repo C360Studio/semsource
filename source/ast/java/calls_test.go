@@ -459,6 +459,38 @@ func TestEnumMembersAreNotCallTargets(t *testing.T) {
 	assertNoCalls(t, ents, "run")
 }
 
+// TestCallToClassNestedInInterfaceResolves: a class declared in an interface is
+// an entity, so a call to its method from inside the interface links to that
+// method, and the same for an annotation inside the interface.
+// spec: code-call-graph / Java intra-class and static calls resolve to the declaring type
+func TestCallToClassNestedInInterfaceResolves(t *testing.T) {
+	ents := parseTree(t, map[string]string{"a/Codec.java": `package a;
+public interface Codec {
+  class Json { public static void load() {} }
+  default void run() { Json.load(); }
+  @interface Info {
+    class Xml { public static void read() {} }
+    class Use { void go() { Xml.read(); } }
+  }
+}
+`})
+	assertCallsExactly(t, ents, "run", entityNamed(t, ents, "load").ID)
+	assertCallsExactly(t, ents, "go", entityNamed(t, ents, "read").ID)
+}
+
+// TestCallOnNestedRecordIsInert: a record's methods are not entities, so a call
+// on a nested record names nothing, and never a sibling file's class that shares
+// the record's name.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestCallOnNestedRecordIsInert(t *testing.T) {
+	order := "package a;\nclass Order {\n  record Line(int n) { static void of() {} }\n  void run() { Line.of(); }\n}\n"
+	assertNoCalls(t, parseTree(t, map[string]string{"a/Order.java": order}), "run")
+	assertNoCalls(t, parseTree(t, map[string]string{
+		"a/Line.java":  "package a;\nclass Line { static void of() {} }\n",
+		"a/Order.java": order,
+	}), "run")
+}
+
 // --- multi-module resolution ----------------------------------------------
 
 func TestCrossModuleCallResolves(t *testing.T) {

@@ -91,7 +91,7 @@ See the [SETUP 03A migration contract](docs/testing/setup-03a/compatibility.md) 
 
 | Type     | What it indexes                                             | Watch                |
 | -------- | ----------------------------------------------------------- | -------------------- |
-| `ast`    | Go, TypeScript, Java, Python, Svelte code symbols           | fsnotify             |
+| `ast`    | Go, TypeScript, Java, Python, Svelte, Rust, C, C++ symbols  | fsnotify             |
 | `git`    | Commits, authors, branches                                  | polling              |
 | `repo`   | Full remote repo (clones and analyzes code + docs + config) | polling              |
 | `docs`   | Markdown, plain text                                        | fsnotify             |
@@ -380,6 +380,7 @@ dependents under this contract", and no language pass ever uses a model to inven
 | TS / JS | same-file, named/namespace/default import, `this.` own-class calls | property chains, computed callees, shadowed names |
 | Svelte | the TS contract over each component's script block | same as TS |
 | C | direct calls with a unique in-tree definition | function pointers, multi-definition names, macro-generated calls |
+| Rust | `f()`, `module::f()`, `Type::f()`, `Self::f()`, `self.m()` on the type's own methods, across the crates of one workspace; also inside the arguments of the standard assertion and printing macros | calls on any other value (`x.m()`), trait methods, other macros, functions used as values |
 | C++ | — (no call edges: sound resolution needs build integration) | everything, stated rather than approximated |
 
 ## Config File

@@ -176,8 +176,8 @@ func TestPassesWaitUntilTheGraphAnswers(t *testing.T) {
 				if len(r.done) != 2 || r.done[0].Systems[0] != "docs" || r.done[1].Systems[0] != "other" || r.failures != 0 {
 					t.Fatalf("passes %+v with %d failures, want docs then other, none failed", r.done, r.failures)
 				}
-				if got := r.markers(); got != repaired || r.lists != 6 {
-					t.Errorf("markers %q after %d listings, want %q after 4 probes and 2 passes", got, r.lists, repaired)
+				if got := r.markers(); got != repaired || r.lists != 5 {
+					t.Errorf("markers %q after %d listings, want %q after 4 probes and the one listing both passes share", got, r.lists, repaired)
 				}
 			})
 		})
@@ -332,7 +332,9 @@ func TestSeedSweepRetryKeepsItsPlaceAndStops(t *testing.T) {
 		r := newSeedRig(t, nil)
 		settle(time.Second)
 		r.onList = func(_ context.Context, n int) error {
-			if n == 2 || n > 4 {
+			// 1 is the probe, 2 the first attempt, 3 its re-run, which the
+			// later request shares.
+			if n == 2 || n > 3 {
 				return context.DeadlineExceeded
 			}
 			return nil
@@ -362,8 +364,8 @@ func TestSeedSweepRetryKeepsItsPlaceAndStops(t *testing.T) {
 		if err := r.c.Stop(ctx); err != nil {
 			t.Fatalf("Stop: %v", err)
 		}
-		if r.lists != 5 {
-			t.Errorf("%d listings, want 5: no attempt after Stop", r.lists)
+		if r.lists != 4 {
+			t.Errorf("%d listings, want 4: no attempt after Stop", r.lists)
 		}
 	})
 }

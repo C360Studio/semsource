@@ -88,6 +88,10 @@ type Component struct {
 	// its scope clears it or reads it gone or unmarked, so the IDs of a system
 	// no later pass covers stay for the life of the process.
 	staleSeen map[string]string
+	// shared is the listing the last pass left for the waiting requests it
+	// covers, nil when there is none (#733). Only the lifecycle worker and the
+	// pass it runs touch it.
+	shared *passListing
 	// Test seams, nil in production: onLifecyclePass observes every finished
 	// pass, onLifecycleStat every path probe, and beforeLifecycleAdmit runs
 	// between a request's validation and its admission to the queue.

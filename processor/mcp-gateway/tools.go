@@ -22,7 +22,7 @@ type AddSourceInput struct {
 	Path      string   `json:"path,omitempty" jsonschema:"absolute filesystem path on the server to index in place (a mounted repo/worktree); must be under an allowlisted root"`
 	URL       string   `json:"url,omitempty" jsonschema:"remote URL (git remote or http url) — an alternative to path"`
 	Branch    string   `json:"branch,omitempty" jsonschema:"git branch or ref to track"`
-	Language  string   `json:"language,omitempty" jsonschema:"primary code language (go, typescript, javascript, java, python, svelte)"`
+	Language  string   `json:"language,omitempty" jsonschema:"primary code language (go, typescript, javascript, java, python, svelte, rust, c, cpp)"`
 	Languages []string `json:"languages,omitempty" jsonschema:"code languages to parse for repo/ast sources (wins over language when both set)"`
 	Version   string   `json:"version,omitempty" jsonschema:"explicit source version (e.g. v1.9.0) — enables code_changes between versions of the same project; omit for version-independent ingestion"`
 	Project   string   `json:"project,omitempty" jsonschema:"explicit project identity shared across versioned registrations of one dependency (versions correspond BY project); omit to derive from the path"`
