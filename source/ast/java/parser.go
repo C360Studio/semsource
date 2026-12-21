@@ -51,7 +51,6 @@ type Parser struct {
 	selfByScope map[string]*classMembers
 	memberCache map[string]cachedMembers
 	classMemo   map[string]classResolution // type-name resolution, this ParseFile only
-	packageMemo map[string]bool            // packageDeclares, this ParseFile only
 	classFields map[string]typedField
 }
 
@@ -108,7 +107,6 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.selfByScope = p.collectFileMembers(rootNode, content)
 	p.classFields = nil
 	p.classMemo = make(map[string]classResolution)
-	p.packageMemo = nil
 	p.sourceRoots = make(map[string][]string)
 	p.fqnMemo = make(map[string]fqnResult)
 	p.ambiguousFQNs = make(map[string]bool)

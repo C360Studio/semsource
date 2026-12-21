@@ -591,27 +591,57 @@ public class UserFilter extends Filter<User> {
 	})
 }
 
-// TestGenericOverrideProofScopes: a name proves its type only where it was
-// written (#824, review round 2 on #830), in a Maven layout with src/main/java
-// and src/test/java, each shape on a class and an interface chain, every
-// fixture compiled with javac 21 and its call checked with javap. A type
-// variable's bound is read in the header that declares it, so Users' bound
-// User is r2.User, not the member type its body declares (no link), while
-// Plain's save(User) is its erasure (links). Type-argument names are read by
-// syntax node kind, so two imported 用户 classes are two types (no link). And
-// java.lang is assumed only when no root declares the name in that package:
-// model3.Error in src/main/java is the Error that Reporter in src/test/java
-// means (no link); Warn's Error is java.lang.Error (links). The same holds for
-// a bound inherited from an enclosing type (Outer4.In: its header sees
-// Outer4.User, the enclosing header r2.User) or forwarded through another
-// variable (Fwd, and Outer5.In from an enclosing one); a bound naming a later
-// variable has no known scope and proves nothing, even beside a class of that
-// name (Fw: B's erasure is r2.User, not r2.A), and for a non-ASCII name as the parameter type
-// itself (Single2). A package that does not mirror its directory cannot be
-// read whole, so its Error proves nothing (Moved: no link, a missed one).
+// TestGenericOverrideProofScopes: a name proves its type only from a binding
+// established where it was written, or by the same spelling where lookup is
+// demonstrably equivalent (#824; reviews 2 and 3 on #830 and the judge's
+// ruling on round 3). Maven layouts, at the repository root and in a nested
+// module; every shape on a class and an interface chain where Java allows it;
+// every fixture compiled with javac 21 and its call checked with javap.
+//   - A bound is read only as a direct concrete bound in the header declaring
+//     it: Users' User is r2.User, not its member type (no link), and Plain's
+//     save(User) is its erasure (links). A bound that is a variable, enclosing
+//     (Outer4, Outer5), forwarded (Fwd), later (Fw, beside a class r2.A) or
+//     annotated (Outer6, Fwd2, IFwd2: @NonNull) proves nothing.
+//   - Type-argument names are read by syntax node kind: two imported 用户
+//     classes are two types (Local, ILocal, Single2: no link).
+//   - An unresolved name binds alike only within one file, where no member
+//     type can shadow it: Warn's Error links. Across files it proves nothing,
+//     whatever package or source root holds a namesake: Reporter, IReporter
+//     (model3.Error in src/main/java), Reporter5, IReporter5 (a nested module)
+//     and Moved (a package that does not mirror its directory) give no link.
+//
 // spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
 func TestGenericOverrideProofScopes(t *testing.T) {
 	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"services/billing/core/src/main/java/model5/Error.java": `package model5;
+public class Error {}
+`,
+		"services/billing/core/src/test/java/infra5/Errors5.java": `package infra5;
+public class Errors5 extends Logger5<Error> {}
+`,
+		"services/billing/core/src/test/java/infra5/IErrors5.java": `package infra5;
+public interface IErrors5 extends ILogger5<Error> {}
+`,
+		"services/billing/core/src/test/java/infra5/ILogger5.java": `package infra5;
+public interface ILogger5<T> { void log(T e); }
+`,
+		"services/billing/core/src/test/java/infra5/Logger5.java": `package infra5;
+public class Logger5<T> { public void log(T e) {} }
+`,
+		"services/billing/core/src/test/java/model5/IReporter5.java": `package model5;
+import infra5.IErrors5;
+public interface IReporter5 extends IErrors5 {
+    void log(Error e);
+    default void go(java.lang.Error e) { log(e); }
+}
+`,
+		"services/billing/core/src/test/java/model5/Reporter5.java": `package model5;
+import infra5.Errors5;
+public class Reporter5 extends Errors5 {
+    public void log(Error e) {}
+    public void go(java.lang.Error e) { log(e); }
+}
+`,
 		"src/main/java/api/用户.java": `package api;
 public class 用户 {}
 `,
@@ -645,6 +675,13 @@ public class Fwd<A extends User, B extends A> extends Base<B> {
     public void go(B b) { save(b); }
 }
 `,
+		"src/main/java/r2/Fwd2.java": `package r2;
+public class Fwd2<A extends User, B extends @NonNull A> extends Base<B> {
+    public static class User {}
+    public void save(User x) {}
+    public void go(B b) { save(b); }
+}
+`,
 		"src/main/java/r2/IBase.java": `package r2;
 public interface IBase<T> { void save(T x); }
 `,
@@ -652,6 +689,13 @@ public interface IBase<T> { void save(T x); }
 import java.util.List;
 import api.用户;
 public interface IBatch extends IBase<List<用户>> {}
+`,
+		"src/main/java/r2/IFwd2.java": `package r2;
+public interface IFwd2<A extends User, B extends @NonNull A> extends IBase<B> {
+    class User {}
+    void save(User x);
+    default void go(B b) { save(b); }
+}
 `,
 		"src/main/java/r2/ILocal.java": `package r2;
 import java.util.List;
@@ -676,6 +720,12 @@ public class Local extends Batch {
     public void go(List<api.用户> x) { save(x); }
 }
 `,
+		"src/main/java/r2/NonNull.java": `package r2;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
+@Target(ElementType.TYPE_USE)
+public @interface NonNull {}
+`,
 		"src/main/java/r2/Outer4.java": `package r2;
 public class Outer4<E extends User> {
     public static class User {}
@@ -691,6 +741,15 @@ public class Outer5<E extends User> {
     public abstract class In<B extends E> extends Base<B> {
         public void save(User x) {}
         public void go(B b) { save(b); }
+    }
+}
+`,
+		"src/main/java/r2/Outer6.java": `package r2;
+public class Outer6<E extends User> {
+    public static class User {}
+    public class In<B extends @NonNull E> extends Base<B> {
+        public void save(User u) {}
+        public void go(B x) { save(x); }
     }
 }
 `,
@@ -766,20 +825,25 @@ public class Reporter extends Errors {
 }
 `,
 	}), map[string][]string{
-		"src/main/java/r2/Users.java:Users:go":             nil,
-		"src/main/java/r2/IUsers.java:IUsers:go":           nil,
-		"src/main/java/r2/Plain.java:Plain:go":             {"call src/main/java/r2/Plain.java:Plain:save"},
-		"src/main/java/r2/Local.java:Local:go":             nil,
-		"src/main/java/r2/ILocal.java:ILocal:go":           nil,
-		"src/test/java/model3/Reporter.java:Reporter:go":   nil,
-		"src/test/java/model3/IReporter.java:IReporter:go": nil,
-		"src/main/java/r2/Outer4.java:Outer4:In:go":        nil,
-		"src/main/java/r2/Outer5.java:Outer5:In:go":        nil,
-		"src/main/java/r2/Fw.java:Fw:go":                   nil,
-		"src/main/java/r2/Fwd.java:Fwd:go":                 nil,
-		"src/main/java/r2/Single2.java:Single2:go":         nil,
-		"src/test/java/elsewhere/Moved.java:Moved:go":      nil,
-		"src/test/java/infra/Warn.java:Warn:go":            {"call src/test/java/infra/Warn.java:Warn:log"},
+		"src/main/java/r2/Users.java:Users:go":                                     nil,
+		"src/main/java/r2/IUsers.java:IUsers:go":                                   nil,
+		"src/main/java/r2/Plain.java:Plain:go":                                     {"call src/main/java/r2/Plain.java:Plain:save"},
+		"src/main/java/r2/Local.java:Local:go":                                     nil,
+		"src/main/java/r2/ILocal.java:ILocal:go":                                   nil,
+		"src/test/java/model3/Reporter.java:Reporter:go":                           nil,
+		"src/test/java/model3/IReporter.java:IReporter:go":                         nil,
+		"src/main/java/r2/Outer4.java:Outer4:In:go":                                nil,
+		"src/main/java/r2/Outer5.java:Outer5:In:go":                                nil,
+		"src/main/java/r2/Fw.java:Fw:go":                                           nil,
+		"src/main/java/r2/Outer6.java:Outer6:In:go":                                nil,
+		"src/main/java/r2/Fwd2.java:Fwd2:go":                                       nil,
+		"src/main/java/r2/IFwd2.java:IFwd2:go":                                     nil,
+		"services/billing/core/src/test/java/model5/Reporter5.java:Reporter5:go":   nil,
+		"services/billing/core/src/test/java/model5/IReporter5.java:IReporter5:go": nil,
+		"src/main/java/r2/Fwd.java:Fwd:go":                                         nil,
+		"src/main/java/r2/Single2.java:Single2:go":                                 nil,
+		"src/test/java/elsewhere/Moved.java:Moved:go":                              nil,
+		"src/test/java/infra/Warn.java:Warn:go":                                    {"call src/test/java/infra/Warn.java:Warn:log"},
 	})
 }
 

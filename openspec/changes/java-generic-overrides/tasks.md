@@ -55,6 +55,18 @@
   controls (an erasure override, a java.lang match in the test root); javac-compiled and javap-checked.
 - [x] 6.3 Mutation on the new branches; osh-core rerun; `task lint`, `task verify`, race run.
 
+## 7. Review round 3 (REQUEST CHANGES at cf7470f; judge's ruling, review-rounds-continue: 3)
+
+- [x] 7.1 The judge's replacement: a name proves its type only from a binding established at the occurrence, or by the
+  same spelling where lookup is demonstrably equivalent (one file, no member-type or type-parameter shadowing);
+  `packageMayDeclare`, its memo and the source-root discovery are deleted, and no java.lang identity is assumed across
+  files; a bound proves its erasure only as a direct concrete bound in its declaring header, and a variable or
+  annotated bound is unknown, with no scope chased through earlier, enclosing or later variables.
+- [x] 7.2 Both reported negatives (a nested Maven module; an annotated forwarded bound) on class and interface paths
+  where Java allows, javac-compiled and javap-checked; earlier regressions and the Warn and Plain controls kept.
+- [x] 7.3 Mutation on the new branches; osh-core rerun against b8547c7 with every change inspected; `task lint`,
+  `task verify`, race run.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

@@ -213,8 +213,10 @@ one. No entity ID changes.
   `Users.save`, also through superclass chains and several generic levels. Equal
   erasures alone are not an override, so a same-arity overload such as
   `save(List<Integer>)` beside `Repo<List<String>>` still gives no link, and so
-  does a raw supertype's namesake. A store gains the links when its sources are
-  next parsed. No entity ID changes.
+  does a raw supertype's namesake. Only proof hides the parent's method, so a
+  call whose types are written in two files with no shown binding gives no link:
+  on osh-core one call `main` links is given up this way. A store gains the
+  links when its sources are next parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 
