@@ -308,28 +308,35 @@ func typeDeclKind(nodeType string) (kind ast.CodeEntityType, ok bool) {
 // extractType extracts a type declaration, itself first and then everything it
 // contains, or nothing for any other node.
 func (p *Parser) extractType(node *sitter.Node, content []byte, filePath string, scope []string) []*ast.CodeEntity {
-	var entity *ast.CodeEntity
 	switch kind, _ := typeDeclKind(node.Type()); kind {
-	case ast.TypeClass:
-		return p.extractClass(node, content, filePath, scope)
+	case ast.TypeClass, ast.TypeEnum, ast.TypeStruct:
+		return p.extractClass(node, kind, content, filePath, scope)
 	case ast.TypeInterface:
 		return p.extractInterface(node, content, filePath, scope)
-	case ast.TypeEnum:
-		entity = p.extractEnum(node, content, filePath, scope)
-	case ast.TypeStruct:
-		entity = p.extractRecord(node, content, filePath, scope)
 	}
-	if entity == nil {
-		return nil
-	}
-	return []*ast.CodeEntity{entity}
+	return nil
 }
 
-// extractClass extracts a class entity and all its members.
-// Returns all entities including the class itself and nested entities.
-// scope is the chain of containing class/interface names; methods, fields,
-// and inner classes inherit `scope + [thisClass]` as their own scope.
-func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string, scope []string) []*ast.CodeEntity {
+// memberBody returns the node a type declaration's members are children of: an
+// enum's are in the enum_body_declarations after its constants.
+func memberBody(node *sitter.Node) *sitter.Node {
+	body := node.ChildByFieldName("body")
+	if body == nil || node.Type() != "enum_declaration" {
+		return body
+	}
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		if child := body.NamedChild(i); child.Type() == "enum_body_declarations" {
+			return child
+		}
+	}
+	return nil
+}
+
+// extractClass extracts a class, enum or record entity of the given kind and
+// all its members. Returns all entities including the type itself and nested
+// entities. scope is the chain of containing type names; methods, fields, and
+// inner types inherit `scope + [thisType]` as their own scope.
+func (p *Parser) extractClass(node *sitter.Node, kind ast.CodeEntityType, content []byte, filePath string, scope []string) []*ast.CodeEntity {
 	// Get class name
 	nameNode := node.ChildByFieldName("name")
 	if nameNode == nil {
@@ -337,7 +344,7 @@ func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string
 	}
 	name := string(content[nameNode.StartByte():nameNode.EndByte()])
 
-	entity := ast.NewScopedCodeEntity(p.authority, "java", p.project, ast.TypeClass, scope, name, filePath)
+	entity := ast.NewScopedCodeEntity(p.authority, "java", p.project, kind, scope, name, filePath)
 	entity.StartLine = int(node.StartPoint().Row) + 1
 	entity.EndLine = int(node.EndPoint().Row) + 1
 	entity.Visibility = p.extractVisibility(node, content)
@@ -354,7 +361,7 @@ func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string
 	// Extract body members (methods, fields, inner classes)
 	// Returns all child entities
 	allEntities := []*ast.CodeEntity{entity}
-	if body := node.ChildByFieldName("body"); body != nil {
+	if body := memberBody(node); body != nil {
 		childScope := extendScope(scope, name)
 		childEntities := p.extractClassBody(body, content, entity, filePath, childScope)
 		allEntities = append(allEntities, childEntities...)
@@ -400,21 +407,31 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 		childIDs := make([]string, 0)
 		childScope := extendScope(scope, name)
 
-		// An interface declares constants, not instance fields; scoping the table
-		// to this body keeps an enclosing class's fields out of a default
-		// method's receiver resolution. No inherited merge here — constants
-		// stay out of receiver typing entirely.
+		// An interface's constants, its own and inherited, type a default
+		// method's receivers; scoping the table to this body keeps an enclosing
+		// class's fields out.
 		prevFields := p.classFields
-		p.classFields = ownFieldTable(p.collectFieldTypes(body, content), p.selfRel, strings.Join(childScope, "."))
+		selfRef := classRef{cm: p.selfByScope[strings.Join(childScope, ".")], rel: p.selfRel}
+		p.classFields = p.classFieldsWithInherited(selfRef, p.collectFieldTypes(body, content))
 		defer func() { p.classFields = prevFields }()
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
-			if child.Type() == "method_declaration" {
+			switch child.Type() {
+			case "method_declaration", "annotation_type_element_declaration":
+				// An annotation's element is a method (JLS 9.6.1).
 				method := p.extractMethod(child, content, filePath, entity.ID, childScope)
 				if method != nil {
 					method.ContainedBy = entity.ID
 					childIDs = append(childIDs, method.ID)
 					allEntities = append(allEntities, method)
+				}
+				continue
+			case "constant_declaration":
+				for _, field := range p.extractFieldDeclaration(child, content, filePath, childScope) {
+					field.ContainedBy = entity.ID
+					field.Visibility = ast.VisibilityPublic // implicitly (JLS 9.3)
+					childIDs = append(childIDs, field.ID)
+					allEntities = append(allEntities, field)
 				}
 				continue
 			}
@@ -429,52 +446,6 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 	}
 
 	return allEntities
-}
-
-// extractEnum extracts an enum entity.
-func (p *Parser) extractEnum(node *sitter.Node, content []byte, filePath string, scope []string) *ast.CodeEntity {
-	// Get enum name
-	nameNode := node.ChildByFieldName("name")
-	if nameNode == nil {
-		return nil
-	}
-	name := string(content[nameNode.StartByte():nameNode.EndByte()])
-
-	entity := ast.NewScopedCodeEntity(p.authority, "java", p.project, ast.TypeEnum, scope, name, filePath)
-	entity.StartLine = int(node.StartPoint().Row) + 1
-	entity.EndLine = int(node.EndPoint().Row) + 1
-	entity.Visibility = p.extractVisibility(node, content)
-
-	entity.DocComment = p.docCommentWithMetadata(node, content,
-		strings.Join(p.extractAnnotations(node, content), "\n"))
-
-	// Extract implemented interfaces
-	entity.Implements = p.parentIDs(p.extractInterfaceNames(node, content), filePath, scope)
-
-	return entity
-}
-
-// extractRecord extracts a record entity (Java 14+).
-func (p *Parser) extractRecord(node *sitter.Node, content []byte, filePath string, scope []string) *ast.CodeEntity {
-	// Get record name
-	nameNode := node.ChildByFieldName("name")
-	if nameNode == nil {
-		return nil
-	}
-	name := string(content[nameNode.StartByte():nameNode.EndByte()])
-
-	entity := ast.NewScopedCodeEntity(p.authority, "java", p.project, ast.TypeStruct, scope, name, filePath)
-	entity.StartLine = int(node.StartPoint().Row) + 1
-	entity.EndLine = int(node.EndPoint().Row) + 1
-	entity.Visibility = p.extractVisibility(node, content)
-
-	entity.DocComment = p.docCommentWithMetadata(node, content,
-		strings.Join(p.extractAnnotations(node, content), "\n"))
-
-	// Extract implemented interfaces
-	entity.Implements = p.parentIDs(p.extractInterfaceNames(node, content), filePath, scope)
-
-	return entity
 }
 
 // extractMethod extracts a method entity.
@@ -608,8 +579,14 @@ func (p *Parser) extractClassBody(body *sitter.Node, content []byte, classEntity
 				allChildEntities = append(allChildEntities, method)
 			}
 
-		case "constructor_declaration":
-			ctor := p.extractConstructor(child, content, filePath, classEntity.ID, scope)
+		case "constructor_declaration", "compact_constructor_declaration":
+			// A record's compact constructor is its canonical one: it takes the
+			// record's components as its parameters.
+			sigNode := child
+			if child.Type() == "compact_constructor_declaration" {
+				sigNode = body.Parent()
+			}
+			ctor := p.extractConstructor(child, sigNode, content, filePath, classEntity.ID, scope)
 			if ctor != nil {
 				ctor.ContainedBy = classEntity.ID
 				childIDs = append(childIDs, ctor.ID)
@@ -637,8 +614,9 @@ func (p *Parser) extractClassBody(body *sitter.Node, content []byte, classEntity
 	return allChildEntities
 }
 
-// extractConstructor extracts a constructor entity.
-func (p *Parser) extractConstructor(node *sitter.Node, content []byte, filePath string, receiverID string, scope []string) *ast.CodeEntity {
+// extractConstructor extracts a constructor entity. sigNode holds its
+// parameters: the constructor itself, or a compact constructor's record.
+func (p *Parser) extractConstructor(node, sigNode *sitter.Node, content []byte, filePath string, receiverID string, scope []string) *ast.CodeEntity {
 	// Get constructor name
 	nameNode := node.ChildByFieldName("name")
 	if nameNode == nil {
@@ -647,7 +625,7 @@ func (p *Parser) extractConstructor(node *sitter.Node, content []byte, filePath 
 	name := string(content[nameNode.StartByte():nameNode.EndByte()])
 
 	entity := ast.NewScopedCodeEntity(p.authority, "java", p.project, ast.TypeMethod, scope, name, filePath)
-	entity.ID = p.callableID(scope, name, filePath, p.signatureIn(node, content, true, scope).suffix)
+	entity.ID = p.callableID(scope, name, filePath, p.signatureIn(sigNode, content, true, scope).suffix)
 	entity.StartLine = int(node.StartPoint().Row) + 1
 	entity.EndLine = int(node.EndPoint().Row) + 1
 	entity.Visibility = p.extractVisibility(node, content)
@@ -660,7 +638,7 @@ func (p *Parser) extractConstructor(node *sitter.Node, content []byte, filePath 
 	entity.Signature = renderMethodSignature(node, content)
 
 	// Extract parameters
-	if params := node.ChildByFieldName("parameters"); params != nil {
+	if params := sigNode.ChildByFieldName("parameters"); params != nil {
 		entity.Parameters = p.extractParameters(params, content, filePath, p.typeVarsAt(node, content, scope), scope)
 	}
 

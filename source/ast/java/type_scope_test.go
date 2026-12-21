@@ -373,13 +373,13 @@ class Service extends Exception { Service at; }`}, map[string][]string{svc + ":a
 	}
 }
 
-// TestParseFile_UnindexedMembersGiveNoCall: a call whose receiver type is a
-// record or enum links to nothing until #819. What such a type declares, its
-// accessors and its implicit methods (Enum.name) are not indexed, so an override
-// cannot be told from a method it inherits. A class receiver still links, and an
-// annotation's element, not indexed either, gives nothing.
+// TestParseFile_CallsOnRecordsAndEnums: a call on a record or enum links to the
+// method it declares or truly inherits (#819), in every layout a type can be
+// declared in. A record accessor and Enum.name(), which Java supplies with no
+// declaration, give no link and hide the interface's method of that name. An
+// annotation's element links.
 // spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
-func TestParseFile_UnindexedMembersGiveNoCall(t *testing.T) {
+func TestParseFile_CallsOnRecordsAndEnums(t *testing.T) {
 	const svc = "a/Service.java:Service"
 	const named = `package a;
 public interface Named { default String title() { return "default"; } default String name() { return ""; } }`
@@ -409,10 +409,15 @@ public interface Named { default String title() { return "default"; } default St
 		}
 		return out
 	}
-	receivers := map[string][]string{
-		svc + ":run": {}, svc + ":label": {}, svc + ":other": {}, svc + ":state": {},
-		svc + ":plainName": {}, svc + ":plainTitle": {},
-		svc + ":kept": {"call a/Named.java:Named:title"},
+	// receivers gives the expected calls with Line and State declared at
+	// line and state, the labels their declaring layout gives them.
+	receivers := func(line, state string) map[string][]string {
+		return map[string][]string{
+			svc + ":run": {"call " + line + ":title"}, svc + ":label": {},
+			svc + ":other": {"call a/Named.java:Named:title"}, svc + ":state": {"call " + state + ":title"},
+			svc + ":plainName": {}, svc + ":plainTitle": {"call a/Named.java:Named:title"},
+			svc + ":kept": {"call a/Named.java:Named:title"},
+		}
 	}
 	for _, tc := range []struct {
 		name  string
@@ -421,11 +426,14 @@ public interface Named { default String title() { return "default"; } default St
 	}{
 		{"types inherited from another file", map[string]string{"a/Named.java": named,
 			"a/Codec.java":   "package a;\npublic interface Codec {" + types + "}",
-			"a/Service.java": "package a;\npublic class Service implements Codec {" + uses + "}"}, receivers},
+			"a/Service.java": "package a;\npublic class Service implements Codec {" + uses + "}"},
+			receivers("a/Codec.java:Codec:Line", "a/Codec.java:Codec:State")},
 		{"types nested in the caller", map[string]string{"a/Named.java": named,
-			"a/Service.java": "package a;\npublic class Service {" + types + uses + "}"}, receivers},
+			"a/Service.java": "package a;\npublic class Service {" + types + uses + "}"},
+			receivers("a/Service.java:Service:Line", "a/Service.java:Service:State")},
 		{"top-level types of the caller's file", map[string]string{"a/Named.java": named,
-			"a/Service.java": "package a;\npublic class Service {" + uses + "}" + types}, receivers},
+			"a/Service.java": "package a;\npublic class Service {" + uses + "}" + types},
+			receivers("a/Service.java:Line", "a/Service.java:State")},
 		{"top-level types, each in its own file", map[string]string{"a/Named.java": named,
 			"a/Line.java":    "package a;\npublic record Line(int n) implements Named { @Override public String title() { return \"line\"; } }",
 			"a/Label.java":   "package a;\npublic record Label(String title) implements Named {}",
@@ -433,10 +441,11 @@ public interface Named { default String title() { return "default"; } default St
 			"a/State.java":   "package a;\npublic enum State implements Named { ON, OFF; public String title() { return \"state\"; } }",
 			"a/Plain.java":   "package a;\npublic enum Plain implements Named { ON }",
 			"a/Kept.java":    "package a;\npublic class Kept implements Named {}",
-			"a/Service.java": "package a;\npublic class Service {" + uses + "}"}, receivers},
+			"a/Service.java": "package a;\npublic class Service {" + uses + "}"},
+			receivers("a/Line.java:Line", "a/State.java:State")},
 		{"an annotation's element", map[string]string{
 			"a/Service.java": "package a;\n@interface Tag { String value(); }\nclass Service { String run(Tag t) { return t.value(); } }"},
-			map[string][]string{svc + ":run": {}}},
+			map[string][]string{svc + ":run": {"call a/Service.java:Tag:value"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := typeEdges(t, tc.files)

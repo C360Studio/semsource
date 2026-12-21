@@ -195,11 +195,19 @@ interface declarations of one signature give no edge at any distance, and so doe
 an override of a generic parent's method, since its erased parameter types
 differ (#824).
 
-**A call on a record or enum gives no edge, even when the type inherits the
-method from an interface** (#819). Its own methods, record accessors and implicit
-methods such as `Enum.name()` are not indexed, so the parser cannot tell an
-inherited method from one the type declares itself. `code_impact` on an interface
-method therefore misses callers that hold a record or enum.
+**A call on a record or enum links to the method it declares or inherits**
+(#819). What Java supplies with no declaration gives no edge: a record's
+accessors and implicit canonical constructor, an enum's `values()` and
+`valueOf`, and what `java.lang.Record` or `java.lang.Enum` declares (`name()`,
+`ordinal()`, `compareTo`, `equals`, `hashCode`, `toString` …). Such a member
+also hides an interface method of the same signature, as Java does, while a
+declaration of that signature wins over it. A compact constructor is the
+record's canonical constructor. An interface constant, own or inherited, and a
+record component type a receiver like a field and win over a type imported
+under the same name. A receiver that is an array or varargs constant or
+component, or an enum constant, gives no edge: its name stops the lookup, so
+neither the element type nor an import answers. An enum constant's own body is
+an anonymous class and stays inert; the constants are not entities.
 
 ### Multi-module repos
 

@@ -19,12 +19,11 @@ type memberType struct {
 	access fieldAccess
 }
 
-// memberTypes reads the types a type declaration's body declares directly. An
-// enum's or record's are left out: parser.go emits no entity for them.
+// memberTypes reads the types a type declaration's body declares directly.
 func memberTypes(node *sitter.Node, content []byte) map[string]memberType {
-	body := node.ChildByFieldName("body")
+	body := memberBody(node)
 	kind, _ := typeDeclKind(node.Type())
-	if body == nil || kind != ast.TypeClass && kind != ast.TypeInterface {
+	if body == nil {
 		return nil
 	}
 	types := make(map[string]memberType)

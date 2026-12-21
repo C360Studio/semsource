@@ -35,9 +35,10 @@ import (
 const ancestorDepthCap = 12
 
 // classMembers records, for one type declaration, exactly the member entities
-// parser.go creates for it — nothing more. That parity is load-bearing: an enum
-// or record body yields no member entities there, so naming one here would point
-// a call edge at an entity that does not exist.
+// parser.go creates for it, plus the members Java gives a record or enum with
+// no declaration (implicit, never a call target). That parity is load-bearing:
+// naming anything else here would point a call edge at an entity that does not
+// exist.
 type classMembers struct {
 	name string
 	kind ast.CodeEntityType
@@ -136,8 +137,8 @@ func (p *Parser) collectFileMembers(root *sitter.Node, content []byte) map[strin
 }
 
 // collectTypeMembers records one type declaration and recurses into the nested
-// types that parser.go also extracts: every type declared in a class or
-// interface body (typeDeclKind), and none declared in an enum or record body.
+// types that parser.go also extracts: every type declared in its body
+// (typeDeclKind, memberBody).
 func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []string, outerVars map[string]string,
 	byScope map[string]*classMembers) {
 	kind, ok := typeDeclKind(node.Type())
@@ -161,40 +162,81 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 	}
 	byScope[cm.scope()] = cm
 
-	body := node.ChildByFieldName("body")
-	if body == nil {
-		return
-	}
-	switch node.Type() {
-	case "class_declaration":
+	if body := memberBody(node); body != nil {
 		cm.fields = p.collectMemberFieldTypes(body, content)
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
 			switch child.Type() {
-			case "method_declaration":
+			case "method_declaration", "annotation_type_element_declaration":
 				cm.addMethod(child, content)
 			case "constructor_declaration":
 				if child.ChildByFieldName("name") != nil {
 					cm.ctors = append(cm.ctors, callableSignature(child, content, true, cm.typeVars))
 				}
+			case "compact_constructor_declaration":
+				cm.ctors = append(cm.ctors, callableSignature(node, content, true, cm.typeVars))
 			default:
 				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
 			}
 		}
-	case "interface_declaration", "annotation_type_declaration":
-		for i := 0; i < int(body.NamedChildCount()); i++ {
-			child := body.NamedChild(i)
-			if child.Type() == "method_declaration" {
-				cm.addMethod(child, content)
-				continue
-			}
-			p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
-		}
 	}
-	// enum_declaration / record_declaration deliberately expose no members:
-	// extractEnum and extractRecord create the type entity and stop, so a call
-	// to an enum method has no entity to target and must stay inert
-	// (methodCandidates).
+	cm.addImplicit(node, content)
+}
+
+// addImplicit records the members Java gives a record or enum without a
+// declaration here: a record's accessors and canonical constructor, an enum's
+// values and valueOf, and what java.lang.Record or java.lang.Enum declares. A
+// call that can bind one gives no edge (selectByArity, methodIDIn), and one
+// hides an interface's method it implements, as Java does. A declaration of the
+// same signature wins over it.
+func (cm *classMembers) addImplicit(node *sitter.Node, content []byte) {
+	method := func(types ...string) callableSig {
+		return callableSig{key: "method(" + strings.Join(types, ",") + ")", types: types,
+			params: len(types), access: accessPublic, implicit: true}
+	}
+	var sigs []callableSig
+	var names []string
+	add := func(name string, sig callableSig) { names, sigs = append(names, name), append(sigs, sig) }
+	switch cm.kind {
+	case ast.TypeStruct:
+		if params := node.ChildByFieldName("parameters"); params != nil {
+			for i := 0; i < int(params.NamedChildCount()); i++ {
+				param := params.NamedChild(i)
+				if param.Type() == "spread_parameter" {
+					if d := param.NamedChild(int(param.NamedChildCount()) - 1); d != nil {
+						param = d // the variable_declarator holds the name
+					}
+				}
+				if name := param.ChildByFieldName("name"); name != nil {
+					add(string(content[name.StartByte():name.EndByte()]), method())
+				}
+			}
+		}
+		canonical := callableSignature(node, content, true, cm.typeVars)
+		if !slices.ContainsFunc(cm.ctors, func(c callableSig) bool { return c.key == canonical.key }) {
+			canonical.implicit = true
+			cm.ctors = append(cm.ctors, canonical)
+		}
+	case ast.TypeEnum:
+		add("values", method())
+		add("valueOf", method("String"))
+		add("valueOf", method("Class", "String"))
+		add("name", method())
+		add("ordinal", method())
+		add("compareTo", method(cm.name))
+		add("getDeclaringClass", method())
+		add("describeConstable", method())
+	default:
+		return
+	}
+	add("equals", method("Object"))
+	add("hashCode", method())
+	add("toString", method())
+	// Appended after the declarations, so methodCandidates keeps a declaration
+	// of the same signature and drops the implicit one.
+	for i, name := range names {
+		cm.methods[name] = append(cm.methods[name], sigs[i])
+	}
 }
 
 // addMethod records one method_declaration's overload signature under its name,
@@ -435,15 +477,8 @@ type overloadCandidate struct {
 // ambiguous. Ancestors whose names do not resolve in-tree contribute nothing
 // and do not stop the walk (Q1, option B): a unique in-repo match still links.
 //
-// A record or enum receiver has no candidates. Its own methods, accessors and
-// implicit ones are not read, and any of them may hide the inherited one.
-//
-// shortcut: inherited calls on records and enums get no edge, until #819 indexes
-// what they declare.
+// A record's or enum's implicit members (addImplicit) take part as its own.
 func (p *Parser) methodCandidates(start classRef, method string) []overloadCandidate {
-	if start.cm.kind == ast.TypeStruct || start.cm.kind == ast.TypeEnum {
-		return nil
-	}
 	chain := p.superclassChain(start)
 	var classDecls []overloadCandidate // nearest first
 	for i, cr := range chain {
@@ -864,28 +899,76 @@ func (p *Parser) collectFieldTypes(body *sitter.Node, content []byte) map[string
 // crosses to a subclass, package-private crosses only within the package.
 func (p *Parser) collectMemberFieldTypes(body *sitter.Node, content []byte) map[string]fieldDecl {
 	fields := make(map[string]fieldDecl)
-	for i := 0; i < int(body.NamedChildCount()); i++ {
-		child := body.NamedChild(i)
-		if child.Type() != "field_declaration" {
-			continue
+	// reserve records a name this change introduces with no type when it holds
+	// an array: the entry stops the lookup, so neither the element type nor a
+	// type import of that name answers a call on it (D3, D4).
+	reserve := func(name *sitter.Node, typeName string, array bool, access fieldAccess) {
+		if name == nil {
+			return
 		}
-		typeName := p.extractTypeReference(child.ChildByFieldName("type"), content)
-		if typeName == "" {
-			continue
+		if array {
+			typeName = ""
 		}
-		access := fieldAccessOf(child, content)
-		for j := 0; j < int(child.NamedChildCount()); j++ {
-			decl := child.NamedChild(j)
-			if decl.Type() != "variable_declarator" {
-				continue
+		fields[string(content[name.StartByte():name.EndByte()])] = fieldDecl{typeName: typeName, access: access}
+	}
+	switch decl := body.Parent(); {
+	case decl == nil:
+	case decl.Type() == "record_declaration":
+		// A record component is a private field of the record (JLS 8.10.3).
+		if params := decl.ChildByFieldName("parameters"); params != nil {
+			for i := 0; i < int(params.NamedChildCount()); i++ {
+				switch param := params.NamedChild(i); param.Type() {
+				case "formal_parameter":
+					typeNode := param.ChildByFieldName("type")
+					reserve(param.ChildByFieldName("name"), p.extractTypeReference(typeNode, content),
+						isArrayDecl(typeNode, param), accessPrivate)
+				case "spread_parameter":
+					for j := 0; j < int(param.NamedChildCount()); j++ {
+						if d := param.NamedChild(j); d.Type() == "variable_declarator" {
+							reserve(d.ChildByFieldName("name"), "", true, accessPrivate)
+						}
+					}
+				}
 			}
-			if nameNode := decl.ChildByFieldName("name"); nameNode != nil {
-				name := string(content[nameNode.StartByte():nameNode.EndByte()])
-				fields[name] = fieldDecl{typeName: typeName, access: access}
+		}
+	case decl.Type() == "enum_body":
+		// An enum constant is a field of its enum; a call on one has no target.
+		for i := 0; i < int(decl.NamedChildCount()); i++ {
+			if c := decl.NamedChild(i); c.Type() == "enum_constant" {
+				reserve(c.ChildByFieldName("name"), "", true, accessPrivate)
 			}
 		}
 	}
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		child := body.NamedChild(i)
+		if child.Type() != "field_declaration" && child.Type() != "constant_declaration" {
+			continue
+		}
+		typeNode := child.ChildByFieldName("type")
+		typeName := p.extractTypeReference(typeNode, content)
+		access := fieldAccessOf(child, content)
+		constant := child.Type() == "constant_declaration"
+		if constant {
+			access = accessPublic // an interface's constant (JLS 9.3)
+		}
+		for j := 0; j < int(child.NamedChildCount()); j++ {
+			decl := child.NamedChild(j)
+			if decl.Type() != "variable_declarator" || typeName == "" && !(constant && isArrayDecl(typeNode, decl)) {
+				continue
+			}
+			// shortcut: a class's array field types its receiver by the element
+			// type, as before #819; only constants are reserved, until a corpus
+			// shows a call on an array field.
+			reserve(decl.ChildByFieldName("name"), typeName, constant && isArrayDecl(typeNode, decl), access)
+		}
+	}
 	return fields
+}
+
+// isArrayDecl reports a declaration of an array: an array type, or C-style
+// dimensions on the declarator (`int x[]`).
+func isArrayDecl(typeNode, declarator *sitter.Node) bool {
+	return typeNode != nil && typeNode.Type() == "array_type" || declarator.ChildByFieldName("dimensions") != nil
 }
 
 // fieldAccessOf reads a field_declaration's access modifier; no modifier is
@@ -951,10 +1034,8 @@ func (p *Parser) classFieldsWithInherited(start classRef, own map[string]string)
 		// file's package and imports, not the subclass's (a same-named type
 		// in the subclass's package must not capture it).
 		//
-		// A name two same-depth ancestors declare differently is dropped.
-		// In valid Java this level-conflict path is structurally unreachable
-		// (single class inheritance = one class per BFS level; interfaces
-		// contribute no fields), so it exists as a guard, not a behavior.
+		// A name two same-depth ancestors declare differently is dropped: two
+		// interfaces' constants, which Java rejects only where one is used.
 		levelSeen := make(map[string]typedField)
 		levelDrop := make(map[string]bool)
 		for _, cr := range next {
@@ -1096,7 +1177,7 @@ func (p *Parser) methodIDIn(start classRef, method string, argc int) string {
 		return ""
 	}
 	c, ok := selectByArity(p.methodCandidates(start, method), argc)
-	if !ok {
+	if !ok || c.sig.implicit {
 		return ""
 	}
 	return p.callableID(c.decl.cm.methodScope, method, c.decl.rel, c.sig.suffix)
@@ -1118,7 +1199,7 @@ func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callS
 		cands = append(cands, overloadCandidate{sig: sig})
 	}
 	c, ok := selectByArity(cands, argc)
-	if !ok {
+	if !ok || c.sig.implicit {
 		return ""
 	}
 	return p.callableID(cm.methodScope, cm.name, rel, c.sig.suffix)

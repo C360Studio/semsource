@@ -1,0 +1,242 @@
+package java
+
+import (
+	"testing"
+
+	"github.com/c360studio/semsource/source/ast"
+)
+
+// Tests for java-type-members (#819): what a record, enum, interface or
+// annotation declares is an entity, and calls on records and enums link to what
+// the type declares or truly inherits. IDs are literals; a callable's suffix is
+// the first 6 hex of SHA-256 over its key, computed by hand:
+// method() b33946, method(int) 279702, method(String) c6e67c, method(Object)
+// 4593de, method(java.lang.Object) b8f67c, ctor() 035558, ctor(int) 28dd4d, ctor(String) d12b40, ctor(int,int)
+// 1fff4c, ctor(String[]) d23837.
+
+const javaID = "acme.test-platform.test.java."
+
+// TestParseFile_TypeMembersAreEntities: each method, constructor, field and
+// nested type a record or enum declares, each interface constant and each
+// annotation element is an entity its type contains; an enum constant, its body,
+// a record accessor and values() are not.
+// spec: code-reference-resolution / A Java signature or field type binds to the nearest scope or to nothing
+func TestParseFile_TypeMembersAreEntities(t *testing.T) {
+	ents := parseTree(t, map[string]string{"a/A.java": `package a;
+enum Status {
+    NEW { void hidden() {} };
+    private int n;
+    Status() {}
+    boolean open() { return true; }
+    static class Map {}
+}
+record Point(int x) {
+    Point {}
+    Point(String s) { this(0); }
+    static int ZERO = 0;
+    int twice() { return 2 * x; }
+    record Inner() {}
+}
+interface Limits { int MAX = 10, MIN = 1; }
+@interface Tag { String value(); int LIMIT = 3; }
+`})
+	byID := map[string]*ast.CodeEntity{}
+	for _, e := range ents {
+		byID[e.ID] = e
+	}
+	pub, priv := ast.VisibilityPublic, ast.VisibilityPrivate // package-private reads private
+	status, point := javaID+"enum.a-A-java-Status", javaID+"struct.a-A-java-Point"
+	limits, tag := javaID+"interface.a-A-java-Limits", javaID+"interface.a-A-java-Tag"
+	for _, w := range []struct {
+		id, container string
+		kind          ast.CodeEntityType
+		visibility    ast.Visibility
+	}{
+		{javaID + "var.a-A-java-Status-n", status, ast.TypeVar, priv},
+		{javaID + "method.a-A-java-Status-Status-035558", status, ast.TypeMethod, priv},
+		{javaID + "method.a-A-java-Status-open-b33946", status, ast.TypeMethod, priv},
+		{javaID + "class.a-A-java-Status-Map", status, ast.TypeClass, priv},
+		{javaID + "method.a-A-java-Point-Point-28dd4d", point, ast.TypeMethod, priv}, // compact: ctor(int)
+		{javaID + "method.a-A-java-Point-Point-d12b40", point, ast.TypeMethod, priv},
+		{javaID + "var.a-A-java-Point-ZERO", point, ast.TypeVar, priv},
+		{javaID + "method.a-A-java-Point-twice-b33946", point, ast.TypeMethod, priv},
+		{javaID + "struct.a-A-java-Point-Inner", point, ast.TypeStruct, priv},
+		{javaID + "var.a-A-java-Limits-MAX", limits, ast.TypeVar, pub},
+		{javaID + "var.a-A-java-Limits-MIN", limits, ast.TypeVar, pub},
+		{javaID + "method.a-A-java-Tag-value-b33946", tag, ast.TypeMethod, priv},
+		{javaID + "var.a-A-java-Tag-LIMIT", tag, ast.TypeVar, pub},
+	} {
+		e := byID[w.id]
+		if e == nil {
+			t.Errorf("no entity %s", w.id)
+			continue
+		}
+		if e.Type != w.kind || e.Visibility != w.visibility || e.ContainedBy != w.container {
+			t.Errorf("%s = %s, %s, in %s; want %s, %s, in %s",
+				w.id, e.Type, e.Visibility, e.ContainedBy, w.kind, w.visibility, w.container)
+		}
+		if c := byID[w.container]; c == nil || !containsID(c.Contains, w.id) {
+			t.Errorf("%s does not list %s", w.container, w.id)
+		}
+	}
+	for _, e := range ents {
+		switch e.Name {
+		case "NEW", "hidden", "x", "values", "valueOf", "name":
+			t.Errorf("unexpected entity %s", e.ID)
+		}
+	}
+}
+
+// TestRecordAndEnumImplicitMembers: what Java supplies with no declaration gives
+// no link and hides an interface's method of its signature; a declaration of the
+// same signature links; another overload beside an implicit one gives no link.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestRecordAndEnumImplicitMembers(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Shape.java": "package a;\npublic interface Shape { int ordinal(); String toString(); int size(); }",
+		"a/Kind.java": "package a;\npublic enum Kind implements Shape { A;\n" +
+			"  public int size() { return 1; }\n" +
+			"  static Kind parse(String s) { return valueOf(s); }\n}",
+		"a/Point.java": "package a;\npublic record Point(int x) {\n" +
+			"  public String toString() { return \"p\"; }\n" +
+			"  public boolean equals(Object o) { return false; }\n}",
+		"a/Odd.java": "package a;\npublic record Odd(int x) {\n" +
+			"  public boolean equals(Odd o) { return false; }\n}",
+		"a/Full.java": "package a;\npublic record Full(int x) {\n" +
+			"  public boolean equals(java.lang.Object o) { return false; }\n}",
+		"a/Use.java": `package a;
+public class Use {
+  void enums(Kind k) { k.ordinal(); k.toString(); k.name(); k.compareTo(k); Kind.values(); Kind.valueOf("A"); k.hashCode(); }
+  void own(Kind k) { k.size(); Kind.parse("A"); }
+  void records(Point p, Odd o) { p.toString(); p.equals(p); }
+  void overload(Odd o) { o.equals(o); o.x(); o.toString(); }
+  void qualified(Full f) { f.equals(f); }
+}`,
+	})
+	assertNoCalls(t, ents, "enums")
+	assertNoCalls(t, ents, "parse") // valueOf(s) inside the enum
+	assertCallsExactly(t, ents, "own",
+		javaID+"method.a-Kind-java-Kind-size-b33946",
+		javaID+"method.a-Kind-java-Kind-parse-c6e67c")
+	assertCallsExactly(t, ents, "records",
+		javaID+"method.a-Point-java-Point-toString-b33946",
+		javaID+"method.a-Point-java-Point-equals-4593de")
+	assertNoCalls(t, ents, "overload")
+	assertCallsExactly(t, ents, "qualified", javaID+"method.a-Full-java-Full-equals-b8f67c")
+}
+
+// TestRecordConstructors: a compact constructor is the canonical one; an
+// implicit canonical constructor gives no link, and makes a same-arity
+// constructor of other types give none either.
+// spec: code-call-graph / Java constructor calls emit edges to the constructor entity
+func TestRecordConstructors(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Point.java": "package a;\npublic record Point(int x, int y) {\n" +
+			"  public Point { check(x); }\n  public Point(int x) { this(x, 0); }\n" +
+			"  static void check(int v) {}\n}",
+		"a/Size.java": "package a;\npublic record Size(int w) { public Size(String s) { this(1); } }",
+		"a/Pair.java": "package a;\npublic record Pair(int a) { public Pair(int a) { this.a = a; } }",
+		"a/Tags.java": "package a;\npublic record Tags(String... xs) { public Tags {} }",
+		"a/Bare.java": "package a;\npublic record Bare(String... xs) {}",
+		"a/Make.java": `package a;
+public class Make {
+  void two() { new Point(1, 2); }
+  void one() { new Point(1); }
+  void size() { new Size(1); }
+  void pair() { new Pair(1); }
+  void tags() { new Tags("a", "b"); }
+  void bare() { new Bare("a", "b"); }
+}`,
+	})
+	compact := javaID + "method.a-Point-java-Point-Point-1fff4c"
+	assertCallsExactly(t, ents, "two", compact)
+	assertCallsExactly(t, ents, "one", javaID+"method.a-Point-java-Point-Point-28dd4d")
+	var compactCalls []string
+	for _, e := range ents {
+		if e.ID == compact {
+			compactCalls = e.Calls
+		}
+	}
+	if len(compactCalls) != 1 || compactCalls[0] != javaID+"method.a-Point-java-Point-check-279702" {
+		t.Errorf("compact constructor calls %v, want only check", compactCalls)
+	}
+	assertNoCalls(t, ents, "size")
+	assertCallsExactly(t, ents, "pair", javaID+"method.a-Pair-java-Pair-Pair-28dd4d")
+	assertCallsExactly(t, ents, "tags", javaID+"method.a-Tags-java-Tags-Tags-d23837")
+	assertNoCalls(t, ents, "bare")
+}
+
+// TestReceiversThroughConstantsAndComponents: an interface constant, own or
+// inherited, and a record component type a receiver like a field, and win over
+// a type import of the same name; an own field still wins over an inherited
+// constant. An array or varargs one, and an enum constant, keep the name with no
+// target: no edge, never the element type or the import.
+// spec: code-call-graph / Java instance calls resolve through declared receiver types
+func TestReceiversThroughConstantsAndComponents(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Helper.java": "package a;\npublic class Helper { public void help() {} public String name() { return \"\"; } }",
+		"a/Other.java":  "package a;\npublic class Other { public void help() {} }",
+		"a/Item.java":   "package a;\npublic class Item { public Item clone() { return this; } }",
+		"a/Codes.java": "package a;\npublic interface Codes {\n  Helper JSON = new Helper();\n  Item[] ALL = {};\n  Item ONE = new Item();\n" +
+			"  default void own() { JSON.help(); }\n}",
+		"a/Sub.java": "package a;\npublic interface Sub extends Codes { default void sub() { JSON.help(); } }",
+		"a/Use.java": "package a;\nimport com.alibaba.fastjson.JSON;\n" +
+			"public class Use implements Codes {\n  void imported() { JSON.help(); }\n  void array() { ALL.clone(); }\n}",
+		"a/Mine.java": "package a;\npublic class Mine implements Codes {\n  Other JSON;\n  void shadow() { JSON.help(); }\n}",
+		"a/Holder.java": "package a;\npublic record Holder(Helper h, Item[] items, Item... ONE) implements Codes {\n" +
+			"  void component() { h.help(); }\n  void items() { items.clone(); ONE.clone(); }\n}",
+		"a/Batch.java": "package a;\nimport java.util.UUID;\n" +
+			"public record Batch(UUID[] ids) {\n  public UUID[] ids() { return ids.clone(); }\n}",
+		"a/Format.java": "package a;\nimport com.alibaba.fastjson.JSON;\n" +
+			"public enum Format implements Codes { JSON, XML;\n  String key() { return JSON.name(); }\n}",
+	})
+	help := javaID + "method.a-Helper-java-Helper-help-b33946"
+	assertCallsExactly(t, ents, "own", help)
+	assertCallsExactly(t, ents, "sub", help)
+	assertCallsExactly(t, ents, "imported", help)
+	assertCallsExactly(t, ents, "shadow", javaID+"method.a-Other-java-Other-help-b33946")
+	assertCallsExactly(t, ents, "component", help)
+	assertNoCalls(t, ents, "array")
+	assertNoCalls(t, ents, "items")
+	assertNoCalls(t, ents, "ids")
+	assertNoCalls(t, ents, "key")
+}
+
+// TestTypeNestedInRecordOrEnumBinds: a type declared in a record or enum body
+// binds as a field, parameter or return type inside it (memberTypes reads the
+// same bodies the entities come from).
+// spec: code-reference-resolution / A Java signature or field type binds to the nearest scope or to nothing
+func TestTypeNestedInRecordOrEnumBinds(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Ctx.java": "package a;\npublic class Ctx {}",
+		"a/Op.java":  "package a;\npublic enum Op { A; static class Ctx {} Ctx ctx; }",
+		"a/R.java":   "package a;\npublic record R(int n) { record Ctx() {} Ctx make(Ctx c) { return c; } }",
+	})
+	if got := entityNamedIn(t, ents, "ctx", "Op").References; len(got) != 1 || got[0] != javaID+"class.a-Op-java-Op-Ctx" {
+		t.Errorf("Op.ctx references %v, want Op.Ctx", got)
+	}
+	mk := entityNamedIn(t, ents, "make", "R")
+	want := javaID + "struct.a-R-java-R-Ctx"
+	if len(mk.Returns) != 1 || mk.Returns[0] != want || len(mk.Parameters) != 1 || mk.Parameters[0] != want {
+		t.Errorf("R.make returns %v, parameters %v; want %s", mk.Returns, mk.Parameters, want)
+	}
+}
+
+// entityNamedIn returns the one entity named name whose container is named in.
+func entityNamedIn(t *testing.T, ents []*ast.CodeEntity, name, in string) *ast.CodeEntity {
+	t.Helper()
+	names := map[string]string{}
+	for _, e := range ents {
+		names[e.ID] = e.Name
+	}
+	var found []*ast.CodeEntity
+	for _, e := range ents {
+		if e.Name == name && names[e.ContainedBy] == in {
+			found = append(found, e)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("want one %s in %s, got %d", name, in, len(found))
+	}
+	return found[0]
+}
