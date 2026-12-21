@@ -30,7 +30,7 @@
   (`IDataStreamStore.add`, `ICommandStreamStore.add`, two `AbstractModule.init`), and every gained, lost or retargeted
   link is inspected for a wrong link.
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
-- [ ] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
+- [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
 ## 4. Archive
 
