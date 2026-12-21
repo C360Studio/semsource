@@ -100,4 +100,4 @@ Opus 5.5 $4 in, $20 out, $0.20 cache read; Sonnet 5.5 $2, $10, $0.10. Cache writ
 
 ## 5. Archive
 
-- [ ] 5.1 Archive this change after the approving review record.
+- [x] 5.1 Archive this change after the approving review record.
