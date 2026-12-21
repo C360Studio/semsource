@@ -207,6 +207,9 @@ public record Point(double x, double y) {}
 	}
 }
 
+// TestParseFile_Inheritance checks that a class's parents link to the entities
+// their files declare.
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
 func TestParseFile_Inheritance(t *testing.T) {
 	tmpDir := t.TempDir()
 

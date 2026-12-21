@@ -33,9 +33,9 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Rerun the osh-core comparison with the built code, explain every lost link and changed target, and post it.
+- [x] 3.1 Rerun the osh-core comparison with the built code, explain every lost link and changed target, and post it.
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
-- [ ] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration` on the package, once the coordinator
+- [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration` on the package, once the coordinator
   says the machine is free.
 - [x] 3.4 File the follow-ups, for judges to place: #824 (D2) and #825 (D4).
 
