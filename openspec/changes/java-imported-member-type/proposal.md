@@ -1,6 +1,7 @@
 # A bare Java parent imported as a nested member type links to it
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:49789ae3ccb8
 
 Track: quick (one capability, `code-reference-resolution`; one Requirement's text changes and one scenario is added;
 no Requirement added, no exported surface, boot path or gate file). Implements #826.
