@@ -43,6 +43,18 @@
 - [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`, one heavy suite
   at a time.
 
+## Review round 1 (REQUEST CHANGES at `36d4ee9`)
+
+- [x] R1.1 An array receiver keeps its name with no target on every path: fields of any type body, constants,
+  components, parameters (C-style and varargs), locals and for-each variables (`TestArrayReceiversGiveNoEdge`).
+- [x] R1.2 A lambda parameter, inferred or typed, and an instanceof, switch or record pattern variable make the name
+  inert in its method (`TestScopedBindingsShadowComponents`).
+- [x] R1.3 A nested class, enum, record or interface keeps the enclosing type's receiver names with no target; its own
+  fields, parameters and locals win (`TestNestedTypeKeepsEnclosingNames`).
+- [x] R1.4 An annotation element is public; an element and a compact constructor render a signature
+  (`TestParseFile_TypeMembersAreEntities`).
+- [x] R1.5 osh-core rerun, mutation on the new lines, `task lint`, `task verify`, race run of the package.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

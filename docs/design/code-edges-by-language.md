@@ -204,10 +204,14 @@ also hides an interface method of the same signature, as Java does, while a
 declaration of that signature wins over it. A compact constructor is the
 record's canonical constructor. An interface constant, own or inherited, and a
 record component type a receiver like a field and win over a type imported
-under the same name. A receiver that is an array or varargs constant or
-component, or an enum constant, gives no edge: its name stops the lookup, so
-neither the element type nor an import answers. An enum constant's own body is
-an anonymous class and stays inert; the constants are not entities.
+under the same name. A receiver that is an array (a field, constant, component,
+parameter, varargs parameter or local) or an enum constant gives no edge: its
+name stops the lookup, so neither the element type nor an import answers. A
+lambda parameter or pattern variable makes its name inert in the whole method,
+since the parser does not track its scope. A nested type keeps the enclosing
+type's variable names with no target, so a bare name there never falls through
+to a type import. An enum constant's own body is an anonymous class and stays
+inert; the constants are not entities.
 
 ### Multi-module repos
 

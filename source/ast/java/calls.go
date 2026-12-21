@@ -95,6 +95,9 @@ type typedField struct {
 	declRel  string
 	// declScope is the declaring type's dotted scope (classMembers.scope).
 	declScope string
+	// outer marks an enclosing type's name kept with no target in a nested
+	// type's table (withOuterNames): a parameter or local overrides it.
+	outer bool
 }
 
 // scope is the type's scope chain, dotted: its key in a file's type index.
@@ -795,11 +798,13 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	// Conflict is judged on the type NAME: a local that shadows a field with
 	// the same simple name and type overwrites it (nearest declaration), one
 	// with a different type marks the name inert.
+	// An array's arrayType keeps the name with no target; an unread type
+	// (empty) records nothing, as before.
 	note := func(name, typeName string) {
 		if name == "" || typeName == "" {
 			return
 		}
-		if prev, ok := vars[name]; ok && prev.typeName != typeName {
+		if prev, ok := vars[name]; ok && !prev.outer && prev.typeName != typeName {
 			conflicted[name] = true
 		}
 		vars[name] = typedField{typeName: typeName, declRel: p.selfRel, declScope: scope}
@@ -809,8 +814,58 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	}
 	if body := node.ChildByFieldName("body"); body != nil {
 		p.collectLocalTypes(body, content, note)
+		// A lambda parameter or pattern variable may shadow a field only in
+		// its own scope, which the flattened table cannot tell: inert.
+		collectScopedBindings(body, content, func(name string) { conflicted[name] = true })
 	}
 	return vars, conflicted
+}
+
+// collectScopedBindings reports every lambda parameter and pattern variable in
+// a body: `x ->`, `(x, y) ->`, `(T x) ->`, `instanceof T x`, and the variables
+// of a type or record pattern in an instanceof or a switch.
+func collectScopedBindings(node *sitter.Node, content []byte, mark func(name string)) {
+	text := func(n *sitter.Node) {
+		if n != nil && n.Type() == "identifier" {
+			mark(string(content[n.StartByte():n.EndByte()]))
+		}
+	}
+	last := func(n *sitter.Node) *sitter.Node {
+		if c := n.NamedChildCount(); c > 0 {
+			return n.NamedChild(int(c) - 1)
+		}
+		return nil
+	}
+	switch node.Type() {
+	case "lambda_expression":
+		params := node.ChildByFieldName("parameters")
+		if params == nil {
+			break
+		}
+		if params.Type() == "identifier" {
+			text(params)
+			break
+		}
+		for i := 0; i < int(params.NamedChildCount()); i++ {
+			switch param := params.NamedChild(i); param.Type() {
+			case "identifier":
+				text(param)
+			case "formal_parameter":
+				text(param.ChildByFieldName("name"))
+			case "spread_parameter":
+				if d := last(param); d != nil {
+					text(d.ChildByFieldName("name"))
+				}
+			}
+		}
+	case "instanceof_expression":
+		text(node.ChildByFieldName("name"))
+	case "type_pattern", "record_pattern_component":
+		text(last(node))
+	}
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		collectScopedBindings(node.NamedChild(i), content, mark)
+	}
 }
 
 // collectParamTypes records a parameter list's declared types.
@@ -820,19 +875,19 @@ func (p *Parser) collectParamTypes(params *sitter.Node, content []byte, note fun
 		if param.Type() != "formal_parameter" && param.Type() != "spread_parameter" {
 			continue
 		}
-		typeName := p.extractTypeReference(param.ChildByFieldName("type"), content)
+		typeNode := param.ChildByFieldName("type")
 		if nameNode := param.ChildByFieldName("name"); nameNode != nil {
-			note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
+			note(string(content[nameNode.StartByte():nameNode.EndByte()]), p.receiverType(typeNode, param, content))
 			continue
 		}
-		// A spread parameter carries its name in a variable_declarator.
+		// A spread parameter is an array, its name in a variable_declarator.
 		for j := 0; j < int(param.NamedChildCount()); j++ {
 			decl := param.NamedChild(j)
 			if decl.Type() != "variable_declarator" {
 				continue
 			}
 			if nameNode := decl.ChildByFieldName("name"); nameNode != nil {
-				note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
+				note(string(content[nameNode.StartByte():nameNode.EndByte()]), arrayType)
 			}
 		}
 	}
@@ -843,18 +898,18 @@ func (p *Parser) collectParamTypes(params *sitter.Node, content []byte, note fun
 func (p *Parser) collectLocalTypes(node *sitter.Node, content []byte, note func(name, typeName string)) {
 	switch node.Type() {
 	case "local_variable_declaration":
-		typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
+		typeNode := node.ChildByFieldName("type")
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			decl := node.NamedChild(i)
 			if decl.Type() != "variable_declarator" {
 				continue
 			}
 			if nameNode := decl.ChildByFieldName("name"); nameNode != nil {
-				note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
+				note(string(content[nameNode.StartByte():nameNode.EndByte()]), p.receiverType(typeNode, decl, content))
 			}
 		}
 	case "enhanced_for_statement", "resource":
-		typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
+		typeName := p.receiverType(node.ChildByFieldName("type"), node, content)
 		if nameNode := node.ChildByFieldName("name"); nameNode != nil {
 			note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
 		}
@@ -947,19 +1002,15 @@ func (p *Parser) collectMemberFieldTypes(body *sitter.Node, content []byte) map[
 		typeNode := child.ChildByFieldName("type")
 		typeName := p.extractTypeReference(typeNode, content)
 		access := fieldAccessOf(child, content)
-		constant := child.Type() == "constant_declaration"
-		if constant {
+		if child.Type() == "constant_declaration" {
 			access = accessPublic // an interface's constant (JLS 9.3)
 		}
 		for j := 0; j < int(child.NamedChildCount()); j++ {
 			decl := child.NamedChild(j)
-			if decl.Type() != "variable_declarator" || typeName == "" && !(constant && isArrayDecl(typeNode, decl)) {
+			if decl.Type() != "variable_declarator" || typeName == "" && !isArrayDecl(typeNode, decl) {
 				continue
 			}
-			// shortcut: a class's array field types its receiver by the element
-			// type, as before #819; only constants are reserved, until a corpus
-			// shows a call on an array field.
-			reserve(decl.ChildByFieldName("name"), typeName, constant && isArrayDecl(typeNode, decl), access)
+			reserve(decl.ChildByFieldName("name"), typeName, isArrayDecl(typeNode, decl), access)
 		}
 	}
 	return fields
@@ -969,6 +1020,32 @@ func (p *Parser) collectMemberFieldTypes(body *sitter.Node, content []byte) map[
 // dimensions on the declarator (`int x[]`).
 func isArrayDecl(typeNode, declarator *sitter.Node) bool {
 	return typeNode != nil && typeNode.Type() == "array_type" || declarator.ChildByFieldName("dimensions") != nil
+}
+
+// arrayType stands for any array type in a receiver table. No type, imported,
+// in the package or nested, can bear the name, so it resolves to nothing and a
+// call on an array gives no edge.
+const arrayType = "[]"
+
+// receiverType is the type a declared variable gives a call on it: arrayType
+// for an array, whose methods are not its element type's.
+func (p *Parser) receiverType(typeNode, declarator *sitter.Node, content []byte) string {
+	if isArrayDecl(typeNode, declarator) {
+		return arrayType
+	}
+	return p.extractTypeReference(typeNode, content)
+}
+
+// withOuterNames adds to a nested type's receiver table each name the
+// enclosing type's table holds and it does not, with no target: Java binds
+// such a bare name to the enclosing type's variable, never to a type.
+func withOuterNames(table, outer map[string]typedField) map[string]typedField {
+	for name := range outer {
+		if _, ok := table[name]; !ok {
+			table[name] = typedField{outer: true}
+		}
+	}
+	return table
 }
 
 // fieldAccessOf reads a field_declaration's access modifier; no modifier is

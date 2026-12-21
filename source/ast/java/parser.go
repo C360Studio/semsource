@@ -412,7 +412,7 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 		// class's fields out.
 		prevFields := p.classFields
 		selfRef := classRef{cm: p.selfByScope[strings.Join(childScope, ".")], rel: p.selfRel}
-		p.classFields = p.classFieldsWithInherited(selfRef, p.collectFieldTypes(body, content))
+		p.classFields = withOuterNames(p.classFieldsWithInherited(selfRef, p.collectFieldTypes(body, content)), prevFields)
 		defer func() { p.classFields = prevFields }()
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
@@ -422,6 +422,9 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 				method := p.extractMethod(child, content, filePath, entity.ID, childScope)
 				if method != nil {
 					method.ContainedBy = entity.ID
+					if child.Type() == "annotation_type_element_declaration" {
+						method.Visibility = ast.VisibilityPublic // public abstract (JLS 9.6.1)
+					}
 					childIDs = append(childIDs, method.ID)
 					allEntities = append(allEntities, method)
 				}
@@ -471,7 +474,7 @@ func (p *Parser) extractMethod(node *sitter.Node, content []byte, filePath strin
 		joinAnnotationsAndModifiers(
 			p.extractAnnotations(node, content),
 			p.extractModifiers(node, content)))
-	entity.Signature = renderMethodSignature(node, content)
+	entity.Signature = renderMethodSignature(node, node.ChildByFieldName("parameters"), content)
 	bound := p.typeVarsAt(node, content, scope)
 
 	// Extract parameters
@@ -564,7 +567,7 @@ func (p *Parser) extractClassBody(body *sitter.Node, content []byte, classEntity
 	// exactly like own fields (#141, the OSH rootPerm gap).
 	prevFields := p.classFields
 	selfRef := classRef{cm: p.selfByScope[strings.Join(scope, ".")], rel: p.selfRel}
-	p.classFields = p.classFieldsWithInherited(selfRef, p.collectFieldTypes(body, content))
+	p.classFields = withOuterNames(p.classFieldsWithInherited(selfRef, p.collectFieldTypes(body, content)), prevFields)
 	defer func() { p.classFields = prevFields }()
 
 	for i := 0; i < int(body.NamedChildCount()); i++ {
@@ -635,7 +638,7 @@ func (p *Parser) extractConstructor(node, sigNode *sitter.Node, content []byte, 
 		joinAnnotationsAndModifiers(
 			p.extractAnnotations(node, content),
 			p.extractModifiers(node, content)))
-	entity.Signature = renderMethodSignature(node, content)
+	entity.Signature = renderMethodSignature(node, sigNode.ChildByFieldName("parameters"), content)
 
 	// Extract parameters
 	if params := sigNode.ChildByFieldName("parameters"); params != nil {
@@ -758,30 +761,37 @@ func joinAnnotationsAndModifiers(annotations, modifiers []string) string {
 
 // renderMethodSignature builds a concise signature string for a Java method
 // or constructor by slicing source from the method name through the parameter
-// list (and `throws` clause when present). Returns "" when the layout is
-// unexpected. Annotations and modifiers are intentionally excluded so the
-// signature stays focused on shape.
-func renderMethodSignature(node *sitter.Node, content []byte) string {
+// list (and `throws` clause when present). params is the declaration's
+// parameter list: an annotation element has none and renders `()`, and a
+// compact constructor takes its record's. Annotations and modifiers are
+// intentionally excluded so the signature stays focused on shape.
+func renderMethodSignature(node, params *sitter.Node, content []byte) string {
 	nameNode := node.ChildByFieldName("name")
 	if nameNode == nil {
 		return ""
 	}
-	end := uint32(0)
-	if params := node.ChildByFieldName("parameters"); params != nil {
-		end = params.EndByte()
-	}
-	if throws := node.ChildByFieldName("throws"); throws != nil && throws.EndByte() > end {
-		end = throws.EndByte()
-	}
-	if end <= nameNode.StartByte() {
-		return ""
-	}
-
 	prefix := ""
 	if returnType := node.ChildByFieldName("type"); returnType != nil {
 		prefix = strings.TrimSpace(string(content[returnType.StartByte():returnType.EndByte()])) + " "
 	}
-	body := strings.TrimSpace(string(content[nameNode.StartByte():end]))
+	text := func(n *sitter.Node) string { return string(content[n.StartByte():n.EndByte()]) }
+	throws := node.ChildByFieldName("throws")
+	var body string
+	if params != nil && params.StartByte() > nameNode.StartByte() {
+		end := params.EndByte()
+		if throws != nil && throws.EndByte() > end {
+			end = throws.EndByte()
+		}
+		body = string(content[nameNode.StartByte():end])
+	} else {
+		body = text(nameNode) + "()"
+		if params != nil {
+			body = text(nameNode) + text(params)
+		}
+		if throws != nil {
+			body += " " + text(throws)
+		}
+	}
 	return strings.Join(strings.Fields(prefix+body), " ")
 }
 

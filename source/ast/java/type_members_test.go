@@ -63,7 +63,7 @@ interface Limits { int MAX = 10, MIN = 1; }
 		{javaID + "struct.a-A-java-Point-Inner", point, ast.TypeStruct, priv},
 		{javaID + "var.a-A-java-Limits-MAX", limits, ast.TypeVar, pub},
 		{javaID + "var.a-A-java-Limits-MIN", limits, ast.TypeVar, pub},
-		{javaID + "method.a-A-java-Tag-value-b33946", tag, ast.TypeMethod, priv},
+		{javaID + "method.a-A-java-Tag-value-b33946", tag, ast.TypeMethod, pub},
 		{javaID + "var.a-A-java-Tag-LIMIT", tag, ast.TypeVar, pub},
 	} {
 		e := byID[w.id]
@@ -85,6 +85,24 @@ interface Limits { int MAX = 10, MIN = 1; }
 			t.Errorf("unexpected entity %s", e.ID)
 		}
 	}
+	for id, want := range map[string]string{
+		javaID + "method.a-A-java-Tag-value-b33946":     "String value()",
+		javaID + "method.a-A-java-Point-Point-28dd4d":   "Point(int x)",
+		javaID + "method.a-A-java-Point-Point-d12b40":   "Point(String s)",
+		javaID + "method.a-A-java-Status-open-b33946":   "boolean open()",
+		javaID + "method.a-A-java-Status-Status-035558": "Status()",
+	} {
+		if e := byID[id]; e == nil || e.Signature != want {
+			t.Errorf("%s signature = %q, want %q", id, signatureOf(e), want)
+		}
+	}
+}
+
+func signatureOf(e *ast.CodeEntity) string {
+	if e == nil {
+		return "<no entity>"
+	}
+	return e.Signature
 }
 
 // TestRecordAndEnumImplicitMembers: what Java supplies with no declaration gives
@@ -239,4 +257,133 @@ func entityNamedIn(t *testing.T, ents []*ast.CodeEntity, name, in string) *ast.C
 		t.Fatalf("want one %s in %s, got %d", name, in, len(found))
 	}
 	return found[0]
+}
+
+// TestArrayReceiversGiveNoEdge: a call on an array runs the array's method, never
+// its element type's: a field, constant, component, parameter (C-style and
+// varargs) or local that is an array keeps its name with no target, so neither
+// the element type nor a type import answers. A scalar of the same type links.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestArrayReceiversGiveNoEdge(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Item.java": "package a;\npublic class Item { public Item clone() { return this; } }",
+		"a/Snapshot.java": `package a;
+import java.util.UUID;
+public record Snapshot(int n) {
+  static final UUID[] EMPTY = {};
+  UUID[] ids() { return EMPTY.clone(); }
+  UUID[] safe(UUID[] input) { return input.clone(); }
+  static Item shadow = null;
+  void cstyle(Item shadow[]) { shadow.clone(); }
+  void spread(Item... shadow) { shadow.clone(); }
+  void local() { Item[] shadow = null; shadow.clone(); }
+  void localC() { Item shadow[] = null; shadow.clone(); }
+  void inTree(Item[] items) { items.clone(); }
+  void scalar(UUID u, Item i) { u.toString(); i.clone(); }
+  void loop(UUID[] all) { for (UUID u : all) { u.toString(); } }
+  void caught() { try { Item e = null; e.clone(); } catch (Error e) { throw e; } }
+  record Nested(Item[] parts) { void copy() { parts.clone(); } }
+}`,
+		"a/Kinds.java": "package a;\nimport java.util.UUID;\npublic enum Kinds { A;\n" +
+			"  static UUID[] ALL = {};\n  void all() { ALL.clone(); }\n}",
+		"a/Wild.java": "package a;\nimport java.util.*;\npublic class Wild { void wild(UUID[] xs) { xs.clone(); } }",
+		"a/Old.java": "package a;\nimport java.util.UUID;\npublic class Old {\n" +
+			"  UUID[] keys;\n  void old() { keys.clone(); }\n}",
+	})
+	for _, caller := range []string{"ids", "safe", "cstyle", "spread", "local", "localC", "inTree", "copy", "all", "old", "wild"} {
+		assertNoCalls(t, ents, caller)
+	}
+	assertCallsExactly(t, ents, "scalar", "external:java.util.UUID.toString", javaID+"method.a-Item-java-Item-clone-b33946")
+	assertCallsExactly(t, ents, "loop", "external:java.util.UUID.toString")
+	// osh-core's SubmissionPublisherRetroflow.tryStart shape: a catch parameter
+	// of a java.lang type beside a local of the same name keeps the local's link.
+	assertCallsExactly(t, ents, "caught", javaID+"method.a-Item-java-Item-clone-b33946")
+}
+
+// TestScopedBindingsShadowComponents: a lambda parameter, typed or not, and a
+// pattern variable in an instanceof or a switch, of a record pattern too, shadow
+// a component of the same name in their scope, so a call on the name gives no
+// edge; a lambda that captures the component, and a plain use, still link.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestScopedBindingsShadowComponents(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/User.java":  "package a;\npublic class User { public String name() { return \"\"; } }",
+		"a/Group.java": "package a;\npublic class Group { public String name() { return \"\"; } }",
+		"a/Pair.java":  "package a;\npublic record Pair(Group a, Group b) {}",
+		"a/Team.java": `package a;
+import java.util.List;
+public record Team(User owner) {
+  void inferred(List<Group> groups) { groups.forEach(owner -> owner.name()); }
+  void inferredTwo(List<Group> groups) { groups.forEach((owner, n) -> owner.name()); }
+  void typed(List<Group> groups) { groups.forEach((Group owner) -> owner.name()); }
+  String pattern(Object value) { if (value instanceof Group owner) { return owner.name(); } return ""; }
+  String record(Object value) { if (value instanceof Pair(Group owner, Group b)) { return owner.name(); } return ""; }
+  String arrow(Object value) { return switch (value) { case Group owner -> owner.name(); default -> ""; }; }
+  String colon(Object value) { switch (value) { case Group owner: return owner.name(); default: return ""; } }
+  void captures(List<Group> groups) { groups.forEach(g -> owner.name()); }
+  String plain() { return owner.name(); }
+}`,
+		"a/Holder.java": `package a;
+import java.util.List;
+public class Holder {
+  User owner;
+  void inferred(List<Group> groups) { groups.forEach(owner -> owner.name()); }
+}`,
+	})
+	userName, forEach := javaID+"method.a-User-java-User-name-b33946", "external:java.util.List.forEach"
+	for _, caller := range []string{"inferredTwo", "typed", "captures"} {
+		want := []string{forEach}
+		if caller == "captures" {
+			want = append(want, userName)
+		}
+		assertCallsExactly(t, ents, caller, want...)
+	}
+	for _, e := range ents {
+		if e.Name == "inferred" {
+			if len(e.Calls) != 1 || e.Calls[0] != forEach {
+				t.Errorf("%s calls = %v, want only %s", e.ID, e.Calls, forEach)
+			}
+		}
+	}
+	for _, caller := range []string{"pattern", "record", "arrow", "colon"} {
+		assertNoCalls(t, ents, caller)
+	}
+	assertCallsExactly(t, ents, "plain", userName)
+}
+
+// TestNestedTypeKeepsEnclosingNames: a bare name a nested type does not declare
+// binds to the enclosing type's variable, an enum constant or an interface
+// constant, never to a type imported under that name; with no target there, the
+// call gives no edge. A nearer field or parameter of the nested type wins.
+// spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
+func TestNestedTypeKeepsEnclosingNames(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"a/Group.java": "package a;\npublic class Group { public String name() { return \"\"; } }",
+		"a/Format.java": `package a;
+import java.util.UUID;
+public enum Format { UUID, XML;
+  static class Writer { String key() { return UUID.name(); } }
+  static class Shadow { Group UUID; String nearField() { return UUID.name(); } }
+  static class Param { String nearParam(Group UUID) { return UUID.name(); } }
+  interface Named { default String named() { return UUID.name(); } }
+}`,
+		"a/Identifiers.java": `package a;
+import java.util.UUID;
+public interface Identifiers {
+  Group UUID = new Group();
+  class Builder { String label() { return UUID.name(); } }
+  enum Kind { JSON; String kind() { return UUID.name(); } }
+}`,
+		"a/Codec.java": `package a;
+import com.alibaba.fastjson.JSON;
+public interface Codec {
+  enum Kind { JSON; String k() { return JSON.name(); } }
+}`,
+	})
+	groupName := javaID + "method.a-Group-java-Group-name-b33946"
+	for _, caller := range []string{"key", "label", "kind", "k", "named"} {
+		assertNoCalls(t, ents, caller)
+	}
+	assertCallsExactly(t, ents, "nearField", groupName)
+	assertCallsExactly(t, ents, "nearParam", groupName)
 }
