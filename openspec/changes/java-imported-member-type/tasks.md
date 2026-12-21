@@ -10,7 +10,8 @@
   to `changed`, beside an `app.Listener` namesake; class `extends` and `implements` through the same import; a static
   import of the member type; a deeper member (`import lib.A.B.C`); a generic outer; a receiver, field, local and
   construction typed by the imported name; a nested name written through it (`Listener.Sub`); a member import from a
-  sibling source root.
+  sibling source root; `import lib.Response.Error` with `class Failure extends Error` and its inherited call to
+  `report`, beside a class extending plain `java.lang.Error` as the control.
 - [ ] 1.2 Guards, no wrong edge: an enclosing type's own or inherited member type of the same name; an enclosing type
   extending an unread type; a method type variable and a local type of that name; an on-demand import of the outer's
   members; a same-named type in the package with no import; a static import naming a field, not a type; an import
@@ -21,9 +22,8 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 `calls.go`: a bare name whose single-type or static import names a nested type of an in-tree file binds
-  through `dottedOuter` (in `resolveClassUncached`, and with method shadows in `resolveWritten`); `dottedOuter`'s import
-  step resolves the imported name as a file, else as its longest in-tree file prefix plus `memberTypePath`.
+- [ ] 2.1 For an explicit nested-type import, apply the shared occurrence binding before builtin classification in both
+  `parentIDs` and the class resolver. An uncertain binding gives no edge. Preserve builtin behavior for other names.
 - [ ] 2.2 This delta; `docs/design/code-edges-by-language.md` limit line; `ROADMAP.md` line.
 
 ## 3. Verification

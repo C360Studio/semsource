@@ -4,11 +4,10 @@
 
 ### Requirement: A Java parent type binds as Java resolves its name
 
-Each Java `extends` or `implements` type SHALL give an edge when it resolves in-tree. A bare name SHALL bind to a
-member type an enclosing type declares or inherits, innermost first, else to the file's, imported or same-package type;
-an imported nested type binds as a dotted name's first type. A dotted name's first type SHALL bind only where no nearer
-binding is possible, never retried as a package; later segments bind as strict members. An ancestor outside the tree
-is passed over. Doubt SHALL give no edge.
+Java extends and implements SHALL link to proved in-tree types. Search enclosing members innermost first, then file,
+imports and package. For an imported nested type or the first type of a dotted name, stop if a nearer binding is
+possible, including through an unread ancestor. Never retry uncertainty as a package. Resolve later members strictly.
+Other bare names skip unread ancestors. Doubt SHALL give no edge.
 
 #### Scenario: A Java interface extends several interfaces
 - **GIVEN** `A.java` with `interface A extends B, Repo<String> {}`, and `B.java` and `Repo.java` in the same package
@@ -41,6 +40,6 @@ is passed over. Doubt SHALL give no edge.
 - **THEN** `JdkMap.Entry` gives no edge and no marker, and the external outer keeps its `external:` marker
 
 #### Scenario: A Java bare parent imported as a nested member type
-- **GIVEN** `lib/Events.java` with `class Events { interface Listener { void changed(); } }`, `app/Listener.java` with `interface Listener {}`, and `app/Subscriber.java` with `import lib.Events.Listener;` and `interface Subscriber extends Listener { default void notifyChange() { changed(); } }`
+- **GIVEN** `lib/Events.java` with `public class Events { public interface Listener { void changed(); } }`, `app/Listener.java` with `interface Listener {}`, and `app/Subscriber.java` with `import lib.Events.Listener;` and `interface Subscriber extends Listener { default void notifyChange() { changed(); } }`
 - **WHEN** `Subscriber.java` is parsed
 - **THEN** `Subscriber` extends `Events.Listener`, by the ID built against `lib/Events.java`, and `notifyChange` calls `Listener.changed`
