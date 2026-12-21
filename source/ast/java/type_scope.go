@@ -47,7 +47,12 @@ func memberTypes(node *sitter.Node, content []byte) map[string]memberType {
 // superInterfaceNames reads an interface's extends clause, a child the grammar
 // gives no field name.
 func (p *Parser) superInterfaceNames(node *sitter.Node, content []byte) []string {
-	var names []string
+	return p.typeNames(superInterfaceNodes(node), content)
+}
+
+// superInterfaceNodes returns the types an interface's extends clause lists.
+func superInterfaceNodes(node *sitter.Node) []*sitter.Node {
+	var types []*sitter.Node
 	for i := 0; i < int(node.NamedChildCount()); i++ {
 		clause := node.NamedChild(i)
 		if clause.Type() != "extends_interfaces" {
@@ -56,10 +61,20 @@ func (p *Parser) superInterfaceNames(node *sitter.Node, content []byte) []string
 		for j := 0; j < int(clause.NamedChildCount()); j++ {
 			list := clause.NamedChild(j)
 			for k := 0; k < int(list.NamedChildCount()); k++ {
-				if name := p.extractTypeReference(list.NamedChild(k), content); name != "" {
-					names = append(names, name)
-				}
+				types = append(types, list.NamedChild(k))
 			}
+		}
+	}
+	return types
+}
+
+// typeNames returns each type's name as extractTypeReference reads it,
+// skipping one it cannot read.
+func (p *Parser) typeNames(types []*sitter.Node, content []byte) []string {
+	var names []string
+	for _, t := range types {
+		if name := p.extractTypeReference(t, content); name != "" {
+			names = append(names, name)
 		}
 	}
 	return names

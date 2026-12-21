@@ -56,6 +56,12 @@ type classMembers struct {
 	// hash.
 	typeVars map[string]string
 	supers   []string // extends + implements, as written
+	// superArgs holds, per supers entry, its type arguments as written: each
+	// erased (`Repo<List<User>>` gives `List`) with its own type arguments
+	// kept beside; nil when it is raw or an argument is a wildcard. typeParams
+	// lists this type's own type variables in order: superBindings pairs them.
+	superArgs  [][]typeArg
+	typeParams []string
 	// fields maps a class body's field names to their declared type and
 	// visibility. Carried here so an INHERITED field can type a receiver:
 	// `rootPerm.m()` in a subclass of the class declaring `public final
@@ -117,6 +123,70 @@ func outerScope(scope string) string {
 type classRef struct {
 	cm  *classMembers
 	rel string
+	// args binds cm's own type variables, for an ancestor reached through a
+	// parameterized supertype (superBindings), or the start's to themselves
+	// (withOwnArgs); nil on a generic ancestor means it is raw.
+	args map[string]typeArg
+}
+
+// typeArg is a type variable's argument: an erased type name with its array
+// brackets, the file and scope it was written in, where it resolves, and its
+// own type arguments as written. varKey is set when the argument is itself a
+// type variable, naming which one, so only that variable matches it.
+type typeArg struct {
+	text, rel, scope string
+	args             string
+	argVars          bool
+	varKey           string
+}
+
+// withOwnArgs binds the walk's start type's own variables to themselves, so
+// an ancestor's parameter written through one is that variable, compared by
+// identity; a nil args map then means only a raw ancestor.
+func withOwnArgs(start classRef) classRef {
+	start.args = make(map[string]typeArg, len(start.cm.typeParams))
+	for _, v := range start.cm.typeParams {
+		start.args[v] = typeArg{text: start.cm.typeVars[v], rel: start.rel, scope: start.cm.scope(),
+			varKey: classKey(start) + "#" + v}
+	}
+	return start
+}
+
+// superBindings binds the type variables of child's i-th supertype parent to
+// the arguments child wrote for it. An argument that is one of child's own
+// variables takes child's binding, so a chain `Leaf extends Mid<User>`,
+// `Mid<U> extends Base<U>` binds Base's variable to User. Returns nil, so
+// every parent variable erases, when child or the supertype is raw or the
+// argument count does not match.
+func superBindings(child classRef, i int, parent *classMembers) map[string]typeArg {
+	if i >= len(child.cm.superArgs) {
+		return nil
+	}
+	args := child.cm.superArgs[i]
+	if len(args) == 0 || len(args) != len(parent.typeParams) ||
+		(len(child.cm.typeParams) > 0 && child.args == nil) {
+		return nil
+	}
+	header := outerScope(child.cm.scope())
+	out := make(map[string]typeArg, len(args))
+	for j, a := range args {
+		base := strings.TrimRight(a.text, "[]")
+		dims := a.text[len(base):]
+		arg := a
+		arg.rel, arg.scope = child.rel, header
+		if b, own := child.args[base]; own && a.args == "" {
+			arg = b
+			arg.text += dims
+			if arg.varKey != "" {
+				arg.varKey += dims
+			}
+		} else if bound, enclosing := child.cm.typeVars[base]; enclosing && a.args == "" {
+			arg = typeArg{text: bound + dims, rel: child.rel, scope: child.cm.scope(),
+				varKey: classKey(child) + "#" + base + dims}
+		}
+		out[parent.typeParams[j]] = arg
+	}
+	return out
 }
 
 // callScope is the per-method context call resolution runs against.
@@ -160,9 +230,10 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 		methodScope: extendScope(scope, name),
 		methods:     make(map[string][]callableSig),
 		typeVars:    typeVarBounds(node.ChildByFieldName("type_parameters"), content, outerVars),
-		supers:      p.superNames(node, content),
+		typeParams:  typeParamNames(node.ChildByFieldName("type_parameters"), content),
 		memberTypes: memberTypes(node, content),
 	}
+	cm.supers, cm.superArgs = p.superNames(node, content, cm.typeVars)
 	byScope[cm.scope()] = cm
 
 	if body := memberBody(node); body != nil {
@@ -264,16 +335,76 @@ func (cm *classMembers) addMethod(decl *sitter.Node, content []byte) {
 }
 
 // superNames returns a type's extends and implements targets as written, an
-// interface's extends clause included.
-func (p *Parser) superNames(node *sitter.Node, content []byte) []string {
-	var supers []string
-	if superclass := node.ChildByFieldName("superclass"); superclass != nil {
-		if name := p.extractTypeReference(superclass, content); name != "" {
-			supers = append(supers, name)
+// interface's extends clause included, and each one's type arguments.
+func (p *Parser) superNames(node *sitter.Node, content []byte, vars map[string]string) (names []string, args [][]typeArg) {
+	var types []*sitter.Node
+	if superclass := node.ChildByFieldName("superclass"); superclass != nil && superclass.NamedChildCount() > 0 {
+		types = append(types, superclass.NamedChild(0))
+	}
+	types = append(types, superInterfaceNodes(node)...)
+	for _, t := range append(types, interfaceNodes(node)...) {
+		if name := p.extractTypeReference(t, content); name != "" {
+			names = append(names, name)
+			args = append(args, typeArgTexts(t, content, vars))
 		}
 	}
-	supers = append(supers, p.superInterfaceNames(node, content)...)
-	return append(supers, p.extractInterfaceNames(node, content)...)
+	return names, args
+}
+
+// typeArgTexts returns a supertype's type arguments, each erased as
+// sigTypeText erases a parameter type but with type variables kept by name,
+// and its own type arguments kept beside (shapeOf). Nil when the type is raw
+// or an argument is a wildcard, which Java rejects in a supertype.
+func typeArgTexts(t *sitter.Node, content []byte, vars map[string]string) []typeArg {
+	if t.Type() == "annotated_type" {
+		t = t.NamedChild(int(t.NamedChildCount()) - 1)
+	}
+	if t == nil || t.Type() != "generic_type" {
+		return nil
+	}
+	var list *sitter.Node
+	for i := 0; i < int(t.NamedChildCount()); i++ {
+		if c := t.NamedChild(i); c.Type() == "type_arguments" {
+			list = c
+		}
+	}
+	if list == nil {
+		return nil
+	}
+	var args []typeArg
+	for i := 0; i < int(list.NamedChildCount()); i++ {
+		arg := list.NamedChild(i)
+		switch arg.Type() {
+		case "line_comment", "block_comment":
+			continue
+		case "wildcard":
+			return nil
+		}
+		sh := shapeOf(arg, content, nil, vars)
+		args = append(args, typeArg{text: sigTypeText(arg, content, nil), args: sh.args, argVars: sh.argVars})
+	}
+	return args
+}
+
+// typeParamNames lists the type variables a type_parameters node declares.
+func typeParamNames(node *sitter.Node, content []byte) []string {
+	if node == nil {
+		return nil
+	}
+	var names []string
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		tp := node.NamedChild(i)
+		if tp.Type() != "type_parameter" {
+			continue
+		}
+		for j := 0; j < int(tp.NamedChildCount()); j++ {
+			if c := tp.NamedChild(j); c.Type() == "type_identifier" {
+				names = append(names, string(content[c.StartByte():c.EndByte()]))
+				break
+			}
+		}
+	}
+	return names
 }
 
 // fileMembers returns another file's type index.
@@ -482,6 +613,7 @@ type overloadCandidate struct {
 //
 // A record's or enum's implicit members (addImplicit) take part as its own.
 func (p *Parser) methodCandidates(start classRef, method string) []overloadCandidate {
+	start = withOwnArgs(start)
 	chain := p.superclassChain(start)
 	var classDecls []overloadCandidate // nearest first
 	for i, cr := range chain {
@@ -542,16 +674,24 @@ const (
 	typesDistinct
 )
 
-// compareSigs compares two declarations' signatures. Another kind or arity, or
-// any distinct parameter pair, is distinct; all pairs same is same; otherwise
-// unknown. A varargs `T...` is erased to `T[]` as Java erases it, so it matches
-// an array override; the winning declaration keeps its own varargs flag for
-// arity selection. The entity ID keeps its written-name suffix.
+// compareSigs compares two declarations' signatures, a the nearer. Another
+// kind or arity, or any distinct parameter pair, is distinct; all pairs same is
+// same; otherwise unknown. Where a supertype's type argument replaces a
+// parameter's type variable, overrides decides instead: same or unknown. A
+// varargs `T...` is erased to `T[]` as Java erases it, so it matches an array
+// override; the winning declaration keeps its own varargs flag for arity
+// selection. The entity ID keeps its written-name suffix.
 func (p *Parser) compareSigs(a, b overloadCandidate) typeMatch {
 	ak, _, _ := strings.Cut(a.sig.key, "(")
 	bk, _, _ := strings.Cut(b.sig.key, "(")
 	if ak != bk || a.sig.params != b.sig.params || len(a.sig.types) != len(b.sig.types) {
 		return typesDistinct
+	}
+	if substitutes(a) || substitutes(b) {
+		if p.overrides(a, b) {
+			return typesSame
+		}
+		return typesUnknown
 	}
 	at, bt := p.paramTypes(a.decl, a.sig), p.paramTypes(b.decl, b.sig)
 	result := typesSame
@@ -627,46 +767,134 @@ func (a paramType) couldOnlyBe(fqn string) typeMatch {
 // paramTypes resolves sig's parameter types as written in cr's file and scope.
 // Known: a primitive, an in-tree type, a full or explicitly imported name, a
 // java.lang built-in, an Outer.Inner whose Outer is one of those. A name on
-// demand, or spelled through such a name, is not; compare weighs it by its file's package and wildcard imports.
+// demand, or spelled through such a name, is not; compare weighs it by its
+// file's package and wildcard imports.
 func (p *Parser) paramTypes(cr classRef, sig callableSig) []paramType {
+	out := make([]paramType, len(sig.types))
+	for i, t := range sig.types {
+		out[i] = p.paramType(t, cr.rel, cr.cm.scope())
+	}
+	return out
+}
+
+// adaptedParam is one parameter of a declaration as a member of the walk's
+// start type (JLS 8.4.2): its erasure, plus what erasure drops.
+type adaptedParam struct {
+	erased    paramType
+	varKey    string // the class type variable it is, by identity, with brackets
+	methodVar bool
+	args      string // its type arguments as written
+	argsRel   string // the file they were written in
+	argVars   bool   // they name a type variable
+}
+
+// substitutes reports whether a parameter of c is typed by a type variable
+// its supertype path binds (#824).
+func substitutes(c overloadCandidate) bool {
+	for _, sh := range c.sig.shapes {
+		if _, ok := c.decl.args[sh.classVar]; ok && sh.classVar != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// adapted resolves c's parameters with its class's bound type variables
+// replaced by their arguments, each resolved where it was written. An unbound
+// one keeps its identity.
+func (p *Parser) adapted(c overloadCandidate) []adaptedParam {
+	cr := c.decl
+	out := make([]adaptedParam, len(c.sig.types))
+	for i, t := range c.sig.types {
+		var sh paramShape
+		if i < len(c.sig.shapes) {
+			sh = c.sig.shapes[i]
+		}
+		dims := t[len(strings.TrimRight(t, "[]")):]
+		ap := adaptedParam{erased: p.paramType(t, cr.rel, cr.cm.scope()), methodVar: sh.methodVar,
+			args: sh.args, argsRel: cr.rel, argVars: sh.argVars}
+		if arg, ok := cr.args[sh.classVar]; ok && sh.classVar != "" {
+			ap.erased = p.paramType(arg.text+dims, arg.rel, arg.scope)
+			ap.args, ap.argsRel, ap.argVars, ap.varKey = arg.args, arg.rel, arg.argVars, arg.varKey
+			if ap.varKey != "" {
+				ap.varKey += dims
+			}
+		} else if sh.classVar != "" {
+			ap.varKey = classKey(cr) + "#" + sh.classVar + dims // unbound: an enclosing or raw type's
+		}
+		out[i] = ap
+	}
+	return out
+}
+
+// overrides decides, for a signature with a substituted type variable, whether
+// child overrides parent (#824, the judge's rule on #830): only when child's
+// signature matches parent's adapted to child, or is the erasure of that
+// signature. Equal erasures alone are not enough, so `save(List<Integer>)`
+// beside `Repo<List<String>>.save(T)` and `save(B)` beside `save(T)` with T
+// bound to A are overloads. A method's own type variable never proves a match.
+// Uncertain is false: both stay, and a call of that arity gets no link.
+//
+// shortcut: type arguments match only when written alike in one file with no
+// type variable in them, and a method-generic override of a substituted
+// signature is not matched; both give no link, until a corpus shows the miss.
+func (p *Parser) overrides(child, parent overloadCandidate) bool {
+	cp, pp := p.adapted(child), p.adapted(parent)
+	exact, erasure := true, true
+	for i := range cp {
+		c, q := cp[i], pp[i]
+		sameErased := c.erased.compare(q.erased) == typesSame
+		erasure = erasure && sameErased && c.varKey == "" && !c.methodVar && c.args == ""
+		switch {
+		case c.methodVar || q.methodVar:
+			exact = false
+		case c.varKey != "" || q.varKey != "":
+			exact = exact && c.varKey == q.varKey
+		default:
+			exact = exact && sameErased && c.args == q.args &&
+				(c.args == "" || (c.argsRel == q.argsRel && !c.argVars && !q.argVars))
+		}
+	}
+	return exact || erasure
+}
+
+// paramType resolves one erased type name, with its array brackets, as
+// written in the file rel inside the type at scope.
+func (p *Parser) paramType(t, relPath, scope string) paramType {
 	var onDemand []string
-	for k, fqn := range p.importsFor(cr.rel) {
+	for k, fqn := range p.importsFor(relPath) {
 		if strings.HasSuffix(k, ".*") {
 			onDemand = append(onDemand, fqn)
 		}
 	}
 	slices.Sort(onDemand)
-	out := make([]paramType, len(sig.types))
-	for i, t := range sig.types {
-		base := strings.TrimRight(t, "[]")
-		pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
-			pkg: p.packageFor(cr.rel), onDemand: strings.Join(onDemand, ",")}
-		cm, rel, ext := p.resolveClass(base, cr.rel, cr.cm.scope())
-		first, rest, dotted := strings.Cut(base, ".")
-		if outer := dotted && first != strings.ToLower(first); outer {
-			// Outer.Inner: Outer binds as any name does, then Inner is its member.
-			cm, rel, ext = nil, "", ""
-			if ocm, orel, oext := p.resolveClass(first, cr.rel, cr.cm.scope()); ocm != nil {
-				if cm = p.fileMembers(orel)[ocm.scope()+"."+rest]; cm != nil {
-					rel = orel
-				}
-			} else if oext != "" && strings.Contains(oext, ".") {
-				ext = oext + "." + rest
+	base := strings.TrimRight(t, "[]")
+	pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
+		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ",")}
+	cm, rel, ext := p.resolveClass(base, relPath, scope)
+	first, rest, dotted := strings.Cut(base, ".")
+	if outer := dotted && first != strings.ToLower(first); outer {
+		// Outer.Inner: Outer binds as any name does, then Inner is its member.
+		cm, rel, ext = nil, "", ""
+		if ocm, orel, oext := p.resolveClass(first, relPath, scope); ocm != nil {
+			if cm = p.fileMembers(orel)[ocm.scope()+"."+rest]; cm != nil {
+				rel = orel
 			}
+		} else if oext != "" && strings.Contains(oext, ".") {
+			ext = oext + "." + rest
 		}
-		switch {
-		case cm != nil:
-			pt.binding = classKey(classRef{cm: cm, rel: rel})
-		case ext != "":
-			pt.binding = ext
-		case isBuiltinType(base) && base == strings.ToLower(base):
-			pt.binding = base // a primitive
-		case isBuiltinType(base):
-			pt.binding = "java.lang." + base
-		}
-		out[i] = pt
 	}
-	return out
+	switch {
+	case cm != nil:
+		pt.binding = classKey(classRef{cm: cm, rel: rel})
+	case ext != "":
+		pt.binding = ext
+	case isBuiltinType(base) && base == strings.ToLower(base):
+		pt.binding = base // a primitive
+	case isBuiltinType(base):
+		pt.binding = "java.lang." + base
+	}
+	return pt
 }
 
 // superclassChain is start followed by its in-tree superclasses, nearest first,
@@ -742,13 +970,13 @@ func (p *Parser) interfaceAncestors(chain []classRef) (ifaces []classRef, above 
 // its members are unknown. A java.lang super with no member types is not.
 func (p *Parser) nextAncestors(level []classRef, visited map[string]bool) (next []classRef, unread bool) {
 	for _, cr := range level {
-		for _, super := range cr.cm.supers {
+		for i, super := range cr.cm.supers {
 			scm, srel, _ := p.resolveClass(super, cr.rel, outerScope(cr.cm.scope()))
 			if scm == nil {
 				unread = unread || !p.isJavaLangType(super, cr)
 				continue
 			}
-			ref := classRef{cm: scm, rel: srel}
+			ref := classRef{cm: scm, rel: srel, args: superBindings(cr, i, scm)}
 			if visited[classKey(ref)] {
 				continue
 			}

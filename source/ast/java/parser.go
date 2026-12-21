@@ -895,28 +895,28 @@ func (p *Parser) extractTypeReference(typeNode *sitter.Node, content []byte) str
 // so a naive walk of the field's direct children yields the whole clause text and
 // mis-reads multi-interface declarations.
 func (p *Parser) extractInterfaceNames(node *sitter.Node, content []byte) []string {
+	return p.typeNames(interfaceNodes(node), content)
+}
+
+// interfaceNodes returns the types a type's `implements` clause lists.
+func interfaceNodes(node *sitter.Node) []*sitter.Node {
 	interfaces := node.ChildByFieldName("interfaces")
 	if interfaces == nil {
 		return nil
 	}
-	var names []string
-	collect := func(list *sitter.Node) {
-		for i := 0; i < int(list.NamedChildCount()); i++ {
-			if name := p.extractTypeReference(list.NamedChild(i), content); name != "" {
-				names = append(names, name)
-			}
-		}
-	}
+	list := interfaces
 	for i := 0; i < int(interfaces.NamedChildCount()); i++ {
-		child := interfaces.NamedChild(i)
-		if child.Type() == "type_list" {
-			collect(child)
-			return names
+		if child := interfaces.NamedChild(i); child.Type() == "type_list" {
+			list = child
+			break
 		}
 	}
-	// No wrapping type_list — treat the field's own children as the type list.
-	collect(interfaces)
-	return names
+	// No wrapping type_list: the field's own children are the type list.
+	types := make([]*sitter.Node, 0, list.NamedChildCount())
+	for i := 0; i < int(list.NamedChildCount()); i++ {
+		types = append(types, list.NamedChild(i))
+	}
+	return types
 }
 
 // isBuiltinType returns true if the type is a Java built-in type.

@@ -191,9 +191,18 @@ specific interface overrides it. Two declarations are one override only when
 each parameter names the same type, as resolved in its own file; when that is
 unknown, as for a name imported with a wildcard compared across two packages, the
 call gives no edge, and so do two distinct same-arity overloads. Two unrelated
-interface declarations of one signature give no edge at any distance, and so does
-an override of a generic parent's method, since its erased parameter types
-differ (#824).
+interface declarations of one signature give no edge at any distance.
+
+**A call through an override of a generic parent's method links to the
+override** (#824). Each ancestor carries the type arguments its child wrote
+(`Repo<User>` binds `T` to `User`), through superclass and interface chains and
+through a child's own variable. Where a parameter's type variable is replaced,
+the parent is hidden only when the child's signature matches the parent's so
+adapted, or is its erasure; equal erasures alone are not an override, so
+`save(List<Integer>)` beside `Repo<List<String>>.save(T)` gives no edge. A raw
+supertype keeps the parent erased. Type arguments must be written alike in one
+file with no type variable in them, and a method-generic override of a
+substituted signature is not matched: both give no edge.
 
 **A call on a record or enum links to the method it declares or inherits**
 (#819). What Java supplies with no declaration gives no edge: a record's

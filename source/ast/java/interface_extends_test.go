@@ -202,23 +202,192 @@ class Use {
 	})
 }
 
-// TestGenericOverrideGivesNoCall: an override of a generic parent's method is
-// written with other parameter types, so a call through it sees two methods of
-// one arity and links neither, until #824; so does a true overload beside it.
+// TestGenericOverrideLinks: a supertype's type arguments fill in the parent's
+// type variables before an override is compared (#824), through interface and
+// class parents, superclass chains past a private method, nested generics,
+// wildcards inside a parameter type, arrays and varargs of a type variable, a
+// bound, an enclosing type's variable (but not beside another variable of one
+// bound: Outer2.In2) and a method's own type parameter, and a
+// child that is the erasure of the adapted parent (ErasedBox). Equal erasures
+// alone are not an override: the judge's three cases (ListBatch, Split,
+// UserStore) keep both methods, and so does a method's own variable written
+// like the class's in a type argument (Shadow), and a type argument written
+// alike in two files that import different types (LeafUsers), and a raw
+// child's namesake where the parent's bound is wider (TightRaw). A raw supertype keeps the erased parameter, so
+// its namesake is an overload; so is any same-arity method beside an inherited
+// generic one, and those give no link. Every fixture compiles with javac 21.
 // spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
-func TestGenericOverrideGivesNoCall(t *testing.T) {
+func TestGenericOverrideLinks(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"app/Holder.java": `package app;
+public class Holder<T> { void save(T t) {} }
+`,
+		"app/LeafUsers.java": `package app;
+import java.util.List;
+import other.User;
+class LeafUsers extends MidUsers {
+    void save(List<User> l) {}
+    void go(List<User> l) { save(l); }
+}
+`,
+		"app/MidUsers.java": `package app;
+import java.util.List;
+import model.User;
+class MidUsers extends Holder<List<User>> {}
+`,
+		"app/OtherRepo.java": `package app;
+import model.User;
+import repo.Repo;
+public abstract class OtherRepo implements Repo<other.User> { public void save(User u) {} }
+`,
+		"app/Shapes.java": `package app;
+import java.util.List;
+import model.User;
+import repo.Repo;
+class Batch {}
+class Base<T> { void save(T t) {} }
+class Impl extends Base<User> { void save(User u) {} }
+class Mid<U> extends Base<U> { private void save(String s) {} }
+class Leaf extends Mid<User> { void save(User u) {} }
+class MidOver<U> extends Base<U> { void save(U u) {} }
+class RawImpl extends Base { void save(User u) {} }
+class RawLeaf extends Mid { void save(User u) {} }
+class BatchImpl extends Base<User> { void save(Batch b) {} }
+interface Named<N> extends Repo<N> {}
+interface People extends Named<User> { void save(User u); }
+interface Batches extends Repo<User> { void save(Batch b); }
+interface Sink<T> { void put(List<? extends T> xs); }
+class ListSink implements Sink<User> { public void put(List<? extends User> xs) {} }
+class Lists implements Repo<List<User>> { public void save(List<User> l) {} }
+interface Arr<T> { void all(T[] xs); }
+class ArrImpl implements Arr<User> { public void all(User[] xs) {} }
+class ArrArr implements Arr<User[]> { public void all(User[][] xs) {} }
+interface Va<T> { void add(T... xs); }
+class VaImpl implements Va<User> { public void add(User... xs) {} }
+interface Gen<T> { <T> void put(T t); }
+class GenImpl implements Gen<User> { public <X> void put(X x) {} }
+abstract class GenUser implements Gen<User> { public void put(User u) {} }
+interface Store<T extends Number> { void keep(T t); }
+class IntStore implements Store<Integer> { public void keep(Integer i) {} }
+class Box<T extends Number> implements Repo<String> { public void save(String s) {} public void save(T t) {} }
+abstract class ListBatch implements Repo<List<String>> { public void save(List<Integer> l) {} }
+abstract class Split<A extends Number, B extends Number> implements Repo<A> { public void save(B b) {} }
+interface Keeper<T> { void save(T t, Class<?> type); }
+interface UserStore extends Keeper<User> { <U extends User> void save(U x, Class<U> type); }
+class Admin extends User {}
+class ErasedBox<T> implements Repo<T> { public void save(Object o) {} }
+class Shadow<U> extends Base<List<U>> {
+    <U> void save(List<U> x) {}
+    void go(List<String> s) { save(s); }
+}
+class Outer2<E extends Number> {
+    abstract class In2<F extends Number> implements Repo<F> {
+        public void save(E e) {}
+        void self(F f) { save(f); }
+    }
+}
+class BoundBox<T extends Number> implements Repo<T> { public void save(T t) {} }
+class Outer<E> { class In implements Repo<E> { public void save(E e) {} void self(E e) { save(e); } } }
+class Shapes {
+    private static class Hidden extends Base<User> { void save(User u) {} }
+    void impl(Impl r, User u) { r.save(u); }
+    void userRepo(UserRepo r, User u) { r.save(u); }
+    void otherRepo(OtherRepo r, User u) { r.save(u); }
+    void leaf(Leaf r, User u) { r.save(u); }
+    void midOver(MidOver<User> r, User u) { r.save(u); }
+    void raw(RawImpl r, User u) { r.save(u); }
+    void rawLeaf(RawLeaf r, User u) { r.save(u); }
+    void batchImpl(BatchImpl r, User u) { r.save(u); }
+    void people(People r, User u) { r.save(u); }
+    void batches(Batches r, User u) { r.save(u); }
+    void listSink(ListSink r, List<User> xs) { r.put(xs); }
+    void lists(Lists r, List<User> xs) { r.save(xs); }
+    void arr(ArrImpl r, User[] xs) { r.all(xs); }
+    void arrArr(ArrArr r, User[][] xs) { r.all(xs); }
+    void va(VaImpl r, User a, User b) { r.add(a, b); }
+    void genImpl(GenImpl r, User u) { r.put(u); }
+    void genUser(GenUser r, User u) { r.put(u); }
+    void intStore(IntStore r) { r.keep(1); }
+    void box(Box<Integer> r) { r.save("x"); }
+    void listBatch(ListBatch r, List<String> l) { r.save(l); }
+    void split(Split<Integer, Double> r) { r.save(1); }
+    void userStore(UserStore r, User u) { r.save(u, Admin.class); }
+    void erasedBox(ErasedBox<User> r, User u) { r.save(u); }
+    void boundBox(BoundBox<Integer> r) { r.save(1); }
+    void hidden(Hidden r, User u) { r.save(u); }
+}
+`,
+		"app/Tight.java": `package app;
+public class Tight<T extends Number> { void save(T t) {} }
+`,
+		"app/TightMid.java": `package app;
+public class TightMid<U extends Integer> extends Tight<U> {}
+`,
+		"app/TightRaw.java": `package app;
+class TightRaw extends TightMid {
+    void save(Integer i) {}
+    void go(Integer i) { save(i); }
+}
+`,
+		"app/UserRepo.java": `package app;
+import model.User;
+import repo.Repo;
+public class UserRepo implements Repo<User> { public void save(User u) {} }
+`,
+		"model/User.java": `package model;
+public class User {}
+`,
+		"other/User.java": `package other;
+public class User {}
+`,
+		"repo/Repo.java": `package repo;
+public interface Repo<T> { void save(T t); }
+`,
+	}), map[string][]string{
+		"app/Shapes.java:Shapes:impl":      {"call app/Shapes.java:Impl:save"},
+		"app/Shapes.java:Shapes:userRepo":  {"call app/UserRepo.java:UserRepo:save"},
+		"app/Shapes.java:Shapes:otherRepo": nil,
+		"app/Shapes.java:Shapes:leaf":      {"call app/Shapes.java:Leaf:save"},
+		"app/Shapes.java:Shapes:midOver":   {"call app/Shapes.java:MidOver:save"},
+		"app/Shapes.java:Shapes:raw":       nil,
+		"app/Shapes.java:Shapes:rawLeaf":   nil,
+		"app/Shapes.java:Shapes:batchImpl": nil,
+		"app/Shapes.java:Shapes:people":    {"call app/Shapes.java:People:save"},
+		"app/Shapes.java:Shapes:batches":   nil,
+		"app/Shapes.java:Shapes:listSink":  {"call app/Shapes.java:ListSink:put"},
+		"app/Shapes.java:Shapes:lists":     {"call app/Shapes.java:Lists:save"},
+		"app/Shapes.java:Shapes:arr":       {"call app/Shapes.java:ArrImpl:all"},
+		"app/Shapes.java:Shapes:arrArr":    {"call app/Shapes.java:ArrArr:all"},
+		"app/Shapes.java:Shapes:va":        {"call app/Shapes.java:VaImpl:add"},
+		"app/Shapes.java:Shapes:genImpl":   {"call app/Shapes.java:GenImpl:put"},
+		"app/Shapes.java:Shapes:genUser":   nil,
+		"app/Shapes.java:Shapes:intStore":  {"call app/Shapes.java:IntStore:keep"},
+		"app/Shapes.java:Shapes:box":       nil,
+		"app/Shapes.java:Shapes:listBatch": nil,
+		"app/Shapes.java:Shapes:split":     nil,
+		"app/Shapes.java:Shapes:userStore": nil,
+		"app/Shapes.java:Shapes:erasedBox": {"call app/Shapes.java:ErasedBox:save"},
+		"app/Shapes.java:Shapes:boundBox":  {"call app/Shapes.java:BoundBox:save"},
+		"app/Shapes.java:Shapes:hidden":    {"call app/Shapes.java:Shapes:Hidden:save"},
+		"app/TightRaw.java:TightRaw:go":    nil,
+		"app/LeafUsers.java:LeafUsers:go":  nil,
+		"app/Shapes.java:Shadow:go":        nil,
+		"app/Shapes.java:Outer2:In2:self":  nil,
+		"app/Shapes.java:Outer:In:self":    {"call app/Shapes.java:Outer:In:save"},
+	})
+}
+
+// TestMismatchedTypeArgumentsGiveNoCall: a supertype given the wrong number of
+// type arguments, as a half-edited file under watch can hold, binds nothing:
+// no panic, and the parent's method stays erased, an overload.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestMismatchedTypeArgumentsGiveNoCall(t *testing.T) {
 	wantEdges(t, parentAndCallEdges(t, map[string]string{"X.java": `
 class User {}
-class Batch {}
 interface Repo<T> { void save(T t); }
-interface Users extends Repo<User> { void save(User u); }
-interface Batches extends Repo<User> { void save(Batch b); }
-class G {
-    void override(Users r, User u) { r.save(u); }
-    void overload(Batches r, User u) { r.save(u); }
-}`}), map[string][]string{
-		"X.java:G:override": nil,
-		"X.java:G:overload": nil,
+interface Pair extends Repo<User, User> { void save(User u); }
+class G { void go(Pair r, User u) { r.save(u); } }`}), map[string][]string{
+		"X.java:G:go": nil,
 	})
 }
 
