@@ -1,6 +1,7 @@
 # A Java nested type written by its full name binds to the in-tree type
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:4f4fb637940f
 
 Track: quick (one capability, `code-reference-resolution`; one Requirement's text changes and one scenario is added;
 no Requirement added, no exported surface, boot path or gate file). Implements #828.

@@ -2,7 +2,6 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Tests in `source/ast/java`, each fixture compiled with javac 21 and checked with javap
 
