@@ -443,3 +443,30 @@ func TestOverridesNeedSameParameterTypes(t *testing.T) {
 		"client/Adapter.java:Adapter:consume": nil,
 	})
 }
+
+// TestVarargsOverrideMatchesArray: `T...` and `T[]` are one erased signature,
+// so an array override of a varargs method, or the reverse, hides it; the
+// winner keeps its own varargs for arity, so a two-argument call still reaches
+// the varargs one. Review round 4.
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestVarargsOverrideMatchesArray(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"log/Logger.java": "package log;\npublic interface Logger { void write(String... lines); }\n",
+		"log/FileLogger.java": "package log;\npublic class FileLogger implements Logger {\n" +
+			"    @Override public void write(String[] lines) {}\n" +
+			"    public void flush(String[] lines) { write(lines); }\n}\n",
+		"log/Journal.java": "package log;\npublic interface Journal extends Logger {\n" +
+			"    @Override void write(String[] lines);\n" +
+			"    default void dump(String[] lines) { write(lines); }\n}\n",
+		"log/Base.java": "package log;\npublic class Base { public void send(String[] parts) {} }\n",
+		"log/Sender.java": "package log;\npublic class Sender extends Base {\n" +
+			"    @Override public void send(String... parts) {}\n" +
+			"    void one(String[] parts) { send(parts); }\n" +
+			"    void two() { send(\"a\", \"b\"); }\n}\n",
+	}), map[string][]string{
+		"log/FileLogger.java:FileLogger:flush": {"call log/FileLogger.java:FileLogger:write"},
+		"log/Journal.java:Journal:dump":        {"call log/Journal.java:Journal:write"},
+		"log/Sender.java:Sender:one":           {"call log/Sender.java:Sender:send"},
+		"log/Sender.java:Sender:two":           {"call log/Sender.java:Sender:send"},
+	})
+}

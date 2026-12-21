@@ -504,14 +504,15 @@ const (
 	typesDistinct
 )
 
-// compareSigs compares two declarations' signatures. Another kind, arity or
-// varargs, or any distinct parameter pair, is distinct; all pairs same is same;
-// otherwise unknown. The entity ID keeps its written-name suffix.
+// compareSigs compares two declarations' signatures. Another kind or arity, or
+// any distinct parameter pair, is distinct; all pairs same is same; otherwise
+// unknown. A varargs `T...` is erased to `T[]` as Java erases it, so it matches
+// an array override; the winning declaration keeps its own varargs flag for
+// arity selection. The entity ID keeps its written-name suffix.
 func (p *Parser) compareSigs(a, b overloadCandidate) typeMatch {
 	ak, _, _ := strings.Cut(a.sig.key, "(")
 	bk, _, _ := strings.Cut(b.sig.key, "(")
-	if ak != bk || a.sig.params != b.sig.params || a.sig.varargs != b.sig.varargs ||
-		len(a.sig.types) != len(b.sig.types) {
+	if ak != bk || a.sig.params != b.sig.params || len(a.sig.types) != len(b.sig.types) {
 		return typesDistinct
 	}
 	at, bt := p.paramTypes(a.decl, a.sig), p.paramTypes(b.decl, b.sig)
