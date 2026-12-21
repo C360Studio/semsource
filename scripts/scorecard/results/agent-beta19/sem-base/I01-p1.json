@@ -1,0 +1,480 @@
+{
+ "id": "I01",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payload_registry.go",
+    "symbol": "RegisterPayloads",
+    "line": 11,
+    "why": "Registers semsource.manifest.v1 with a factory returning &ManifestPayload{}."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "buildPayloadRegistry",
+    "line": 364,
+    "why": "Calls sourcemanifest.RegisterPayloads, so the running service can decode the manifest envelope."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "marshalManifest",
+    "line": 221,
+    "why": "The production constructor of ManifestPayload; caches its JSON in responseData for NATS and HTTP."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "publishManifest",
+    "line": 243,
+    "why": "Publishes the payload with ManifestType on graph.ingest.manifest."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "startManifest",
+    "line": 195,
+    "why": "Serves the marshaled payload on graph.query.sources, then starts the broadcast."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "publishPayload",
+    "line": 643,
+    "why": "Wraps the manifest payload and its type in a BaseMessage and writes it to the GRAPH stream."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "handleSources",
+    "line": 814,
+    "why": "Serves the marshaled ManifestPayload at GET /source-manifest/sources."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/config.go",
+    "symbol": "ManifestSource",
+    "line": 69,
+    "why": "Element type of ManifestPayload.Sources, so it defines most of the payload's wire shape."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/config.go",
+    "symbol": "DefaultConfig",
+    "why": "Declares the graph.ingest.manifest output port that carries the payload."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "manifestComponentConfig",
+    "line": 761,
+    "why": "Builds the sources list the payload reports and wires its graph.ingest.manifest output port."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "graphStreamConfig",
+    "line": 990,
+    "why": "Declares graph.ingest.manifest as a GRAPH stream subject, which the manifest broadcast needs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "symbol": "buildWorkbenchCapabilities",
+    "line": 145,
+    "why": "Advertises the manifest route /source-manifest/sources as the source_inventory capability."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/contracts/sourceManifest.ts",
+    "symbol": "SourceManifest",
+    "line": 14,
+    "why": "Hand-written TypeScript mirror of ManifestPayload (namespace, sources, timestamp)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/contracts/sourceManifest.ts",
+    "symbol": "parseSourceManifest",
+    "line": 24,
+    "why": "Validates the manifest JSON field by field and throws if the required shape changes."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/api/workbench.ts",
+    "symbol": "loadInventory",
+    "line": 102,
+    "why": "Fetches and parses the manifest, then checks its namespace against the project key."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ui/src/lib/components/WorkbenchShell.svelte",
+    "symbol": "WorkbenchShell",
+    "line": 208,
+    "why": "Renders the manifest's sources in the workbench Sources list."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/payload_envelope_test.go",
+    "symbol": "TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry",
+    "line": 22,
+    "why": "Decodes a ManifestType envelope through the bootstrap registry and checks the concrete type."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestManifestPayload_RoundTrip",
+    "line": 90,
+    "why": "Pins the payload's JSON round trip."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestManifestPayload_DoesNotDeclareIndexingProfile",
+    "line": 127,
+    "why": "Asserts that ManifestPayload declares no semantic indexing profile."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestManifestPayload_Schema",
+    "line": 134,
+    "why": "Tests the payload's Schema message type."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestHandleSources_GET",
+    "line": 200,
+    "why": "Serves and decodes a ManifestPayload through the HTTP handler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/query_integration_test.go",
+    "symbol": "TestIntegration_QuerySubjects",
+    "line": 18,
+    "why": "Decodes the graph.query.sources reply into ManifestPayload."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/broadcast_retry_integration_test.go",
+    "symbol": "TestIntegrationRefusedBroadcastsDoNotStopStartAndLandOnce",
+    "line": 172,
+    "why": "Decodes ManifestPayload over NATS and HTTP while its broadcast is being refused."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/e2e/e2e_test.go",
+    "symbol": "manifestPayload",
+    "line": 40,
+    "why": "Hand-written e2e mirror of the manifest response, which must change with the payload."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/e2e/e2e_test.go",
+    "symbol": "queryManifestHTTPWithin",
+    "line": 112,
+    "why": "Fetches and decodes the manifest for the e2e tests, including quick start and runtime add."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/e2e/graph_retention_test.go",
+    "symbol": "TestE2E_BootIntoFullGraphStream",
+    "line": 436,
+    "why": "Asserts that the manifest broadcast is eventually delivered on graph.ingest.manifest."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "scripts/core-profile-smoke.sh",
+    "symbol": "sources_body",
+    "line": 206,
+    "why": "The smoke script checks the manifest JSON for namespace, sources and the ast/docs/config types."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "ManifestPayload",
+    "line": 12,
+    "why": "Hand-copied mirror of semsource's payload under the same semsource.manifest.v1 identity, with no Go import."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "ManifestSource",
+    "line": 19,
+    "why": "Mirrored source entry that has drifted: it lacks languages, project, version, index_interval and other semsource fields."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload.go",
+    "symbol": "RegisterPayloads",
+    "line": 37,
+    "why": "Registers the mirrored semsource.manifest.v1 type; the package comment calls these payloads parked."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/product_tools.go",
+    "symbol": "registerProductPayloads",
+    "line": 162,
+    "why": "Adds the mirrored manifest type to the product payload catalog for decoding compatibility."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "buildPayloadRegistry",
+    "line": 799,
+    "why": "Puts the product payloads, including the manifest mirror, in the registry used at startup."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/payload_registry_test.go",
+    "symbol": "TestProductionPayloadRegistryDecodesProductPayloads",
+    "line": 86,
+    "why": "Round-trips the mirrored ManifestPayload through the production registry."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/docker-compose.agentic-e2e.yml",
+    "name": "semsource",
+    "version": "${SEMSOURCE_IMAGE:-ghcr.io/c360studio/semsource:latest}",
+    "line": 364,
+    "why": "Boots semsource after the backend because source-manifest publishes its manifest into the GRAPH stream the backend creates."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0003-programmatic-source-add-api.md",
+    "section": "What is out of scope for v1",
+    "line": 233,
+    "why": "Its 2026-11-26 amendment says the manifest is built from configured sources, published once at Start, and changes only after restart."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0003-programmatic-source-add-api.md",
+    "section": "Constraints from the existing system",
+    "line": 47,
+    "why": "Assigns graph.query.sources and the /source-manifest/* handlers to the source-manifest component."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0013-substrate-cutover-to-semengine.md",
+    "section": "Consumer contracts: v1.0.0-beta.9 → the first SemEngine tag",
+    "line": 52,
+    "why": "Keeps the sources query verb unchanged and records that manifest envelopes no longer appear on /ws."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0001-websocket-exports-raw-entities.md",
+    "section": "Negative / Consumer Impact",
+    "line": 53,
+    "why": "States that /ws no longer emits the manifest payload."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0006-external-service-source-registration.md",
+    "section": "Context",
+    "line": 24,
+    "why": "Makes semsource a standalone service; semteams cites this ADR as the reason its manifest mirror is parked."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0009-semsource-owned-optional-workbench.md",
+    "section": "5. Composition is capability-driven",
+    "line": 77,
+    "why": "Governs the UI consumer, which may load only advertised queries such as the source inventory."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Requirement: The manifest mirrors the running set",
+    "line": 55,
+    "why": "Requires the runtime manifest to describe the admitted running sources, with desired changes applied at next boot."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Requirement: Removal is real and observable",
+    "line": 10,
+    "why": "Requires source removal to persist the matching next-boot manifest change."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/advertised-surface-coverage/spec.md",
+    "section": "Requirement: Published envelopes decode through the bootstrap registry",
+    "line": 287,
+    "why": "Requires the manifest payload type to be registered and names it in the scenario."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/advertised-surface-coverage/spec.md",
+    "section": "Requirement: Default Docker Compose profile has a core smoke",
+    "line": 80,
+    "why": "Requires /source-manifest/sources, which serves the payload, to be reachable in the core smoke."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/advertised-surface-coverage/spec.md",
+    "section": "Requirement: Documented status and query routes have behavior tests",
+    "line": 107,
+    "why": "Requires tests for documented product-owned query routes, which include graph.query.sources in the consumer guide."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/ingestion-readiness/spec.md",
+    "section": "Requirement: A full ingest transport stream SHALL NOT stop SemSource from starting",
+    "line": 321,
+    "why": "Governs manifest broadcast refusal, retry and logging, and requires queries to answer before delivery."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/entity-publish-integrity/spec.md",
+    "section": "Requirement: The ingest transport stream refuses rather than evicts",
+    "line": 77,
+    "why": "Sets the bounds and retention of the graph.ingest.* stream that carries the manifest broadcast."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/semstreams-governance/spec.md",
+    "section": "Requirement: A request subject has exactly one handler",
+    "line": 171,
+    "why": "Requires semsource request subjects such as graph.query.sources to stay disjoint from the substrate's."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-workbench/spec.md",
+    "section": "Requirement: The workbench tolerates every legitimate backend state",
+    "line": 246,
+    "why": "Requires the UI to render manifest inventories with several branches or languages of one repo."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-workbench/spec.md",
+    "section": "Requirement: SemSource workbench capability contract",
+    "line": 57,
+    "why": "Governs the capability document that advertises the manifest route to the UI."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/m5-consumer-integration.md",
+    "section": "NATS Query Endpoints",
+    "line": 132,
+    "why": "Consumer contract listing graph.query.sources as the configured source manifest."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Requirement: Product-owned registration boundary",
+    "line": 6,
+    "why": "Requires existing product payload owners to keep their registrations and round-trip decoding, which covers the manifest mirror."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/adr/060-program-manager-direction-and-research-design.md",
+    "section": "3. Inter-product edges are GitHub artifacts or governed SemStreams contracts",
+    "line": 84,
+    "why": "Rules out a shared graph with other products; the mirror package cites ADR-060 for its parked status."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/adr/061-agent-runtime-ownership-and-observable-work.md",
+    "section": "4. Move behavior in independently qualified slices",
+    "line": 105,
+    "why": "Requires the payload catalog to be explicit and preserved, with registration kept separate from live activation."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 17,
+ "tools": {
+  "shell": 17
+ },
+ "bytes": 321179,
+ "cost_usd": 1.4769898000000001,
+ "usage": {
+  "input_tokens": 14,
+  "cache_creation_input_tokens": 142565,
+  "cache_read_input_tokens": 419769,
+  "output_tokens": 12623,
+  "output_tokens_details": {
+   "thinking_tokens": 954
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 142565,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 19,
+ "seconds": 107,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

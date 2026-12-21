@@ -1,0 +1,155 @@
+{
+ "id": "I04",
+ "corpus": "sem",
+ "arm": "t1",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/query_verbs.go",
+    "symbol": "QueryVerbs",
+    "line": 76,
+    "why": "Verb table declares {Name: entity, Subject: graph.query.entity, Responder: ResponderGraphQuery, Reply: ExactEntity}."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "subscribeQueries",
+    "line": 120,
+    "why": "graph-query subscribes for requests on every graph-query verb subject from QueryVerbs, including graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "queryHandlers",
+    "line": 26,
+    "why": "Maps the graph-query 'entity' verb to a forward to graph-ingest's entity subject, which is how graph.query.entity gets its answer."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/query.go",
+    "symbol": "handleQueryEntityNATS",
+    "line": 67,
+    "why": "Downstream handler (graph.ingest.query.entity) that produces the ExactEntity reply forwarded back on graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "Entity",
+    "line": 239,
+    "why": "fusionnats Client.Entity sends an EntityRequest on the graph-query entity verb (graph.query.entity)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "lookupVerbs",
+    "line": 31,
+    "why": "Picks the ResponderGraphQuery 'entity' verb row (graph.query.entity) that the client sends on."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "request",
+    "line": 457,
+    "why": "Performs the NATS RequestClassified on verb.Subject for Client.Entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "symbol": "NewComponent",
+    "line": 118,
+    "why": "Builds a fusionnats client as code-context's retrieval graph, so its fusion engines send entity reads on graph.query.entity (inferred from wiring; interface calls are not linked)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/setup03a/qualification_test.go",
+    "symbol": "entity",
+    "line": 740,
+    "why": "Qualification test harness sends an rpc on the literal subject graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "DefaultGraphQueryEntitySubject",
+    "line": 42,
+    "why": "Declares const DefaultGraphQueryEntitySubject = \"graph.query.entity\" for the chain entity reader."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "requestEntity",
+    "line": 130,
+    "why": "NATSEntityReader sends the {id} request on its subject (default graph.query.entity) via RequestClassified."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "DefaultGraphQueryEntitySubject",
+    "line": 369,
+    "why": "Second declaration of const DefaultGraphQueryEntitySubject = \"graph.query.entity\" for the pause-data reader."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "ReadPauseData",
+    "line": 402,
+    "why": "NATSPauseDataReader sends the entity request on its subject (graph.query.entity) and decodes the ExactEntity reply."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 22,
+ "tools": {
+  "code_context": 9,
+  "code_impact": 2,
+  "code_search": 10,
+  "graph_search": 1
+ },
+ "bytes": 262267,
+ "cost_usd": 1.2754006,
+ "usage": {
+  "input_tokens": 28,
+  "cache_creation_input_tokens": 124004,
+  "cache_read_input_tokens": 794583,
+  "output_tokens": 6217,
+  "output_tokens_details": {
+   "thinking_tokens": 1347
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 124004,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 24,
+ "seconds": 77,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

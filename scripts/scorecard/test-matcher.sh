@@ -854,6 +854,9 @@ for edit in 'rel-t0-set2006-inventory|--include=|--include ' "osh-t0-history-rel
 done
 rm -rf "$td"
 
+echo "19. the agent measurement: grading, limits, resuming and the cap (#818)"
+if out=$(python3 "$here/agent/test.py" 2>&1); then ok "agent/test.py: $(tail -1 <<<"$out")"; else fail "agent/test.py"; printf '%s\n' "$out"; fi
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"

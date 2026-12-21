@@ -1,0 +1,98 @@
+{
+ "id": "OR03",
+ "corpus": "osh",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "config",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "lib-ogc/swe-common-core/build.gradle",
+    "name": "io.github.kostaskougios:cloning",
+    "version": "1.10.3",
+    "why": "Gradle api dependency that provides the com.rits.cloning deep-cloning library."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/utils/ConfigCloner.java",
+    "symbol": "ConfigCloner",
+    "line": 27,
+    "why": "Extends com.rits.cloning Cloner and registers custom IFastCloners for Date, EnumSet and PermissionSetting."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/api/module/ModuleConfigBase.java",
+    "symbol": "clone",
+    "line": 42,
+    "why": "Deep-clones module configs with new ConfigCloner().deepClone(this)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "lib-ogc/sensorml-core/src/main/java/org/vast/sensorML/SMLUtils.java",
+    "symbol": "getExecutableInstance",
+    "line": 327,
+    "why": "Creates a new Cloner (not cloning HrefResolver instances) to deep-clone a process before making it executable."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-webui-core/src/main/java/org/sensorhub/ui/ProcessFlowDiagram.java",
+    "symbol": "ProcessFlowDiagram",
+    "line": 132,
+    "why": "Constructor deep-clones the process chain with new Cloner().deepClone."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-core/src/main/java/org/sensorhub/impl/security/ModulePermissions.java",
+    "symbol": "cloneAsTemplatePermission",
+    "line": 101,
+    "why": "Deep-clones itself with new Cloner().deepClone(this) to build a wildcard template permission."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 10,
+ "tools": {
+  "code_context": 5,
+  "code_search": 3,
+  "graph_search": 2
+ },
+ "bytes": 44595,
+ "cost_usd": 0.28961000000000003,
+ "usage": {
+  "input_tokens": 10,
+  "cache_creation_input_tokens": 26862,
+  "cache_read_input_tokens": 55270,
+  "output_tokens": 3181,
+  "output_tokens_details": {
+   "thinking_tokens": 398
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 26862,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 12,
+ "seconds": 30,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

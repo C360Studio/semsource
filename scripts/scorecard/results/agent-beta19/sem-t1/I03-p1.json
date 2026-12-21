@@ -1,0 +1,255 @@
+{
+ "id": "I03",
+ "corpus": "sem",
+ "arm": "t1",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "config/config.go",
+    "line": 135,
+    "symbol": "SourceRoots",
+    "why": "Declares the source_roots config key (json:\"source_roots,omitempty\") on the top-level Config."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 735,
+    "symbol": "mcpGatewayComponentConfig",
+    "why": "Reads cfg.SourceRoots and passes it to the mcp-gateway component as allowed_roots."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 1140,
+    "symbol": "ingestHandlerConfig",
+    "why": "Reads cfg.SourceRoots into IngestHandlerConfig.AllowedRoots for the HTTP/NATS ingest handler."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/ingest.go",
+    "line": 50,
+    "symbol": "AllowedRoots",
+    "why": "Ingest handler config field that holds the source_roots allowlist."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/config.go",
+    "line": 30,
+    "symbol": "AllowedRoots",
+    "why": "MCP gateway config field (allowed_roots) that holds the source_roots allowlist."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/sourceallow/sourceallow.go",
+    "line": 43,
+    "symbol": "Enforce",
+    "why": "Core enforcement: refuses path sources when source_roots is empty, the path has a '..' segment or a glob character, can't be resolved, or resolves outside every root."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/sourceallow/sourceallow.go",
+    "line": 88,
+    "symbol": "enforceGitData",
+    "why": "For git/repo sources, requires the git dir and common dir to resolve inside source_roots."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/sourceallow/sourceallow.go",
+    "line": 123,
+    "symbol": "underAnyRoot",
+    "why": "Containment helper Enforce uses to test a resolved path against the resolved roots."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/http_sources.go",
+    "line": 45,
+    "symbol": "handleAddHTTP",
+    "why": "HTTP POST /sources boundary that calls sourceallow.Enforce with AllowedRoots and returns 403 on failure (cites ADR-0007 §3)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/tools.go",
+    "line": 71,
+    "symbol": "addSource",
+    "why": "MCP add_source tool that calls sourceallow.Enforce with AllowedRoots before forwarding the add request."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/sourceallow/sourceallow_test.go",
+    "line": 17,
+    "symbol": "TestEnforce",
+    "why": "Unit tests of the source_roots enforcement."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/sourceallow/gitdata_test.go",
+    "line": 54,
+    "symbol": "TestEnforce_GitSourceHistoryStaysInsideTheRoots",
+    "why": "Tests that git data must stay inside source_roots."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/http_sources_test.go",
+    "line": 213,
+    "symbol": "TestHandleAddHTTP_PathNoAllowlistRejected",
+    "why": "Tests that HTTP path registration is rejected when no source_roots are configured."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/http_sources_test.go",
+    "line": 97,
+    "symbol": "TestHandleAddHTTP_PathSourceAllowedRoot",
+    "why": "Tests that an HTTP path registration under an allowed root is accepted."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0007-sidecar-repo-registration-branch-lifecycle.md",
+    "section": "2. HTTP registration façade (ADR-0006 §1) · 3. In-place indexing (resolves issue #1)",
+    "why": "ADR requiring the filesystem-root allowlist with a traversal guard for path-based HTTP registration in v1."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0007-sidecar-repo-registration-branch-lifecycle.md",
+    "section": "Remaining design items (follow-on)",
+    "why": "Leaves the root-id / allowlist scheme as a follow-on design item."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0006-external-service-source-registration.md",
+    "section": "6. Trust model — trusted now, untrusted-ready",
+    "why": "Introduces the resource allowlists (permitted filesystem roots) as a trust-model seam."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0006-external-service-source-registration.md",
+    "section": "ADR-0006: External-Service Source Registration",
+    "why": "Status header records that the filesystem-root allowlist (source_roots) has landed."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Requirement: A path-based registration is confined to the resolved source roots",
+    "why": "OpenSpec requirement that HTTP/MCP registration resolve links and refuse paths outside every source_roots entry."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Scenario: A path that resolves outside every root is refused · Scenario: A path with a parent segment is refused",
+    "why": "Spec scenarios for link escapes and '..' refusals naming source_roots."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Scenario: A path holding a glob character is refused",
+    "why": "Spec scenario for glob-character refusal."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Scenario: A root that is itself a link still admits its contents · Scenario: A path that does not exist is refused",
+    "why": "Spec scenarios for linked roots and paths that don't exist."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Scenario: A git source at a subdirectory of a repository is refused",
+    "why": "Spec scenario for git sources at a subdirectory under source_roots."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Scenario: A git source whose git data resolves outside every root is refused",
+    "why": "Spec scenario behind enforceGitData."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "README.md",
+    "section": "Config File",
+    "why": "Config table documents source_roots as the allowlist for path-based HTTP/MCP registration (ADR-0007)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta12-adoption-note.md",
+    "section": "Source intake hardening",
+    "why": "Describes the beta.12 source_roots behaviour: links resolved, and '..', glob characters and missing paths refused."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ROADMAP.md",
+    "section": "v1.0.0-beta.12: Dogfood Hardening",
+    "why": "Roadmap entry for the source-intake-hardening change that tightened source_roots."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 12,
+ "tools": {
+  "code_context": 5,
+  "code_impact": 1,
+  "code_search": 2,
+  "doc_context": 3,
+  "graph_search": 1
+ },
+ "bytes": 81859,
+ "cost_usd": 0.46151719999999996,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 41480,
+  "cache_read_input_tokens": 86346,
+  "output_tokens": 5618,
+  "output_tokens_details": {
+   "thinking_tokens": 355
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 41480,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 14,
+ "seconds": 54,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

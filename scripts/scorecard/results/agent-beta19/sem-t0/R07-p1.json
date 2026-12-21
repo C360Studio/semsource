@@ -1,0 +1,113 @@
+{
+ "id": "R07",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "buildPayloadRegistry",
+    "line": 364,
+    "why": "The function the docs below govern."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/rules-index.md",
+    "section": "2. Components, payloads, and the substrate boundary",
+    "why": "Rule table: payload registration is explicit at bootstrap via buildPayloadRegistry(), with no init() side effects and no blank imports; checked at review."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "AGENTS.md",
+    "section": "2. Components, payloads, and the substrate boundary",
+    "why": "Same rule (registration only through buildPayloadRegistry()) stated in the AGENTS.md rules section."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "AGENTS.md",
+    "section": "Component pattern",
+    "why": "Says each new payload's package RegisterPayloads call must be wired into buildPayloadRegistry() in cmd/semsource/run.go."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/skills/new-payload/SKILL.md",
+    "section": "Step 5: Wire into bootstrap",
+    "why": "Recipe for adding a new package's RegisterPayloads call to buildPayloadRegistry()."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/skills/new-payload/SKILL.md",
+    "section": "Verification Checklist",
+    "why": "Checklist item: buildPayloadRegistry() must call the new package's RegisterPayloads."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/skills/new-payload/SKILL.md",
+    "section": "Common Mistakes",
+    "why": "A payload that never resolves at runtime is fixed by adding its call in buildPayloadRegistry()."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/advertised-surface-coverage/spec.md",
+    "section": "Requirement: Published envelopes decode through the bootstrap registry",
+    "why": "Requires every published payload type to be registered in the registry buildPayloadRegistry() returns, with a test that fails if a registration is removed."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/contracts/go-component-reviewer.md",
+    "section": "Payloads (payloads.go)",
+    "why": "Reviewer checklist named by the rules table as the enforcer: payloads must be registered explicitly through the product bootstrap."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 4,
+ "tools": {
+  "code_context": 1,
+  "doc_context": 3
+ },
+ "bytes": 24323,
+ "cost_usd": 0.1516664,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 11897,
+  "cache_read_input_tokens": 36792,
+  "output_tokens": 2455,
+  "output_tokens_details": {
+   "thinking_tokens": 163
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 11897,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 6,
+ "seconds": 27,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

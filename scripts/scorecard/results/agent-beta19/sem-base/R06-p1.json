@@ -1,0 +1,62 @@
+{
+ "id": "R06",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "7901bfda7c5893e69b70845e22131e54737a37f9",
+    "why": "The only commit whose diff adds `func NewBodyResolver` (found with git log -S); earlier commits mention the name only in docs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate.go",
+    "line": 66,
+    "symbol": "NewBodyResolver",
+    "why": "Where the function is defined now."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 3,
+ "tools": {
+  "shell": 3
+ },
+ "bytes": 2180,
+ "cost_usd": 0.0382408,
+ "usage": {
+  "input_tokens": 8,
+  "cache_creation_input_tokens": 2221,
+  "cache_read_input_tokens": 8304,
+  "output_tokens": 939,
+  "output_tokens_details": {
+   "thinking_tokens": 82
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 2221,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 5,
+ "seconds": 17,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

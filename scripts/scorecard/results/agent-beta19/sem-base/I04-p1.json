@@ -1,0 +1,224 @@
+{
+ "id": "I04",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/query_verbs.go",
+    "symbol": "QueryVerbs",
+    "line": 115,
+    "why": "Declares the graph.query.entity verb row with Responder graph-query and ExactEntity reply."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "queryHandlers",
+    "line": 26,
+    "why": "Maps the graph-query 'entity' verb to a forward to graph-ingest's entity subject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "subscribeQueries",
+    "line": 120,
+    "why": "Subscribes graph-query to every graph-query verb subject from QueryVerbs, including graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "forward",
+    "line": 149,
+    "why": "Handler that answers graph.query.entity by forwarding the bytes to graph.ingest.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/config.go",
+    "symbol": "queriesPort",
+    "line": 45,
+    "why": "Declares graph-query's graph.query.* request input port, which covers graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "gateway/graph-gateway/resolve.go",
+    "symbol": "rootVerbs",
+    "line": 17,
+    "why": "Maps the GraphQL root field 'entity' to the graph.query entity verb."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "gateway/graph-gateway/resolve.go",
+    "symbol": "rootResolvers",
+    "line": 43,
+    "why": "Looks up the graph-query 'entity' row and builds the entity resolver from it."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "gateway/graph-gateway/resolve.go",
+    "symbol": "entity",
+    "line": 99,
+    "why": "GraphQL entity resolver that sends an EntityRequest on graph.query.entity through ask."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "gateway/graph-gateway/resolve.go",
+    "symbol": "ask",
+    "line": 67,
+    "why": "Sends the request with RequestClassified on the verb's subject (graph.query.entity for entity)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "gateway/graph-gateway/config.go",
+    "symbol": "queriesPort",
+    "line": 30,
+    "why": "Declares graph-gateway's graph.query.* request output port."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "lookupVerbs",
+    "line": 29,
+    "why": "Picks the graph-query 'entity' row (graph.query.entity) for the fusion retrieval client."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "Entity",
+    "line": 239,
+    "why": "Client.Entity sends an EntityRequest on graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "symbol": "NewComponent",
+    "line": 118,
+    "why": "Builds a fusionnats client, whose entity reads are requests on graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "DefaultGraphQueryEntitySubject",
+    "line": 42,
+    "why": "Declares the graph.query.entity subject constant for the chain entity reader."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "NewNATSEntityReader",
+    "line": 85,
+    "why": "Constructor that falls back to graph.query.entity when no subject is given."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "requestEntity",
+    "line": 129,
+    "why": "Sends the entity read with RequestClassified on graph.query.entity (used by ReadEntity and ReadEntityAll)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "DefaultGraphQueryEntitySubject",
+    "line": 369,
+    "why": "Declares the graph.query.entity subject constant for the pause data reader."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "ReadPauseData",
+    "line": 402,
+    "why": "Sends an entity request with RequestClassified on graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "startChainPauseSubscriber",
+    "line": 357,
+    "why": "Builds the pause data reader and chain entity reader on DefaultGraphQueryEntitySubject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "startApprovalPauseSubscriber",
+    "line": 400,
+    "why": "Builds a NATSEntityReader on graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/product_tools.go",
+    "symbol": "registerCreateChangeTools",
+    "line": 294,
+    "why": "Builds a NATSEntityReader on DefaultGraphQueryEntitySubject; registerSandboxManagerTools, registerAutoresearchTools, registerEmitArtifact and buildBashExecutor in the same file do the same."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/commands/implementspec/command.go",
+    "symbol": "NewCommand",
+    "line": 70,
+    "why": "Builds a NATSEntityReader on DefaultGraphQueryEntitySubject."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 13,
+ "tools": {
+  "shell": 13
+ },
+ "bytes": 69098,
+ "cost_usd": 0.45909979999999995,
+ "usage": {
+  "input_tokens": 24,
+  "cache_creation_input_tokens": 35840,
+  "cache_read_input_tokens": 218919,
+  "output_tokens": 6425,
+  "output_tokens_details": {
+   "thinking_tokens": 835
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 35840,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 15,
+ "seconds": 74,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

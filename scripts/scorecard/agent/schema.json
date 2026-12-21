@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["complete", "items"],
+  "properties": {
+    "complete": {"type": "boolean", "description": "true only if you are confident the list leaves nothing out"},
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "repository", "why"],
+        "properties": {
+          "kind": {"enum": ["code", "doc", "commit", "config"]},
+          "repository": {"type": "string", "description": "the repository's name as the prompt gives it"},
+          "path": {"type": "string", "description": "file path from the repository root; for code, doc and config"},
+          "symbol": {"type": "string", "description": "for code: the symbol's own name"},
+          "section": {"type": "string", "description": "for doc: the heading of the section"},
+          "line": {"type": "integer", "description": "a line of the evidence, if you know it"},
+          "commit": {"type": "string", "description": "for commit: the commit id"},
+          "name": {"type": "string", "description": "for config: the dependency as declared"},
+          "version": {"type": "string", "description": "for config: the declared version"},
+          "why": {"type": "string", "description": "one short sentence: how this answers the question"}
+        }
+      }
+    }
+  }
+}

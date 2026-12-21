@@ -1,0 +1,286 @@
+{
+ "id": "I01",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "ManifestPayload",
+    "line": 15,
+    "why": "The payload itself, with namespace, sources and timestamp fields."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "ManifestType",
+    "line": 11,
+    "why": "The message type semsource.manifest.v1."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "marshalManifest",
+    "line": 221,
+    "why": "Builds the ManifestPayload from the configured sources and caches its JSON."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "publishManifest",
+    "line": 243,
+    "why": "Publishes the payload with ManifestType on the manifest subject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "symbol": "startManifest",
+    "line": 196,
+    "why": "Calls marshalManifest and publishManifest once, at start."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payload_registry.go",
+    "symbol": "RegisterPayloads",
+    "line": 11,
+    "why": "Registers semsource.manifest.v1 with a ManifestPayload factory."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "buildPayloadRegistry",
+    "line": 364,
+    "why": "The boot registry; it calls the source-manifest RegisterPayloads."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "Schema",
+    "line": 22,
+    "why": "The ManifestPayload method that returns ManifestType."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "Validate",
+    "line": 25,
+    "why": "A ManifestPayload method."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "MarshalJSON",
+    "line": 28,
+    "why": "The ManifestPayload method that encodes it to JSON."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payloads.go",
+    "symbol": "UnmarshalJSON",
+    "line": 34,
+    "why": "The ManifestPayload method that decodes it from JSON."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/payload_envelope_test.go",
+    "symbol": "TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry",
+    "line": 20,
+    "why": "Test that decodes the manifest envelope through the boot registry; it uses both ManifestPayload and ManifestType."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestManifestPayload_RoundTrip",
+    "line": 90,
+    "why": "Test that encodes and decodes the payload."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestManifestPayload_DoesNotDeclareIndexingProfile",
+    "line": 127,
+    "why": "Test of the payload's registration metadata."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestManifestPayload_Schema",
+    "line": 134,
+    "why": "Test of the payload's Schema (ManifestType)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component_test.go",
+    "symbol": "TestHandleSources_GET",
+    "line": 200,
+    "why": "Decodes the HTTP sources response as a ManifestPayload."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "ManifestPayload",
+    "line": 12,
+    "why": "Semteams' own copy of semsource's struct, with the same fields; it is used to decode the manifest broadcast."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "Schema",
+    "line": 32,
+    "why": "Schema method of the semteams copy."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "UnmarshalJSON",
+    "line": 46,
+    "why": "Decodes the manifest JSON in semteams."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "MarshalJSON",
+    "line": 40,
+    "why": "Encodes the semteams copy to JSON."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_manifest.go",
+    "symbol": "Validate",
+    "line": 37,
+    "why": "Validate method of the semteams copy."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload.go",
+    "symbol": "RegisterPayloads",
+    "line": 37,
+    "why": "Registers semsource.manifest.v1 with a factory for the semteams copy."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/product_tools.go",
+    "symbol": "registerProductPayloads",
+    "line": 162,
+    "why": "Calls the semsource RegisterPayloads in semteams."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/payload_registry_test.go",
+    "symbol": "TestProductionPayloadRegistryDecodesProductPayloads",
+    "line": 86,
+    "why": "Test that the product registry decodes the semsource manifest payload."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0003-programmatic-source-add-api.md",
+    "section": "What is out of scope for v1",
+    "why": "Amended in #405: the manifest is built from configured sources and published once at start; add and remove do not republish it."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0013-substrate-cutover-to-semengine.md",
+    "section": "Consumer contracts: v1.0.0-beta.9 → the first SemEngine tag",
+    "why": "Records that the raw manifest payload is no longer streamed on /ws; ENTITY_STATES KV-watch frames replace it."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Requirement: The manifest mirrors the running set",
+    "why": "Spec: the runtime manifest describes the admitted running source set; changes apply at the next boot."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/advertised-surface-coverage/spec.md",
+    "section": "Requirement: Published envelopes decode through the bootstrap registry",
+    "why": "Spec: the manifest payload must be registered in buildPayloadRegistry, and a test must fail if it is not."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/ingestion-readiness/spec.md",
+    "section": "Requirement: A full ingest transport stream SHALL NOT stop SemSource from starting",
+    "why": "Spec: a refused manifest broadcast at start is retried in the background and does not block startup or readiness."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": ".agents/skills/new-payload/SKILL.md",
+    "section": "New Payload Type Checklist",
+    "why": "Contributor guide (not a spec) for payload types; it names source-manifest/payload_registry.go as the example and requires registration at boot."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 14,
+ "tools": {
+  "code_context": 4,
+  "code_impact": 3,
+  "code_search": 1,
+  "doc_context": 5,
+  "graph_search": 1
+ },
+ "bytes": 144463,
+ "cost_usd": 0.6980352,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 68563,
+  "cache_read_input_tokens": 150116,
+  "output_tokens": 5973,
+  "output_tokens_details": {
+   "thinking_tokens": 543
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 68563,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 16,
+ "seconds": 56,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

@@ -4,16 +4,19 @@
 Runs INSIDE the throwaway container, never beside a SemSource stack:
 
     jdtls-query.py <jdtls-home> <checkout> <repo-name> <out.json> <set.json>...
+    jdtls-query.py <jdtls-home> <checkout> <repo-name> --serve <port>
 
 It reads every `"$JDTLS" <op> <repo>/<path>:<line>:<col>` step of the sets, asks
 Eclipse JDT Language Server each one, and writes the answers with three timings
 per step. JDTLS_JAVA is the Java the server itself runs on (1.64.0 needs 25);
-the project's Gradle build uses JAVA_HOME. inventory.sh replays them (jdtls-replay.sh). It never reads a key.
+the project's Gradle build uses JAVA_HOME. inventory.sh replays them (jdtls-replay.sh). It never reads a key. With --serve it stays up instead
+and answers one query at a time on the loopback address (#818: agent/jdtls-client.sh).
 """
 import glob, json, os, re, subprocess, sys, threading, time
 from urllib.parse import unquote
 
 home, root, repo, out, *sets = sys.argv[1:]
+port = int(sets.pop()) if out == "--serve" else None
 steps = []
 for s in sets:
     for q in json.load(open(s))["questions"]:
@@ -104,6 +107,53 @@ call("java/buildWorkspace", True)   # a full build, so every project is indexed 
 ready_s = round(time.time() - t0)
 projects = call("workspace/executeCommand", {"command": "java.project.getAll", "arguments": []})
 print("ready after", ready_s, "s;", len(projects), "projects;", sum(1 for e in diags.values() if e), "files with errors", flush=True)
+
+
+
+def lookup(op, at):
+    """One agent query: the lines to print, or ValueError with what was wrong."""
+    if op == "workspace_symbol":
+        found = [(s["location"], f'{s["name"]} ({s.get("containerName", "")})') for s in call("workspace/symbol", {"query": at}) or []]
+    else:
+        m = re.fullmatch(r"(?:\./|/corpus/)?" + re.escape(repo) + r"/(\S+):(\d+):(\d+)", at)
+        if op not in ("references", "implementation", "definition") or not m:
+            raise ValueError("expected references, implementation or definition and <repository>/<path>:<line>:<column>")
+        f = os.path.realpath(os.path.join(root, m[1]))
+        if not f.startswith(root + "/") or not os.path.isfile(f):
+            raise ValueError("no such file: " + at)
+        params = {"textDocument": {"uri": "file://" + f}, "position": {"line": int(m[2]) - 1, "character": int(m[3]) - 1}}
+        if op == "references":
+            params["context"] = {"includeDeclaration": False}
+        send({"method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "file://" + f, "languageId": "java", "version": 1, "text": open(f).read()}}})
+        res = call("textDocument/" + op, params) or []
+        send({"method": "textDocument/didClose", "params": {"textDocument": {"uri": "file://" + f}}})
+        found = [(x, "") for x in ([res] if isinstance(res, dict) else res)]
+    return sorted({f'{unquote(x["uri"]).replace(uri, repo, 1)}:{x["range"]["start"]["line"] + 1}:{x["range"]["start"]["character"] + 1} {label}'.strip()
+                   for x, label in found if x["uri"].startswith(uri)})
+
+
+if port:
+    import http.server
+    from urllib.parse import parse_qs, urlparse
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+            try:
+                code, text = 200, "\n".join(lookup(q.get("op"), q.get("at", ""))) or "no locations found"
+            except (ValueError, SystemExit) as e:
+                code, text = 400, str(e)
+            body = (text + "\n").encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
 
 answers = {}
 for op, path, line, col in steps:
