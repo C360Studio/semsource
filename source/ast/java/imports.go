@@ -79,7 +79,7 @@ func (p *Parser) parentIDs(names []string, fromRelPath string, scope []string) [
 		if name == "" {
 			continue
 		}
-		if isBuiltinType(name) {
+		if isBuiltinType(name) && !p.importsMemberType(name, fromRelPath) {
 			ids = append(ids, "builtin:"+name)
 			continue
 		}

@@ -578,8 +578,18 @@ type classResolution struct {
 
 func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *classMembers, rel, external string) {
 	typeName = strings.TrimSpace(typeName)
-	// `var` carries no declared type, and a builtin's methods are not in-tree.
-	if typeName == "" || typeName == "var" || isBuiltinType(typeName) {
+	// `var` carries no declared type.
+	if typeName == "" || typeName == "var" {
+		return nil, "", ""
+	}
+	// An imported nested type binds before builtin classification: a single-type
+	// import of lib.Response.Error hides java.lang.Error (JLS 6.4.1).
+	if p.importsMemberType(typeName, fromRelPath) {
+		cm, rel = p.dottedOuter(typeName, fromRelPath, scope, nil)
+		return cm, rel, ""
+	}
+	// A builtin's methods are not in-tree.
+	if isBuiltinType(typeName) {
 		return nil, "", ""
 	}
 	if first, rest, dotted := strings.Cut(typeName, "."); dotted {
@@ -629,10 +639,67 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *
 // local types are shadows (nil elsewhere).
 func (p *Parser) resolveWritten(typeName, relPath, scope string, shadows map[string]bool) (cm *classMembers, rel, external string) {
 	typeName = strings.TrimSpace(typeName)
-	if first, rest, dotted := strings.Cut(typeName, "."); dotted && len(shadows) > 0 {
+	if len(shadows) == 0 {
+		return p.resolveClass(typeName, relPath, scope)
+	}
+	if first, rest, dotted := strings.Cut(typeName, "."); dotted {
 		return p.resolveDotted(typeName, first, rest, relPath, scope, shadows)
 	}
+	if p.importsMemberType(typeName, relPath) {
+		cm, rel = p.dottedOuter(typeName, relPath, scope, shadows)
+		return cm, rel, ""
+	}
 	return p.resolveClass(typeName, relPath, scope)
+}
+
+// importsMemberType reports a simple name that relPath's single-type import
+// binds to a member type of an in-tree type in another file (#826): the import
+// names no file of its own, and a prefix of it does. Such a name binds through
+// dottedOuter, which proves it at the occurrence as it proves the first segment
+// of a dotted name. A doubt there gives no edge and no marker, since the
+// import names an in-tree type.
+func (p *Parser) importsMemberType(name, relPath string) bool {
+	fqn, imported := p.importsFor(relPath)[name]
+	if !imported || !strings.Contains(fqn, ".") {
+		return false
+	}
+	if _, ok := p.fqnToRelPath(fqn, relPath); ok || p.ownImportedMember(name, relPath) != nil {
+		return false
+	}
+	_, _, inTree := p.importedType(fqn, relPath)
+	return inTree
+}
+
+// importedType resolves the name an import gives to an in-tree type: the file
+// of the full name, else the longest prefix naming an in-tree file's top-level
+// type, whose member types the rest names, walked strictly (memberTypePath). A
+// single-type import names a nested type by its canonical name (JLS 7.5.1), a
+// static import by its type's name (7.5.3), and javac rejects a package that
+// clashes with a type, so at most one prefix names a file. inTree reports that
+// one did, matched or not; an ambiguous prefix (under several source roots)
+// counts as in-tree, giving no type.
+func (p *Parser) importedType(fqn, relPath string) (cm *classMembers, rel string, inTree bool) {
+	if defRel, ok := p.fqnToRelPath(fqn, relPath); ok {
+		return p.fileMembers(defRel)[simpleTypeName(fqn)], defRel, true
+	}
+	segs := strings.Split(fqn, ".")
+	for i := len(segs) - 1; i >= 1; i-- {
+		prefix := strings.Join(segs[:i], ".")
+		defRel, ok := p.fqnToRelPath(prefix, relPath)
+		if !ok {
+			if p.fqnIsAmbiguous(prefix) {
+				return nil, "", true
+			}
+			continue
+		}
+		top := p.fileMembers(defRel)[segs[i-1]]
+		if top == nil {
+			return nil, "", true
+		}
+		cm, rel, _ = p.memberTypePath(classRef{cm: top, rel: defRel}, strings.Join(segs[i:], "."))
+		return cm, rel, true
+	}
+	return nil, "", false
 }
 
 // resolveDotted resolves a dotted type name. A full name keeps its exact
@@ -692,12 +759,11 @@ func (p *Parser) dottedOuter(first, relPath, scope string, shadows map[string]bo
 	if cm = p.fileMembers(relPath)[first]; cm != nil {
 		return cm, relPath
 	}
-	defRel, ok := "", false
 	if fqn, imported := p.importsFor(relPath)[first]; imported {
-		defRel, ok = p.fqnToRelPath(fqn, relPath)
-	} else {
-		defRel, _, ok = p.resolveJavaTypeIn(first, relPath, nil)
+		cm, rel, _ = p.importedType(fqn, relPath)
+		return cm, rel
 	}
+	defRel, _, ok := p.resolveJavaTypeIn(first, relPath, nil)
 	if !ok {
 		return nil, ""
 	}
