@@ -1,6 +1,7 @@
 # What a Java record or enum declares is indexed, and calls on one link again
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:2cf5a9584a5a
 Track: design (changes `code-reference-resolution` and `code-call-graph`, two capabilities). Implements #819.
 
 ## Why
