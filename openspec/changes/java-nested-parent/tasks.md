@@ -36,6 +36,17 @@
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
+## 5. Review round 1 (REQUEST CHANGES at ddd630b)
+
+- [x] 5.1 One first-segment binding (`dottedOuter`) for every place a dotted type is written, nearest scope first: a
+  method's type variables and, in its body, every local type it declares bind nothing; then at each enclosing type its
+  own member type, its type variable, an unread ancestor, an inherited member; then file level. Parameters see only
+  the method's type variables; fields none; constructions, locals and lambda locals all of them.
+- [x] 5.2 The reviewer's `Use` (generic method, local type, plus a lambda) and `View extends javax.swing.JPanel`
+  (extends, implements, interface extends, field, parameter, construction), with controls outside the shadow, a
+  parameter and a field typed outside it, and a type an anonymous body declares; javac-compiled, javap-checked.
+- [x] 5.3 Mutation on the new branches; osh-core rerun (identical to ddd630b); `task lint`, `task verify`, race run.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

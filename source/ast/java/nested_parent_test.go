@@ -36,6 +36,9 @@ class GenSub extends Outer.Gen<String> { void call() { g("x"); } }
 	"p/IfaceSub.java": `package p;
 interface IfaceSub extends Outer.Api {}
 `,
+	"p/Inh.java": `package p;
+class Inh extends Outer { static class K extends Mid.Deep {} }
+`,
 	"p/Inner.java": `package p;
 public class Inner { public void m() {} }
 `,
@@ -152,6 +155,48 @@ public class Use<T extends Base> {
     class X extends T.Inner {}
 }
 `,
+	"v/Options.java": `package v;
+class Options { static class Builder { Builder() {} void run() {} } }
+`,
+	"v/Use.java": `package v;
+class Base { static class Builder { Builder() {} void run() {} } }
+class Use {
+    Options.Builder f;
+    <Options extends Base> void make() { new Options.Builder(); }
+    void local() {
+        class Options extends Base {}
+        Options.Builder b = new Options.Builder();
+        b.run();
+    }
+    void lambda() {
+        class Options extends Base {}
+        Runnable r = () -> { Options.Builder x = new Options.Builder(); x.run(); };
+    }
+    void plain() { Options.Builder b = new Options.Builder(); b.run(); }
+    void param(Options.Builder b) { class Options extends Base {} b.run(); }
+    void viaField() { class Options extends Base {} f.run(); }
+    void anon() {
+        Object o = new Object() { class Options {} };
+        Options.Builder b = new Options.Builder();
+        b.run();
+    }
+}
+`,
+	"v/View.java": `package v;
+class View extends javax.swing.JPanel {
+    static class Options {
+        static class Builder { Builder() {} void run() {} }
+        interface Hook {}
+        interface Ext {}
+    }
+    static class Child extends Options.Builder {}
+    static class Impl implements Options.Hook {}
+    interface Sub extends Options.Ext {}
+    Options.Builder field;
+    void go(Options.Builder b) { b.run(); new Options.Builder(); }
+    void viaField() { field.run(); }
+}
+`,
 }
 
 // TestParseFile_DottedParentBindsAsJava: a parent written Outer.Inner binds its
@@ -161,11 +206,13 @@ public class Use<T extends Base> {
 // spec: code-reference-resolution / A Java parent type binds as Java resolves its name
 func TestParseFile_DottedParentBindsAsJava(t *testing.T) {
 	wantEdges(t, parentAndCallEdges(t, nestedParentFixture), map[string][]string{
-		"p/Sub.java:Sub":                    {"extends p/Outer.java:Outer:Inner", "implements p/Outer.java:Outer:Api"},
-		"p/Sub.java:Sub:bare":               {"call p/Outer.java:Outer:Inner:m"},
-		"p/SameFile.java:SameFile:Kid":      {"extends p/SameFile.java:SameFile:Box:In"},
-		"p/Pair.java:Pair":                  {"extends p/Pair.java:Holder:N"},
-		"p/Pair.java:Pair:call":             {"call p/Pair.java:Holder:N:n"},
+		"p/Sub.java:Sub":               {"extends p/Outer.java:Outer:Inner", "implements p/Outer.java:Outer:Api"},
+		"p/Sub.java:Sub:bare":          {"call p/Outer.java:Outer:Inner:m"},
+		"p/SameFile.java:SameFile:Kid": {"extends p/SameFile.java:SameFile:Box:In"},
+		"p/Pair.java:Pair":             {"extends p/Pair.java:Holder:N"},
+		"p/Pair.java:Pair:call":        {"call p/Pair.java:Holder:N:n"},
+		// Mid is inherited from Outer by the enclosing type.
+		"p/Inh.java:Inh:K":                  {"extends p/Outer.java:Outer:Mid:Deep"},
 		"p/Deeper.java:Deeper":              {"extends p/Outer.java:Outer:Mid:Deep"},
 		"p/GenSub.java:GenSub":              {"extends p/Outer.java:Outer:Gen"},
 		"p/GenSub.java:GenSub:call":         {"call p/Outer.java:Outer:Gen:g"},
@@ -255,4 +302,34 @@ func TestDottedParentMarkers(t *testing.T) {
 			t.Errorf("%s parents = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+}
+
+// TestDottedShadowsAndDirectMembers: review round 1 on #831. A method's type
+// variable or a local type its body declares shadows the first segment of a
+// dotted type in that body, for a local, a lambda's local and a construction
+// alike (javap: v/Base$Builder); a parameter or field typed outside that scope
+// still binds. A member type the enclosing type declares itself binds before
+// any unread ancestor (javax.swing.JPanel) is consulted (javap:
+// v/View$Options$Builder), for extends, implements, interface extends, a
+// field, a parameter and a construction.
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
+func TestDottedShadowsAndDirectMembers(t *testing.T) {
+	got := parentAndCallEdges(t, nestedParentFixture)
+	wantEdges(t, got, map[string][]string{
+		"v/Use.java:Use:make":     nil,
+		"v/Use.java:Use:local":    nil,
+		"v/Use.java:Use:lambda":   nil,
+		"v/Use.java:Use:plain":    {"call v/Options.java:Options:Builder:Builder", "call v/Options.java:Options:Builder:run"},
+		"v/Use.java:Use:param":    {"call v/Options.java:Options:Builder:run"},
+		"v/Use.java:Use:viaField": {"call v/Options.java:Options:Builder:run"},
+		// A type an anonymous class declares is visible only in its body.
+		"v/Use.java:Use:anon":    {"call v/Options.java:Options:Builder:Builder", "call v/Options.java:Options:Builder:run"},
+		"v/View.java:View:Child": {"extends v/View.java:View:Options:Builder"},
+		"v/View.java:View:Impl":  {"implements v/View.java:View:Options:Hook"},
+		"v/View.java:View:Sub":   {"extends v/View.java:View:Options:Ext"},
+		"v/View.java:View:go": {
+			"call v/View.java:View:Options:Builder:Builder", "call v/View.java:View:Options:Builder:run",
+		},
+		"v/View.java:View:viaField": {"call v/View.java:View:Options:Builder:run"},
+	})
 }

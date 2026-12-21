@@ -2,6 +2,7 @@ package java
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -108,6 +109,9 @@ type typedField struct {
 	// outer marks an enclosing type's name kept with no target in a nested
 	// type's table (withOuterNames): a parameter or local overrides it.
 	outer bool
+	// shadows names what the method declaring a parameter or local makes
+	// visible where its type is written (callScope.shadows); nil for a field.
+	shadows map[string]bool
 }
 
 // scope is the type's scope chain, dotted: its key in a file's type index.
@@ -209,6 +213,9 @@ type callScope struct {
 	self       classRef
 	vars       map[string]typedField // receiver name -> declared type + declaring file
 	conflicted map[string]bool       // names declared with more than one type (inert)
+	// shadows names the method's own type variables and the local types its
+	// body declares: a dotted type in the body qualified by one binds nothing.
+	shadows map[string]bool
 }
 
 // collectFileMembers indexes every type declaration in a file by its dotted
@@ -576,20 +583,7 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *
 		return nil, "", ""
 	}
 	if first, rest, dotted := strings.Cut(typeName, "."); dotted {
-		// A full name keeps its exact lookup: the file must exist, under a
-		// source root, declaring the type, so it is safe to try first.
-		if probe, ok := p.fqnToRelPath(typeName, fromRelPath); ok {
-			if m := p.fileMembers(probe)[simpleTypeName(typeName)]; m != nil {
-				return m, probe, ""
-			}
-		}
-		// Otherwise Q.Id names a member of Q when a type named Q is in scope
-		// (JLS 6.5.2). Q binds only where it is proved at the occurrence; doubt
-		// gives no entity, only the marker as written, never a package retry.
-		if ocm, orel := p.dottedOuter(first, fromRelPath, scope); ocm != nil {
-			return p.memberTypePath(classRef{cm: ocm, rel: orel}, rest)
-		}
-		return nil, "", typeName
+		return p.resolveDotted(typeName, first, rest, fromRelPath, scope, nil)
 	}
 	// Member types bind from the innermost enclosing type outward. Every name
 	// resolved on the way is written at a shorter scope, so this terminates.
@@ -630,19 +624,56 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *
 	return nil, "", ""
 }
 
-// dottedOuter returns the in-tree type the first segment of a dotted type name
-// denotes, as written in relPath inside the type at scope, binding it as
-// provenName binds a simple name: a member type in scope, then a top-level
-// type of the file, a single-type import or the eponymous file of the
-// package. It returns nothing when a nearer binding cannot be excluded (a type
-// variable of that name, an unread ancestor that could declare it, a member
-// type found twice at one distance), when the binding leaves the tree, or when
-// no type of that name is in scope.
-func (p *Parser) dottedOuter(first, relPath, scope string) (cm *classMembers, rel string) {
+// resolveWritten resolves a type name as written in relPath inside the type at
+// scope, inside a method body or signature whose visible type variables and
+// local types are shadows (nil elsewhere).
+func (p *Parser) resolveWritten(typeName, relPath, scope string, shadows map[string]bool) (cm *classMembers, rel, external string) {
+	typeName = strings.TrimSpace(typeName)
+	if first, rest, dotted := strings.Cut(typeName, "."); dotted && len(shadows) > 0 {
+		return p.resolveDotted(typeName, first, rest, relPath, scope, shadows)
+	}
+	return p.resolveClass(typeName, relPath, scope)
+}
+
+// resolveDotted resolves a dotted type name. A full name keeps its exact
+// lookup: the file must exist, under a source root, declaring the type, so it
+// is tried first. Otherwise Q.Id names a member of Q when a type named Q is in
+// scope (JLS 6.5.2): Q binds through dottedOuter, and each later segment is a
+// member type of the one before. Doubt gives no entity, only the marker as
+// written, never a retry as a package.
+func (p *Parser) resolveDotted(typeName, first, rest, relPath, scope string, shadows map[string]bool) (cm *classMembers, rel, external string) {
+	if probe, ok := p.fqnToRelPath(typeName, relPath); ok {
+		if m := p.fileMembers(probe)[simpleTypeName(typeName)]; m != nil {
+			return m, probe, ""
+		}
+	}
+	if ocm, orel := p.dottedOuter(first, relPath, scope, shadows); ocm != nil {
+		return p.memberTypePath(classRef{cm: ocm, rel: orel}, rest)
+	}
+	return nil, "", typeName
+}
+
+// dottedOuter is the one binding of a dotted type name's first segment, as
+// written in relPath inside the type at scope with shadows visible, nearest
+// scope first (the judge's rule and review round 1 on #831). A shadowing name
+// (a method's type variable or a local type) binds nothing. Then, at each
+// enclosing type outward: a member type it declares itself binds; its type
+// variable of that name, an unread ancestor that could declare one, or one
+// inherited twice at one distance binds nothing; one inherited once binds.
+// Past the outermost type: a top-level type of the file, a single-type import
+// or the eponymous file of the package. It returns nothing on doubt, when the
+// binding leaves the tree, or when no type of that name is in scope.
+func (p *Parser) dottedOuter(first, relPath, scope string, shadows map[string]bool) (cm *classMembers, rel string) {
+	if shadows[first] {
+		return nil, ""
+	}
 	for s := scope; s != ""; s = outerScope(s) {
 		self := p.fileMembers(relPath)[s]
 		if self == nil {
 			return nil, ""
+		}
+		if _, own := self.memberTypes[first]; own {
+			return p.fileMembers(relPath)[s+"."+first], relPath
 		}
 		if _, isVar := self.typeVars[first]; isVar {
 			return nil, ""
@@ -1330,7 +1361,7 @@ const sameTypeCollisionsLink = true
 //     links, not even to a type of that name (sameTypeCollisionsLink).
 //
 // A local or anonymous type's header and body are its own scope.
-func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) (map[string]typedField, map[string]bool) {
+func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string, sigShadows, bodyShadows map[string]bool) (map[string]typedField, map[string]bool) {
 	vars := make(map[string]typedField, len(p.classFields))
 	conflicted := make(map[string]bool)
 	for name, decl := range p.classFields {
@@ -1338,18 +1369,16 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	}
 	// Params and locals are written in THIS file, so their type names bind
 	// through it; an inherited field's entry keeps its ancestor file instead.
-	// A method's own type variable shadows a type of its name, which the type's
-	// scope does not record: a parameter or local whose dotted type it
-	// qualifies is not bound (#825, the judge's ruling on #831).
-	methodVars := typeParamNames(node.ChildByFieldName("type_parameters"), content)
+	// A parameter's type sees the method's own type variables; a body
+	// declaration's also the local types the body declares (#825, review
+	// round 1 on #831). Either shadows a type of its name.
 	local := func(typeName string) typedField {
-		if first, _, dotted := strings.Cut(typeName, "."); dotted && slices.Contains(methodVars, first) {
-			return typedField{}
-		}
-		return typedField{typeName: typeName, declRel: p.selfRel, declScope: scope}
+		return typedField{typeName: typeName, declRel: p.selfRel, declScope: scope, shadows: bodyShadows}
 	}
 	if list := node.ChildByFieldName("parameters"); list != nil {
-		p.collectParamTypes(list, content, func(name, typeName string) { vars[name] = local(typeName) })
+		p.collectParamTypes(list, content, func(name, typeName string) {
+			vars[name] = typedField{typeName: typeName, declRel: p.selfRel, declScope: scope, shadows: sigShadows}
+		})
 	}
 	body := node.ChildByFieldName("body")
 	if body == nil {
@@ -1364,7 +1393,7 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 		switch {
 		case len(types) == 1 && !bound && types[0] != "":
 			vars[name] = local(types[0])
-		case sameTypeCollisionsLink && p.oneType(types, scope, prev, bound):
+		case sameTypeCollisionsLink && p.oneType(types, scope, bodyShadows, prev, bound):
 			vars[name] = local(types[0])
 		default:
 			conflicted[name] = true // an untyped sole binding too: a variable, never a type
@@ -1373,21 +1402,52 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	return vars, conflicted
 }
 
+// methodShadows returns the names a method or constructor makes visible over
+// its enclosing type's: sig holds its own type variables, body those plus the
+// name of every local type its body declares, anywhere in it (the parser does
+// not track block scope, so a declaration later in another block counts too).
+func methodShadows(node *sitter.Node, content []byte) (sig, body map[string]bool) {
+	sig = map[string]bool{}
+	for _, v := range typeParamNames(node.ChildByFieldName("type_parameters"), content) {
+		sig[v] = true
+	}
+	body = maps.Clone(sig)
+	var walk func(n *sitter.Node)
+	walk = func(n *sitter.Node) {
+		if _, ok := typeDeclKind(n.Type()); ok {
+			if name := n.ChildByFieldName("name"); name != nil {
+				body[nodeText(name, content)] = true
+			}
+			return
+		}
+		if n.Type() == "class_body" {
+			return
+		}
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			walk(n.NamedChild(i))
+		}
+	}
+	if b := node.ChildByFieldName("body"); b != nil {
+		walk(b)
+	}
+	return sig, body
+}
+
 // oneType reports whether every body declaration's type, and the binding's
 // beside them when bound, resolve to one type. Types that resolve to nothing
 // may match: the name then gives no edge either way.
-func (p *Parser) oneType(types []string, scope string, prev typedField, bound bool) bool {
-	cm, rel, ext := p.resolveClass(types[0], p.selfRel, scope)
-	same := func(typeName, declRel, declScope string) bool {
-		ocm, orel, oext := p.resolveClass(typeName, declRel, declScope)
+func (p *Parser) oneType(types []string, scope string, shadows map[string]bool, prev typedField, bound bool) bool {
+	cm, rel, ext := p.resolveWritten(types[0], p.selfRel, scope, shadows)
+	same := func(typeName, declRel, declScope string, shadows map[string]bool) bool {
+		ocm, orel, oext := p.resolveWritten(typeName, declRel, declScope, shadows)
 		return typeName != "" && ocm == cm && orel == rel && oext == ext
 	}
 	for _, t := range types[1:] {
-		if !same(t, p.selfRel, scope) {
+		if !same(t, p.selfRel, scope, shadows) {
 			return false
 		}
 	}
-	return !bound || same(prev.typeName, prev.declRel, prev.declScope)
+	return !bound || same(prev.typeName, prev.declRel, prev.declScope, prev.shadows)
 }
 
 // collectParamTypes records a parameter list's declared types, arrayType for
@@ -1688,7 +1748,8 @@ func (p *Parser) classFieldsWithInherited(start classRef, own map[string]string)
 					continue
 				}
 				entry := typedField{typeName: decl.typeName, declRel: cr.rel, declScope: cr.cm.scope()}
-				if prev, ok := levelSeen[name]; ok && prev != entry {
+				if prev, ok := levelSeen[name]; ok && (prev.typeName != entry.typeName ||
+					prev.declRel != entry.declRel || prev.declScope != entry.declScope) {
 					levelDrop[name] = true
 					continue
 				}
@@ -1796,7 +1857,7 @@ func (p *Parser) callTargetID(node *sitter.Node, content []byte, cs callScope) s
 		// Resolve the type name as written in its DECLARING file — for an
 		// inherited field that is the ancestor's file, whose package and
 		// imports may bind the simple name differently than this one's.
-		cm, rel, external := p.resolveClass(decl.typeName, decl.declRel, decl.declScope)
+		cm, rel, external := p.resolveWritten(decl.typeName, decl.declRel, decl.declScope, decl.shadows)
 		if external != "" {
 			return "external:" + external + "." + method
 		}
@@ -1830,7 +1891,7 @@ func (p *Parser) methodIDIn(start classRef, method string, argc int) string {
 // dangling target; so does a call no single constructor accepts.
 func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callScope) string {
 	typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
-	cm, rel, _ := p.resolveClass(typeName, cs.relPath, cs.scope)
+	cm, rel, _ := p.resolveWritten(typeName, cs.relPath, cs.scope, cs.shadows)
 	argc := argCount(node)
 	if cm == nil || argc < 0 {
 		return ""
@@ -1849,8 +1910,10 @@ func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callS
 // callScopeFor builds the resolution context for a member declared at scope.
 func (p *Parser) callScopeFor(node *sitter.Node, content []byte, filePath string, scope []string) callScope {
 	dotted := strings.Join(scope, ".")
-	vars, conflicted := p.receiverTypes(node, content, dotted)
+	sigShadows, shadows := methodShadows(node, content)
+	vars, conflicted := p.receiverTypes(node, content, dotted, sigShadows, shadows)
 	return callScope{
+		shadows:    shadows,
 		relPath:    filePath,
 		scope:      dotted,
 		self:       classRef{cm: p.selfByScope[dotted], rel: p.selfRel},

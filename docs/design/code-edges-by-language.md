@@ -220,11 +220,14 @@ type parameters prove nothing.
 **A type written `Outer.Inner` binds as Java binds it** (#825), as a parent and
 as the type a call's receiver is declared with. A full name keeps its exact
 lookup: when a file under a source root declares it (`a/b/Node.java`), it
-links. Otherwise `Outer` is a type only where it is proved at the occurrence: a
-member type in scope, a type of its file, a single-type import or the eponymous
-file of its package. A type variable named `Outer`, a supertype outside the
-index that could declare it, or a member type found twice gives no edge, only
-the `external:` marker as written; the name is never then tried as a package.
+links. Otherwise `Outer` is a type only where it is proved at the occurrence,
+nearest scope first. In a method, its own type variable named `Outer`, or in its
+body a local type of that name anywhere, gives no edge. Then, at each enclosing
+type, a member type it declares itself binds; its type variable, a supertype
+outside the index that could declare `Outer`, or a member inherited twice gives
+no edge; one inherited once binds. Then the file's type, a single-type import
+or the eponymous file of the package. No edge leaves only the `external:`
+marker as written; the name is never then tried as a package.
 Each later segment is a member type of the one before, declared or inherited,
 by the strict lookup: an unread ancestor before the match gives no edge. An
 outer outside the tree keeps its marker (`Map.Entry`); an in-tree outer whose
