@@ -936,7 +936,7 @@ type paramType struct {
 	binding  string // the type it certainly denotes, or "" when not known
 	pkg      string // the declaring file's package
 	onDemand string // the declaring file's wildcard imports, sorted
-	withheld bool   // an imported nested type, alone or first, the occurrence binding withheld
+	withheld bool   // a binding the occurrence rule or the strict member walk withheld
 }
 
 // compare decides whether a and b denote one type. Different array ranks or
@@ -1273,6 +1273,8 @@ func (p *Parser) paramType(t, relPath, scope string) paramType {
 		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ",")}
 	first, rest, dotted := strings.Cut(base, ".")
 	if p.importsMemberType(first, relPath) {
+		// An imported nested type, alone or first, binds only by the
+		// occurrence rule; withheld, it proves nothing (review round 1 on #832).
 		if ocm, _, _ := p.resolveClass(first, relPath, scope); ocm == nil {
 			pt.withheld = true
 			return pt
@@ -1280,11 +1282,15 @@ func (p *Parser) paramType(t, relPath, scope string) paramType {
 	}
 	cm, rel, ext := p.resolveClass(base, relPath, scope)
 	if outer := dotted && first != strings.ToLower(first); outer {
-		// Outer.Inner: Outer binds as any name does, then Inner is its member.
+		// Outer.Inner: Outer binds as any name does, then each later segment
+		// by the strict member walk, inherited members included; one it cannot
+		// prove leaves the type unknown, never matched by spelling (review
+		// round 2 on #832).
 		cm, rel, ext = nil, "", ""
 		if ocm, orel, oext := p.resolveClass(first, relPath, scope); ocm != nil {
-			if cm = p.fileMembers(orel)[ocm.scope()+"."+rest]; cm != nil {
-				rel = orel
+			if cm, rel, _ = p.memberTypePath(classRef{cm: ocm, rel: orel}, rest); cm == nil {
+				pt.withheld = true
+				return pt
 			}
 		} else if oext != "" && strings.Contains(oext, ".") {
 			ext = oext + "." + rest

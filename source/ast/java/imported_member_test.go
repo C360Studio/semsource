@@ -173,10 +173,61 @@ class Use {
 class Maker { static void create() {} }
 `,
 	"lib/Input.java": `package lib;
-public class Input { public static class Event {} }
+public class Input {
+    public static class Event {}
+    public static class Base { public static class Result {} public static class Mid extends Base {} }
+    public static class Model extends Base {}
+    public static class GModel<T> extends Base {}
+    public static class XModel extends Base.Mid implements java.io.Serializable {}
+}
 `,
 	"lib/Output.java": `package lib;
-public class Output { public static class Event {} }
+public class Output {
+    public static class Event {}
+    public static class Base { public static class Result {} public static class Mid extends Base {} }
+    public static class Model extends Base {}
+    public static class GModel<T> extends Base {}
+}
+`,
+	"app/RParent.java": `package app;
+import lib.Input.GModel;
+import lib.Input.Model;
+import lib.Input.XModel;
+public class RParent {
+    public void send(Model.Result e) {}
+    public void deep(Model.Mid.Result e) {}
+    public void gen(GModel.Result e) {}
+    public void ser(XModel.Result e) {}
+}
+`,
+	"app/RChild.java": `package app;
+import lib.Input.Base.Result;
+import lib.Output.GModel;
+import lib.Output.Model;
+public class RChild extends RParent {
+    public void send(Model.Result e) {}
+    public void deep(Model.Mid.Result e) {}
+    public void gen(GModel.Result e) {}
+    void fwd(Result e) { send(e); }
+    void fwdDeep(Result e) { deep(e); }
+    void fwdGen(Result e) { gen(e); }
+}
+`,
+	"app/RSame.java": `package app;
+import lib.Input.Base.Result;
+import lib.Input.GModel;
+import lib.Input.Model;
+import lib.Input.XModel;
+public class RSame extends RParent {
+    @Override public void send(Model.Result e) {}
+    @Override public void deep(Model.Mid.Result e) {}
+    @Override public void gen(GModel.Result e) {}
+    @Override public void ser(XModel.Result e) {}
+    void fwd(Result e) { send(e); }
+    void fwdDeep(Result e) { deep(e); }
+    void fwdGen(Result e) { gen(e); }
+    void fwdSer(Result e) { ser(e); }
+}
 `,
 	"app/Parent.java": `package app;
 import lib.Input.Event;
@@ -218,6 +269,36 @@ public class PE implements java.io.Serializable { public void fail(Error e) {} }
 public class CE extends PE {
     public void fail(Error e) {}
     void fwd(lib.Response.Error e) { fail(e); }
+}
+`,
+	"ta/Base.java": `package ta;
+public class Base { public static class Result {} }
+`,
+	"ta/Model.java": `package ta;
+public class Model extends Base {}
+`,
+	"tb/Base.java": `package tb;
+public class Base { public static class Result {} }
+`,
+	"tb/Model.java": `package tb;
+public class Model extends Base {}
+`,
+	"app/TParent.java": `package app;
+import ta.Model;
+public class TParent { public void send(Model.Result e) {} }
+`,
+	"app/TChild.java": `package app;
+import tb.Model;
+public class TChild extends TParent {
+    public void send(Model.Result e) {}
+    void fwd(ta.Base.Result e) { send(e); }
+}
+`,
+	"app/TSame.java": `package app;
+import ta.Model;
+public class TSame extends TParent {
+    @Override public void send(Model.Result e) {}
+    void fwd(ta.Base.Result e) { send(e); }
 }
 `,
 	"app/GParent.java": `package app;
@@ -354,7 +435,12 @@ func TestImportedMemberParameterMatchesOverride(t *testing.T) {
 // an imported nested type, alone or as the first segment, whose binding the
 // occurrence rule withheld (an unread java.io.Serializable above it) proves
 // nothing, whatever its spelling, package or java.lang namesake, also beside
-// a substituted type variable (GChild, compared by provenName): javap shows
+// a substituted type variable (GChild, compared by provenName). A later
+// segment binds only by the strict member walk, inherited (Model.Result),
+// deeper (Model.Mid.Result) or under a generic outer (GModel.Result), so the
+// Input and Output overloads stay apart (RChild) and RSame's overrides link
+// (review round 2); a segment found only past an unread ancestor proves
+// nothing (RSame.fwdSer). javap shows
 // each forward calls the parent's overload, so neither gets the link. A
 // proved override (Port2) and a same-type call (Solo) still link.
 // spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
@@ -367,7 +453,19 @@ func TestWithheldImportStaysUnknown(t *testing.T) {
 		"app/CM.java:CM:fwd":             nil,
 		"app/CE.java:CE:fwd":             nil,
 		"app/GChild.java:GChild:forward": nil,
-		"app/Solo.java:Solo:go":          {"call app/Solo.java:Solo:send"},
-		"app/Port2.java:Port2:fwd":       {"call app/Port2.java:Port2:put"},
+		"app/RChild.java:RChild:fwd":     nil,
+		"app/RChild.java:RChild:fwdDeep": nil,
+		"app/RChild.java:RChild:fwdGen":  nil,
+		"app/RSame.java:RSame:fwd":       {"call app/RSame.java:RSame:send"},
+		"app/RSame.java:RSame:fwdDeep":   {"call app/RSame.java:RSame:deep"},
+		"app/RSame.java:RSame:fwdGen":    {"call app/RSame.java:RSame:gen"},
+		// XModel's Result is inherited only past java.io.Serializable, which
+		// the index cannot read: the strict walk proves nothing, so even this
+		// real override gets no link (missing, never wrong).
+		"app/RSame.java:RSame:fwdSer": nil,
+		"app/TChild.java:TChild:fwd":  nil,
+		"app/TSame.java:TSame:fwd":    {"call app/TSame.java:TSame:send"},
+		"app/Solo.java:Solo:go":       {"call app/Solo.java:Solo:send"},
+		"app/Port2.java:Port2:fwd":    {"call app/Port2.java:Port2:put"},
 	})
 }

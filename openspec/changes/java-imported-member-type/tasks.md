@@ -42,6 +42,15 @@
   `PE`/`CE` `Error`, plus `GParent`/`GChild` (substituted signature), with `Port2` and same-type `Solo` controls;
   javac-compiled, javap-checked; mutation; osh-core rerun; `task lint`, `task verify`, race run.
 
+## 6. Review round 2 (REQUEST CHANGES at fe66c6e)
+
+- [x] 6.1 `paramType`: a dotted type whose first segment binds in-tree walks every later segment by the strict member
+  walk (`memberTypePath`), inherited members included; a segment it cannot prove leaves the type unknown, before any
+  spelling, package or wildcard reading. This covers an imported nested or top-level outer alike.
+- [x] 6.2 The reviewer's Input/Output `Model.Result` negative (`RChild`) and its `@Override` control (`RSame`), with the
+  deeper (`Model.Mid.Result`), generic-outer (`GModel.Result`), unread-ancestor (`XModel.Result`) and top-level outer
+  (`ta.Model`/`tb.Model`) variants; javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify, race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
