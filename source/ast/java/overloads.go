@@ -26,11 +26,17 @@ import (
 type callableSig struct {
 	// key is the hash input: kind plus erased parameter types. Two declarations
 	// with an equal key in one hierarchy are an override, not an overload.
-	key     string
-	types   []string // the erased parameter types as written, in key's order
-	suffix  string   // "-" + 6 hex chars of SHA-256(key)
-	params  int      // declared parameter count, excluding a receiver parameter
-	varargs bool     // last parameter is `T...`
+	key   string
+	types []string // the erased parameter types as written, in key's order
+	// shapes keeps, per parameter, what erasure drops and an override check
+	// needs (#824): which type variable it is and its type arguments.
+	shapes []paramShape
+	// generic marks a method with its own type parameters: an override check
+	// on a substituted signature proves nothing about it.
+	generic bool
+	suffix  string // "-" + 6 hex chars of SHA-256(key)
+	params  int    // declared parameter count, excluding a receiver parameter
+	varargs bool   // last parameter is `T...`
 	// access decides whether a subtype inherits the method: an interface's
 	// static method counts as private.
 	access fieldAccess
@@ -52,8 +58,10 @@ func (s callableSig) accepts(argc int) bool {
 // the enclosing types' type variables to their first bound; the declaration's
 // own type parameters shadow them.
 func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars map[string]string) callableSig {
+	own := typeVarBounds(decl.ChildByFieldName("type_parameters"), content, nil)
 	vars := typeVarBounds(decl.ChildByFieldName("type_parameters"), content, typeVars)
 	var types []string
+	var shapes []paramShape
 	sig := callableSig{}
 	if params := decl.ChildByFieldName("parameters"); params != nil {
 		for i := 0; i < int(params.NamedChildCount()); i++ {
@@ -69,8 +77,10 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 					text += strippedText(dims, content)
 				}
 				types = append(types, text)
+				shapes = append(shapes, shapeOf(param.ChildByFieldName("type"), content, own, vars))
 			case "spread_parameter":
 				types = append(types, sigTypeText(spreadElementType(param), content, vars)+"[]")
+				shapes = append(shapes, shapeOf(spreadElementType(param), content, own, vars))
 				sig.varargs = true
 			}
 		}
@@ -81,10 +91,120 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 	}
 	sig.params = len(types)
 	sig.types = types
+	sig.shapes = shapes
+	sig.generic = len(own) > 0
 	sig.key = kind + "(" + strings.Join(types, ",") + ")"
 	sum := sha256.Sum256([]byte(sig.key))
 	sig.suffix = "-" + hex.EncodeToString(sum[:3])
 	return sig
+}
+
+// paramShape is what a parameter type's erasure drops: the enclosing type's
+// variable it is (`T`, `T[]`), whether it is a method's own type variable, and
+// its type arguments as written (`<String>` of `List<String>`), with whether
+// they name any type variable, and whether a qualifying type has arguments
+// (`Container<String>.Entry`), which erasure and args both drop.
+type paramShape struct {
+	classVar  string
+	methodVar bool
+	args      string
+	argVars   bool
+	qualified bool
+}
+
+// shapeOf reads a parameter type's shape. own holds the method's own type
+// variables, which shadow the enclosing ones; vars holds all in scope.
+func shapeOf(n *sitter.Node, content []byte, own, vars map[string]string) paramShape {
+	for n != nil && (n.Type() == "array_type" || n.Type() == "annotated_type") {
+		if n.Type() == "array_type" {
+			n = n.ChildByFieldName("element")
+		} else {
+			n = n.NamedChild(int(n.NamedChildCount()) - 1)
+		}
+	}
+	var sh paramShape
+	switch {
+	case n == nil:
+	case n.Type() == "type_identifier":
+		name := string(content[n.StartByte():n.EndByte()])
+		if _, ok := own[name]; ok {
+			sh.methodVar = true
+		} else if _, ok := vars[name]; ok {
+			sh.classVar = name
+		}
+	default:
+		sh.args, sh.argVars = typeArgsOf(n, content, vars)
+		base := n
+		if n.Type() == "generic_type" && n.NamedChildCount() > 0 {
+			base = n.NamedChild(0)
+		}
+		sh.qualified = hasType(base, "type_arguments")
+	}
+	return sh
+}
+
+// hasType reports whether n or a node under it has the given type.
+func hasType(n *sitter.Node, typ string) bool {
+	if n.Type() == typ {
+		return true
+	}
+	for i := 0; i < int(n.NamedChildCount()); i++ {
+		if hasType(n.NamedChild(i), typ) {
+			return true
+		}
+	}
+	return false
+}
+
+// Tags typeArgsOf puts before a leaf: a type_identifier, or another named leaf.
+const (
+	argName  = '\x01'
+	argOther = '\x02'
+)
+
+// typeArgsOf returns a generic type's type arguments as written, annotations,
+// comments and spacing dropped, each leaf tagged by its node kind, and whether
+// any name in them is one of vars. Empty for a type with none.
+func typeArgsOf(n *sitter.Node, content []byte, vars map[string]string) (args string, hasVars bool) {
+	if n.Type() != "generic_type" {
+		return "", false
+	}
+	for i := 0; i < int(n.NamedChildCount()); i++ {
+		list := n.NamedChild(i)
+		if list.Type() != "type_arguments" {
+			continue
+		}
+		var b strings.Builder
+		var walk func(*sitter.Node)
+		walk = func(n *sitter.Node) {
+			switch n.Type() {
+			case "annotation", "marker_annotation", "line_comment", "block_comment":
+				return
+			case "type_identifier":
+				_, v := vars[string(content[n.StartByte():n.EndByte()])]
+				hasVars = hasVars || v
+			}
+			if n.ChildCount() == 0 {
+				// Tagged by node kind, so provenArgs never reads a name by its
+				// spelling: a type name, another named leaf, or a token.
+				switch {
+				case n.Type() == "type_identifier":
+					b.WriteByte(argName)
+				case n.IsNamed():
+					b.WriteByte(argOther)
+				}
+				b.WriteString(strings.TrimSpace(string(content[n.StartByte():n.EndByte()])))
+				b.WriteByte(' ')
+				return
+			}
+			for j := 0; j < int(n.ChildCount()); j++ {
+				walk(n.Child(j))
+			}
+		}
+		walk(list)
+		return b.String(), hasVars
+	}
+	return "", false
 }
 
 // callableID builds a method or constructor entity ID: the scoped instance the

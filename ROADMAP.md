@@ -191,8 +191,7 @@ one. No entity ID changes.
   declares. A superclass's method wins over an interface's, as in Java, which
   corrects calls that linked to an interface method a superclass implements. An
   `extends` or `implements` naming a nested type by its bare name, or any type by
-  its full name, links to it. Three limits: a call through an override of a
-  generic parent's method gives no link (#824), a parent written
+  its full name, links to it. Two limits: a parent written
   `Outer.Inner` has none (#825), and neither does a bare parent imported as a
   nested type, `import lib.Events.Listener` (#826). A call gives no link when the
   override's parameter types cannot be shown to match, such as a name imported
@@ -208,6 +207,16 @@ one. No entity ID changes.
   interface constant goes through its declared type, not a type imported under
   that name. A call on an array, or on an enum constant, gives no link. Enum
   constants themselves are not indexed. No existing entity ID changes.
+- **A Java call through an override of a generic parent's method links to the
+  override** (#824, OpenSpec `java-generic-overrides`): a call through
+  `interface Users extends Repo<User> { void save(User u); }` links to
+  `Users.save`, also through superclass chains and several generic levels. Equal
+  erasures alone are not an override, so a same-arity overload such as
+  `save(List<Integer>)` beside `Repo<List<String>>` still gives no link, and so
+  does a raw supertype's namesake. Only proof hides the parent's method, so a
+  call whose types are written in two files with no shown binding gives no link:
+  on osh-core one call `main` links is given up this way. A store gains the
+  links when its sources are next parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

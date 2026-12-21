@@ -1211,15 +1211,27 @@ interface's static ones, SHALL NOT be inherited.
 - **WHEN** a method calls `item.id()` on a parameter `Item item`
 - **THEN** it has one `calls` edge, to `Base`'s `id`
 
-#### Scenario: An override of a generic parent's method gives no edge
+#### Scenario: An override of a generic parent's method links
 
 - **GIVEN** `interface Repo<T> { void save(T t); }` and `interface Users extends Repo<User> { void save(User u); }`
 - **WHEN** a method calls `users.save(u)` on a parameter `Users users`
-- **THEN** it has no `calls` edge, although `save(User)` overrides `save(T)`, until #824
+- **THEN** it has one `calls` edge, to `Users`'s `save`, because `save(User)` overrides `save(T)` with `T` bound to `User`
+
+#### Scenario: A type argument passes through a superclass chain
+
+- **GIVEN** `class Base<T> { void save(T t) {} }`, `class Mid<U> extends Base<U> {}` and
+  `class Leaf extends Mid<User> { void save(User u) {} }`
+- **WHEN** a method calls `leaf.save(u)` on a parameter `Leaf leaf`
+- **THEN** it has one `calls` edge, to `Leaf`'s `save`
+
+#### Scenario: A raw supertype keeps the parent's method erased
+
+- **GIVEN** the same `Base<T>` and `class RawImpl extends Base { void save(User u) {} }`
+- **WHEN** a method calls `raw.save(u)` on a parameter `RawImpl raw`
+- **THEN** it has no `calls` edge, because `save(User)` is an overload of `save(Object)`
 
 #### Scenario: An overload beside an inherited generic method
 
 - **GIVEN** the same `Repo<T>` and `interface Batches extends Repo<User> { void save(Batch b); }`
 - **WHEN** a method calls `batches.save(u)` on a parameter `Batches batches`
 - **THEN** it has no `calls` edge, because both methods take one argument
-

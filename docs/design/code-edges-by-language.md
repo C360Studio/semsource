@@ -191,9 +191,31 @@ specific interface overrides it. Two declarations are one override only when
 each parameter names the same type, as resolved in its own file; when that is
 unknown, as for a name imported with a wildcard compared across two packages, the
 call gives no edge, and so do two distinct same-arity overloads. Two unrelated
-interface declarations of one signature give no edge at any distance, and so does
-an override of a generic parent's method, since its erased parameter types
-differ (#824).
+interface declarations of one signature give no edge at any distance.
+
+**A call through an override of a generic parent's method links to the
+override** (#824). Each ancestor carries the type arguments its child wrote
+(`Repo<User>` binds `T` to `User`), through superclass and interface chains and
+through a child's own variable. Where a parameter's type variable is replaced,
+the parent is hidden only when the child's signature matches the parent's so
+adapted, or is its erasure; equal erasures alone are not an override, so
+`save(List<Integer>)` beside `Repo<List<String>>.save(T)` gives no edge. A raw
+supertype keeps the parent erased. Only proof hides the parent; anything
+uncertain gives no edge. A name proves its type only from a binding established
+where it was written (a member type in scope, a type of its file, a single-type
+import, the eponymous file of its package), or by the same spelling in the same
+file where no member type can shadow it. An unresolved name in two files proves
+nothing, `java.lang` names included: on osh-core this gives up one call `main`
+links, `AbstractResponseWriter.writeXMLResponse` to its own three-argument
+overload, whose `String` is written in two files. A type variable's bound proves
+its erasure only as a direct concrete bound read in the header declaring it; a
+bound that is a variable or carries an annotation proves nothing. A supertype
+outside the index makes a name unproved unless it is a JDK type whose member
+types are listed (`Map` declares `Entry`, `Predicate` none). Type-argument names
+are read by syntax node kind, never by spelling. A qualifying type with type
+arguments (`Container<String>.Entry`), a dotted name that is not a full name in
+the tree, a type variable inside type arguments, and a child method with its own
+type parameters prove nothing.
 
 **A call on a record or enum links to the method it declares or inherits**
 (#819). What Java supplies with no declaration gives no edge: a record's
