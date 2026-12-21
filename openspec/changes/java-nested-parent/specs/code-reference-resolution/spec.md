@@ -6,9 +6,8 @@
 
 Each Java `extends` or `implements` type SHALL give an edge when it resolves in-tree. A bare name SHALL bind to a
 member type an enclosing type declares or inherits, innermost first, else to the file's, imported or same-package type.
-A dotted name whose first segment binds as a type SHALL bind each later segment as a member of the one before, else is
-a full name. An ancestor outside the tree is passed over. An unproved segment, or a name inherited twice at one
-distance, SHALL give no edge.
+A dotted name's first type SHALL bind only where no nearer binding is possible, never retried as a package; later
+segments bind as strict members. An ancestor outside the tree is passed over. Doubt SHALL give no edge.
 
 #### Scenario: A Java interface extends several interfaces
 - **GIVEN** `A.java` with `interface A extends B, Repo<String> {}`, and `B.java` and `Repo.java` in the same package
@@ -29,3 +28,13 @@ distance, SHALL give no edge.
 - **GIVEN** `Base.java` with `class Base { static class Inner {} }`, `Outer.java` with `class Outer extends Base {}`, and `Sub.java` with `class Sub extends Outer.Inner {}`, in one package
 - **WHEN** `Sub.java` is parsed
 - **THEN** `Sub` extends `Base.Inner`, by the ID built against `Base.java`
+
+#### Scenario: A Java dotted parent whose first segment an unread ancestor could supply
+- **GIVEN** `app/Options.java` with `class Options { static class Builder {} }`, and `app/Screen.java` with `class Screen extends lib.Framework { static class Custom extends Options.Builder {} }`, where `lib.Framework` is outside the tree
+- **WHEN** `Screen.java` is parsed
+- **THEN** `Screen.Custom` has no edge to `app/Options.java`'s `Builder`
+
+#### Scenario: A Java member inherited from outside keeps a marker only for an external outer
+- **GIVEN** `JdkMap.java` with `abstract class JdkMap extends java.util.AbstractMap<String, String> {}`, and parents written `JdkMap.Entry<String, String>` and `java.util.Map.Entry<String, String>`
+- **WHEN** they are parsed
+- **THEN** `JdkMap.Entry` gives no edge and no marker, and the external outer keeps its `external:` marker

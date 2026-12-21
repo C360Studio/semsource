@@ -13,37 +13,37 @@ subclass, and a call through one misses the parent's methods. osh-core `235c0ea`
 
 ## What Changes
 
-- A dotted type name binds as Java binds it (JLS 6.5.2): a first segment that resolves as a type, by the lookup bare
-  parents use, is one, and each later segment is a member type of the one before, declared or inherited, found by the
-  strict member-type lookup (#813). A segment it cannot prove gives no edge. Otherwise the name is a full name, as today.
+- For dotted names, bind the first type at the written occurrence. Stop with no entity edge if a nearer binding cannot
+  be excluded, including an unread ancestor that could supply that name or a shadowing type variable. Never retry an
+  uncertain type as a package. Retain exact package lookup for full names. Walk subsequent members with the existing
+  strict lookup (#813). Keep proven direct and same-type links. Leave bare-parent behavior unchanged.
 - The resolver is shared, so a variable, field or `new` written `Outer.Inner` now types a call, and a class with such a
-  parent reaches its methods. Signature types (`typeRefID`) and the override comparison (#824) are not touched. No ID
-  changes; a store gains the links when its sources are next parsed.
+  parent reaches its methods. Signature types (`typeRefID`) and #824's override comparison are untouched; no new IDs.
 
-Trial on osh-core `235c0ea` against `origin/main` `80637c4` (local branch, not in this PR), links to entities:
+Trial on osh-core `235c0ea` vs `80637c4`, links to entities, under the earlier unconditional rule (3.1 reruns it):
 
 | | before | lost | gained | after |
 |---|---|---|---|---|
 | calls | 23,113 | 0 | 419 | 23,532 |
 | extends / implements | 1,511 / 613 | 0 / 0 | 6 / 0 | 1,517 / 613 |
 
-The six are the issue's clauses, each to its nested type. Of the 419 calls, 397 are `new Outer.Inner(...)`, each
-checked against the caller's text and the outer's file; 22 go through a variable, field or parent written that way,
-each read in the source. No link changes target. 39 `external:Outer.Inner.m` call markers go: in-tree types they
-misreported. Parse time 12.3 s on both.
+The six are the issue's clauses. Of the 419 calls, 397 are `new Outer.Inner(...)`, checked against the caller's text
+and the outer's file; 22 were each read in the source. No link changes target; 39 wrong `external:` call markers go.
+Parse 12.3 s both. Separately, 24 signature edges to IDs of no entity appear: `typeRefID`'s inert output, accepted.
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **The first segment is a type whenever it resolves as one (recommended; Java's rule).** `Outer.Inner` links to the
-  member of the `Outer` in scope, never to a same-named top-level `Inner` or a package `Outer`.
+- **The first segment binds only where it is proved at the occurrence (the judge's rule).** `Options.Builder` inside
+  a subclass of an unread `lib.Framework` gives no link, since `Framework` could supply `Options`; nor does `T.Inner`
+  where a type variable `T` shadows a class. Uncertain is never retried as a package.
 - **An inherited member type counts, by the strict lookup (recommended).** `Sub.Inner`, where `Inner` is declared on
   `Sub`'s superclass, links to it. One match at a distance links even beside an ancestor the index cannot read, since
   javac rejects the name if that one declares it too. A match only past such an ancestor gives no link; the lenient
   lookup bare names use would link it, a case not seen on osh-core.
-- **An outer type outside the tree keeps today's marker (recommended).** `Map.Entry` stays `external:Map.Entry`;
-  rewriting markers to full names is not needed for #825.
+- **An outer type outside the tree keeps today's marker (recommended).** `Map.Entry` stays `external:Map.Entry`.
+  An in-tree outer whose member is inherited unproved from outside (`JdkMap.Entry`) gives no edge and no marker.
 
 ## Non-goals
 
@@ -53,7 +53,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 ## Risk
 
-A wrong first segment would give a wrong edge; it uses the lookup bare parents already use.
+A wrong first segment would give a wrong edge; it binds only where no nearer binding remains possible.
 
 ## Consumers
 
