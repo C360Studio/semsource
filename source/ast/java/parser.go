@@ -855,7 +855,8 @@ func (p *Parser) extractTypeReference(typeNode *sitter.Node, content []byte) str
 		return string(content[typeNode.StartByte():typeNode.EndByte()])
 
 	case "scoped_type_identifier":
-		return string(content[typeNode.StartByte():typeNode.EndByte()])
+		// `model.@Tag Readable`: the annotation sits between the segments.
+		return strippedText(typeNode, content)
 
 	case "superclass":
 		// `extends Foo` — the type is the (only) named child; the `extends`

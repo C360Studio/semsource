@@ -424,7 +424,11 @@ type overloadCandidate struct {
 // methodCandidates collects, for each signature, the one in-repo declaration of
 // method that start has as a member (JLS 8.4.8): its own, else the nearest
 // superclass's that it inherits, else an interface's that no more specific
-// interface overrides. Two unrelated interface declarations of one signature,
+// interface overrides. A class's declaration hides every one of the same arity
+// farther up its superclass chain, and the receiver's own also every interface
+// one, whose parameter types are not certainly different (certainlyDistinct).
+// Other inherited declarations match only on certain bindings (inheritKey), so a
+// superclass's and an interface's with uncertain types are two methods. Two unrelated interface declarations of one signature,
 // at any distance, make it ambiguous. Ancestors whose names do not resolve
 // in-tree contribute nothing and do not stop the walk (Q1, option B): a unique
 // in-repo match still links.
@@ -440,10 +444,22 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	}
 	var cands []overloadCandidate
 	taken := make(map[string]bool) // signature keys a class already answers
+	// hidden reports a declaration one in a nearer type of below overrides: one
+	// of the same arity whose parameters are not certainly other types.
+	hidden := func(below []classRef, cr classRef, sig callableSig) bool {
+		return slices.ContainsFunc(below, func(n classRef) bool {
+			return slices.ContainsFunc(n.cm.methods[method], func(o callableSig) bool {
+				return o.params == sig.params && o.varargs == sig.varargs && !p.certainlyDistinct(n, o, cr, sig)
+			})
+		})
+	}
 	chain := p.superclassChain(start)
 	for i, cr := range chain {
 		for _, sig := range cr.cm.methods[method] {
-			if key := p.inheritKey(cr, sig); !taken[key] && (i == 0 || p.inherited(sig.access, cr, chain[:i])) {
+			if i > 0 && (hidden(chain[:i], cr, sig) || !p.inherited(sig.access, cr, chain[:i])) {
+				continue
+			}
+			if key := p.inheritKey(cr, sig); !taken[key] {
 				taken[key] = true
 				cands = append(cands, overloadCandidate{decl: cr, sig: sig})
 			}
@@ -453,9 +469,12 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	var keys []string
 	decls := make(map[string][]overloadCandidate)
 	for _, cr := range ifaces {
+		if classKey(cr) == classKey(start) {
+			continue // an interface receiver's own methods are in already
+		}
 		for _, sig := range cr.cm.methods[method] {
 			key := p.inheritKey(cr, sig)
-			if taken[key] || sig.access == accessPrivate {
+			if taken[key] || sig.access == accessPrivate || hidden(chain[:1], cr, sig) {
 				continue
 			}
 			if decls[key] == nil {
@@ -484,37 +503,69 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	return cands
 }
 
-// inheritKey is sig's identity for override matching: its kind plus each
-// parameter's type as Java resolves the written name in the declaring file and
-// type. Two keys equal only for declarations with the same parameter types, so
-// `accept(Event)` over two different Event types is an overload and
-// `send(Instant)` beside `send(java.time.Instant)` is an override. The entity ID
-// keeps the written-name suffix.
-//
-// shortcut: a name that resolves to nothing (a wildcard import, an unlisted
-// java.lang type) keys by its written text, so two such names match only each
-// other, as on main; resolve wildcard imports when a corpus shows a collision.
+// inheritKey is sig's identity for matching inherited declarations against
+// each other: its kind plus each parameter's binding (paramBindings). Two keys
+// are equal only when every parameter binds with certainty to the same type, or
+// is spelled the same in the same file, so `accept(Date)` under `java.sql.*` and
+// under `java.util.*` stay two methods. The entity ID keeps the written-name
+// suffix.
 func (p *Parser) inheritKey(cr classRef, sig callableSig) string {
 	kind, _, _ := strings.Cut(sig.key, "(")
 	types := make([]string, len(sig.types))
+	for i, b := range p.paramBindings(cr, sig) {
+		types[i] = b.token
+	}
+	return kind + "(" + strings.Join(types, ",") + ")"
+}
+
+// certainlyDistinct reports two same-arity declarations some parameter of which
+// binds with certainty to two different types, so neither overrides the other.
+func (p *Parser) certainlyDistinct(acr classRef, a callableSig, bcr classRef, b callableSig) bool {
+	ab, bb := p.paramBindings(acr, a), p.paramBindings(bcr, b)
+	for i := range min(len(ab), len(bb)) {
+		if ab[i].certain && bb[i].certain && ab[i].token != bb[i].token {
+			return true
+		}
+	}
+	return false
+}
+
+// paramBinding is the type one written parameter type denotes: token names it,
+// and certain says Java binds the spelling to it without doubt.
+type paramBinding struct {
+	token   string
+	certain bool
+}
+
+// paramBindings resolves sig's parameter types as written in cr's file and
+// scope. Certain: a primitive, an in-tree type, a full or explicitly imported
+// name, a java.lang built-in. Otherwise (an on-demand import, a member type
+// spelled through its outer type) the token is the spelling within its file.
+//
+// shortcut: on-demand imports and Outer.Inner spellings are never certain, so a
+// call that needs one to match an inherited override gets no edge; resolve
+// them when a corpus shows the loss.
+func (p *Parser) paramBindings(cr classRef, sig callableSig) []paramBinding {
+	out := make([]paramBinding, len(sig.types))
 	for i, t := range sig.types {
 		base := strings.TrimRight(t, "[]")
 		dims := t[len(base):]
 		cm, rel, ext := p.resolveClass(base, cr.rel, cr.cm.scope())
+		first, _, dotted := strings.Cut(base, ".")
 		switch {
 		case cm != nil:
-			types[i] = classKey(classRef{cm: cm, rel: rel}) + dims
-		case ext != "":
-			types[i] = ext + dims
+			out[i] = paramBinding{classKey(classRef{cm: cm, rel: rel}) + dims, true}
+		case ext != "" && !(dotted && first != strings.ToLower(first)):
+			out[i] = paramBinding{ext + dims, true}
 		case isBuiltinType(base) && base == strings.ToLower(base):
-			types[i] = t // a primitive or void
+			out[i] = paramBinding{t, true} // a primitive or void
 		case isBuiltinType(base):
-			types[i] = "java.lang." + t
+			out[i] = paramBinding{"java.lang." + t, true}
 		default:
-			types[i] = "?" + t
+			out[i] = paramBinding{"?" + cr.rel + ":" + t, false}
 		}
 	}
-	return kind + "(" + strings.Join(types, ",") + ")"
+	return out
 }
 
 // superclassChain is start followed by its in-tree superclasses, nearest first,

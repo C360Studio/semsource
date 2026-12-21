@@ -291,3 +291,69 @@ func TestAnnotatedParentsLink(t *testing.T) {
 		"model/Impl.java:Impl:go":      {"call model/Base.java:Base:reset"},
 	})
 }
+
+// TestOverrideMatchingNeedsCertainBindings: the receiver's own declaration, and a
+// nearer superclass's, hides an inherited one of its arity unless their
+// parameter types certainly differ;
+// two inherited declarations are one override only when their spellings bind to
+// one type with certainty. Each layout compiles with javac (review round 2).
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestOverrideMatchingNeedsCertainBindings(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"db/Base.java": "package db;\nimport java.sql.*;\npublic class Base { public void accept(Date d) {} }\n",
+		"client/Consumer.java": "package client;\nimport java.util.*;\n" +
+			"public interface Consumer { default void accept(Date d) {} }\n",
+		"client/Adapter.java": "package client;\npublic class Adapter extends db.Base implements Consumer {\n" +
+			"    public void consume(java.util.Date d) { accept(d); }\n}\n",
+		"api/Notice.java": "package api;\nimport java.time.*;\npublic interface Notice { void at(Instant time); }\n",
+		"api/Alarm.java": "package api;\nimport java.time.Instant;\n" +
+			"public interface Alarm extends Notice { @Override void at(Instant time); }\n",
+		"api/Ring.java":   "package api;\nclass Ring { void ring(Alarm a, java.time.Instant t) { a.at(t); } }\n",
+		"api/Task.java":   "package api;\npublic interface Task { void submit(Runnable r); }\n",
+		"api/Jobs.java":   "package api;\npublic interface Jobs extends Task { @Override void submit(java.lang.Runnable r); }\n",
+		"api/Queue.java":  "package api;\nclass Queue { void put(Jobs j, Runnable r) { j.submit(r); } }\n",
+		"api/Events.java": "package api;\npublic interface Events { class Event {} void send(Event e); }\n",
+		"api/Events2.java": "package api;\n" +
+			"public interface Events2 extends Events { @Override void send(Events.Event e); }\n",
+		"api/Bus.java": "package api;\nclass Bus { void post(Events2 b, Events.Event e) { b.send(e); } }\n",
+		"w/Abs.java":   "package w;\nimport org.w3c.dom.*;\npublic abstract class Abs { protected void add(Element e) {} }\n",
+		"w/Swe.java": "package w;\nimport org.w3c.dom.*;\n" +
+			"public abstract class Swe extends Abs { protected void add(Element e) {} }\n",
+		"w/Leaf.java": "package w;\nclass Leaf extends Swe { void go(org.w3c.dom.Element e) { add(e); } }\n",
+	}), map[string][]string{
+		// The nearer superclass's declaration of the arity wins, as on main.
+		"w/Leaf.java:Leaf:go":                 {"call w/Swe.java:Swe:add"},
+		"client/Adapter.java:Adapter:consume": nil,
+		"api/Ring.java:Ring:ring":             {"call api/Alarm.java:Alarm:at"},
+		"api/Queue.java:Queue:put":            {"call api/Jobs.java:Jobs:submit"},
+		"api/Bus.java:Bus:post":               {"call api/Events2.java:Events2:send"},
+	})
+}
+
+// TestAnnotatedQualifiedParentsLink: a type-use annotation inside a qualified
+// parent, `model.@Tag Readable`, gives the same IDs as the plain qualified name,
+// in an interface's extends clause, a superclass and an implements clause.
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
+func TestAnnotatedQualifiedParentsLink(t *testing.T) {
+	files := map[string]string{
+		"model/Tag.java": "package model;\n" +
+			"@java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE_USE) public @interface Tag {}\n",
+		"model/Readable.java": "package model;\npublic interface Readable { void read(); }\n",
+		"model/Base.java":     "package model;\npublic class Base { public void reset() {} }\n",
+	}
+	for _, tag := range []string{"@Tag ", ""} {
+		files["service/Feed.java"] = "package service;\nimport model.Tag;\n" +
+			"public interface Feed extends model." + tag + "Readable { default void run() { read(); } }\n"
+		files["service/Impl.java"] = "package service;\nimport model.Tag;\n" +
+			"public abstract class Impl extends model." + tag + "Base implements model." + tag + "Readable {\n" +
+			"    public void run() { read(); reset(); }\n}\n"
+		t.Run("tag="+tag, func(t *testing.T) {
+			wantEdges(t, parentAndCallEdges(t, files), map[string][]string{
+				"service/Feed.java:Feed":     {"extends model/Readable.java:Readable"},
+				"service/Feed.java:Feed:run": {"call model/Readable.java:Readable:read"},
+				"service/Impl.java:Impl":     {"extends model/Base.java:Base", "implements model/Readable.java:Readable"},
+				"service/Impl.java:Impl:run": {"call model/Base.java:Base:reset", "call model/Readable.java:Readable:read"},
+			})
+		})
+	}
+}
