@@ -43,6 +43,18 @@
 - [ ] 5.4 The spec delta's trailing blank line is dropped in the archive commit: editing it now invalidates the judged
   digest sha256:30a742ef58c5.
 
+## 6. Review round 2 (REQUEST CHANGES at 51a185b)
+
+- [x] 6.1 One answer for a type name on a substituted signature (`erasedMatch`: proved same, proved distinct, unknown).
+  A type variable's bound resolves in its declaring header, also through an enclosing or forwarded variable, or is
+  unproved; type-argument names are read by syntax node kind and any other leaf is unproved; dotted names prove only
+  as a full name in the tree; java.lang is assumed only when no file of the package in any indexed source root declares
+  the name, and a failed read, an unread file or a package not mirroring its directory is unknown.
+- [x] 6.2 `TestGenericOverrideProofScopes` in a Maven layout: the three review shapes on class and interface chains, plus
+  enclosing, forwarded and later-variable bounds, a non-ASCII parameter type, a non-mirroring package, and two positive
+  controls (an erasure override, a java.lang match in the test root); javac-compiled and javap-checked.
+- [x] 6.3 Mutation on the new branches; osh-core rerun; `task lint`, `task verify`, race run.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

@@ -591,6 +591,198 @@ public class UserFilter extends Filter<User> {
 	})
 }
 
+// TestGenericOverrideProofScopes: a name proves its type only where it was
+// written (#824, review round 2 on #830), in a Maven layout with src/main/java
+// and src/test/java, each shape on a class and an interface chain, every
+// fixture compiled with javac 21 and its call checked with javap. A type
+// variable's bound is read in the header that declares it, so Users' bound
+// User is r2.User, not the member type its body declares (no link), while
+// Plain's save(User) is its erasure (links). Type-argument names are read by
+// syntax node kind, so two imported 用户 classes are two types (no link). And
+// java.lang is assumed only when no root declares the name in that package:
+// model3.Error in src/main/java is the Error that Reporter in src/test/java
+// means (no link); Warn's Error is java.lang.Error (links). The same holds for
+// a bound inherited from an enclosing type (Outer4.In: its header sees
+// Outer4.User, the enclosing header r2.User) or forwarded through another
+// variable (Fwd, and Outer5.In from an enclosing one); a bound naming a later
+// variable has no known scope and proves nothing, even beside a class of that
+// name (Fw: B's erasure is r2.User, not r2.A), and for a non-ASCII name as the parameter type
+// itself (Single2). A package that does not mirror its directory cannot be
+// read whole, so its Error proves nothing (Moved: no link, a missed one).
+// spec: code-call-graph / The nearest Java ancestor follows Java's inheritance rules
+func TestGenericOverrideProofScopes(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"src/main/java/api/用户.java": `package api;
+public class 用户 {}
+`,
+		"src/main/java/model2/用户.java": `package model2;
+public class 用户 {}
+`,
+		"src/main/java/model3/Error.java": `package model3;
+public class Error {}
+`,
+		"src/main/java/r2/A.java": `package r2;
+public class A {}
+`,
+		"src/main/java/r2/Base.java": `package r2;
+public class Base<T> { public void save(T x) {} }
+`,
+		"src/main/java/r2/Batch.java": `package r2;
+import java.util.List;
+import api.用户;
+public class Batch extends Base<List<用户>> {}
+`,
+		"src/main/java/r2/Fw.java": `package r2;
+public class Fw<B extends A, A extends User> extends Base<B> {
+    public void save(r2.A x) {}
+    public void go(B b) { save(b); }
+}
+`,
+		"src/main/java/r2/Fwd.java": `package r2;
+public class Fwd<A extends User, B extends A> extends Base<B> {
+    public static class User {}
+    public void save(User x) {}
+    public void go(B b) { save(b); }
+}
+`,
+		"src/main/java/r2/IBase.java": `package r2;
+public interface IBase<T> { void save(T x); }
+`,
+		"src/main/java/r2/IBatch.java": `package r2;
+import java.util.List;
+import api.用户;
+public interface IBatch extends IBase<List<用户>> {}
+`,
+		"src/main/java/r2/ILocal.java": `package r2;
+import java.util.List;
+import model2.用户;
+public interface ILocal extends IBatch {
+    void save(List<用户> x);
+    default void go(List<api.用户> x) { save(x); }
+}
+`,
+		"src/main/java/r2/IUsers.java": `package r2;
+public interface IUsers<T extends User> extends IBase<T> {
+    class User {}
+    void save(User x);
+    default void go(T t) { save(t); }
+}
+`,
+		"src/main/java/r2/Local.java": `package r2;
+import java.util.List;
+import model2.用户;
+public class Local extends Batch {
+    public void save(List<用户> x) {}
+    public void go(List<api.用户> x) { save(x); }
+}
+`,
+		"src/main/java/r2/Outer4.java": `package r2;
+public class Outer4<E extends User> {
+    public static class User {}
+    public abstract class In extends Base<E> {
+        public void save(User x) {}
+        public void go(E e) { save(e); }
+    }
+}
+`,
+		"src/main/java/r2/Outer5.java": `package r2;
+public class Outer5<E extends User> {
+    public static class User {}
+    public abstract class In<B extends E> extends Base<B> {
+        public void save(User x) {}
+        public void go(B b) { save(b); }
+    }
+}
+`,
+		"src/main/java/r2/Plain.java": `package r2;
+public class Plain<T extends User> extends Base<T> {
+    public void save(User x) {}
+    public void go(T t) { save(t); }
+}
+`,
+		"src/main/java/r2/Single.java": `package r2;
+import api.用户;
+public class Single extends Base<用户> {}
+`,
+		"src/main/java/r2/Single2.java": `package r2;
+import model2.用户;
+public class Single2 extends Single {
+    public void save(用户 x) {}
+    public void go(api.用户 x) { save(x); }
+}
+`,
+		"src/main/java/r2/User.java": `package r2;
+public class User {}
+`,
+		"src/main/java/r2/Users.java": `package r2;
+public class Users<T extends User> extends Base<T> {
+    public static class User {}
+    public void save(User x) {}
+    public void go(T t) { save(t); }
+}
+`,
+		"src/test/java/elsewhere/Errors2.java": `package model4;
+public class Errors2 extends Logger2<Error> {}
+`,
+		"src/test/java/elsewhere/Logger2.java": `package model4;
+public class Logger2<T> { public void log(T e) {} }
+`,
+		"src/test/java/elsewhere/Moved.java": `package model4;
+public class Moved extends Errors2 {
+    public void log(Error e) {}
+    public void go(Error e) { log(e); }
+}
+`,
+		"src/test/java/infra/Errors.java": `package infra;
+public class Errors extends Logger<Error> {}
+`,
+		"src/test/java/infra/IErrors.java": `package infra;
+public interface IErrors extends ILogger<Error> {}
+`,
+		"src/test/java/infra/ILogger.java": `package infra;
+public interface ILogger<T> { void log(T e); }
+`,
+		"src/test/java/infra/Logger.java": `package infra;
+public class Logger<T> { public void log(T e) {} }
+`,
+		"src/test/java/infra/Warn.java": `package infra;
+public class Warn extends Logger<Error> {
+    public void log(Error e) {}
+    public void go(Error e) { log(e); }
+}
+`,
+		"src/test/java/model3/IReporter.java": `package model3;
+import infra.IErrors;
+public interface IReporter extends IErrors {
+    void log(Error e);
+    default void go(java.lang.Error e) { log(e); }
+}
+`,
+		"src/test/java/model3/Reporter.java": `package model3;
+import infra.Errors;
+public class Reporter extends Errors {
+    public void log(Error e) {}
+    public void go(java.lang.Error e) { log(e); }
+}
+`,
+	}), map[string][]string{
+		"src/main/java/r2/Users.java:Users:go":             nil,
+		"src/main/java/r2/IUsers.java:IUsers:go":           nil,
+		"src/main/java/r2/Plain.java:Plain:go":             {"call src/main/java/r2/Plain.java:Plain:save"},
+		"src/main/java/r2/Local.java:Local:go":             nil,
+		"src/main/java/r2/ILocal.java:ILocal:go":           nil,
+		"src/test/java/model3/Reporter.java:Reporter:go":   nil,
+		"src/test/java/model3/IReporter.java:IReporter:go": nil,
+		"src/main/java/r2/Outer4.java:Outer4:In:go":        nil,
+		"src/main/java/r2/Outer5.java:Outer5:In:go":        nil,
+		"src/main/java/r2/Fw.java:Fw:go":                   nil,
+		"src/main/java/r2/Fwd.java:Fwd:go":                 nil,
+		"src/main/java/r2/Single2.java:Single2:go":         nil,
+		"src/test/java/elsewhere/Moved.java:Moved:go":      nil,
+		"src/test/java/infra/Warn.java:Warn:go":            {"call src/test/java/infra/Warn.java:Warn:log"},
+	})
+}
+
 // TestMismatchedTypeArgumentsGiveNoCall: a supertype given the wrong number of
 // type arguments, as a half-edited file under watch can hold, binds nothing:
 // no panic, and the parent's method stays erased, an overload.

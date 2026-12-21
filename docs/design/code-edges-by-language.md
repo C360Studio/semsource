@@ -203,11 +203,16 @@ adapted, or is its erasure; equal erasures alone are not an override, so
 supertype keeps the parent erased. Only proof hides the parent; anything
 uncertain gives no edge. A name proves its type only when nothing can shadow it
 where it is written: a member type in scope, a type of its file, a single-type
-import, any type of its package, and only then `java.lang`. A supertype outside
-the index makes a name unproved unless it is a JDK type whose member types are
-listed (`Map` declares `Entry`, `Predicate` none). A qualifying type with type
-arguments (`Container<String>.Entry`), a type variable inside type arguments,
-and a child method with its own type parameters prove nothing.
+import, any type of its package, and only then `java.lang`, when no source root
+(`src/main/java` beside `src/test/java`, any module's) declares the name in that
+package and every one could be read. A type variable's bound is read in the
+header that declares it. A supertype outside the index makes a name unproved
+unless it is a JDK type whose member types are listed (`Map` declares `Entry`,
+`Predicate` none). Type-argument names are read by syntax node kind, never by
+spelling. A qualifying type with type arguments (`Container<String>.Entry`), a
+dotted name that is not a full name in the tree, a type variable inside type
+arguments, a package that does not mirror its directory, and a child method
+with its own type parameters prove nothing.
 
 **A call on a record or enum links to the method it declares or inherits**
 (#819). What Java supplies with no declaration gives no edge: a record's

@@ -156,9 +156,15 @@ func hasType(n *sitter.Node, typ string) bool {
 	return false
 }
 
+// Tags typeArgsOf puts before a leaf: a type_identifier, or another named leaf.
+const (
+	argName  = '\x01'
+	argOther = '\x02'
+)
+
 // typeArgsOf returns a generic type's type arguments as written, annotations,
-// comments and spacing dropped, and whether any name in them is one of vars.
-// Empty for a type with none.
+// comments and spacing dropped, each leaf tagged by its node kind, and whether
+// any name in them is one of vars. Empty for a type with none.
 func typeArgsOf(n *sitter.Node, content []byte, vars map[string]string) (args string, hasVars bool) {
 	if n.Type() != "generic_type" {
 		return "", false
@@ -179,6 +185,14 @@ func typeArgsOf(n *sitter.Node, content []byte, vars map[string]string) (args st
 				hasVars = hasVars || v
 			}
 			if n.ChildCount() == 0 {
+				// Tagged by node kind, so provenArgs never reads a name by its
+				// spelling: a type name, another named leaf, or a token.
+				switch {
+				case n.Type() == "type_identifier":
+					b.WriteByte(argName)
+				case n.IsNamed():
+					b.WriteByte(argOther)
+				}
 				b.WriteString(strings.TrimSpace(string(content[n.StartByte():n.EndByte()])))
 				b.WriteByte(' ')
 				return

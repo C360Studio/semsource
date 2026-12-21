@@ -2,6 +2,8 @@ package java
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,6 +65,11 @@ type classMembers struct {
 	// lists this type's own type variables in order: superBindings pairs them.
 	superArgs  [][]typeArg
 	typeParams []string
+	// boundScope maps each type variable in typeVars to the scope its bound's
+	// text was written in: the header of the type declaring it (its enclosing
+	// scope), or, for a bound that is itself a variable, that variable's.
+	// Absent means not known, and the bound proves nothing (#824, round 2).
+	boundScope map[string]string
 	// fields maps a class body's field names to their declared type and
 	// visibility. Carried here so an INHERITED field can type a receiver:
 	// `rootPerm.m()` in a subclass of the class declaring `public final
@@ -139,6 +146,7 @@ type typeArg struct {
 	args             string
 	argVars          bool
 	qualified        bool
+	unproved         bool // its text's scope is not known: it proves no type
 	varKey           string
 }
 
@@ -148,10 +156,18 @@ type typeArg struct {
 func withOwnArgs(start classRef) classRef {
 	start.args = make(map[string]typeArg, len(start.cm.typeParams))
 	for _, v := range start.cm.typeParams {
-		start.args[v] = typeArg{text: start.cm.typeVars[v], rel: start.rel, scope: start.cm.scope(),
-			varKey: classKey(start) + "#" + v}
+		start.args[v] = boundArg(start, v, "")
 	}
 	return start
+}
+
+// boundArg is cr's type variable v, with dims, by identity, its erasure the
+// bound as written in the header that declares v (boundScope); unproved when
+// that scope is not known.
+func boundArg(cr classRef, v, dims string) typeArg {
+	scope, known := cr.cm.boundScope[v]
+	return typeArg{text: cr.cm.typeVars[v] + dims, rel: cr.rel, scope: scope, unproved: !known,
+		varKey: classKey(cr) + "#" + v + dims}
 }
 
 // superBindings binds the type variables of child's i-th supertype parent to
@@ -182,9 +198,8 @@ func superBindings(child classRef, i int, parent *classMembers) map[string]typeA
 			if arg.varKey != "" {
 				arg.varKey += dims
 			}
-		} else if bound, enclosing := child.cm.typeVars[base]; enclosing && a.args == "" {
-			arg = typeArg{text: bound + dims, rel: child.rel, scope: child.cm.scope(),
-				varKey: classKey(child) + "#" + base + dims}
+		} else if _, enclosing := child.cm.typeVars[base]; enclosing && a.args == "" {
+			arg = boundArg(child, base, dims)
 		}
 		out[parent.typeParams[j]] = arg
 	}
@@ -236,6 +251,8 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 		memberTypes: memberTypes(node, content),
 	}
 	cm.supers, cm.superArgs = p.superNames(node, content, cm.typeVars)
+	cm.boundScope = boundScopes(node.ChildByFieldName("type_parameters"), content, strings.Join(scope, "."),
+		byScope[strings.Join(scope, ".")])
 	byScope[cm.scope()] = cm
 
 	if body := memberBody(node); body != nil {
@@ -387,6 +404,69 @@ func typeArgTexts(t *sitter.Node, content []byte, vars map[string]string) []type
 			qualified: sh.qualified})
 	}
 	return args
+}
+
+// boundScopes extends the enclosing type's boundScope with this type's own
+// variables, each bound written in header, its declaring header's scope. A
+// bound that is a bare variable takes that variable's scope, since its text
+// is that variable's bound.
+func boundScopes(node *sitter.Node, content []byte, header string, enclosing *classMembers) map[string]string {
+	out := make(map[string]string)
+	if enclosing != nil {
+		for k, v := range enclosing.boundScope {
+			out[k] = v
+		}
+	}
+	if node == nil {
+		return out
+	}
+	own := typeParamNames(node, content)
+	done := make(map[string]bool, len(own))
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		tp := node.NamedChild(i)
+		if tp.Type() != "type_parameter" {
+			continue
+		}
+		name, scope, known := "", header, true
+		for j := 0; j < int(tp.NamedChildCount()); j++ {
+			switch c := tp.NamedChild(j); c.Type() {
+			case "type_identifier":
+				name = string(content[c.StartByte():c.EndByte()])
+			case "type_bound":
+				if b := c.NamedChild(0); b != nil && b.Type() == "type_identifier" {
+					bn := string(content[b.StartByte():b.EndByte()])
+					v, seen := out[bn]
+					_, enclosingVar := enclosingVars(enclosing)[bn]
+					switch {
+					case slices.Contains(own, bn) && !done[bn]:
+						known = false // a later own variable: its bound's scope is not known yet
+					case seen:
+						scope = v
+					case enclosingVar || slices.Contains(own, bn):
+						known = false
+					}
+				}
+			}
+		}
+		if name == "" {
+			continue
+		}
+		done[name] = true
+		if known {
+			out[name] = scope
+		} else {
+			delete(out, name)
+		}
+	}
+	return out
+}
+
+// enclosingVars returns the enclosing type's variables, or none.
+func enclosingVars(cm *classMembers) map[string]string {
+	if cm == nil {
+		return nil
+	}
+	return cm.typeVars
 }
 
 // typeParamNames lists the type variables a type_parameters node declares.
@@ -790,6 +870,7 @@ type adaptedParam struct {
 	args             string // its type arguments as written, in rel and scope
 	argVars          bool   // they name a type variable
 	qualified        bool   // a qualifying type has type arguments
+	unproved         bool   // its text proves no type (a bound of unknown scope, a method's variable)
 }
 
 // substitutes reports whether a parameter of c is typed by a type variable
@@ -815,16 +896,20 @@ func adapted(c overloadCandidate) []adaptedParam {
 			sh = c.sig.shapes[i]
 		}
 		dims := t[len(strings.TrimRight(t, "[]")):]
+		// A method's own variable erases to a bound written in the method's
+		// header, which may name a class variable: it proves no type.
 		ap := adaptedParam{text: t, rel: cr.rel, scope: cr.cm.scope(), methodVar: sh.methodVar,
-			args: sh.args, argVars: sh.argVars, qualified: sh.qualified}
-		if arg, ok := cr.args[sh.classVar]; ok && sh.classVar != "" {
+			args: sh.args, argVars: sh.argVars, qualified: sh.qualified, unproved: sh.methodVar}
+		arg, bound := cr.args[sh.classVar]
+		if sh.classVar != "" && !bound {
+			arg, bound = boundArg(cr, sh.classVar, ""), true // unbound: an enclosing or raw type's
+		}
+		if sh.classVar != "" && bound {
 			ap = adaptedParam{text: arg.text + dims, rel: arg.rel, scope: arg.scope, varKey: arg.varKey,
-				args: arg.args, argVars: arg.argVars, qualified: arg.qualified}
+				args: arg.args, argVars: arg.argVars, qualified: arg.qualified, unproved: arg.unproved}
 			if ap.varKey != "" {
 				ap.varKey += dims
 			}
-		} else if sh.classVar != "" {
-			ap.varKey = classKey(cr) + "#" + sh.classVar + dims // unbound: an enclosing or raw type's
 		}
 		out[i] = ap
 	}
@@ -856,9 +941,7 @@ func (p *Parser) overrides(child, parent overloadCandidate) bool {
 		if c.qualified || q.qualified {
 			return false
 		}
-		ct, cok := p.provenType(c.text, c.rel, c.scope)
-		qt, qok := p.provenType(q.text, q.rel, q.scope)
-		sameErased := cok && qok && ct == qt
+		sameErased := p.erasedMatch(c, q) == typesSame
 		erasure = erasure && sameErased && c.varKey == "" && !c.methodVar && c.args == ""
 		switch {
 		case c.methodVar || q.methodVar:
@@ -874,6 +957,24 @@ func (p *Parser) overrides(child, parent overloadCandidate) bool {
 	return exact || erasure
 }
 
+// erasedMatch is the one answer, for a substituted signature, to whether two
+// parameters' erased types are the same: proved same, proved distinct, or
+// unknown when either name, or the scope it was written in, proves nothing.
+func (p *Parser) erasedMatch(a, b adaptedParam) typeMatch {
+	if a.unproved || b.unproved {
+		return typesUnknown
+	}
+	at, aok := p.provenType(a.text, a.rel, a.scope)
+	bt, bok := p.provenType(b.text, b.rel, b.scope)
+	switch {
+	case !aok || !bok:
+		return typesUnknown
+	case at == bt:
+		return typesSame
+	}
+	return typesDistinct
+}
+
 // provenType is provenName for an erased name with its array brackets.
 func (p *Parser) provenType(t, relPath, scope string) (string, bool) {
 	base := strings.TrimRight(t, "[]")
@@ -882,61 +983,63 @@ func (p *Parser) provenType(t, relPath, scope string) (string, bool) {
 }
 
 // provenArgs rewrites a parameter's type arguments with every name replaced
-// by the type it provably denotes where it was written. ok is false when one
-// is a type variable, a qualified name, or not proved.
+// by the type it provably denotes where it was written. A name is a leaf the
+// syntax tree calls a type_identifier; ok is false when one is a type
+// variable or not proved, or when any leaf is neither such a name nor a token
+// argTokens lists (a qualified name's dot included).
 func (p *Parser) provenArgs(ap adaptedParam) (string, bool) {
 	if ap.args == "" {
 		return "", true
 	}
-	if ap.argVars {
+	if ap.argVars || ap.unproved {
 		return "", false
 	}
 	var out []string
 	for _, tok := range strings.Fields(ap.args) {
 		switch {
-		case tok == ".":
-			return "", false
-		case tok == "extends" || tok == "super" || !isIdentStart(tok[0]):
-			out = append(out, tok)
-		default:
-			b, ok := p.provenName(tok, ap.rel, ap.scope)
+		case tok[0] == argName:
+			b, ok := p.provenName(tok[1:], ap.rel, ap.scope)
 			if !ok {
 				return "", false
 			}
 			out = append(out, b)
+		case argTokens[tok]:
+			out = append(out, tok)
+		default:
+			return "", false
 		}
 	}
 	return strings.Join(out, " "), true
 }
 
-func isIdentStart(c byte) bool {
-	return c == '_' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+// argTokens are the tokens a type argument list may hold besides names.
+var argTokens = map[string]bool{
+	"<": true, ">": true, ">>": true, ">>>": true, ",": true, "?": true, "&": true, "[": true, "]": true,
+	"extends": true, "super": true, "boolean": true, "byte": true, "char": true, "short": true,
+	"int": true, "long": true, "float": true, "double": true,
 }
 
 // provenName returns the type a name certainly denotes as written in relPath
 // inside the type at scope, or ok false when anything could shadow it. A
 // primitive is itself. A simple name binds, in Java's order, to a member type
 // in scope (an unread ancestor that could declare it makes it unproved,
-// unreadAncestor), a top-level type of its
-// file, a single-type import, a type of its package (only the eponymous file
-// proves one; a namesake in another file of the package proves nothing), and
-// only then java.lang. A name on demand proves nothing, and neither does a
-// dotted name unless it is a full name in the tree or starts with a package.
-//
-// shortcut: the package is read in the referrer's directory only, not another
-// source root's, until a corpus shows a split package hiding a java.lang name.
+// unreadAncestor), a top-level type of its file, a single-type import, a type
+// of its package (only the eponymous file in the referrer's directory proves
+// one), and only then java.lang, when no file of the package in any indexed
+// source root declares the name and every one could be read
+// (packageMayDeclare). A name on demand proves nothing, and neither does a
+// dotted name unless it is a full name of a type in the tree.
 func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
 	if isBuiltinType(name) && name == strings.ToLower(name) {
 		return name, true
 	}
-	if first, _, dotted := strings.Cut(name, "."); dotted {
+	if strings.Contains(name, ".") {
 		if rel, ok := p.fqnToRelPath(name, relPath); ok {
 			if cm := p.fileMembers(rel)[simpleTypeName(name)]; cm != nil {
 				return classKey(classRef{cm: cm, rel: rel}), true
 			}
-			return "", false
 		}
-		return name, first == strings.ToLower(first) && !p.fqnIsAmbiguous(name)
+		return "", false
 	}
 	for s := scope; s != ""; s = outerScope(s) {
 		self := p.fileMembers(relPath)[s]
@@ -975,7 +1078,7 @@ func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
 		}
 		return "", false
 	}
-	if p.packageDeclares(name, relPath) || !isBuiltinType(name) {
+	if !isBuiltinType(name) || p.packageMayDeclare(name, relPath) {
 		return "", false
 	}
 	return "java.lang." + name, true
@@ -1016,19 +1119,64 @@ var jdkMemberTypes = map[string][]string{
 	"java.util.function.Predicate": nil,
 }
 
-// packageDeclares reports whether any file in relPath's directory declares a
-// top-level type name. Memoized for this ParseFile.
-func (p *Parser) packageDeclares(name, relPath string) bool {
+// packageMayDeclare reports whether relPath's package may declare a
+// top-level type name in any indexed source root: the referrer's own and,
+// for a build-tool layout, every root of that layout (src/main/java beside
+// src/test/java, at the repository root or a module's). True when it does,
+// and also when that cannot be read: a package that does not mirror its
+// directory, a directory or file that cannot be read. Memoized for this
+// ParseFile.
+func (p *Parser) packageMayDeclare(name, relPath string) bool {
+	pkgPath := filepath.FromSlash(strings.ReplaceAll(p.packageFor(relPath), ".", "/"))
 	dir := filepath.Dir(relPath)
-	key := dir + "\x00" + name
+	prefix := dir
+	if pkgPath != "" {
+		trimmed, mirrors := strings.CutSuffix(dir, pkgPath)
+		if !mirrors || (trimmed != "" && !strings.HasSuffix(trimmed, string(filepath.Separator))) {
+			return true
+		}
+		prefix = strings.TrimSuffix(trimmed, string(filepath.Separator))
+	}
+	key := prefix + "\x00" + pkgPath + "\x00" + name
 	if hit, ok := p.packageMemo[key]; ok {
 		return hit
 	}
+	roots := []string{prefix}
+	if layout := layoutSuffix(prefix); layout != "" {
+		for _, depth := range []string{"", "*/", "*/*/"} {
+			matches, err := filepath.Glob(filepath.Join(p.repoRoot, filepath.FromSlash(depth+layout)))
+			if err != nil {
+				return true
+			}
+			for _, m := range matches {
+				if rel, err := filepath.Rel(p.repoRoot, m); err == nil {
+					roots = append(roots, rel)
+				}
+			}
+		}
+	}
 	found := false
-	entries, _ := os.ReadDir(filepath.Join(p.repoRoot, dir))
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".java") && p.fileMembers(filepath.Join(dir, e.Name()))[name] != nil {
+	for _, root := range roots {
+		d := filepath.Join(root, pkgPath)
+		entries, err := os.ReadDir(filepath.Join(p.repoRoot, d))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
 			found = true
+			break
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".java") {
+				continue
+			}
+			members := p.fileMembers(filepath.Join(d, e.Name()))
+			if members == nil || members[name] != nil {
+				found = true
+				break
+			}
+		}
+		if found {
 			break
 		}
 	}
