@@ -447,16 +447,16 @@ func TestResolvedTypeWithoutTheMethodIsInert(t *testing.T) {
 	assertNoCalls(t, ents, "run")
 }
 
-// TestEnumMembersAreNotCallTargets guards the parity between what parser.go
-// extracts and what call resolution is willing to name: extractEnum creates no
-// member entities, so an enum method must never become an edge target.
-func TestEnumMembersAreNotCallTargets(t *testing.T) {
+// TestEnumMethodIsCallTarget: an enum's method is an entity (#819), so a call
+// on an enum receiver links to it by the ID its definition has.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestEnumMethodIsCallTarget(t *testing.T) {
 	ents := parseTree(t, map[string]string{
 		"a/E.java": "package a;\npublic enum E { A;\n  public void go() {}\n}\n",
 		"a/Svc.java": "package a;\npublic class Svc {\n" +
 			"  public void run(E e) { e.go(); }\n}\n",
 	})
-	assertNoCalls(t, ents, "run")
+	assertCallsExactly(t, ents, "run", "acme.test-platform.test.java.method.a-E-java-E-go-b33946")
 }
 
 // TestCallToClassNestedInInterfaceResolves: a class declared in an interface is
@@ -478,17 +478,18 @@ public interface Codec {
 	assertCallsExactly(t, ents, "go", entityNamed(t, ents, "read").ID)
 }
 
-// TestCallOnNestedRecordIsInert: a record's methods are not entities, so a call
-// on a nested record names nothing, and never a sibling file's class that shares
-// the record's name.
+// TestCallOnNestedRecordLinksToIt: a static call on a nested record links to the
+// record's method (#819), never to a sibling file's class that shares the
+// record's name.
 // spec: code-call-graph / Unconfirmed Java calls never produce a wrong edge
-func TestCallOnNestedRecordIsInert(t *testing.T) {
+func TestCallOnNestedRecordLinksToIt(t *testing.T) {
 	order := "package a;\nclass Order {\n  record Line(int n) { static void of() {} }\n  void run() { Line.of(); }\n}\n"
-	assertNoCalls(t, parseTree(t, map[string]string{"a/Order.java": order}), "run")
-	assertNoCalls(t, parseTree(t, map[string]string{
+	const of = "acme.test-platform.test.java.method.a-Order-java-Order-Line-of-b33946"
+	assertCallsExactly(t, parseTree(t, map[string]string{"a/Order.java": order}), "run", of)
+	assertCallsExactly(t, parseTree(t, map[string]string{
 		"a/Line.java":  "package a;\nclass Line { static void of() {} }\n",
 		"a/Order.java": order,
-	}), "run")
+	}), "run", of)
 }
 
 // --- multi-module resolution ----------------------------------------------

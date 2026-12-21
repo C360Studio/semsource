@@ -185,9 +185,7 @@ one. No entity ID changes.
   OpenSpec `java-nested-types`). Annotation types are indexed too, as
   interfaces, top-level ones included. A field, parameter or return type naming
   one links to it. A call now reads a nested type's bare name only where Java
-  does: inside the type that declares or inherits it. The methods and fields of
-  a record or enum are still not indexed (#819), so a call on one gives no link,
-  also when it inherits the method from an interface.
+  does: inside the type that declares or inherits it.
 - **A Java interface links to the interfaces it extends** (#813, OpenSpec
   `java-interface-extends`), and a call reaches a method a parent interface
   declares. A superclass's method wins over an interface's, as in Java, which
@@ -200,6 +198,16 @@ one. No entity ID changes.
   override's parameter types cannot be shown to match, such as a name imported
   with a wildcard in two packages. A store gains the links when its sources are
   next parsed. No entity ID changes.
+- **What a Java record or enum declares is indexed** (#819, OpenSpec
+  `java-type-members`): its methods, constructors, fields and nested types, and
+  so are interface constants and annotation elements. A call on a record or enum
+  links to its own method or to an interface method it inherits. What Java
+  supplies without a declaration (a record's accessors, `values()`, `Enum.name()`
+  and the like) gives no link, and an implicit canonical constructor gives none
+  either; a compact constructor is the canonical one. A call through an
+  interface constant goes through its declared type, not a type imported under
+  that name. A call on an array, or on an enum constant, gives no link. Enum
+  constants themselves are not indexed. No existing entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

@@ -35,9 +35,10 @@ import (
 const ancestorDepthCap = 12
 
 // classMembers records, for one type declaration, exactly the member entities
-// parser.go creates for it — nothing more. That parity is load-bearing: an enum
-// or record body yields no member entities there, so naming one here would point
-// a call edge at an entity that does not exist.
+// parser.go creates for it, plus the members Java gives a record or enum with
+// no declaration (implicit, never a call target). That parity is load-bearing:
+// naming anything else here would point a call edge at an entity that does not
+// exist.
 type classMembers struct {
 	name string
 	kind ast.CodeEntityType
@@ -94,6 +95,9 @@ type typedField struct {
 	declRel  string
 	// declScope is the declaring type's dotted scope (classMembers.scope).
 	declScope string
+	// outer marks an enclosing type's name kept with no target in a nested
+	// type's table (withOuterNames): a parameter or local overrides it.
+	outer bool
 }
 
 // scope is the type's scope chain, dotted: its key in a file's type index.
@@ -136,8 +140,8 @@ func (p *Parser) collectFileMembers(root *sitter.Node, content []byte) map[strin
 }
 
 // collectTypeMembers records one type declaration and recurses into the nested
-// types that parser.go also extracts: every type declared in a class or
-// interface body (typeDeclKind), and none declared in an enum or record body.
+// types that parser.go also extracts: every type declared in its body
+// (typeDeclKind, memberBody).
 func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []string, outerVars map[string]string,
 	byScope map[string]*classMembers) {
 	kind, ok := typeDeclKind(node.Type())
@@ -161,40 +165,81 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 	}
 	byScope[cm.scope()] = cm
 
-	body := node.ChildByFieldName("body")
-	if body == nil {
-		return
-	}
-	switch node.Type() {
-	case "class_declaration":
+	if body := memberBody(node); body != nil {
 		cm.fields = p.collectMemberFieldTypes(body, content)
 		for i := 0; i < int(body.NamedChildCount()); i++ {
 			child := body.NamedChild(i)
 			switch child.Type() {
-			case "method_declaration":
+			case "method_declaration", "annotation_type_element_declaration":
 				cm.addMethod(child, content)
 			case "constructor_declaration":
 				if child.ChildByFieldName("name") != nil {
 					cm.ctors = append(cm.ctors, callableSignature(child, content, true, cm.typeVars))
 				}
+			case "compact_constructor_declaration":
+				cm.ctors = append(cm.ctors, callableSignature(node, content, true, cm.typeVars))
 			default:
 				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
 			}
 		}
-	case "interface_declaration", "annotation_type_declaration":
-		for i := 0; i < int(body.NamedChildCount()); i++ {
-			child := body.NamedChild(i)
-			if child.Type() == "method_declaration" {
-				cm.addMethod(child, content)
-				continue
-			}
-			p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
-		}
 	}
-	// enum_declaration / record_declaration deliberately expose no members:
-	// extractEnum and extractRecord create the type entity and stop, so a call
-	// to an enum method has no entity to target and must stay inert
-	// (methodCandidates).
+	cm.addImplicit(node, content)
+}
+
+// addImplicit records the members Java gives a record or enum without a
+// declaration here: a record's accessors and canonical constructor, an enum's
+// values and valueOf, and what java.lang.Record or java.lang.Enum declares. A
+// call that can bind one gives no edge (selectByArity, methodIDIn), and one
+// hides an interface's method it implements, as Java does. A declaration of the
+// same signature wins over it.
+func (cm *classMembers) addImplicit(node *sitter.Node, content []byte) {
+	method := func(types ...string) callableSig {
+		return callableSig{key: "method(" + strings.Join(types, ",") + ")", types: types,
+			params: len(types), access: accessPublic, implicit: true}
+	}
+	var sigs []callableSig
+	var names []string
+	add := func(name string, sig callableSig) { names, sigs = append(names, name), append(sigs, sig) }
+	switch cm.kind {
+	case ast.TypeStruct:
+		if params := node.ChildByFieldName("parameters"); params != nil {
+			for i := 0; i < int(params.NamedChildCount()); i++ {
+				param := params.NamedChild(i)
+				if param.Type() == "spread_parameter" {
+					if d := param.NamedChild(int(param.NamedChildCount()) - 1); d != nil {
+						param = d // the variable_declarator holds the name
+					}
+				}
+				if name := param.ChildByFieldName("name"); name != nil {
+					add(string(content[name.StartByte():name.EndByte()]), method())
+				}
+			}
+		}
+		canonical := callableSignature(node, content, true, cm.typeVars)
+		if !slices.ContainsFunc(cm.ctors, func(c callableSig) bool { return c.key == canonical.key }) {
+			canonical.implicit = true
+			cm.ctors = append(cm.ctors, canonical)
+		}
+	case ast.TypeEnum:
+		add("values", method())
+		add("valueOf", method("String"))
+		add("valueOf", method("Class", "String"))
+		add("name", method())
+		add("ordinal", method())
+		add("compareTo", method(cm.name))
+		add("getDeclaringClass", method())
+		add("describeConstable", method())
+	default:
+		return
+	}
+	add("equals", method("Object"))
+	add("hashCode", method())
+	add("toString", method())
+	// Appended after the declarations, so methodCandidates keeps a declaration
+	// of the same signature and drops the implicit one.
+	for i, name := range names {
+		cm.methods[name] = append(cm.methods[name], sigs[i])
+	}
 }
 
 // addMethod records one method_declaration's overload signature under its name,
@@ -435,15 +480,8 @@ type overloadCandidate struct {
 // ambiguous. Ancestors whose names do not resolve in-tree contribute nothing
 // and do not stop the walk (Q1, option B): a unique in-repo match still links.
 //
-// A record or enum receiver has no candidates. Its own methods, accessors and
-// implicit ones are not read, and any of them may hide the inherited one.
-//
-// shortcut: inherited calls on records and enums get no edge, until #819 indexes
-// what they declare.
+// A record's or enum's implicit members (addImplicit) take part as its own.
 func (p *Parser) methodCandidates(start classRef, method string) []overloadCandidate {
-	if start.cm.kind == ast.TypeStruct || start.cm.kind == ast.TypeEnum {
-		return nil
-	}
 	chain := p.superclassChain(start)
 	var classDecls []overloadCandidate // nearest first
 	for i, cr := range chain {
@@ -742,13 +780,28 @@ func classKey(cr classRef) string {
 	return cr.rel + "#" + strings.Join(cr.cm.methodScope, ".")
 }
 
+// sameTypeCollisionsLink decides a name declared more than once in one method,
+// or declared in the body beside a field, component or enclosing name: when
+// true, the name still links if every declaration's type resolves to one known
+// type (`final ReentrantLock lock = this.lock;`); when false, any collision
+// makes the name inert. The owner chose true on #819 ("#819: keep same-type
+// links"); an unknown or differing type always suppresses.
+const sameTypeCollisionsLink = true
+
 // receiverTypes builds the declaration-derived type table a method's call sites
-// resolve against: the enclosing class's fields, then this method's parameters,
-// then every local declaration in its body. Block scopes are deliberately
-// FLATTENED; the safety comes instead from marking any name declared with more
-// than one distinct type as conflicted, which makes it inert. Measured on OSH
-// Core, that costs 0.5% of call sites and removes the whole class of mis-typed
-// receivers a flattened table would otherwise admit.
+// resolve against. The parser does not track block scope, so it decides by
+// counting (#819, the judge's ruling on #829):
+//   - a method parameter takes precedence over a field, component or enclosing
+//     name throughout the method;
+//   - each declaration in the body (a local, for or for-each variable,
+//     resource, catch parameter, lambda parameter or pattern variable) counts
+//     once, typed or not. A name with one body declaration and no other
+//     binding takes that declaration's type; with none it gives no target.
+//   - a name declared twice in the body, or in the body beside a field,
+//     component, enclosing name or parameter, is inert: no call through it
+//     links, not even to a type of that name (sameTypeCollisionsLink).
+//
+// A local or anonymous type's header and body are its own scope.
 func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) (map[string]typedField, map[string]bool) {
 	vars := make(map[string]typedField, len(p.classFields))
 	conflicted := make(map[string]bool)
@@ -757,81 +810,147 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	}
 	// Params and locals are written in THIS file, so their type names bind
 	// through it; an inherited field's entry keeps its ancestor file instead.
-	// Conflict is judged on the type NAME: a local that shadows a field with
-	// the same simple name and type overwrites it (nearest declaration), one
-	// with a different type marks the name inert.
-	note := func(name, typeName string) {
-		if name == "" || typeName == "" {
-			return
-		}
-		if prev, ok := vars[name]; ok && prev.typeName != typeName {
-			conflicted[name] = true
-		}
-		vars[name] = typedField{typeName: typeName, declRel: p.selfRel, declScope: scope}
+	local := func(typeName string) typedField {
+		return typedField{typeName: typeName, declRel: p.selfRel, declScope: scope}
 	}
-	if params := node.ChildByFieldName("parameters"); params != nil {
-		p.collectParamTypes(params, content, note)
+	if list := node.ChildByFieldName("parameters"); list != nil {
+		p.collectParamTypes(list, content, func(name, typeName string) { vars[name] = local(typeName) })
 	}
-	if body := node.ChildByFieldName("body"); body != nil {
-		p.collectLocalTypes(body, content, note)
+	body := node.ChildByFieldName("body")
+	if body == nil {
+		return vars, conflicted
+	}
+	decls := map[string][]string{} // name -> each body declaration's type, "" when unread
+	p.collectDeclarations(body, content, func(name, typeName string) {
+		decls[name] = append(decls[name], typeName)
+	})
+	for name, types := range decls {
+		prev, bound := vars[name]
+		switch {
+		case len(types) == 1 && !bound && types[0] != "":
+			vars[name] = local(types[0])
+		case sameTypeCollisionsLink && p.oneType(types, scope, prev, bound):
+			vars[name] = local(types[0])
+		default:
+			conflicted[name] = true // an untyped sole binding too: a variable, never a type
+		}
 	}
 	return vars, conflicted
 }
 
-// collectParamTypes records a parameter list's declared types.
+// oneType reports whether every body declaration's type, and the binding's
+// beside them when bound, resolve to one type. Types that resolve to nothing
+// may match: the name then gives no edge either way.
+func (p *Parser) oneType(types []string, scope string, prev typedField, bound bool) bool {
+	cm, rel, ext := p.resolveClass(types[0], p.selfRel, scope)
+	same := func(typeName, declRel, declScope string) bool {
+		ocm, orel, oext := p.resolveClass(typeName, declRel, declScope)
+		return typeName != "" && ocm == cm && orel == rel && oext == ext
+	}
+	for _, t := range types[1:] {
+		if !same(t, p.selfRel, scope) {
+			return false
+		}
+	}
+	return !bound || same(prev.typeName, prev.declRel, prev.declScope)
+}
+
+// collectParamTypes records a parameter list's declared types, arrayType for
+// an array.
 func (p *Parser) collectParamTypes(params *sitter.Node, content []byte, note func(name, typeName string)) {
 	for i := 0; i < int(params.NamedChildCount()); i++ {
 		param := params.NamedChild(i)
 		if param.Type() != "formal_parameter" && param.Type() != "spread_parameter" {
 			continue
 		}
-		typeName := p.extractTypeReference(param.ChildByFieldName("type"), content)
-		if nameNode := param.ChildByFieldName("name"); nameNode != nil {
-			note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
-			continue
-		}
-		// A spread parameter carries its name in a variable_declarator.
-		for j := 0; j < int(param.NamedChildCount()); j++ {
-			decl := param.NamedChild(j)
-			if decl.Type() != "variable_declarator" {
-				continue
-			}
+		p.paramDeclaration(param, content, note)
+	}
+}
+
+// paramDeclaration reports one formal or spread parameter.
+func (p *Parser) paramDeclaration(param *sitter.Node, content []byte, note func(name, typeName string)) {
+	if nameNode := param.ChildByFieldName("name"); nameNode != nil {
+		note(nodeText(nameNode, content), p.receiverType(param.ChildByFieldName("type"), param, content))
+		return
+	}
+	// A spread parameter is an array, its name in a variable_declarator.
+	for j := 0; j < int(param.NamedChildCount()); j++ {
+		if decl := param.NamedChild(j); decl.Type() == "variable_declarator" {
 			if nameNode := decl.ChildByFieldName("name"); nameNode != nil {
-				note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
+				note(nodeText(nameNode, content), arrayType)
 			}
 		}
 	}
 }
 
-// collectLocalTypes records every declared local in a body: plain declarations,
-// enhanced-for variables, catch parameters, and try-with-resources resources.
-func (p *Parser) collectLocalTypes(node *sitter.Node, content []byte, note func(name, typeName string)) {
-	switch node.Type() {
-	case "local_variable_declaration":
-		typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
-		for i := 0; i < int(node.NamedChildCount()); i++ {
-			decl := node.NamedChild(i)
-			if decl.Type() != "variable_declarator" {
-				continue
+// collectDeclarations reports each variable a body declares, once, with its
+// declared type, arrayType for an array, or "" when none is written or read:
+// locals, for and for-each variables, resources, catch parameters, lambda
+// parameters, and instanceof, type-pattern and record-pattern variables. A
+// local type's declaration, header included, and an anonymous class's body
+// are their own scope and are not read; an anonymous class's constructor
+// arguments are.
+func (p *Parser) collectDeclarations(node *sitter.Node, content []byte, note func(name, typeName string)) {
+	named := func(n, typeNode, declarator *sitter.Node) {
+		if n != nil && n.Type() == "identifier" {
+			typeName := ""
+			if typeNode != nil {
+				typeName = p.receiverType(typeNode, declarator, content)
 			}
-			if nameNode := decl.ChildByFieldName("name"); nameNode != nil {
-				note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
+			note(nodeText(n, content), typeName)
+		}
+	}
+	if _, ok := typeDeclKind(node.Type()); ok {
+		return
+	}
+	switch node.Type() {
+	case "class_body":
+		return
+	case "local_variable_declaration":
+		typeNode := node.ChildByFieldName("type")
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			if decl := node.NamedChild(i); decl.Type() == "variable_declarator" {
+				named(decl.ChildByFieldName("name"), typeNode, decl)
 			}
 		}
 	case "enhanced_for_statement", "resource":
-		typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
-		if nameNode := node.ChildByFieldName("name"); nameNode != nil {
-			note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
-		}
+		named(node.ChildByFieldName("name"), node.ChildByFieldName("type"), node)
 	case "catch_formal_parameter":
-		typeName := p.catchType(node.ChildByFieldName("type"), content)
-		if nameNode := node.ChildByFieldName("name"); nameNode != nil {
-			note(string(content[nameNode.StartByte():nameNode.EndByte()]), typeName)
+		var typeName string
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			if c := node.NamedChild(i); c.Type() == "catch_type" {
+				typeName = p.catchType(c, content)
+			}
+		}
+		if n := node.ChildByFieldName("name"); n != nil {
+			note(nodeText(n, content), typeName)
+		}
+	case "lambda_expression":
+		switch params := node.ChildByFieldName("parameters"); {
+		case params == nil:
+		case params.Type() == "identifier":
+			note(nodeText(params, content), "")
+		case params.Type() == "inferred_parameters":
+			for i := 0; i < int(params.NamedChildCount()); i++ {
+				named(params.NamedChild(i), nil, nil)
+			}
+		default:
+			p.collectParamTypes(params, content, note)
+		}
+	case "instanceof_expression":
+		named(node.ChildByFieldName("name"), node.ChildByFieldName("right"), node)
+	case "type_pattern", "record_pattern_component":
+		if c := node.NamedChildCount(); c >= 2 {
+			named(node.NamedChild(int(c)-1), node.NamedChild(0), node)
 		}
 	}
 	for i := 0; i < int(node.NamedChildCount()); i++ {
-		p.collectLocalTypes(node.NamedChild(i), content, note)
+		p.collectDeclarations(node.NamedChild(i), content, note)
 	}
+}
+
+func nodeText(n *sitter.Node, content []byte) string {
+	return string(content[n.StartByte():n.EndByte()])
 }
 
 // catchType reads a catch clause's type. A multi-catch (`catch (A | B e)`) wraps
@@ -864,28 +983,98 @@ func (p *Parser) collectFieldTypes(body *sitter.Node, content []byte) map[string
 // crosses to a subclass, package-private crosses only within the package.
 func (p *Parser) collectMemberFieldTypes(body *sitter.Node, content []byte) map[string]fieldDecl {
 	fields := make(map[string]fieldDecl)
-	for i := 0; i < int(body.NamedChildCount()); i++ {
-		child := body.NamedChild(i)
-		if child.Type() != "field_declaration" {
-			continue
+	// reserve records a name this change introduces with no type when it holds
+	// an array: the entry stops the lookup, so neither the element type nor a
+	// type import of that name answers a call on it (D3, D4).
+	reserve := func(name *sitter.Node, typeName string, array bool, access fieldAccess) {
+		if name == nil {
+			return
 		}
-		typeName := p.extractTypeReference(child.ChildByFieldName("type"), content)
-		if typeName == "" {
-			continue
+		if array {
+			typeName = ""
 		}
-		access := fieldAccessOf(child, content)
-		for j := 0; j < int(child.NamedChildCount()); j++ {
-			decl := child.NamedChild(j)
-			if decl.Type() != "variable_declarator" {
-				continue
+		fields[string(content[name.StartByte():name.EndByte()])] = fieldDecl{typeName: typeName, access: access}
+	}
+	switch decl := body.Parent(); {
+	case decl == nil:
+	case decl.Type() == "record_declaration":
+		// A record component is a private field of the record (JLS 8.10.3).
+		if params := decl.ChildByFieldName("parameters"); params != nil {
+			for i := 0; i < int(params.NamedChildCount()); i++ {
+				switch param := params.NamedChild(i); param.Type() {
+				case "formal_parameter":
+					typeNode := param.ChildByFieldName("type")
+					reserve(param.ChildByFieldName("name"), p.extractTypeReference(typeNode, content),
+						isArrayDecl(typeNode, param), accessPrivate)
+				case "spread_parameter":
+					for j := 0; j < int(param.NamedChildCount()); j++ {
+						if d := param.NamedChild(j); d.Type() == "variable_declarator" {
+							reserve(d.ChildByFieldName("name"), "", true, accessPrivate)
+						}
+					}
+				}
 			}
-			if nameNode := decl.ChildByFieldName("name"); nameNode != nil {
-				name := string(content[nameNode.StartByte():nameNode.EndByte()])
-				fields[name] = fieldDecl{typeName: typeName, access: access}
+		}
+	case decl.Type() == "enum_body":
+		// An enum constant is a field of its enum; a call on one has no target.
+		for i := 0; i < int(decl.NamedChildCount()); i++ {
+			if c := decl.NamedChild(i); c.Type() == "enum_constant" {
+				reserve(c.ChildByFieldName("name"), "", true, accessPrivate)
 			}
 		}
 	}
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		child := body.NamedChild(i)
+		if child.Type() != "field_declaration" && child.Type() != "constant_declaration" {
+			continue
+		}
+		typeNode := child.ChildByFieldName("type")
+		typeName := p.extractTypeReference(typeNode, content)
+		access := fieldAccessOf(child, content)
+		if child.Type() == "constant_declaration" {
+			access = accessPublic // an interface's constant (JLS 9.3)
+		}
+		for j := 0; j < int(child.NamedChildCount()); j++ {
+			decl := child.NamedChild(j)
+			if decl.Type() != "variable_declarator" || typeName == "" && !isArrayDecl(typeNode, decl) {
+				continue
+			}
+			reserve(decl.ChildByFieldName("name"), typeName, isArrayDecl(typeNode, decl), access)
+		}
+	}
 	return fields
+}
+
+// isArrayDecl reports a declaration of an array: an array type, or C-style
+// dimensions on the declarator (`int x[]`).
+func isArrayDecl(typeNode, declarator *sitter.Node) bool {
+	return typeNode != nil && typeNode.Type() == "array_type" || declarator.ChildByFieldName("dimensions") != nil
+}
+
+// arrayType stands for any array type in a receiver table. No type, imported,
+// in the package or nested, can bear the name, so it resolves to nothing and a
+// call on an array gives no edge.
+const arrayType = "[]"
+
+// receiverType is the type a declared variable gives a call on it: arrayType
+// for an array, whose methods are not its element type's.
+func (p *Parser) receiverType(typeNode, declarator *sitter.Node, content []byte) string {
+	if isArrayDecl(typeNode, declarator) {
+		return arrayType
+	}
+	return p.extractTypeReference(typeNode, content)
+}
+
+// withOuterNames adds to a nested type's receiver table each name the
+// enclosing type's table holds and it does not, with no target: Java binds
+// such a bare name to the enclosing type's variable, never to a type.
+func withOuterNames(table, outer map[string]typedField) map[string]typedField {
+	for name := range outer {
+		if _, ok := table[name]; !ok {
+			table[name] = typedField{outer: true}
+		}
+	}
+	return table
 }
 
 // fieldAccessOf reads a field_declaration's access modifier; no modifier is
@@ -951,10 +1140,8 @@ func (p *Parser) classFieldsWithInherited(start classRef, own map[string]string)
 		// file's package and imports, not the subclass's (a same-named type
 		// in the subclass's package must not capture it).
 		//
-		// A name two same-depth ancestors declare differently is dropped.
-		// In valid Java this level-conflict path is structurally unreachable
-		// (single class inheritance = one class per BFS level; interfaces
-		// contribute no fields), so it exists as a guard, not a behavior.
+		// A name two same-depth ancestors declare differently is dropped: two
+		// interfaces' constants, which Java rejects only where one is used.
 		levelSeen := make(map[string]typedField)
 		levelDrop := make(map[string]bool)
 		for _, cr := range next {
@@ -1096,7 +1283,7 @@ func (p *Parser) methodIDIn(start classRef, method string, argc int) string {
 		return ""
 	}
 	c, ok := selectByArity(p.methodCandidates(start, method), argc)
-	if !ok {
+	if !ok || c.sig.implicit {
 		return ""
 	}
 	return p.callableID(c.decl.cm.methodScope, method, c.decl.rel, c.sig.suffix)
@@ -1118,7 +1305,7 @@ func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callS
 		cands = append(cands, overloadCandidate{sig: sig})
 	}
 	c, ok := selectByArity(cands, argc)
-	if !ok {
+	if !ok || c.sig.implicit {
 		return ""
 	}
 	return p.callableID(cm.methodScope, cm.name, rel, c.sig.suffix)

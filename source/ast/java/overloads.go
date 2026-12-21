@@ -34,6 +34,9 @@ type callableSig struct {
 	// access decides whether a subtype inherits the method: an interface's
 	// static method counts as private.
 	access fieldAccess
+	// implicit marks a member Java gives a record or enum with no declaration,
+	// so no entity: a call that binds it gives no edge.
+	implicit bool
 }
 
 // accepts reports whether a call with argc arguments can bind this callable by

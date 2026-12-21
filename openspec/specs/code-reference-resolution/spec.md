@@ -406,7 +406,7 @@ initializer. No entity ID SHALL change.
 
 ### Requirement: A Java signature or field type binds to the nearest scope or to nothing
 
-A Java type declared in a file, class, interface or annotation SHALL be an entity its declarer contains. A
+A Java type and each method, constructor or field a type declares SHALL be an entity its declarer contains. A
 bare field, parameter or return type SHALL bind to the first type of that name from the declaring type outward: each
 enclosing type's own member type, else its nearest ancestors' visible one; then the file's top-level types. Two
 ancestors declaring it at one depth, or an unreadable one reached first, SHALL give no edge. A `java.lang` ancestor on
@@ -461,6 +461,11 @@ the parser's built-in list counts as read.
 - **GIVEN** `class Version implements Comparable<Version> { Version parent; }` and no in-tree `Comparable`
 - **WHEN** the file is parsed
 - **THEN** `parent` references `Version`
+
+#### Scenario: What a record, enum, interface or annotation declares is an entity
+- **GIVEN** `enum Status { NEW; private int n; Status() {} boolean open() { return true; } static class Map {} }`, `record Point(int x) { Point {} static int ZERO = 0; int twice() { return 2 * x; } }`, `interface Limits { int MAX = 10, MIN = 1; }` and `@interface Tag { String value(); }`
+- **WHEN** the file is parsed
+- **THEN** `Status` contains `n`, its constructor, `open` and `Map`; `Point` contains its constructor, `ZERO` and `twice`; `Limits` contains the public fields `MAX` and `MIN`; `Tag` contains the method `value`; and no entity exists for `NEW`, `Point.x()` or `Status.values()`
 
 ### Requirement: A Python annotation binds only a name its module binds once
 
