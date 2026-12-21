@@ -345,18 +345,11 @@ func (p *Parser) extractClass(node *sitter.Node, content []byte, filePath string
 	entity.DocComment = p.docCommentWithMetadata(node, content,
 		strings.Join(p.extractAnnotations(node, content), "\n"))
 
-	// Extract superclass (extends) — a class extends a class.
+	// Extract superclass (extends) and interfaces (implements).
 	if superclass := node.ChildByFieldName("superclass"); superclass != nil {
-		superName := p.extractTypeReference(superclass, content)
-		if superName != "" {
-			entity.Extends = append(entity.Extends, p.hierarchyRefID(superName, ast.TypeClass, filePath))
-		}
+		entity.Extends = p.parentIDs([]string{p.extractTypeReference(superclass, content)}, filePath, scope)
 	}
-
-	// Extract interfaces (implements) — each names an interface.
-	for _, ifaceName := range p.extractInterfaceNames(node, content) {
-		entity.Implements = append(entity.Implements, p.hierarchyRefID(ifaceName, ast.TypeInterface, filePath))
-	}
+	entity.Implements = p.parentIDs(p.extractInterfaceNames(node, content), filePath, scope)
 
 	// Extract body members (methods, fields, inner classes)
 	// Returns all child entities
@@ -399,22 +392,7 @@ func (p *Parser) extractInterface(node *sitter.Node, content []byte, filePath st
 		strings.Join(p.extractAnnotations(node, content), "\n"))
 
 	// Extract extended interfaces — an interface extends interfaces.
-	if extends := node.ChildByFieldName("extends"); extends != nil {
-		for i := 0; i < int(extends.NamedChildCount()); i++ {
-			extNode := extends.NamedChild(i)
-			if extNode.Type() == "type_list" {
-				for j := 0; j < int(extNode.NamedChildCount()); j++ {
-					if extName := p.extractTypeReference(extNode.NamedChild(j), content); extName != "" {
-						entity.Extends = append(entity.Extends, p.hierarchyRefID(extName, ast.TypeInterface, filePath))
-					}
-				}
-				continue
-			}
-			if extName := p.extractTypeReference(extNode, content); extName != "" {
-				entity.Extends = append(entity.Extends, p.hierarchyRefID(extName, ast.TypeInterface, filePath))
-			}
-		}
-	}
+	entity.Extends = p.parentIDs(p.superInterfaceNames(node, content), filePath, scope)
 
 	// Extract body (method signatures and nested types)
 	allEntities := []*ast.CodeEntity{entity}
@@ -471,9 +449,7 @@ func (p *Parser) extractEnum(node *sitter.Node, content []byte, filePath string,
 		strings.Join(p.extractAnnotations(node, content), "\n"))
 
 	// Extract implemented interfaces
-	for _, ifaceName := range p.extractInterfaceNames(node, content) {
-		entity.Implements = append(entity.Implements, p.hierarchyRefID(ifaceName, ast.TypeInterface, filePath))
-	}
+	entity.Implements = p.parentIDs(p.extractInterfaceNames(node, content), filePath, scope)
 
 	return entity
 }
@@ -496,9 +472,7 @@ func (p *Parser) extractRecord(node *sitter.Node, content []byte, filePath strin
 		strings.Join(p.extractAnnotations(node, content), "\n"))
 
 	// Extract implemented interfaces
-	for _, ifaceName := range p.extractInterfaceNames(node, content) {
-		entity.Implements = append(entity.Implements, p.hierarchyRefID(ifaceName, ast.TypeInterface, filePath))
-	}
+	entity.Implements = p.parentIDs(p.extractInterfaceNames(node, content), filePath, scope)
 
 	return entity
 }
@@ -881,7 +855,8 @@ func (p *Parser) extractTypeReference(typeNode *sitter.Node, content []byte) str
 		return string(content[typeNode.StartByte():typeNode.EndByte()])
 
 	case "scoped_type_identifier":
-		return string(content[typeNode.StartByte():typeNode.EndByte()])
+		// `model.@Tag Readable`: the annotation sits between the segments.
+		return strippedText(typeNode, content)
 
 	case "superclass":
 		// `extends Foo` — the type is the (only) named child; the `extends`
@@ -900,6 +875,13 @@ func (p *Parser) extractTypeReference(typeNode *sitter.Node, content []byte) str
 		// Fallback: get first named child
 		if typeNode.NamedChildCount() > 0 {
 			return p.extractTypeReference(typeNode.NamedChild(0), content)
+		}
+
+	case "annotated_type":
+		// `@Tag Readable`: the type-use annotations precede the type, which is
+		// the last named child.
+		if c := typeNode.NamedChildCount(); c > 0 {
+			return p.extractTypeReference(typeNode.NamedChild(int(c)-1), content)
 		}
 
 	case "array_type":

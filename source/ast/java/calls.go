@@ -3,6 +3,7 @@ package java
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -64,9 +65,6 @@ type classMembers struct {
 	// memberTypes maps the name of every type declared directly in a class or
 	// interface body to its declaration (type_scope.go).
 	memberTypes map[string]memberType
-	// superInterfaces holds what an interface extends, as written, for the
-	// member-type walk only (#813).
-	superInterfaces []string
 }
 
 // fieldAccess is a field's declared visibility, deciding whether an ancestor
@@ -160,8 +158,6 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 		typeVars:    typeVarBounds(node.ChildByFieldName("type_parameters"), content, outerVars),
 		supers:      p.superNames(node, content),
 		memberTypes: memberTypes(node, content),
-
-		superInterfaces: p.superInterfaceNames(node, content),
 	}
 	byScope[cm.scope()] = cm
 
@@ -209,10 +205,21 @@ func (cm *classMembers) addMethod(decl *sitter.Node, content []byte) {
 		return
 	}
 	name := string(content[mn.StartByte():mn.EndByte()])
-	cm.methods[name] = append(cm.methods[name], callableSignature(decl, content, false, cm.typeVars))
+	sig := callableSignature(decl, content, false, cm.typeVars)
+	sig.access = fieldAccessOf(decl, content)
+	if cm.kind == ast.TypeInterface && sig.access != accessPrivate {
+		// An interface's other methods are public, and its static ones are not
+		// inherited (JLS 8.4.8): neither kind is a subtype's member.
+		sig.access = accessPublic
+		if hasModifier(decl, content, "static") {
+			sig.access = accessPrivate
+		}
+	}
+	cm.methods[name] = append(cm.methods[name], sig)
 }
 
-// superNames returns a type's extends and implements targets as written.
+// superNames returns a type's extends and implements targets as written, an
+// interface's extends clause included.
 func (p *Parser) superNames(node *sitter.Node, content []byte) []string {
 	var supers []string
 	if superclass := node.ChildByFieldName("superclass"); superclass != nil {
@@ -220,22 +227,7 @@ func (p *Parser) superNames(node *sitter.Node, content []byte) []string {
 			supers = append(supers, name)
 		}
 	}
-	if extends := node.ChildByFieldName("extends"); extends != nil {
-		for i := 0; i < int(extends.NamedChildCount()); i++ {
-			child := extends.NamedChild(i)
-			if child.Type() == "type_list" {
-				for j := 0; j < int(child.NamedChildCount()); j++ {
-					if name := p.extractTypeReference(child.NamedChild(j), content); name != "" {
-						supers = append(supers, name)
-					}
-				}
-				continue
-			}
-			if name := p.extractTypeReference(child, content); name != "" {
-				supers = append(supers, name)
-			}
-		}
-	}
+	supers = append(supers, p.superInterfaceNames(node, content)...)
 	return append(supers, p.extractInterfaceNames(node, content)...)
 }
 
@@ -429,12 +421,19 @@ type overloadCandidate struct {
 	ambiguous bool
 }
 
-// methodCandidates collects every in-repo declaration of method visible from
-// start: the receiver's own class, then its extends/implements ancestors
-// breadth-first. An identical signature (an override) is taken from the
-// NEAREST declaring class. Ancestors whose names do not resolve in-tree —
-// external or unresolved supers — contribute nothing and do not stop the walk
-// (Q1, option B): a unique in-repo match still links.
+// methodCandidates collects, for each signature, the one in-repo declaration of
+// method that start has as a member (JLS 8.4.8): its own, else the nearest
+// superclass's that it inherits, else an interface's that no more specific
+// interface overrides. Only declarations start has as members take part, so a
+// superclass's private or out-of-package method hides nothing. One comparison
+// (compareSigs) decides every override: a declaration hides another only when
+// each parameter type is the same; a distinct or unknown one keeps both, so a
+// call of that arity gives no link (selectByArity). A class declaration hides a
+// same one farther up its superclass chain and in any interface; a more
+// specific interface's hides a same one in an interface it extends. Two
+// unrelated interface declarations of one signature, at any distance, make it
+// ambiguous. Ancestors whose names do not resolve in-tree contribute nothing
+// and do not stop the walk (Q1, option B): a unique in-repo match still links.
 //
 // A record or enum receiver has no candidates. Its own methods, accessors and
 // implicit ones are not read, and any of them may hide the inherited one.
@@ -445,47 +444,267 @@ func (p *Parser) methodCandidates(start classRef, method string) []overloadCandi
 	if start.cm.kind == ast.TypeStruct || start.cm.kind == ast.TypeEnum {
 		return nil
 	}
-	var cands []overloadCandidate
-	seen := make(map[string]bool) // signature keys already taken by a nearer class
-	visited := map[string]bool{classKey(start): true}
-	level := []classRef{start}
-	for depth := 0; depth <= ancestorDepthCap && len(level) > 0; depth++ {
-		levelIdx := make(map[string]int) // key -> index in cands, this level only
-		for _, cr := range level {
-			for _, sig := range cr.cm.methods[method] {
-				if seen[sig.key] {
-					continue
-				}
-				if i, ok := levelIdx[sig.key]; ok {
-					if cands[i].decl != cr {
-						cands[i].ambiguous = true
-					}
-					continue
-				}
-				levelIdx[sig.key] = len(cands)
-				cands = append(cands, overloadCandidate{decl: cr, sig: sig})
+	chain := p.superclassChain(start)
+	var classDecls []overloadCandidate // nearest first
+	for i, cr := range chain {
+		for _, sig := range cr.cm.methods[method] {
+			if i == 0 || p.inherited(sig.access, cr, chain[:i]) {
+				classDecls = append(classDecls, overloadCandidate{decl: cr, sig: sig})
 			}
 		}
-		for key := range levelIdx {
-			seen[key] = true
+	}
+	ifaces, above := p.interfaceAncestors(chain)
+	var ifaceDecls []overloadCandidate
+	for _, cr := range ifaces {
+		if classKey(cr) == classKey(start) {
+			continue // an interface receiver's own methods are in already
 		}
-		level, _ = p.nextAncestors(level, visited, false)
+		for _, sig := range cr.cm.methods[method] {
+			if sig.access != accessPrivate {
+				ifaceDecls = append(ifaceDecls, overloadCandidate{decl: cr, sig: sig})
+			}
+		}
+	}
+	same := func(a, b overloadCandidate) bool { return p.compareSigs(a, b) == typesSame }
+	var cands []overloadCandidate
+	for i, c := range classDecls {
+		if !slices.ContainsFunc(classDecls[:i], func(n overloadCandidate) bool { return same(n, c) }) {
+			cands = append(cands, c)
+		}
+	}
+	fromIfaces := len(cands)
+	for _, c := range ifaceDecls {
+		ck := classKey(c.decl)
+		overridden := slices.ContainsFunc(classDecls, func(n overloadCandidate) bool { return same(n, c) }) ||
+			slices.ContainsFunc(ifaceDecls, func(o overloadCandidate) bool {
+				ok := classKey(o.decl)
+				// On a cycle, which the compiler rejects but a half-edited file under
+				// watch can hold, each extends the other and neither overrides.
+				return ok != ck && above[ok][ck] && !above[ck][ok] && same(o, c)
+			})
+		if overridden {
+			continue
+		}
+		if j := slices.IndexFunc(cands[fromIfaces:], func(o overloadCandidate) bool { return same(o, c) }); j >= 0 {
+			cands[fromIfaces+j].ambiguous = true
+			continue
+		}
+		cands = append(cands, overloadCandidate{decl: c.decl, sig: c.sig, ambiguous: above[ck][ck]})
 	}
 	return cands
+}
+
+// typeMatch is what two parameter types, each as written in its declaring
+// scope, are known to be.
+type typeMatch int
+
+const (
+	typesUnknown typeMatch = iota
+	typesSame
+	typesDistinct
+)
+
+// compareSigs compares two declarations' signatures. Another kind or arity, or
+// any distinct parameter pair, is distinct; all pairs same is same; otherwise
+// unknown. A varargs `T...` is erased to `T[]` as Java erases it, so it matches
+// an array override; the winning declaration keeps its own varargs flag for
+// arity selection. The entity ID keeps its written-name suffix.
+func (p *Parser) compareSigs(a, b overloadCandidate) typeMatch {
+	ak, _, _ := strings.Cut(a.sig.key, "(")
+	bk, _, _ := strings.Cut(b.sig.key, "(")
+	if ak != bk || a.sig.params != b.sig.params || len(a.sig.types) != len(b.sig.types) {
+		return typesDistinct
+	}
+	at, bt := p.paramTypes(a.decl, a.sig), p.paramTypes(b.decl, b.sig)
+	result := typesSame
+	for i := range at {
+		switch at[i].compare(bt[i]) {
+		case typesDistinct:
+			return typesDistinct
+		case typesUnknown:
+			result = typesUnknown
+		}
+	}
+	return result
+}
+
+// paramType is one erased parameter type as written, with what its declaring
+// scope tells about the type it denotes.
+type paramType struct {
+	simple   string // last segment of the written name
+	dims     string // array brackets
+	spelling string // the written name, without brackets
+	binding  string // the type it certainly denotes, or "" when not known
+	pkg      string // the declaring file's package
+	onDemand string // the declaring file's wildcard imports, sorted
+}
+
+// compare decides whether a and b denote one type. Different array ranks or
+// simple names, or two known different bindings, are distinct. Two known equal
+// bindings are the same; so is a known type T beside an unknown name the other
+// file can only bind to T: one its package, java.lang or a wildcard import
+// names. Two unknown names are the same only when spelled alike in one package
+// under the same wildcard imports, where Java binds them alike. Otherwise
+// unknown: a missing index entry proves no binding, and matching wildcard
+// imports in two packages may still bind two package types.
+//
+// shortcut: a member type an out-of-tree supertype contributes can shadow an
+// unknown name and is not read, until a corpus shows such a namesake.
+func (a paramType) compare(b paramType) typeMatch {
+	switch {
+	case a.dims != b.dims || a.simple != b.simple:
+		return typesDistinct
+	case a.binding != "" && b.binding != "":
+		if a.binding == b.binding {
+			return typesSame
+		}
+		return typesDistinct
+	case a.binding != "":
+		return b.couldOnlyBe(a.binding)
+	case b.binding != "":
+		return a.couldOnlyBe(b.binding)
+	case a.spelling == b.spelling && a.pkg == b.pkg && a.onDemand == b.onDemand:
+		return typesSame
+	}
+	return typesUnknown
+}
+
+// couldOnlyBe reports same when the unknown name a can only denote fqn in its
+// own file: fqn's package is a's, java.lang or one a's file imports on demand.
+func (a paramType) couldOnlyBe(fqn string) typeMatch {
+	if a.spelling != a.simple {
+		return typesUnknown // an Outer.Inner that did not resolve
+	}
+	i := strings.LastIndex(fqn, ".")
+	if i < 0 || strings.Contains(fqn, "#") {
+		return typesUnknown // an in-tree type's binding is its classKey, no name
+	}
+	pkg := fqn[:i]
+	if pkg == a.pkg || pkg == "java.lang" || slices.Contains(strings.Split(a.onDemand, ","), pkg) {
+		return typesSame
+	}
+	return typesUnknown
+}
+
+// paramTypes resolves sig's parameter types as written in cr's file and scope.
+// Known: a primitive, an in-tree type, a full or explicitly imported name, a
+// java.lang built-in, an Outer.Inner whose Outer is one of those. A name on
+// demand, or spelled through such a name, is not; compare weighs it by its file's package and wildcard imports.
+func (p *Parser) paramTypes(cr classRef, sig callableSig) []paramType {
+	var onDemand []string
+	for k, fqn := range p.importsFor(cr.rel) {
+		if strings.HasSuffix(k, ".*") {
+			onDemand = append(onDemand, fqn)
+		}
+	}
+	slices.Sort(onDemand)
+	out := make([]paramType, len(sig.types))
+	for i, t := range sig.types {
+		base := strings.TrimRight(t, "[]")
+		pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
+			pkg: p.packageFor(cr.rel), onDemand: strings.Join(onDemand, ",")}
+		cm, rel, ext := p.resolveClass(base, cr.rel, cr.cm.scope())
+		first, rest, dotted := strings.Cut(base, ".")
+		if outer := dotted && first != strings.ToLower(first); outer {
+			// Outer.Inner: Outer binds as any name does, then Inner is its member.
+			cm, rel, ext = nil, "", ""
+			if ocm, orel, oext := p.resolveClass(first, cr.rel, cr.cm.scope()); ocm != nil {
+				if cm = p.fileMembers(orel)[ocm.scope()+"."+rest]; cm != nil {
+					rel = orel
+				}
+			} else if oext != "" && strings.Contains(oext, ".") {
+				ext = oext + "." + rest
+			}
+		}
+		switch {
+		case cm != nil:
+			pt.binding = classKey(classRef{cm: cm, rel: rel})
+		case ext != "":
+			pt.binding = ext
+		case isBuiltinType(base) && base == strings.ToLower(base):
+			pt.binding = base // a primitive
+		case isBuiltinType(base):
+			pt.binding = "java.lang." + base
+		}
+		out[i] = pt
+	}
+	return out
+}
+
+// superclassChain is start followed by its in-tree superclasses, nearest first,
+// up to the first one that does not resolve.
+func (p *Parser) superclassChain(start classRef) []classRef {
+	chain := []classRef{start}
+	visited := map[string]bool{classKey(start): true}
+	for cr := start; cr.cm.kind == ast.TypeClass && len(chain) <= ancestorDepthCap; {
+		next, _ := p.nextAncestors([]classRef{cr}, visited)
+		i := slices.IndexFunc(next, func(n classRef) bool { return n.cm.kind == ast.TypeClass })
+		if i < 0 {
+			break
+		}
+		cr = next[i]
+		chain = append(chain, cr)
+	}
+	return chain
+}
+
+// inherited reports whether a method of decl with this access is a member of
+// below[0], through the classes below it. Private never is. Package-private is
+// only while every class on the way is in decl's package.
+func (p *Parser) inherited(access fieldAccess, decl classRef, below []classRef) bool {
+	switch access {
+	case accessPrivate:
+		return false
+	case accessPackagePrivate:
+		pkg := p.packageFor(decl.rel)
+		return !slices.ContainsFunc(below, func(cr classRef) bool { return p.packageFor(cr.rel) != pkg })
+	}
+	return true
+}
+
+// interfaceAncestors lists the in-tree interfaces the types of chain extend or
+// implement, directly or not, with the interfaces each one extends, by
+// classKey. An interface at the head of chain is listed too.
+func (p *Parser) interfaceAncestors(chain []classRef) (ifaces []classRef, above map[string]map[string]bool) {
+	above = make(map[string]map[string]bool)
+	var visit func(cr classRef, depth int) map[string]bool
+	visit = func(cr classRef, depth int) map[string]bool {
+		key := classKey(cr)
+		if seen, ok := above[key]; ok {
+			return seen // done, or on a cycle the compiler rejects
+		}
+		up := make(map[string]bool)
+		above[key] = up
+		if cr.cm.kind == ast.TypeInterface {
+			ifaces = append(ifaces, cr)
+		}
+		if depth == ancestorDepthCap {
+			return up
+		}
+		next, _ := p.nextAncestors([]classRef{cr}, map[string]bool{key: true})
+		for _, n := range next {
+			if n.cm.kind != ast.TypeInterface {
+				continue
+			}
+			up[classKey(n)] = true
+			for k := range visit(n, depth+1) {
+				up[k] = true
+			}
+		}
+		return up
+	}
+	for _, cr := range chain {
+		visit(cr, 0)
+	}
+	return ifaces, above
 }
 
 // nextAncestors resolves one BFS level's supers to the in-tree classes not yet
 // visited. An unresolvable super is skipped, and unread reports that one was:
 // its members are unknown. A java.lang super with no member types is not.
-// interfaces also follows an interface's own extends clause, which the call
-// walk has never read (#813).
-func (p *Parser) nextAncestors(level []classRef, visited map[string]bool, interfaces bool) (next []classRef, unread bool) {
+func (p *Parser) nextAncestors(level []classRef, visited map[string]bool) (next []classRef, unread bool) {
 	for _, cr := range level {
-		supers := cr.cm.supers
-		if interfaces {
-			supers = append(supers[:len(supers):len(supers)], cr.cm.superInterfaces...)
-		}
-		for _, super := range supers {
+		for _, super := range cr.cm.supers {
 			scm, srel, _ := p.resolveClass(super, cr.rel, outerScope(cr.cm.scope()))
 			if scm == nil {
 				unread = unread || !p.isJavaLangType(super, cr)
@@ -926,4 +1145,20 @@ func ownFieldTable(own map[string]string, declRel, declScope string) map[string]
 		table[name] = typedField{typeName: typeName, declRel: declRel, declScope: declScope}
 	}
 	return table
+}
+
+// hasModifier reports whether a declaration's modifiers include the keyword.
+func hasModifier(decl *sitter.Node, content []byte, keyword string) bool {
+	for i := 0; i < int(decl.NamedChildCount()); i++ {
+		mods := decl.NamedChild(i)
+		if mods.Type() != "modifiers" {
+			continue
+		}
+		for j := 0; j < int(mods.ChildCount()); j++ {
+			if string(content[mods.Child(j).StartByte():mods.Child(j).EndByte()]) == keyword {
+				return true
+			}
+		}
+	}
+	return false
 }

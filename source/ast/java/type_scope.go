@@ -104,7 +104,7 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
 	for depth := 0; depth < ancestorDepthCap; depth++ {
-		next, unread := p.nextAncestors(level, visited, true)
+		next, unread := p.nextAncestors(level, visited)
 		matches := 0
 		for _, cr := range next {
 			if m, ok := cr.cm.memberTypes[name]; ok && fieldVisibleToSubclass(m.access, cr.rel, start.rel) {

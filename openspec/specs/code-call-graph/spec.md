@@ -189,9 +189,9 @@ once.
 ### Requirement: Java calls to inherited methods resolve to the declaring ancestor
 
 For Java sources, when a receiver's resolved type does not itself declare the invoked method, the AST layer SHALL follow
-its `extends` and `implements` chain to the **nearest ancestor that declares it**. The walk SHALL be depth-capped and
-cycle-safe, and SHALL stop without an edge when an ancestor's name cannot be resolved unambiguously to one in-tree file.
-A call on a record or enum SHALL give no edge, because its own members are not indexed (#819).
+its `extends` and `implements` chain, an interface's parents included, to the **nearest ancestor that declares it**. The
+walk SHALL be depth-capped and cycle-safe, and an ancestor whose name does not resolve to one in-tree file SHALL
+contribute nothing. A call on a record or enum SHALL give no edge, because its own members are not indexed (#819).
 
 #### Scenario: Method inherited from a superclass
 
@@ -221,6 +221,12 @@ A call on a record or enum SHALL give no edge, because its own members are not i
 - **WHEN** a method calls `title()` on a parameter of each of the three types
 - **THEN** it has no `calls` edge for any of them, although `Line` and `State` inherit the method, until #819 indexes what
   a record or enum declares
+
+#### Scenario: Method declared by a parent of an interface
+
+- **GIVEN** `interface B { void m(); }` and `interface A extends B {}`
+- **WHEN** a method calls `a.m()` on a parameter `A a`
+- **THEN** it has one `calls` edge, to `B`'s `m`
 
 ### Requirement: Java constructor calls emit edges to the constructor entity
 
@@ -1170,4 +1176,30 @@ as its own library or as a dependency with a `path`, directly or through the wor
 - **GIVEN** the same workspace, and `cli/Cargo.toml` with `core-lib = "1.2"`
 - **WHEN** `cli/src/main.rs` calls `core_lib::run()`
 - **THEN** it has no edge
+
+### Requirement: The nearest Java ancestor follows Java's inheritance rules
+
+For each signature, the walk SHALL take the nearest inherited superclass method first, skipping package-private methods
+where inheritance crosses a package boundary. Among eligible interface declarations, it SHALL discard those overridden
+by a more specific interface; if unrelated declarations remain, no edge, regardless of distance. Private methods, and an
+interface's static ones, SHALL NOT be inherited.
+
+#### Scenario: A superclass's method wins over an interface's
+
+- **GIVEN** `class Base { public int id() { return 1; } }`, `class Mid extends Base {}`, `interface HasId { int id(); }` and
+  `class Item extends Mid implements HasId {}`
+- **WHEN** a method calls `item.id()` on a parameter `Item item`
+- **THEN** it has one `calls` edge, to `Base`'s `id`
+
+#### Scenario: An override of a generic parent's method gives no edge
+
+- **GIVEN** `interface Repo<T> { void save(T t); }` and `interface Users extends Repo<User> { void save(User u); }`
+- **WHEN** a method calls `users.save(u)` on a parameter `Users users`
+- **THEN** it has no `calls` edge, although `save(User)` overrides `save(T)`, until #824
+
+#### Scenario: An overload beside an inherited generic method
+
+- **GIVEN** the same `Repo<T>` and `interface Batches extends Repo<User> { void save(Batch b); }`
+- **WHEN** a method calls `batches.save(u)` on a parameter `Batches batches`
+- **THEN** it has no `calls` edge, because both methods take one argument
 

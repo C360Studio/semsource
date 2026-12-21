@@ -18,7 +18,7 @@ its value is a resolvable **entity ID**; a raw name dangles and is dropped.
 | Language | Calls | Extends | Implements | Embeds | References | Returns / Params / Receiver | Resolution strategy |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- |
 | **Go** | ✅ | — | partial | ✅ | ✅ | ✅ | `typeNameToEntityID` — package ↔ directory is deterministic; method calls and implementers partial, see below |
-| **Java** | ✅ | ✅ | ✅ | — | ✅ | ✅ | declared receiver types + `resolveJavaType`; ancestor walk for inherited methods |
+| **Java** | ✅ | ✅ | ✅ | — | ✅ | ✅ | declared receiver types + `resolveClass`; ancestor walk for inherited methods |
 | **Python** | ✅ | ✅ | — | — | ✅ | ✅ | `typeNameToEntityID` — module ↔ file is deterministic |
 | **TypeScript/JS** | ❌ | ✅ | ✅ | — | ❌ | ✅ | `hierarchyRefID` via import specifiers |
 | **Svelte** | ❌ | — | — | — | ❌ | — | none — components, not a symbol graph |
@@ -182,6 +182,18 @@ Everything unconfirmable emits **nothing**: chained calls, `super.`, `var`
 receivers, static imports, a receiver name declared with two different types in
 one method, a type name matching several files, and — importantly — enum and
 record members, which have no member entities at all, so naming one would dangle.
+
+**Which ancestor's method a call links to follows Java's inheritance rules**
+(#813). The receiver's own declaration wins; then the nearest superclass method
+it inherits (a private one never, a package-private one only within its
+package); then an interface's, an interface's parents included, unless a more
+specific interface overrides it. Two declarations are one override only when
+each parameter names the same type, as resolved in its own file; when that is
+unknown, as for a name imported with a wildcard compared across two packages, the
+call gives no edge, and so do two distinct same-arity overloads. Two unrelated
+interface declarations of one signature give no edge at any distance, and so does
+an override of a generic parent's method, since its erased parameter types
+differ (#824).
 
 **A call on a record or enum gives no edge, even when the type inherits the
 method from an interface** (#819). Its own methods, record accessors and implicit

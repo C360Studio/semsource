@@ -19,6 +19,14 @@ import (
 // are keyed the same way.
 func typeEdges(t *testing.T, files map[string]string) map[string][]string {
 	t.Helper()
+	return labeledEdges(t, files, func(e *ast.CodeEntity) map[string][]string {
+		return map[string][]string{"field": e.References, "param": e.Parameters, "returns": e.Returns, "call": e.Calls}
+	})
+}
+
+// labeledEdges is typeEdges for the edge roles that roles reads from an entity.
+func labeledEdges(t *testing.T, files map[string]string, roles func(*ast.CodeEntity) map[string][]string) map[string][]string {
+	t.Helper()
 	root := t.TempDir()
 	for rel, src := range files {
 		path := filepath.Join(root, rel)
@@ -52,7 +60,7 @@ func typeEdges(t *testing.T, files map[string]string) map[string][]string {
 	out := map[string][]string{}
 	for _, e := range all {
 		edges := []string{}
-		for role, ids := range map[string][]string{"field": e.References, "param": e.Parameters, "returns": e.Returns, "call": e.Calls} {
+		for role, ids := range roles(e) {
 			for _, id := range ids {
 				if id == "" {
 					t.Errorf("%s has an empty %s ID", labels[e.ID], role)
