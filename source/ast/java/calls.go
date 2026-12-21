@@ -575,13 +575,19 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *
 	if typeName == "" || typeName == "var" || isBuiltinType(typeName) {
 		return nil, "", ""
 	}
-	if strings.Contains(typeName, ".") {
-		// An already-qualified name can still name an in-tree file; probing is
-		// exact (the file must exist), so it is safe to try before giving up.
+	if first, rest, dotted := strings.Cut(typeName, "."); dotted {
+		// A full name keeps its exact lookup: the file must exist, under a
+		// source root, declaring the type, so it is safe to try first.
 		if probe, ok := p.fqnToRelPath(typeName, fromRelPath); ok {
 			if m := p.fileMembers(probe)[simpleTypeName(typeName)]; m != nil {
 				return m, probe, ""
 			}
+		}
+		// Otherwise Q.Id names a member of Q when a type named Q is in scope
+		// (JLS 6.5.2). Q binds only where it is proved at the occurrence; doubt
+		// gives no entity, only the marker as written, never a package retry.
+		if ocm, orel := p.dottedOuter(first, fromRelPath, scope); ocm != nil {
+			return p.memberTypePath(classRef{cm: ocm, rel: orel}, rest)
 		}
 		return nil, "", typeName
 	}
@@ -622,6 +628,67 @@ func (p *Parser) resolveClassUncached(typeName, fromRelPath, scope string) (cm *
 		return m, defRel, ""
 	}
 	return nil, "", ""
+}
+
+// dottedOuter returns the in-tree type the first segment of a dotted type name
+// denotes, as written in relPath inside the type at scope, binding it as
+// provenName binds a simple name: a member type in scope, then a top-level
+// type of the file, a single-type import or the eponymous file of the
+// package. It returns nothing when a nearer binding cannot be excluded (a type
+// variable of that name, an unread ancestor that could declare it, a member
+// type found twice at one distance), when the binding leaves the tree, or when
+// no type of that name is in scope.
+func (p *Parser) dottedOuter(first, relPath, scope string) (cm *classMembers, rel string) {
+	for s := scope; s != ""; s = outerScope(s) {
+		self := p.fileMembers(relPath)[s]
+		if self == nil {
+			return nil, ""
+		}
+		if _, isVar := self.typeVars[first]; isVar {
+			return nil, ""
+		}
+		if p.unreadAncestor(classRef{cm: self, rel: relPath}, first) {
+			return nil, ""
+		}
+		owner, _, found := p.memberTypeOwner(first, classRef{cm: self, rel: relPath}, false)
+		if owner.cm != nil {
+			return p.fileMembers(owner.rel)[owner.cm.scope()+"."+first], owner.rel
+		}
+		if found {
+			return nil, ""
+		}
+	}
+	if cm = p.fileMembers(relPath)[first]; cm != nil {
+		return cm, relPath
+	}
+	defRel, ok := "", false
+	if fqn, imported := p.importsFor(relPath)[first]; imported {
+		defRel, ok = p.fqnToRelPath(fqn, relPath)
+	} else {
+		defRel, _, ok = p.resolveJavaTypeIn(first, relPath, nil)
+	}
+	if !ok {
+		return nil, ""
+	}
+	return p.fileMembers(defRel)[first], defRel
+}
+
+// memberTypePath binds each segment of path ("B" or "B.C") as a member type of
+// the one before, declared or inherited, from outer. A segment the strict
+// lookup cannot prove (declared twice at one distance, an unread ancestor
+// before a match, or none at all) gives nothing.
+func (p *Parser) memberTypePath(outer classRef, path string) (cm *classMembers, rel, external string) {
+	for _, name := range strings.Split(path, ".") {
+		owner, _, _ := p.memberTypeOwner(name, outer, true)
+		if owner.cm == nil {
+			return nil, "", ""
+		}
+		outer = classRef{cm: p.fileMembers(owner.rel)[owner.cm.scope()+"."+name], rel: owner.rel}
+		if outer.cm == nil {
+			return nil, "", ""
+		}
+	}
+	return outer.cm, outer.rel, ""
 }
 
 // ownImportedMember returns the nested type of relPath's own file that the file
@@ -1271,7 +1338,14 @@ func (p *Parser) receiverTypes(node *sitter.Node, content []byte, scope string) 
 	}
 	// Params and locals are written in THIS file, so their type names bind
 	// through it; an inherited field's entry keeps its ancestor file instead.
+	// A method's own type variable shadows a type of its name, which the type's
+	// scope does not record: a parameter or local whose dotted type it
+	// qualifies is not bound (#825, the judge's ruling on #831).
+	methodVars := typeParamNames(node.ChildByFieldName("type_parameters"), content)
 	local := func(typeName string) typedField {
+		if first, _, dotted := strings.Cut(typeName, "."); dotted && slices.Contains(methodVars, first) {
+			return typedField{}
+		}
 		return typedField{typeName: typeName, declRel: p.selfRel, declScope: scope}
 	}
 	if list := node.ChildByFieldName("parameters"); list != nil {

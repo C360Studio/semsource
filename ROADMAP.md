@@ -191,9 +191,8 @@ one. No entity ID changes.
   declares. A superclass's method wins over an interface's, as in Java, which
   corrects calls that linked to an interface method a superclass implements. An
   `extends` or `implements` naming a nested type by its bare name, or any type by
-  its full name, links to it. Two limits: a parent written
-  `Outer.Inner` has none (#825), and neither does a bare parent imported as a
-  nested type, `import lib.Events.Listener` (#826). A call gives no link when the
+  its full name, links to it. One limit: a bare parent imported as a nested
+  type, `import lib.Events.Listener`, has none (#826). A call gives no link when the
   override's parameter types cannot be shown to match, such as a name imported
   with a wildcard in two packages. A store gains the links when its sources are
   next parsed. No entity ID changes.
@@ -217,6 +216,13 @@ one. No entity ID changes.
   call whose types are written in two files with no shown binding gives no link:
   on osh-core one call `main` links is given up this way. A store gains the
   links when its sources are next parsed. No entity ID changes.
+- **A Java type written `Outer.Inner` links to the nested type** (#825, OpenSpec
+  `java-nested-parent`): as a parent in `extends` or `implements`, and as the
+  type of a variable, field or `new` a call goes through. `Outer` binds only
+  where no nearer meaning is possible: inside a subclass of a type outside the
+  index, which could supply its own `Outer`, or where a type variable is named
+  `Outer`, it gives no link. Signature types written that way still give none.
+  A store gains the links when its sources are next parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

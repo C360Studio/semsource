@@ -102,9 +102,8 @@ class Both extends P implements Q { static class K extends Kind {} }`,
 		// A type's own member type is not in scope in its own header.
 		"a/Self.java:Self": {"extends a/Node.java:Node"},
 		// Kind is inherited from P and from Q at one distance.
-		"a/Both.java:Both:K": nil,
-		// shortcut: Outer.Inner gives no edge, until #825.
-		"a/Dotted.java:Dotted": nil,
+		"a/Both.java:Both:K":   nil,
+		"a/Dotted.java:Dotted": {"extends a/Base.java:Base:Node"},
 		"a/Full.java:Full":     {"extends b/Far.java:Far", "implements b/Api.java:Api"},
 	})
 }
