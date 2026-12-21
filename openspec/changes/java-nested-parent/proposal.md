@@ -1,6 +1,7 @@
 # A Java parent written as `Outer.Inner` links to the nested type
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:2ccfed406191
 
 Track: quick (one capability, `code-reference-resolution`; one Requirement's text and scenarios change, none added; no
 exported surface, boot path or gate file). Implements #825.
