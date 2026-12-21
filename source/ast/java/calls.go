@@ -936,6 +936,7 @@ type paramType struct {
 	binding  string // the type it certainly denotes, or "" when not known
 	pkg      string // the declaring file's package
 	onDemand string // the declaring file's wildcard imports, sorted
+	withheld bool   // an imported nested type, alone or first, the occurrence binding withheld
 }
 
 // compare decides whether a and b denote one type. Different array ranks or
@@ -953,6 +954,8 @@ func (a paramType) compare(b paramType) typeMatch {
 	switch {
 	case a.dims != b.dims || a.simple != b.simple:
 		return typesDistinct
+	case a.withheld || b.withheld:
+		return typesUnknown // no spelling, package or java.lang reading proves it
 	case a.binding != "" && b.binding != "":
 		if a.binding == b.binding {
 			return typesSame
@@ -1268,8 +1271,14 @@ func (p *Parser) paramType(t, relPath, scope string) paramType {
 	base := strings.TrimRight(t, "[]")
 	pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
 		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ",")}
-	cm, rel, ext := p.resolveClass(base, relPath, scope)
 	first, rest, dotted := strings.Cut(base, ".")
+	if p.importsMemberType(first, relPath) {
+		if ocm, _, _ := p.resolveClass(first, relPath, scope); ocm == nil {
+			pt.withheld = true
+			return pt
+		}
+	}
+	cm, rel, ext := p.resolveClass(base, relPath, scope)
 	if outer := dotted && first != strings.ToLower(first); outer {
 		// Outer.Inner: Outer binds as any name does, then Inner is its member.
 		cm, rel, ext = nil, "", ""
@@ -1929,8 +1938,9 @@ func (p *Parser) callTargetID(node *sitter.Node, content []byte, cs callScope) s
 		}
 		return p.methodIDIn(classRef{cm: cm, rel: rel}, method, argc)
 	}
-	// Not a declared variable: treat the name as a type, i.e. a static call.
-	cm, rel, external := p.resolveClass(name, cs.relPath, cs.scope)
+	// Not a declared variable: treat the name as a type, i.e. a static call,
+	// bound as any type written in this body is (review round 1 on #832).
+	cm, rel, external := p.resolveWritten(name, cs.relPath, cs.scope, cs.shadows)
 	if external != "" {
 		return "external:" + external + "." + method
 	}

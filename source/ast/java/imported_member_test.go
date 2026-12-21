@@ -160,6 +160,77 @@ public interface Stream extends lib.Bus { @Override void put(lib.Bus.Event e); d
 	"mod-a/src/main/java/lib2/Outer.java": `package lib2;
 public class Outer { public static class In { public void in() {} } }
 `,
+	"lib/Factory.java": `package lib;
+public class Factory { public static class Builder { public static void create() {} } }
+`,
+	"app/Use.java": `package app;
+import lib.Factory.Builder;
+class Use {
+    void normal() { Builder.create(); }
+    void local() { class Builder { static void create() {} } Builder.create(); }
+    <Builder extends Maker> void generic() { Builder.create(); }
+}
+class Maker { static void create() {} }
+`,
+	"lib/Input.java": `package lib;
+public class Input { public static class Event {} }
+`,
+	"lib/Output.java": `package lib;
+public class Output { public static class Event {} }
+`,
+	"app/Parent.java": `package app;
+import lib.Input.Event;
+public class Parent implements java.io.Serializable { public void send(Event e) {} }
+`,
+	"app/Child.java": `package app;
+import lib.Output.Event;
+public class Child extends Parent {
+    public void send(Event e) {}
+    void forward(lib.Input.Event e) { send(e); }
+}
+`,
+	"app/Solo.java": `package app;
+import lib.Input.Event;
+class Solo implements java.io.Serializable { void send(Event e) {} void go(Event e) { send(e); } }
+`,
+	"lib/MA.java": `package lib;
+public class MA { public static class Model { public static class Result {} } }
+`,
+	"lib/MB.java": `package lib;
+public class MB { public static class Model { public static class Result {} } }
+`,
+	"app/PM.java": `package app;
+import lib.MA.Model;
+public class PM implements java.io.Serializable { public void take(Model.Result r) {} }
+`,
+	"app/CM.java": `package app;
+import lib.MB.Model;
+public class CM extends PM {
+    public void take(Model.Result r) {}
+    void fwd(lib.MA.Model.Result r) { take(r); }
+}
+`,
+	"app/PE.java": `package app;
+import lib.Response.Error;
+public class PE implements java.io.Serializable { public void fail(Error e) {} }
+`,
+	"app/CE.java": `package app;
+public class CE extends PE {
+    public void fail(Error e) {}
+    void fwd(lib.Response.Error e) { fail(e); }
+}
+`,
+	"app/GParent.java": `package app;
+import lib.Input.Event;
+public class GParent<T> implements java.io.Serializable { public void send(T t, Event e) {} }
+`,
+	"app/GChild.java": `package app;
+import lib.Output.Event;
+public class GChild extends GParent<String> {
+    public void send(String t, Event e) {}
+    void forward(lib.Input.Event e) { send("x", e); }
+}
+`,
 	"mod-a/src/main/java/lib3/Dup.java": `package lib3;
 public class Dup { public static class In {} }
 `,
@@ -273,5 +344,30 @@ func TestImportedMemberParameterMatchesOverride(t *testing.T) {
 	wantEdges(t, parentAndCallEdges(t, importedMemberFixture), map[string][]string{
 		"app/Port2.java:Port2:fwd":  {"call app/Port2.java:Port2:put"},
 		"app/Stream.java:Stream:fw": nil,
+	})
+}
+
+// TestWithheldImportStaysUnknown: review round 1 on #832. A static call's
+// receiver binds as any type written in the body, so a local class or a
+// method's type variable named like the import hides it (javap:
+// app/Use$1Builder, app/Maker). In override comparison, a parameter typed by
+// an imported nested type, alone or as the first segment, whose binding the
+// occurrence rule withheld (an unread java.io.Serializable above it) proves
+// nothing, whatever its spelling, package or java.lang namesake, also beside
+// a substituted type variable (GChild, compared by provenName): javap shows
+// each forward calls the parent's overload, so neither gets the link. A
+// proved override (Port2) and a same-type call (Solo) still link.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestWithheldImportStaysUnknown(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, importedMemberFixture), map[string][]string{
+		"app/Use.java:Use:normal":        {"call lib/Factory.java:Factory:Builder:create"},
+		"app/Use.java:Use:local":         nil,
+		"app/Use.java:Use:generic":       nil,
+		"app/Child.java:Child:forward":   nil,
+		"app/CM.java:CM:fwd":             nil,
+		"app/CE.java:CE:fwd":             nil,
+		"app/GChild.java:GChild:forward": nil,
+		"app/Solo.java:Solo:go":          {"call app/Solo.java:Solo:send"},
+		"app/Port2.java:Port2:fwd":       {"call app/Port2.java:Port2:put"},
 	})
 }
