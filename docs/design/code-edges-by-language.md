@@ -217,6 +217,27 @@ arguments (`Container<String>.Entry`), a dotted name that is not a full name in
 the tree, a type variable inside type arguments, and a child method with its own
 type parameters prove nothing.
 
+**A type written `Outer.Inner` binds as Java binds it** (#825), as a parent and
+as the type a call's receiver is declared with. A full name keeps its exact
+lookup: when a file under a source root declares it (`a/b/Node.java`), it
+links. Otherwise `Outer` is a type only where it is proved at the occurrence,
+nearest scope first. In a method, its own type variable named `Outer`, or in its
+body a local type of that name anywhere, gives no edge. Then, at each enclosing
+type, a member type it declares itself binds; its type variable, a supertype
+outside the index that could declare `Outer`, or a member inherited twice gives
+no edge; one inherited once binds. Then the file's type, a single-type import
+or the eponymous file of the package. No edge leaves only the `external:`
+marker as written; the name is never then tried as a package.
+Each later segment is a member type of the one before, declared or inherited,
+by the strict lookup: an unread ancestor before the match gives no edge. An
+outer outside the tree keeps its marker (`Map.Entry`); an in-tree outer whose
+member is inherited from outside (`JdkMap.Entry`) gives neither edge nor marker.
+A full name through a nested type (`p.Outer.Inner`) keeps its marker, and field,
+parameter and return types written `Outer.Inner` are unchanged. On osh-core the
+rule gives up 17 constructor and method calls that the earlier unconditional
+rule linked: each is written in a class extending a type outside the index
+(Vaadin, servlet, gson), which could supply its own outer type.
+
 **A call on a record or enum links to the method it declares or inherits**
 (#819). What Java supplies with no declaration gives no edge: a record's
 accessors and implicit canonical constructor, an enum's `values()` and
