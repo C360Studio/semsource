@@ -187,9 +187,11 @@ record members, which have no member entities at all, so naming one would dangle
 (#813). The receiver's own declaration wins; then the nearest superclass method
 it inherits (a private one never, a package-private one only within its
 package); then an interface's, an interface's parents included, unless a more
-specific interface overrides it. Two unrelated interface declarations of one
-signature give no edge at any distance, and so does an override of a generic
-parent's method, since its parameter types are written differently (#824).
+specific interface overrides it. Two declarations are one override only when
+each parameter names the same type, as resolved in its own file. Two unrelated
+interface declarations of one signature give no edge at any distance, and so does
+an override of a generic parent's method, since its erased parameter types
+differ (#824).
 
 **A call on a record or enum gives no edge, even when the type inherits the
 method from an interface** (#819). Its own methods, record accessors and implicit

@@ -876,6 +876,13 @@ func (p *Parser) extractTypeReference(typeNode *sitter.Node, content []byte) str
 			return p.extractTypeReference(typeNode.NamedChild(0), content)
 		}
 
+	case "annotated_type":
+		// `@Tag Readable`: the type-use annotations precede the type, which is
+		// the last named child.
+		if c := typeNode.NamedChildCount(); c > 0 {
+			return p.extractTypeReference(typeNode.NamedChild(int(c)-1), content)
+		}
+
 	case "array_type":
 		// Extract element type
 		if elemType := typeNode.ChildByFieldName("element"); elemType != nil {

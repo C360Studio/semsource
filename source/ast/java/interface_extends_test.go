@@ -268,3 +268,26 @@ class U { void go(B b) { b.m(); } void one(B b) { b.n(1); } }`}), map[string][]s
 		"X.java:U:one": nil,
 	})
 }
+
+// TestAnnotatedParentsLink: a type-use annotation on a parent hides nothing, in
+// an interface's extends clause, an implements clause or a superclass, and a
+// call reaches the method the annotated parent declares.
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
+func TestAnnotatedParentsLink(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, map[string]string{
+		"model/Tag.java": "package model;\n" +
+			"@java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE_USE) public @interface Tag {}\n",
+		"model/Readable.java": "package model;\npublic interface Readable { void read(); }\n",
+		"model/Repo.java":     "package model;\npublic interface Repo<T> { void load(); }\n",
+		"model/Base.java":     "package model;\npublic class Base { public void reset() {} }\n",
+		"model/Source.java": "package model;\n" +
+			"public interface Source extends @Tag Readable, @Tag Repo<String> { default void run() { read(); load(); } }\n",
+		"model/Impl.java": "package model;\n" +
+			"public class Impl extends @Tag Base implements @Tag Readable { public void read() {} void go() { reset(); } }\n",
+	}), map[string][]string{
+		"model/Source.java:Source":     {"extends model/Readable.java:Readable", "extends model/Repo.java:Repo"},
+		"model/Source.java:Source:run": {"call model/Readable.java:Readable:read", "call model/Repo.java:Repo:load"},
+		"model/Impl.java:Impl":         {"extends model/Base.java:Base", "implements model/Readable.java:Readable"},
+		"model/Impl.java:Impl:go":      {"call model/Base.java:Base:reset"},
+	})
+}
