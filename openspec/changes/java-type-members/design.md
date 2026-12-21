@@ -48,12 +48,11 @@ constructor would get and `new` links to it. B: no entity; its body's calls lose
 
 **D3. Constants and components as fields.** **A (recommended):** `collectMemberFieldTypes` reads `constant_declaration`
 as public and a record's components as private, so `classFieldsWithInherited` hands an interface's constants to every
-implementor and to a sub-interface's default methods, which now use that walk too. A varargs component is an array and
-stays out. B: a constant name leaves the call without a link. The level-conflict guard in `classFieldsWithInherited`,
+implementor and to a sub-interface's default methods, which now use that walk too. For array and varargs receivers introduced here, retain the name with no resolvable target. Never use the element type or fall back to a type import. Test an explicit record accessor returning ids.clone() and an array constant. B: a constant name leaves the call without a link. The level-conflict guard in `classFieldsWithInherited`,
 unreachable until now, drops a name two interfaces at one depth declare with different types.
 
-**D4. Enum constants.** **A (recommended):** neither the constants nor a constant's body are indexed; `extractCalls`
-already leaves `class_body` inert. B: entities for them, new identity work.
+**D4. Enum constants.** **A (recommended):** Keep enum constants and their bodies unindexed. Reserve each constant name as an own receiver with no target before inherited fields or type imports. Test JSON.name() with the namesake import and assert no internal or external edge. `extractCalls` already leaves `class_body` inert. B: entities
+for them, new identity work.
 
 **Adopter seam.** Nothing to configure. Lookups and caller lists gain entries; no entity or edge `main` has goes away.
 

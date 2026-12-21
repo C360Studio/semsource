@@ -19,7 +19,10 @@
   Premise: `constructorTargetID` (`calls.go`).
 - [ ] 1.4 Receivers: the `JSON` scenario; an own constant in a default method; a constant inherited through a
   sub-interface; a record component in a record method. Guard: a plain class field still wins over an inherited
-  constant. Premise: `collectMemberFieldTypes` (`calls.go`).
+  constant. An explicit record accessor returning `ids.clone()` (`record Batch(UUID[] ids)`, `import java.util.UUID;`)
+  and an array constant give no internal or external edge (D3). `JSON.name()` in `enum Format { JSON, XML; … }` with
+  `import com.alibaba.fastjson.JSON;` gives no internal or external edge (D4). Premise: `collectMemberFieldTypes`
+  (`calls.go`).
 - [ ] 1.5 Parity: a type nested in an enum or record binds as a field type inside it (`memberTypes`).
 
 ## 2. Implementation
@@ -29,7 +32,8 @@
 - [ ] 2.2 `collectTypeMembers` and `memberTypes` through `memberBody`; `addImplicit` and the `implicit` flag; the
   record/enum early return in `methodCandidates` goes.
 - [ ] 2.3 Constants and components in `collectMemberFieldTypes`; an interface's receiver table through
-  `classFieldsWithInherited`.
+  `classFieldsWithInherited`. Array and varargs receivers introduced here, and each enum constant name, enter the own
+  receiver table with an empty type, so lookup stops there before inherited fields or type imports (`calls.go:339`).
 - [ ] 2.4 `ROADMAP.md`: a line for the next release, replacing the #819 limit under #812. `docs/design/code-edges-by-language.md`:
   the record/enum paragraph rewritten for D1 to D4.
 

@@ -43,9 +43,9 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **D2. A compact constructor is the record's canonical constructor entity (recommended).** `new Point(1, 2)` links to
   it, and its body's calls count. Left out, its validation calls have no caller.
 - **D3. Interface constants and record components type receivers like fields (recommended).** It fixes the `JSON` case
-  and gives the 6 links above; the other option, no link through a constant, gives none.
+  and gives the 6 links above; the other option, no link through a constant, gives none. For array and varargs receivers introduced here, retain the name with no resolvable target. Never use the element type or fall back to a type import. Test an explicit record accessor returning ids.clone() and an array constant.
 - **D4. Enum constants and an enum constant's body stay unindexed (recommended).** The body is an anonymous class, which
-  no type indexes; identity for it is new work no issue asks for.
+  no type indexes; identity for it is new work no issue asks for. Keep enum constants and their bodies unindexed. Reserve each constant name as an own receiver with no target before inherited fields or type imports. Test JSON.name() with the namesake import and assert no internal or external edge.
 
 ## Non-goals
 - Entities for members with no declaration (record accessors, an implicit canonical constructor, `values()`), and D4.
