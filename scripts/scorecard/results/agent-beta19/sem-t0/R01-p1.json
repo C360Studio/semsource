@@ -1,0 +1,537 @@
+{
+ "id": "R01",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate.go",
+    "symbol": "NewBodyResolver",
+    "line": 66,
+    "why": "The target function definition."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "symbol": "bodyResolver",
+    "line": 266,
+    "why": "Production caller: Component.bodyResolver constructs the resolver via NewBodyResolver."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/supersession/versiondiff_serve.go",
+    "symbol": "buildBodyResolver",
+    "line": 36,
+    "why": "Production caller: Component.buildBodyResolver calls NewBodyResolver."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/body_reason_test.go",
+    "symbol": "TestNode_BodyReason",
+    "line": 64,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/construction_test.go",
+    "symbol": "bodyFailGraph",
+    "line": 82,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/construction_test.go",
+    "symbol": "TestBodyFailureLogged",
+    "line": 202,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/contract_test.go",
+    "symbol": "TestContractVersionIsTwo",
+    "line": 14,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/contract_test.go",
+    "symbol": "TestFuse_AnsweredResponseIsNotMarkedDeferred",
+    "line": 51,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_readiness_test.go",
+    "symbol": "TestDeferredOnIndexNotReady",
+    "line": 39,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_readiness_test.go",
+    "symbol": "TestFatalReplyReturnsError",
+    "line": 95,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_readiness_test.go",
+    "symbol": "TestFatalWalkReadSkipped",
+    "line": 122,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_readiness_test.go",
+    "symbol": "TestEndedContextReturnsError",
+    "line": 211,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_readiness_test.go",
+    "symbol": "TestEndedContextDuringBodyRead",
+    "line": 280,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_readiness_test.go",
+    "symbol": "TestEngine_GenuineError_Propagates",
+    "line": 311,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_ResolveBuildsNodes",
+    "line": 224,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_Relations",
+    "line": 306,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_Miss",
+    "line": 333,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_BudgetTruncation",
+    "line": 363,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_BackendErrorSurfaced",
+    "line": 383,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_HydrateError_DegradesBody",
+    "line": 401,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens_test.go",
+    "symbol": "TestEngine_IncomingRelations",
+    "line": 424,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_rank_order_test.go",
+    "symbol": "TestEngine_RankingFollowsHydrationOrder",
+    "line": 26,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_scores_test.go",
+    "symbol": "TestFuse_IncludeScores",
+    "line": 16,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_scores_test.go",
+    "symbol": "TestFuse_ZeroSimilarityIsDistinguishableFromAbsent",
+    "line": 132,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client_integration_test.go",
+    "symbol": "TestNLResolveWithoutWordIndex",
+    "line": 406,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client_integration_test.go",
+    "symbol": "TestNLMergedOverRealResponders",
+    "line": 434,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client_integration_test.go",
+    "symbol": "TestDamagedEntityUnderPrefixOverRealResponders",
+    "line": 529,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client_test.go",
+    "symbol": "newNLEngine",
+    "line": 406,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/poison_test.go",
+    "symbol": "TestAllSeedsDamagedDefer",
+    "line": 137,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate_test.go",
+    "symbol": "TestBodyResolver_LocationIndependence",
+    "line": 23,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate_test.go",
+    "symbol": "TestBodyResolver_NilRefIsNoBody",
+    "line": 56,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate_test.go",
+    "symbol": "TestBodyResolver_FaultPaths",
+    "line": 64,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate_test.go",
+    "symbol": "TestBodyResolver_NilResolverErrorsOnHandle",
+    "line": 88,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate_test.go",
+    "symbol": "TestBodyResolver_StoreRegistry",
+    "line": 102,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/hydrate_test.go",
+    "symbol": "TestResolveBodyRefusesNilContext",
+    "line": 117,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/response_unhydrated_test.go",
+    "symbol": "TestResponse_Unhydrated",
+    "line": 16,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/response_unhydrated_test.go",
+    "symbol": "TestAllSeedsUnhydratedDefersWithoutMiss",
+    "line": 106,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/doc_body_storeregistry_integration_test.go",
+    "symbol": "TestIntegration_DocBodyOffload_ResolvesViaStoreRegistry",
+    "line": 47,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/doc_tail_retrieval_integration_test.go",
+    "symbol": "assertTailRetrievableViaFusion",
+    "line": 349,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/fusion_gateway_integration_test.go",
+    "symbol": "TestIntegration_FusionPipelineEndToEnd",
+    "line": 145,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/multi_source_lineage_integration_test.go",
+    "symbol": "TestIntegration_MultiSourceVersionedLineage",
+    "line": 51,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/multilang_reference_resolution_integration_test.go",
+    "symbol": "TestIntegration_MultiLangCrossFileReferenceResolution",
+    "line": 35,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/producer_e2e_integration_test.go",
+    "symbol": "TestIntegration_ProducerToConsumerEndToEnd",
+    "line": 40,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/python_call_graph_integration_test.go",
+    "symbol": "TestIntegration_PythonCallGraphCrossFile",
+    "line": 34,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/staleness_lifecycle_integration_test.go",
+    "symbol": "TestIntegration_StalenessLifecycle",
+    "line": 50,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/supersession_demote_integration_test.go",
+    "symbol": "TestIntegration_Supersession_DemotesHistoricalInRanking",
+    "line": 34,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component_test.go",
+    "symbol": "newTestComponent",
+    "line": 28,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/dependents_integration_test.go",
+    "symbol": "TestIntegration_DocsImpactListsNoDependents",
+    "line": 127,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/dependents_integration_test.go",
+    "symbol": "TestIntegration_BadDependentsPageIsInvalidRequestOverNATS",
+    "line": 230,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/exact_seed_test.go",
+    "symbol": "TestFuse_VerbEngineSelection",
+    "line": 62,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/handle_seed_test.go",
+    "symbol": "newSeededComponent",
+    "line": 20,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed_test.go",
+    "symbol": "TestPathSeed_TransientReadNeverAnswersWithAnotherFile",
+    "line": 245,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/provenance_integration_test.go",
+    "symbol": "TestIntegration_FusionRepliesCarryMergedSearchProvenance",
+    "line": 30,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/repository_test.go",
+    "symbol": "newRepositoryComponent",
+    "line": 128,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/scope_integration_test.go",
+    "symbol": "TestIntegration_DomainScopedRetrieval_OnTheWire",
+    "line": 32,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/scope_test.go",
+    "symbol": "newScopeComponent",
+    "line": 34,
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/supersession/versiondiff_test.go",
+    "symbol": "TestVersionDiff_BodyErrorVisible",
+    "line": 101,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/fusion/lens/code/code_test.go",
+    "symbol": "TestCodeLensViaEngine",
+    "line": 83,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/fusion/lens/code/code_test.go",
+    "symbol": "TestCodeLens_ImpactWalksTypeDependencies",
+    "line": 135,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/fusion/lens/code/code_test.go",
+    "symbol": "TestCodeLens_ImpactExcludesContainment",
+    "line": 190,
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/fusion/lens/docs/docs_test.go",
+    "symbol": "TestDocsLensViaEngine",
+    "line": 82,
+    "why": "Test caller."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 2,
+ "tools": {
+  "code_impact": 1,
+  "code_search": 1
+ },
+ "bytes": 24049,
+ "cost_usd": 0.2139332,
+ "usage": {
+  "input_tokens": 6,
+  "cache_creation_input_tokens": 11374,
+  "cache_read_input_tokens": 23386,
+  "output_tokens": 5912,
+  "output_tokens_details": {
+   "thinking_tokens": 157
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 11374,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 4,
+ "seconds": 49,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

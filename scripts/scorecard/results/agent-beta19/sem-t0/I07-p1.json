@@ -1,0 +1,229 @@
+{
+ "id": "I07",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/services/runStatusApi.ts",
+    "symbol": "TRIPLES_ENDPOINT",
+    "line": 21,
+    "why": "Holds the \"/graph/triples\" path the UI uses."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/services/runStatusApi.ts",
+    "symbol": "getTriples",
+    "line": 28,
+    "why": "Makes the GET to /graph/triples with subject/predicate/object/limit and returns RawTriple[]."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/services/runStatusApi.ts",
+    "symbol": "RawTriple",
+    "line": 12,
+    "why": "The shape the UI expects back from /graph/triples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/components/board/RunEvidencePanel.svelte",
+    "symbol": "refresh",
+    "line": 20,
+    "why": "Calls getTriples, so it reads /graph/triples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/services/controlEvidence.ts",
+    "symbol": "read",
+    "line": 50,
+    "why": "Calls getTriples, so it reads /graph/triples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/stores/controlsStore.svelte.ts",
+    "symbol": "createControlsStore",
+    "line": 58,
+    "why": "Calls getTriples, so it reads /graph/triples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/stores/runStatus.svelte.ts",
+    "symbol": "createRunStatusStore",
+    "line": 198,
+    "why": "Calls getTriples, so it reads /graph/triples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/server/work/overlays.ts",
+    "symbol": "createReader",
+    "line": 110,
+    "why": "Server-side reader that GETs ${base}/graph/triples and checks the array body."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "ui/src/lib/server/work/overlays.ts",
+    "symbol": "resolveLinkedRuns",
+    "line": 532,
+    "why": "Calls createReader, which reads /graph/triples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/service_manager_http.go",
+    "symbol": "prepareFullMux",
+    "line": 236,
+    "why": "Registers mux.HandleFunc(\"/graph/triples\", m.handleGraphTriples)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "handleGraphTriples",
+    "line": 124,
+    "why": "Manager handler for the route; passes the request to serveGraphTriples."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "serveGraphTriples",
+    "line": 158,
+    "why": "Answers 405 to non-GET, 400 to bad params and 500 on backend error; otherwise writes the JSON array."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "parseTripleQueryParams",
+    "line": 63,
+    "why": "Validates subject (ValidateEntityID), predicate (ParsePredicate) and limit (default, cap, negative/non-integer)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "queryGraphTriples",
+    "line": 130,
+    "why": "Opens ENTITY_STATES through the catalog reader, or returns [] when there is no NATS client."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "scanGraphTriples",
+    "line": 207,
+    "why": "Sorts keys, removes repeats, skips deleted keys, filters and stops at the limit."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "tripleMatchesQuery",
+    "line": 107,
+    "why": "Applies the subject/predicate/object filters to each triple."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/graph_triples_http.go",
+    "symbol": "tripleQueryParams",
+    "line": 44,
+    "why": "Holds the parsed query parameters of the route."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/operator-surface/spec.md",
+    "section": "Requirement: /graph/triples answers a sorted, validated read of ENTITY_STATES",
+    "why": "Spec requirement for the GET semantics, filters, 405 and the [] answer."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/operator-surface/spec.md",
+    "section": "Requirement: /graph/triples limit",
+    "why": "Spec requirement for limit: default 100, 0 means default, cap 1000, 400 for negative or non-integer."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/operator-surface/spec.md",
+    "section": "Requirement: /graph/triples refuses a malformed subject or predicate",
+    "why": "Spec requirement for subject/predicate validation (400)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/operator-surface/spec.md",
+    "section": "Requirement: /graph/triples sorts before the limit",
+    "why": "Spec requirement for sorted order before the limit is applied."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/operator-surface/spec.md",
+    "section": "Requirement: /graph/triples read errors",
+    "why": "Spec requirement for skipping deleted keys and answering 500 on other read errors."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/operator-surface/spec.md",
+    "section": "Requirement: The full route set is served after boot commits",
+    "why": "Spec lists /graph/triples in the full route set served after boot."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 17,
+ "tools": {
+  "code_context": 10,
+  "code_search": 4,
+  "doc_context": 2,
+  "graph_search": 1
+ },
+ "bytes": 73054,
+ "cost_usd": 0.4268506000000001,
+ "usage": {
+  "input_tokens": 16,
+  "cache_creation_input_tokens": 36318,
+  "cache_read_input_tokens": 131613,
+  "output_tokens": 5496,
+  "output_tokens_details": {
+   "thinking_tokens": 345
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 36318,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 19,
+ "seconds": 52,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

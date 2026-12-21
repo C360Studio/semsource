@@ -1,0 +1,1402 @@
+{
+ "I05|code|github-com-c360studio-semengine|internal/smoke/smoke_integration_test.go|checkSpatial|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/smoke_integration_test.go|checkTemporal|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|internal/smoke/stack_integration_test.go|encodeInput|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessagePreservesCodedPayloadValidationError|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessageValidateRefusesTypeGrammar|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Creation|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_ID|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_ImplementsInterface|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Meta|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_NoRouteMethod|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Payload|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Type|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_Validate|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/base_message_test.go|TestBaseMessage_WithTime|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/decoder_fuzz_test.go|FuzzDecoderRoundTrip|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/decoder_fuzz_test.go|FuzzDecoderStrings|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_fuzz_test.go|FuzzGenericJSONShapes|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_shape_test.go|TestGenericJSONAcceptsJSONShapedValues|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/generic_json_shape_test.go|requireRefused|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageMetaSurvivesTheWire|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageRefusesSourceThatIsNotUTF8|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageRefusesTypeThatIsNotUTF8|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/meta_wire_test.go|TestBaseMessageTimestampsAreMilliseconds|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|message/reviewer_numeric_probe_test.go|TestReviewerGenericJSONPreservesIntegerValue|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|pkg/lifecycle/harness_entity_test.go|TestHarnessEntity_RoundTrip|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/authority_gate_integration_test.go|publishFact|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/component_integration_test.go|TestComponent_StartContextEndStopsNothing|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/dataflow_integration_test.go|TestIntegration_DataFlowCountsInputMessages|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/derived_time_test.go|TestDerivedStatementsCarryTriggeringTime|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/fact_lane_guards_test.go|TestStorageRefExtraction_ConsumerLiftsRefOntoEntity|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/fact_lane_guards_test.go|TestStorageRefExtraction_NonStorablePayloadLeavesRefNil|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/guard_generation_integration_test.go|publishTriples|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_FloorMetric_FiresExactlyOnFloor|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_Graphable_IndexingProfilerWins|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_Graphable_NoProfilerFallsToFloor|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/indexing_profile_test.go|TestIndexingProfile_ReArrival_DoesNotAccumulateOrReProfile|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/keyed_ingest_integration_test.go|TestIntegration_KeyedIngest_PublishedEntityIngestsThroughPool|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/keyed_ingest_integration_test.go|TestIntegration_KeyedIngest_SameEntityUpdatesStayOrdered|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/merge_entity_integration_test.go|TestIntegration_StreamIngest_CreateStampsUpdatedAt|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/merge_entity_integration_test.go|TestIntegration_StreamIngest_DoesNotClobber|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/readiness_integration_test.go|publishEntity|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/statement_metadata_test.go|TestStreamLaneRefusesEmptyArrival|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/graph-ingest/statement_metadata_test.go|streamLaneData|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/delivery_integration_test.go|wireMessage|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_match_test.go|messageOf|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|TestReadMessage|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|TestUnreadableCounted|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|processor/rule/message_path_integration_test.go|receive|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|service/message_logger_decode_test.go|TestMessageLoggerDecodesPayloadsFromItsRegistry|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/stored_message_test.go|TestStoredMessageRoundTripsThroughDecoder|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/stored_message_test.go|TestStoredMessageValidate|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semengine|storage/objectstore/write_integration_test.go|wire|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|cmd/semsource/graph_stream_integration_test.go|publishEntity|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|cmd/semsource/payload_envelope_test.go|TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|handler/git/touches_test.go|TestIngest_CommitTouchesBound|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|handler/git/touches_test.go|decodedTouches|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|internal/governance/live_graph_integration_test.go|publishSemsourcePayload|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "I05|code|github-com-c360studio-semsource|internal/governance/stale_predicate_integration_test.go|TestIntegration_ReingestKeepsOtherSourcesStatements|": {
+  "verdict": "true",
+  "evidence": "the named function calls NewBaseMessage and its file imports, or is in, semengine's message package; checked by script at the pins"
+ },
+ "OI01|code|github-com-opensensorhub-osh-core|sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java|EXT_REPLAY|": {
+  "verdict": "true",
+  "evidence": "SOSProviderUtils.java defines the replay extension's parameter name"
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java|expand|": {
+  "verdict": "true",
+  "evidence": "ModuleUtils.java: part of the expansion itself"
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ModuleUtils.java|getValue|": {
+  "verdict": "true",
+  "evidence": "ModuleUtils.java: part of the expansion itself"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/body_reason_test.go|TestNode_BodyReason|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 84: eng := mustEngine(t, newGraph(ent), fusion.NewBodyResolver("
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/construction_test.go|TestBodyFailureLogged|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 206: return fusion.NewBodyResolver(fusion.MapStoreResolver{\"objectstore\": s})"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/construction_test.go|bodyFailGraph|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 85: body := fusion.NewBodyResolver(fusion.MapStoreResolver{\"objectstore\": &fakeStore{getErr: storage.ErrObjectNotFound}})"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/contract_test.go|TestContractVersionIsTwo|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 26: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/contract_test.go|TestFuse_AnsweredResponseIsNotMarkedDeferred|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 57: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_readiness_test.go|TestDeferredOnIndexNotReady|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 69: eng := mustEngine(t, tc.graph, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_readiness_test.go|TestEndedContextDuringBodyRead|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 291: resp, err := mustEngine(t, newGraph(), fusion.NewBodyResolver(fusion.MapStoreResolver{})).Fuse(ctx, req, lens)"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_readiness_test.go|TestEndedContextReturnsError|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 253: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_readiness_test.go|TestEngine_GenuineError_Propagates|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 321: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_readiness_test.go|TestFatalReplyReturnsError|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 103: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_readiness_test.go|TestFatalWalkReadSkipped|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 137: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_BackendErrorSurfaced|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 390: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_BudgetTruncation|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 370: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_HydrateError_DegradesBody|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 408: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{\"objectstore\": store}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_IncomingRelations|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 434: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_Miss|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 344: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_Relations|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 316: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_lens_test.go|TestEngine_ResolveBuildsNodes|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 236: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{\"objectstore\": store}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_rank_order_test.go|TestEngine_RankingFollowsHydrationOrder|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 42: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_scores_test.go|TestFuse_IncludeScores|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 41: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/engine_scores_test.go|TestFuse_ZeroSimilarityIsDistinguishableFromAbsent|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 141: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client_integration_test.go|TestDamagedEntityUnderPrefixOverRealResponders|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 559: eng, err := fusion.NewEngine(newClient(t, s), fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.New(slog.DiscardHandler))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client_integration_test.go|TestNLMergedOverRealResponders|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 454: eng, err := fusion.NewEngine(newClient(t, s), fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.New(slog.DiscardHandler))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client_integration_test.go|TestNLResolveWithoutWordIndex|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 409: eng, err := fusion.NewEngine(newClient(t, s), fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.New(slog.DiscardHandler))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client_test.go|newNLEngine|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 408: eng, err := fusion.NewEngine(newClient(t, fake), fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.New(slog.DiscardHandler))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/poison_test.go|TestAllSeedsDamagedDefer|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 142: eng, err := fusion.NewEngine(newDamageClient(t, w), fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.New(slog.DiscardHandler))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate_test.go|TestBodyResolver_FaultPaths|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 66: r := fusion.NewBodyResolver(fusion.MapStoreResolver{\"inst\": store})"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate_test.go|TestBodyResolver_LocationIndependence|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 27: r := fusion.NewBodyResolver(fusion.MapStoreResolver{"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate_test.go|TestBodyResolver_NilRefIsNoBody|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 57: r := fusion.NewBodyResolver(fusion.MapStoreResolver{})"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate_test.go|TestBodyResolver_NilResolverErrorsOnHandle|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 89: r := fusion.NewBodyResolver(nil)"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate_test.go|TestBodyResolver_StoreRegistry|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 107: got, err := fusion.NewBodyResolver(reg).ResolveBody(t.Context(), &message.StorageReference{"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate_test.go|TestResolveBodyRefusesNilContext|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 119: r := fusion.NewBodyResolver(fusion.MapStoreResolver{\"inst\": store})"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/response_unhydrated_test.go|TestAllSeedsUnhydratedDefersWithoutMiss|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 119: eng := mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/response_unhydrated_test.go|TestResponse_Unhydrated|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 21: return mustEngine(t, g, fusion.NewBodyResolver(fusion.MapStoreResolver{}))"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/doc_body_storeregistry_integration_test.go|TestIntegration_DocBodyOffload_ResolvesViaStoreRegistry|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 173: fusion.NewBodyResolver(storeReg), // the shared registry, not a MapStoreResolver"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/doc_tail_retrieval_integration_test.go|assertTailRetrievableViaFusion|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 365: fusion.NewBodyResolver(storeReg),"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/fusion_gateway_integration_test.go|TestIntegration_FusionPipelineEndToEnd|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 228: fusion.NewBodyResolver(fusion.MapStoreResolver{semsourcegraph.BodyStoreInstance: storage.Store(store)}),"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/multi_source_lineage_integration_test.go|TestIntegration_MultiSourceVersionedLineage|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 208: fusion.NewBodyResolver(fusion.MapStoreResolver{}),"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/multilang_reference_resolution_integration_test.go|TestIntegration_MultiLangCrossFileReferenceResolution|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 112: engine, engErr := fusion.NewEngine(gc, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/producer_e2e_integration_test.go|TestIntegration_ProducerToConsumerEndToEnd|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 115: fusion.NewBodyResolver(fusion.MapStoreResolver{semsourcegraph.BodyStoreInstance: storage.Store(store)}),"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/python_call_graph_integration_test.go|TestIntegration_PythonCallGraphCrossFile|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 101: engine, engErr := fusion.NewEngine(gc, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/staleness_lifecycle_integration_test.go|TestIntegration_StalenessLifecycle|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 166: fusion.NewBodyResolver(fusion.MapStoreResolver{}),"
+ },
+ "R01|code|github-com-c360studio-semsource|internal/governance/supersession_demote_integration_test.go|TestIntegration_Supersession_DemotesHistoricalInRanking|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 106: fusion.NewBodyResolver(fusion.MapStoreResolver{}),"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/component.go|bodyResolver|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 268: return fusion.NewBodyResolver(c.storeRegistry), nil"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/component_test.go|newTestComponent|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 29: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: store})"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/dependents_integration_test.go|TestIntegration_BadDependentsPageIsInvalidRequestOverNATS|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 248: eng, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/dependents_integration_test.go|TestIntegration_DocsImpactListsNoDependents|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 199: eng, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/exact_seed_test.go|TestFuse_VerbEngineSelection|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 74: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: store})"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/handle_seed_test.go|newSeededComponent|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 22: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: store})"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/path_seed_test.go|TestPathSeed_TransientReadNeverAnswersWithAnotherFile|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 250: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: fusiontest.NewMemStore()})"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/provenance_integration_test.go|TestIntegration_FusionRepliesCarryMergedSearchProvenance|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 83: eng, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/repository_test.go|newRepositoryComponent|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 148: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: fusiontest.NewMemStore()})"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/scope_integration_test.go|TestIntegration_DomainScopedRetrieval_OnTheWire|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 62: eng, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/code-context/scope_test.go|newScopeComponent|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 36: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{graph.BodyStoreInstance: fusiontest.NewMemStore()})"
+ },
+ "R01|code|github-com-c360studio-semsource|processor/supersession/versiondiff_test.go|TestVersionDiff_BodyErrorVisible|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 118: resolver := fusion.NewBodyResolver(fusion.MapStoreResolver{})"
+ },
+ "R01|code|github-com-c360studio-semsource|source/fusion/lens/code/code_test.go|TestCodeLensViaEngine|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 104: engine, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{\"objectstore\": store}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|source/fusion/lens/code/code_test.go|TestCodeLens_ImpactExcludesContainment|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 208: engine, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|source/fusion/lens/code/code_test.go|TestCodeLens_ImpactWalksTypeDependencies|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 157: engine, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{}), slog.Default())"
+ },
+ "R01|code|github-com-c360studio-semsource|source/fusion/lens/docs/docs_test.go|TestDocsLensViaEngine|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 99: engine, err := fusion.NewEngine(g, fusion.NewBodyResolver(fusion.MapStoreResolver{\"objectstore\": store}), slog.Default())"
+ },
+ "R02|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client_test.go|TestResolve_Symbol|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 251: assert.Equal(t, []string{\"a.b.c.d.e.1\", \"a.b.c.d.e.2\"}, fusion.SeedIDs(res.Seeds))"
+ },
+ "R02|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client_test.go|TestWordIndexCountsReachResolution|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 383: require.Equal(t, []string{\"a.b.c.d.e.1\"}, fusion.SeedIDs(res.Seeds), \"the reply decoded\")"
+ },
+ "R02|code|github-com-c360studio-semsource|internal/governance/fusion_gateway_integration_test.go|TestIntegration_FusionNatsClientAgainstLiveGraph|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 128: return fusion.SeedIDs(res.Seeds), err"
+ },
+ "R02|code|github-com-c360studio-semsource|internal/governance/go_callgraph_impact_integration_test.go|Resolve|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 40: hydration, err := c.RetrievalClient.Entities(ctx, fusion.SeedIDs(res.Seeds))"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/exact_seed.go|Resolve|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 72: hydration, err := c.RetrievalClient.Entities(ctx, fusion.SeedIDs(batch))"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/exact_seed_test.go|TestExactSeedDecorator|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 38: if err != nil || !slices.Equal(fusion.SeedIDs(res.Seeds), []string{exact}) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/path_seed_test.go|TestPathSeed_CodeFile|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 76: if err != nil || !slices.Equal(fusion.SeedIDs(res.Seeds), []string{want}) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/path_seed_test.go|TestPathSeed_Document|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 118: if err != nil || !slices.Equal(fusion.SeedIDs(res.Seeds), want) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/path_seed_test.go|TestPathSeed_OtherModesPassThrough|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 162: if err != nil || !slices.Equal(fusion.SeedIDs(res.Seeds), []string{\"x\"}) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/path_seed_test.go|TestPathSeed_PathBeyondNameLimit|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 185: if err != nil || !slices.Equal(fusion.SeedIDs(res.Seeds), []string{target}) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/path_seed_test.go|TestPathSeed_UnreadableCandidateFailsTheLookup|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 209: t.Errorf(\"systems %v: seeds = %v, nil error; want the lookup to fail\", systems, fusion.SeedIDs(res.Seeds))"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/stale_filter_test.go|TestExactSeedsDoNotWaitOnASlowCandidatePastTheAnswer|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 246: if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:40]) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/stale_filter_test.go|TestExactSeedsLookalikeRunCost|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 210: if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:39]) {"
+ },
+ "R02|code|github-com-c360studio-semsource|processor/code-context/stale_filter_test.go|TestExactSeedsStopReadingOnceTheAnswerIsFull|": {
+  "verdict": "true",
+  "evidence": "checked by judge.py, line 169: if got := fusion.SeedIDs(res.Seeds); !slices.Equal(got, order[:40]) {"
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/payload_envelope_test.go|TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semsource/payload_envelope_test.go:31 builds sourcemanifest.ManifestType/&ManifestPayload and decodes via registry"
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/run.go|buildPayloadRegistry|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semsource/run.go:378 calls sourcemanifest.RegisterPayloads, registering ManifestPayload"
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/run.go|graphStreamConfig|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semsource/run.go:1008 GRAPH stream subjects include graph.ingest.manifest, where the manifest is published"
+ },
+ "I01|code|github-com-c360studio-semsource|cmd/semsource/run.go|manifestComponentConfig|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semsource/run.go:762-773 builds ManifestSource list and the graph.ingest.manifest output port"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/broadcast_retry_integration_test.go|TestIntegrationRefusedBroadcastsDoNotStopStartAndLandOnce|": {
+  "verdict": "true",
+  "evidence": "blind judge: broadcast_retry_integration_test.go:181 decodes graph.query.sources reply into ManifestPayload"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component.go|handleSources|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/component.go:813 serves pre-marshaled manifest payload at /source-manifest/sources"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component.go|publishPayload|": {
+  "verdict": "true",
+  "evidence": "blind judge: component.go:643 wraps payload+msgType in BaseMessage and publishes; used for the manifest broadcast"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component.go|startManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: component.go:196 startManifest marshals manifest and serves it on querySubject"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestHandleSources_GET|": {
+  "verdict": "true",
+  "evidence": "blind judge: component_test.go:204 constructs a ManifestPayload for the HTTP sources test"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestManifestPayload_DoesNotDeclareIndexingProfile|": {
+  "verdict": "true",
+  "evidence": "blind judge: component_test.go:127 asserts ManifestPayload does not implement IndexingProfiler"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestManifestPayload_RoundTrip|": {
+  "verdict": "true",
+  "evidence": "blind judge: component_test.go:90 round-trips a ManifestPayload through JSON"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/component_test.go|TestManifestPayload_Schema|": {
+  "verdict": "true",
+  "evidence": "blind judge: component_test.go:134 asserts ManifestPayload.Schema() is semsource.manifest.v1"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/config.go|DefaultConfig|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/config.go:107 declares graph.ingest.manifest output port carrying the payload"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/config.go|ManifestSource|": {
+  "verdict": "false",
+  "evidence": "blind judge: config.go:69 ManifestSource is a field type the payload is built from, not something that depends on the payload"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|ManifestPayload|": {
+  "verdict": "false",
+  "evidence": "blind judge: payloads.go:15 is the asked-about payload itself, not a dependent"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|ManifestType|": {
+  "verdict": "false",
+  "evidence": "blind judge: payloads.go:11 is the asked-about ManifestType itself, not a dependent"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|MarshalJSON|": {
+  "verdict": "false",
+  "evidence": "blind judge: payloads.go:28 is the payload's own MarshalJSON, part of the subject rather than a dependent"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|Schema|": {
+  "verdict": "true",
+  "evidence": "blind judge: payloads.go:22 Schema() returns ManifestType, so it depends on ManifestType"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|UnmarshalJSON|": {
+  "verdict": "false",
+  "evidence": "blind judge: payloads.go:34 is the payload's own UnmarshalJSON, part of the subject rather than a dependent"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|Validate|": {
+  "verdict": "false",
+  "evidence": "blind judge: payloads.go:25 is the payload's own no-op Validate, part of the subject rather than a dependent"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/query_integration_test.go|TestIntegration_QuerySubjects|": {
+  "verdict": "true",
+  "evidence": "blind judge: query_integration_test.go:54 decodes graph.query.sources into ManifestPayload"
+ },
+ "I01|code|github-com-c360studio-semsource|processor/source-manifest/workbench_capabilities.go|buildWorkbenchCapabilities|": {
+  "verdict": "true",
+  "evidence": "blind judge: workbench_capabilities.go:169 advertises GET /source-manifest/sources as source_inventory"
+ },
+ "I01|code|github-com-c360studio-semsource|scripts/core-profile-smoke.sh|sources_body|": {
+  "verdict": "true",
+  "evidence": "blind judge: scripts/core-profile-smoke.sh:206-217 checks manifest JSON for namespace/sources/types"
+ },
+ "I01|code|github-com-c360studio-semsource|test/e2e/e2e_test.go|manifestPayload|": {
+  "verdict": "true",
+  "evidence": "blind judge: test/e2e/e2e_test.go:40 hand-written mirror of the manifest response shape"
+ },
+ "I01|code|github-com-c360studio-semsource|test/e2e/e2e_test.go|queryManifestHTTPWithin|": {
+  "verdict": "true",
+  "evidence": "blind judge: test/e2e/e2e_test.go:112 GETs /source-manifest/sources and decodes into manifestPayload"
+ },
+ "I01|code|github-com-c360studio-semsource|test/e2e/graph_retention_test.go|TestE2E_BootIntoFullGraphStream|": {
+  "verdict": "true",
+  "evidence": "blind judge: test/e2e/graph_retention_test.go:505-510 asserts manifest broadcast delivered on graph.ingest.manifest"
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/api/workbench.ts|loadInventory|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/api/workbench.ts:112 parses the manifest and checks its namespace"
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/components/WorkbenchShell.svelte|WorkbenchShell|": {
+  "verdict": "true",
+  "evidence": "blind judge: WorkbenchShell.svelte:202-218 renders manifest.sources in the Sources list (file exists; symbol is the component)"
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/contracts/sourceManifest.ts|SourceManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/contracts/sourceManifest.ts:14 TS mirror of ManifestPayload namespace/sources/timestamp"
+ },
+ "I01|code|github-com-c360studio-semsource|ui/src/lib/contracts/sourceManifest.ts|parseSourceManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: sourceManifest.ts:24 validates manifest JSON shape field by field"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/main.go|buildPayloadRegistry|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams cmd/semteams/main.go:804 calls registerProductPayloads, which registers the semsource manifest mirror"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/product_tools.go|registerProductPayloads|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams product_tools.go:169-174 registers semsource.{...,manifest,...}.v1 payloads"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_manifest.go|ManifestSource|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams semsource/payload_manifest.go:19 mirror ManifestSource for the semsource manifest wire shape"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_manifest.go|MarshalJSON|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams payload_manifest.go:40 MarshalJSON of the semteams mirror of the manifest payload"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_manifest.go|Schema|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams payload_manifest.go:32 Schema returns semsource.manifest.v1, mirroring ManifestType"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_manifest.go|UnmarshalJSON|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams payload_manifest.go:46 decodes the semsource manifest JSON into the mirror"
+ },
+ "I01|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_manifest.go|Validate|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams payload_manifest.go:37 Validate of the manifest mirror (part of the dependent mirror)"
+ },
+ "I01|config|github-com-c360studio-semteams|ui/docker-compose.agentic-e2e.yml|semsource|${SEMSOURCE_IMAGE:-ghcr.io/c360studio/semsource:latest}": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams ui/docker-compose.agentic-e2e.yml:362-371 orders semsource after backend so the manifest publish has a GRAPH stream"
+ },
+ "I01|doc|github-com-c360studio-semsource|.agents/skills/new-payload/SKILL.md|New Payload Type Checklist|": {
+  "verdict": "true",
+  "evidence": "blind judge: .agents/skills/new-payload/SKILL.md:13-16 payload guide citing source-manifest payload_registry as canonical example"
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/adr/0003-programmatic-source-add-api.md|Constraints from the existing system|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/0003:47-50 assigns graph.query.sources and /source-manifest/* to source-manifest"
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/adr/0006-external-service-source-registration.md|Context|": {
+  "verdict": "true",
+  "evidence": "blind judge: ADR-0006 Context retires headless mode; semteams semsource/payload.go:6-7 cites it as why the manifest mirror is parked (weak link)"
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/adr/0009-semsource-owned-optional-workbench.md|5. Composition is capability-driven|": {
+  "verdict": "false",
+  "evidence": "blind judge: ADR-0009 §5 governs capability-driven UI loading in general, says nothing about the manifest payload"
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/integration/m5-consumer-integration.md|NATS Query Endpoints|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/integration/m5-consumer-integration.md:132 lists graph.query.sources as the configured source manifest"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/advertised-surface-coverage/spec.md|Requirement: Default Docker Compose profile has a core smoke|": {
+  "verdict": "true",
+  "evidence": "blind judge: advertised-surface-coverage spec:91 requires /source-manifest/sources reachable in core smoke"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/advertised-surface-coverage/spec.md|Requirement: Documented status and query routes have behavior tests|": {
+  "verdict": "true",
+  "evidence": "blind judge: advertised-surface-coverage spec:107 requires tests for documented routes; TestIntegration_QuerySubjects cites it for graph.query.sources"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/entity-publish-integrity/spec.md|Requirement: The ingest transport stream refuses rather than evicts|": {
+  "verdict": "false",
+  "evidence": "blind judge: entity-publish-integrity spec:77 governs the transport stream bounds generally, not the manifest payload"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/semstreams-governance/spec.md|Requirement: A request subject has exactly one handler|": {
+  "verdict": "true",
+  "evidence": "blind judge: semstreams-governance spec:171 one-handler rule; query_integration_test.go:16 cites it for the manifest query subjects"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Requirement: Removal is real and observable|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-lifecycle spec:12 removal persists the next-boot manifest change"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Requirement: The manifest mirrors the running set|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-lifecycle spec:55 runtime manifest describes the admitted running source set"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-workbench/spec.md|Requirement: SemSource workbench capability contract|": {
+  "verdict": "false",
+  "evidence": "blind judge: source-workbench spec:57 governs the capability document generally, not the manifest payload"
+ },
+ "I01|doc|github-com-c360studio-semsource|openspec/specs/source-workbench/spec.md|Requirement: The workbench tolerates every legitimate backend state|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-workbench spec:246-251 requires rendering source inventories (the manifest) with multiple instances of one repo"
+ },
+ "I01|doc|github-com-c360studio-semteams|docs/adr/060-program-manager-direction-and-research-design.md|3. Inter-product edges are GitHub artifacts or governed SemStreams contracts|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams ADR-060 §3; semteams semsource/payload.go:6 cites ADR-060 for the mirror's parked status (weak link)"
+ },
+ "I01|doc|github-com-c360studio-semteams|docs/adr/061-agent-runtime-ownership-and-observable-work.md|4. Move behavior in independently qualified slices|": {
+  "verdict": "false",
+  "evidence": "blind judge: semteams ADR-061 §4 is a generic catalog/extraction rule with no reference to the semsource manifest"
+ },
+ "I01|doc|github-com-c360studio-semteams|openspec/specs/runtime-composition/spec.md|Requirement: Product-owned registration boundary|": {
+  "verdict": "false",
+  "evidence": "blind judge: semteams runtime-composition spec:6 lists framework registrations; no mention of semsource or the manifest mirror"
+ },
+ "I02|code|github-com-c360studio-semsource|handler/handler.go|SourceHandler|": {
+  "verdict": "false",
+  "evidence": "blind judge: handler/handler.go:62 is the asked-about interface itself, not an implementing type or a doc"
+ },
+ "I02|code|github-com-c360studio-semsource|handler/handler_test.go|mockHandler|": {
+  "verdict": "true",
+  "evidence": "blind judge: handler/handler_test.go:29 mockHandler implements SourceHandler methods"
+ },
+ "I02|doc|github-com-c360studio-semsource|.agents/contracts/go-component-reviewer.md|Source Handler Interface|": {
+  "verdict": "true",
+  "evidence": "blind judge: .agents/contracts/go-component-reviewer.md:52-56 checklist describing the SourceHandler methods"
+ },
+ "I02|doc|github-com-c360studio-semsource|docs/design/media-support.md|Handler Interface|": {
+  "verdict": "false",
+  "evidence": "blind judge: docs/design/media-support.md:225 sketches an ImageHandler with signatures that do not match SourceHandler"
+ },
+ "I02|doc|github-com-c360studio-semsource|docs/spec/semsource-spec-v3.md|10. Milestones|": {
+  "verdict": "true",
+  "evidence": "corrected on review of PR #821: the answer describes M1, and semsource-spec-v3.md:587 under \"M1 — Repo & Scaffold\" is key entry D3 itself; only the heading named is broader (the blind judge had said false)"
+ },
+ "I02|doc|github-com-c360studio-semsource|docs/spec/semsource-spec-v3.md|5.1 MVP Handler Set|": {
+  "verdict": "true",
+  "evidence": "blind judge: semsource-spec-v3.md:253 lists the handlers meant to implement the interface (adjacent to 5.2 interface)"
+ },
+ "I02|doc|github-com-c360studio-semsource|docs/spec/semsource-spec-v3.md|5.3 Watch Support by Handler|": {
+  "verdict": "true",
+  "evidence": "blind judge: semsource-spec-v3.md:285 describes each handler's Watch implementation"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/changes/archive/2026-07-20-doc-passage-chunking/design.md|D9 — The doc `RawEntity` ingestion path is deleted|": {
+  "verdict": "true",
+  "evidence": "blind judge: doc-passage-chunking design.md:239-245 describes SourceHandler, no dispatcher, doc.Handler not asserted"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/changes/archive/2026-08-27-s3-object-store-source/tasks.md|4. Handler, identity, and processor|": {
+  "verdict": "true",
+  "evidence": "blind judge: s3-object-store-source tasks.md:83-91 states which handlers satisfy SourceHandler"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/changes/archive/2026-12-03-git-watch-starts-from-seed/design.md|D1 The seed hands its checkout and HEAD to the poll loop|": {
+  "verdict": "false",
+  "evidence": "blind judge: git-watch-starts-from-seed design.md:48 only notes the Watch signature is unchanged"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/changes/archive/2026-12-03-git-watch-starts-from-seed/proposal.md|What Changes|": {
+  "verdict": "false",
+  "evidence": "blind judge: git-watch-starts-from-seed proposal.md:26 passing mention of Watch as shared entry point"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/specs/typed-source-change-events/spec.md|typed-source-change-events Specification · Purpose|": {
+  "verdict": "true",
+  "evidence": "blind judge: typed-source-change-events spec:4-10 describes the handler Watch channel contract and which handlers use Ingest"
+ },
+ "I03|code|github-com-c360studio-semsource|config/source.go|validateGitURL|": {
+  "verdict": "false",
+  "evidence": "blind judge: config/source.go:270 validates git URLs; source_roots is only mentioned in a comment, not read or enforced"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/inroot/inroot.go|Inside|": {
+  "verdict": "true",
+  "evidence": "blind judge: internal/inroot/inroot.go:36 Inside is the containment check underAnyRoot uses for source_roots"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/inroot/inroot.go|Resolve|": {
+  "verdict": "true",
+  "evidence": "blind judge: inroot.go:22 Resolve resolves symlinks for both sides of the source_roots check"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/sourceallow.go|enforceGitData|": {
+  "verdict": "true",
+  "evidence": "blind judge: internal/sourceallow/sourceallow.go:88-99 refuses git data outside source_roots"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/sourceallow.go|sourcePaths|": {
+  "verdict": "true",
+  "evidence": "blind judge: sourceallow.go:114 collects path/paths checked against source_roots"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/sourceallow.go|underAnyRoot|": {
+  "verdict": "true",
+  "evidence": "blind judge: sourceallow.go:123 checks a path against each resolved root"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/mcp-gateway/config.go|AllowedRoots|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/mcp-gateway/config.go:30 AllowedRoots holds the source_roots allowlist for MCP"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/mcp-gateway/config.go|Config|": {
+  "verdict": "true",
+  "evidence": "blind judge: mcp-gateway/config.go:30 Config.AllowedRoots carries source_roots to add_source"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|AllowedRoots|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/ingest.go:50 AllowedRoots enforced on HTTP path-based registration"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|IngestHandlerConfig|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:47-50 IngestHandlerConfig.AllowedRoots carries source_roots to HTTP handler"
+ },
+ "I03|commit|github-com-c360studio-semsource|3b128a0881d6bb3fd5f4b69b75910c478aab355f||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit 3b128a0 (#483) added symlink-resolved containment for source_roots"
+ },
+ "I03|commit|github-com-c360studio-semsource|6bbf3fc2b69abb20fb48c319849440ede9a0560c||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit 6bbf3fc added MCP add_source with the source_roots allowlist and extracted internal/sourceallow"
+ },
+ "I03|commit|github-com-c360studio-semsource|7b61d5e2405293f2040797a68af13a721626761b||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit 7b61d5e added the HTTP façade with the source_roots filesystem allowlist"
+ },
+ "I03|commit|github-com-c360studio-semsource|aa7a6eebe76f5000ca37f89cf41d50cf7268a3e1||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit aa7a6ee (#507) requires git data inside source_roots"
+ },
+ "I03|doc|github-com-c360studio-semsource|docs/adr/0007-sidecar-repo-registration-branch-lifecycle.md|Remaining design items (follow-on)|": {
+  "verdict": "true",
+  "evidence": "blind judge: ADR-0007:193 item 1 root-id/allowlist scheme for operator roots (the ADR governing source_roots)"
+ },
+ "I03|doc|github-com-c360studio-semsource|docs/integration/beta12-adoption-note.md|Source intake hardening|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/integration/beta12-adoption-note.md:102-106 describes source_roots enforcement rules"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/changes/archive/2026-11-30-git-path-repository-root/specs/source-lifecycle/spec.md|Requirement: A path-based registration is confined to the resolved source roots|": {
+  "verdict": "true",
+  "evidence": "blind judge: archived git-path-repository-root spec delta:54 source_roots confinement requirement"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/changes/archive/2026-11-30-source-intake-hardening/specs/source-lifecycle/spec.md|Requirement: A path-based registration is confined to the resolved source roots|": {
+  "verdict": "true",
+  "evidence": "blind judge: archived source-intake-hardening spec delta:3 source_roots confinement requirement"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/specs/runtime-configuration/spec.md|Scenario: A local repository is registered by path|": {
+  "verdict": "true",
+  "evidence": "blind judge: runtime-configuration spec:562-566 scenario: repo under source_roots registered by path"
+ },
+ "I04|code|github-com-c360studio-semengine|gateway/graph-gateway/config.go|queriesPort|": {
+  "verdict": "true",
+  "evidence": "blind judge: semengine gateway/graph-gateway/config.go:33 declares graph.query.* request port (covers entity)"
+ },
+ "I04|code|github-com-c360studio-semengine|gateway/graph-gateway/resolve.go|ask|": {
+  "verdict": "true",
+  "evidence": "blind judge: graph-gateway/resolve.go:72 sends RequestClassified on the verb subject, incl. graph.query.entity"
+ },
+ "I04|code|github-com-c360studio-semengine|gateway/graph-gateway/resolve.go|rootVerbs|": {
+  "verdict": "true",
+  "evidence": "blind judge: resolve.go:18 maps root field entity to the entity verb"
+ },
+ "I04|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client.go|Entity|": {
+  "verdict": "true",
+  "evidence": "blind judge: pkg/fusion/fusionnats/client.go:240 sends EntityRequest on the graph-query entity verb (graph.query.entity per query_verbs_test.go:64)"
+ },
+ "I04|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client.go|lookupVerbs|": {
+  "verdict": "true",
+  "evidence": "blind judge: fusionnats/client.go:37 selects graph-query 'entity' verb row"
+ },
+ "I04|code|github-com-c360studio-semengine|processor/graph-query/config.go|queriesPort|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/graph-query/config.go:45 serves graph.query.* input port"
+ },
+ "I04|code|github-com-c360studio-semengine|processor/graph-query/query.go|forward|": {
+  "verdict": "true",
+  "evidence": "blind judge: graph-query/query.go:27,48 entity verb is answered by forward to graph-ingest"
+ },
+ "I04|code|github-com-c360studio-semsource|processor/code-context/component.go|NewComponent|": {
+  "verdict": "true",
+  "evidence": "blind judge: semsource processor/code-context/component.go:133 builds fusionnats client that requests graph.query.entity"
+ },
+ "I04|code|github-com-c360studio-semsource|test/setup03a/qualification_test.go|entity|": {
+  "verdict": "true",
+  "evidence": "blind judge: test/setup03a/qualification_test.go:742 rpc on graph.query.entity"
+ },
+ "I04|code|github-com-c360studio-semteams|cmd/semteams/commands/implementspec/command.go|NewCommand|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams implementspec/command.go:83 NewNATSEntityReader on DefaultGraphQueryEntitySubject = graph.query.entity"
+ },
+ "I04|code|github-com-c360studio-semteams|cmd/semteams/main.go|startApprovalPauseSubscriber|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams main.go:405 NewNATSEntityReader on chain.DefaultGraphQueryEntitySubject (graph.query.entity)"
+ },
+ "I04|code|github-com-c360studio-semteams|cmd/semteams/main.go|startChainPauseSubscriber|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams main.go:365 NewNATSPauseDataReader on chainpause.DefaultGraphQueryEntitySubject = graph.query.entity (decision_handler.go:369)"
+ },
+ "I04|code|github-com-c360studio-semteams|cmd/semteams/product_tools.go|registerCreateChangeTools|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams product_tools.go:315 NewNATSEntityReader on DefaultGraphQueryEntitySubject"
+ },
+ "R01|code|github-com-c360studio-semengine|pkg/fusion/hydrate.go|NewBodyResolver|": {
+  "verdict": "false",
+  "evidence": "blind judge: pkg/fusion/hydrate.go:66 is NewBodyResolver's definition, not a caller"
+ },
+ "R04|code|github-com-c360studio-semsource|internal/sourcespawn/sourcespawn.go|AddWithChecker|": {
+  "verdict": "true",
+  "evidence": "blind judge: internal/sourcespawn/sourcespawn.go:152 validates and writes component configs for the add"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/mcp-gateway/component.go|add_source|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/mcp-gateway/component.go:78 registers the add_source tool"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/mcp-gateway/tools.go|addSource|": {
+  "verdict": "true",
+  "evidence": "blind judge: mcp-gateway/tools.go:71-81 enforces roots and sends AddRequest on graph.ingest.add.<ns>"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|RegisterIngestHandlers|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-manifest/ingest.go:70 subscribes graph.ingest.add/remove.<namespace>"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|RewriteDesiredManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:437 rewrites next-boot manifest after an add"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|addSource|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:140-151 addSource calls sourcespawn.AddWithChecker and builds AddReply"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|handleAddRequest|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:122 decodes AddRequest and calls addSource"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|ingestAddSubjectPrefix|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:20 defines graph.ingest.add prefix"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/payload_ingest.go|AddRequest|": {
+  "verdict": "true",
+  "evidence": "blind judge: payload_ingest.go:78 AddRequest sent to graph.ingest.add.{namespace}"
+ },
+ "R04|code|github-com-c360studio-semteams|cmd/semteams/tools/addsource/executor.go|Execute|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams tools/addsource/executor.go:138 Execute sends AddRequest on graph.ingest.add"
+ },
+ "R04|code|github-com-c360studio-semteams|cmd/semteams/tools/addsource/executor.go|RepoExecutor|": {
+  "verdict": "true",
+  "evidence": "blind judge: executor.go:82-88 RepoExecutor publishes AddRequest on graph.ingest.add.{namespace}"
+ },
+ "R04|code|github-com-c360studio-semteams|cmd/semteams/tools/addsource/executor.go|RepoToolName|": {
+  "verdict": "true",
+  "evidence": "blind judge: executor.go:20 add_source_repo tool name"
+ },
+ "R04|code|github-com-c360studio-semteams|cmd/semteams/tools/addsource/executor.go|resolveNamespace|": {
+  "verdict": "true",
+  "evidence": "blind judge: executor.go:254 chooses the namespace used in the add subject"
+ },
+ "R04|code|github-com-c360studio-semteams|cmd/semteams/tools/addsource/payloads.go|AddRequest|": {
+  "verdict": "true",
+  "evidence": "blind judge: semteams tools/addsource/payloads.go:79 body sent to graph.ingest.add.{namespace}"
+ },
+ "R04|commit|github-com-c360studio-semsource|22c1fdffe4c10205cd98d020fbee578dda530dff||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit 22c1fdf added graph.ingest.add/remove handling on source-manifest"
+ },
+ "R04|doc|github-com-c360studio-semsource|docs/adr/0003-programmatic-source-add-api.md|graph.ingest.add.{namespace}|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/0003 defines the graph.ingest.add.{namespace} contract"
+ },
+ "R04|doc|github-com-c360studio-semsource|openspec/specs/mcp-gateway-contract/spec.md|Requirement: add_source is a namespaced NATS ingest request|": {
+  "verdict": "true",
+  "evidence": "blind judge: mcp-gateway-contract spec:62-66 add_source sends on graph.ingest.add.{namespace}"
+ },
+ "R04|doc|github-com-c360studio-semsource|openspec/specs/mcp-gateway-contract/spec.md|||64": {
+  "verdict": "true",
+  "evidence": "blind judge: mcp-gateway-contract spec:64 same requirement line"
+ },
+ "R05|config|github-com-c360studio-semengine|go.mod|github.com/c360studio/semengine|": {
+  "verdict": "true",
+  "evidence": "blind judge: semengine go.mod:1 is the framework module itself, requires no framework version"
+ },
+ "R05|config|github-com-c360studio-semengine|go.mod|github.com/c360studio/semengine|go 1.26.11": {
+  "verdict": "true",
+  "evidence": "blind judge: semengine go.mod:1-3 module github.com/c360studio/semengine, so no framework requirement"
+ },
+ "R06|code|github-com-c360studio-semengine|pkg/fusion/hydrate.go|NewBodyResolver|": {
+  "verdict": "false",
+  "evidence": "blind judge: pkg/fusion/hydrate.go:66 is the function definition, not a commit"
+ },
+ "R06|doc|github-com-c360studio-semengine|pkg/fusion/MIGRATION.md|Consumer migration: `pkg/fusion`|": {
+  "verdict": "false",
+  "evidence": "blind judge: pkg/fusion/MIGRATION.md:13 says BodyResolver was carried unchanged but names no commit"
+ },
+ "R07|code|github-com-c360studio-semsource|cmd/semsource/run.go|buildPayloadRegistry|": {
+  "verdict": "false",
+  "evidence": "blind judge: cmd/semsource/run.go:364 is the function itself, not a governing doc"
+ },
+ "R07|doc|github-com-c360studio-semsource|.agents/contracts/go-component-reviewer.md|Payloads (payloads.go)|": {
+  "verdict": "true",
+  "evidence": "blind judge: .agents/contracts/go-component-reviewer.md:44 requires explicit bootstrap registration"
+ },
+ "R07|doc|github-com-c360studio-semsource|.agents/rules-index.md|2. Components, payloads, and the substrate boundary|": {
+  "verdict": "true",
+  "evidence": "blind judge: .agents/rules-index.md:20 rule: registration explicit via buildPayloadRegistry()"
+ },
+ "R07|doc|github-com-c360studio-semsource|.agents/skills/new-payload/SKILL.md|Common Mistakes|": {
+  "verdict": "true",
+  "evidence": "blind judge: new-payload SKILL.md:163 fix: add the call in buildPayloadRegistry()"
+ },
+ "R07|doc|github-com-c360studio-semsource|.agents/skills/new-payload/SKILL.md|Step 5: Wire into bootstrap|": {
+  "verdict": "true",
+  "evidence": "blind judge: new-payload SKILL.md:99-111 wiring into buildPayloadRegistry()"
+ },
+ "R07|doc|github-com-c360studio-semsource|.agents/skills/new-payload/SKILL.md|Verification Checklist|": {
+  "verdict": "true",
+  "evidence": "blind judge: new-payload SKILL.md:153 checklist item for buildPayloadRegistry()"
+ },
+ "R07|doc|github-com-c360studio-semsource|.claude/agents/go-component-reviewer.md|||": {
+  "verdict": "false",
+  "evidence": "blind judge: .claude/agents/go-component-reviewer.md:7 thin adapter only pointing to the contract; carries no governing content"
+ },
+ "R07|doc|github-com-c360studio-semsource|.claude/skills/new-payload/SKILL.md|||": {
+  "verdict": "false",
+  "evidence": "blind judge: .claude/skills/new-payload/SKILL.md:7 thin adapter only pointing to the canonical skill"
+ },
+ "R07|doc|github-com-c360studio-semsource|openspec/specs/advertised-surface-coverage/spec.md|Requirement: Published envelopes decode through the bootstrap registry|": {
+  "verdict": "true",
+  "evidence": "blind judge: advertised-surface-coverage spec:287-295 every published payload must be in buildPayloadRegistry()'s registry"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/subscriber_test.go|envelopeFor|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/chainpause/decision_handler.go|PublishTask|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/commands/teamhint/command.go|Execute|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/loop_runtime_integration_test.go|TestConfiguredLoopFirstRequestBoundary|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/model_runtime_integration_test.go|TestConfiguredModelRetryBoundary|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/payload_registry_test.go|TestProductionPayloadRegistryDecodesProductPayloads|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/payload_registry_test.go|TestProductionPayloadRegistryDecodesTypedUserResponse|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/research_loop_budget_integration_test.go|TestResearchLoopBudgetTerminalBoundary|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|cmd/semteams/semsource/payload_test.go|TestStatusPayloadBaseMessageRoundTrip|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|internal/runtimecatalog/payloads_test.go|TestPayloadOwnersRoundTrip|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|scripts/measure-agent-contract-family.go|nominalProbe|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I05|code|github-com-c360studio-semteams|test/contract/message_contract_test.go|TestBaseMessageRoundTrip|": {
+  "verdict": "false",
+  "evidence": "calls semstreams message.NewBaseMessage, not semengine's, which I05 asks for; the judge marked it true and was unsure on exactly this"
+ },
+ "I06|code|github-com-c360studio-semsource|cmd/semsource/run.go|manifestComponentConfig|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semsource/run.go:761-788 builds the manifest sources/namespace config that marshalManifest serves at /source-manifest/sources"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/component.go|RegisterHTTPHandlers|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/component.go:772,788 registers GET sources (handleSources serves responseData) and capabilities"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/component.go|publishManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/component.go:243 publishManifest calls marshalManifest which rebuilds responseData served by handleSources"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/component.go|startManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/component.go:196-200 startManifest seeds manifestSources and calls marshalManifest (builds served JSON)"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|sourceEntryToManifestSource|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/ingest.go:289 maps SourceEntry to ManifestSource, the source entries of the parsed manifest"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/workbench_capabilities.go|capabilityForSignal|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/workbench_capabilities.go:169 source_inventory is built via capabilityForSignal(GET,/source-manifest/sources)"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/workbench_capabilities.go|handleWorkbenchCapabilities|": {
+  "verdict": "true",
+  "evidence": "blind judge: processor/source-manifest/workbench_capabilities.go:120 serves the capabilities doc advertising source_inventory, which loadInventory resolves"
+ },
+ "I06|code|github-com-c360studio-semsource|ui/src/lib/state/bootstrap.ts|createBootstrapController|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/state/bootstrap.ts:32 calls dependencies.loadInventory; workbench.ts:112 loadInventory calls parseSourceManifest"
+ },
+ "I06|code|github-com-c360studio-semsource|ui/src/routes/+page.svelte|bootstrap|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/routes/+page.svelte:26-28 bootstrap wires loadInventory (workbench.ts:112 calls parseSourceManifest)"
+ },
+ "I06|code|github-com-c360studio-semsource|ui/src/routes/+page.svelte|||": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/routes/+page.svelte:28 wires loadInventory(fetch,...) which calls parseSourceManifest"
+ },
+ "I07|code|github-com-c360studio-semengine|service/graph_triples_http.go|graphTripleEntry|": {
+  "verdict": "true",
+  "evidence": "blind judge: service/graph_triples_http.go:266 graphTripleEntry reads ENTITY_STATES entries in the /graph/triples scan"
+ },
+ "I07|code|github-com-c360studio-semengine|service/graph_triples_http.go|graphTripleKeys|": {
+  "verdict": "true",
+  "evidence": "blind judge: service/graph_triples_http.go:254 graphTripleKeys lists bucket keys for the /graph/triples scan"
+ },
+ "I07|code|github-com-c360studio-semengine|service/graph_triples_http.go|tripleMatchesQuery|": {
+  "verdict": "true",
+  "evidence": "blind judge: service/graph_triples_http.go:107 tripleMatchesQuery applies subject/predicate/object filters for /graph/triples"
+ },
+ "I07|code|github-com-c360studio-semengine|service/graph_triples_http.go|tripleQueryParams|": {
+  "verdict": "true",
+  "evidence": "blind judge: service/graph_triples_http.go:44 tripleQueryParams holds parsed+validated /graph/triples params"
+ },
+ "I07|code|github-com-c360studio-semengine|service/service_manager_http.go|answerNotReady|": {
+  "verdict": "false",
+  "evidence": "blind judge: service/service_manager_http.go:228 answerNotReady is a generic 503 for every non-diagnostic path before commit, not /graph/triples code; registration is prepareFullMux:239"
+ },
+ "I07|code|github-com-c360studio-semteams|ui/src/lib/server/work/overlays.ts|resolveLinkedRuns|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/server/work/overlays.ts:536 calls createReader, which fetches GET /graph/triples (:116)"
+ },
+ "I07|code|github-com-c360studio-semteams|ui/src/lib/server/work/overlays.ts|resolveLoopEntities|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/server/work/overlays.ts:327 reader.triples by loop subject -> GET /graph/triples"
+ },
+ "I07|code|github-com-c360studio-semteams|ui/src/lib/server/work/overlays.ts|resolvePromptBinding|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/server/work/overlays.ts:372 reader.triples predicate listing -> GET /graph/triples"
+ },
+ "I07|code|github-com-c360studio-semteams|ui/src/lib/server/work/overlays.ts|resolveRun|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/server/work/overlays.ts:236 reader.triples by run subject -> GET /graph/triples"
+ },
+ "I07|code|github-com-c360studio-semteams|ui/src/lib/server/work/overlays.ts|resolveWorkItemRefBinding|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/server/work/overlays.ts:422-427 reader.triples on run.issue.ref / agent.loop.description -> GET /graph/triples"
+ },
+ "I07|code|github-com-c360studio-semteams|ui/src/lib/services/runStatusApi.ts|RawTriple|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/services/runStatusApi.ts:12-21 RawTriple is the /graph/triples response shape used by getTriples in the reader module"
+ },
+ "I07|doc|github-com-c360studio-semengine|openspec/specs/operator-surface/spec.md|Requirement: The full route set is served after boot commits|": {
+  "verdict": "true",
+  "evidence": "blind judge: openspec/specs/operator-surface/spec.md:31-40 requires /graph/triples in the full route set after boot"
+ },
+ "I07|doc|github-com-c360studio-semengine|openspec/specs/operator-surface/spec.md|Requirement: The service manager serves only diagnostics until boot commits|": {
+  "verdict": "true",
+  "evidence": "blind judge: openspec/specs/operator-surface/spec.md:17-29 governs /graph/triples answering 503 before commit"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/pauser.go|stampRunMarker|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/approvalpause/pauser.go:127-148 stampRunMarker writes the pending pair via RecordApproval"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/pauser_test.go|TestHandlePending_InheritAnchor|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/approvalpause/pauser_test.go:67-99 asserts MarkerApprovalPending triple written with pair"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/projection.go|RecordApproval|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/approvalpause/projection.go:65 RecordApproval writes approval-pending via revision-fenced reconcile"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/projection.go|validatePair|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/approvalpause/projection.go:178 validatePair checks marker JSON pair format"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/subscriber.go|handlePendingMsg|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/approvalpause/subscriber.go:110-122 decodes approval_pending event and calls HandlePending (write path)"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/approvalpause/subscriber_test.go|TestHandlePendingMsg_ApprovalPending|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/approvalpause/subscriber_test.go:48 asserts decoded event writes MarkerApprovalPending"
+ },
+ "I08|code|github-com-c360studio-semteams|cmd/semteams/main.go|startApprovalPauseSubscriber|": {
+  "verdict": "true",
+  "evidence": "blind judge: cmd/semteams/main.go:400-417 wires the approvalpause pauser/subscriber that stamps agent.run.approval-pending"
+ },
+ "I08|code|github-com-c360studio-semteams|test/contract/agent_run_pack_test.go|TestAgentRunPack_ApprovalMarkerSubscriberParity|": {
+  "verdict": "false",
+  "evidence": "blind judge: test/contract/agent_run_pack_test.go:630-658 checks approval-outstanding conditions in rules 12/13; never references agent.run.approval-pending; reason admits not opened"
+ },
+ "I08|code|github-com-c360studio-semteams|test/contract/agent_run_pack_test.go|TestAgentRunPack_PauseDisambiguation4bVs4c|": {
+  "verdict": "true",
+  "evidence": "blind judge: test/contract/agent_run_pack_test.go:674 checks rule 09 does not reference agent.run.approval-pending"
+ },
+ "I08|code|github-com-c360studio-semteams|ui/src/lib/stores/runStatus.test.ts|approvalTriple|": {
+  "verdict": "true",
+  "evidence": "blind judge: ui/src/lib/stores/runStatus.test.ts:25-30 builds agent.run.approval-pending triples to test the UI reader"
+ },
+ "I08|doc|github-com-c360studio-semteams|docs/adr/029-product-shell-wiring.md|Addendum 2026-10-01: execution-correlated approval projection|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/029-product-shell-wiring.md:158-172 addendum decides the three predicates incl. agent.run.approval-pending"
+ },
+ "I08|doc|github-com-c360studio-semteams|docs/adr/029-product-shell-wiring.md|Lifecycle and migration boundaries|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/029-product-shell-wiring.md:203-215 same addendum: rule 12/13 use of the markers, fresh storage, UI handling"
+ },
+ "I08|doc|github-com-c360studio-semteams|docs/adr/053-adoption-plan.md|Phase 4 design spike (2026-06-09) — REVIEW BEFORE WRITING ANY RULES|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/053-adoption-plan.md:201-856 spike section (incl. 645-750) decided approvalpause stamping run marker (then approval_pending); superseded by ADR-029 addendum"
+ },
+ "I08|doc|github-com-c360studio-semteams|docs/adr/053-adoption-plan.md|Phase 4 — Terminal authority (4c tool-gate approval pause)|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/053-adoption-plan.md:645-750 4c design under 'Phase 4 - Terminal authority' (l.196): approvalpause stamps run approval marker; heading text is the agent's paraphrase"
+ },
+ "OI01|code|github-com-opensensorhub-osh-core|sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java|HistoricalDataProvider|": {
+  "verdict": "true",
+  "evidence": "blind judge: sensorhub-service-swe/.../sos/HistoricalDataProvider.java:54 StreamReplaySubscription with replaySpeedFactor"
+ },
+ "OI01|commit|github-com-opensensorhub-osh-core|54885d2dce5f51a4ff8d365807502048fbf23df6||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit 54885d2 (2023-02-16) adds consys ObsHandler startReplayStream with replaySpeed (diff l.9767-9914)"
+ },
+ "OI01|commit|github-com-opensensorhub-osh-core|c4ff7c0d22d4c6c2d0c2ae0e7caadcea9171869b||": {
+  "verdict": "true",
+  "evidence": "blind judge: commit c4ff7c0 (2020-11-30) SOSProviderUtils getReplaySpeed default 1.0 -> Double.NaN, as stated"
+ },
+ "OI01|commit|github-com-opensensorhub-osh-core|c9a9ec610edbaf31228746a9954e0839088c3195||": {
+  "verdict": "false",
+  "evidence": "blind judge: commit c9a9ec6 is dated 2015-10-15 (not since 2020) and only bumps submodules"
+ },
+ "OR02|commit|github-com-opensensorhub-osh-core|13ac705ac614f5f24d8fbe4b107b6cdac38e4ceb||": {
+  "verdict": "false",
+  "evidence": "blind judge: commit 13ac705 (2019) refactored IMultiSourceDataProducer; it did not remove the interface"
+ },
+ "OR02|doc|github-com-opensensorhub-osh-core|sensorhub-core/src/site/markdown/sensornet-api.md|Features of Interest|": {
+  "verdict": "true",
+  "evidence": "blind judge: sensornet-api.md:27-35 instructs network driver to implement getCurrentFeatureOfInterest(String entityID) of IMultiSourceDataProducer"
+ },
+ "OR02|doc|github-com-opensensorhub-osh-core|sensorhub-core/src/site/markdown/sensornet-api.md|Sensor Descriptions|": {
+  "verdict": "true",
+  "evidence": "blind judge: sensornet-api.md:16-24 instructs network driver to implement getCurrentDescription(String entityId) of the interface"
+ },
+ "OR02|doc|github-com-opensensorhub-osh-core|sensorhub-core/src/site/markdown/sensornet-api.md|Sensor Network API|": {
+  "verdict": "true",
+  "evidence": "blind judge: sensornet-api.md:6 says a sensor network module would have to implement IMultiSourceDataProducer"
+ },
+ "OR03|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/api/module/ModuleConfigBase.java|clone|": {
+  "verdict": "false",
+  "evidence": "blind judge: ModuleConfigBase.java:45 uses org.sensorhub.utils.ConfigCloner, not com.rits.cloning directly (direct users: ConfigCloner, ModulePermissions, ProcessFlowDiagram, SMLUtils)"
+ },
+ "OR05|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/impl/module/AbstractModule.java|init|": {
+  "verdict": "true",
+  "evidence": "blind judge: AbstractModule.java:409 init() calls beforeInit(), which at :443 runs new ConfigValidator().validate(config)"
+ },
+ "OR05|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/impl/sensor/AbstractSensorModule.java|beforeInit|": {
+  "verdict": "true",
+  "evidence": "blind judge: AbstractSensorModule.java:123 beforeInit calls super.beforeInit (AbstractModule:443 validates config)"
+ },
+ "OR05|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java|ConfigValidator|": {
+  "verdict": "false",
+  "evidence": "blind judge: ConfigValidator.java:40 is the validator's definition; answers neither the introducing commit nor where it is run"
+ },
+ "OR05|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/utils/ConfigValidator.java|validate|": {
+  "verdict": "false",
+  "evidence": "blind judge: ConfigValidator.java:72 validate is the validator itself, not a place that runs it on module config (that is AbstractModule.beforeInit:443)"
+ },
+ "OR05|code|github-com-opensensorhub-osh-core|sensorhub-datastore-h2/src/main/java/org/sensorhub/impl/datastore/h2/MVObsSystemDatabase.java|beforeInit|": {
+  "verdict": "true",
+  "evidence": "blind judge: MVObsSystemDatabase.java:72 beforeInit calls super.beforeInit (validation) before path check"
+ },
+ "OR06|code|github-com-opensensorhub-osh-core|sensorhub-core/src/main/java/org/sensorhub/impl/module/ModuleConfigJsonFile.java|readJSON|": {
+  "verdict": "true",
+  "evidence": "blind judge: ModuleConfigJsonFile.java:305 readJSON uses JsonReaderWithVarExpansion (:351 ModuleUtils.expand)"
+ },
+ "OR06|commit|github-com-opensensorhub-osh-core|8ce54907571bf4f9b0c2e03ac77c987973b26436||": {
+  "verdict": "false",
+  "evidence": "blind judge: commit 8ce5490 (2022-06-27) generalized ModuleUtils/HttpServer expansion; config-file expansion was added by ee2ec04 (2021-08-24)"
+ },
+ "I01|doc|github-com-c360studio-semsource|.agents/skills/new-payload/SKILL.md|Step 5: Wire into bootstrap|": {
+  "verdict": "false",
+  "evidence": "blind judge: SKILL.md:99-111 generic new-payload checklist; mentions sourcemanifest only as an already-wired example, governs payload registration in general"
+ },
+ "I01|doc|github-com-c360studio-semsource|docs/testing/setup-03a/compatibility.md|Concrete compatibility handoff|": {
+  "verdict": "false",
+  "evidence": "blind judge: compatibility.md:112-115 one sentence in a long migration handoff list on source-manifest payload category grammar; passing mention, not an ADR/spec governing ManifestPayload"
+ },
+ "I02|doc|github-com-c360studio-semsource|docs/design/media-support.md|Phase 1 Milestones (Image Support) -- COMPLETE|": {
+  "verdict": "false",
+  "evidence": "blind judge: media-support.md:393 milestone line says ImageHandler implemented with Ingest/Watch; passing mention, does not describe the SourceHandler interface"
+ },
+ "I02|doc|github-com-c360studio-semsource|openspec/specs/typed-source-change-events/spec.md|Purpose|": {
+  "verdict": "true",
+  "evidence": "blind judge: typed-source-change-events/spec.md:3-17 specifies the handler Watch ChangeEvent contract and Ingest vs IngestEntityStates usage per handler (handler.go:62-76)"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/gitdata_test.go|TestEnforce_GitSourceHistoryStaysInsideTheRoots|": {
+  "verdict": "true",
+  "evidence": "blind judge: gitdata_test.go:54 exercises source_roots enforcement for git sources (spec: source-lifecycle)"
+ },
+ "I03|code|github-com-c360studio-semsource|internal/sourceallow/sourceallow_test.go|TestEnforce|": {
+  "verdict": "true",
+  "evidence": "blind judge: sourceallow_test.go:17 TestEnforce unit-tests source_roots containment/link/.. refusal"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/source-manifest/http_sources_test.go|TestHandleAddHTTP_PathNoAllowlistRejected|": {
+  "verdict": "true",
+  "evidence": "blind judge: http_sources_test.go:213 asserts path add is 403 with no AllowedRoots (source_roots) configured"
+ },
+ "I03|code|github-com-c360studio-semsource|processor/source-manifest/http_sources_test.go|TestHandleAddHTTP_PathSourceAllowedRoot|": {
+  "verdict": "true",
+  "evidence": "blind judge: http_sources_test.go:97 sets cfg.AllowedRoots and asserts an in-root path add is accepted"
+ },
+ "I03|doc|github-com-c360studio-semsource|README.md|Config File|": {
+  "verdict": "true",
+  "evidence": "blind judge: README.md:445 config table documents source_roots semantics and cites ADR-0007"
+ },
+ "I03|doc|github-com-c360studio-semsource|ROADMAP.md|v1.0.0-beta.12: Dogfood Hardening|": {
+  "verdict": "true",
+  "evidence": "blind judge: ROADMAP.md:448-455 beta.12 notes source_roots resolves links and requires git data inside source_roots (#507)"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Scenario: A path that resolves outside every root is refused · Scenario: A path with a parent segment is refused|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-lifecycle/spec.md:92,99 scenarios refusing outside-root and '..' paths naming source_roots"
+ },
+ "I03|doc|github-com-c360studio-semsource|openspec/specs/source-lifecycle/spec.md|Scenario: A root that is itself a link still admits its contents · Scenario: A path that does not exist is refused|": {
+  "verdict": "true",
+  "evidence": "blind judge: source-lifecycle/spec.md:113,119 scenarios for linked root and nonexistent path under source_roots"
+ },
+ "I04|code|github-com-c360studio-semengine|pkg/fusion/fusionnats/client.go|request|": {
+  "verdict": "true",
+  "evidence": "corrected on review of PR #821: client.go:457-462 request sends RequestClassified on the verb subject, and Client.Entity (:239-240) calls it with the entity verb, graph.query.entity (graph/query_verbs.go:115) (the blind judge had said false, naming this doubt)"
+ },
+ "I06|code|github-com-c360studio-semsource|processor/source-manifest/payloads.go|MarshalJSON|": {
+  "verdict": "true",
+  "evidence": "blind judge: payloads.go:28 MarshalJSON is invoked by json.Marshal in component.go:230 marshalManifest, producing the responseData served by handleSources (:814)"
+ },
+ "I06|code|github-com-c360studio-semsource|ui/src/lib/contracts/sourceManifest.ts|parseSourceManifest|": {
+  "verdict": "false",
+  "evidence": "blind judge: sourceManifest.ts:24 is parseSourceManifest itself, the asked-about thing, not a caller or Go producer"
+ },
+ "I08|doc|github-com-c360studio-semteams|configs/rules/agent-run/README.md|Tool-gate pause + resume (4c — rules `12`/`13` + the `approvalpause` subscriber)|": {
+  "verdict": "false",
+  "evidence": "blind judge: configs/rules/agent-run/README.md:103 is a README, not Go/UI/ADR, and stale: describes approval_resumed marker which no longer exists in code (ADR-029 addendum replaced it with answered/outstanding)"
+ },
+ "I08|doc|github-com-c360studio-semteams|docs/adr/029-product-shell-wiring.md|Addendum 2026-10-01: execution-correlated approval projection § Lifecycle and migration boundaries|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/029-product-shell-wiring.md:203-215 deciding ADR addendum section on rules 12/13 over the approval-pending markers and UI suppression"
+ },
+ "R04|code|github-com-c360studio-semsource|processor/source-manifest/ingest.go|persistDesiredManifest|": {
+  "verdict": "true",
+  "evidence": "blind judge: ingest.go:191 add handler calls persistDesiredManifest (:419) to rewrite next-boot manifest after an add"
+ },
+ "R04|doc|github-com-c360studio-semsource|docs/adr/0003-programmatic-source-add-api.md|Reply shape · Authorization|": {
+  "verdict": "true",
+  "evidence": "blind judge: docs/adr/0003-programmatic-source-add-api.md:109-133 reply shape and subject-permission authorization for graph.ingest.add"
+ },
+ "R05|code|github-com-c360studio-semengine|internal/harness/contract/boundaries_test.go|TestNoSemStreamsImport|": {
+  "verdict": "false",
+  "evidence": "blind judge: boundaries_test.go:30 forbids SemStreams imports; states no required framework version"
+ },
+ "R05|doc|github-com-c360studio-semsource|docs/adr/0013-substrate-cutover-to-semengine.md|ADR-0013: SemSource's substrate is SemEngine; SemStreams is retired § Decision|": {
+  "verdict": "false",
+  "evidence": "blind judge: docs/adr/0013:33-41 lists historical pins alpha.4/5/6; current go.mod requires semengine v0.1.0-alpha.8.0.20261127190819-b4def727267a, so it does not answer which version is required"
+ }
+}

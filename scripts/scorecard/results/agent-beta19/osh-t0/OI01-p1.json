@@ -1,0 +1,140 @@
+{
+ "id": "OI01",
+ "corpus": "osh",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java",
+    "symbol": "StreamReplaySubscription",
+    "line": 54,
+    "why": "SOS: paces stored observations by comparing elapsed clock time times replaySpeedFactor with elapsed observation time (in maybeSendItems), on a 10 ms timer."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/HistoricalDataProvider.java",
+    "symbol": "getResults",
+    "line": 189,
+    "why": "SOS: uses StreamReplaySubscription when a replay speed is given and the request time has a begin, otherwise the regular unpaced subscription."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+    "symbol": "getReplaySpeed",
+    "line": 73,
+    "why": "SOS: parses the replay speed factor from the GetResult request extensions, returning NaN if absent."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+    "symbol": "isReplayRequest",
+    "line": 67,
+    "why": "SOS: detects whether a GetResult request carries the replay speed extension."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-swe/src/main/java/org/sensorhub/impl/service/sos/SOSProviderUtils.java",
+    "symbol": "EXT_REPLAY",
+    "line": 45,
+    "why": "SOS: defines the 'replayspeed' KVP extension name (lower case) that enables replay."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java",
+    "symbol": "startReplayStream",
+    "line": 369,
+    "why": "Connected Systems: streams stored observations, sending each when it is due at the requested replaySpeed."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-consys/src/main/java/org/sensorhub/impl/service/consys/obs/ObsHandler.java",
+    "symbol": "subscribe",
+    "line": 222,
+    "why": "Connected Systems: parses the replaySpeed parameter (default 1.0) and starts the replay stream for requests that are not real-time."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-opensensorhub-osh-core",
+    "path": "sensorhub-service-swe/src/site/markdown/sos-temporal-filtering.md",
+    "section": "Replay Extension",
+    "why": "Describes the replaySpeed parameter and its meaning as a factor relative to real time, for SOS only."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-opensensorhub-osh-core",
+    "commit": "5d8dc4ff4ef0de11c3c3a772ef66f0452b1c49e2",
+    "why": "\"Added-back support for replaying historical data at arbitrary speed\"; date not visible in the index, judged to be since 2020."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-opensensorhub-osh-core",
+    "commit": "c70910b32a5f4c1650d859e4390ae51a864c8a27",
+    "why": "\"[SOS] Fixed bug preventing replaying at speed > 10x\"; date not visible in the index, judged to be since 2020."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-opensensorhub-osh-core",
+    "commit": "370e89911499c05e672e7e5f232026be6c223446",
+    "why": "\"[SWAPI] Add support for replaying historical data through websocket\", taken to be the Connected Systems side; date not visible, judged to be since 2020."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-opensensorhub-osh-core",
+    "commit": "93d72e4b2822aa30c20f5af7552f1f533731c12f",
+    "why": "\"[SWAPI] Fixed replay stream when filtering by result time\", taken to be the Connected Systems side; date not visible, judged to be since 2020."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 42,
+ "tools": {
+  "code_context": 14,
+  "code_impact": 1,
+  "code_search": 5,
+  "doc_context": 3,
+  "graph_search": 18,
+  "source_status": 1
+ },
+ "bytes": 229254,
+ "cost_usd": 1.0923403999999999,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 113867,
+  "cache_read_input_tokens": 254782,
+  "output_tokens": 6520,
+  "output_tokens_details": {
+   "thinking_tokens": 997
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 113867,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 44,
+ "seconds": 46,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

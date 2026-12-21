@@ -1,0 +1,634 @@
+{
+ "id": "I05",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "storage/objectstore/write.go",
+    "line": 69,
+    "symbol": "write",
+    "why": "Component.write is a production (non-test) caller of NewBaseMessage in semengine."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/entitypub/publisher.go",
+    "line": 547,
+    "symbol": "publishOne",
+    "why": "Publisher.publishOne is a production caller of semengine's message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/component.go",
+    "line": 643,
+    "symbol": "publishPayload",
+    "why": "Component.publishPayload is a production caller of message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "line": 340,
+    "symbol": "PublishTask",
+    "why": "NATSTaskPublisher.PublishTask is a production caller: it calls message.NewBaseMessage(task.Schema(), task, \"chainpause-retry\")."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/commands/teamhint/command.go",
+    "line": 90,
+    "symbol": "Execute",
+    "why": "Command.Execute is a production caller: it wraps the hinted user message with message.NewBaseMessage before publishing it."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "scripts/measure-agent-contract-family.go",
+    "line": 604,
+    "symbol": "nominalProbe",
+    "why": "Script function that calls message.NewBaseMessage(original.Schema(), original, \"offline-probe\")."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/approvalpause/subscriber_test.go",
+    "line": 17,
+    "symbol": "envelopeFor",
+    "why": "Test helper that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/semsource/payload_test.go",
+    "line": 41,
+    "symbol": "TestStatusPayloadBaseMessageRoundTrip",
+    "why": "Test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "test/contract/message_contract_test.go",
+    "line": 87,
+    "symbol": "TestBaseMessageRoundTrip",
+    "why": "Contract test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/payload_registry_test.go",
+    "line": 70,
+    "symbol": "TestProductionPayloadRegistryDecodesTypedUserResponse",
+    "why": "Test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/payload_registry_test.go",
+    "line": 105,
+    "symbol": "TestProductionPayloadRegistryDecodesProductPayloads",
+    "why": "Test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/runtimecatalog/payloads_test.go",
+    "line": 34,
+    "symbol": "TestPayloadOwnersRoundTrip",
+    "why": "Test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/research_loop_budget_integration_test.go",
+    "line": 96,
+    "symbol": "TestResearchLoopBudgetTerminalBoundary",
+    "why": "Integration test whose publish closure calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/loop_runtime_integration_test.go",
+    "line": 114,
+    "symbol": "TestConfiguredLoopFirstRequestBoundary",
+    "why": "Integration test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/model_runtime_integration_test.go",
+    "line": 128,
+    "symbol": "TestConfiguredModelRetryBoundary",
+    "why": "Integration test that calls message.NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/smoke_integration_test.go",
+    "line": 787,
+    "symbol": "checkSpatial",
+    "why": "Test caller of NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/smoke_integration_test.go",
+    "line": 831,
+    "symbol": "checkTemporal",
+    "why": "Test caller of NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/stack_integration_test.go",
+    "line": 574,
+    "symbol": "encodeInput",
+    "why": "Test caller of NewBaseMessage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 53,
+    "symbol": "TestBaseMessage_Creation",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 67,
+    "symbol": "TestBaseMessage_ID",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 88,
+    "symbol": "TestBaseMessage_Type",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 103,
+    "symbol": "TestBaseMessage_Payload",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 122,
+    "symbol": "TestBaseMessage_Meta",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 140,
+    "symbol": "TestBaseMessage_WithTime",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 158,
+    "symbol": "TestBaseMessage_Validate",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 187,
+    "symbol": "TestBaseMessageValidateRefusesTypeGrammar",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 201,
+    "symbol": "TestBaseMessagePreservesCodedPayloadValidationError",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 253,
+    "symbol": "TestBaseMessage_NoRouteMethod",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/base_message_test.go",
+    "line": 268,
+    "symbol": "TestBaseMessage_ImplementsInterface",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/decoder_fuzz_test.go",
+    "line": 257,
+    "symbol": "FuzzDecoderRoundTrip",
+    "why": "Fuzz test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/decoder_fuzz_test.go",
+    "line": 352,
+    "symbol": "FuzzDecoderStrings",
+    "why": "Fuzz test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/generic_json_fuzz_test.go",
+    "line": 208,
+    "symbol": "FuzzGenericJSONShapes",
+    "why": "Fuzz test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/generic_json_shape_test.go",
+    "line": 26,
+    "symbol": "requireRefused",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/generic_json_shape_test.go",
+    "line": 184,
+    "symbol": "TestGenericJSONAcceptsJSONShapedValues",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/meta_wire_test.go",
+    "line": 66,
+    "symbol": "TestBaseMessageMetaSurvivesTheWire",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/meta_wire_test.go",
+    "line": 105,
+    "symbol": "TestBaseMessageTimestampsAreMilliseconds",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/meta_wire_test.go",
+    "line": 194,
+    "symbol": "TestBaseMessageRefusesSourceThatIsNotUTF8",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/meta_wire_test.go",
+    "line": 272,
+    "symbol": "TestBaseMessageRefusesTypeThatIsNotUTF8",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/reviewer_numeric_probe_test.go",
+    "line": 11,
+    "symbol": "TestReviewerGenericJSONPreservesIntegerValue",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/lifecycle/harness_entity_test.go",
+    "line": 18,
+    "symbol": "TestHarnessEntity_RoundTrip",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/authority_gate_integration_test.go",
+    "line": 177,
+    "symbol": "publishFact",
+    "why": "Test helper caller (authorityGateHarness.publishFact)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/component_integration_test.go",
+    "line": 132,
+    "symbol": "TestComponent_StartContextEndStopsNothing",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/dataflow_integration_test.go",
+    "line": 23,
+    "symbol": "TestIntegration_DataFlowCountsInputMessages",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/derived_time_test.go",
+    "line": 98,
+    "symbol": "TestDerivedStatementsCarryTriggeringTime",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/fact_lane_guards_test.go",
+    "line": 119,
+    "symbol": "TestStorageRefExtraction_ConsumerLiftsRefOntoEntity",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/fact_lane_guards_test.go",
+    "line": 148,
+    "symbol": "TestStorageRefExtraction_NonStorablePayloadLeavesRefNil",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/guard_generation_integration_test.go",
+    "line": 43,
+    "symbol": "publishTriples",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/indexing_profile_test.go",
+    "line": 146,
+    "symbol": "TestIndexingProfile_Graphable_IndexingProfilerWins",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/indexing_profile_test.go",
+    "line": 164,
+    "symbol": "TestIndexingProfile_Graphable_NoProfilerFallsToFloor",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/indexing_profile_test.go",
+    "line": 181,
+    "symbol": "TestIndexingProfile_ReArrival_DoesNotAccumulateOrReProfile",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/indexing_profile_test.go",
+    "line": 253,
+    "symbol": "TestIndexingProfile_FloorMetric_FiresExactlyOnFloor",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/keyed_ingest_integration_test.go",
+    "line": 81,
+    "symbol": "TestIntegration_KeyedIngest_PublishedEntityIngestsThroughPool",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/keyed_ingest_integration_test.go",
+    "line": 222,
+    "symbol": "TestIntegration_KeyedIngest_SameEntityUpdatesStayOrdered",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/merge_entity_integration_test.go",
+    "line": 194,
+    "symbol": "TestIntegration_StreamIngest_DoesNotClobber",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/merge_entity_integration_test.go",
+    "line": 334,
+    "symbol": "TestIntegration_StreamIngest_CreateStampsUpdatedAt",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/readiness_integration_test.go",
+    "line": 123,
+    "symbol": "publishEntity",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/statement_metadata_test.go",
+    "line": 94,
+    "symbol": "streamLaneData",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/statement_metadata_test.go",
+    "line": 409,
+    "symbol": "TestStreamLaneRefusesEmptyArrival",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/delivery_integration_test.go",
+    "line": 279,
+    "symbol": "wireMessage",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/message_match_test.go",
+    "line": 82,
+    "symbol": "messageOf",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/message_path_integration_test.go",
+    "line": 116,
+    "symbol": "receive",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/message_path_integration_test.go",
+    "line": 434,
+    "symbol": "TestReadMessage",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/message_path_integration_test.go",
+    "line": 490,
+    "symbol": "TestUnreadableCounted",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/message_logger_decode_test.go",
+    "line": 48,
+    "symbol": "TestMessageLoggerDecodesPayloadsFromItsRegistry",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "storage/objectstore/stored_message_test.go",
+    "line": 30,
+    "symbol": "TestStoredMessageRoundTripsThroughDecoder",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "storage/objectstore/stored_message_test.go",
+    "line": 75,
+    "symbol": "TestStoredMessageValidate",
+    "why": "Test caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "storage/objectstore/write_integration_test.go",
+    "line": 103,
+    "symbol": "wire",
+    "why": "Test helper caller."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/graph_stream_integration_test.go",
+    "line": 316,
+    "symbol": "publishEntity",
+    "why": "Test helper caller in semsource."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/payload_envelope_test.go",
+    "line": 20,
+    "symbol": "TestPublishedEnvelopesDecodeThroughTheBootstrapRegistry",
+    "why": "Test caller in semsource."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/git/touches_test.go",
+    "line": 187,
+    "symbol": "TestIngest_CommitTouchesBound",
+    "why": "Test caller in semsource."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/git/touches_test.go",
+    "line": 382,
+    "symbol": "decodedTouches",
+    "why": "Test helper caller in semsource."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/live_graph_integration_test.go",
+    "line": 411,
+    "symbol": "publishSemsourcePayload",
+    "why": "Test helper caller in semsource."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/stale_predicate_integration_test.go",
+    "line": 206,
+    "symbol": "TestIntegration_ReingestKeepsOtherSourcesStatements",
+    "why": "Test caller in semsource."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 14,
+ "tools": {
+  "code_context": 7,
+  "code_impact": 1,
+  "code_search": 6
+ },
+ "bytes": 142504,
+ "cost_usd": 0.7958518000000001,
+ "usage": {
+  "input_tokens": 16,
+  "cache_creation_input_tokens": 71411,
+  "cache_read_input_tokens": 213799,
+  "output_tokens": 9087,
+  "output_tokens_details": {
+   "thinking_tokens": 950
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 71411,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 16,
+ "seconds": 84,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

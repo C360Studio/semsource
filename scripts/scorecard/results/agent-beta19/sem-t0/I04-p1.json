@@ -1,0 +1,162 @@
+{
+ "id": "I04",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/query_verbs.go",
+    "symbol": "QueryVerbs",
+    "line": 76,
+    "why": "Verb table declares {Name:\"entity\", Subject:\"graph.query.entity\", Responder: ResponderGraphQuery, Reply: ExactEntity}."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "subscribeQueries",
+    "line": 120,
+    "why": "graph-query component subscribes SubscribeForRequests on every ResponderGraphQuery verb subject, including graph.query.entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "queryHandlers",
+    "line": 26,
+    "why": "Maps the graph-query \"entity\" verb to a forward handler targeting graph-ingest's entity subject (the answer for graph.query.entity)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "forward",
+    "line": 149,
+    "why": "The handler that answers graph.query.entity by asking the downstream graph-ingest subject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "lookupVerbs",
+    "line": 31,
+    "why": "Fusion NATS client selects the ResponderGraphQuery \"entity\" verb row (graph.query.entity) as its entity subject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client.go",
+    "symbol": "Entity",
+    "line": 239,
+    "why": "Client.Entity sends an EntityRequest on c.verbs.entity, i.e. graph.query.entity, via Client.request/RequestClassified."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "DefaultGraphQueryEntitySubject",
+    "line": 42,
+    "why": "Declares const DefaultGraphQueryEntitySubject = \"graph.query.entity\" used as the default entity-reader subject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "NewNATSEntityReader",
+    "line": 85,
+    "why": "Defaults the reader's subject to DefaultGraphQueryEntitySubject (graph.query.entity)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chain/entity_reader.go",
+    "symbol": "requestEntity",
+    "line": 130,
+    "why": "NATSEntityReader sends {\"id\":...} requests on r.subject (graph.query.entity) via RequestClassified."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "DefaultGraphQueryEntitySubject",
+    "line": 369,
+    "why": "Second declaration of const DefaultGraphQueryEntitySubject = \"graph.query.entity\" for the chain-pause reader."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "NewNATSPauseDataReader",
+    "line": 375,
+    "why": "Defaults the pause data reader's subject to DefaultGraphQueryEntitySubject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/chainpause/decision_handler.go",
+    "symbol": "ReadPauseData",
+    "line": 402,
+    "why": "NATSPauseDataReader sends entity requests on r.subject (graph.query.entity) and decodes the ExactEntity reply."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "startChainPauseSubscriber",
+    "line": 357,
+    "why": "Production wiring that builds the entity/pause readers using DefaultGraphQueryEntitySubject."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/setup03a/qualification_test.go",
+    "symbol": "entity",
+    "line": 740,
+    "why": "Qualification test harness method sends an rpc on \"graph.query.entity\" with {\"id\": id}; the only semsource sender found."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 24,
+ "tools": {
+  "code_context": 13,
+  "code_impact": 2,
+  "code_search": 9
+ },
+ "bytes": 117034,
+ "cost_usd": 0.6967096,
+ "usage": {
+  "input_tokens": 28,
+  "cache_creation_input_tokens": 60054,
+  "cache_read_input_tokens": 466228,
+  "output_tokens": 6146,
+  "output_tokens_details": {
+   "thinking_tokens": 886
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 60054,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 26,
+ "seconds": 78,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}

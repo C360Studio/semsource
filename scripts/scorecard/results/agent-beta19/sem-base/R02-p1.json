@@ -1,0 +1,176 @@
+{
+ "id": "R02",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "line": 156,
+    "symbol": "fuseSeeds",
+    "why": "Engine.fuseSeeds calls SeedIDs(seeds) for batch hydration via graph.Entities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed.go",
+    "line": 81,
+    "symbol": "resolveCodeFile",
+    "why": "pathSeedClient.resolveCodeFile calls fusion.SeedIDs(res.Seeds)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/exact_seed.go",
+    "line": 72,
+    "symbol": "Resolve",
+    "why": "exactSeedClient.Resolve calls fusion.SeedIDs(batch) to hydrate via RetrievalClient.Entities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/go_callgraph_impact_integration_test.go",
+    "line": 40,
+    "symbol": "Resolve",
+    "why": "Test helper exactByTitle.Resolve calls fusion.SeedIDs(res.Seeds) for hydration."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/fusion_gateway_integration_test.go",
+    "line": 128,
+    "symbol": "TestIntegration_FusionNatsClientAgainstLiveGraph",
+    "why": "Integration test calls fusion.SeedIDs(res.Seeds)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client_test.go",
+    "line": 251,
+    "symbol": "TestResolve_Symbol",
+    "why": "Test asserts on fusion.SeedIDs(res.Seeds)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionnats/client_test.go",
+    "line": 383,
+    "symbol": "TestWordIndexCountsReachResolution",
+    "why": "Test asserts on fusion.SeedIDs(res.Seeds)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed_test.go",
+    "line": 76,
+    "symbol": "TestPathSeed_CodeFile",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed_test.go",
+    "line": 118,
+    "symbol": "TestPathSeed_Document",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed_test.go",
+    "line": 162,
+    "symbol": "TestPathSeed_OtherModesPassThrough",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed_test.go",
+    "line": 185,
+    "symbol": "TestPathSeed_PathBeyondNameLimit",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/path_seed_test.go",
+    "line": 209,
+    "symbol": "TestPathSeed_UnreadableCandidateFailsTheLookup",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/exact_seed_test.go",
+    "line": 38,
+    "symbol": "TestExactSeedDecorator",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/stale_filter_test.go",
+    "line": 169,
+    "symbol": "TestExactSeedsStopReadingOnceTheAnswerIsFull",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/stale_filter_test.go",
+    "line": 210,
+    "symbol": "TestExactSeedsLookalikeRunCost",
+    "why": "Test calls fusion.SeedIDs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/stale_filter_test.go",
+    "line": 246,
+    "symbol": "TestExactSeedsDoNotWaitOnASlowCandidatePastTheAnswer",
+    "why": "Test calls fusion.SeedIDs."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 2,
+ "tools": {
+  "shell": 2
+ },
+ "bytes": 8668,
+ "cost_usd": 0.110155,
+ "usage": {
+  "input_tokens": 6,
+  "cache_creation_input_tokens": 5580,
+  "cache_read_input_tokens": 7155,
+  "output_tokens": 3203,
+  "output_tokens_details": {
+   "thinking_tokens": 35
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 5580,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 4,
+ "seconds": 28,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.353",
+ "stub": false
+}
