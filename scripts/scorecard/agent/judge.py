@@ -37,11 +37,11 @@ def go_function(lines, name, near=0):
 def calls(target, item, root):
     """What shows that the item calls the target, or None."""
     name, package, home = target
-    path = root / item["repository"] / item.get("path", "")
-    if not path.is_file() or path.suffix != ".go" or not item.get("symbol"):
+    path = grade.within(root / item["repository"], item.get("path"))
+    if not path or path.suffix != ".go" or not item.get("symbol"):
         return None
     lines = grade.lines_of(path)
-    inside = path.parent == root / home
+    inside = path.parent == (root / home).resolve()
     body = go_function(lines, item["symbol"], item.get("line", 0))
     imported = re.search(r'^\s*(?:import\s+)?(?:(\w+)\s+)?"' + re.escape(package) + '"', "\n".join(lines), re.M)
     local = (imported[1] or package.split("/")[-1]) if imported else None
@@ -58,10 +58,13 @@ def excerpt(item, root, words, room=40):
     """What the corpus holds where the item points."""
     repo = root / item["repository"]
     if item["kind"] == "commit":
-        p = subprocess.run(["git", "-C", str(repo), "show", "--stat=100", "--format=%h %ad%n%B", "--date=short", item.get("commit", "")], capture_output=True, text=True)
+        # Only a full commit ID that grade.py resolved in this repository reaches git.
+        if not re.fullmatch(r"[0-9a-f]{40}", item.get("commit", "")):
+            return "no such commit"
+        p = subprocess.run(["git", "-C", str(repo), "show", "--stat=100", "--format=%h %ad%n%B", "--date=short", item["commit"]], capture_output=True, text=True)
         return "\n".join(p.stdout.splitlines()[:room]) or "no such commit"
-    path = repo / item.get("path", "")
-    if not path.is_file():
+    path = grade.within(repo, item.get("path"))
+    if not path:
         return "no such file"
     lines = grade.lines_of(path)
     if item["kind"] == "doc" and item.get("section") and not item.get("line"):
@@ -85,12 +88,15 @@ def main():
     vf = a.runs / "verdicts.json"
     verdicts = json.loads(vf.read_text()) if vf.exists() else {}
     corpus = {q["run"]: q["corpus"] for q in grade.questions()}
+    pins = {q["run"]: q["pins"] for q in grade.questions()}
     page, left, checked = [], 0, 0
     for key, o in outside.items():
         if key in verdicts:
             continue
         run = key.split("|")[0]
         root = a.corpora.resolve() / corpus[run]
+        if o["item"].get("repository") not in pins[run]:
+            o = dict(o, item=dict(o["item"], repository="", path="", commit=""))   # nothing outside the pinned repositories is read
         shown = calls(CALLS[run], o["item"], root) if run in CALLS else None
         if shown:
             verdicts[key] = {"verdict": "true", "evidence": "checked by judge.py, " + shown}

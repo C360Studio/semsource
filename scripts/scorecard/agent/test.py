@@ -174,6 +174,36 @@ class Judging(unittest.TestCase):
                 self.assertIsNone(ask(path, symbol), (path, symbol))
             self.assertIsNone(ask("msg/m.go", "New", repo="github-com-acme-lib"), "its own declaration")
 
+    def test_no_read_leaves_the_pinned_repository(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = pathlib.Path(t).resolve() / "sem"
+            pins = grade.questions()[0]["pins"]
+            repo, run_id = root / sorted(pins)[0], grade.questions()[0]["run"]
+            (root / "github-com-acme-other").mkdir(parents=True)
+            (root / "github-com-acme-other/secret.md").write_text("SIBLING TEXT\n")
+            repo.mkdir()
+            (repo / "own.md").write_text("# Own\n\nown text\n")
+            (repo / "link.md").symlink_to(root / "github-com-acme-other/secret.md")
+            git(repo, "init", "-q")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-qm", "first")
+            escapes = [{"kind": "doc", "repository": repo.name, "path": "../github-com-acme-other/secret.md"},
+                       {"kind": "doc", "repository": repo.name, "path": "link.md"},
+                       {"kind": "doc", "repository": "github-com-acme-other", "path": "secret.md"},
+                       {"kind": "commit", "repository": repo.name, "commit": "--output=" + t + "/x"}]
+            for item in escapes[:2]:
+                self.assertEqual(grade.resolve(item, root, {repo.name: "0"})[1], "file", item)
+                self.assertEqual(judge.excerpt(item, root, set()), "no such file", item)
+            self.assertEqual(judge.excerpt(escapes[3], root, set()), "no such commit")
+            self.assertIn("own text", judge.excerpt({"kind": "doc", "repository": repo.name, "path": "own.md"}, root, set()))
+            outside = {f"{run_id}|{i}": {"question": "?", "why": "", "not_in_corpus": None, "item": item} for i, item in enumerate(escapes)}
+            runs = root.parent / "runs"
+            runs.mkdir()
+            (runs / "outside.json").write_text(json.dumps(outside))
+            subprocess.run([sys.executable, str(HERE / "judge.py"), str(runs), "--corpora", str(root.parent)], check=True, capture_output=True)
+            page = (runs / "to-judge.md").read_text()
+            self.assertEqual((page.count("## "), "SIBLING" in page, (pathlib.Path(t) / "x").exists()), (4, False, False), page)
+
 
 FAKE = '''#!/usr/bin/env python3
 import json, os, sys, time
@@ -338,6 +368,16 @@ class Running(unittest.TestCase):
         rc, _, _ = self.start({"*": [INIT, {"type": "result", "subtype": "error_max_budget_usd", "is_error": True, "total_cost_usd": 2.5}]}, asked="I02")
         got = json.loads((self.d / "runs/sem-t0/I02-p1.json").read_text())
         self.assertEqual((rc, got["status"], got["answer"]), (0, "no answer", None))
+
+    def test_incomplete_evidence_is_asked_again(self):
+        connection = {"type": "result", "subtype": "success", "is_error": True, "result": "API Error: Connection error.", "total_cost_usd": 0.1}
+        for events in ([DONE], [INIT, connection]):
+            shutil.rmtree(self.d / "runs", ignore_errors=True)
+            rc, out, _ = self.start({"*": events}, asked="I02")
+            self.assertEqual((rc, self.ledger()[0][1], (self.d / "runs/sem-t0/I02-p1.json").exists()), (1, "unfinished", False), out)
+        shutil.rmtree(self.d / "runs")
+        rc, _, _ = self.start({"*": [INIT, dict(DONE, structured_output=None)]}, asked="I02")
+        self.assertEqual((rc, self.ledger()[0][1]), (0, "no answer"), "an agent that stops without answering")
 
     def test_calls_and_bytes(self):
         use = lambda i, name: {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": name}]}}  # noqa: E731

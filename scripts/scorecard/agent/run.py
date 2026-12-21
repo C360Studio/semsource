@@ -28,6 +28,7 @@ PER_RUN = 2.5                                 # list-price dollars one session m
 SEMSOURCE = ["code_changes", "code_context", "code_impact", "code_search", "doc_context", "graph_search", "source_status"]
 WRITES = ["add_source", "remove_source"]      # SemSource's two write tools, never offered
 ANSWER = "StructuredOutput"                   # Claude Code's tool for --json-schema
+OWN_ENDS = ("error_max_budget_usd",)   # the session's own budget: no answer is then a finding
 KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
 LANGUAGE = {
     "sem": "gopls, run from inside a repository: `gopls references <file>:<line>:<column>`, also `implementation`, `definition`, `call_hierarchy` and `workspace_symbol <name>`",
@@ -149,6 +150,10 @@ def measure(events):
     return {"cut": cut, "calls": len(calls), "tools": {n: calls.count(n) for n in sorted(set(calls))}, "bytes": bytes_}
 
 
+# shortcut: the cap and the stop live in one process. They are not kept across an interruption,
+# a restart while sessions are still running, or two runs sharing a ledger; a session's cost is
+# written only when it ends. Persist reservations and serialize ledger owners before any further
+# agent measurement (#827).
 class Runner:
     def __init__(self, a, server, want, prompt):
         self.a, self.server, self.want, self.prompt = a, server, want, prompt
@@ -218,12 +223,14 @@ class Runner:
         models = sorted((result or {}).get("modelUsage") or {})
         if problem or (models and models != [MODEL]):
             status = "void"
+        elif not init:
+            status = "unfinished"      # no evidence the arm's setup ran: asked again
         elif isinstance(answer, dict) and not result.get("is_error"):
             status = "answered"
-        elif result and not result.get("api_error_status") and not is_limit(result):
+        elif result and not is_limit(result) and (result.get("subtype") in OWN_ENDS or result.get("subtype") == "success" and not result.get("is_error")):
             status = "no answer"       # it ended by itself, or at its own budget: a finding, not repeated
         else:
-            status = "unfinished"
+            status = "unfinished"      # any other failure, a connection error without a status among them: asked again
         # A killed session reports no cost: count all it could have spent.
         cost = result["total_cost_usd"] if result else PER_RUN if any(e.get("type") == "assistant" for e in events) else 0.0
         with self.lock:

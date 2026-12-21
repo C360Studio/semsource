@@ -129,3 +129,17 @@ that met their score fail on wrong claims, so the verdicts matter more than the 
 - **Corpus path:** a first sem\* Tier 0 stack seeded nothing, because `run-legs.sh` reads that corpus from `rel/`.
 
 None of these cost a session.
+
+**Runner limits, disclosed on review:**
+- **Cap and stop.** The cap and the stop live in one runner process. They do not survive an interruption, a restart while
+  sessions are still running, or two runs sharing one ledger; a session's cost is written only when it ends. This pass ran
+  without interruption, one arm at a time, and all 63 sessions answered, so the ledger's $24.03 is complete. The runner
+  must keep reservations and serialize ledger owners before any further agent measurement
+  ([#827](https://github.com/C360Studio/semsource/issues/827)).
+- **Fixed after the pass, with no record changed:**
+  - A run now counts as finished only with a valid setup event.
+  - A failure without an error status, such as a connection error, is left unfinished and asked again.
+  - Grading and judging read only files that resolve inside the pinned repository, and pass git only a resolved
+    commit ID.
+
+  Regrading the 63 records under the new code gives the same scores and the same `outside.json`.

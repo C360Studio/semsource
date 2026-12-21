@@ -86,6 +86,15 @@ def section_names(path, section, line):
     return inside[-1:]
 
 
+def within(repo, path):
+    """The file path names inside repo, after every symlink and "..", or None: no read leaves
+    the pinned repository."""
+    if not path:
+        return None
+    top, f = repo.resolve(), (repo / path).resolve()
+    return f if f.is_relative_to(top) and f.is_file() else None
+
+
 def resolve(item, root, pins):
     """The item with its repository, path and commit as the corpus spells them, and what the corpus lacks."""
     it = {k: v for k, v in item.items() if v not in (None, "")}
@@ -103,19 +112,20 @@ def resolve(item, root, pins):
     path = it.get("path", "").lstrip("/")
     for prefix in ("corpus/", it["repository"] + "/"):
         path = path[len(prefix):] if path.startswith(prefix) else path
-    if path and not (repo / path).is_file():
+    if path and not within(repo, path):
         tail = [f for f in tracked(repo) if f.endswith("/" + path)]
         path = tail[0] if len(tail) == 1 else path
     it["path"] = path
-    if not path or not (repo / path).is_file():
+    f = within(repo, path)
+    if not f:
         return it, "file"
-    text = "\n".join(lines_of(repo / path))
+    text = "\n".join(lines_of(f))
     if it["kind"] == "code" and it.get("symbol"):
         it["symbol"] = symbol(it["symbol"])
         lacks = None if re.search(r"(?<!\w)" + re.escape(it["symbol"]) + r"(?!\w)", text) else "symbol"
     if it["kind"] == "config" and it.get("version", "") not in text:
         lacks = "version"
-    if it.get("line", 0) > len(lines_of(repo / path)):
+    if it.get("line", 0) > len(lines_of(f)):
         lacks = "line"
     return it, lacks
 
