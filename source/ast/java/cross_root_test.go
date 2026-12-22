@@ -1,9 +1,15 @@
 package java
 
 import (
+	"context"
+	"maps"
+	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
+
+	"github.com/c360studio/semsource/source/ast"
 )
 
 // crossRootFixture compiles with javac 21 as each build compiles it (#808):
@@ -256,4 +262,157 @@ func TestParseFile_CrossRootDoubtProvesNoSignature(t *testing.T) {
 		test + "CG.java:CG":                {"extends " + test + "PG.java:PG"},
 		test + "CG.java:CG:go":             {},
 	})
+}
+
+// crossRootReviewFixture is review round 1's two cases on #835, compiled with
+// javac 21 per source set (test against main, and testFixtures after main;
+// integrationTest against main). javap: in rv1, Screen's Listener, Listener.Ev
+// and SChild's take bind p.Base$Listener (package-private, inherited within
+// package p across roots); Screen2 (no nested declaration) and Far (its path to
+// Base crosses package q) bind p.Listener. In rv2 Options is in main and
+// testFixtures; in rv3 the referrer is in integrationTest; rv4 is the control.
+var crossRootReviewFixture = map[string]string{
+	"rv1/src/main/java/p/Base.java": `package p;
+public class Base { static class Listener { void changed() {} static class Ev {} } }
+`,
+	"rv1/src/main/java/p/Base2.java": `package p;
+public class Base2 {}
+`,
+	"rv1/src/main/java/p/Listener.java": `package p;
+public class Listener { public void changed() {} public static class Ev {} }
+`,
+	"rv1/src/main/java/p/SBase.java": `package p;
+public class SBase extends Base { void take(Listener l) {} }
+`,
+	"rv1/src/main/java/q/Mid.java": `package q;
+public class Mid extends p.Base {}
+`,
+	"rv1/src/test/java/p/Far.java": `package p;
+class Far extends q.Mid {
+    static class KF extends Listener {}
+    void goFar(Listener l) { l.changed(); }
+}
+`,
+	"rv1/src/test/java/p/SChild.java": `package p;
+class SChild extends SBase { void take(Listener l) {} void call(Listener l) { take(l); } }
+`,
+	"rv1/src/test/java/p/Screen.java": `package p;
+class Screen extends Base {
+    static class KS extends Listener {}
+    static class KE extends Listener.Ev {}
+    void go(Listener l) { l.changed(); }
+    void again() { go(null); }
+}
+`,
+	"rv1/src/test/java/p/Screen2.java": `package p;
+class Screen2 extends Base2 {
+    static class K2 extends Listener {}
+    static class KE2 extends Listener.Ev {}
+    void go2(Listener l) { l.changed(); }
+}
+`,
+	"rv2/src/main/java/p/Options.java": `package p;
+public class Options { public static class Builder { public void run() {} } }
+`,
+	"rv2/src/test/java/p/Custom.java": `package p;
+class Custom extends Options.Builder { void check(Options.Builder b) { b.run(); } }
+`,
+	"rv2/src/testFixtures/java/p/Options.java": `package p;
+public class Options { public static class Builder { public void run() {} } }
+`,
+	"rv3/src/integrationTest/java/p/ICustom.java": `package p;
+class ICustom extends Options.Builder { void icheck(Options.Builder b) { b.run(); } }
+`,
+	"rv3/src/main/java/p/Options.java": `package p;
+public class Options { public static class Builder { public void run() {} } }
+`,
+	"rv4/src/main/java/p/Options.java": `package p;
+public class Options { public static class Builder { public void run() {} } }
+`,
+	"rv4/src/test/java/p/TCustom.java": `package p;
+class TCustom extends Options.Builder { void tcheck(Options.Builder b) { b.run(); } }
+`,
+}
+
+// rawEdges is labeledEdges keeping every unlabeled ID verbatim, so an
+// external: or builtin: marker shows (review round 1 on #835).
+func rawEdges(t *testing.T, files map[string]string) map[string][]string {
+	t.Helper()
+	root := writeTree(t, files)
+	p := NewParser(testAuthority("acme"), "proj", root)
+	labels := map[string]string{}
+	var all []*ast.CodeEntity
+	rels := slices.Sorted(maps.Keys(files))
+	for _, rel := range rels {
+		res, err := p.ParseFile(context.Background(), filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range res.Entities {
+			if e.Type == ast.TypeFile {
+				labels[e.ID] = rel
+				continue
+			}
+			labels[e.ID] = labels[e.ContainedBy] + ":" + e.Name
+			all = append(all, e)
+		}
+	}
+	out := map[string][]string{}
+	for _, e := range all {
+		edges := []string{}
+		for role, ids := range map[string][]string{"extends": e.Extends, "implements": e.Implements, "call": e.Calls} {
+			for _, id := range ids {
+				if l := labels[id]; l != "" {
+					id = l
+				}
+				edges = append(edges, role+" "+id)
+			}
+		}
+		sort.Strings(edges)
+		out[labels[e.ID]] = edges
+	}
+	return out
+}
+
+// TestParseFile_CrossRootReviewRound1: a package-private member type an
+// ancestor in the same declared package supplies wins over the cross-root
+// fallback for a parent, a receiver, a dotted name and a signature, and a path
+// through another package withholds; a dotted outer the module cannot prove
+// (two visible roots, or a referrer in another source set) gives no edge and
+// no external: marker, while a proved one links.
+// spec: code-reference-resolution / Java type resolution spans a repo's module source roots
+func TestParseFile_CrossRootReviewRound1(t *testing.T) {
+	const (
+		m1 = "rv1/src/main/java/p/"
+		t1 = "rv1/src/test/java/p/"
+	)
+	got := rawEdges(t, crossRootReviewFixture)
+	want := map[string][]string{
+		t1 + "Screen.java:Screen:KS":                                 {"extends " + m1 + "Base.java:Base:Listener"},
+		t1 + "Screen.java:Screen:KE":                                 {"extends " + m1 + "Base.java:Base:Listener:Ev"},
+		t1 + "Screen.java:Screen:go":                                 {"call " + m1 + "Base.java:Base:Listener:changed"},
+		t1 + "Screen.java:Screen:again":                              {"call " + t1 + "Screen.java:Screen:go"},
+		t1 + "SChild.java:SChild:call":                               {"call " + t1 + "SChild.java:SChild:take"},
+		t1 + "Screen2.java:Screen2:K2":                               {"extends " + m1 + "Listener.java:Listener"},
+		t1 + "Screen2.java:Screen2:KE2":                              {"extends " + m1 + "Listener.java:Listener:Ev"},
+		t1 + "Screen2.java:Screen2:go2":                              {"call " + m1 + "Listener.java:Listener:changed"},
+		t1 + "Far.java:Far:KF":                                       {},
+		t1 + "Far.java:Far:goFar":                                    {},
+		"rv2/src/test/java/p/Custom.java:Custom":                     {},
+		"rv2/src/test/java/p/Custom.java:Custom:check":               {},
+		"rv3/src/integrationTest/java/p/ICustom.java:ICustom":        {},
+		"rv3/src/integrationTest/java/p/ICustom.java:ICustom:icheck": {},
+		"rv4/src/test/java/p/TCustom.java:TCustom":                   {"extends rv4/src/main/java/p/Options.java:Options:Builder"},
+		"rv4/src/test/java/p/TCustom.java:TCustom:tcheck":            {"call rv4/src/main/java/p/Options.java:Options:Builder:run"},
+	}
+	for member, edges := range want {
+		have, ok := got[member]
+		if !ok {
+			t.Errorf("no member %s", member)
+			continue
+		}
+		if !slices.Equal(have, slices.Sorted(slices.Values(edges))) {
+			t.Errorf("%s = %v\n  want %v", member, have, edges)
+		}
+	}
 }

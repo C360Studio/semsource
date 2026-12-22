@@ -117,14 +117,24 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 	}
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
+	startPkg := p.packageFor(start.rel)
+	crossed := false // an ancestor read so far is outside start's package
 	for depth := 0; depth < ancestorDepthCap; depth++ {
 		next, unread := p.nextAncestors(level, visited)
 		matches := 0
 		for _, cr := range next {
-			if m, ok := cr.cm.memberTypes[name]; ok && fieldVisibleToSubclass(m.access, cr.rel, start.rel) {
-				matches++
-				owner, mt = cr, m
+			m, ok := cr.cm.memberTypes[name]
+			if !ok {
+				continue
 			}
+			switch vis := p.memberTypeVisible(m.access, cr, startPkg, crossed); vis {
+			case typesDistinct:
+				continue
+			case typesUnknown:
+				return classRef{}, memberType{}, true
+			}
+			matches++
+			owner, mt = cr, m
 		}
 		switch {
 		case matches == 1:
@@ -134,9 +144,33 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 		case len(next) == 0:
 			return classRef{}, memberType{}, false
 		}
+		for _, cr := range next {
+			crossed = crossed || p.packageFor(cr.rel) != startPkg
+		}
 		level = next
 	}
 	return classRef{}, memberType{}, true
+}
+
+// memberTypeVisible applies Java's access rules to a member type ancestor cr
+// declares, as seen from a subtype in package startPkg: typesSame when it is
+// inherited, typesDistinct when it is not, typesUnknown when that cannot be
+// shown. A package-private one is inherited only within its declared package
+// (not its directory: a module splits one package across source roots, #808)
+// and only through classes of that package; crossed reports an ancestor read
+// on the way outside it, so the path is not proved and the name is withheld.
+func (p *Parser) memberTypeVisible(access fieldAccess, cr classRef, startPkg string, crossed bool) typeMatch {
+	switch {
+	case access == accessPrivate:
+		return typesDistinct
+	case access != accessPackagePrivate:
+		return typesSame
+	case p.packageFor(cr.rel) != startPkg:
+		return typesDistinct
+	case crossed:
+		return typesUnknown
+	}
+	return typesSame
 }
 
 // memberTypeEntityID is the ID owner's member type was emitted with.

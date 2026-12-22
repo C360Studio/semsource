@@ -36,6 +36,19 @@
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
+## 5. Review round 1 (REQUEST CHANGES at 42aac46)
+
+- [x] 5.1 The one member-type lookup (`memberTypeOwner`, feeding `bareClass`, `dottedOuter`, `provenName` and
+  `scopedTypeID`) decides a package-private member type's inheritance by declared package, not directory, and
+  withholds it when an ancestor read on the way is outside that package, before any fallback. Fields are unchanged.
+- [x] 5.2 A doubt about a dotted outer the tree declares (two visible roots, another set, an ambiguous in-tree import,
+  an unproved member path, or an in-tree ancestor whose binding is withheld) carries no `external:` marker, so neither
+  `parentIDs` nor `callTargetID` emits one; doubt about a nearer binding outside the index keeps its marker.
+- [x] 5.3 The reviewer's `Screen extends Base` (parent, receiver, `Listener.Ev`, `SChild.take` signature) and
+  two-root `Options.Builder` (parent and call), the `integrationTest` variant, the no-nested and unique-`Options`
+  controls, a path through package `q` (withheld), the retained same-type call; raw `Extends`/`Calls` assertions;
+  javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify, race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.
