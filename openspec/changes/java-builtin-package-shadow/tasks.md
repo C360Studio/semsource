@@ -19,8 +19,12 @@
   supplying `Error` on a miss (`Screen.Kid`) and over a same-directory `app/Error.java` (`Screen.go(Error e) {
   e.report(); }`, javac calls `Framework.Error.report`); a class type variable `Error` (`Box`); `Hub2` with `core` at
   `core/` and at `services/billing/core/`; an explicit `java.lang.Error` against a bare `Error` in another package
-  (`couldOnlyBe` proves nothing), in ordinary and adapted comparisons and type arguments. Each wrong edge reproduced
-  on `origin/main` or the first design first.
+  (`couldOnlyBe` proves nothing), in ordinary and adapted comparisons and type arguments; the judge's split-package
+  exception hierarchy (core `model.Exception extends java.lang.Exception` with a public nested `Error` declaring
+  `report()`; other `model.Error` with `report()` and `model.ServiceException extends Exception` whose `go(Error e) {
+  e.report(); }` javac sends to `model/Exception$Error.report`): no edge to `model.Error.report`, with a control
+  extending `java.lang.Exception` that links to `model.Error.report` and a proved same-type call surviving both. Each
+  wrong edge reproduced on `origin/main` or the first design first.
 - [ ] 1.3 Existing expectations that change, each read against Java: `type_scope_test` (the package's `Error` and an
   enclosing member `Exception` are read; `Merge`'s `Comparable` under an unread ancestor is unproved, decision 1); the
   #835 `rv7` control moves its unread ancestor from `Serializable` (now listed) to `java.util.RandomAccess`; any
@@ -36,9 +40,11 @@
   explicit import or qualified binding establishes `java.lang` identity; an unresolved bare spelling does not across
   lookup contexts; equality holds where lookup is demonstrably equivalent after excluding nearer shadows (#830's
   `Warn`); doubt keeps both candidates. `paramType` (ordinary, adapted, type arguments) and `couldOnlyBe` never recover
-  discarded proof. Rendering stays separate: `parentIDs`' `builtin:` and `isJavaLangType` never take a withheld result.
-  `importHidesBuiltin` goes; `bindingOf` withholds a binding that needs itself; `jdkMemberTypes` gains the seven
-  listed JDK interfaces. #835's lookup stays bounded and order-independent.
+  discarded proof. Keep the unresolved builtin parent marker for display only. When resolving a builtin spelling, an
+  unresolved bare ancestor remains unread even if its spelling is on the builtin list. Only a proved ancestor can
+  exclude a nearer member. Apply this in both member lookup and `nearerMayBind`. Preserve existing behavior for
+  unrelated non-builtin lookups. `importHidesBuiltin` goes; `bindingOf` withholds a binding that needs itself;
+  `jdkMemberTypes` gains the seven listed JDK interfaces. #835's lookup stays bounded and order-independent.
 - [ ] 2.2 This delta; `docs/design/code-edges-by-language.md` and `ROADMAP.md` lines, if either names the limit.
 
 ## 3. Verification

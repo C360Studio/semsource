@@ -25,16 +25,16 @@ reads the one shared occurrence binding; this is the last one that does not.
   bare spelling cannot across different lookup contexts. Equality holds where lookup is demonstrably equivalent after
   excluding nearer shadows, including #830's `Warn`. Doubt keeps both candidates. This applies to ordinary and adapted
   comparisons, type arguments included; `paramType.couldOnlyBe` does not recover the discarded proof.
-- Builtin rendering stays separate from identity: `parentIDs`' `builtin:` marker and `isJavaLangType`'s read ancestor
-  take an unresolved built-in name as before, and never a withheld one. `paramType`'s own `java.lang` fallback and
-  `importHidesBuiltin` go. `bindingOf` withholds a binding that needs itself (a cycle javac rejects).
+- Keep the unresolved builtin parent marker for display only. When resolving a builtin spelling, an unresolved bare
+  ancestor remains unread even if its spelling is on the builtin list. Only a proved ancestor can exclude a nearer
+  member. Apply this in both member lookup and `nearerMayBind`. Preserve existing behavior for unrelated non-builtin
+  lookups. `paramType`'s own `java.lang` fallback and `importHidesBuiltin` go. `bindingOf` withholds a binding that
+  needs itself (a cycle javac rejects).
 - `jdkMemberTypes` (the existing mechanism) lists seven more JDK 21 interfaces and their member types, so they count as
   read: `Serializable`, `Collection`, `List`, `Spliterator`, `Flow.Subscriber`, `XMLStreamReader`, `XMLStreamWriter`.
 
-A trial of the first design (proof from a bounded miss; superseded by the judge's ruling) on osh-core `235c0ea` vs
-`286ce6a`: calls 32,002 -> 32,000, 0 retargeted; the losses were 3 right Vaadin-form links (decision 1). The revised
-rule proves less, so its effect on same-type links across packages is measured in task 3.1. Sibling fixtures (javac
-21, javap): origin/main gives 7 wrong call edges and misses 3.
+The first design's trial (osh-core `235c0ea`, PR comment) is superseded; task 3.1 measures this rule's same-type cost.
+Sibling fixtures (javac 21, javap): origin/main gives 7 wrong call edges and misses 3.
 
 ## Decisions you are making by approving
 
@@ -43,7 +43,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **1. A nearer unread ancestor or type variable that could supply the name withholds it (recommended).** That
   holds for a miss and for a farther match, same directory included: `Screen extends ext.Framework` with a nested
   `Error` beside `app/Error.java` links neither `Screen.Kid.log` (main's wrong edge) nor `app.Error.report` (the first
-  design's). Cost: the three Vaadin-form links above and `type_scope_test`'s `Merge`. Option B: skip unread ones (#813).
+  design's). Cost: three Vaadin-form links (first trial) and `type_scope_test`'s `Merge`. Option B: skip unread ones (#813).
 - **2. A bounded miss never proves `java.lang` (recommended, the judge's rule).** A same-package type in a module
   `siblingSourceRoots` does not reach (`services/billing/core`) or in a jar cannot turn into `java.lang`, so `Hub2`
   gets no wrong link at either depth. Cost: an override across packages whose parameters are bare built-in names, with
