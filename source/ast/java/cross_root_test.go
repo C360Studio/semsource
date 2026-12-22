@@ -2,6 +2,7 @@ package java
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -269,7 +270,7 @@ func TestParseFile_CrossRootDoubtProvesNoSignature(t *testing.T) {
 // integrationTest against main). javap: in rv1, Screen's Listener, Listener.Ev
 // and SChild's take bind p.Base$Listener (package-private, inherited within
 // package p across roots); Screen2 (no nested declaration) and Far (its path to
-// Base crosses package q) bind p.Listener. In rv2 Options is in main and
+// Base leaves p at q.Mid, which does not inherit Base.Listener) bind p.Listener. In rv2 Options is in main and
 // testFixtures; in rv3 the referrer is in integrationTest; rv4 is the control.
 var crossRootReviewFixture = map[string]string{
 	"rv1/src/main/java/p/Base.java": `package p;
@@ -377,7 +378,7 @@ func rawEdges(t *testing.T, files map[string]string) map[string][]string {
 // TestParseFile_CrossRootReviewRound1: a package-private member type an
 // ancestor in the same declared package supplies wins over the cross-root
 // fallback for a parent, a receiver, a dotted name and a signature, and a path
-// through another package withholds; a dotted outer the module cannot prove
+// through another package does not inherit it; a dotted outer the module cannot prove
 // (two visible roots, or a referrer in another source set) gives no edge and
 // no external: marker, while a proved one links.
 // spec: code-reference-resolution / Java type resolution spans a repo's module source roots
@@ -396,8 +397,8 @@ func TestParseFile_CrossRootReviewRound1(t *testing.T) {
 		t1 + "Screen2.java:Screen2:K2":                               {"extends " + m1 + "Listener.java:Listener"},
 		t1 + "Screen2.java:Screen2:KE2":                              {"extends " + m1 + "Listener.java:Listener:Ev"},
 		t1 + "Screen2.java:Screen2:go2":                              {"call " + m1 + "Listener.java:Listener:changed"},
-		t1 + "Far.java:Far:KF":                                       {},
-		t1 + "Far.java:Far:goFar":                                    {},
+		t1 + "Far.java:Far:KF":                                       {"extends " + m1 + "Listener.java:Listener"},
+		t1 + "Far.java:Far:goFar":                                    {"call " + m1 + "Listener.java:Listener:changed"},
 		"rv2/src/test/java/p/Custom.java:Custom":                     {},
 		"rv2/src/test/java/p/Custom.java:Custom:check":               {},
 		"rv3/src/integrationTest/java/p/ICustom.java:ICustom":        {},
@@ -405,6 +406,216 @@ func TestParseFile_CrossRootReviewRound1(t *testing.T) {
 		"rv4/src/test/java/p/TCustom.java:TCustom":                   {"extends rv4/src/main/java/p/Options.java:Options:Builder"},
 		"rv4/src/test/java/p/TCustom.java:TCustom:tcheck":            {"call rv4/src/main/java/p/Options.java:Options:Builder:run"},
 	}
+	for member, edges := range want {
+		have, ok := got[member]
+		if !ok {
+			t.Errorf("no member %s", member)
+			continue
+		}
+		if !slices.Equal(have, slices.Sorted(slices.Values(edges))) {
+			t.Errorf("%s = %v\n  want %v", member, have, edges)
+		}
+	}
+}
+
+// crossRootPermutationFixture is review round 2 on #835 with its permutations,
+// compiled with javac 21 per source set; javap is the oracle. rv5: S1-S6 (main)
+// and T1, T6 (test) bind p.Base$Listener through Mid, whatever interfaces
+// stand beside the superclass chain, in either order, at depth 2 (Mid2) or on
+// an intermediate class (MidT); S7 and T7 leave package p at q.QMid, which does
+// not inherit it, and bind p.Listener. rv6: Options (with Hook and Builder) is
+// in main and testFixtures, and every call invokes p/Options$Builder.run; rv7
+// declares it once, the control for #831's marker. rv8: Options is proved, but
+// beside java.io.Serializable stands Amb, in main and testFixtures, in either
+// order: the in-tree doubt wins over the marker.
+var crossRootPermutationFixture = map[string]string{
+	"rv5/src/main/java/p/Base.java": `package p;
+public class Base { static class Listener { void changed() {} } }
+`,
+	"rv5/src/main/java/p/Listener.java": `package p;
+public class Listener { public void changed() {} }
+`,
+	"rv5/src/main/java/p/Local.java": `package p;
+public interface Local {}
+`,
+	"rv5/src/main/java/p/Mid.java": `package p;
+public class Mid extends Base {}
+`,
+	"rv5/src/main/java/p/Mid2.java": `package p;
+public class Mid2 extends Mid {}
+`,
+	"rv5/src/main/java/p/MidT.java": `package p;
+public class MidT extends Base implements q.Tagged {}
+`,
+	"rv5/src/main/java/p/S1.java": `package p;
+public class S1 extends Mid implements q.Tagged {
+    static class K1 extends Listener {}
+    void go1(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/p/S2.java": `package p;
+public class S2 extends Mid {
+    static class K2 extends Listener {}
+    void go2(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/p/S3.java": `package p;
+public class S3 extends Mid implements Local, q.Tagged {
+    static class K3 extends Listener {}
+    void go3(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/p/S4.java": `package p;
+public class S4 extends Mid implements q.Tagged, Local {
+    static class K4 extends Listener {}
+    void go4(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/p/S5.java": `package p;
+public class S5 extends Mid2 implements q.Tagged {
+    static class K5 extends Listener {}
+    void go5(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/p/S6.java": `package p;
+public class S6 extends MidT {
+    static class K6 extends Listener {}
+    void go6(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/p/S7.java": `package p;
+public class S7 extends q.QMid implements q.Tagged {
+    static class K7 extends Listener {}
+    void go7(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/main/java/q/QMid.java": `package q;
+public class QMid extends p.Base implements p.Local {}
+`,
+	"rv5/src/main/java/q/Tagged.java": `package q;
+public interface Tagged {}
+`,
+	"rv5/src/test/java/p/T1.java": `package p;
+class T1 extends Mid implements q.Tagged {
+    static class KT1 extends Listener {}
+    void goT1(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/test/java/p/T6.java": `package p;
+class T6 extends MidT {
+    static class KT6 extends Listener {}
+    void goT6(Listener l) { l.changed(); }
+}
+`,
+	"rv5/src/test/java/p/T7.java": `package p;
+class T7 extends q.QMid {
+    static class KT7 extends Listener {}
+    void goT7(Listener l) { l.changed(); }
+}
+`,
+	"rv6/src/main/java/p/Options.java": `package p;
+public class Options { public interface Hook {} public static class Builder { public void run() {} } }
+`,
+	"rv6/src/test/java/p/Deep.java": `package p;
+class Deep extends HookMid implements java.io.Serializable { void checkDeep(Options.Builder b) { b.run(); } }
+`,
+	"rv6/src/test/java/p/First.java": `package p;
+class First implements java.io.Serializable, Options.Hook { void checkFirst(Options.Builder b) { b.run(); } }
+`,
+	"rv6/src/test/java/p/HookMid.java": `package p;
+class HookMid implements Options.Hook {}
+`,
+	"rv6/src/test/java/p/Last.java": `package p;
+class Last implements Options.Hook, java.io.Serializable { void checkLast(Options.Builder b) { b.run(); } }
+`,
+	"rv6/src/test/java/p/NestedP.java": `package p;
+class NestedP implements java.io.Serializable { static class NB extends Options.Builder {} }
+`,
+	"rv6/src/test/java/p/Plain2.java": `package p;
+class Plain2 implements java.io.Serializable { void checkPlain(Options.Builder b) { b.run(); } }
+`,
+	"rv6/src/testFixtures/java/p/Options.java": `package p;
+public class Options { public interface Hook {} public static class Builder { public void run() {} } }
+`,
+	"rv7/src/main/java/p/Options.java": `package p;
+public class Options { public interface Hook {} public static class Builder { public void run() {} } }
+`,
+	"rv7/src/test/java/p/ExtOnly.java": `package p;
+class ExtOnly implements java.io.Serializable { static class EB extends Options.Builder {} void checkExt(Options.Builder b) { b.run(); } }
+`,
+	"rv8/src/main/java/p/Amb.java": `package p;
+public interface Amb {}
+`,
+	"rv8/src/main/java/p/Options.java": `package p;
+public class Options { public static class Builder { public void run() {} } }
+`,
+	"rv8/src/test/java/p/F8.java": `package p;
+class F8 implements java.io.Serializable, Amb { void checkF8(Options.Builder b) { b.run(); } }
+`,
+	"rv8/src/test/java/p/L8.java": `package p;
+class L8 implements Amb, java.io.Serializable { void checkL8(Options.Builder b) { b.run(); } }
+`,
+	"rv8/src/testFixtures/java/p/Amb.java": `package p;
+public interface Amb {}
+`,
+}
+
+// TestParseFile_CrossRootReviewRound2: only the superclass chain carries a
+// package-private member type, so interfaces beside it, in any order or depth,
+// change nothing; and an in-tree withheld ancestor or file-level binding
+// suppresses a dotted marker wherever it stands, while a doubt from outside
+// the index alone keeps #831's marker. Raw Implements, Extends and Calls.
+// spec: code-reference-resolution / Java type resolution spans a repo's module source roots
+func TestParseFile_CrossRootReviewRound2(t *testing.T) {
+	const (
+		m5     = "rv5/src/main/java/p/"
+		t5     = "rv5/src/test/java/p/"
+		t6     = "rv6/src/test/java/p/"
+		ser    = "implements external:java.io.Serializable"
+		nested = m5 + "Base.java:Base:Listener"
+		top    = m5 + "Listener.java:Listener"
+	)
+	want := map[string][]string{}
+	for i := 1; i <= 7; i++ {
+		target := nested
+		if i == 7 {
+			target = top
+		}
+		s := fmt.Sprintf("%sS%d.java:S%d", m5, i, i)
+		want[fmt.Sprintf("%s:K%d", s, i)] = []string{"extends " + target}
+		want[fmt.Sprintf("%s:go%d", s, i)] = []string{"call " + target + ":changed"}
+	}
+	for _, n := range []int{1, 6, 7} {
+		target := nested
+		if n == 7 {
+			target = top
+		}
+		s := fmt.Sprintf("%sT%d.java:T%d", t5, n, n)
+		want[fmt.Sprintf("%s:KT%d", s, n)] = []string{"extends " + target}
+		want[fmt.Sprintf("%s:goT%d", s, n)] = []string{"call " + target + ":changed"}
+	}
+	for member, edges := range map[string][]string{
+		t6 + "First.java:First":                  {ser},
+		t6 + "First.java:First:checkFirst":       {},
+		t6 + "Last.java:Last":                    {ser},
+		t6 + "Last.java:Last:checkLast":          {},
+		t6 + "Deep.java:Deep":                    {"extends " + t6 + "HookMid.java:HookMid", ser},
+		t6 + "Deep.java:Deep:checkDeep":          {},
+		t6 + "Plain2.java:Plain2":                {ser},
+		t6 + "Plain2.java:Plain2:checkPlain":     {},
+		t6 + "NestedP.java:NestedP:NB":           {},
+		"rv8/src/test/java/p/F8.java:F8":         {ser},
+		"rv8/src/test/java/p/F8.java:F8:checkF8": {},
+		"rv8/src/test/java/p/L8.java:L8":         {ser},
+		"rv8/src/test/java/p/L8.java:L8:checkL8": {},
+		// #831: a doubt from outside the index alone keeps the marker.
+		"rv7/src/test/java/p/ExtOnly.java:ExtOnly":          {ser},
+		"rv7/src/test/java/p/ExtOnly.java:ExtOnly:EB":       {"extends external:Options.Builder"},
+		"rv7/src/test/java/p/ExtOnly.java:ExtOnly:checkExt": {"call external:Options.Builder.run"},
+	} {
+		want[member] = edges
+	}
+	got := rawEdges(t, crossRootPermutationFixture)
 	for member, edges := range want {
 		have, ok := got[member]
 		if !ok {

@@ -49,6 +49,21 @@
   controls, a path through package `q` (withheld), the retained same-type call; raw `Extends`/`Calls` assertions;
   javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify, race.
 
+## 6. Review round 2 (REQUEST CHANGES at f743409)
+
+- [x] 6.1 A package-private member type reaches a type only along its superclass chain, while every class on the way
+  is in its declared package (`superclassChain`, `inherited`); interfaces beside the chain play no part. Replaces
+  round 1's level-wide package flag. A superclass path that leaves the package does not inherit it, so the name binds
+  as Java binds it (javap).
+- [x] 6.2 `unreadAncestorIn` walks the whole bounded ancestor set and an in-tree withheld ancestor wins at any order or
+  depth; with only an ancestor outside the index, `dottedOuter` also consults its file-level step, whose in-tree doubt
+  wins too. A doubt from outside the index alone keeps #831's marker.
+- [x] 6.3 Permutations, javac-compiled and javap-checked, raw `Extends`/`Implements`/`Calls`: superclass depth 1 and 2,
+  a foreign interface on the class and on an intermediate, both interface orders, with and without the interface, a
+  path leaving the package, in main and in test; the marker cases in both orders, at depth 2, a file-level doubt, a
+  nested parent, an in-tree withheld sibling beside a proved outer in both orders, and the #831 control; mutation;
+  osh-core rerun; lint, verify, race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

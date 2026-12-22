@@ -1,6 +1,7 @@
 package java
 
 import (
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -117,8 +118,6 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 	}
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
-	startPkg := p.packageFor(start.rel)
-	crossed := false // an ancestor read so far is outside start's package
 	for depth := 0; depth < ancestorDepthCap; depth++ {
 		next, unread := p.nextAncestors(level, visited)
 		matches := 0
@@ -127,7 +126,7 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 			if !ok {
 				continue
 			}
-			switch vis := p.memberTypeVisible(m.access, cr, startPkg, crossed); vis {
+			switch p.memberTypeVisible(m.access, cr, start) {
 			case typesDistinct:
 				continue
 			case typesUnknown:
@@ -144,33 +143,36 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 		case len(next) == 0:
 			return classRef{}, memberType{}, false
 		}
-		for _, cr := range next {
-			crossed = crossed || p.packageFor(cr.rel) != startPkg
-		}
 		level = next
 	}
 	return classRef{}, memberType{}, true
 }
 
 // memberTypeVisible applies Java's access rules to a member type ancestor cr
-// declares, as seen from a subtype in package startPkg: typesSame when it is
-// inherited, typesDistinct when it is not, typesUnknown when that cannot be
-// shown. A package-private one is inherited only within its declared package
-// (not its directory: a module splits one package across source roots, #808)
-// and only through classes of that package; crossed reports an ancestor read
-// on the way outside it, so the path is not proved and the name is withheld.
-func (p *Parser) memberTypeVisible(access fieldAccess, cr classRef, startPkg string, crossed bool) typeMatch {
-	switch {
-	case access == accessPrivate:
+// declares, as seen from start: typesSame when start inherits it, typesDistinct
+// when it does not, typesUnknown when that cannot be shown. A package-private
+// one is declared by a class (an interface's members are public), so it can
+// reach start only along start's superclass chain, and only while every class
+// on the way is in its declared package (inherited), not its directory: a
+// module splits one package across source roots (#808). Interfaces beside the
+// chain play no part (review round 2 on #835).
+func (p *Parser) memberTypeVisible(access fieldAccess, cr, start classRef) typeMatch {
+	switch access {
+	case accessPrivate:
 		return typesDistinct
-	case access != accessPackagePrivate:
+	case accessPackagePrivate:
+	default:
 		return typesSame
-	case p.packageFor(cr.rel) != startPkg:
-		return typesDistinct
-	case crossed:
-		return typesUnknown
 	}
-	return typesSame
+	chain := p.superclassChain(start)
+	k := slices.IndexFunc(chain, func(c classRef) bool { return classKey(c) == classKey(cr) })
+	switch {
+	case k < 0:
+		return typesUnknown
+	case p.inherited(access, cr, chain[:k]):
+		return typesSame
+	}
+	return typesDistinct
 }
 
 // memberTypeEntityID is the ID owner's member type was emitted with.

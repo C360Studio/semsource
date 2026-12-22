@@ -848,6 +848,11 @@ func (p *Parser) dottedOuter(first, relPath, scope string, shadows map[string]bo
 			return nil, "", "", true, false
 		}
 		if unread, inTree := p.unreadAncestorIn(classRef{cm: self, rel: relPath}, first); unread {
+			if !inTree {
+				// The file-level binding may itself be an in-tree doubt, which
+				// wins over the marker as well.
+				_, _, _, _, inTree = p.dottedOuter(first, relPath, "", nil)
+			}
 			return nil, "", "", true, inTree
 		}
 		owner, _, found := p.memberTypeOwner(first, classRef{cm: self, rel: relPath}, false)
@@ -1354,9 +1359,10 @@ func (p *Parser) unreadAncestor(start classRef, name string) bool {
 	return unread
 }
 
-// unreadAncestorIn is unreadAncestor, with inTree reporting that the first
-// such ancestor is a type the tree declares but its binding withholds (no
-// marker), not one outside the index (review round 1 on #835).
+// unreadAncestorIn is unreadAncestor, with inTree reporting that some such
+// ancestor, at any depth the walk reads and in any order, is a type the tree
+// declares but its binding withholds (no marker), not one outside the index:
+// that doubt wins (review rounds 1 and 2 on #835).
 func (p *Parser) unreadAncestorIn(start classRef, name string) (unread, inTree bool) {
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
@@ -1367,14 +1373,17 @@ func (p *Parser) unreadAncestorIn(start classRef, name string) (unread, inTree b
 				if b.cm == nil && !p.isJavaLangType(super, cr) {
 					members, listed := jdkMemberTypes[b.external]
 					if !listed || slices.Contains(members, name) {
-						return true, b.withheld && b.external == ""
+						unread = true
+						if b.withheld && b.external == "" {
+							return true, true
+						}
 					}
 				}
 			}
 		}
 		level, _ = p.nextAncestors(level, visited)
 	}
-	return false, false
+	return unread, false
 }
 
 // jdkMemberTypes lists, for JDK supertypes the index cannot read, every member
