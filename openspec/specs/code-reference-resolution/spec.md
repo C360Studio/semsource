@@ -422,11 +422,11 @@ initializer. No entity ID SHALL change.
 
 ### Requirement: A Java signature or field type binds to the nearest scope or to nothing
 
-A Java type and each method, constructor or field a type declares SHALL be an entity its declarer contains. A
-bare field, parameter or return type SHALL bind to the first type of that name from the declaring type outward: each
-enclosing type's own member type, else its nearest ancestors' visible one; then the file's top-level types. Two
-ancestors declaring it at one depth, or an unreadable one reached first, SHALL give no edge. A `java.lang` ancestor on
-the parser's built-in list counts as read.
+A Java type and each method, constructor or field it declares SHALL be an entity it contains. A bare field, parameter
+or return type SHALL bind the first type so named from the declaring type outward: each enclosing type's own
+member type, else its nearest ancestors' visible one; then the file's top-level types. Two ancestors declaring it at
+one depth, or an unreadable one first, SHALL give no edge. A built-in name binds alike; a miss, or a farther match a
+nearer one may hide, proves nothing.
 
 #### Scenario: A nested enum used in its own class binds
 - **GIVEN** a file whose only top-level type is `class Job { enum Status { NEW } Status status; Status next(Status s) { return s; } }`
@@ -483,6 +483,30 @@ the parser's built-in list counts as read.
 - **WHEN** the file is parsed
 - **THEN** `Status` contains `n`, its constructor, `open` and `Map`; `Point` contains its constructor, `ZERO` and `twice`; `Limits` contains the public fields `MAX` and `MIN`; `Tag` contains the method `value`; and no entity exists for `NEW`, `Point.x()` or `Status.values()`
 
+#### Scenario: A package type named like a java.lang type wins over it
+
+- **GIVEN** `model/Boolean.java` with `public interface Boolean {}`, `model/Sink.java` with `public class Sink { public void put(Boolean value) {} }`, and `app/Child.java` with `public class Child extends model.Sink { public void put(Boolean value) {} public void go(model.Boolean value) { put(value); } }`
+- **WHEN** they are parsed
+- **THEN** `go` has no `calls` edge to `Child.put`, and a call on a `Boolean` receiver in package `model` binds `model/Boolean.java`'s interface
+
+#### Scenario: A built-in name an unread ancestor could supply proves nothing
+
+- **GIVEN** `app/Logger.java` with `public class Logger { public void log(Error e) {} }`, and `app/Screen.java` with `class Screen extends ext.Framework { static class Kid extends Logger { public void log(Error e) {} void go(java.lang.Error e) { log(e); } } }`, where `ext.Framework` is outside the tree
+- **WHEN** they are parsed
+- **THEN** `Kid.go` has no `calls` edge to `Kid.log`
+
+#### Scenario: A built-in name another module's same package declares proves nothing
+
+- **GIVEN** `model/Error.java` and `app/Logger.java` in the main source root of a module at `core/` or at `services/billing/core/`, `Logger` declaring `public class Logger { public void log(Error e) {} }`, and `other/src/main/java/model/Hub2.java` with `class Hub2 extends app.Logger { public void log(Error e) {} void go(java.lang.Error e) { log(e); } }`
+- **WHEN** they are parsed
+- **THEN** `Hub2.go` has no `calls` edge to `Hub2.log`
+
+#### Scenario: A built-in name a nearer unread ancestor could supply does not bind a same-directory type
+
+- **GIVEN** `app/Error.java` with `public class Error { public void report() {} }`, and `app/Screen.java` with `class Screen extends ext.Framework { void go(Error e) { e.report(); } }`, where `ext.Framework` is outside the tree and declares `public static class Error { public void report() {} }`
+- **WHEN** they are parsed
+- **THEN** `go` has no `calls` edge to `app/Error.java`'s `report`, and without `extends ext.Framework` it has one
+
 ### Requirement: A Python annotation binds only a name its module binds once
 
 A Python parameter, return or module-variable annotation that is a bare name SHALL give an edge only when the module
@@ -512,11 +536,11 @@ the class statement: an unconditional import or class binds, and anything else g
 
 ### Requirement: A Java parent type binds as Java resolves its name
 
-Java extends and implements SHALL link to proved in-tree types. Search enclosing members innermost first, then file,
-imports and package. For an imported nested type or the first type of a dotted name, stop if a nearer binding is
-possible, including through an unread ancestor. Never retry uncertainty as a package. A first segment binding no type
-is a package: bind the in-tree outer type it names. Resolve later members strictly. Other bare names skip unread
-ancestors. Doubt SHALL give no edge.
+Java parents SHALL link to proved in-tree types. Search enclosing members innermost first, then file, imports,
+package. For an imported nested type or the first type of a dotted name, stop if a nearer binding is possible,
+including via an unread ancestor. Never retry uncertainty as a package. A first segment binding no type is a
+package: bind the in-tree outer type it names. Resolve later members strictly. Other bare names, except built-in ones,
+skip unread ancestors. Doubt SHALL give no edge.
 
 #### Scenario: A Java interface extends several interfaces
 - **GIVEN** `A.java` with `interface A extends B, Repo<String> {}`, and `B.java` and `Repo.java` in the same package
@@ -557,4 +581,10 @@ ancestors. Doubt SHALL give no edge.
 - **GIVEN** `lib/Bus.java` with `public interface Bus { class Event {} void put(Event event); }`, and `lib/Stream.java` with `public interface Stream extends Bus { @Override void put(lib.Bus.Event event); default void forward(lib.Bus.Event e) { put(e); } }`, and `lib/Sub.java` with `class Sub extends lib.Bus.Event {}`
 - **WHEN** they are parsed
 - **THEN** `Sub` extends `Bus.Event`, by the ID built against `lib/Bus.java`, and `forward` calls `Stream.put`
+
+#### Scenario: A Java parent named like a java.lang type in its own package
+
+- **GIVEN** `model/Error.java` with `public class Error {}` and `model/Failure.java` with `class Failure extends Error {}`, and `app/Failure2.java` with `class Failure2 extends Error {}`
+- **WHEN** they are parsed
+- **THEN** `Failure` extends `model/Error.java`'s `Error` with no `builtin:` marker, and `Failure2` keeps `builtin:Error`
 
