@@ -136,9 +136,10 @@ public class Use {
 	assertCallsExactly(t, ents, "own",
 		javaID+"method.a-Kind-java-Kind-size-b33946",
 		javaID+"method.a-Kind-java-Kind-parse-c6e67c")
+	// Point's bare Object proves no java.lang identity (#834), so its equals
+	// and Record's implicit equals(java.lang.Object) stay two candidates.
 	assertCallsExactly(t, ents, "records",
-		javaID+"method.a-Point-java-Point-toString-b33946",
-		javaID+"method.a-Point-java-Point-equals-4593de")
+		javaID+"method.a-Point-java-Point-toString-b33946")
 	assertNoCalls(t, ents, "overload")
 	assertCallsExactly(t, ents, "qualified", javaID+"method.a-Full-java-Full-equals-b8f67c")
 }

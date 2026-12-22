@@ -218,11 +218,18 @@ binding below does not prove, a type variable inside type arguments, and a child
 method with its own type parameters prove nothing. A dotted name, and a name a
 single-type import binds, read that same binding (#828), so `lib.Bus.Event`,
 an imported `Event` and `Event` inside `Bus` prove one type here too. A
-single-type import of a type named like a `java.lang` one binds by that rule
-before any builtin reading: `import api.Error` hides `java.lang.Error`, and
-`import java.lang.Boolean` proves `java.lang.Boolean` in a package that declares
-its own `Boolean`. Beside an unread ancestor it proves nothing. Whether a parent
-renders as `builtin:` is separate: only an import of another type drops it.
+A name spelled like a `java.lang` type binds by the same rule as any name
+(#834): a member type in scope, a type of its file, a single-type import or a
+type of its package wins, so `import api.Error` hides `java.lang.Error` and a
+package's own `Boolean` is that `Boolean`. Only an explicit import or a
+qualified name proves `java.lang`. A bare `String` that resolves nowhere is not
+proved `java.lang.String` across lookup contexts, since a same-package type on
+the class path would shadow it: on osh-core this gives up 152 override links
+whose parameters are bare built-in names. A nearer type variable or unread
+ancestor that could supply such a name withholds it and any farther match, and
+while it is looked up an unresolved bare ancestor (a bare `Exception`) stays
+unread. `builtin:` on a parent only displays a spelling nothing binds; a
+withheld one gets none.
 
 **A type written `Outer.Inner` binds as Java binds it** (#825), as a parent and
 as the type a call's receiver is declared with. A full name keeps its exact

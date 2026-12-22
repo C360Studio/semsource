@@ -250,6 +250,18 @@ one. No entity ID changes.
   inherited from outside the index. On osh-core this adds 361 test calls and 10
   `extends`. A store gains the links when its sources are next parsed. No entity
   ID changes.
+- **A Java type named like a `java.lang` one binds to its package's type**
+  (#834, OpenSpec `java-builtin-package-shadow`): where a package declares its
+  own `Boolean`, `Error` or `String`, an unimported use of the name is that
+  type, as a parent, a receiver, a `new` and in an override's parameters, so a
+  subclass's `put(Boolean)` no longer hides an inherited `put(model.Boolean)`.
+  Only an explicit import or a qualified name proves `java.lang`: a bare
+  `String` that resolves nowhere matches only the same spelling in the same
+  package, so on osh-core 152 override links whose parameters are bare built-in
+  names across packages are given up, 1 is gained and none moves. Inside a
+  subclass of a type outside the index, or where a type variable or local type
+  has the name, it gives no link. A store changes when its sources are next
+  parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

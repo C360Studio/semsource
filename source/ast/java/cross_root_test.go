@@ -425,7 +425,8 @@ func TestParseFile_CrossRootReviewRound1(t *testing.T) {
 // an intermediate class (MidT); S7 and T7 leave package p at q.QMid, which does
 // not inherit it, and bind p.Listener. rv6: Options (with Hook and Builder) is
 // in main and testFixtures, and every call invokes p/Options$Builder.run; rv7
-// declares it once, the control for #831's marker. rv8: Options is proved, but
+// declares it once, the control for #831's marker (beside java.util.RandomAccess,
+// which jdkMemberTypes does not list). rv8: Options is proved, but
 // beside java.io.Serializable stands Amb, in main and testFixtures, in either
 // order: the in-tree doubt wins over the marker.
 var crossRootPermutationFixture = map[string]string{
@@ -541,7 +542,7 @@ public class Options { public interface Hook {} public static class Builder { pu
 public class Options { public interface Hook {} public static class Builder { public void run() {} } }
 `,
 	"rv7/src/test/java/p/ExtOnly.java": `package p;
-class ExtOnly implements java.io.Serializable { static class EB extends Options.Builder {} void checkExt(Options.Builder b) { b.run(); } }
+class ExtOnly implements java.util.RandomAccess { static class EB extends Options.Builder {} void checkExt(Options.Builder b) { b.run(); } }
 `,
 	"rv8/src/main/java/p/Amb.java": `package p;
 public interface Amb {}
@@ -609,7 +610,7 @@ func TestParseFile_CrossRootReviewRound2(t *testing.T) {
 		"rv8/src/test/java/p/L8.java:L8":         {ser},
 		"rv8/src/test/java/p/L8.java:L8:checkL8": {},
 		// #831: a doubt from outside the index alone keeps the marker.
-		"rv7/src/test/java/p/ExtOnly.java:ExtOnly":          {ser},
+		"rv7/src/test/java/p/ExtOnly.java:ExtOnly":          {"implements external:java.util.RandomAccess"},
 		"rv7/src/test/java/p/ExtOnly.java:ExtOnly:EB":       {"extends external:Options.Builder"},
 		"rv7/src/test/java/p/ExtOnly.java:ExtOnly:checkExt": {"call external:Options.Builder.run"},
 	} {

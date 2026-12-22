@@ -228,13 +228,15 @@ import com.vendor.Base;
 class Merge extends Base { class Source implements Comparable<Source> { int compareTo(Source other) { return 0; } } }`}, map[string][]string{
 			both + "Merge:Source:compareTo": {"param a/A.java:Merge:Source"},
 		}},
-		{"an in-tree type named like a basic one is unreadable", map[string]string{
+		// The package's own Error is read (#834); an imported out-of-tree
+		// Number is not.
+		{"an in-tree type named like a basic one is read", map[string]string{
 			"a/A.java":     "package a;\nclass Node {}\nclass Mine extends Error { Node n; }",
 			"a/Error.java": "package a;\npublic class Error {}",
 			"b/B.java":     "package b;\nimport c.Number;\nclass Node {}\nclass Mine extends Number { Node n; }",
 			"d/D.java":     "package d;\nclass Node {}\nclass Error {}\nclass Mine extends Error { Node n; }",
 		}, map[string][]string{
-			both + "Mine:n": {}, "b/B.java:Mine:n": {}, "d/D.java:Mine:n": {},
+			both + "Mine:n": {"field a/A.java:Node"}, "b/B.java:Mine:n": {}, "d/D.java:Mine:n": {"field d/D.java:Node"},
 		}},
 		{"two ancestors at one depth are ambiguous", map[string]string{"a/A.java": `package a;
 class Kind {}
@@ -355,9 +357,9 @@ class Service { interface Codec { class Json { static void load() {} } } void ru
 			"a/Base.java":    "package a;\nclass Base {}",
 			"a/Service.java": "package a;\nclass Service { static class Repo { void go() {} } static class Base { Repo repo; } static class Sub extends Base { void run() { repo.go(); } } }"},
 			map[string][]string{svc + ":Sub:run": {"call " + svc + ":Repo:go"}}},
-		{"an enclosing type's member named like a java.lang ancestor is unread", map[string]string{"a/Service.java": `package a;
+		{"an enclosing type's member named like a java.lang ancestor is read", map[string]string{"a/Service.java": `package a;
 class Node {}
-class Service { static class Exception {} static class In extends Exception { Node n; } }`}, map[string][]string{svc + ":In:n": {}}},
+class Service { static class Exception {} static class In extends Exception { Node n; } }`}, map[string][]string{svc + ":In:n": {"field a/Service.java:Node"}}},
 		{"a member type named like a java.lang ancestor", map[string]string{"a/Service.java": `package a;
 interface Codec { class Exception {} }
 class Service extends Exception { Service at; }`}, map[string][]string{svc + ":at": {"field " + svc}}},

@@ -886,8 +886,10 @@ func TestInheritanceComparesParameterTypes(t *testing.T) {
 		"current/Adapter.java:Adapter:consume": nil,
 		"current/UseTaker.java:UseTaker:go":    nil,
 		"api/Via.java:Via:via":                 {"call api/Child.java:Child:send"},
-		"api/Via.java:Via:note":                {"call api/Child.java:Child:log"},
-		"api/Ring.java:Ring:ring":              {"call api/Alarm.java:Alarm:at"},
+		// Parent's bare String proves no java.lang identity (#834): a package
+		// api String on the class path would make log an overload.
+		"api/Via.java:Via:note":   nil,
+		"api/Ring.java:Ring:ring": {"call api/Alarm.java:Alarm:at"},
 	})
 }
 
@@ -1065,16 +1067,17 @@ func TestOverridesNeedSameParameterTypes(t *testing.T) {
 		"same/Adapter.java": "package same;\npublic class Adapter extends Base implements Consumer {\n" +
 			"    public void consume(java.util.Date d) { accept(d); }\n}\n",
 	}), map[string][]string{
-		"same/Adapter.java:Adapter:consume":   nil,
-		"jobs/Queue.java:Queue:runJob":        nil,
-		"jobs/Worker.java:Worker:go":          nil,
-		"jobs/UseAlt.java:UseAlt:go":          nil,
-		"when/Scheduler.java:Scheduler:go":    nil,
-		"priv/Worker.java:Worker:go":          {"call priv/Base.java:Base:submit"},
-		"jobs/Special.java:Special:forward":   {"call jobs/JobRunner.java:JobRunner:submit"},
-		"jobs/Next.java:Next:relay":           {"call jobs/Extended.java:Extended:submit"},
-		"arr/Rank.java:Rank:go":               nil,
-		"arr/Same.java:Same:go":               {"call arr/Same.java:Same:put"},
+		"same/Adapter.java:Adapter:consume": nil,
+		"jobs/Queue.java:Queue:runJob":      nil,
+		"jobs/Worker.java:Worker:go":        nil,
+		"jobs/UseAlt.java:UseAlt:go":        nil,
+		"when/Scheduler.java:Scheduler:go":  nil,
+		"priv/Worker.java:Worker:go":        {"call priv/Base.java:Base:submit"},
+		"jobs/Special.java:Special:forward": {"call jobs/JobRunner.java:JobRunner:submit"},
+		"jobs/Next.java:Next:relay":         {"call jobs/Extended.java:Extended:submit"},
+		"arr/Rank.java:Rank:go":             nil,
+		// Base's bare String[] proves no java.lang identity (#834).
+		"arr/Same.java:Same:go":               nil,
 		"mix/MixImpl.java:MixImpl:go":         {"call mix/MixImpl.java:MixImpl:mix"},
 		"mix/Wide.java:Wide:go2":              nil,
 		"use/Taker.java:Taker:go":             nil,

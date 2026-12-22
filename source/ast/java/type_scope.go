@@ -119,7 +119,7 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 	visited := map[string]bool{classKey(start): true}
 	level := []classRef{start}
 	for depth := 0; depth < ancestorDepthCap; depth++ {
-		next, unread := p.nextAncestors(level, visited)
+		next, unread := p.nextAncestors(level, visited, name)
 		matches := 0
 		for _, cr := range next {
 			m, ok := cr.cm.memberTypes[name]
@@ -183,7 +183,8 @@ func (p *Parser) memberTypeEntityID(name string, owner classRef, mt memberType) 
 // isJavaLangType reports a bare name in by's header that means the java.lang
 // type on the built-in list: no enclosing type, nor the file, its imports or its
 // package, declares it. None of the extendable ones has a member type a subclass
-// inherits, so as an ancestor it counts as read (D2 A).
+// inherits, so as an ancestor it counts as read (D2 A). A lookup of a builtin
+// spelling does not take it (readsAsJavaLang).
 func (p *Parser) isJavaLangType(name string, by classRef) bool {
 	if !isBuiltinType(name) {
 		return false
