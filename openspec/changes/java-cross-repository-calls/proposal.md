@@ -2,58 +2,57 @@
 
 Approved-by:
 
-Track: design (adds a Requirement to `code-call-graph`; changes the process-wide peer registry in
-`processor/ast-source`). Implements #682, Java only: #717's approved design (D5 A) moved TypeScript to #803.
+Track: design (adds a Requirement to `code-call-graph`; changes the process-wide peer registry and the frozen
+re-link in `processor/ast-source`). Implements #682, Java only: #717's design (D5 A) moved TypeScript to #803.
+Revised on the judge's ruling at `sha256:074fbe7727bc` (PR #837): all five corrections adopted as written.
 
 ## Why
 
 Go links a call into another indexed repository (#576, #581); Java does not. On osh-addons, which imports osh-core
-by 2,042 single-type imports (13 wildcard), every call on an osh-core type is an `external:` marker, so
-`code_impact` on `DataBlock.getDoubleValue(int)` shows no addon caller.
+by 2,042 single-type imports (13 wildcard), every call on an osh-core type is an `external:` marker.
 
 ## What Changes
 
-- **The same registry, a second view.** Each Java path's full pass publishes, beside its Go view, a read-only view
-  of the types it admitted by canonical name (`org.vast.data.DataBlockDouble`, nested types dotted). Per type it
-  holds what a call can bind: per method name the candidates the owning repository's own resolver collects
-  (declared and inherited in-tree, private left out) and the explicit constructors, each with its admitted ID. It
-  is built at parse time from the walk's own resolver state and installed only after an accepted pass, as Go's is.
-- **Only a proved name consults it.** A receiver's, static call's or `new` expression's type consults a peer only
-  when the shared occurrence binding proved a name outside the tree: a single-type import, a full name, or a dotted
-  name through such an import. A withheld binding, a marker echoing a spelling, an on-demand import, an unimported
-  same-package name and `java.lang` never do. Exactly one other path must declare that canonical name; arity
-  selection is the in-tree rule. Anything else keeps today's `external:` marker or no edge.
-- **Freshness and labels are Go's.** B indexed after A links at A's next sweep, or by the frozen re-link; B removed
-  stops linking at A's next pass. The caller already carries `linked_by: import_path_and_symbol`.
+- **The same registry, a second view.** Each Java path's accepted full pass publishes, beside its Go view, its
+  types by canonical name. Per type: per method name, every candidate the owning repository's resolver collects
+  (implicit and unadmitted ones kept, without a target), and its constructors. A type an unread ancestor could give
+  a competing method serves no method; a name declared twice in one path blocks every lookup of it.
+- **Only a proved name consults it.** The shared occurrence binding stops proving an imported name outside the tree
+  when a local type, a type variable, or a member type an unread ancestor may declare could bind nearer, and when a
+  static import supplies it. A repeated receiver keeps its type only when every declaration proves the same one.
+  Exactly one other path may declare the name, and the argument count must select one explicit, admitted
+  candidate. Anything else keeps today's marker, or no edge.
+- **Freshness.** B indexed after A links at A's next sweep, or by the frozen re-link, which now accepts a Java-only
+  path and wakes only readers of B's language. B removed stops linking at A's next pass.
 
-Trial (local branch, not in this PR): osh-core `235c0ea` as the peer, osh-addons `2924423` (`services`,
-`processing`, `persistence`, `comm`: 917 files) as the caller. +1,409 call edges, all to osh-core entities; 1,230
-markers replaced; 0 in-repo edges lost or retargeted; osh-core's own edges byte-identical. A seeded sample read
-against source is right. Building the view lengthens an osh-core full pass from 13.3 s to 16.2 s.
+Trial (local branch, not in this PR): osh-core `235c0ea` as peer, osh-addons `2924423` (`services`, `processing`,
+`persistence`, `comm`: 917 files) as caller. **+439 call edges**, all to osh-core entities; 318 markers replaced.
+Of the first draft's 1,409, the nearer-member rule removed 719 and the unread-ancestor rule 251. In-repo cost of
+the stricter binding against `origin/main`: 7 call edges and 46 markers on the two corpora, nothing gained.
+osh-core full pass 13.6 s → 15.8 s.
 
 ## Decisions you are making by approving
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Inherited methods are in the view (recommended).** A call on an osh-core interface links to the method that
-  interface inherits, as an in-tree call does. The other option, declared methods only, misses those calls.
-- **A peer's overloads follow today's in-tree rule (recommended).** A unique match by argument count links even
-  when the peer type also extends a library outside both repositories, as in-tree calls do (#329, Q1 B). The other
-  option drops every method of such a type, which gives fewer links and no wrong one we have seen.
-- **Calls through an inherited peer parent stay unlinked, as a follow-up (recommended).** 206 of the 917 addon
-  files hold a class whose parent is an osh-core class; its unqualified calls to that parent's methods get no
-  edge. Linking them crosses the override rules of #830 to #834 between repositories.
-- **A full pass of a large Java repository costs about a fifth more (recommended: accept).** The extra time buys
-  the inherited candidates above; there is no cheaper snapshot that keeps them.
+- **Inherited methods are in the view (recommended).** A call on an osh-core interface links to the method it
+  inherits. The other option, declared methods only, misses those calls.
+- **A peer type extending a library outside both repositories links none of its methods (the judge's ruling).** It
+  costs a quarter of the links and gives no link where a library overload could win.
+- **The stricter proof applies to every Java call, not only to links into another repository (the judge's
+  ruling).** Seven in-repo overload edges go, each where a nearer type could exist; none comes back wrong.
+- **Calls through a parent class from another repository stay unlinked: #838 (recommended).** 206 of the 917
+  addon files have such a parent; it is also why the nearer-member rule costs half the links.
+- **A full pass of a large Java repository costs about a sixth more (recommended: accept).**
 
 ## Non-goals
 
-TypeScript (#803); `extends`/`implements` and reference edges to a peer type; static imports; on-demand imports;
-calls through inherited peer fields; a classpath or version model.
+TypeScript (#803); `extends`/`implements` and reference edges to a peer type; on-demand imports; #838.
 
 ## Risk
 
-A wrong edge needs a wrong identity (only a proved name one view holds) or overload (the peer's own resolver's).
+A wrong edge needs a wrong identity or overload: identity needs proof that one view holds, the overload the peer's
+own resolver with no unread ancestor.
 
 ## Consumers
 
