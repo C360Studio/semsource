@@ -232,9 +232,8 @@ func TestParseFile_DottedParentBindsAsJava(t *testing.T) {
 		// The single-type import beats q's own Outer; without it, q's binds.
 		"q/Far.java:Far":     {"extends p/Outer.java:Outer:Inner", "implements p/Outer.java:Outer:Api"},
 		"q/Local.java:Local": {"extends q/Outer.java:Outer:Inner"},
-		// shortcut: a full name through a nested type (p.Outer.Inner) keeps an
-		// external marker, as before #825; probe package prefixes when a corpus has one.
-		"q/Full.java:Full": nil,
+		// A full name through a nested type binds its package's outer (#828).
+		"q/Full.java:Full": {"extends p/Outer.java:Outer:Inner"},
 	})
 }
 
@@ -283,8 +282,7 @@ func TestDottedFirstSegmentNeedsProof(t *testing.T) {
 
 // TestDottedParentMarkers: an outer outside the tree keeps today's marker; an
 // in-tree outer whose member is inherited, unproved, from outside gives
-// neither an edge nor a marker; a full name through a nested type, or one
-// written beside an unread ancestor, keeps its marker.
+// neither an edge nor a marker; a full name leaving the tree keeps its marker.
 // spec: code-reference-resolution / A Java parent type binds as Java resolves its name
 func TestDottedParentMarkers(t *testing.T) {
 	ents := parseTree(t, nestedParentFixture)
@@ -294,7 +292,6 @@ func TestDottedParentMarkers(t *testing.T) {
 	}{
 		{"UsesMap", []string{"external:Map.Entry"}},
 		{"UsesJdk", nil},
-		{"Full", []string{"external:p.Outer.Inner"}},
 		{"Ser", []string{"external:java.io.Serializable"}},
 	} {
 		e := entityNamed(t, ents, tc.name)

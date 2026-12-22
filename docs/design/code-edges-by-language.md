@@ -213,9 +213,16 @@ bound that is a variable or carries an annotation proves nothing. A supertype
 outside the index makes a name unproved unless it is a JDK type whose member
 types are listed (`Map` declares `Entry`, `Predicate` none). Type-argument names
 are read by syntax node kind, never by spelling. A qualifying type with type
-arguments (`Container<String>.Entry`), a dotted name that is not a full name in
-the tree, a type variable inside type arguments, and a child method with its own
-type parameters prove nothing.
+arguments (`Container<String>.Entry`), a dotted name the shared occurrence
+binding below does not prove, a type variable inside type arguments, and a child
+method with its own type parameters prove nothing. A dotted name, and a name a
+single-type import binds, read that same binding (#828), so `lib.Bus.Event`,
+an imported `Event` and `Event` inside `Bus` prove one type here too. A
+single-type import of a type named like a `java.lang` one binds by that rule
+before any builtin reading: `import api.Error` hides `java.lang.Error`, and
+`import java.lang.Boolean` proves `java.lang.Boolean` in a package that declares
+its own `Boolean`. Beside an unread ancestor it proves nothing. Whether a parent
+renders as `builtin:` is separate: only an import of another type drops it.
 
 **A type written `Outer.Inner` binds as Java binds it** (#825), as a parent and
 as the type a call's receiver is declared with. A full name keeps its exact
@@ -232,8 +239,14 @@ Each later segment is a member type of the one before, declared or inherited,
 by the strict lookup: an unread ancestor before the match gives no edge. An
 outer outside the tree keeps its marker (`Map.Entry`); an in-tree outer whose
 member is inherited from outside (`JdkMap.Entry`) gives neither edge nor marker.
-A full name through a nested type (`p.Outer.Inner`) keeps its marker, and field,
-parameter and return types written `Outer.Inner` are unchanged. On osh-core the
+A full name through a nested type (`p.Outer.Inner`, #828) binds when its first
+segment, lower-case, names no type in scope by the rule above: it is a package,
+and the longest prefix of two or more segments that names an in-tree file's
+top-level type (`p/Outer.java`) binds, then the rest by the strict lookup. A
+matched outer whose member is unproved gives neither edge nor marker; a full
+name no in-tree file declares keeps its marker. Override comparison reads this
+binding too, so `p.Outer.Inner` and `Inner` written inside `Outer` are one type.
+Field, parameter and return types written `Outer.Inner` are unchanged. On osh-core the
 rule gives up 17 constructor and method calls that the earlier unconditional
 rule linked: each is written in a class extending a type outside the index
 (Vaadin, servlet, gson), which could supply its own outer type.
