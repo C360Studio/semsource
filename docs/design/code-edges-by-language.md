@@ -218,9 +218,11 @@ binding below does not prove, a type variable inside type arguments, and a child
 method with its own type parameters prove nothing. A dotted name, and a name a
 single-type import binds, read that same binding (#828), so `lib.Bus.Event`,
 an imported `Event` and `Event` inside `Bus` prove one type here too. A
-single-type import of a type named like a `java.lang` one (`import api.Error`)
-binds by that rule before any builtin reading, as a parent and in comparison:
-it hides `java.lang.Error`, and beside an unread ancestor it proves nothing.
+single-type import of a type named like a `java.lang` one binds by that rule
+before any builtin reading: `import api.Error` hides `java.lang.Error`, and
+`import java.lang.Boolean` proves `java.lang.Boolean` in a package that declares
+its own `Boolean`. Beside an unread ancestor it proves nothing. Whether a parent
+renders as `builtin:` is separate: only an import of another type drops it.
 
 **A type written `Outer.Inner` binds as Java binds it** (#825), as a parent and
 as the type a call's receiver is declared with. A full name keeps its exact

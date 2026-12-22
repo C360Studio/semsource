@@ -604,10 +604,13 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 		cm, rel, _, _ := p.dottedOuter(typeName, relPath, scope, shadows)
 		return typeBinding{cm: cm, rel: rel, withheld: cm == nil}
 	}
-	// So does a single-type import of a top-level type named like a java.lang
-	// one (import api.Error), in the tree or outside it, by the same occurrence
-	// rule: a nearer member type still binds first, and doubt withholds.
-	if p.importHidesBuiltin(typeName, relPath) {
+	// So does any single-type import of a type named like a java.lang one
+	// (import api.Error, or import java.lang.Boolean), by the same occurrence
+	// rule: a nearer declaration binds first, an in-tree type is proved, one
+	// outside the tree is proved by its canonical name, and doubt withholds.
+	// Whether a parent renders as builtin: is parentIDs' question, not this one
+	// (the judge's ruling on #833's third review).
+	if _, imported := p.importsFor(relPath)[typeName]; imported && isBuiltinType(typeName) {
 		cm, rel, fqn, _ := p.dottedOuter(typeName, relPath, scope, shadows)
 		return typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
 	}
@@ -693,8 +696,10 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 }
 
 // importHidesBuiltin reports a simple name, named like a java.lang type, that
-// relPath's single-type import binds to another type (JLS 6.4.1): the import,
-// not java.lang, then says what it is (#828, review round 2).
+// relPath's single-type import binds to another type (JLS 6.4.1). It decides
+// only how parentIDs renders a parent (no builtin: marker); every import,
+// java.lang's included, binds by bindWritten (#828, the judge's ruling on the
+// third review).
 func (p *Parser) importHidesBuiltin(name, relPath string) bool {
 	fqn, imported := p.importsFor(relPath)[name]
 	return imported && isBuiltinType(name) && fqn != "java.lang."+name

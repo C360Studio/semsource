@@ -53,6 +53,17 @@
   cross-file `Reporter` and same-file `Warn`; parents (`Failure`, `ExtFailure`, `LangFailure`, `LangImport`);
   javac-compiled, javap-checked; mutation; osh-core rerun with each change read; lint, verify, race.
 
+## 7. Review round 3 (REQUEST CHANGES at 48ca354; the judge's ruling)
+
+- [x] 7.1 Resolve the type where it is written. Any explicit single-type import of a builtin-named type that wins
+  lookup proves the in-tree `classKey` or the canonical name outside the tree, `java.lang` included; a nearer
+  declaration wins; withheld carries through. `importHidesBuiltin` gates only `parentIDs`' `builtin:` rendering, never
+  `bindWritten`. One lookup for ordinary and substituted comparison.
+- [x] 7.2 The reviewer's `FlagHandler` (class), `IFlagHandler` (interface), `FlagSub` (superclass) and
+  `ListFlagHandler` (`Handler<List<Boolean>>`) with `model.Boolean` beside them; no-import (`NoImportHandler`),
+  distinct-owner (`MixHandler`, `MixImport`) and unread-ancestor (`ShellFlag`) controls; `LangImport` marker kept;
+  javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify, race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

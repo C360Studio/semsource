@@ -550,3 +550,101 @@ func TestImportedBuiltinNames(t *testing.T) {
 		}
 	}
 }
+
+// langImportFixture compiles with javac 21 as written (review round 3 on #833
+// and the judge's ruling), with ext.Framework on the class path outside the
+// tree: a schema package with its own Boolean imports java.lang.Boolean
+// explicitly, which decides the type (javap: handle:(Ljava/lang/Boolean;)V
+// with the import, handle:(Lmodel/Boolean;)V without it).
+var langImportFixture = map[string]string{
+	"model/Boolean.java": `package model;
+public interface Boolean {}
+`,
+	"model/FlagBase.java": `package model;
+public class FlagBase<T> { public void handle(T value) {} }
+`,
+	"model/FlagHandler.java": `package model;
+import java.lang.Boolean;
+public class FlagHandler implements Handler<Boolean> {
+    @Override public void handle(Boolean value) {}
+    public void forward(Boolean value) { handle(value); }
+}
+`,
+	"model/FlagSub.java": `package model;
+import java.lang.Boolean;
+public class FlagSub extends FlagBase<Boolean> {
+    @Override public void handle(Boolean value) {}
+    public void forward(Boolean value) { handle(value); }
+}
+`,
+	"model/Handler.java": `package model;
+public interface Handler<T> { void handle(T value); }
+`,
+	"model/IFlagHandler.java": `package model;
+import java.lang.Boolean;
+public interface IFlagHandler extends Handler<Boolean> {
+    @Override void handle(Boolean value);
+    default void forward(Boolean value) { handle(value); }
+}
+`,
+	"model/ListFlagHandler.java": `package model;
+import java.lang.Boolean;
+import java.util.List;
+public class ListFlagHandler implements Handler<List<Boolean>> {
+    @Override public void handle(List<Boolean> value) {}
+    public void forward(List<Boolean> value) { handle(value); }
+}
+`,
+	"model/MixHandler.java": `package model;
+public class MixHandler extends FlagBase<Boolean> {
+    public void handle(java.lang.Boolean value) {}
+    public void forward(Boolean value) { handle(value); }
+}
+`,
+	"model/MixImport.java": `package model;
+import java.lang.Boolean;
+public class MixImport extends FlagBase<Boolean> {
+    public void handle(model.Boolean value) {}
+    public void forward(Boolean value) { handle(value); }
+}
+`,
+	"model/NoImportHandler.java": `package model;
+public class NoImportHandler implements Handler<Boolean> {
+    @Override public void handle(Boolean value) {}
+    public void forward(Boolean value) { handle(value); }
+}
+`,
+	"model/ShellFlag.java": `package model;
+import java.lang.Boolean;
+public class ShellFlag extends ext.Framework implements Handler<Boolean> {
+    @Override public void handle(Boolean value) {}
+    public void forward(Boolean value) { handle(value); }
+}
+`,
+}
+
+// TestExplicitLangImportProves: an explicit single-type import that wins
+// lookup proves the imported type in comparison, java.lang's included, by the
+// same occurrence binding for ordinary and substituted signatures; whether a
+// parent renders as builtin: is separate (LangImport in TestImportedBuiltinNames
+// keeps builtin:Error). FlagHandler (class), IFlagHandler (interface), FlagSub
+// (superclass) and ListFlagHandler (Handler<List<Boolean>>, type arguments)
+// link; each is lost at 48ca354 and linked at 6f04c0b. Controls: with no
+// import, NoImportHandler's Boolean is model.Boolean on both sides and links;
+// MixHandler's handle(java.lang.Boolean) beside FlagBase<model.Boolean>, and
+// MixImport's handle(model.Boolean) beside FlagBase<java.lang.Boolean>, are
+// overloads (javap: handle:(Ljava/lang/Object;)V), so no edge; beside an
+// unread ancestor (ext.Framework) the import is withheld: no edge.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+func TestExplicitLangImportProves(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, langImportFixture), map[string][]string{
+		"model/FlagHandler.java:FlagHandler:forward":         {"call model/FlagHandler.java:FlagHandler:handle"},
+		"model/IFlagHandler.java:IFlagHandler:forward":       {"call model/IFlagHandler.java:IFlagHandler:handle"},
+		"model/FlagSub.java:FlagSub:forward":                 {"call model/FlagSub.java:FlagSub:handle"},
+		"model/ListFlagHandler.java:ListFlagHandler:forward": {"call model/ListFlagHandler.java:ListFlagHandler:handle"},
+		"model/NoImportHandler.java:NoImportHandler:forward": {"call model/NoImportHandler.java:NoImportHandler:handle"},
+		"model/MixHandler.java:MixHandler:forward":           nil,
+		"model/MixImport.java:MixImport:forward":             nil,
+		"model/ShellFlag.java:ShellFlag:forward":             nil,
+	})
+}
