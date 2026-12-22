@@ -1,6 +1,7 @@
 # A Java same-package type in another source root of its module binds
 
 Approved-by:
+Judged-by: codex (gpt-6, medium) sha256:61340498ff00
 
 Track: quick (one capability, `code-reference-resolution`; one Requirement's text changes and three scenarios are
 added; no Requirement added, no exported surface, boot path or gate file). Implements #808.
