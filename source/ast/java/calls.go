@@ -67,6 +67,10 @@ type classMembers struct {
 	// text was written in, the header declaring them (boundScopes). Absent
 	// means not known, and the bound proves nothing (#824).
 	boundScope map[string]string
+	// implicitBound marks this type's own variables written with no bound:
+	// each erases to java.lang.Object, never to a name a package could rebind
+	// (#834, review round 1 on #836).
+	implicitBound map[string]bool
 	// fields maps a class body's field names to their declared type and
 	// visibility. Carried here so an INHERITED field can type a receiver:
 	// `rootPerm.m()` in a subclass of the class declaring `public final
@@ -166,8 +170,47 @@ func withOwnArgs(start classRef) classRef {
 // that scope is not known.
 func boundArg(cr classRef, v, dims string) typeArg {
 	scope, known := cr.cm.boundScope[v]
-	return typeArg{text: cr.cm.typeVars[v] + dims, rel: cr.rel, scope: scope, unproved: !known,
+	return typeArg{text: cr.cm.boundText(v) + dims, rel: cr.rel, scope: scope, unproved: !known,
 		varKey: classKey(cr) + "#" + v + dims}
+}
+
+// boundText is the erasure of this type's own variable v for comparison: an
+// implicit bound is java.lang.Object, written in full so no package can rebind
+// it; a written one is its text, read where its header is (boundScope). The
+// overload key keeps typeVars' text.
+func (cm *classMembers) boundText(v string) string {
+	if cm.implicitBound[v] {
+		return "java.lang.Object"
+	}
+	return cm.typeVars[v]
+}
+
+// implicitBounds lists the type variables a type_parameters node declares
+// with no bound.
+func implicitBounds(node *sitter.Node, content []byte) map[string]bool {
+	out := make(map[string]bool)
+	if node == nil {
+		return out
+	}
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		tp := node.NamedChild(i)
+		if tp.Type() != "type_parameter" {
+			continue
+		}
+		name, bounded := "", false
+		for j := 0; j < int(tp.NamedChildCount()); j++ {
+			switch c := tp.NamedChild(j); c.Type() {
+			case "type_identifier":
+				name = string(content[c.StartByte():c.EndByte()])
+			case "type_bound":
+				bounded = true
+			}
+		}
+		if name != "" && !bounded {
+			out[name] = true
+		}
+	}
+	return out
 }
 
 // superBindings binds the type variables of child's i-th supertype parent to
@@ -256,6 +299,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 	cm.supers, cm.superArgs = p.superNames(node, content, cm.typeVars)
 	cm.boundScope = boundScopes(node.ChildByFieldName("type_parameters"), content, strings.Join(scope, "."),
 		cm.typeVars)
+	cm.implicitBound = implicitBounds(node.ChildByFieldName("type_parameters"), content)
 	byScope[cm.scope()] = cm
 
 	if body := memberBody(node); body != nil {
@@ -286,8 +330,16 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 // hides an interface's method it implements, as Java does. A declaration of the
 // same signature wins over it.
 func (cm *classMembers) addImplicit(node *sitter.Node, content []byte) {
+	// What java.lang.Record or java.lang.Enum declares takes java.lang types: its
+	// parameter types are written in full, so the record's own file and package
+	// cannot rebind them (#834); the key keeps the simple names a declaration of
+	// the same signature is matched by.
 	method := func(types ...string) callableSig {
-		return callableSig{key: "method(" + strings.Join(types, ",") + ")", types: types,
+		simple := make([]string, len(types))
+		for i, t := range types {
+			simple[i] = simpleTypeName(t)
+		}
+		return callableSig{key: "method(" + strings.Join(simple, ",") + ")", types: types,
 			params: len(types), access: accessPublic, implicit: true}
 	}
 	var sigs []callableSig
@@ -315,8 +367,8 @@ func (cm *classMembers) addImplicit(node *sitter.Node, content []byte) {
 		}
 	case ast.TypeEnum:
 		add("values", method())
-		add("valueOf", method("String"))
-		add("valueOf", method("Class", "String"))
+		add("valueOf", method("java.lang.String"))
+		add("valueOf", method("java.lang.Class", "java.lang.String"))
 		add("name", method())
 		add("ordinal", method())
 		add("compareTo", method(cm.name))
@@ -325,7 +377,7 @@ func (cm *classMembers) addImplicit(node *sitter.Node, content []byte) {
 	default:
 		return
 	}
-	add("equals", method("Object"))
+	add("equals", method("java.lang.Object"))
 	add("hashCode", method())
 	add("toString", method())
 	// Appended after the declarations, so methodCandidates keeps a declaration
@@ -402,7 +454,7 @@ func typeArgTexts(t *sitter.Node, content []byte, vars map[string]string) []type
 		case "wildcard":
 			return nil
 		}
-		sh := shapeOf(arg, content, nil, vars)
+		sh := shapeOf(arg, content, nil, vars, nil)
 		args = append(args, typeArg{text: sigTypeText(arg, content, nil), args: sh.args, argVars: sh.argVars,
 			qualified: sh.qualified})
 	}
@@ -568,10 +620,12 @@ func (p *Parser) bindingOf(typeName, fromRelPath, scope string) typeBinding {
 	if hit, ok := p.classMemo[key]; ok {
 		return hit
 	}
-	b := p.bindWritten(typeName, fromRelPath, scope, nil)
 	if p.classMemo == nil {
 		p.classMemo = make(map[string]typeBinding)
 	}
+	// A binding that needs itself (a cycle javac rejects) is withheld.
+	p.classMemo[key] = typeBinding{withheld: true}
+	b := p.bindWritten(typeName, fromRelPath, scope, nil)
 	p.classMemo[key] = b
 	return b
 }
@@ -618,9 +672,18 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 		cm, rel, fqn, _, _ := p.dottedOuter(typeName, relPath, scope, shadows)
 		return typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
 	}
-	// A builtin's methods are not in-tree.
-	if isBuiltinType(typeName) {
+	// A primitive binds to no type.
+	if isBuiltinType(typeName) && typeName == strings.ToLower(typeName) {
 		return typeBinding{}
+	}
+	// A simple name spelled like a java.lang type binds as any other simple name
+	// does, so a member type in scope, a top-level type of its file or a type of
+	// its package wins over java.lang (JLS 6.4.1, 7.4.3; #834).
+	if isBuiltinType(typeName) {
+		if shadows[typeName] {
+			return typeBinding{withheld: true}
+		}
+		return p.builtinClass(typeName, relPath, scope)
 	}
 	if first, rest, dotted := strings.Cut(typeName, "."); dotted {
 		return p.dottedBinding(typeName, first, rest, relPath, scope, shadows)
@@ -683,6 +746,65 @@ func (p *Parser) bareClass(typeName, fromRelPath, scope string) typeBinding {
 	return typeBinding{}
 }
 
+// builtinClass binds a simple name spelled like a java.lang type (#834), the
+// judge's rule on #836: at each scope a proved nearer binding wins first; a
+// type variable of that name, or an unread ancestor that could supply it
+// (an unresolved bare ancestor stays unread, whatever its spelling), withholds
+// it and any farther match, same directory included. At file level a type of
+// the file, an import's member or the package (packageFile, #835) binds. A
+// miss proves nothing, java.lang included: no binding, not withheld, so only
+// an equivalent lookup context compares it equal (paramType, provenName).
+func (p *Parser) builtinClass(typeName, relPath, scope string) typeBinding {
+	if scope != "" {
+		self := p.fileMembers(relPath)[scope]
+		if self == nil {
+			return typeBinding{withheld: true}
+		}
+		if _, isVar := self.typeVars[typeName]; isVar {
+			return typeBinding{withheld: true}
+		}
+		owner, _, found := p.memberTypeOwner(typeName, classRef{cm: self, rel: relPath}, true)
+		switch {
+		case owner.cm != nil:
+			return typeBinding{cm: p.fileMembers(owner.rel)[owner.cm.scope()+"."+typeName], rel: owner.rel}
+		case found:
+			return typeBinding{withheld: true} // twice at one depth, or unread first
+		}
+		return p.bindingOf(typeName, relPath, outerScope(scope))
+	}
+	if m := p.fileMembers(relPath)[typeName]; m != nil {
+		return typeBinding{cm: m, rel: relPath}
+	}
+	if m := p.ownImportedMember(typeName, relPath); m != nil {
+		return typeBinding{cm: m, rel: relPath}
+	}
+	defRel, found, doubt := p.packageFile(typeName, relPath)
+	switch {
+	case doubt:
+		return typeBinding{withheld: true}
+	case found:
+		if m := p.fileMembers(defRel)[typeName]; m != nil {
+			return typeBinding{cm: m, rel: defRel}
+		}
+		return typeBinding{withheld: true}
+	}
+	return typeBinding{}
+}
+
+// readsAsJavaLang reports an unresolved super, written in cr's header, that
+// counts as a read java.lang ancestor while a member type called name is
+// looked up. For a builtin spelling of name only a proved java.lang type does
+// (an explicit import or a qualified name; #834, the judge's ruling on #836):
+// an unresolved bare ancestor stays unread whatever its spelling. Other names
+// keep isJavaLangType.
+func (p *Parser) readsAsJavaLang(super string, cr classRef, name string) bool {
+	if !isBuiltinType(name) {
+		return p.isJavaLangType(super, cr)
+	}
+	simple := simpleTypeName(super)
+	return isBuiltinType(simple) && p.bindingOf(super, cr.rel, outerScope(cr.cm.scope())).proved == "java.lang."+simple
+}
+
 // nearerMayBind reports an enclosing type (self, in relPath) at which a name
 // could bind nearer than the file level without the walk proving it: a type
 // variable of that name, or an ancestor outside the index that could declare
@@ -725,16 +847,6 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 	}
 	_, _, inTree := p.importedType(fqn, relPath, 1)
 	return inTree
-}
-
-// importHidesBuiltin reports a simple name, named like a java.lang type, that
-// relPath's single-type import binds to another type (JLS 6.4.1). It decides
-// only how parentIDs renders a parent (no builtin: marker); every import,
-// java.lang's included, binds by bindWritten (#828, the judge's ruling on the
-// third review).
-func (p *Parser) importHidesBuiltin(name, relPath string) bool {
-	fqn, imported := p.importsFor(relPath)[name]
-	return imported && isBuiltinType(name) && fqn != "java.lang."+name
 }
 
 // importedType resolves the name an import gives to an in-tree type: the file
@@ -1051,6 +1163,7 @@ type paramType struct {
 	pkg      string // the declaring file's package
 	onDemand string // the declaring file's wildcard imports, sorted
 	withheld bool   // a binding the occurrence rule or the strict member walk withheld
+	root     string // the declaring file's source root
 }
 
 // compare decides whether a and b denote one type. Different array ranks or
@@ -1080,6 +1193,11 @@ func (a paramType) compare(b paramType) typeMatch {
 	case b.binding != "":
 		return a.couldOnlyBe(b.binding)
 	case a.spelling == b.spelling && a.pkg == b.pkg && a.onDemand == b.onDemand:
+		// Two misses of a builtin spelling bind alike only in one source root,
+		// on one class path (#834, review round 1 on #836).
+		if isBuiltinType(a.simple) && a.root != b.root {
+			return typesUnknown
+		}
 		return typesSame
 	}
 	return typesUnknown
@@ -1096,6 +1214,12 @@ func (a paramType) couldOnlyBe(fqn string) typeMatch {
 		return typesUnknown // an in-tree type's binding is its classKey, no name
 	}
 	pkg := fqn[:i]
+	// An unresolved builtin spelling proves no type (#834, review round 1 on
+	// #836): not java.lang, which its miss cannot recover, and not a package
+	// it shares or imports on demand, whose class path may differ.
+	if isBuiltinType(a.simple) {
+		return typesUnknown
+	}
 	if pkg == a.pkg || pkg == "java.lang" || slices.Contains(strings.Split(a.onDemand, ","), pkg) {
 		return typesSame
 	}
@@ -1107,10 +1231,36 @@ func (a paramType) couldOnlyBe(fqn string) typeMatch {
 // java.lang built-in, an Outer.Inner whose Outer is one of those. A name on
 // demand, or spelled through such a name, is not; compare weighs it by its
 // file's package and wildcard imports.
+//
+// A parameter typed by a type variable compares by its bound where that bound
+// was written (#834, review round 1 on #836): an implicit bound is
+// java.lang.Object; a class variable's written bound binds in its header
+// (boundScope), a method variable's in the method's class; a bound whose scope
+// is not known (an enclosing type's variable, a bound that is a variable or
+// annotated) is withheld. The overload key is unchanged.
 func (p *Parser) paramTypes(cr classRef, sig callableSig) []paramType {
 	out := make([]paramType, len(sig.types))
 	for i, t := range sig.types {
-		out[i] = p.paramType(t, cr.rel, cr.cm.scope())
+		var sh paramShape
+		if i < len(sig.shapes) {
+			sh = sig.shapes[i]
+		}
+		dims := t[len(strings.TrimRight(t, "[]")):]
+		switch {
+		case sh.methodVar && sh.bound == boundImplicit:
+			out[i] = p.paramType("java.lang.Object"+dims, cr.rel, cr.cm.scope())
+		case sh.methodVar && sh.bound == boundUnproved:
+			out[i] = paramType{simple: simpleTypeName(strings.TrimRight(t, "[]")), dims: dims, withheld: true}
+		case sh.classVar != "":
+			scope, known := cr.cm.boundScope[sh.classVar]
+			if !known {
+				out[i] = paramType{simple: simpleTypeName(strings.TrimRight(t, "[]")), dims: dims, withheld: true}
+				break
+			}
+			out[i] = p.paramType(cr.cm.boundText(sh.classVar)+dims, cr.rel, scope)
+		default:
+			out[i] = p.paramType(t, cr.rel, cr.cm.scope())
+		}
 	}
 	return out
 }
@@ -1370,7 +1520,7 @@ func (p *Parser) unreadAncestorIn(start classRef, name string) (unread, inTree b
 		for _, cr := range level {
 			for _, super := range cr.cm.supers {
 				b := p.bindingOf(super, cr.rel, outerScope(cr.cm.scope()))
-				if b.cm == nil && !p.isJavaLangType(super, cr) {
+				if b.cm == nil && !p.readsAsJavaLang(super, cr, name) {
 					members, listed := jdkMemberTypes[b.external]
 					if !listed || slices.Contains(members, name) {
 						unread = true
@@ -1381,7 +1531,7 @@ func (p *Parser) unreadAncestorIn(start classRef, name string) (unread, inTree b
 				}
 			}
 		}
-		level, _ = p.nextAncestors(level, visited)
+		level, _ = p.nextAncestors(level, visited, name)
 	}
 	return unread, false
 }
@@ -1392,8 +1542,15 @@ func (p *Parser) unreadAncestorIn(start classRef, name string) (unread, inTree b
 // shortcut: only the JDK supertypes osh-core's generic overrides inherit are
 // listed; any other makes a name unproved (no link) until a corpus needs it.
 var jdkMemberTypes = map[string][]string{
-	"java.util.Map":                {"Entry"},
-	"java.util.function.Predicate": nil,
+	"java.io.Serializable":                 nil,
+	"java.util.Collection":                 nil,
+	"java.util.List":                       nil,
+	"java.util.Map":                        {"Entry"},
+	"java.util.Spliterator":                {"OfDouble", "OfInt", "OfLong", "OfPrimitive"},
+	"java.util.concurrent.Flow.Subscriber": nil,
+	"java.util.function.Predicate":         nil,
+	"javax.xml.stream.XMLStreamReader":     nil,
+	"javax.xml.stream.XMLStreamWriter":     nil,
 }
 
 // paramType resolves one erased type name, with its array brackets, as
@@ -1408,7 +1565,7 @@ func (p *Parser) paramType(t, relPath, scope string) paramType {
 	slices.Sort(onDemand)
 	base := strings.TrimRight(t, "[]")
 	pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
-		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ",")}
+		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ","), root: p.sourceRootPrefix(relPath)}
 	// The type binds once, where it was written, by the shared occurrence
 	// resolver; a withheld binding proves nothing (the judge's ruling on
 	// #832's third review).
@@ -1422,8 +1579,6 @@ func (p *Parser) paramType(t, relPath, scope string) paramType {
 		pt.binding = b.proved
 	case isBuiltinType(base) && base == strings.ToLower(base):
 		pt.binding = base // a primitive
-	case isBuiltinType(base):
-		pt.binding = "java.lang." + base
 	}
 	return pt
 }
@@ -1434,7 +1589,7 @@ func (p *Parser) superclassChain(start classRef) []classRef {
 	chain := []classRef{start}
 	visited := map[string]bool{classKey(start): true}
 	for cr := start; cr.cm.kind == ast.TypeClass && len(chain) <= ancestorDepthCap; {
-		next, _ := p.nextAncestors([]classRef{cr}, visited)
+		next, _ := p.nextAncestors([]classRef{cr}, visited, "")
 		i := slices.IndexFunc(next, func(n classRef) bool { return n.cm.kind == ast.TypeClass })
 		if i < 0 {
 			break
@@ -1478,7 +1633,7 @@ func (p *Parser) interfaceAncestors(chain []classRef) (ifaces []classRef, above 
 		if depth == ancestorDepthCap {
 			return up
 		}
-		next, _ := p.nextAncestors([]classRef{cr}, map[string]bool{key: true})
+		next, _ := p.nextAncestors([]classRef{cr}, map[string]bool{key: true}, "")
 		for _, n := range next {
 			if n.cm.kind != ast.TypeInterface {
 				continue
@@ -1499,12 +1654,15 @@ func (p *Parser) interfaceAncestors(chain []classRef) (ifaces []classRef, above 
 // nextAncestors resolves one BFS level's supers to the in-tree classes not yet
 // visited. An unresolvable super is skipped, and unread reports that one was:
 // its members are unknown. A java.lang super with no member types is not.
-func (p *Parser) nextAncestors(level []classRef, visited map[string]bool) (next []classRef, unread bool) {
+//
+// name is the member type being looked up through the walk, or "": it decides
+// which unresolved supers read as java.lang (readsAsJavaLang).
+func (p *Parser) nextAncestors(level []classRef, visited map[string]bool, name string) (next []classRef, unread bool) {
 	for _, cr := range level {
 		for i, super := range cr.cm.supers {
 			scm, srel, _ := p.resolveClass(super, cr.rel, outerScope(cr.cm.scope()))
 			if scm == nil {
-				unread = unread || !p.isJavaLangType(super, cr)
+				unread = unread || !p.readsAsJavaLang(super, cr, name)
 				continue
 			}
 			ref := classRef{cm: scm, rel: srel, args: superBindings(cr, i, scm)}

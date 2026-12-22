@@ -207,7 +207,8 @@ class Use {
 // wildcards inside a parameter type, arrays and varargs of a type variable, a
 // bound, an enclosing type's variable (but not beside another variable of one
 // bound: Outer2.In2) and a method's own type parameter, and a
-// child that is the erasure of the adapted parent (ErasedBox). Equal erasures
+// child that is the erasure of the adapted parent (ErasedBox, its Object written in
+// full; a bare Object proves nothing, BareBox). Equal erasures
 // alone are not an override: the judge's three cases (ListBatch, Split,
 // UserStore) keep both methods, and so does a method's own variable written
 // like the class's in a type argument (Shadow), and a type argument written
@@ -274,7 +275,8 @@ abstract class Split<A extends Number, B extends Number> implements Repo<A> { pu
 interface Keeper<T> { void save(T t, Class<?> type); }
 interface UserStore extends Keeper<User> { <U extends User> void save(U x, Class<U> type); }
 class Admin extends User {}
-class ErasedBox<T> implements Repo<T> { public void save(Object o) {} }
+class ErasedBox<T> implements Repo<T> { public void save(java.lang.Object o) {} }
+class BareBox<T> implements Repo<T> { public void save(Object o) {} }
 class Shadow<U> extends Base<List<U>> {
     <U> void save(List<U> x) {}
     void go(List<String> s) { save(s); }
@@ -312,6 +314,7 @@ class Shapes {
     void split(Split<Integer, Double> r) { r.save(1); }
     void userStore(UserStore r, User u) { r.save(u, Admin.class); }
     void erasedBox(ErasedBox<User> r, User u) { r.save(u); }
+    void bareBox(BareBox<User> r, User u) { r.save(u); }
     void boundBox(BoundBox<Integer> r) { r.save(1); }
     void hidden(Hidden r, User u) { r.save(u); }
 }
@@ -366,13 +369,16 @@ public interface Repo<T> { void save(T t); }
 		"app/Shapes.java:Shapes:split":     nil,
 		"app/Shapes.java:Shapes:userStore": nil,
 		"app/Shapes.java:Shapes:erasedBox": {"call app/Shapes.java:ErasedBox:save"},
-		"app/Shapes.java:Shapes:boundBox":  {"call app/Shapes.java:BoundBox:save"},
-		"app/Shapes.java:Shapes:hidden":    {"call app/Shapes.java:Shapes:Hidden:save"},
-		"app/TightRaw.java:TightRaw:go":    nil,
-		"app/LeafUsers.java:LeafUsers:go":  nil,
-		"app/Shapes.java:Shadow:go":        nil,
-		"app/Shapes.java:Outer2:In2:self":  nil,
-		"app/Shapes.java:Outer:In:self":    {"call app/Shapes.java:Outer:In:save"},
+		// T's implicit bound is java.lang.Object; a bare Object proves no
+		// java.lang identity (#834, review round 1 on #836).
+		"app/Shapes.java:Shapes:bareBox":  nil,
+		"app/Shapes.java:Shapes:boundBox": {"call app/Shapes.java:BoundBox:save"},
+		"app/Shapes.java:Shapes:hidden":   {"call app/Shapes.java:Shapes:Hidden:save"},
+		"app/TightRaw.java:TightRaw:go":   nil,
+		"app/LeafUsers.java:LeafUsers:go": nil,
+		"app/Shapes.java:Shadow:go":       nil,
+		"app/Shapes.java:Outer2:In2:self": nil,
+		"app/Shapes.java:Outer:In:self":   {"call app/Shapes.java:Outer:In:save"},
 	})
 }
 
@@ -886,8 +892,10 @@ func TestInheritanceComparesParameterTypes(t *testing.T) {
 		"current/Adapter.java:Adapter:consume": nil,
 		"current/UseTaker.java:UseTaker:go":    nil,
 		"api/Via.java:Via:via":                 {"call api/Child.java:Child:send"},
-		"api/Via.java:Via:note":                {"call api/Child.java:Child:log"},
-		"api/Ring.java:Ring:ring":              {"call api/Alarm.java:Alarm:at"},
+		// Parent's bare String proves no java.lang identity (#834): a package
+		// api String on the class path would make log an overload.
+		"api/Via.java:Via:note":   nil,
+		"api/Ring.java:Ring:ring": {"call api/Alarm.java:Alarm:at"},
 	})
 }
 
@@ -1065,16 +1073,17 @@ func TestOverridesNeedSameParameterTypes(t *testing.T) {
 		"same/Adapter.java": "package same;\npublic class Adapter extends Base implements Consumer {\n" +
 			"    public void consume(java.util.Date d) { accept(d); }\n}\n",
 	}), map[string][]string{
-		"same/Adapter.java:Adapter:consume":   nil,
-		"jobs/Queue.java:Queue:runJob":        nil,
-		"jobs/Worker.java:Worker:go":          nil,
-		"jobs/UseAlt.java:UseAlt:go":          nil,
-		"when/Scheduler.java:Scheduler:go":    nil,
-		"priv/Worker.java:Worker:go":          {"call priv/Base.java:Base:submit"},
-		"jobs/Special.java:Special:forward":   {"call jobs/JobRunner.java:JobRunner:submit"},
-		"jobs/Next.java:Next:relay":           {"call jobs/Extended.java:Extended:submit"},
-		"arr/Rank.java:Rank:go":               nil,
-		"arr/Same.java:Same:go":               {"call arr/Same.java:Same:put"},
+		"same/Adapter.java:Adapter:consume": nil,
+		"jobs/Queue.java:Queue:runJob":      nil,
+		"jobs/Worker.java:Worker:go":        nil,
+		"jobs/UseAlt.java:UseAlt:go":        nil,
+		"when/Scheduler.java:Scheduler:go":  nil,
+		"priv/Worker.java:Worker:go":        {"call priv/Base.java:Base:submit"},
+		"jobs/Special.java:Special:forward": {"call jobs/JobRunner.java:JobRunner:submit"},
+		"jobs/Next.java:Next:relay":         {"call jobs/Extended.java:Extended:submit"},
+		"arr/Rank.java:Rank:go":             nil,
+		// Base's bare String[] proves no java.lang identity (#834).
+		"arr/Same.java:Same:go":               nil,
 		"mix/MixImpl.java:MixImpl:go":         {"call mix/MixImpl.java:MixImpl:mix"},
 		"mix/Wide.java:Wide:go2":              nil,
 		"use/Taker.java:Taker:go":             nil,

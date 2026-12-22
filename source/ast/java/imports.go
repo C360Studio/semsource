@@ -79,9 +79,14 @@ func (p *Parser) parentIDs(names []string, fromRelPath string, scope []string) [
 		if name == "" {
 			continue
 		}
-		if isBuiltinType(name) && !p.importsMemberType(name, fromRelPath) && !p.importHidesBuiltin(name, fromRelPath) {
-			ids = append(ids, "builtin:"+name)
-			continue
+		// The builtin: marker only displays a builtin spelling no type binds;
+		// it is not an identity, and a withheld binding gets none (#834).
+		if isBuiltinType(name) {
+			if b := p.bindingOf(name, fromRelPath, strings.Join(scope, ".")); b.cm == nil && !b.withheld &&
+				(b.proved == "" || b.proved == "java.lang."+name) {
+				ids = append(ids, "builtin:"+name)
+				continue
+			}
 		}
 		cm, rel, ext := p.resolveClass(name, fromRelPath, strings.Join(scope, "."))
 		switch {
