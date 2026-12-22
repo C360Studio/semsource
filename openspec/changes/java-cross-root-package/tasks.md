@@ -14,11 +14,20 @@
   never binds a test-only class of that name; one name in `main` and `testFixtures`; an `integrationTest` caller; a
   generated source outside the layout and a test calling it; a test subclass whose same-arity overload of an inherited
   package-private method stays unlinked (`origin/main` links it wrongly to the child).
+  The judge's `Screen` (test root, `extends ext.Framework`, outside the tree with a public nested `Listener` declaring
+  `changed()`) beside `app.Listener` in `main`: no parent edge for `static class K implements Listener` and no call
+  edge for `go(Listener l) { l.changed(); }`; a proved same-type call in `Screen` keeps its link; and a control
+  without `Framework` links both to `main`'s `Listener`.
 
 ## 2. Implementation
 
-- [ ] 2.1 `packageFile` behind `resolveJavaTypeIn`: own directory, then the module's visible roots; doubt returned to
-  `bareClass` (withheld), `dottedOuter`, `provenName` and `isJavaLangType`. No other lookup.
+- [ ] 2.1 `packageFile` behind `resolveJavaTypeIn`: own directory, then the referrer's own module's visible roots
+  (bounded probes under its module path, nested modules included). For a bare name: accept a new cross-root package
+  match only when the written occurrence excludes a nearer binding. Use existing scope, shadow and unread-ancestor
+  evidence. Carry the complete binding through enclosing scopes (`resolveClass`/`bareClass` today drop the withheld
+  bit). On doubt withhold the new match, with no edge, marker, retry or signature proof. Preserve existing direct and
+  same-type links. The guard applies only to the new fallback; doubt also reaches `dottedOuter`, `provenName` and
+  `isJavaLangType`. No other lookup.
 - [ ] 2.2 This delta; `docs/design/code-edges-by-language.md` limit line; `ROADMAP.md` line, if either names the limit.
 
 ## 3. Verification

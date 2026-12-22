@@ -5,10 +5,10 @@
 ### Requirement: Java type resolution spans a repo's module source roots
 
 Java resolution SHALL probe the repo's other source roots of one layout after the referrer's own, binding a full name
-found under exactly one root; one found under several binds none and is not external. A same-package simple name SHALL
-bind in its own directory, then under its module's roots its set compiles against (test: main, testFixtures;
-testFixtures: main); several matches, or one in another set, SHALL give no edge. Discovery SHALL be bounded and
-order-independent.
+found under exactly one root; several bind none and are not external. A same-package simple name SHALL bind in its own
+directory, then under its module's roots its set compiles against (test: main, testFixtures; testFixtures: main), only
+when the occurrence excludes a nearer binding. Doubt, several matches or one in another set SHALL give no edge, marker
+or signature proof.
 
 #### Scenario: Type imported from a sibling module resolves
 
@@ -58,3 +58,9 @@ order-independent.
 - **GIVEN** `org.u.Shared` declared under both `svc/src/main/java` and `svc/src/testFixtures/java`, and `org.u.ModuleUtils` under `svc/src/main/java`
 - **WHEN** a test under `svc/src/test/java/org/u` calls a method of `Shared`, and a class under `svc/src/integrationTest/java/org/u` calls `ModuleUtils.expand`
 - **THEN** neither call has an edge or a marker
+
+#### Scenario: A cross-root match an unread ancestor could shadow gives no edge
+
+- **GIVEN** `app/src/main/java/app/Listener.java` with `interface Listener { void changed(); }`, and `app/src/test/java/app/Screen.java` with `class Screen extends ext.Framework { static class K implements Listener { public void changed() {} } void go(Listener l) { l.changed(); } }`, where `ext.Framework` is outside the tree and declares a public nested `Listener` with `changed()`
+- **WHEN** `Screen.java` is parsed
+- **THEN** neither `Screen.K`'s parent nor `go`'s call links to `app/src/main/java/app/Listener.java`, and a proved same-type call in `Screen` keeps its link
