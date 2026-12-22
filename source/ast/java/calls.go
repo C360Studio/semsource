@@ -311,10 +311,14 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 				cm.addMethod(child, content)
 			case "constructor_declaration":
 				if child.ChildByFieldName("name") != nil {
-					cm.ctors = append(cm.ctors, callableSignature(child, content, true, cm.typeVars))
+					sig := callableSignature(child, content, true, cm.typeVars)
+					sig.access = fieldAccessOf(child, content)
+					cm.ctors = append(cm.ctors, sig)
 				}
 			case "compact_constructor_declaration":
-				cm.ctors = append(cm.ctors, callableSignature(node, content, true, cm.typeVars))
+				sig := callableSignature(node, content, true, cm.typeVars)
+				sig.access = fieldAccessOf(child, content)
+				cm.ctors = append(cm.ctors, sig)
 			default:
 				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
 			}
@@ -403,6 +407,7 @@ func (cm *classMembers) addMethod(decl *sitter.Node, content []byte) {
 		sig.access = accessPublic
 		if hasModifier(decl, content, "static") {
 			sig.access = accessPrivate
+			sig.ifaceStatic = true
 		}
 	}
 	cm.methods[name] = append(cm.methods[name], sig)
@@ -727,7 +732,7 @@ func (p *Parser) bareClass(typeName, fromRelPath, scope string) typeBinding {
 		// An import leaving the tree proves its name only when no enclosing
 		// scope could bind it nearer (java-cross-repository-calls D3): the
 		// marker stays as written, the proof goes.
-		if b.proved != "" && p.nearerMayBind(self, fromRelPath, typeName) {
+		if b.proved != "" && p.nearerMayBindProof(self, fromRelPath, typeName) {
 			return typeBinding{external: b.external, withheld: true}
 		}
 		return b
@@ -837,6 +842,43 @@ func (p *Parser) nearerMayBind(self *classMembers, relPath, name string) bool {
 	return p.unreadAncestor(classRef{cm: self, rel: relPath}, name)
 }
 
+// nearerMayBindProof is nearerMayBind for a name proved outside the tree:
+// an unresolved bare ancestor is unread whatever its spelling, since a
+// bounded miss cannot prove it java.lang (#830, #836; review round 1 on #837).
+// Only an ancestor proved to be java.lang.X, or a listed JDK type without that
+// member, is read.
+func (p *Parser) nearerMayBindProof(self *classMembers, relPath, name string) bool {
+	if self == nil {
+		return true
+	}
+	if _, isVar := self.typeVars[name]; isVar {
+		return true
+	}
+	visited := map[string]bool{classKey(classRef{cm: self, rel: relPath}): true}
+	level := []classRef{{cm: self, rel: relPath}}
+	for depth := 0; depth < ancestorDepthCap && len(level) > 0; depth++ {
+		for _, cr := range level {
+			for _, super := range cr.cm.supers {
+				b := p.bindingOf(super, cr.rel, outerScope(cr.cm.scope()))
+				if b.cm != nil {
+					continue
+				}
+				if b.withheld || b.proved == "" {
+					return true
+				}
+				if rest, ok := strings.CutPrefix(b.proved, "java.lang."); ok && !strings.Contains(rest, ".") {
+					continue // a java.lang type declares no member type a call reaches
+				}
+				if members, listed := jdkMemberTypes[b.proved]; !listed || slices.Contains(members, name) {
+					return true
+				}
+			}
+		}
+		level, _ = p.nextAncestors(level, visited, name)
+	}
+	return len(level) > 0
+}
+
 // resolveWritten resolves a type name as written in relPath inside the type at
 // scope, inside a method body or signature whose visible type variables and
 // local types are shadows (nil elsewhere).
@@ -883,6 +925,9 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 func (p *Parser) importedType(fqn, relPath string, minSegs int) (cm *classMembers, rel string, inTree bool) {
 	if defRel, ok := p.fqnToRelPath(fqn, relPath); ok {
 		return p.fileMembers(defRel)[simpleTypeName(fqn)], defRel, true
+	}
+	if p.fqnIsAmbiguous(fqn) {
+		return nil, "", true // in the tree more than once: doubt, never external
 	}
 	segs := strings.Split(fqn, ".")
 	for i := len(segs) - 1; i >= minSegs; i-- {
@@ -933,7 +978,10 @@ func (p *Parser) dottedBinding(typeName, first, rest, relPath, scope string, sha
 	if !inTree {
 		b.external = typeName
 	}
+	_, static := p.importsFor(relPath)[staticImportKey+first]
 	switch {
+	case ofqn != "" && static:
+		// The marker stays as written; a static import proves nothing (D3).
 	case ofqn != "":
 		b.proved = ofqn + "." + rest
 	case !doubt && first == strings.ToLower(first):
@@ -2296,11 +2344,18 @@ func (p *Parser) methodIDIn(start classRef, method string, argc int) string {
 // constructor has no constructor entity, so it emits nothing rather than a
 // dangling target; so does a call no single constructor accepts.
 func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callScope) string {
+	// o.new Inner() names a member of o's type, not the Inner in scope here,
+	// so it never consults another repository's view (review round 1 on #837).
+	// In-tree resolution is unchanged.
+	qualified := false
+	for i := 0; i < int(node.ChildCount()); i++ {
+		qualified = qualified || node.Child(i).Type() == "."
+	}
 	typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
 	b := p.writtenBinding(typeName, cs.relPath, cs.scope, cs.shadows)
 	cm, rel := b.cm, b.rel
 	argc := argCount(node)
-	if t := p.peerType(b); t != nil && argc >= 0 {
+	if t := p.peerType(b); t != nil && argc >= 0 && !qualified {
 		id, _ := selectPeer(t.Ctors, argc)
 		return id
 	}

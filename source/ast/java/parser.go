@@ -57,6 +57,10 @@ type Parser struct {
 	// repository's admitted type (peers.go); nil outside a parse ast-source
 	// starts with a registry read.
 	peers PeerLookup
+	// walkScope is this ParseFile's walk scope, nil outside a walk; treeFiles
+	// is the tree's .java index peerType reads, this ParseFile only.
+	walkScope *ast.WalkScope
+	treeFiles map[string][]string
 }
 
 // NewParser creates a new Java AST parser.
@@ -115,6 +119,8 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.sourceRoots = make(map[string][]string)
 	p.fqnMemo = make(map[string]fqnResult)
 	p.ambiguousFQNs = make(map[string]bool)
+	p.walkScope = ast.WalkScopeFrom(ctx)
+	p.treeFiles = nil
 
 	result := &ast.ParseResult{
 		Path:     relPath,

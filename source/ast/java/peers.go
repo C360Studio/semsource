@@ -2,10 +2,14 @@ package java
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/c360studio/semsource/internal/gitboundary"
+	"github.com/c360studio/semsource/internal/inroot"
 	"github.com/c360studio/semsource/source/ast"
 )
 
@@ -92,33 +96,30 @@ func (p *Parser) peerDeclsOf(relPath string) *passDecls {
 		// blanks it: it takes part in selection and is never a target.
 		t := &PeerType{Methods: make(map[string][]PeerCallable)}
 		if !p.unreadMethodSupplier(start) {
+			// Every class, interface, record and enum has Object's methods
+			// (JLS 4.3.2, 9.2); addImplicit gives records and enums only part.
 			names := p.memberMethodNames(start)
-			// A record or enum already carries Record's or Enum's members
-			// (addImplicit); any other class or interface has Object's.
-			withObject := cm.kind != ast.TypeStruct && cm.kind != ast.TypeEnum
-			if withObject {
-				for _, m := range objectMembers {
-					if !slices.Contains(names, m.name) {
-						names = append(names, m.name)
-					}
+			for _, m := range objectMembers {
+				if !slices.Contains(names, m.name) {
+					names = append(names, m.name)
 				}
 			}
 			for _, name := range names {
 				var cands []PeerCallable
-				var declared []callableSig
-				for _, c := range p.methodCandidates(start, name) {
-					declared = append(declared, c.sig)
-					if c.sig.access == accessPrivate {
-						continue // never callable from another type
+				found := p.methodCandidates(start, name)
+				for _, c := range found {
+					// A private method is never callable from another type; an
+					// interface's static one is, on that interface only.
+					own := c.sig.ifaceStatic && classKey(c.decl) == classKey(start)
+					if c.sig.access == accessPrivate && !own {
+						continue
 					}
 					cands = append(cands, PeerCallable{
 						ID:     p.callableID(c.decl.cm.methodScope, name, c.decl.rel, c.sig.suffix),
 						params: c.sig.params, varargs: c.sig.varargs, ambiguous: c.ambiguous,
 					})
 				}
-				if withObject {
-					cands = append(cands, objectCandidates(name, declared)...)
-				}
+				cands = append(cands, p.objectCandidates(name, found)...)
 				if len(cands) > 0 {
 					t.Methods[name] = cands
 				}
@@ -157,21 +158,27 @@ var objectMembers = []objectMember{
 	{"wait", []string{"long", "int"}}, {"clone", nil}, {"finalize", nil},
 }
 
-// objectCandidates is Object's members named name that no declaration of the
-// same parameter types overrides, as implicit candidates with no target: a
-// covariant equals(Money) then competes with equals(Object), as javac sees it.
-func objectCandidates(name string, declared []callableSig) []PeerCallable {
+// objectCandidates is Object's members named name that no declaration
+// overrides, as implicit candidates with no target: a covariant equals(Money)
+// then competes with equals(Object), as javac sees it. A declaration
+// overrides only when each parameter type, bound where it was written, is
+// proved the same (javaLangObject); on doubt both stay.
+func (p *Parser) objectCandidates(name string, declared []overloadCandidate) []PeerCallable {
 	var out []PeerCallable
 	for _, m := range objectMembers {
 		if m.name != name {
 			continue
 		}
-		overridden := slices.ContainsFunc(declared, func(sig callableSig) bool {
-			if sig.varargs || len(sig.types) != len(m.types) {
+		overridden := slices.ContainsFunc(declared, func(c overloadCandidate) bool {
+			if c.sig.varargs || len(c.sig.types) != len(m.types) {
 				return false
 			}
-			for i, t := range sig.types {
-				if strings.TrimPrefix(t, "java.lang.") != m.types[i] {
+			for i, t := range c.sig.types {
+				if m.types[i] == "Object" {
+					if !p.javaLangType(t, "Object", c.decl.rel, c.decl.cm.scope()) {
+						return false
+					}
+				} else if t != m.types[i] {
 					return false
 				}
 			}
@@ -182,6 +189,22 @@ func objectCandidates(name string, declared []callableSig) []PeerCallable {
 		}
 	}
 	return out
+}
+
+// javaLangType reports that t, as written in rel inside the type at scope, is java.lang.<simple>:
+// proved so by the shared binding (an import or full name), or the bare
+// builtin spelling with a clean miss, which no type of the file, its package
+// or an enclosing scope binds (#834). An import of another package's type of
+// that name, a type of the tree, or a withheld binding is not.
+func (p *Parser) javaLangType(t, simple, rel, scope string) bool {
+	b := p.bindingOf(t, rel, scope)
+	switch {
+	case b.cm != nil || b.withheld:
+		return false
+	case b.proved != "":
+		return b.proved == "java.lang."+simple
+	}
+	return t == simple && isBuiltinType(simple) && b.external == ""
 }
 
 // methodFreeJDK lists JDK supertypes that declare no method, so reading them
@@ -203,7 +226,11 @@ func (p *Parser) unreadMethodSupplier(start classRef) bool {
 			for _, super := range cr.cm.supers {
 				b := p.bindingOf(super, cr.rel, outerScope(cr.cm.scope()))
 				if b.cm == nil {
-					if b.withheld || !methodFreeJDK[b.proved] && !methodFreeJDK["java.lang."+super] {
+					// Method-free only when proved: an import or full name, or a
+					// bare java.lang spelling no nearer type binds (javaLangType).
+					free := methodFreeJDK[b.proved] ||
+						methodFreeJDK["java.lang."+super] && p.javaLangType(super, super, cr.rel, outerScope(cr.cm.scope()))
+					if b.withheld || !free {
 						return true
 					}
 					continue
@@ -312,10 +339,75 @@ func selectPeer(cands []PeerCallable, argc int) (string, bool) {
 
 // peerType is the admitted type of another indexed repository that a binding
 // names: only a name proved to leave the tree, never a withheld one, a marker
-// echoing a spelling, or a type the tree declares.
+// echoing a spelling, or a name the tree may declare. A local lookup can miss
+// the tree's own declaration (a layout it does not probe, a name two roots
+// declare), and that miss must never grant peer proof (review round 1 on #837).
 func (p *Parser) peerType(b typeBinding) *PeerType {
-	if p.peers == nil || b.cm != nil || b.withheld || b.proved == "" {
+	if p.peers == nil || b.cm != nil || b.withheld || b.proved == "" || p.treeMayDeclare(b.proved) {
 		return nil
 	}
 	return p.peers(b.proved)
 }
+
+// treeMayDeclare reports a file of the caller's own tree that could declare
+// canonical or an enclosing type of it: any .java file whose path ends with
+// the package path and a type name of the canonical name, at any depth, so
+// any source root or module of the tree counts.
+func (p *Parser) treeMayDeclare(canonical string) bool {
+	files := p.treeJavaFiles()
+	segs := strings.Split(canonical, ".")
+	for i := len(segs); i >= 2; i-- {
+		want := strings.Join(segs[:i], "/") + ".java"
+		for _, rel := range files[segs[i-1]+".java"] {
+			if rel == want || strings.HasSuffix(rel, "/"+want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// treeJavaFiles indexes the tree's .java files by base name, once per walk
+// (the walk's scope) or once per standalone parse: a watch parse sees the tree
+// as it is now. Hidden directories and nested repositories are left out, as
+// the walk leaves them out.
+func (p *Parser) treeJavaFiles() map[string][]string {
+	if p.treeFiles != nil {
+		return p.treeFiles
+	}
+	build := func() (any, error) {
+		files := make(map[string][]string)
+		_, err := inroot.Walk(p.repoRoot, func(path string, info os.FileInfo, err error) error {
+			if err != nil {
+				return nil
+			}
+			if info.IsDir() {
+				if path != p.repoRoot && (strings.HasPrefix(info.Name(), ".") || gitboundary.IsBoundary(path)) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if strings.HasSuffix(path, ".java") {
+				if rel, rerr := filepath.Rel(p.repoRoot, path); rerr == nil {
+					files[info.Name()] = append(files[info.Name()], filepath.ToSlash(rel))
+				}
+			}
+			return nil
+		})
+		return files, err
+	}
+	var v any
+	if scope := p.walkScope; scope != nil {
+		v, _ = scope.Value(treeFilesKey{p.repoRoot}, build)
+	} else {
+		v, _ = build()
+	}
+	p.treeFiles, _ = v.(map[string][]string)
+	if p.treeFiles == nil {
+		p.treeFiles = map[string][]string{}
+	}
+	return p.treeFiles
+}
+
+// treeFilesKey keys a walk's tree index by root.
+type treeFilesKey struct{ root string }

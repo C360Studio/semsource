@@ -20,6 +20,12 @@ var peerLib = map[string]string{
 	"lib/Base.java": `package lib;
 public class Base { public static class Client { public void send() {} } }
 `,
+	"lib/Cloneable.java": `package lib;
+public interface Cloneable { default void add(String s) {} }
+`,
+	"model/Object.java": `package model;
+public class Object {}
+`,
 }
 
 var peerB = map[string]string{
@@ -59,6 +65,56 @@ public interface Job { boolean equals(Job j); }
 `,
 	"src/main/java/org/b/data/Amount.java": `package org.b.data;
 public class Amount { @Override public boolean equals(Object o) { return true; } public String toString() { return ""; } }
+`,
+	"src/main/java/org/b/data/Factory.java": `package org.b.data;
+public interface Factory {
+    static Factory of(String s) { return null; }
+    Factory of(int n);
+    static Factory empty() { return null; }
+}
+`,
+	"src/main/java/org/b/data/SubFactory.java": `package org.b.data;
+public interface SubFactory extends Factory {}
+`,
+	"src/main/java/org/b/data/Token.java": `package org.b.data;
+public class Token {
+    public Token(int n) {}
+    private Token(String s) {}
+    public void p(int n) {}
+    private void p(String s) {}
+}
+`,
+	"src/main/java/org/b/data/Span.java": `package org.b.data;
+public record Span(int lo) { public Span {} private Span(String s) { this(0); } }
+`,
+	"src/main/java/org/b/data/Money2.java": `package org.b.data;
+import model.Object;
+public class Money2 { public boolean equals(Object o) { return true; } }
+`,
+	"src/main/java/org/b/data/Log2.java": `package org.b.data;
+import lib.Cloneable;
+public class Log2 implements Cloneable { public void add(int n) {} }
+`,
+	"src/main/java/org/b/data/Copy.java": `package org.b.data;
+public class Copy implements Cloneable { public void dup() {} }
+`,
+	"src/main/java/org/b/data/Rec.java": `package org.b.data;
+public record Rec(int a) { public void wait(String s) {} }
+`,
+	"src/main/java/org/b/data/Mode2.java": `package org.b.data;
+public enum Mode2 { A; public void wait(String s) {} }
+`,
+	"src/main/java/api/Conn.java": `package api;
+public class Conn { public Conn() {} public void send() {} }
+`,
+	"src/main/java/api/Outer2.java": `package api;
+public class Outer2 { public class Conn { public Conn() {} public void send() {} } }
+`,
+	"src/main/java/api/Deep.java": `package api;
+public class Deep { public static class Nested { public static class Item { public Item() {} public void go() {} } } }
+`,
+	"src/main/java/staticpkg/Widget.java": `package staticpkg;
+public class Widget { public void w() {} }
 `,
 	"src/main/java/org/b/data/Plain.java": `package org.b.data;
 public class Plain { public void go() {} }
@@ -130,6 +186,54 @@ import org.b.data.Plain;
 class Objects {
     void obj(Money money, Job j, Amount a, Plain p, Object o) { money.equals(o); j.equals(o); a.equals(o); a.toString(); p.hashCode(); }
 }
+`,
+	"src/main/java/app/Access.java": `package app;
+import org.b.data.Factory;
+import org.b.data.SubFactory;
+import org.b.data.Token;
+import org.b.data.Span;
+class Access {
+    void acc(SubFactory sf, Token t) { Factory.of("foo"); Factory.empty(); sf.of(1); new Token(1); t.p(1); new Span(1); }
+}
+`,
+	"src/main/java/app/Competitors.java": `package app;
+import org.b.data.Copy;
+import org.b.data.Log2;
+import org.b.data.Mode2;
+import org.b.data.Money2;
+import org.b.data.Rec;
+class Competitors {
+    void comp(Money2 m, Object o, Log2 log, Copy c, Rec r, Mode2 e) throws InterruptedException {
+        m.equals(o); log.add("str"); c.dup(); r.wait(10); e.wait(10);
+    }
+}
+`,
+	"src/main/java/app/Loc.java": `package app;
+class Loc { class Conn { Conn() {} void send() {} } }
+`,
+	"src/main/java/app/InnerNew.java": `package app;
+import api.Conn;
+import api.Outer2;
+class InnerNew { void mk() { new Conn(); } void mkq(Outer2 o) { o.new Conn(); } void mk2(Loc l) { l.new Conn(); } }
+`,
+	"src/main/java/app/Outer3.java": `package app;
+public class Outer3 { public class W { public W(String s) {} } }
+`,
+	"src/main/java/app/InTreeNew.java": `package app;
+import app.Outer3.W;
+class InTreeNew { void itn(Outer3 o) { W w = o.new W(null); } }
+`,
+	"src/main/java/app/StaticDot.java": `package app;
+import static api.Deep.Nested;
+class StaticDot {
+    void sd(Nested.Item i) { i.go(); }
+    void sd2(boolean f) { if (f) { Nested.Item i = new Nested.Item(); i.go(); } else { Nested.Item i = new Nested.Item(); i.go(); } }
+}
+`,
+	"src/main/java/app/PlainDot.java": `package app;
+import api.Deep;
+import staticpkg.Widget;
+class PlainDot { void pd(Deep.Nested.Item i, Widget w) { i.go(); new Deep.Nested.Item(); w.w(); } }
 `,
 	"src/main/java/app/Plains.java": `package app;
 import org.b.data.Plain;
@@ -348,6 +452,30 @@ func TestPeerCallsSiblingShapes(t *testing.T) {
 		// entity.
 		"obj": {"external:org.b.data.Money.equals", "external:org.b.data.Job.equals", "b:Amount.java:2:equals",
 			"b:Amount.java:2:toString", "external:org.b.data.Plain.hashCode"},
+		// An interface's static of(String) competes with of(int) on Factory
+		// itself, so Factory.of("foo") stays unlinked; empty() links; a
+		// subinterface inherits no static, so sf.of(1) is of(int). A private
+		// constructor or method never competes; a record's compact constructor
+		// records its access.
+		"acc": {"external:org.b.data.Factory.of", "b:Factory.java:5:empty", "b:Factory.java:4:of",
+			"b:Token.java:3:Token", "b:Token.java:5:p", "b:Span.java:2:Span"},
+		// Competitors from Object or a library are judged by the binding where
+		// they were written: equals(model.Object) competes with
+		// Object.equals(Object); lib.Cloneable is no method-free JDK type; a
+		// bare Cloneable is; wait(String) on a record or enum competes with
+		// Object.wait(long).
+		"comp": {"external:org.b.data.Money2.equals", "external:org.b.data.Log2.add", "b:Copy.java:2:dup",
+			"external:org.b.data.Rec.wait", "external:org.b.data.Mode2.wait"},
+		// o.new Conn() names Outer2's inner Conn (javap: api/Outer2$Conn): no
+		// edge; the ordinary new Conn() links.
+		"mk": {"b:Conn.java:2:Conn"},
+		// In-tree qualified creation is unchanged: an imported member type of
+		// o's type keeps its link (osh-core's writer.new StringWriter(null)).
+		"itn": {"a:Outer3.java:2:W"},
+		// A static import's first segment proves nothing; an ordinary import's
+		// does, and a package named static... is no static import.
+		"sd": {"external:Nested.Item.go"},
+		"pd": {"b:Deep.java:2:go", "b:Deep.java:2:Item", "b:Widget.java:2:w"},
 		// The implicit default constructor has no entity.
 		"pl": {"b:Plain.java:2:go"},
 		// The imported Util is B's, not C's of another package.
@@ -377,7 +505,7 @@ func TestPeerCallsSiblingShapes(t *testing.T) {
 	// No edge at all: bare split-package name, wildcard import, java.lang
 	// spelling, two blocks of different types, two blocks of a type no
 	// declaration proves (a static import).
-	for _, none := range []string{"bare", "wi", "er", "diff", "st"} {
+	for _, none := range []string{"bare", "wi", "er", "diff", "st", "mkq", "mk2", "sd2"} {
 		if calls, ok := got[none]; ok {
 			t.Errorf("%s: want no call edge, got %v", none, calls)
 		}
@@ -462,5 +590,118 @@ func TestPeerViewOnlyFromWalkParses(t *testing.T) {
 	}
 	if Lookup(nil) != nil {
 		t.Errorf("no view gives no lookup")
+	}
+}
+
+// rootModule is a caller whose repository root is itself the module: its test
+// root imports api types its own main root declares, as B also does.
+var rootModule = map[string]string{
+	"src/main/java/api/Client.java": `package api;
+public class Client { public Client() {} public void send() {} }
+`,
+	"src/main/java/api/Outer.java": `package api;
+public class Outer { public static class Client { public void send() {} } }
+`,
+	"src/test/java/app/Use.java": `package app;
+import api.Client;
+import api.Outer;
+class Use {
+    void call(Client c) { c.send(); }
+    void qual(api.Client c) { c.send(); }
+    void mkr() { new api.Client(); }
+    void nest(Outer.Client c) { c.send(); }
+    void nestq(api.Outer.Client c) { c.send(); }
+}
+`,
+}
+
+// twoModules is a caller declaring api.Client in two modules, its app module
+// compiling against either: A's own name is doubt, never B's.
+var twoModules = map[string]string{
+	"one/src/main/java/api/Client.java": `package api;
+public class Client { public Client() {} public void send() {} }
+`,
+	"two/src/main/java/api/Client.java": `package api;
+public class Client { public Client() {} public void send() {} }
+`,
+	"app/src/main/java/app/Use.java": `package app;
+import api.Client;
+class Use {
+    void call(Client c) { c.send(); }
+    void qual(api.Client c) { c.send(); }
+    void mkr() { new api.Client(); }
+}
+`,
+}
+
+// generatedOwn is a caller whose own api.Client is annotation-processor
+// output outside any src/<set>/java root, which no bounded probe reaches: the
+// local miss must not grant peer proof.
+var generatedOwn = map[string]string{
+	"build/generated/sources/annotationProcessor/java/main/api/Client.java": `package api;
+public class Client { public Client() {} public void send() {} }
+`,
+	"src/main/java/app/Gen.java": `package app;
+import api.Client;
+class Gen { void gen(Client c) { c.send(); } void genq(api.Client c) { c.send(); } }
+`,
+}
+
+// spec: code-call-graph / Java calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerCallsOwnTreeWins(t *testing.T) {
+	t.Run("a local miss grants no peer proof", func(t *testing.T) {
+		got := peerCalls(t, generatedOwn, &peerRepo{project: "b", files: peerB})
+		want := map[string][]string{"gen": {"external:api.Client.send"}, "genq": {"external:api.Client.send"}}
+		if !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("got  %v\nwant %v", got, want)
+		}
+	})
+	t.Run("a root-level module proves its own type", func(t *testing.T) {
+		got := peerCalls(t, rootModule, &peerRepo{project: "b", files: peerB})
+		want := map[string][]string{
+			"call": {"a:Client.java:2:send"}, "qual": {"a:Client.java:2:send"}, "mkr": {"a:Client.java:2:Client"},
+			"nest": {"a:Outer.java:2:send"}, "nestq": {"a:Outer.java:2:send"},
+		}
+		if !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("got  %v\nwant %v", got, want)
+		}
+	})
+	t.Run("a name two modules declare is doubt, never B's", func(t *testing.T) {
+		got := peerCalls(t, twoModules, &peerRepo{project: "b", files: peerB})
+		if len(got) != 0 {
+			t.Errorf("want no call edge, got %v", got)
+		}
+	})
+}
+
+// libErr is a dependency no path indexes that ships app.Error with a member
+// type Client; errCaller extends that bare Error (javac binds app.Error, and
+// its Client) and, as the control, java.lang.Error written in full.
+var libErr = map[string]string{
+	"app/Error.java": `package app;
+public class Error { public static class Client { public void send() {} } }
+`,
+}
+
+var errCaller = map[string]string{
+	"src/main/java/app/UseErr.java": `package app;
+import api.Client;
+class UseErr extends Error { void ue(Client c) { c.send(); } }
+`,
+	"src/main/java/app/UseLang.java": `package app;
+import api.Client;
+class UseLang extends java.lang.Error { void ul(Client c) { c.send(); } }
+`,
+}
+
+// spec: code-call-graph / Java calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerCallsBareAncestorProvesNothing(t *testing.T) {
+	got := peerCalls(t, errCaller, &peerRepo{project: "b", files: peerB})
+	want := map[string][]string{
+		"ue": {"external:api.Client.send"},
+		"ul": {"b:Client.java:2:send"},
+	}
+	if !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("got  %v\nwant %v", got, want)
 	}
 }

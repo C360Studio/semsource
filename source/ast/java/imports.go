@@ -33,7 +33,12 @@ func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 		}
 		raw := string(content[child.StartByte():child.EndByte()])
 		wildcard := strings.Contains(raw, "*")
-		static := strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(raw, "import")), "static")
+		static := false
+		for j := 0; j < int(child.ChildCount()); j++ {
+			if child.Child(j).Type() == "static" {
+				static = true
+			}
+		}
 		for j := 0; j < int(child.NamedChildCount()); j++ {
 			n := child.NamedChild(j)
 			if n.Type() != "scoped_identifier" && n.Type() != "identifier" {
@@ -371,8 +376,9 @@ func (p *Parser) siblingSourceRoots(fromRelPath string) []string {
 	var roots []string
 	// Modules sit one or two levels below the repo root in practice
 	// (`sensorhub-core/...`, `lib-ogc/swe-common-core/...`).
-	for _, depth := range []string{"*", "*/*"} {
-		pattern := filepath.Join(p.repoRoot, filepath.FromSlash(depth+"/"+layout))
+	// The repository root may itself be a module (review round 1 on #837).
+	for _, depth := range []string{"", "*/", "*/*/"} {
+		pattern := filepath.Join(p.repoRoot, filepath.FromSlash(depth+layout))
 		matches, err := filepath.Glob(pattern)
 		if err != nil {
 			continue

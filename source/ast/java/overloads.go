@@ -40,6 +40,10 @@ type callableSig struct {
 	// access decides whether a subtype inherits the method: an interface's
 	// static method counts as private.
 	access fieldAccess
+	// ifaceStatic marks an interface's non-private static method: never
+	// inherited (access says private), yet callable on its declaring
+	// interface from another type (java-cross-repository-calls, review round 1).
+	ifaceStatic bool
 	// implicit marks a member Java gives a record or enum with no declaration,
 	// so no entity: a call that binds it gives no edge.
 	implicit bool
