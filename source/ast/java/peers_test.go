@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/c360studio/semsource/source/ast"
@@ -758,6 +759,40 @@ func TestPeerCallsMainSeesNoTestSources(t *testing.T) {
 		}
 		if !maps.EqualFunc(got, want, slices.Equal) {
 			t.Errorf("got  %v\nwant %v", got, want)
+		}
+	})
+	// B holds only test doubles of api.Client and api.Outer; the API itself
+	// comes from a JAR no path indexes. No caller links into B's tests.
+	splitB := map[string]string{}
+	mainOnly := map[string]string{}
+	for rel, src := range testDoubles {
+		if strings.HasPrefix(rel, "src/test/java/api/") {
+			splitB[rel] = src
+		}
+		if strings.HasPrefix(rel, "src/main/") {
+			mainOnly[rel] = src
+		}
+	}
+	markers := map[string][]string{
+		"call": {"external:api.Client.send"}, "qual": {"external:api.Client.send"},
+		"nest": {"external:Outer.Client.send"}, "nestq": {"external:api.Outer.Client.send"},
+	}
+	t.Run("B's test doubles are no target", func(t *testing.T) {
+		if got := peerCalls(t, mainOnly, &peerRepo{project: "b", files: splitB}); !maps.EqualFunc(got, markers, slices.Equal) {
+			t.Errorf("got  %v\nwant %v", got, markers)
+		}
+		want := maps.Clone(markers)
+		want["tcall"] = test["tcall"]
+		if got := peerCalls(t, testDoubles, &peerRepo{project: "b", files: splitB}); !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("with A's doubles: got  %v\nwant %v", got, want)
+		}
+	})
+	t.Run("a test double beside B's production type still blanks it", func(t *testing.T) {
+		both := maps.Clone(peerB)
+		both["src/test/java/api/Client.java"] = testDoubles["src/test/java/api/Client.java"]
+		got := peerCalls(t, mainOnly, &peerRepo{project: "b", files: both})
+		if !slices.Equal(got["call"], markers["call"]) || !slices.Equal(got["qual"], markers["qual"]) {
+			t.Errorf("got  %v, want the markers for call and qual", got)
 		}
 	})
 }

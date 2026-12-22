@@ -86,9 +86,22 @@ type passDecls struct {
 // constructorTargetID collect them in-tree.
 func (p *Parser) peerDeclsOf(relPath string) *passDecls {
 	pd := &passDecls{types: make(map[string]*PeerType)}
+	// A type of a test source set (src/test, or any set but main) is on no
+	// other repository's classpath: no caller, main or test, links to it.
+	testSources := sourceSet(relPath) != "" && sourceSet(relPath) != "main"
 	for _, scope := range slices.Sorted(maps.Keys(p.selfByScope)) {
 		cm := p.selfByScope[scope]
 		if cm == nil {
+			continue
+		}
+		canonical := scope
+		if p.pkg != "" {
+			canonical = p.pkg + "." + scope
+		}
+		if testSources {
+			// Declared, so a second owner still blanks the name, but never a
+			// target (review round 3 on #837).
+			pd.types[canonical] = &PeerType{Methods: map[string][]PeerCallable{}}
 			continue
 		}
 		start := classRef{cm: cm, rel: relPath}
@@ -134,10 +147,6 @@ func (p *Parser) peerDeclsOf(relPath string) *passDecls {
 				ID:     p.callableID(cm.methodScope, cm.name, relPath, sig.suffix),
 				params: sig.params, varargs: sig.varargs,
 			})
-		}
-		canonical := scope
-		if p.pkg != "" {
-			canonical = p.pkg + "." + scope
 		}
 		pd.types[canonical] = t
 	}
