@@ -132,29 +132,123 @@ func (p *Parser) typeRefID(name, fromRelPath string, scope []string) string {
 // path of the file that defines it, binding it through importMap: the imports of
 // the file the name was written in. It returns (relPath, "", true) for an in-tree
 // definition; ("", fqn, false) for an imported but out-of-tree type; and
-// ("", "", false) when the name is unknown. Import binding takes precedence over
-// same-package layout.
-func (p *Parser) resolveJavaTypeIn(name, fromRelPath string, importMap map[string]string) (relPath, external string, ok bool) {
+// ("", "", false) when the name is unknown. doubt reports a same-package file
+// the name may bind to that cannot be proved (packageFile). Import binding takes
+// precedence over same-package layout.
+func (p *Parser) resolveJavaTypeIn(name, fromRelPath string, importMap map[string]string) (relPath, external string, ok, doubt bool) {
 	if fqn, imported := importMap[name]; imported {
 		if rel, found := p.fqnToRelPath(fqn, fromRelPath); found {
-			return rel, "", true
+			return rel, "", true, false
 		}
-		return "", fqn, false // imported from another (out-of-tree) package
+		return "", fqn, false, false // imported from another (out-of-tree) package
 	}
-	// Same package: assume the standard one-public-type-per-eponymous-file layout,
-	// so `Base` lives in a sibling `Base.java`. A package-private type sharing
-	// another file (e.g. `Base` declared inside `Types.java`) is not found here and
-	// gives no edge — a missing edge, never a wrong one. Resolving that would need a sibling-file scan (as Go does); out of
-	// scope for the common Java case.
+	relPath, ok, doubt = p.packageFile(name, fromRelPath)
+	return relPath, "", ok, doubt
+}
+
+// packageFile is the one package-local lookup: the file of the type name a
+// member of the referrer's package, assuming the standard
+// one-public-type-per-eponymous-file layout, so `Base` lives in a `Base.java`
+// of the package. The referrer's own directory wins outright, as the sources
+// javac compiles win over the classpath (a test class shadowing a main class).
+//
+// A Gradle or Maven module splits one package across its source sets (#808):
+// `src/test/java/a` and `src/main/java/a` are one package, and a test compiles
+// against main (and Gradle's testFixtures). So a referrer under
+// `<module>/src/<set>/java` also probes the same package path under its own
+// module's other source roots. A file of that path under exactly one
+// root its set compiles against (test: main and testFixtures; testFixtures:
+// main) binds. Any other match is doubt, never a binding: two visible roots,
+// or a root whose visibility is not known (a source set other than these, such
+// as integrationTest, either way). main compiles against no other set, so its
+// lookup is unchanged.
+//
+// A package-private type sharing another file (e.g. `Base` declared inside
+// `Types.java`) is not found here and gives no edge — a missing edge, never a
+// wrong one. Resolving that would need a sibling-file scan (as Go does); out of
+// scope for the common Java case.
+func (p *Parser) packageFile(name, fromRelPath string) (relPath string, found, doubt bool) {
 	dir := filepath.ToSlash(filepath.Dir(fromRelPath))
 	cand := name + ".java"
 	if dir != "." && dir != "" {
 		cand = dir + "/" + cand
 	}
 	if ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
-		return filepath.FromSlash(cand), "", true
+		return filepath.FromSlash(cand), true, false
 	}
-	return "", "", false
+	own := filepath.ToSlash(p.sourceRootPrefix(fromRelPath))
+	if layoutSuffix(own) == "" {
+		return "", false, false
+	}
+	parts := strings.Split(own, "/")
+	set := parts[len(parts)-2]
+	if set == "main" {
+		return "", false, false
+	}
+	module := strings.Join(parts[:len(parts)-3], "/")
+	pkgFile := strings.TrimPrefix(cand, own+"/")
+	var hit string
+	matches := 0
+	// The own root's probe is the own-directory miss above.
+	for _, root := range p.moduleSourceRoots(module) {
+		rel := filepath.FromSlash(root + "/" + pkgFile)
+		if !ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, rel)) {
+			continue
+		}
+		rootParts := strings.Split(root, "/")
+		if !compilesAgainst(set, rootParts[len(rootParts)-2]) {
+			return "", false, true
+		}
+		matches++
+		hit = rel
+	}
+	switch matches {
+	case 0:
+		return "", false, false
+	case 1:
+		return hit, true, false
+	}
+	return "", false, true
+}
+
+// compilesAgainst reports a Gradle or Maven source set whose compilation sees
+// another's classes by convention: test sees main and testFixtures, and
+// testFixtures sees main.
+func compilesAgainst(set, other string) bool {
+	switch set {
+	case "test":
+		return other == "main" || other == "testFixtures"
+	case "testFixtures":
+		return other == "main"
+	}
+	return false
+}
+
+// moduleSourceRoots lists module's source roots (`<module>/src/*/java`),
+// repo-root-relative with forward slashes, sorted, memoized for this ParseFile
+// beside siblingSourceRoots' layouts.
+func (p *Parser) moduleSourceRoots(module string) []string {
+	pattern := "src/*/java"
+	if module != "" {
+		pattern = module + "/" + pattern
+	}
+	key := "module:" + pattern
+	if roots, ok := p.sourceRoots[key]; ok {
+		return roots
+	}
+	var roots []string
+	matches, _ := filepath.Glob(filepath.Join(p.repoRoot, filepath.FromSlash(pattern)))
+	for _, m := range matches {
+		if rel, err := filepath.Rel(p.repoRoot, m); err == nil {
+			roots = append(roots, filepath.ToSlash(rel))
+		}
+	}
+	sort.Strings(roots)
+	if p.sourceRoots == nil {
+		p.sourceRoots = make(map[string][]string)
+	}
+	p.sourceRoots[key] = roots
+	return roots
 }
 
 // fqnToRelPath maps a fully-qualified type name to its file, probing the source

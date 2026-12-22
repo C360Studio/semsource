@@ -167,6 +167,6 @@ func (p *Parser) isJavaLangType(name string, by classRef) bool {
 	if _, imported := p.importsFor(by.rel)[name]; imported {
 		return false
 	}
-	_, _, inPackage := p.resolveJavaTypeIn(name, by.rel, nil)
-	return !inPackage
+	_, _, inPackage, doubt := p.resolveJavaTypeIn(name, by.rel, nil)
+	return !inPackage && !doubt
 }

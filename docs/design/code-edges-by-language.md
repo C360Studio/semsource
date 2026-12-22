@@ -298,6 +298,13 @@ targets marked `external:` despite naming an in-repo package. Sibling roots of t
 same layout are now probed too; a name found under exactly one resolves, and a
 name found under several is **ambiguous, not external**, so it emits nothing.
 
+A module also splits one package across its source sets. A same-package name with
+no import binds in its own directory first, then in the same package under its own
+module's roots that its set compiles against: `test` sees `main` and `testFixtures`,
+`testFixtures` sees `main`, `main` sees none (#808). One match binds; two, a match
+under another set (`integrationTest`), or one an enclosing type's unread ancestor or
+type variable could shadow gives no edge.
+
 This repaired pre-existing hierarchy edges as well — `extends`/`implements`
 resolution on the same corpus went from **53.9% to 70.0%** (+339 edges), a defect
 that predated call edges and was only visible once something measured it.

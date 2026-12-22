@@ -587,6 +587,10 @@ type typeBinding struct {
 	external string // the marker a link records when no class binds
 	proved   string // the type outside the tree it certainly is, else ""
 	withheld bool
+	// crossRoot marks a bare name bound to a same-package file in another
+	// source root of the module (#808), which each enclosing scope must
+	// confirm no nearer binding hides (bareClass).
+	crossRoot bool
 }
 
 // bindWritten is the one binding of a type name as written in relPath inside
@@ -621,49 +625,77 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 	if first, rest, dotted := strings.Cut(typeName, "."); dotted {
 		return p.dottedBinding(typeName, first, rest, relPath, scope, shadows)
 	}
-	cm, rel, ext := p.bareClass(typeName, relPath, scope)
-	return typeBinding{cm: cm, rel: rel, external: ext, proved: ext}
+	b := p.bareClass(typeName, relPath, scope)
+	if b.crossRoot && shadows[typeName] {
+		return typeBinding{withheld: true}
+	}
+	return b
 }
 
-// bareClass binds any other simple name by #813's lookup.
-func (p *Parser) bareClass(typeName, fromRelPath, scope string) (cm *classMembers, rel, external string) {
+// bareClass binds any other simple name by #813's lookup. A same-package
+// file it cannot prove (packageFile's doubt) is withheld, and so is a match in
+// another source root (#808) that an enclosing scope cannot confirm: the
+// judge's occurrence rule on #835 applies to that new fallback only.
+func (p *Parser) bareClass(typeName, fromRelPath, scope string) typeBinding {
 	// Member types bind from the innermost enclosing type outward. Every name
 	// resolved on the way is written at a shorter scope, so this terminates.
 	if scope != "" {
-		if self := p.fileMembers(fromRelPath)[scope]; self != nil {
+		self := p.fileMembers(fromRelPath)[scope]
+		if self != nil {
 			owner, _, found := p.memberTypeOwner(typeName, classRef{cm: self, rel: fromRelPath}, false)
 			if owner.cm != nil {
-				return p.fileMembers(owner.rel)[owner.cm.scope()+"."+typeName], owner.rel, ""
+				return typeBinding{cm: p.fileMembers(owner.rel)[owner.cm.scope()+"."+typeName], rel: owner.rel}
 			}
 			if found {
-				return nil, "", "" // declared twice at one depth
+				return typeBinding{} // declared twice at one depth
 			}
 		}
-		return p.resolveClass(typeName, fromRelPath, outerScope(scope))
+		b := p.bindingOf(typeName, fromRelPath, outerScope(scope))
+		if b.crossRoot && p.nearerMayBind(self, fromRelPath, typeName) {
+			return typeBinding{withheld: true}
+		}
+		return b
 	}
 	// A top-level type of the REFERRER's own file cannot be shadowed by an import,
 	// so that file's declarations bind first. fromRelPath is the file the name was
 	// written in, which during an ancestor walk is not the file being parsed.
 	if m := p.fileMembers(fromRelPath)[typeName]; m != nil {
-		return m, fromRelPath, ""
+		return typeBinding{cm: m, rel: fromRelPath}
 	}
 	if m := p.ownImportedMember(typeName, fromRelPath); m != nil {
-		return m, fromRelPath, ""
+		return typeBinding{cm: m, rel: fromRelPath}
 	}
-	defRel, ext, ok := p.resolveJavaTypeIn(typeName, fromRelPath, p.importsFor(fromRelPath))
+	defRel, ext, ok, doubt := p.resolveJavaTypeIn(typeName, fromRelPath, p.importsFor(fromRelPath))
 	if !ok {
 		// An import that matched several in-tree source roots is ambiguous, not
 		// external: naming it `external:` would misreport an in-repo type as a
 		// third-party one. It emits nothing instead.
 		if ext != "" && p.fqnIsAmbiguous(ext) {
-			return nil, "", ""
+			return typeBinding{}
 		}
-		return nil, "", ext
+		return typeBinding{external: ext, proved: ext, withheld: doubt}
 	}
 	if m := p.fileMembers(defRel)[typeName]; m != nil {
-		return m, defRel, ""
+		_, imported := p.importsFor(fromRelPath)[typeName]
+		return typeBinding{cm: m, rel: defRel,
+			crossRoot: !imported && filepath.Dir(defRel) != filepath.Dir(fromRelPath)}
 	}
-	return nil, "", ""
+	return typeBinding{}
+}
+
+// nearerMayBind reports an enclosing type (self, in relPath) at which a name
+// could bind nearer than the file level without the walk proving it: a type
+// variable of that name, or an ancestor outside the index that could declare
+// a member type of it (unreadAncestor). A scope the index does not hold
+// proves nothing either.
+func (p *Parser) nearerMayBind(self *classMembers, relPath, name string) bool {
+	if self == nil {
+		return true
+	}
+	if _, isVar := self.typeVars[name]; isVar {
+		return true
+	}
+	return p.unreadAncestor(classRef{cm: self, rel: relPath}, name)
 }
 
 // resolveWritten resolves a type name as written in relPath inside the type at
@@ -826,9 +858,9 @@ func (p *Parser) dottedOuter(first, relPath, scope string, shadows map[string]bo
 		}
 		return nil, "", imp, false
 	}
-	defRel, _, ok := p.resolveJavaTypeIn(first, relPath, nil)
+	defRel, _, ok, doubt := p.resolveJavaTypeIn(first, relPath, nil)
 	if !ok {
-		return nil, "", "", false
+		return nil, "", "", doubt
 	}
 	cm = p.fileMembers(defRel)[first]
 	return cm, defRel, "", cm == nil
@@ -1268,10 +1300,14 @@ func (p *Parser) provenName(name, relPath, scope string) (string, bool) {
 	if _, imported := p.importsFor(relPath)[name]; imported {
 		return p.boundKey(name, relPath, scope)
 	}
-	if rel, _, ok := p.resolveJavaTypeIn(name, relPath, nil); ok {
+	rel, _, ok, doubt := p.resolveJavaTypeIn(name, relPath, nil)
+	if ok {
 		if cm := p.fileMembers(rel)[name]; cm != nil {
 			return classKey(classRef{cm: cm, rel: rel}), true
 		}
+		return "", false
+	}
+	if doubt {
 		return "", false
 	}
 	return "spelled:" + relPath + ":" + name, true
