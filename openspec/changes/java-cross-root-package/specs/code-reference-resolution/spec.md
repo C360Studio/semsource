@@ -4,11 +4,11 @@
 
 ### Requirement: Java type resolution spans a repo's module source roots
 
-Java resolution SHALL probe the repo's other source roots of one layout after the referrer's own, binding a full name
-found under exactly one root; several bind none and are not external. A same-package simple name SHALL bind in its own
-directory, then under its module's roots its set compiles against (test: main, testFixtures; testFixtures: main), only
-when the occurrence excludes a nearer binding. Doubt, several matches or one in another set SHALL give no edge, marker
-or signature proof.
+Java SHALL probe other roots of the referrer's layout after its own; a full name under exactly one binds, under
+several none and is not external. A same-package simple name SHALL bind in its own directory, then in its module's
+roots its set compiles against (test: main, testFixtures; testFixtures: main), only when the occurrence excludes a
+nearer binding. Doubt, several matches or one in another set SHALL give no edge, marker or signature proof. Discovery
+SHALL be bounded and order-independent.
 
 #### Scenario: Type imported from a sibling module resolves
 
