@@ -7,12 +7,12 @@ import (
 )
 
 // builtinShadowFixture compiles with javac 21 (#834): ext.Framework, with its
-// public nested Error declaring report(), and q.Error are a jar outside the
-// tree; core main
+// public nested Error declaring report(), q.Error, lib.Error and w.Error are a
+// jar outside the tree; core main
 // first, then core test against main, then other (a second module) against
 // core main; ex/other against ex/core; api against lg and
-// services/billing/core (a module three levels down). javap is the oracle for
-// every call below.
+// services/billing/core (a module three levels down); tri/b against tri/a and
+// tri/c, each compiled alone. javap is the oracle for every call below.
 var builtinShadowFixture = map[string]string{
 	"api/src/main/java/bm/Hub3.java": `package bm;
 class Hub3 extends app3.Logger { public void log(Error e) {} void go(java.lang.Error e) { log(e); } }
@@ -80,6 +80,72 @@ class Screen extends ext.Framework {
     static class Kid extends Logger { public void log(Error e) {} void go(java.lang.Error e) { log(e); } }
     static class Sub extends Error {}
 }
+`,
+	"core/src/main/java/mb/Base.java": `package mb;
+public class Base<T extends Error> { public static class Error {} public void log(T x) {} }
+`,
+	"core/src/main/java/mb/Child.java": `package mb;
+public class Child extends Base { public void log(Base.Error x) {} void go(mb.Error x) { log(x); } }
+`,
+	"core/src/main/java/mb/Child2.java": `package mb;
+public class Child2 extends Base { public void log(mb.Error x) {} void go(mb.Error x) { log(x); } }
+`,
+	"core/src/main/java/mb/EB.java": `package mb;
+public class EB<U extends Error, T extends U> { public static class Error {} public void log(T x) {} }
+`,
+	"core/src/main/java/mb/EBChild.java": `package mb;
+public class EBChild extends EB { public void log(EB.Error x) {} void go(mb.Error x) { log(x); } }
+`,
+	"core/src/main/java/mb/Error.java": `package mb;
+public class Error {}
+`,
+	"core/src/main/java/mb/FB.java": `package mb;
+public class FB<U extends Error> { public static class Error {} public <T extends U> void log(T x) {} }
+`,
+	"core/src/main/java/mb/FBChild.java": `package mb;
+public class FBChild extends FB { public void log(FB.Error x) {} void go(mb.Error x) { log(x); } }
+`,
+	"core/src/main/java/mb/Fwd.java": `package mb;
+public class Fwd { public <U, T extends U> void log(T x) {} }
+`,
+	"core/src/main/java/mb/FwdChild.java": `package mb;
+public class FwdChild extends Fwd { public void log(java.lang.Object x) {} void go(java.lang.Object x) { log(x); } }
+`,
+	"core/src/main/java/mb/HChild.java": `package mb;
+public class HChild extends Holder { public void log(Holder.Error x) {} void go(Holder.Error x) { log(x); } }
+`,
+	"core/src/main/java/mb/HChild2.java": `package mb;
+public class HChild2 extends Holder { public void log(mb.Error x) {} void go(Holder.Error x) { log(x); } }
+`,
+	"core/src/main/java/mb/Holder.java": `package mb;
+public class Holder { public static class Error {} public <T extends Error> void log(T x) {} }
+`,
+	"core/src/main/java/mo/Base.java": `package mo;
+public class Base { public <T> void put(T x) {} }
+`,
+	"core/src/main/java/mo/Child.java": `package mo;
+public class Child extends Base { public void put(mo.Object x) {} void go(java.lang.Object x) { put(x); } }
+`,
+	"core/src/main/java/mo/Child2.java": `package mo;
+public class Child2 extends Base { public void put(java.lang.Object x) {} void go(java.lang.Object x) { put(x); } }
+`,
+	"core/src/main/java/mo/Forward.java": `package mo;
+public class Forward<T> extends GBase<T> { public void put(mo.Object x) {} void go(T x) { put(x); } }
+`,
+	"core/src/main/java/mo/Forward2.java": `package mo;
+public class Forward2<T> extends GBase<T> { public void put(T x) {} void go(T x) { put(x); } }
+`,
+	"core/src/main/java/mo/GBase.java": `package mo;
+public class GBase<T> { public void put(T x) {} }
+`,
+	"core/src/main/java/mo/Object.java": `package mo;
+public class Object {}
+`,
+	"core/src/main/java/mo/RawChild.java": `package mo;
+public class RawChild extends GBase { public void put(mo.Object x) {} void go(java.lang.Object x) { put(x); } }
+`,
+	"core/src/main/java/mo/RawChild2.java": `package mo;
+public class RawChild2 extends GBase { public void put(java.lang.Object x) {} void go(java.lang.Object x) { put(x); } }
 `,
 	"core/src/main/java/model/Base.java": `package model;
 public class Base { public void log(Error e) {} public void name(String s) {} public void keep(Record r) {} }
@@ -167,6 +233,21 @@ class Screen extends ext.Framework {
     void self() { ping(); }
 }
 `,
+	"core/src/main/java/w/Kid.java": `package w;
+import lib.*;
+public class Kid extends Logger { public void log(Error e) {} void go(lib.Error e) { log(e); } }
+`,
+	"core/src/main/java/w/Kid2.java": `package w;
+import lib.*;
+public class Kid2 extends Logger2 { public void log(Error e) {} void go(Error e) { log(e); } }
+`,
+	"core/src/main/java/w/Logger.java": `package w;
+public class Logger { public void log(lib.Error e) {} }
+`,
+	"core/src/main/java/w/Logger2.java": `package w;
+import lib.*;
+public class Logger2 { public void log(Error e) {} }
+`,
 	"core/src/test/java/app/Integer.java": `package app;
 class Integer {}
 `,
@@ -206,6 +287,15 @@ class Hub2 extends app.Logger { public void log(Error e) {} void go(java.lang.Er
 `,
 	"services/billing/core/src/main/java/bm/Error.java": `package bm;
 public class Error { public void report() {} }
+`,
+	"tri/a/src/main/java/p/Base.java": `package p;
+public class Base { public void log(Error x) {} }
+`,
+	"tri/b/src/main/java/p/Child.java": `package p;
+public class Child extends p.Base { public void log(Error x) {} void go(java.lang.Error x) { log(x); } }
+`,
+	"tri/c/src/main/java/p/Error.java": `package p;
+public class Error {}
 `,
 }
 
@@ -284,6 +374,38 @@ func TestParseFile_BuiltinNameBindsLikeAnyName(t *testing.T) {
 		"core/src/main/java/kid/Job.java:Job:go":        {"call core/src/main/java/kid/Job.java:Job:Error:report"},
 		"core/src/main/java/kid/Screen.java:Screen:Sub": {},
 		"core/src/main/java/scr/Local.java:Local:go":    {},
+		// Review round 1, family 1: two misses bind alike only in one source
+		// root. Kid's bare Error is w.Error (it shadows lib.*), so neither the
+		// wildcard nor the package proves lib.Error; Kid2 and Logger2 both
+		// import lib.* in one root and override. tri: Base (a) and Child (b)
+		// miss Error in different modules; only b sees c's p.Error.
+		"core/src/main/java/w/Kid.java:Kid:go":      {},
+		"core/src/main/java/w/Kid2.java:Kid2:go":    {"call core/src/main/java/w/Kid2.java:Kid2:log"},
+		"tri/b/src/main/java/p/Child.java:Child:go": {},
+		// Family 2: a type variable's bound compares where it was written. An
+		// implicit bound is java.lang.Object, never the package's mo.Object
+		// (generic method, raw generic class, Forward<T>), each beside an
+		// override that links. Base<T extends Error>'s bound is mb.Error, read
+		// in its header, not the nested Base.Error; a method's bound is read in
+		// its class, so Holder's <T extends Error> is Holder.Error. A bound
+		// that is a variable proves nothing (FwdChild: javac overrides, no
+		// link here).
+		"core/src/main/java/mo/Child.java:Child:go":         {},
+		"core/src/main/java/mo/Child2.java:Child2:go":       {"call core/src/main/java/mo/Child2.java:Child2:put"},
+		"core/src/main/java/mo/RawChild.java:RawChild:go":   {},
+		"core/src/main/java/mo/RawChild2.java:RawChild2:go": {"call core/src/main/java/mo/RawChild2.java:RawChild2:put"},
+		"core/src/main/java/mo/Forward.java:Forward:go":     {},
+		"core/src/main/java/mo/Forward2.java:Forward2:go":   {"call core/src/main/java/mo/Forward2.java:Forward2:put"},
+		"core/src/main/java/mb/Child.java:Child:go":         {},
+		"core/src/main/java/mb/Child2.java:Child2:go":       {"call core/src/main/java/mb/Child2.java:Child2:log"},
+		"core/src/main/java/mb/HChild.java:HChild:go":       {"call core/src/main/java/mb/HChild.java:HChild:log"},
+		"core/src/main/java/mb/HChild2.java:HChild2:go":     {},
+		"core/src/main/java/mb/FwdChild.java:FwdChild:go":   {},
+		// A bound forwarded through another variable, in a method (FB) or a
+		// class header (EB), is not re-read in the class body, where the nested
+		// Error would bind (javac: the inherited log(mb.Error) both times).
+		"core/src/main/java/mb/FBChild.java:FBChild:go": {},
+		"core/src/main/java/mb/EBChild.java:EBChild:go": {},
 		// Hub2 with bm.Error in a module three levels down: no wrong link.
 		"api/src/main/java/bm/Hub3.java:Hub3:go": {},
 		// main sees no test class: Counter and SubCounter spell Integer alike in

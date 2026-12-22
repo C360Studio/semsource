@@ -60,6 +60,7 @@ func (s callableSig) accepts(argc int) bool {
 func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars map[string]string) callableSig {
 	own := typeVarBounds(decl.ChildByFieldName("type_parameters"), content, nil)
 	vars := typeVarBounds(decl.ChildByFieldName("type_parameters"), content, typeVars)
+	bounds := methodBounds(decl.ChildByFieldName("type_parameters"), content, vars)
 	var types []string
 	var shapes []paramShape
 	sig := callableSig{}
@@ -77,10 +78,10 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 					text += strippedText(dims, content)
 				}
 				types = append(types, text)
-				shapes = append(shapes, shapeOf(param.ChildByFieldName("type"), content, own, vars))
+				shapes = append(shapes, shapeOf(param.ChildByFieldName("type"), content, own, vars, bounds))
 			case "spread_parameter":
 				types = append(types, sigTypeText(spreadElementType(param), content, vars)+"[]")
-				shapes = append(shapes, shapeOf(spreadElementType(param), content, own, vars))
+				shapes = append(shapes, shapeOf(spreadElementType(param), content, own, vars, bounds))
 				sig.varargs = true
 			}
 		}
@@ -107,14 +108,56 @@ func callableSignature(decl *sitter.Node, content []byte, ctor bool, typeVars ma
 type paramShape struct {
 	classVar  string
 	methodVar bool
+	bound     boundKind // a method variable's bound, for comparison only
 	args      string
 	argVars   bool
 	qualified bool
 }
 
+// boundKind says how a method's own type variable erases for comparison
+// (#834, review round 1 on #836): its written bound, read in the method's
+// class; java.lang.Object when it has none; nothing proved when the bound is a
+// variable or annotated.
+type boundKind int
+
+const (
+	boundWritten boundKind = iota
+	boundImplicit
+	boundUnproved
+)
+
+// methodBounds classifies the type variables a method's type_parameters node
+// declares; vars holds every variable in scope there, its own included.
+func methodBounds(node *sitter.Node, content []byte, vars map[string]string) map[string]boundKind {
+	out := make(map[string]boundKind)
+	if node == nil {
+		return out
+	}
+	implicit := implicitBounds(node, content)
+	known := boundScopes(node, content, "", vars)
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		tp := node.NamedChild(i)
+		if tp.Type() != "type_parameter" {
+			continue
+		}
+		for j := 0; j < int(tp.NamedChildCount()); j++ {
+			if c := tp.NamedChild(j); c.Type() == "type_identifier" {
+				name := string(content[c.StartByte():c.EndByte()])
+				switch _, ok := known[name]; {
+				case implicit[name]:
+					out[name] = boundImplicit
+				case !ok:
+					out[name] = boundUnproved
+				}
+			}
+		}
+	}
+	return out
+}
+
 // shapeOf reads a parameter type's shape. own holds the method's own type
 // variables, which shadow the enclosing ones; vars holds all in scope.
-func shapeOf(n *sitter.Node, content []byte, own, vars map[string]string) paramShape {
+func shapeOf(n *sitter.Node, content []byte, own, vars map[string]string, bounds map[string]boundKind) paramShape {
 	for n != nil && (n.Type() == "array_type" || n.Type() == "annotated_type") {
 		if n.Type() == "array_type" {
 			n = n.ChildByFieldName("element")
@@ -129,6 +172,7 @@ func shapeOf(n *sitter.Node, content []byte, own, vars map[string]string) paramS
 		name := string(content[n.StartByte():n.EndByte()])
 		if _, ok := own[name]; ok {
 			sh.methodVar = true
+			sh.bound = bounds[name]
 		} else if _, ok := vars[name]; ok {
 			sh.classVar = name
 		}

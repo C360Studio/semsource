@@ -55,6 +55,22 @@
 - [x] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [x] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
+## 5. Review round 1 (REQUEST CHANGES at cd1d312)
+
+- [x] 5.1 Two misses of a builtin spelling compare equal only with the same package, wildcard imports and source root
+  (`paramType.root`); `couldOnlyBe` proves nothing for a builtin spelling (no `java.lang`, package or wildcard proof).
+  Fixtures: the reviewer's `lib.*` wildcard `Kid` and three-module `tri` `Child` (no edge), `Kid2` (one root, links),
+  with `SubCounter`, `Warn` and the same-type controls kept.
+- [x] 5.2 A parameter typed by a type variable compares by its bound where written, the overload key unchanged: an
+  implicit bound is `java.lang.Object` (`boundText`, `implicitBounds`), a class variable's written bound binds in its
+  header (`boundScope`), a method variable's in its class, and a bound of unknown scope (an enclosing type's variable,
+  a bound that is a variable or annotated) is withheld, in ordinary (`paramTypes`) and adapted (`boundArg`)
+  comparison. Fixtures: the reviewer's generic method, raw generic class, `Forward<T>` and `Base<T extends Error>`
+  (no edge), each beside a linking override; `Holder`/`HChild`/`HChild2` (a method bound read in its class); `FB`,
+  `EB` and `Fwd` (forwarded bounds, no link); #830's `ErasedBox` keeps its link with `java.lang.Object` written in
+  full, and a bare-`Object` `BareBox` gives none (decision 2).
+- [x] 5.3 javac 21 and javap for every new fixture; mutation on the new lines; osh-core rerun; lint, verify, race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

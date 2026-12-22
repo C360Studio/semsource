@@ -67,6 +67,10 @@ type classMembers struct {
 	// text was written in, the header declaring them (boundScopes). Absent
 	// means not known, and the bound proves nothing (#824).
 	boundScope map[string]string
+	// implicitBound marks this type's own variables written with no bound:
+	// each erases to java.lang.Object, never to a name a package could rebind
+	// (#834, review round 1 on #836).
+	implicitBound map[string]bool
 	// fields maps a class body's field names to their declared type and
 	// visibility. Carried here so an INHERITED field can type a receiver:
 	// `rootPerm.m()` in a subclass of the class declaring `public final
@@ -166,8 +170,47 @@ func withOwnArgs(start classRef) classRef {
 // that scope is not known.
 func boundArg(cr classRef, v, dims string) typeArg {
 	scope, known := cr.cm.boundScope[v]
-	return typeArg{text: cr.cm.typeVars[v] + dims, rel: cr.rel, scope: scope, unproved: !known,
+	return typeArg{text: cr.cm.boundText(v) + dims, rel: cr.rel, scope: scope, unproved: !known,
 		varKey: classKey(cr) + "#" + v + dims}
+}
+
+// boundText is the erasure of this type's own variable v for comparison: an
+// implicit bound is java.lang.Object, written in full so no package can rebind
+// it; a written one is its text, read where its header is (boundScope). The
+// overload key keeps typeVars' text.
+func (cm *classMembers) boundText(v string) string {
+	if cm.implicitBound[v] {
+		return "java.lang.Object"
+	}
+	return cm.typeVars[v]
+}
+
+// implicitBounds lists the type variables a type_parameters node declares
+// with no bound.
+func implicitBounds(node *sitter.Node, content []byte) map[string]bool {
+	out := make(map[string]bool)
+	if node == nil {
+		return out
+	}
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		tp := node.NamedChild(i)
+		if tp.Type() != "type_parameter" {
+			continue
+		}
+		name, bounded := "", false
+		for j := 0; j < int(tp.NamedChildCount()); j++ {
+			switch c := tp.NamedChild(j); c.Type() {
+			case "type_identifier":
+				name = string(content[c.StartByte():c.EndByte()])
+			case "type_bound":
+				bounded = true
+			}
+		}
+		if name != "" && !bounded {
+			out[name] = true
+		}
+	}
+	return out
 }
 
 // superBindings binds the type variables of child's i-th supertype parent to
@@ -256,6 +299,7 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 	cm.supers, cm.superArgs = p.superNames(node, content, cm.typeVars)
 	cm.boundScope = boundScopes(node.ChildByFieldName("type_parameters"), content, strings.Join(scope, "."),
 		cm.typeVars)
+	cm.implicitBound = implicitBounds(node.ChildByFieldName("type_parameters"), content)
 	byScope[cm.scope()] = cm
 
 	if body := memberBody(node); body != nil {
@@ -410,7 +454,7 @@ func typeArgTexts(t *sitter.Node, content []byte, vars map[string]string) []type
 		case "wildcard":
 			return nil
 		}
-		sh := shapeOf(arg, content, nil, vars)
+		sh := shapeOf(arg, content, nil, vars, nil)
 		args = append(args, typeArg{text: sigTypeText(arg, content, nil), args: sh.args, argVars: sh.argVars,
 			qualified: sh.qualified})
 	}
@@ -1119,6 +1163,7 @@ type paramType struct {
 	pkg      string // the declaring file's package
 	onDemand string // the declaring file's wildcard imports, sorted
 	withheld bool   // a binding the occurrence rule or the strict member walk withheld
+	root     string // the declaring file's source root
 }
 
 // compare decides whether a and b denote one type. Different array ranks or
@@ -1148,6 +1193,11 @@ func (a paramType) compare(b paramType) typeMatch {
 	case b.binding != "":
 		return a.couldOnlyBe(b.binding)
 	case a.spelling == b.spelling && a.pkg == b.pkg && a.onDemand == b.onDemand:
+		// Two misses of a builtin spelling bind alike only in one source root,
+		// on one class path (#834, review round 1 on #836).
+		if isBuiltinType(a.simple) && a.root != b.root {
+			return typesUnknown
+		}
 		return typesSame
 	}
 	return typesUnknown
@@ -1164,9 +1214,10 @@ func (a paramType) couldOnlyBe(fqn string) typeMatch {
 		return typesUnknown // an in-tree type's binding is its classKey, no name
 	}
 	pkg := fqn[:i]
-	// An unresolved builtin spelling is not proved java.lang (#834): its miss
-	// cannot recover the identity the shared binding did not prove.
-	if pkg == "java.lang" && isBuiltinType(a.simple) {
+	// An unresolved builtin spelling proves no type (#834, review round 1 on
+	// #836): not java.lang, which its miss cannot recover, and not a package
+	// it shares or imports on demand, whose class path may differ.
+	if isBuiltinType(a.simple) {
 		return typesUnknown
 	}
 	if pkg == a.pkg || pkg == "java.lang" || slices.Contains(strings.Split(a.onDemand, ","), pkg) {
@@ -1180,10 +1231,36 @@ func (a paramType) couldOnlyBe(fqn string) typeMatch {
 // java.lang built-in, an Outer.Inner whose Outer is one of those. A name on
 // demand, or spelled through such a name, is not; compare weighs it by its
 // file's package and wildcard imports.
+//
+// A parameter typed by a type variable compares by its bound where that bound
+// was written (#834, review round 1 on #836): an implicit bound is
+// java.lang.Object; a class variable's written bound binds in its header
+// (boundScope), a method variable's in the method's class; a bound whose scope
+// is not known (an enclosing type's variable, a bound that is a variable or
+// annotated) is withheld. The overload key is unchanged.
 func (p *Parser) paramTypes(cr classRef, sig callableSig) []paramType {
 	out := make([]paramType, len(sig.types))
 	for i, t := range sig.types {
-		out[i] = p.paramType(t, cr.rel, cr.cm.scope())
+		var sh paramShape
+		if i < len(sig.shapes) {
+			sh = sig.shapes[i]
+		}
+		dims := t[len(strings.TrimRight(t, "[]")):]
+		switch {
+		case sh.methodVar && sh.bound == boundImplicit:
+			out[i] = p.paramType("java.lang.Object"+dims, cr.rel, cr.cm.scope())
+		case sh.methodVar && sh.bound == boundUnproved:
+			out[i] = paramType{simple: simpleTypeName(strings.TrimRight(t, "[]")), dims: dims, withheld: true}
+		case sh.classVar != "":
+			scope, known := cr.cm.boundScope[sh.classVar]
+			if !known {
+				out[i] = paramType{simple: simpleTypeName(strings.TrimRight(t, "[]")), dims: dims, withheld: true}
+				break
+			}
+			out[i] = p.paramType(cr.cm.boundText(sh.classVar)+dims, cr.rel, scope)
+		default:
+			out[i] = p.paramType(t, cr.rel, cr.cm.scope())
+		}
 	}
 	return out
 }
@@ -1488,7 +1565,7 @@ func (p *Parser) paramType(t, relPath, scope string) paramType {
 	slices.Sort(onDemand)
 	base := strings.TrimRight(t, "[]")
 	pt := paramType{simple: simpleTypeName(base), dims: t[len(base):], spelling: base,
-		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ",")}
+		pkg: p.packageFor(relPath), onDemand: strings.Join(onDemand, ","), root: p.sourceRootPrefix(relPath)}
 	// The type binds once, where it was written, by the shared occurrence
 	// resolver; a withheld binding proves nothing (the judge's ruling on
 	// #832's third review).
