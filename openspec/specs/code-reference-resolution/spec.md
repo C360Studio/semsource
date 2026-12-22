@@ -498,8 +498,9 @@ the class statement: an unconditional import or class binds, and anything else g
 
 Java extends and implements SHALL link to proved in-tree types. Search enclosing members innermost first, then file,
 imports and package. For an imported nested type or the first type of a dotted name, stop if a nearer binding is
-possible, including through an unread ancestor. Never retry uncertainty as a package. Resolve later members strictly.
-Other bare names skip unread ancestors. Doubt SHALL give no edge.
+possible, including through an unread ancestor. Never retry uncertainty as a package. A first segment binding no type
+is a package: bind the in-tree outer type it names. Resolve later members strictly. Other bare names skip unread
+ancestors. Doubt SHALL give no edge.
 
 #### Scenario: A Java interface extends several interfaces
 - **GIVEN** `A.java` with `interface A extends B, Repo<String> {}`, and `B.java` and `Repo.java` in the same package
@@ -535,4 +536,9 @@ Other bare names skip unread ancestors. Doubt SHALL give no edge.
 - **GIVEN** `lib/Events.java` with `public class Events { public interface Listener { void changed(); } }`, `app/Listener.java` with `interface Listener {}`, and `app/Subscriber.java` with `import lib.Events.Listener;` and `interface Subscriber extends Listener { default void notifyChange() { changed(); } }`
 - **WHEN** `Subscriber.java` is parsed
 - **THEN** `Subscriber` extends `Events.Listener`, by the ID built against `lib/Events.java`, and `notifyChange` calls `Listener.changed`
+
+#### Scenario: A Java nested type written by its full name
+- **GIVEN** `lib/Bus.java` with `public interface Bus { class Event {} void put(Event event); }`, and `lib/Stream.java` with `public interface Stream extends Bus { @Override void put(lib.Bus.Event event); default void forward(lib.Bus.Event e) { put(e); } }`, and `lib/Sub.java` with `class Sub extends lib.Bus.Event {}`
+- **WHEN** they are parsed
+- **THEN** `Sub` extends `Bus.Event`, by the ID built against `lib/Bus.java`, and `forward` calls `Stream.put`
 
