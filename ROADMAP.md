@@ -236,7 +236,9 @@ one. No entity ID changes.
   declares, as a parent, as the type of a variable or `new`, and in an
   override's parameters, so `put(lib.Bus.Event)` overrides `put(Event)` and a
   call through it links. It binds only where no type named `lib` could be in
-  scope: inside a subclass of a type outside the index it gives no link. A store
+  scope: inside a subclass of a type outside the index it gives no link. A type
+  imported under a `java.lang` name (`import api.Error`) is that type, not
+  `java.lang.Error`, as a parent and in an override's parameters. A store
   gains the links when its sources are next parsed. No entity ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run

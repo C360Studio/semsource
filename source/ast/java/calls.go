@@ -604,6 +604,13 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 		cm, rel, _, _ := p.dottedOuter(typeName, relPath, scope, shadows)
 		return typeBinding{cm: cm, rel: rel, withheld: cm == nil}
 	}
+	// So does a single-type import of a top-level type named like a java.lang
+	// one (import api.Error), in the tree or outside it, by the same occurrence
+	// rule: a nearer member type still binds first, and doubt withholds.
+	if p.importHidesBuiltin(typeName, relPath) {
+		cm, rel, fqn, _ := p.dottedOuter(typeName, relPath, scope, shadows)
+		return typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
+	}
 	// A builtin's methods are not in-tree.
 	if isBuiltinType(typeName) {
 		return typeBinding{}
@@ -683,6 +690,14 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 	}
 	_, _, inTree := p.importedType(fqn, relPath, 1)
 	return inTree
+}
+
+// importHidesBuiltin reports a simple name, named like a java.lang type, that
+// relPath's single-type import binds to another type (JLS 6.4.1): the import,
+// not java.lang, then says what it is (#828, review round 2).
+func (p *Parser) importHidesBuiltin(name, relPath string) bool {
+	fqn, imported := p.importsFor(relPath)[name]
+	return imported && isBuiltinType(name) && fqn != "java.lang."+name
 }
 
 // importedType resolves the name an import gives to an in-tree type: the file

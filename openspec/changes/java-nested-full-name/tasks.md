@@ -40,6 +40,19 @@
   unread-ancestor (`Shell`, `IShell`) negatives; javac-compiled, javap-checked; mutation; osh-core rerun; lint, verify,
   race.
 
+## 6. Review round 2 (REQUEST CHANGES at e8ba36f)
+
+- [x] 6.1 The shared occurrence binding (`bindWritten`) binds a single-type import of a top-level type named like a
+  `java.lang` one (`import api.Error`) before builtin classification, by `dottedOuter`'s occurrence rule (nearer
+  member types and type variables first, doubt withholds), in or outside the tree; `parentIDs` skips `builtin:` for it.
+  An explicit `import java.lang.Error` stays builtin. No signature-only retry; an unresolved name is never read as
+  `java.lang`.
+- [x] 6.2 The reviewer's `ErrorHandler`, `IErrorHandler`, `ErrorBase` and `ListHandler` (`Handler<List<Error>>`), plus
+  `api.String` and `api.Exception`; nested (`api.Response.Error`) and non-builtin (`api.Record`) controls;
+  distinct-owner (`LangVsApi`, `OtherVsApi`), unread-ancestor (`ShellHandler`, `PShell`/`CShell`) negatives; #830's
+  cross-file `Reporter` and same-file `Warn`; parents (`Failure`, `ExtFailure`, `LangFailure`, `LangImport`);
+  javac-compiled, javap-checked; mutation; osh-core rerun with each change read; lint, verify, race.
+
 ## 4. Archive
 
 - [ ] 4.1 After the approving review record, move the change to `openspec/changes/archive/` in a document-only commit.

@@ -343,3 +343,210 @@ func TestSubstitutedFullNestedNameLinks(t *testing.T) {
 		"app/IShell.java:IShell:forward":   nil,
 	})
 }
+
+// importedBuiltinNameFixture compiles with javac 21 as written (review round 2
+// on #833), with ext.Framework and ext.Error on the class path outside the
+// tree: a type imported under a java.lang name (api.Error, api.String,
+// api.Exception) hides java.lang's.
+var importedBuiltinNameFixture = map[string]string{
+	"api/Error.java": `package api;
+public class Error {}
+`,
+	"api/Exception.java": `package api;
+public class Exception {}
+`,
+	"api/Record.java": `package api;
+public class Record {}
+`,
+	"api/Response.java": `package api;
+public class Response { public static class Error {} }
+`,
+	"api/String.java": `package api;
+public class String {}
+`,
+	"app/Base.java": `package app;
+public class Base<T> { public void handle(T value) {} }
+`,
+	"app/ErrorBase.java": `package app;
+import api.Error;
+public class ErrorBase extends Base<Error> {
+    @Override public void handle(Error value) {}
+    public void forward(Error value) { handle(value); }
+}
+`,
+	"app/ErrorHandler.java": `package app;
+import api.Error;
+public class ErrorHandler implements Handler<Error> {
+    @Override public void handle(Error value) {}
+    public void forward(Error value) { handle(value); }
+}
+`,
+	"app/Errors.java": `package app;
+public class Errors extends Logger<Error> {}
+`,
+	"app/ExceptionHandler.java": `package app;
+import api.Exception;
+public class ExceptionHandler implements Handler<Exception> {
+    @Override public void handle(Exception value) {}
+    public void forward(Exception value) { handle(value); }
+}
+`,
+	"app/ExtFailure.java": `package app;
+import ext.Error;
+public class ExtFailure extends Error {}
+`,
+	"app/Failure.java": `package app;
+import api.Error;
+public class Failure extends Error {}
+`,
+	"app/Handler.java": `package app;
+public interface Handler<T> { void handle(T value); }
+`,
+	"app/IErrorHandler.java": `package app;
+import api.Error;
+public interface IErrorHandler extends Handler<Error> {
+    @Override void handle(Error value);
+    default void forward(Error value) { handle(value); }
+}
+`,
+	"app/LangFailure.java": `package app;
+public class LangFailure extends Error {}
+`,
+	"app/PShell.java": `package app;
+import api.Error;
+public class PShell extends ext.Framework { public void handle(Error value) {} }
+`,
+	"app/CShell.java": `package app;
+import other.Error;
+public class CShell extends PShell {
+    public void handle(Error value) {}
+    public void go(api.Error value) { handle(value); }
+}
+`,
+	"app/LangImport.java": `package app;
+import java.lang.Error;
+public class LangImport extends Error {}
+`,
+	"app/LangVsApi.java": `package app;
+import api.Error;
+public class LangVsApi extends Base<Error> {
+    public void handle(java.lang.Error value) {}
+    public void forward(Error value) { handle(value); }
+}
+`,
+	"app/ListHandler.java": `package app;
+import api.Error;
+import java.util.List;
+public class ListHandler implements Handler<List<Error>> {
+    @Override public void handle(List<Error> value) {}
+    public void forward(List<Error> value) { handle(value); }
+}
+`,
+	"app/Logger.java": `package app;
+public class Logger<T> { public void log(T e) {} }
+`,
+	"app/NestedHandler.java": `package app;
+import api.Response.Error;
+public class NestedHandler implements Handler<Error> {
+    @Override public void handle(Error value) {}
+    public void forward(Error value) { handle(value); }
+}
+`,
+	"app/OtherVsApi.java": `package app;
+import api.Error;
+public class OtherVsApi extends Base<Error> {
+    public void handle(other.Error value) {}
+    public void forward(Error value) { handle(value); }
+}
+`,
+	"app/RecordHandler.java": `package app;
+import api.Record;
+public class RecordHandler implements Handler<Record> {
+    @Override public void handle(Record value) {}
+    public void forward(Record value) { handle(value); }
+}
+`,
+	"app/Reporter.java": `package app;
+import model.Error;
+public class Reporter extends Errors {
+    public void log(Error e) {}
+    public void go(java.lang.Error e) { log(e); }
+}
+`,
+	"app/ShellHandler.java": `package app;
+import api.Error;
+public class ShellHandler extends ext.Framework implements Handler<Error> {
+    @Override public void handle(Error value) {}
+    public void forward(Error value) { handle(value); }
+}
+`,
+	"app/StringHandler.java": `package app;
+import api.String;
+public class StringHandler implements Handler<String> {
+    @Override public void handle(String value) {}
+    public void forward(String value) { handle(value); }
+}
+`,
+	"app/Warn.java": `package app;
+public class Warn extends Logger<Error> {
+    @Override public void log(Error e) {}
+    void go(Error e) { log(e); }
+}
+`,
+	"model/Error.java": `package model;
+public class Error {}
+`,
+	"other/Error.java": `package other;
+public class Error {}
+`,
+}
+
+// TestImportedBuiltinNames: review round 2 on #833. A single-type import of a
+// type named like a java.lang one (import api.Error) hides java.lang's (JLS
+// 6.4.1), so the shared occurrence binding proves the imported type before
+// builtin classification, for override comparison, substituted or not, and
+// for parents. javap: each forward invokes the child's descriptor
+// (handle:(Lapi/Error;)V and so on); Failure extends api.Error, ExtFailure
+// ext.Error, LangFailure and LangImport (import java.lang.Error)
+// java.lang.Error. The five Error, String and Exception
+// calls are lost at e8ba36f.
+//
+// No wrong edge: LangVsApi's handle(java.lang.Error) and OtherVsApi's
+// handle(other.Error) are overloads of Base<api.Error>.handle (javap:
+// handle:(Ljava/lang/Object;)V); beside an unread ancestor (ext.Framework) the
+// imported name is withheld, which keeps CShell's handle(other.Error) apart
+// from PShell's handle(api.Error) (javap: handle:(Lapi/Error;)V) rather than
+// reading both as java.lang.Error; #830's cross-file controls hold: Reporter's
+// imported model.Error does not override Errors' Logger<Error> (java.lang,
+// written in another file; javap log:(Ljava/lang/Object;)V), and Warn's
+// same-file Error still links.
+// spec: code-call-graph / Java calls to inherited methods resolve to the declaring ancestor
+// spec: code-reference-resolution / A Java parent type binds as Java resolves its name
+func TestImportedBuiltinNames(t *testing.T) {
+	wantEdges(t, parentAndCallEdges(t, importedBuiltinNameFixture), map[string][]string{
+		"app/ErrorHandler.java:ErrorHandler:forward":         {"call app/ErrorHandler.java:ErrorHandler:handle"},
+		"app/IErrorHandler.java:IErrorHandler:forward":       {"call app/IErrorHandler.java:IErrorHandler:handle"},
+		"app/ErrorBase.java:ErrorBase:forward":               {"call app/ErrorBase.java:ErrorBase:handle"},
+		"app/ListHandler.java:ListHandler:forward":           {"call app/ListHandler.java:ListHandler:handle"},
+		"app/StringHandler.java:StringHandler:forward":       {"call app/StringHandler.java:StringHandler:handle"},
+		"app/ExceptionHandler.java:ExceptionHandler:forward": {"call app/ExceptionHandler.java:ExceptionHandler:handle"},
+		// Controls: a nested import, and a name java.lang does not list.
+		"app/NestedHandler.java:NestedHandler:forward": {"call app/NestedHandler.java:NestedHandler:handle"},
+		"app/RecordHandler.java:RecordHandler:forward": {"call app/RecordHandler.java:RecordHandler:handle"},
+		"app/LangVsApi.java:LangVsApi:forward":         nil,
+		"app/OtherVsApi.java:OtherVsApi:forward":       nil,
+		"app/ShellHandler.java:ShellHandler:forward":   nil,
+		"app/CShell.java:CShell:go":                    nil,
+		"app/Reporter.java:Reporter:go":                nil,
+		"app/Warn.java:Warn:go":                        {"call app/Warn.java:Warn:log"},
+		"app/Failure.java:Failure":                     {"extends api/Error.java:Error"},
+	})
+	ents := parseTree(t, importedBuiltinNameFixture)
+	for name, want := range map[string]string{
+		"ExtFailure": "external:ext.Error", "LangFailure": "builtin:Error", "LangImport": "builtin:Error",
+	} {
+		if got := entityNamedIn(t, ents, name, name+".java").Extends; !slices.Equal(got, []string{want}) {
+			t.Errorf("%s extends %v, want [%s]", name, got, want)
+		}
+	}
+}
