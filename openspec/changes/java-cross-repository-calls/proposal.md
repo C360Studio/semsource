@@ -1,6 +1,7 @@
 # A Java call into another indexed repository links by the name it proves
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:ebe526a3db85
 
 Track: design (adds a Requirement to `code-call-graph`; changes the process-wide peer registry and the frozen
 re-link in `processor/ast-source`). Implements #682, Java only: #717's design (D5 A) moved TypeScript to #803.

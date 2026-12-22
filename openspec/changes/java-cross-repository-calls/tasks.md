@@ -2,7 +2,6 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Tests, each Java fixture compiled with javac 21 (local `eclipse-temurin:21-jdk` image) and exact edge sets
 
