@@ -240,6 +240,16 @@ one. No entity ID changes.
   imported under a `java.lang` name (`import api.Error`) is that type, not
   `java.lang.Error`, as a parent and in an override's parameters. A store
   gains the links when its sources are next parsed. No entity ID changes.
+- **A Java test links to the same-package code it tests** (#808, OpenSpec
+  `java-cross-root-package`): `src/test/java/a` and `src/main/java/a` are one
+  package, so a test's unimported `ModuleUtils` is main's, and `code_impact`
+  lists the test among its callers. A test sees its module's `main` and
+  `testFixtures`, `testFixtures` sees `main`, and a test's own class of the same
+  name wins. No link where the name is in both `main` and `testFixtures`, comes
+  from another source set such as `integrationTest`, or could be a nested type
+  inherited from outside the index. On osh-core this adds 361 test calls and 10
+  `extends`. A store gains the links when its sources are next parsed. No entity
+  ID changes.
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 

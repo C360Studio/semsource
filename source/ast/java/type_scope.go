@@ -1,6 +1,7 @@
 package java
 
 import (
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -121,10 +122,18 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 		next, unread := p.nextAncestors(level, visited)
 		matches := 0
 		for _, cr := range next {
-			if m, ok := cr.cm.memberTypes[name]; ok && fieldVisibleToSubclass(m.access, cr.rel, start.rel) {
-				matches++
-				owner, mt = cr, m
+			m, ok := cr.cm.memberTypes[name]
+			if !ok {
+				continue
 			}
+			switch p.memberTypeVisible(m.access, cr, start) {
+			case typesDistinct:
+				continue
+			case typesUnknown:
+				return classRef{}, memberType{}, true
+			}
+			matches++
+			owner, mt = cr, m
 		}
 		switch {
 		case matches == 1:
@@ -137,6 +146,33 @@ func (p *Parser) memberTypeOwner(name string, start classRef, strict bool) (owne
 		level = next
 	}
 	return classRef{}, memberType{}, true
+}
+
+// memberTypeVisible applies Java's access rules to a member type ancestor cr
+// declares, as seen from start: typesSame when start inherits it, typesDistinct
+// when it does not, typesUnknown when that cannot be shown. A package-private
+// one is declared by a class (an interface's members are public), so it can
+// reach start only along start's superclass chain, and only while every class
+// on the way is in its declared package (inherited), not its directory: a
+// module splits one package across source roots (#808). Interfaces beside the
+// chain play no part (review round 2 on #835).
+func (p *Parser) memberTypeVisible(access fieldAccess, cr, start classRef) typeMatch {
+	switch access {
+	case accessPrivate:
+		return typesDistinct
+	case accessPackagePrivate:
+	default:
+		return typesSame
+	}
+	chain := p.superclassChain(start)
+	k := slices.IndexFunc(chain, func(c classRef) bool { return classKey(c) == classKey(cr) })
+	switch {
+	case k < 0:
+		return typesUnknown
+	case p.inherited(access, cr, chain[:k]):
+		return typesSame
+	}
+	return typesDistinct
 }
 
 // memberTypeEntityID is the ID owner's member type was emitted with.
@@ -167,6 +203,6 @@ func (p *Parser) isJavaLangType(name string, by classRef) bool {
 	if _, imported := p.importsFor(by.rel)[name]; imported {
 		return false
 	}
-	_, _, inPackage := p.resolveJavaTypeIn(name, by.rel, nil)
-	return !inPackage
+	_, _, inPackage, doubt := p.resolveJavaTypeIn(name, by.rel, nil)
+	return !inPackage && !doubt
 }

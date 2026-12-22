@@ -170,21 +170,11 @@ and SvelteKit's `$lib`, for references and calls alike.
 
 ### Requirement: Java type resolution spans a repo's module source roots
 
-A Java repository built by Gradle or Maven has one source root **per module**
-(`<module>/src/main/java`), so a fully-qualified name imported from a sibling
-module does not lie under the referrer's own source root. Resolution SHALL
-therefore probe the repo's other source roots of the same layout, after the
-referrer's own root, which continues to take precedence. A name found under
-exactly one root SHALL resolve; a name found under several SHALL resolve to
-none of them.
-
-An import that names an in-tree type but cannot be bound to exactly one file
-SHALL NOT be reported as an external dependency, since it is neither resolved nor
-third-party.
-
-Discovery SHALL be by bounded probing of the repo layout rather than a full tree
-walk, and SHALL depend only on repo content — never on filesystem enumeration
-order.
+Java SHALL probe other roots of the referrer's layout after its own; a full name under exactly one binds, under
+several none and is not external. A same-package simple name SHALL bind in its own directory, then in its module's
+roots its set compiles against (test: main, testFixtures; testFixtures: main), only when the occurrence excludes a
+nearer binding. Doubt, several matches or one in another set SHALL give no edge, marker or signature proof. Discovery
+SHALL be bounded and order-independent.
 
 #### Scenario: Type imported from a sibling module resolves
 
@@ -214,6 +204,32 @@ order.
 - **GIVEN** a repository whose sources are not under a `src/<phase>/java` layout
 - **THEN** resolution behaves exactly as before, probing the referrer's own root
   and the repository root only
+
+#### Scenario: A same-package name in a test binds to its module's main source
+
+- **GIVEN** `svc/src/main/java/org/u/ModuleUtils.java` declares `ModuleUtils.expand(String)`
+- **AND** `svc/src/test/java/org/u/TestExpansion.java`, in package `org.u` with no import, calls `ModuleUtils.expand("x")`
+- **AND** `other/src/main/java/org/u/ModuleUtils.java` declares the same type in another module
+- **WHEN** `TestExpansion.java` is parsed
+- **THEN** the call links to `expand` in `svc/src/main/java/org/u/ModuleUtils.java`
+
+#### Scenario: A test class shadowing a main class binds to the test's own
+
+- **GIVEN** `svc/src/main/java/org/u/Helper.java` and `svc/src/test/java/org/u/Helper.java` both declare `org.u.Helper`
+- **WHEN** a test in `svc/src/test/java/org/u` calls `run()` on a `Helper`
+- **THEN** the call links to the test's `Helper.run`, and main sources never bind a test class
+
+#### Scenario: A same-package name the module cannot prove gives no edge
+
+- **GIVEN** `org.u.Shared` declared under both `svc/src/main/java` and `svc/src/testFixtures/java`, and `org.u.ModuleUtils` under `svc/src/main/java`
+- **WHEN** a test under `svc/src/test/java/org/u` calls a method of `Shared`, and a class under `svc/src/integrationTest/java/org/u` calls `ModuleUtils.expand`
+- **THEN** neither call has an edge or a marker
+
+#### Scenario: A cross-root match an unread ancestor could shadow gives no edge
+
+- **GIVEN** `app/src/main/java/app/Listener.java` with `interface Listener { void changed(); }`, and `app/src/test/java/app/Screen.java` with `class Screen extends ext.Framework { static class K implements Listener { public void changed() {} } void go(Listener l) { l.changed(); } }`, where `ext.Framework` is outside the tree and declares a public nested `Listener` with `changed()`
+- **WHEN** `Screen.java` is parsed
+- **THEN** neither `Screen.K`'s parent nor `go`'s call links to `app/src/main/java/app/Listener.java`, and a proved same-type call in `Screen` keeps its link
 
 ### Requirement: Go types implement in-repo interfaces their declared methods satisfy
 
