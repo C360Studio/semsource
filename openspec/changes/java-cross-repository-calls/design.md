@@ -38,8 +38,9 @@ parent class from another repository (#838), classpath and version models.
 At the end of a walk parse the Java parser records, per type the file declares, its canonical name and per method
 name `methodCandidates` minus private ones, plus its constructors (`JavaDecls` beside `GoDecls`). Implicit
 candidates stay, with no target ID; so does a candidate whose ID the pass did not admit. Selection runs over all of
-them, and a call links only when the unique winner has an admitted ID: `new Key("abc")` on a record with an explicit
-`Key(int)` selects the implicit `Key(String)` and gets no edge. A path declaring a canonical name twice still
+them, and a call links only when the unique winner has an admitted ID. Keep implicit `Key(String)` and explicit
+`Key(int)`. Neither one-argument call emits an edge because two candidates accept one argument. Add `public Key() {
+this(0); }` to the same record. Only `new Key()` links to `Key()`. A path declaring a canonical name twice still
 counts as declaring it, and blocks every lookup of that name; an unrelated missing ID does not suppress a unique
 admitted method. Rejected: declared methods only (misses inherited calls); building after the pass from disk (the
 stale-input class PR #587 removed). Cost on osh-core: 13.6 s → 15.8 s per full pass.
@@ -86,7 +87,7 @@ once both repositories are indexed under one authority.
 | Same canonical name in B and C; twice in B beside C once | none; none |
 | Same simple name, different package in B and C | the imported one |
 | Overloads by arity, varargs; two same-arity overloads | one link; none |
-| Record with implicit `Key(String)` and explicit `Key(int)`, `new Key("abc")` / `new Key(3)` | none / `Key(int)` |
+| Record with implicit `Key(String)`, explicit `Key(int)` and `Key()`: `new Key("abc")`, `new Key(3)` / `new Key()` | none / `Key()` |
 | B's type extends a library collection | no method link; constructors link |
 | Package split across A and B, bare / imported | none / links |
 | A declares the canonical name too | A's own type |

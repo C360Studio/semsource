@@ -2,11 +2,11 @@
 
 ### Requirement: Java calls into another indexed repository resolve to that repository's admitted entity
 
-A Java call's receiver, static or `new` type that its occurrence binding proves to a canonical name outside the
-caller's tree, and that exactly one other Java path under the same authority declares once, SHALL emit a `calls`
-edge when its argument count selects one explicit candidate that path's last accepted full pass admitted, and none
-when that type has an unread ancestor. Otherwise no edge SHALL go to another repository; neither the pinned version
-nor the peer's disk SHALL be read.
+A call on a type proved outside the tree and declared once by exactly one other Java path of its authority SHALL
+link the one explicit candidate that path admitted and its argument count selects, reading neither the pinned
+version nor the peer's disk. Withhold peer method selection when an unread ancestor could supply a competing method.
+Constructors are never inherited and remain eligible under the same unique-arity and admission rules. Otherwise no
+edge SHALL go to another repository.
 
 #### Scenario: A method an imported interface inherits
 
@@ -24,14 +24,16 @@ nor the peer's disk SHALL be read.
 
 #### Scenario: An implicit constructor takes part in selection
 
-- **GIVEN** B declares `public record Key(String value) { public Key(int i) { this(String.valueOf(i)); } }`
-- **WHEN** A calls `new Key("abc")` and `new Key(3)`
-- **THEN** `new Key("abc")` emits no edge to B, and `new Key(3)` targets B's `Key(int)`
+- **GIVEN** B declares `public record Key(String value) { public Key(int i) { this(String.valueOf(i)); } public Key()
+  { this(0); } }`: implicit `Key(String)`, explicit `Key(int)` and `Key()`
+- **WHEN** A calls `new Key("abc")`, `new Key(3)` and `new Key()`
+- **THEN** neither one-argument call emits an edge, because two candidates accept one argument, and only `new Key()`
+  links, to B's `Key()`
 
 #### Scenario: A library ancestor withholds the peer type's methods
 
-- **GIVEN** B declares `public class Log extends java.util.ArrayList<String> { public boolean add(int count) {…} }`
-  with a constructor `Log()`
+- **GIVEN** B declares `public class Log extends java.util.ArrayList<String> { public Log() {} public boolean
+  add(int count) {…} }`
 - **WHEN** A calls `log.add("x")` on a `Log log`, and `new Log()`
 - **THEN** no edge targets B's `add(int)`, and `new Log()` targets B's `Log()`
 
