@@ -1240,7 +1240,7 @@ func (c *Component) walkPass(ctx context.Context, pw *pathWatcher) ([]*semsource
 // the pathWatcher, resolving cross-repository calls from a fresh registry read.
 func (c *Component) parseFileWithWatcher(ctx context.Context, pw *pathWatcher, filePath string) (*semsourceast.ParseResult, error) {
 	var peers passPeers
-	if pw.routes[strings.ToLower(filepath.Ext(filePath))] == "go" {
+	if lang := pw.routes[strings.ToLower(filepath.Ext(filePath))]; lang == "go" || lang == "java" {
 		peers = c.passPeers(pw)
 	}
 	return c.parseFile(ctx, pw, filePath, peers)
@@ -1284,9 +1284,16 @@ func (c *Component) parseFile(ctx context.Context, pw *pathWatcher, filePath str
 	if hasPeers {
 		pv.SetPeers(peers.lookup, peers.root)
 	}
+	jv, hasJavaPeers := parser.(javaPeerViewer)
+	if hasJavaPeers {
+		jv.SetPeers(peers.java)
+	}
 	res, err := parser.ParseFile(ctx, filePath)
 	if hasPeers {
 		pv.SetPeers(nil, "") // a long-lived parser holds no other path's views between parses
+	}
+	if hasJavaPeers {
+		jv.SetPeers(nil)
 	}
 	pw.parseMu.Unlock()
 	if err == nil && res != nil {

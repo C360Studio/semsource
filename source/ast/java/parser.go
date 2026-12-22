@@ -52,6 +52,11 @@ type Parser struct {
 	memberCache map[string]cachedMembers
 	classMemo   map[string]typeBinding // type-name resolution, this ParseFile only
 	classFields map[string]typedField
+
+	// peers resolves a type name proved to leave the tree to another indexed
+	// repository's admitted type (peers.go); nil outside a parse ast-source
+	// starts with a registry read.
+	peers PeerLookup
 }
 
 // NewParser creates a new Java AST parser.
@@ -153,6 +158,11 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 		}
 	}
 	fileEntity.Contains = childIDs
+	// A walk's parse carries what this file adds to its pass's peer view; a
+	// watch parse does not refresh the view (java-cross-repository-calls D1).
+	if ast.WalkScopeFrom(ctx) != nil {
+		result.JavaDecls = p.peerDeclsOf(relPath)
+	}
 
 	return result, nil
 }

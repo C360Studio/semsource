@@ -20,6 +20,10 @@ import (
 // `import a.b.C;` declarations. A wildcard import (`import a.b.*;`) cannot bind
 // a specific simple name, so it is kept only as the key "a.b.*", which no simple
 // name equals: onDemandImports reads it back as evidence of what a name can mean.
+// staticImportKey prefixes the extra key a single static import adds: a space
+// no Java name holds, so no lookup of a simple name meets it.
+const staticImportKey = "static "
+
 func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 	m := make(map[string]string)
 	for i := 0; i < int(root.NamedChildCount()); i++ {
@@ -29,6 +33,7 @@ func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 		}
 		raw := string(content[child.StartByte():child.EndByte()])
 		wildcard := strings.Contains(raw, "*")
+		static := strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(raw, "import")), "static")
 		for j := 0; j < int(child.NamedChildCount()); j++ {
 			n := child.NamedChild(j)
 			if n.Type() != "scoped_identifier" && n.Type() != "identifier" {
@@ -39,6 +44,12 @@ func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 				m[fqn+".*"] = fqn
 			} else if idx := strings.LastIndex(fqn, "."); idx >= 0 {
 				m[fqn[idx+1:]] = fqn
+				if static {
+					// Kept beside the binding so the name binds as before, but a
+					// static import never proves a type outside the tree to a peer
+					// lookup (java-cross-repository-calls D3).
+					m[staticImportKey+fqn[idx+1:]] = fqn
+				}
 			} else {
 				m[fqn] = fqn
 			}

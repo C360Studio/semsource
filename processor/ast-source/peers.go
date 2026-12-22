@@ -9,6 +9,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	semsourceast "github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/ast/golang"
+	"github.com/c360studio/semsource/source/ast/java"
 )
 
 // peerViewer is implemented by parsers that publish a view of the declarations
@@ -17,6 +18,13 @@ import (
 type peerViewer interface {
 	SetPeers(lookup golang.PeerLookup, rootModule string)
 	BuildView(results []*semsourceast.ParseResult, rootModule string) *golang.View
+}
+
+// javaPeerViewer is the Java parser's side of the same registry
+// (java-cross-repository-calls D1, D2).
+type javaPeerViewer interface {
+	SetPeers(lookup java.PeerLookup)
+	BuildView(results []*semsourceast.ParseResult) *java.View
 }
 
 // passPeers is what one pass, or one watch parse, of pw resolves
@@ -28,6 +36,7 @@ type peerViewer interface {
 // (one-shot-relationship-links D2).
 type passPeers struct {
 	lookup golang.PeerLookup
+	java   java.PeerLookup // other paths' Java views (java-cross-repository-calls D2)
 	root   string
 	err    error
 	inputs *golang.InputRecord
@@ -46,16 +55,39 @@ type peerRegistry struct {
 	reads map[*pathWatcher]peerRead
 }
 
-// peerRead is one path's last registry read.
+// peerRead is one path's last registry read: what it saw, and which
+// languages it resolves, so only an arrival of one of those wakes it
+// (java-cross-repository-calls D2).
 type peerRead struct {
 	authority entityid.Authority
 	owner     *Component
-	saw       map[*pathWatcher]bool
+	saw       map[peerKey]bool
+	langs     peerLangs
 }
 
+// peerLangs is which languages a reading path resolves calls of.
+type peerLangs struct{ goLang, java bool }
+
+func (l peerLangs) wants(key peerKey) bool {
+	if key.java {
+		return l.java
+	}
+	return l.goLang
+}
+
+// peerKey names one language's registration of a path: each language's
+// first view is an arrival a reader may have missed.
+type peerKey struct {
+	pw   *pathWatcher
+	java bool
+}
+
+// peerRegistration is a path's current views: view (Go) and java, either nil
+// when that language has none.
 type peerRegistration struct {
 	owner *Component
 	view  *golang.View
+	java  *java.View
 }
 
 func newPeerRegistry() *peerRegistry {
@@ -74,6 +106,17 @@ var processPeers = newPeerRegistry()
 // running path whose last read did not see it as owing a re-link, and starts
 // those paths' owners' re-link (one-shot-relationship-links D1).
 func (r *peerRegistry) install(authority entityid.Authority, owner *Component, pw *pathWatcher, view *golang.View) {
+	r.set(authority, owner, peerKey{pw: pw}, func(reg *peerRegistration) { reg.view = view })
+}
+
+// installJava is install for pw's Java view.
+func (r *peerRegistry) installJava(authority entityid.Authority, owner *Component, pw *pathWatcher, view *java.View) {
+	r.set(authority, owner, peerKey{pw: pw, java: true}, func(reg *peerRegistration) { reg.java = view })
+}
+
+// set replaces one language's view of key.pw through fill.
+func (r *peerRegistry) set(authority entityid.Authority, owner *Component, key peerKey, fill func(*peerRegistration)) {
+	pw := key.pw
 	r.mu.Lock()
 	if owner.peersClosed {
 		r.mu.Unlock()
@@ -84,12 +127,15 @@ func (r *peerRegistry) install(authority entityid.Authority, owner *Component, p
 		regs = make(map[*pathWatcher]peerRegistration)
 		r.paths[authority] = regs
 	}
-	_, known := regs[pw]
-	regs[pw] = peerRegistration{owner: owner, view: view}
+	reg, ok := regs[pw]
+	known := ok && reg.has(key.java)
+	reg.owner = owner
+	fill(&reg)
+	regs[pw] = reg
 	if !known {
 		var owed []*Component
 		for reader, read := range r.reads {
-			if reader != pw && read.authority == authority && !read.saw[pw] {
+			if reader != pw && read.authority == authority && read.langs.wants(key) && !read.saw[key] {
 				reader.relinkOwed.Store(true)
 				if !slices.Contains(owed, read.owner) {
 					owed = append(owed, read.owner)
@@ -116,11 +162,41 @@ func (r *peerRegistry) admit(owner *Component, fn func()) {
 	}
 }
 
-// withdraw removes pw's registration: its root no longer declares a module.
+// has reports whether reg holds a view of that language.
+func (reg peerRegistration) has(isJava bool) bool {
+	if isJava {
+		return reg.java != nil
+	}
+	return reg.view != nil
+}
+
+// withdraw removes pw's Go view: its root no longer declares a module.
 func (r *peerRegistry) withdraw(authority entityid.Authority, pw *pathWatcher) {
+	r.clear(authority, peerKey{pw: pw})
+}
+
+// withdrawJava removes pw's Java view: its pass parsed no Java file.
+func (r *peerRegistry) withdrawJava(authority entityid.Authority, pw *pathWatcher) {
+	r.clear(authority, peerKey{pw: pw, java: true})
+}
+
+func (r *peerRegistry) clear(authority entityid.Authority, key peerKey) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	delete(r.paths[authority], pw)
+	reg, ok := r.paths[authority][key.pw]
+	if !ok {
+		return
+	}
+	if key.java {
+		reg.java = nil
+	} else {
+		reg.view = nil
+	}
+	if reg.view == nil && reg.java == nil {
+		delete(r.paths[authority], key.pw)
+		return
+	}
+	r.paths[authority][key.pw] = reg
 }
 
 // open lets owner install again (a Start after a Stop).
@@ -162,29 +238,51 @@ func (r *peerRegistry) lookup(authority entityid.Authority, self *pathWatcher) g
 // read is lookup that, for a reader owner, records which registrations it
 // saw, under the same lock install marks with; without one it only reads.
 func (r *peerRegistry) read(authority entityid.Authority, self *pathWatcher, owner *Component) golang.PeerLookup {
+	lookup, _ := r.readBoth(authority, self, owner, peerLangs{goLang: true})
+	return lookup
+}
+
+// readBoth is read for both languages from one snapshot, recording for a
+// reader owner the languages self resolves.
+func (r *peerRegistry) readBoth(authority entityid.Authority, self *pathWatcher, owner *Component, langs peerLangs) (golang.PeerLookup, java.PeerLookup) {
 	var views []*golang.View
+	var javaViews []*java.View
+	take := func(reg peerRegistration) {
+		if reg.view != nil {
+			views = append(views, reg.view)
+		}
+		if reg.java != nil {
+			javaViews = append(javaViews, reg.java)
+		}
+	}
 	if owner == nil {
 		r.mu.RLock()
 		for pw, reg := range r.paths[authority] {
 			if pw != self {
-				views = append(views, reg.view)
+				take(reg)
 			}
 		}
 		r.mu.RUnlock()
 	} else {
 		r.mu.Lock()
-		saw := make(map[*pathWatcher]bool)
+		saw := make(map[peerKey]bool)
 		for pw, reg := range r.paths[authority] {
 			if pw != self {
-				views = append(views, reg.view)
-				saw[pw] = true
+				take(reg)
+				saw[peerKey{pw: pw}] = reg.view != nil
+				saw[peerKey{pw: pw, java: true}] = reg.java != nil
 			}
 		}
 		if !owner.peersClosed { // a walk still reading at Stop registers nothing
-			r.reads[self] = peerRead{authority: authority, owner: owner, saw: saw}
+			r.reads[self] = peerRead{authority: authority, owner: owner, saw: saw, langs: langs}
 		}
 		r.mu.Unlock()
 	}
+	return goLookup(views), java.Lookup(javaViews)
+}
+
+// goLookup serves an import path from the one view whose module path claims it.
+func goLookup(views []*golang.View) golang.PeerLookup {
 	if len(views) == 0 {
 		return nil
 	}
@@ -215,17 +313,31 @@ func (c *Component) passPeers(pw *pathWatcher) passPeers {
 	if c.peers == nil {
 		return passPeers{}
 	}
-	if _, ok := pw.parsers["go"].(peerViewer); !ok {
+	_, hasGo := pw.parsers["go"].(peerViewer)
+	_, hasJava := pw.parsers["java"].(javaPeerViewer)
+	if !hasGo && !hasJava {
 		return passPeers{}
 	}
-	root, err := golang.ReadRootModule(pw.root)
-	if err != nil {
-		return passPeers{err: err}
+	var out passPeers
+	if hasGo {
+		root, err := golang.ReadRootModule(pw.root)
+		if err != nil {
+			out.err = err
+		}
+		out.root = root
 	}
+	var reader *Component
 	if c.frozen() {
-		return passPeers{lookup: c.peers.read(c.authority, pw, c), root: root}
+		reader = c
 	}
-	return passPeers{lookup: c.peers.lookup(c.authority, pw), root: root}
+	lookup, javaLookup := c.peers.readBoth(c.authority, pw, reader, peerLangs{goLang: hasGo, java: hasJava})
+	if hasGo && out.err == nil {
+		out.lookup = lookup
+	}
+	if hasJava {
+		out.java = javaLookup
+	}
+	return out
 }
 
 // installView publishes pw's view after a full pass. The candidate is built
@@ -237,6 +349,10 @@ func (c *Component) passPeers(pw *pathWatcher) passPeers {
 // shortcut: watch-only edits reach peers at the next sweep; upgrade if sweeps are disabled in practice
 func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool, peers passPeers) {
 	if c.peers == nil || ctx.Err() != nil {
+		return
+	}
+	c.installJavaView(pw, results, accepted)
+	if _, ok := pw.parsers["go"].(peerViewer); !ok {
 		return
 	}
 	if peers.err != nil {
@@ -261,4 +377,29 @@ func (c *Component) installView(ctx context.Context, pw *pathWatcher, results []
 		return
 	}
 	c.peers.install(c.authority, c, pw, view)
+}
+
+// installJavaView publishes pw's Java view after a full pass, under
+// installView's rule: only a pass whose publications were all accepted
+// replaces the previous view (java-cross-repository-calls D2).
+//
+// shortcut: watch-only edits reach peers at the next sweep, as for Go; upgrade if sweeps are disabled in practice
+func (c *Component) installJavaView(pw *pathWatcher, results []*semsourceast.ParseResult, accepted bool) {
+	parser, ok := pw.parsers["java"].(javaPeerViewer)
+	if !ok {
+		return
+	}
+	if !accepted {
+		c.logger.Info("Java type view not refreshed: a publication of this pass was refused; other repositories keep linking to the previous view",
+			"path", pw.root)
+		return
+	}
+	pw.parseMu.Lock()
+	view := parser.BuildView(results)
+	pw.parseMu.Unlock()
+	if view == nil {
+		c.peers.withdrawJava(c.authority, pw)
+		return
+	}
+	c.peers.installJava(c.authority, c, pw, view)
 }
