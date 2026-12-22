@@ -40,10 +40,10 @@ Sibling fixtures (javac 21, javap): origin/main gives 7 wrong call edges and mis
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **1. A nearer unread ancestor or type variable that could supply the name withholds it (recommended).** That
-  holds for a miss and for a farther match, same directory included: `Screen extends ext.Framework` with a nested
-  `Error` beside `app/Error.java` links neither `Screen.Kid.log` (main's wrong edge) nor `app.Error.report` (the first
-  design's). Cost: three Vaadin-form links (first trial) and `type_scope_test`'s `Merge`. Option B: skip unread ones (#813).
+- **1. A nearer unread ancestor or type variable that could supply the name withholds it (recommended).** That holds for
+  a miss and for a farther match, same directory included: `Screen extends ext.Framework` with a nested `Error` beside
+  `app/Error.java` links neither `Screen.Kid.log` (main's wrong edge) nor `app.Error.report` (the first design's). Cost:
+  three Vaadin-form links (first trial) and `type_scope_test`'s `Merge`. Option B: skip unread ones (#813).
 - **2. A bounded miss never proves `java.lang` (recommended, the judge's rule).** A same-package type in a module
   `siblingSourceRoots` does not reach (`services/billing/core`) or in a jar cannot turn into `java.lang`, so `Hub2`
   gets no wrong link at either depth. Cost: an override across packages whose parameters are bare built-in names, with
