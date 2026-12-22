@@ -311,10 +311,14 @@ func (p *Parser) collectTypeMembers(node *sitter.Node, content []byte, scope []s
 				cm.addMethod(child, content)
 			case "constructor_declaration":
 				if child.ChildByFieldName("name") != nil {
-					cm.ctors = append(cm.ctors, callableSignature(child, content, true, cm.typeVars))
+					sig := callableSignature(child, content, true, cm.typeVars)
+					sig.access = fieldAccessOf(child, content)
+					cm.ctors = append(cm.ctors, sig)
 				}
 			case "compact_constructor_declaration":
-				cm.ctors = append(cm.ctors, callableSignature(node, content, true, cm.typeVars))
+				sig := callableSignature(node, content, true, cm.typeVars)
+				sig.access = fieldAccessOf(child, content)
+				cm.ctors = append(cm.ctors, sig)
 			default:
 				p.collectTypeMembers(child, content, cm.methodScope, cm.typeVars, byScope)
 			}
@@ -403,6 +407,7 @@ func (cm *classMembers) addMethod(decl *sitter.Node, content []byte) {
 		sig.access = accessPublic
 		if hasModifier(decl, content, "static") {
 			sig.access = accessPrivate
+			sig.ifaceStatic = true
 		}
 	}
 	cm.methods[name] = append(cm.methods[name], sig)
@@ -670,7 +675,11 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 	// (the judge's ruling on #833's third review).
 	if _, imported := p.importsFor(relPath)[typeName]; imported && isBuiltinType(typeName) {
 		cm, rel, fqn, _, _ := p.dottedOuter(typeName, relPath, scope, shadows)
-		return typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
+		b := typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
+		if _, static := p.importsFor(relPath)[staticImportKey+typeName]; static {
+			b.proved = "" // as bareClass: a static import proves nothing (java-cross-repository-calls D3)
+		}
+		return b
 	}
 	// A primitive binds to no type.
 	if isBuiltinType(typeName) && typeName == strings.ToLower(typeName) {
@@ -691,6 +700,9 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 	b := p.bareClass(typeName, relPath, scope)
 	if b.crossRoot && shadows[typeName] {
 		return typeBinding{withheld: true}
+	}
+	if b.proved != "" && shadows[typeName] {
+		return typeBinding{external: b.external, withheld: true} // a local type or type variable is nearer
 	}
 	return b
 }
@@ -717,6 +729,12 @@ func (p *Parser) bareClass(typeName, fromRelPath, scope string) typeBinding {
 		if b.crossRoot && p.nearerMayBind(self, fromRelPath, typeName) {
 			return typeBinding{withheld: true}
 		}
+		// An import leaving the tree proves its name only when no enclosing
+		// scope could bind it nearer (java-cross-repository-calls D3): the
+		// marker stays as written, the proof goes.
+		if b.proved != "" && p.nearerMayBindProof(self, fromRelPath, typeName) {
+			return typeBinding{external: b.external, withheld: true}
+		}
 		return b
 	}
 	// A top-level type of the REFERRER's own file cannot be shadowed by an import,
@@ -736,7 +754,11 @@ func (p *Parser) bareClass(typeName, fromRelPath, scope string) typeBinding {
 		if ext != "" && p.fqnIsAmbiguous(ext) {
 			return typeBinding{}
 		}
-		return typeBinding{external: ext, proved: ext, withheld: doubt}
+		b := typeBinding{external: ext, proved: ext, withheld: doubt}
+		if _, static := p.importsFor(fromRelPath)[staticImportKey+typeName]; static {
+			b.proved = "" // a static import keeps its marker and proves nothing
+		}
+		return b
 	}
 	if m := p.fileMembers(defRel)[typeName]; m != nil {
 		_, imported := p.importsFor(fromRelPath)[typeName]
@@ -820,15 +842,57 @@ func (p *Parser) nearerMayBind(self *classMembers, relPath, name string) bool {
 	return p.unreadAncestor(classRef{cm: self, rel: relPath}, name)
 }
 
+// nearerMayBindProof is nearerMayBind for a name proved outside the tree:
+// an unresolved bare ancestor is unread whatever its spelling, since a
+// bounded miss cannot prove it java.lang (#830, #836; review round 1 on #837).
+// Only an ancestor proved to be java.lang.X, or a listed JDK type without that
+// member, is read.
+func (p *Parser) nearerMayBindProof(self *classMembers, relPath, name string) bool {
+	if self == nil {
+		return true
+	}
+	if _, isVar := self.typeVars[name]; isVar {
+		return true
+	}
+	visited := map[string]bool{classKey(classRef{cm: self, rel: relPath}): true}
+	level := []classRef{{cm: self, rel: relPath}}
+	for depth := 0; depth < ancestorDepthCap && len(level) > 0; depth++ {
+		for _, cr := range level {
+			for _, super := range cr.cm.supers {
+				b := p.bindingOf(super, cr.rel, outerScope(cr.cm.scope()))
+				if b.cm != nil {
+					continue
+				}
+				if b.withheld || b.proved == "" {
+					return true
+				}
+				if rest, ok := strings.CutPrefix(b.proved, "java.lang."); ok && !strings.Contains(rest, ".") {
+					continue // a java.lang type declares no member type a call reaches
+				}
+				if members, listed := jdkMemberTypes[b.proved]; !listed || slices.Contains(members, name) {
+					return true
+				}
+			}
+		}
+		level, _ = p.nextAncestors(level, visited, name)
+	}
+	return len(level) > 0
+}
+
 // resolveWritten resolves a type name as written in relPath inside the type at
 // scope, inside a method body or signature whose visible type variables and
 // local types are shadows (nil elsewhere).
 func (p *Parser) resolveWritten(typeName, relPath, scope string, shadows map[string]bool) (cm *classMembers, rel, external string) {
-	if len(shadows) == 0 {
-		return p.resolveClass(typeName, relPath, scope)
-	}
-	b := p.bindWritten(typeName, relPath, scope, shadows)
+	b := p.writtenBinding(typeName, relPath, scope, shadows)
 	return b.cm, b.rel, b.external
+}
+
+// writtenBinding is resolveWritten's binding with its proof.
+func (p *Parser) writtenBinding(typeName, relPath, scope string, shadows map[string]bool) typeBinding {
+	if len(shadows) == 0 {
+		return p.bindingOf(typeName, relPath, scope)
+	}
+	return p.bindWritten(typeName, relPath, scope, shadows)
 }
 
 // importsMemberType reports a simple name that relPath's single-type import
@@ -861,6 +925,9 @@ func (p *Parser) importsMemberType(name, relPath string) bool {
 func (p *Parser) importedType(fqn, relPath string, minSegs int) (cm *classMembers, rel string, inTree bool) {
 	if defRel, ok := p.fqnToRelPath(fqn, relPath); ok {
 		return p.fileMembers(defRel)[simpleTypeName(fqn)], defRel, true
+	}
+	if p.fqnIsAmbiguous(fqn) {
+		return nil, "", true // in the tree more than once: doubt, never external
 	}
 	segs := strings.Split(fqn, ".")
 	for i := len(segs) - 1; i >= minSegs; i-- {
@@ -911,7 +978,10 @@ func (p *Parser) dottedBinding(typeName, first, rest, relPath, scope string, sha
 	if !inTree {
 		b.external = typeName
 	}
+	_, static := p.importsFor(relPath)[staticImportKey+first]
 	switch {
+	case ofqn != "" && static:
+		// The marker stays as written; a static import proves nothing (D3).
 	case ofqn != "":
 		b.proved = ofqn + "." + rest
 	case !doubt && first == strings.ToLower(first):
@@ -1795,10 +1865,27 @@ func methodShadows(node *sitter.Node, content []byte) (sig, body map[string]bool
 // beside them when bound, resolve to one type. Types that resolve to nothing
 // may match: the name then gives no edge either way.
 func (p *Parser) oneType(types []string, scope string, shadows map[string]bool, prev typedField, bound bool) bool {
-	cm, rel, ext := p.resolveWritten(types[0], p.selfRel, scope, shadows)
+	b := p.writtenBinding(types[0], p.selfRel, scope, shadows)
+	// Every declaration must prove the same type: an in-tree class, or one
+	// proved name outside the tree. An unknown or withheld binding, or an
+	// equal marker that proves nothing, withholds (java-cross-repository-calls D3).
+	proof := func(b typeBinding) string {
+		switch {
+		case b.withheld:
+			return ""
+		case b.cm != nil:
+			return classKey(classRef{cm: b.cm, rel: b.rel})
+		case b.proved != "":
+			return "external " + b.proved
+		}
+		return ""
+	}
+	want := proof(b)
+	if want == "" {
+		return false
+	}
 	same := func(typeName, declRel, declScope string, shadows map[string]bool) bool {
-		ocm, orel, oext := p.resolveWritten(typeName, declRel, declScope, shadows)
-		return typeName != "" && ocm == cm && orel == rel && oext == ext
+		return typeName != "" && proof(p.writtenBinding(typeName, declRel, declScope, shadows)) == want
 	}
 	for _, t := range types[1:] {
 		if !same(t, p.selfRel, scope, shadows) {
@@ -2215,19 +2302,27 @@ func (p *Parser) callTargetID(node *sitter.Node, content []byte, cs callScope) s
 		// Resolve the type name as written in its DECLARING file — for an
 		// inherited field that is the ancestor's file, whose package and
 		// imports may bind the simple name differently than this one's.
-		cm, rel, external := p.resolveWritten(decl.typeName, decl.declRel, decl.declScope, decl.shadows)
-		if external != "" {
-			return "external:" + external + "." + method
-		}
-		return p.methodIDIn(classRef{cm: cm, rel: rel}, method, argc)
+		return p.callOn(p.writtenBinding(decl.typeName, decl.declRel, decl.declScope, decl.shadows), method, argc)
 	}
 	// Not a declared variable: treat the name as a type, i.e. a static call,
 	// bound as any type written in this body is (review round 1 on #832).
-	cm, rel, external := p.resolveWritten(name, cs.relPath, cs.scope, cs.shadows)
-	if external != "" {
-		return "external:" + external + "." + method
+	return p.callOn(p.writtenBinding(name, cs.relPath, cs.scope, cs.shadows), method, argc)
+}
+
+// callOn resolves a call of method with argc arguments on a receiver of the
+// type b binds: an in-tree overload, else the overload of another indexed
+// repository's admitted type when b proves its name (peerType), else the
+// external marker.
+func (p *Parser) callOn(b typeBinding, method string, argc int) string {
+	if t := p.peerType(b); t != nil && argc >= 0 {
+		if id, ok := selectPeer(t.Methods[method], argc); ok {
+			return id
+		}
 	}
-	return p.methodIDIn(classRef{cm: cm, rel: rel}, method, argc)
+	if b.cm == nil && b.external != "" {
+		return "external:" + b.external + "." + method
+	}
+	return p.methodIDIn(classRef{cm: b.cm, rel: b.rel}, method, argc)
 }
 
 // methodIDIn resolves a call with argc arguments to the one in-repo overload
@@ -2249,9 +2344,21 @@ func (p *Parser) methodIDIn(start classRef, method string, argc int) string {
 // constructor has no constructor entity, so it emits nothing rather than a
 // dangling target; so does a call no single constructor accepts.
 func (p *Parser) constructorTargetID(node *sitter.Node, content []byte, cs callScope) string {
+	// o.new Inner() names a member of o's type, not the Inner in scope here,
+	// so it never consults another repository's view (review round 1 on #837).
+	// In-tree resolution is unchanged.
+	qualified := false
+	for i := 0; i < int(node.ChildCount()); i++ {
+		qualified = qualified || node.Child(i).Type() == "."
+	}
 	typeName := p.extractTypeReference(node.ChildByFieldName("type"), content)
-	cm, rel, _ := p.resolveWritten(typeName, cs.relPath, cs.scope, cs.shadows)
+	b := p.writtenBinding(typeName, cs.relPath, cs.scope, cs.shadows)
+	cm, rel := b.cm, b.rel
 	argc := argCount(node)
+	if t := p.peerType(b); t != nil && argc >= 0 && !qualified {
+		id, _ := selectPeer(t.Ctors, argc)
+		return id
+	}
 	if cm == nil || argc < 0 {
 		return ""
 	}

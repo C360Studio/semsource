@@ -425,6 +425,12 @@ type ParseResult struct {
 	// built from (go-cross-repository-call-edges R1-A). Opaque outside
 	// source/ast/golang; nothing keeps it past the pass.
 	GoDecls any `json:"-"`
+
+	// JavaDecls is the Java parser's counterpart of GoDecls: the file's types
+	// with the call candidates its parse collected, which the owning pass's
+	// peer view is built from (java-cross-repository-calls D1). Opaque outside
+	// source/ast/java; nothing keeps it past the pass.
+	JavaDecls any `json:"-"`
 }
 
 // AllTriples returns all triples from all entities in the parse result

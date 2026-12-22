@@ -16,6 +16,10 @@ import (
 // another package — so `extends` / `implements` / field-type edges connect
 // instead of dangling (task #46, code-reference-resolution).
 
+// staticImportKey prefixes the extra key a single static import adds: a space
+// no Java name holds, so no lookup of a simple name meets it.
+const staticImportKey = "static "
+
 // extractImportMap builds simpleName -> fully-qualified name from a file's
 // `import a.b.C;` declarations. A wildcard import (`import a.b.*;`) cannot bind
 // a specific simple name, so it is kept only as the key "a.b.*", which no simple
@@ -29,6 +33,12 @@ func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 		}
 		raw := string(content[child.StartByte():child.EndByte()])
 		wildcard := strings.Contains(raw, "*")
+		static := false
+		for j := 0; j < int(child.ChildCount()); j++ {
+			if child.Child(j).Type() == "static" {
+				static = true
+			}
+		}
 		for j := 0; j < int(child.NamedChildCount()); j++ {
 			n := child.NamedChild(j)
 			if n.Type() != "scoped_identifier" && n.Type() != "identifier" {
@@ -39,6 +49,12 @@ func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 				m[fqn+".*"] = fqn
 			} else if idx := strings.LastIndex(fqn, "."); idx >= 0 {
 				m[fqn[idx+1:]] = fqn
+				if static {
+					// Kept beside the binding so the name binds as before, but a
+					// static import never proves a type outside the tree to a peer
+					// lookup (java-cross-repository-calls D3).
+					m[staticImportKey+fqn[idx+1:]] = fqn
+				}
 			} else {
 				m[fqn] = fqn
 			}
@@ -355,13 +371,14 @@ func (p *Parser) siblingSourceRoots(fromRelPath string) []string {
 		return nil
 	}
 	if roots, ok := p.sourceRoots[layout]; ok {
-		return roots
+		return visibleRoots(fromRelPath, roots)
 	}
 	var roots []string
 	// Modules sit one or two levels below the repo root in practice
 	// (`sensorhub-core/...`, `lib-ogc/swe-common-core/...`).
-	for _, depth := range []string{"*", "*/*"} {
-		pattern := filepath.Join(p.repoRoot, filepath.FromSlash(depth+"/"+layout))
+	// The repository root may itself be a module (review round 1 on #837).
+	for _, depth := range []string{"", "*/", "*/*/"} {
+		pattern := filepath.Join(p.repoRoot, filepath.FromSlash(depth+layout))
 		matches, err := filepath.Glob(pattern)
 		if err != nil {
 			continue
@@ -378,7 +395,43 @@ func (p *Parser) siblingSourceRoots(fromRelPath string) []string {
 		p.sourceRoots = make(map[string][]string)
 	}
 	p.sourceRoots[layout] = roots
-	return roots
+	return visibleRoots(fromRelPath, roots)
+}
+
+// visibleRoots keeps the roots a referrer's compilation can see: production
+// code (src/main) sees no other source set, a test or other set sees every
+// root (review round 2 on #837).
+func visibleRoots(fromRelPath string, roots []string) []string {
+	if sourceSet(fromRelPath) != "main" {
+		return roots
+	}
+	var out []string
+	for _, r := range roots {
+		if visibleFrom(fromRelPath, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sourceSet names the build-tool source set a path lies in (the <set> of
+// src/<set>/java), or "" outside that layout.
+func sourceSet(rel string) string {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i := 0; i+2 < len(parts); i++ {
+		if parts[i] == "src" && parts[i+2] == "java" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
+// visibleFrom reports whether rel, a file or source root, can be on the
+// classpath of the file from: a main source set sees only main sources and
+// sources outside any recognised layout, which stay uncertain.
+func visibleFrom(from, rel string) bool {
+	set := sourceSet(rel)
+	return sourceSet(from) != "main" || set == "" || set == "main"
 }
 
 // layoutSuffix returns a glob for the build-tool layout a source root ends with,

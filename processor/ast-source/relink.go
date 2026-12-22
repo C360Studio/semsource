@@ -117,8 +117,14 @@ func (c *Component) relinkGuard(pw *pathWatcher) func([]*semsourceast.ParseResul
 				return fmt.Errorf("%w: %s changed", errRelinkRefused, r.Path)
 			}
 		}
-		if ok, key := peers.inputs.CoveredBy(pw.seedInputs); !ok {
-			return fmt.Errorf("%w: resolution input %q", errRelinkRefused, key)
+		// Module, workspace and package inputs are Go's: a path with no Go
+		// parser records none, and still refuses on its hashes and failures
+		// above (java-cross-repository-calls D2). A Go path missing its record
+		// still refuses.
+		if _, hasGo := pw.parsers["go"]; hasGo {
+			if ok, key := peers.inputs.CoveredBy(pw.seedInputs); !ok {
+				return fmt.Errorf("%w: resolution input %q", errRelinkRefused, key)
+			}
 		}
 		if pw.routes[".go"] == "go" {
 			now := checkInputs(pw.root, results)
