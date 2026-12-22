@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	semsourceast "github.com/c360studio/semsource/source/ast"
@@ -327,5 +328,43 @@ func TestJavaOnlyMixedFrozenGuard(t *testing.T) {
 	f2.finishSeed(ca2)
 	if got := lastCalls(t, client2, caller); !slices.Equal(got, []any{javaGetExt}) {
 		t.Fatalf("a mixed A with no Go record re-linked: calls %v", got)
+	}
+}
+
+// TestJavaPeerRegistryConcurrent: installs, withdrawals and reads of both
+// languages from many goroutines leave a consistent table; run with -race,
+// which is what checks the locking.
+//
+// spec: code-call-graph / Java calls into another indexed repository resolve to that repository's admitted entity
+func TestJavaPeerRegistryConcurrent(t *testing.T) {
+	reg := newPeerRegistry()
+	owner := &Component{}
+	paths := []*pathWatcher{{}, {}, {}, {}}
+	view := &java.View{Types: map[string]*java.PeerType{"org.b.Block": {}}}
+	var wg sync.WaitGroup
+	for i, pw := range paths {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				reg.installJava(peerAuth, owner, pw, view)
+				reg.install(peerAuth, owner, pw, nil)
+				_, lookup := reg.readBoth(peerAuth, paths[(i+1)%len(paths)], owner, peerLangs{goLang: true, java: true})
+				if lookup != nil {
+					_ = lookup("org.b.Block")
+				}
+				reg.withdraw(peerAuth, pw)
+				reg.withdrawJava(peerAuth, pw)
+			}
+			reg.installJava(peerAuth, owner, pw, view)
+		}()
+	}
+	wg.Wait()
+	reg.mu.RLock()
+	defer reg.mu.RUnlock()
+	for _, pw := range paths {
+		if r := reg.paths[peerAuth][pw]; r.java != view || r.view != nil {
+			t.Fatalf("final registration: java=%v go=%v, want only the Java view", r.java != nil, r.view != nil)
+		}
 	}
 }

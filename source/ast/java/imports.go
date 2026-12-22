@@ -16,14 +16,14 @@ import (
 // another package — so `extends` / `implements` / field-type edges connect
 // instead of dangling (task #46, code-reference-resolution).
 
-// extractImportMap builds simpleName -> fully-qualified name from a file's
-// `import a.b.C;` declarations. A wildcard import (`import a.b.*;`) cannot bind
-// a specific simple name, so it is kept only as the key "a.b.*", which no simple
-// name equals: onDemandImports reads it back as evidence of what a name can mean.
 // staticImportKey prefixes the extra key a single static import adds: a space
 // no Java name holds, so no lookup of a simple name meets it.
 const staticImportKey = "static "
 
+// extractImportMap builds simpleName -> fully-qualified name from a file's
+// `import a.b.C;` declarations. A wildcard import (`import a.b.*;`) cannot bind
+// a specific simple name, so it is kept only as the key "a.b.*", which no simple
+// name equals: onDemandImports reads it back as evidence of what a name can mean.
 func extractImportMap(root *sitter.Node, content []byte) map[string]string {
 	m := make(map[string]string)
 	for i := 0; i < int(root.NamedChildCount()); i++ {

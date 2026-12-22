@@ -51,6 +51,15 @@ public class Log extends java.util.ArrayList<String> { public Log() {} public bo
 	"src/main/java/org/b/data/Mode.java": `package org.b.data;
 public enum Mode { ON; public void flip() {} }
 `,
+	"src/main/java/org/b/data/Money.java": `package org.b.data;
+public class Money { public boolean equals(Money m) { return true; } }
+`,
+	"src/main/java/org/b/data/Job.java": `package org.b.data;
+public interface Job { boolean equals(Job j); }
+`,
+	"src/main/java/org/b/data/Amount.java": `package org.b.data;
+public class Amount { @Override public boolean equals(Object o) { return true; } public String toString() { return ""; } }
+`,
 	"src/main/java/org/b/data/Plain.java": `package org.b.data;
 public class Plain { public void go() {} }
 `,
@@ -71,6 +80,9 @@ public class Thing { public void t() {} }
 `,
 	"src/main/java/api/Client.java": `package api;
 public class Client { public void send() {} }
+`,
+	"src/main/java/api/Faults.java": `package api;
+public class Faults { public static class Error { public void raise() {} } }
 `,
 	"src/main/java/api/Outer.java": `package api;
 public class Outer { public static class Client { public void send() {} } }
@@ -109,6 +121,15 @@ class Logs { void lg(Log log) { log.add("x"); new Log(); } }
 	"src/main/java/app/Modes.java": `package app;
 import org.b.data.Mode;
 class Modes { void md(Mode m) { Mode.values(); m.flip(); } }
+`,
+	"src/main/java/app/Objects.java": `package app;
+import org.b.data.Amount;
+import org.b.data.Job;
+import org.b.data.Money;
+import org.b.data.Plain;
+class Objects {
+    void obj(Money money, Job j, Amount a, Plain p, Object o) { money.equals(o); j.equals(o); a.equals(o); a.toString(); p.hashCode(); }
+}
 `,
 	"src/main/java/app/Plains.java": `package app;
 import org.b.data.Plain;
@@ -152,6 +173,10 @@ import static api.Outer.Client;
 class StaticTwice {
     void st(boolean f) { if (f) { Client c = new Client(); c.send(); } else { Client c = new Client(); c.send(); } }
 }
+`,
+	"src/main/java/app/StaticErr.java": `package app;
+import static api.Faults.Error;
+class StaticErr { void se(Error e) { e.raise(); } }
 `,
 	"src/main/java/app/Direct.java": `package app;
 import api.Client;
@@ -316,6 +341,13 @@ func TestPeerCallsSiblingShapes(t *testing.T) {
 		// An enum's implicit values() is the unique winner and has no entity:
 		// the marker stays; its declared flip() links.
 		"md": {"external:org.b.data.Mode.values", "b:Mode.java:2:flip"},
+		// java.lang.Object is every class's and interface's ancestor: a
+		// covariant equals(Money) or equals(Job) does not win against
+		// Object.equals(Object) (javap: Object.equals), while an override of
+		// equals(Object) or toString() links, and Object's own hashCode() has no
+		// entity.
+		"obj": {"external:org.b.data.Money.equals", "external:org.b.data.Job.equals", "b:Amount.java:2:equals",
+			"b:Amount.java:2:toString", "external:org.b.data.Plain.hashCode"},
 		// The implicit default constructor has no entity.
 		"pl": {"b:Plain.java:2:go"},
 		// The imported Util is B's, not C's of another package.
@@ -326,8 +358,10 @@ func TestPeerCallsSiblingShapes(t *testing.T) {
 		"imp": {"b:Helper.java:2:run"},
 		// A's own org.dup2.Thing wins over B's.
 		"th": {"a:Thing.java:2:t"},
-		// A static import keeps its marker and proves nothing.
+		// A static import keeps its marker and proves nothing, a name spelled
+		// like a java.lang type included.
 		"si": {"external:api.Outer.Client.send"},
+		"se": {"external:api.Faults.Error.raise"},
 		// The control: an ordinary import links.
 		"dir": {"b:Client.java:2:send"},
 		// lib.Base's member Client binds nearer (javac: lib.Base.Client.send).

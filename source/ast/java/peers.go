@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/c360studio/semsource/source/ast"
 )
@@ -91,9 +92,22 @@ func (p *Parser) peerDeclsOf(relPath string) *passDecls {
 		// blanks it: it takes part in selection and is never a target.
 		t := &PeerType{Methods: make(map[string][]PeerCallable)}
 		if !p.unreadMethodSupplier(start) {
-			for _, name := range p.memberMethodNames(start) {
+			names := p.memberMethodNames(start)
+			// A record or enum already carries Record's or Enum's members
+			// (addImplicit); any other class or interface has Object's.
+			withObject := cm.kind != ast.TypeStruct && cm.kind != ast.TypeEnum
+			if withObject {
+				for _, m := range objectMembers {
+					if !slices.Contains(names, m.name) {
+						names = append(names, m.name)
+					}
+				}
+			}
+			for _, name := range names {
 				var cands []PeerCallable
+				var declared []callableSig
 				for _, c := range p.methodCandidates(start, name) {
+					declared = append(declared, c.sig)
 					if c.sig.access == accessPrivate {
 						continue // never callable from another type
 					}
@@ -101,6 +115,9 @@ func (p *Parser) peerDeclsOf(relPath string) *passDecls {
 						ID:     p.callableID(c.decl.cm.methodScope, name, c.decl.rel, c.sig.suffix),
 						params: c.sig.params, varargs: c.sig.varargs, ambiguous: c.ambiguous,
 					})
+				}
+				if withObject {
+					cands = append(cands, objectCandidates(name, declared)...)
 				}
 				if len(cands) > 0 {
 					t.Methods[name] = cands
@@ -124,6 +141,47 @@ func (p *Parser) peerDeclsOf(relPath string) *passDecls {
 		pd.types[canonical] = t
 	}
 	return pd
+}
+
+// objectMember is one method java.lang.Object declares, by name and erased
+// parameter types (JDK 21), which every class inherits and every interface
+// declares implicitly (JLS 4.3.2, 9.2).
+type objectMember struct {
+	name  string
+	types []string
+}
+
+var objectMembers = []objectMember{
+	{"equals", []string{"Object"}}, {"hashCode", nil}, {"toString", nil}, {"getClass", nil},
+	{"notify", nil}, {"notifyAll", nil}, {"wait", nil}, {"wait", []string{"long"}},
+	{"wait", []string{"long", "int"}}, {"clone", nil}, {"finalize", nil},
+}
+
+// objectCandidates is Object's members named name that no declaration of the
+// same parameter types overrides, as implicit candidates with no target: a
+// covariant equals(Money) then competes with equals(Object), as javac sees it.
+func objectCandidates(name string, declared []callableSig) []PeerCallable {
+	var out []PeerCallable
+	for _, m := range objectMembers {
+		if m.name != name {
+			continue
+		}
+		overridden := slices.ContainsFunc(declared, func(sig callableSig) bool {
+			if sig.varargs || len(sig.types) != len(m.types) {
+				return false
+			}
+			for i, t := range sig.types {
+				if strings.TrimPrefix(t, "java.lang.") != m.types[i] {
+					return false
+				}
+			}
+			return true
+		})
+		if !overridden {
+			out = append(out, PeerCallable{params: len(m.types)})
+		}
+	}
+	return out
 }
 
 // methodFreeJDK lists JDK supertypes that declare no method, so reading them

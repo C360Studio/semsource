@@ -670,7 +670,11 @@ func (p *Parser) bindWritten(typeName, relPath, scope string, shadows map[string
 	// (the judge's ruling on #833's third review).
 	if _, imported := p.importsFor(relPath)[typeName]; imported && isBuiltinType(typeName) {
 		cm, rel, fqn, _, _ := p.dottedOuter(typeName, relPath, scope, shadows)
-		return typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
+		b := typeBinding{cm: cm, rel: rel, external: fqn, proved: fqn, withheld: cm == nil && fqn == ""}
+		if _, static := p.importsFor(relPath)[staticImportKey+typeName]; static {
+			b.proved = "" // as bareClass: a static import proves nothing (java-cross-repository-calls D3)
+		}
+		return b
 	}
 	// A primitive binds to no type.
 	if isBuiltinType(typeName) && typeName == strings.ToLower(typeName) {
