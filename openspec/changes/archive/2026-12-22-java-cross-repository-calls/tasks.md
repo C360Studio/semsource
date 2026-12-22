@@ -39,4 +39,4 @@
 
 ## 4. Archive
 
-- [ ] 4.1 Archive this change after the approving review record.
+- [x] 4.1 Archive this change after the approving review record.
