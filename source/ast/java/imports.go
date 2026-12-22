@@ -371,7 +371,7 @@ func (p *Parser) siblingSourceRoots(fromRelPath string) []string {
 		return nil
 	}
 	if roots, ok := p.sourceRoots[layout]; ok {
-		return roots
+		return visibleRoots(fromRelPath, roots)
 	}
 	var roots []string
 	// Modules sit one or two levels below the repo root in practice
@@ -395,7 +395,43 @@ func (p *Parser) siblingSourceRoots(fromRelPath string) []string {
 		p.sourceRoots = make(map[string][]string)
 	}
 	p.sourceRoots[layout] = roots
-	return roots
+	return visibleRoots(fromRelPath, roots)
+}
+
+// visibleRoots keeps the roots a referrer's compilation can see: production
+// code (src/main) sees no other source set, a test or other set sees every
+// root (review round 2 on #837).
+func visibleRoots(fromRelPath string, roots []string) []string {
+	if sourceSet(fromRelPath) != "main" {
+		return roots
+	}
+	var out []string
+	for _, r := range roots {
+		if visibleFrom(fromRelPath, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sourceSet names the build-tool source set a path lies in (the <set> of
+// src/<set>/java), or "" outside that layout.
+func sourceSet(rel string) string {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for i := 0; i+2 < len(parts); i++ {
+		if parts[i] == "src" && parts[i+2] == "java" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
+// visibleFrom reports whether rel, a file or source root, can be on the
+// classpath of the file from: a main source set sees only main sources and
+// sources outside any recognised layout, which stay uncertain.
+func visibleFrom(from, rel string) bool {
+	set := sourceSet(rel)
+	return sourceSet(from) != "main" || set == "" || set == "main"
 }
 
 // layoutSuffix returns a glob for the build-tool layout a source root ends with,

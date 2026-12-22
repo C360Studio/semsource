@@ -352,14 +352,15 @@ func (p *Parser) peerType(b typeBinding) *PeerType {
 // treeMayDeclare reports a file of the caller's own tree that could declare
 // canonical or an enclosing type of it: any .java file whose path ends with
 // the package path and a type name of the canonical name, at any depth, so
-// any source root or module of the tree counts.
+// any source root or module of the tree counts, provided the caller's own
+// compilation can see it (visibleFrom).
 func (p *Parser) treeMayDeclare(canonical string) bool {
 	files := p.treeJavaFiles()
 	segs := strings.Split(canonical, ".")
 	for i := len(segs); i >= 2; i-- {
 		want := strings.Join(segs[:i], "/") + ".java"
 		for _, rel := range files[segs[i-1]+".java"] {
-			if rel == want || strings.HasSuffix(rel, "/"+want) {
+			if (rel == want || strings.HasSuffix(rel, "/"+want)) && visibleFrom(p.selfRel, rel) {
 				return true
 			}
 		}

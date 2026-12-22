@@ -141,7 +141,7 @@ public class Client { public void send() {} }
 public class Faults { public static class Error { public void raise() {} } }
 `,
 	"src/main/java/api/Outer.java": `package api;
-public class Outer { public static class Client { public void send() {} } }
+public class Outer { public static class Client { public Client() {} public void send() {} } }
 `,
 }
 
@@ -704,4 +704,60 @@ func TestPeerCallsBareAncestorProvesNothing(t *testing.T) {
 	if !maps.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
+}
+
+// testDoubles is a caller whose production code imports api types B declares,
+// while its test source set holds doubles of the same names: production code
+// compiles without them (javac), so they never bind its names.
+var testDoubles = map[string]string{
+	"src/test/java/api/Client.java": `package api;
+public class Client { public Client() {} public void send() {} }
+`,
+	"src/test/java/api/Outer.java": `package api;
+public class Outer { public static class Client { public Client() {} public void send() {} } }
+`,
+	"src/main/java/app/Use.java": `package app;
+import api.Client;
+import api.Outer;
+class Use {
+    void call(Client c) { c.send(); }
+    void qual(api.Client c) { c.send(); }
+    void nest(Outer.Client c) { c.send(); new Outer.Client(); }
+    void nestq(api.Outer.Client c) { c.send(); new api.Outer.Client(); }
+}
+`,
+	"src/test/java/app/UseTest.java": `package app;
+import api.Client;
+class UseTest { void tcall(Client c) { c.send(); new Client(); } }
+`,
+}
+
+// spec: code-call-graph / Java calls into another indexed repository resolve to that repository's admitted entity
+func TestPeerCallsMainSeesNoTestSources(t *testing.T) {
+	test := map[string][]string{"tcall": {"a:Client.java:2:send", "a:Client.java:2:Client"}}
+	t.Run("with B", func(t *testing.T) {
+		got := peerCalls(t, testDoubles, &peerRepo{project: "b", files: peerB})
+		want := map[string][]string{
+			"call": {"b:Client.java:2:send"}, "qual": {"b:Client.java:2:send"},
+			"nest":  {"b:Outer.java:2:send", "b:Outer.java:2:Client"},
+			"nestq": {"b:Outer.java:2:send", "b:Outer.java:2:Client"},
+			"tcall": test["tcall"],
+		}
+		if !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("got  %v\nwant %v", got, want)
+		}
+	})
+	t.Run("without B", func(t *testing.T) {
+		got := peerCalls(t, testDoubles)
+		want := map[string][]string{
+			"call": {"external:api.Client.send"}, "qual": {"external:api.Client.send"},
+			// A dotted marker stays as written.
+			"nest":  {"external:Outer.Client.send"},
+			"nestq": {"external:api.Outer.Client.send"},
+			"tcall": test["tcall"],
+		}
+		if !maps.EqualFunc(got, want, slices.Equal) {
+			t.Errorf("got  %v\nwant %v", got, want)
+		}
+	})
 }
