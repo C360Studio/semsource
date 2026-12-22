@@ -1,6 +1,7 @@
 # Most document passages fit what the default Tier 1 model reads
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:811d808fd0a4
 
 Track: quick (modifies one existing `doc-passage-chunking` Requirement; no new Requirement, exported name, boot path,
 durability or gate file; no `design_paths` are configured).
