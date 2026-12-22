@@ -5,12 +5,12 @@
 
 ## 1. Measurement (the mini, isolated compose project, high ports)
 
-- [ ] 1.1 Corpus: `git archive` of the branch base minus `scripts/scorecard/`; `test-matcher.sh`,
+- [x] 1.1 Corpus: `git archive` of the branch base minus `scripts/scorecard/`; `test-matcher.sh`,
   `check-discrimination.py` and `check-composition.py` pass on it.
 - [ ] 1.2 Baseline: image from the branch base, fresh graph, Tier 1 (`mvp.json`), `run.sh` with default repeats;
   `down -v`.
 - [ ] 1.3 Candidate: the same with `ceiling: 1500`; `down -v`; `compare.sh` per band.
-- [ ] 1.4 Re-count passages over 512 tokens with the model's tokenizer on this repository and SemEngine alpha.18's
+- [x] 1.4 Re-count passages over 512 tokens with the model's tokenizer on this repository and SemEngine alpha.18's
   docs at the shipped bounds.
 - [ ] 1.5 Results summary under `scripts/scorecard/results/` and on #787.
 
