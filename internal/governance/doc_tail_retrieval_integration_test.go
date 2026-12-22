@@ -179,7 +179,7 @@ func buildOversizedTailDoc(t *testing.T) string {
 
 	// Three padding sections come before the tail so the marker's section is genuinely
 	// the tail, not an artifact of a short document. Each sentence repeats enough times
-	// to clear the splitter's 2000/400/3500 (ceiling/floor/hardMax) bounds several times
+	// to clear the splitter's 1500/400/3500 (ceiling/floor/hardMax) bounds several times
 	// over (handler/doc/splitter.go), so the document yields multiple passages.
 	const (
 		overviewSentence = "Use exponential backoff with jitter when a call fails. "

@@ -37,8 +37,9 @@ type passageBounds struct {
 
 // defaultBounds are the passage size bounds used by splitPassages, and so by
 // every production caller. This is the single place today's shipped values —
-// 2000/400/3500 — are recorded.
-var defaultBounds = passageBounds{ceiling: 2000, floor: 400, hardMax: 3500}
+// 1500/400/3500 — are recorded. The 1,500-byte ceiling keeps most prose
+// passages inside the default Tier 1 model's 512-token window (#787).
+var defaultBounds = passageBounds{ceiling: 1500, floor: 400, hardMax: 3500}
 
 // passage is one retrievable slice of a document. Start and End are byte
 // offsets into the original content, and Body is exactly content[Start:End] —
