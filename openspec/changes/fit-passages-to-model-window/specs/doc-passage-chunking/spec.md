@@ -8,8 +8,6 @@ passage's title, a two-character separator and its body, cut at 4,000 characters
 (graph-embedding `max_text_len`). No passage body SHALL exceed the hard maximum of 3,500 bytes,
 whatever structure surrounds it, so a passage whose title is at most 498 characters is never cut by
 the substrate.
-The embedding model may read less than the substrate's cut; the share of passages longer than the
-default Tier 1 model's window SHALL be stated where a user enables Tier 1.
 
 #### Scenario: A document larger than the truncation limit is ingested
 
