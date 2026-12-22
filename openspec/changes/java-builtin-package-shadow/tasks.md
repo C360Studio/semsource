@@ -7,32 +7,44 @@
 ## 1. Tests in `source/ast/java`, each fixture compiled with javac 21 per source set and checked with javap
 
 - [ ] 1.1 Links, exact edge sets: same-package `Error`, `String`, `Record` overrides in `main` (`SubBase`); a `Boolean`
-  receiver, an `Error` receiver and construction of the package's types (`Use`); a parent `extends Error` binding the
-  package's `Error` with no `builtin:` marker, and a control keeping `builtin:Error`; an explicit `import java.lang.Boolean`
-  override of a `java.lang`-typed parent (`Flags2`); a `test` subclass of a `main` class over `main`'s `model.Error`
-  (`BaseTest`); `main`'s `Integer` beside a test-only `app.Integer` stays `java.lang` (`SubCounter`).
+  receiver (an interface) and an `Error` receiver and construction (concrete) of the package's types (`Use`); a parent
+  `extends Error` binding the package's `Error` with no `builtin:` marker, and a control keeping `builtin:Error`; an
+  explicit `import java.lang.Boolean` override of a `java.lang`-typed parent (`Flags2`); a `test` subclass over `main`'s
+  `model.Error` (`BaseTest`); `main`'s `Integer` beside a test-only `app.Integer` (`SubCounter`); `Hub`'s unique call;
+  #830's `Warn`; the judge's `Screen` without `Framework`, linking `e.report()` to `app.Error.report`; a proved
+  same-type call in `Screen`.
 - [ ] 1.2 Guards, no wrong edge: the issue's `Child`; `Error`/`String` in `model` and `Object` in `obj` against their
   `java.lang` namesakes from another package (`Logger`, `Keeper`), with `Record` as control; an explicit
   `java.lang.Boolean` import beside the package's `Boolean` (`Flags`); a nested `Error` (`Nest`); an unread ancestor
-  supplying `Error` (`Screen.Kid`); a class type variable named `Error` (`Box`); another module's same package
-  (`Hub2`, and `Hub`'s only candidate keeps its link). Each wrong edge reproduced on `origin/main` first.
+  supplying `Error` on a miss (`Screen.Kid`) and over a same-directory `app/Error.java` (`Screen.go(Error e) {
+  e.report(); }`, javac calls `Framework.Error.report`); a class type variable `Error` (`Box`); `Hub2` with `core` at
+  `core/` and at `services/billing/core/`; an explicit `java.lang.Error` against a bare `Error` in another package
+  (`couldOnlyBe` proves nothing), in ordinary and adapted comparisons and type arguments. Each wrong edge reproduced
+  on `origin/main` or the first design first.
 - [ ] 1.3 Existing expectations that change, each read against Java: `type_scope_test` (the package's `Error` and an
   enclosing member `Exception` are read; `Merge`'s `Comparable` under an unread ancestor is unproved, decision 1); the
-  #835 `rv7` control moves its unread ancestor from `Serializable` (now listed) to `java.util.RandomAccess`.
+  #835 `rv7` control moves its unread ancestor from `Serializable` (now listed) to `java.util.RandomAccess`; any
+  cross-package override of bare built-in parameters that now gives no link (decision 2).
 
 ## 2. Implementation
 
-- [ ] 2.1 `bindWritten`: a capitalized built-in name binds through `bareClass`; with no match, `provesJavaLang` proves
-  `java.lang.<name>` only when every nearer binding is excluded (enclosing members, type variables and unread
-  ancestors via `nearerMayBind`; file; single-type import; `packageFile`; another module by `fqnToRelPath`), else
-  withheld. Method shadows withhold. `paramType`, `isJavaLangType` and `parentIDs` read that proof; `importHidesBuiltin`
-  goes; `bindingOf` withholds a binding that needs itself. `jdkMemberTypes` gains the seven listed JDK interfaces.
+- [ ] 2.1 `bindWritten`: a capitalized built-in name binds through the shared lookup. At each scope accept a proved
+  nearer binding first; for a builtin spelling, withhold a farther match whenever a nearer type variable or unread
+  ancestor could supply the name, including in the same directory (existing scope checks: `memberTypeOwner`,
+  `nearerMayBind`); carry that result through every consumer without retry. Use `packageFile` for positive package
+  matches under #835; remove the cross-module FQN probe and `provesJavaLang`'s inference from a miss. Only a winning
+  explicit import or qualified binding establishes `java.lang` identity; an unresolved bare spelling does not across
+  lookup contexts; equality holds where lookup is demonstrably equivalent after excluding nearer shadows (#830's
+  `Warn`); doubt keeps both candidates. `paramType` (ordinary, adapted, type arguments) and `couldOnlyBe` never recover
+  discarded proof. Rendering stays separate: `parentIDs`' `builtin:` and `isJavaLangType` never take a withheld result.
+  `importHidesBuiltin` goes; `bindingOf` withholds a binding that needs itself; `jdkMemberTypes` gains the seven
+  listed JDK interfaces. #835's lookup stays bounded and order-independent.
 - [ ] 2.2 This delta; `docs/design/code-edges-by-language.md` and `ROADMAP.md` lines, if either names the limit.
 
 ## 3. Verification
 
 - [ ] 3.1 Rerun the osh-core `235c0ea` comparison against `origin/main` with the built code and post it, inspecting
-  every gained, lost and retargeted edge against source.
+  every gained, lost and retargeted edge against source, and reporting the same-type links decision 2 withholds.
 - [ ] 3.2 `scripts/ateam mutate` on the changed lines: no unexplained survivor.
 - [ ] 3.3 `task lint` (exit code), `task verify`, `go test -race -tags=integration ./source/ast/java/`.
 
