@@ -1,6 +1,7 @@
 # A Java name spelled like a java.lang type binds as any simple name does
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:376403b3348d
 
 Track: quick (one capability, `code-reference-resolution`; two Requirements' text changes and five scenarios are added;
 no Requirement added, no exported surface, boot path, `design_paths` or gate file). Implements #834.
