@@ -1,6 +1,7 @@
 package ts
 
 import (
+	"html"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -33,7 +34,7 @@ func collectLiterals(n *sitter.Node, source []byte, out []string) []string {
 		}
 		return append(out, b.String())
 	case "template_string":
-		var b literalBuilder
+		b := literalBuilder{template: true}
 		for i := 0; i < int(n.ChildCount()); i++ {
 			c := n.Child(i)
 			if c.Type() != "template_substitution" {
@@ -43,7 +44,7 @@ func collectLiterals(n *sitter.Node, source []byte, out []string) []string {
 			if b.Len() > 0 {
 				out = append(out, b.String())
 			}
-			b = literalBuilder{}
+			b = literalBuilder{template: true}
 			out = collectLiterals(c, source, out)
 		}
 		// An empty value (a template ending in a substitution) is left to
@@ -62,14 +63,28 @@ func collectLiterals(n *sitter.Node, source []byte, out []string) []string {
 // than store a replacement character no source spells.
 type literalBuilder struct {
 	strings.Builder
-	high rune // pending high surrogate, or 0
+	high     rune // pending high surrogate, or 0
+	template bool // a template's physical line breaks evaluate to LF
 }
+
+// lineBreaks normalizes a template's physical CRLF and CR to LF, as
+// JavaScript evaluates them; an explicit \r escape is an escape_sequence and
+// keeps its CR.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func (b *literalBuilder) add(n *sitter.Node, source []byte) {
 	switch n.Type() {
 	case "string_fragment":
 		b.flushHigh()
-		b.WriteString(n.Content(source))
+		if b.template {
+			b.WriteString(lineBreaks.Replace(n.Content(source)))
+		} else {
+			b.WriteString(n.Content(source))
+		}
+	case "html_character_reference":
+		// Only a quoted JSX attribute holds one (&amp;, &#38;): JSX decodes it.
+		b.flushHigh()
+		b.WriteString(html.UnescapeString(n.Content(source)))
 	case "escape_sequence":
 		r, text := decodeEscape(n.Content(source))
 		switch {
@@ -177,11 +192,13 @@ func sameNode(a, b *sitter.Node) bool {
 }
 
 // DestructuredLiterals returns, for each binding of a destructuring
-// declarator, its own defaults' literals plus those of the declarator's shared
-// type annotation and initializer (D3).
+// declarator, its own defaults' literals plus those of the shared initializer
+// (D3). The type annotation is not shared: in
+// `let { mode = "light" }: { mode?: "light" | "dark" } = $props()` its member
+// types describe single bindings, so copying it would give every sibling them.
 func DestructuredLiterals(binding, pattern, declarator *sitter.Node, source []byte) []string {
 	own := BindingDefaultLiterals(binding, pattern, source)
-	return append(own, Literals(source, declarator.ChildByFieldName("type"), declarator.ChildByFieldName("value"))...)
+	return append(own, Literals(source, declarator.ChildByFieldName("value"))...)
 }
 
 // ClassLiterals returns a class declaration's literals without those of the
@@ -189,6 +206,15 @@ func DestructuredLiterals(binding, pattern, declarator *sitter.Node, source []by
 // fields and the constructor, which is never minted, stay on the class.
 func ClassLiterals(class *sitter.Node, source []byte) []string {
 	var out []string
+	// `@Controller("/api") export class Api`: the export statement holds the
+	// class's decorators.
+	if parent := class.Parent(); parent != nil && parent.Type() == "export_statement" {
+		for i := 0; i < int(parent.ChildCount()); i++ {
+			if c := parent.Child(i); c.Type() == "decorator" {
+				out = collectLiterals(c, source, out)
+			}
+		}
+	}
 	for i := 0; i < int(class.ChildCount()); i++ {
 		c := class.Child(i)
 		if c.Type() != "class_body" {
@@ -197,15 +223,43 @@ func ClassLiterals(class *sitter.Node, source []byte) []string {
 		}
 		for j := 0; j < int(c.ChildCount()); j++ {
 			m := c.Child(j)
-			if m.Type() == "method_definition" {
-				if name := m.ChildByFieldName("name"); name != nil && name.Content(source) != "constructor" {
-					continue
-				}
+			// The TS grammar puts a member's decorators before it in the class
+			// body; a minted method's go to the method (MemberDecorators).
+			if m.Type() == "decorator" || m.Type() == "comment" || isMintedMethod(m, source) {
+				continue
+			}
+			for _, d := range MemberDecorators(m) {
+				out = collectLiterals(d, source, out)
 			}
 			out = collectLiterals(m, source, out)
 		}
 	}
 	return out
+}
+
+func isMintedMethod(n *sitter.Node, source []byte) bool {
+	if n.Type() != "method_definition" {
+		return false
+	}
+	name := n.ChildByFieldName("name")
+	return name != nil && name.Content(source) != "constructor"
+}
+
+// MemberDecorators returns the decorators the TS grammar places before a class
+// member as its preceding siblings in the class body, in source order; the JS
+// grammar nests them in the member, which walking the member already covers.
+func MemberDecorators(member *sitter.Node) []*sitter.Node {
+	var ds []*sitter.Node
+	for s := member.PrevSibling(); s != nil; s = s.PrevSibling() {
+		if s.Type() == "comment" {
+			continue
+		}
+		if s.Type() != "decorator" {
+			break
+		}
+		ds = append([]*sitter.Node{s}, ds...)
+	}
+	return ds
 }
 
 // TopLevelLiterals returns the literals of root's statements that no minted

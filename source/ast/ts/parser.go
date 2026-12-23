@@ -813,7 +813,7 @@ func (p *Parser) extractMethod(node *sitter.Node, source []byte, filePath, lang,
 	entity.StartLine = lineNum
 	entity.EndLine = endLine
 	entity.Visibility = p.determineMethodVisibility(node, source)
-	entity.SetLiterals(Literals(source, node))
+	entity.SetLiterals(Literals(source, append(MemberDecorators(node), node)...))
 
 	var metadata string
 	if p.hasModifier(node, "async") {

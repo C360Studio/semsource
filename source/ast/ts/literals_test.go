@@ -54,6 +54,7 @@ func assertLiterals(t *testing.T, got map[string][]string, key string, want ...s
 	}
 }
 
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
 func TestLiterals_DeclarationsHoldTheirOwn(t *testing.T) {
 	got := parseLiterals(t, "api.ts", `import { x } from "./x";
 export { y } from "./y";
@@ -96,6 +97,7 @@ if (dev) { console.log("dev-only"); }
 	assertLiterals(t, got, "file", "/health", "ok", "dev-only")
 }
 
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
 func TestLiterals_TemplatesAndEscapes(t *testing.T) {
 	got := parseLiterals(t, "tpl.ts", "export function route(base: string, q: string) { return `${base}/flowbuilder/flows`; }\n"+
 		"export function query(base: string, q: string) { return `${base}/graph/triples?${q}`; }\n"+
@@ -120,6 +122,7 @@ func TestLiterals_TemplatesAndEscapes(t *testing.T) {
 	assertLiterals(t, got, "const:cont", "ab")
 }
 
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
 func TestLiterals_DestructuredBindingsHoldOwnDefaults(t *testing.T) {
 	got := parseLiterals(t, "props.ts", `export let { endpoint = "/runs", title = "Runs" } = props();
 export const { a: renamed = "r", nested: { deep = "d" } = {}, plain } = load("shared");
@@ -134,6 +137,7 @@ export const [first = "f", second] = ["x"];
 	assertLiterals(t, got, "const:second", "x")
 }
 
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
 func TestLiterals_BoundedAndDeduplicated(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("export function many() {\n")
@@ -149,6 +153,7 @@ func TestLiterals_BoundedAndDeduplicated(t *testing.T) {
 	}
 }
 
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
 func TestLiterals_JavaScriptFile(t *testing.T) {
 	got := parseLiterals(t, "server.js", `const express = require("express");
 app.get("/api/flows", handler);
@@ -156,4 +161,69 @@ export default { route: "/default" };
 `)
 	assertLiterals(t, got, "const:express", "express")
 	assertLiterals(t, got, "file", "/api/flows", "/default")
+}
+
+// Round 1 finding 1: a typed pattern's annotation describes single bindings,
+// so a sibling never receives another binding's literal types.
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
+func TestLiterals_TypedDestructuringSharesOnlyTheInitializer(t *testing.T) {
+	got := parseLiterals(t, "typed.ts", `export let { mode = "light", title = "Hello" }: { mode?: "light" | "dark"; title?: string } = props("init");
+`)
+	assertLiterals(t, got, "var:mode", "light", "init")
+	assertLiterals(t, got, "var:title", "Hello", "init")
+}
+
+// Round 1 finding 2: a class decorator under an export, and a method decorator
+// in either grammar shape (TS: a sibling before the method; JS: nested in it).
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
+func TestLiterals_DecoratorsGoToWhatTheyDecorate(t *testing.T) {
+	src := `@Controller("/api") export class Api {
+	@Get("/runs") load() { return "ok"; }
+	@Field("fd") x = 1;
+	/* c */ @Get("/c") // between
+	commented() {}
+}
+`
+	for _, name := range []string{"api.ts", "api.tsx", "api.js", "api.jsx"} {
+		t.Run(name, func(t *testing.T) {
+			got := parseLiterals(t, name, src)
+			assertLiterals(t, got, "class:Api", "/api", "fd")
+			assertLiterals(t, got, "method:load", "/runs", "ok")
+			assertLiterals(t, got, "method:commented", "/c")
+			assertLiterals(t, got, "file")
+		})
+	}
+}
+
+// Round 1 finding 3: JSX decodes character references in a quoted attribute;
+// a JavaScript string keeps &amp; as text.
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
+func TestLiterals_JSXAttributeCharacterReferences(t *testing.T) {
+	src := `export const C = () => <a href="/path?s=a&amp;q=b&#38;r=c&#x26;t=d" />;
+export const plain = "a&amp;b";
+`
+	for _, name := range []string{"c.tsx", "c.jsx", "c.js"} {
+		t.Run(name, func(t *testing.T) {
+			got := parseLiterals(t, name, src)
+			assertLiterals(t, got, "function:C", "/path?s=a&q=b&r=c&t=d")
+			assertLiterals(t, got, "const:plain", "a&amp;b")
+		})
+	}
+}
+
+// Round 1 finding 4: a template's physical CRLF or CR evaluates to LF; an
+// explicit \r escape keeps its CR.
+// spec: code-reference-resolution / TypeScript, JavaScript and Svelte symbols record their string literals
+func TestLiterals_TemplateLineBreaksAreLF(t *testing.T) {
+	src := "export const q = `select\r\nfrom`;\r\n" +
+		"export function r(x) { return `a\r\n${x}\rb`; }\r\n" +
+		"export const e = `x\\r\\ny`;\r\n"
+	for _, name := range []string{"q.ts", "q.js"} {
+		t.Run(name, func(t *testing.T) {
+			got := parseLiterals(t, name, src)
+			assertLiterals(t, got, "const:q", "select\nfrom")
+			assertLiterals(t, got, "function:r", "a\n", "\nb")
+			assertLiterals(t, got, "const:e", "x\r\ny")
+		})
+	}
 }
