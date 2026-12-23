@@ -18,6 +18,51 @@ import (
 // follows up with a deterministic tool on the IDs it wants.
 const maxGraphMatches = 25
 
+// firstPassPerType is how many rows one entity type may take before every
+// other type has had its chance (#809: on a repository with its history, 25
+// commits hid a dependency the question named).
+const firstPassPerType = 12
+
+// fillByType picks the rows to show from matches, which arrive best first:
+// select up to rows matches in rank order, initially taking up to perType of
+// each type. Fill remaining slots with the highest-ranked skipped matches
+// regardless of type. Show the selected matches in original rank order. A
+// type is the ID's type segment; an empty segment is a type of its own.
+func fillByType(matches []graphMatch, rows, perType int) []graphMatch {
+	if len(matches) <= rows {
+		return matches
+	}
+	picked := make([]bool, len(matches))
+	taken := make(map[string]int)
+	n := 0
+	for i, m := range matches {
+		if n == rows {
+			break
+		}
+		if taken[m.Type] < perType {
+			picked[i] = true
+			taken[m.Type]++
+			n++
+		}
+	}
+	for i := range matches {
+		if n == rows {
+			break
+		}
+		if !picked[i] {
+			picked[i] = true
+			n++
+		}
+	}
+	out := make([]graphMatch, 0, rows)
+	for i, m := range matches {
+		if picked[i] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // titlePredicate carries an entity's human-readable name.
 const titlePredicate = "dc.terms.title"
 
@@ -109,7 +154,8 @@ func objectScalar(v any) string {
 type graphSearchReply = gtypes.QueryResponse[gtypes.GlobalSearchData]
 
 // deriveMatches turns the substrate's word-search matches into a bounded
-// ranked list, in the substrate's own order (best first). Nothing is invented:
+// ranked list, in the substrate's own order (best first), the rows chosen by
+// fillByType. Nothing is invented:
 // the ID, label, and score are the substrate's; the type is the ID's own type
 // segment; properties are the matched entity's own triple objects. The label
 // falls back to the entity's dc.terms.title only when the substrate sent none.
@@ -136,9 +182,7 @@ func deriveMatches(text *gtypes.TextSearchData) (matches []graphMatch, total int
 		matches = append(matches, gm)
 	}
 	total = max(text.Matched, len(matches))
-	if len(matches) > maxGraphMatches {
-		matches = matches[:maxGraphMatches]
-	}
+	matches = fillByType(matches, maxGraphMatches, firstPassPerType)
 	truncated = text.Truncated || len(matches) < total
 	return matches, total, truncated
 }
@@ -182,7 +226,7 @@ func embeddingAlone(data *gtypes.GlobalSearchData) bool {
 }
 
 // deriveVectorMatches renders the embedding search's hits, in its order, as
-// bounded matches carrying their vector_rank. The hit's similarity is left
+// bounded matches carrying their vector_rank, the rows chosen by fillByType. The hit's similarity is left
 // out: it is a cosine, on neither the word nor the merged scale, and
 // relevance must not carry a third. The hits are IDs only, so no label or
 // property renders. searchGraph asks the embedding search for at most
@@ -194,12 +238,10 @@ func deriveVectorMatches(raw json.RawMessage) (matches []graphMatch, total int, 
 	}
 	matches = []graphMatch{}
 	for n, hit := range semantic.Results {
-		if n == maxGraphMatches {
-			break
-		}
 		matches = append(matches, graphMatch{ID: hit.EntityID, Type: entityTypeSegment(hit.EntityID), Repository: repositoryOf(hit.EntityID), VectorRank: n + 1})
 	}
 	total = len(semantic.Results)
+	matches = fillByType(matches, maxGraphMatches, firstPassPerType)
 	truncated = total > len(matches) || total >= gtypes.MaxSimilarityLimit
 	return matches, total, truncated, true
 }

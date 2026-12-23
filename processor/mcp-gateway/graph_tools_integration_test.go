@@ -153,7 +153,7 @@ func TestIntegration_GraphSearchUnreadableReplyDisclosesUnknown(t *testing.T) {
 			if err := json.Unmarshal(data, &req); err != nil {
 				return nil, err
 			}
-			want := map[string]any{"query": "how does readiness gating work", "limit": float64(maxGraphMatches)}
+			want := map[string]any{"query": "how does readiness gating work", "limit": float64(gtypes.MaxSimilarityLimit)}
 			if !jsonEqual(req, want) {
 				t.Errorf("request = %v, want exactly %v", req, want)
 			}

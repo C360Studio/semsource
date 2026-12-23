@@ -257,14 +257,16 @@ func withoutBodies(raw []byte) []byte {
 // can follow up on the IDs worth reading.
 //
 // The request is the substrate's GlobalSearchRequest, decoded strictly: only
-// the query and the match limit are sent. The limit is the result cap, so the
-// substrate ranks and bounds the reply itself and reports the true total in
-// matched.
+// the query and the match limit are sent. The limit is the substrate's
+// maximum, not the 25 rows shown: the substrate ranks, bounds and fits the
+// reply itself and reports the true total in matched, and fillByType picks
+// the rows from the fetched list so one entity type cannot fill them all
+// (#809). The answer text and community groups count the fetched list.
 func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in GraphSearchInput) (*mcp.CallToolResult, any, error) {
 	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
-	data, err := json.Marshal(gtypes.GlobalSearchRequest{Query: in.Query, Limit: maxGraphMatches})
+	data, err := json.Marshal(gtypes.GlobalSearchRequest{Query: in.Query, Limit: gtypes.MaxSimilarityLimit})
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
