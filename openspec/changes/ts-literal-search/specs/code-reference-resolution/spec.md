@@ -26,6 +26,13 @@ entity ID SHALL change.
 - **WHEN** the file is parsed
 - **THEN** `Api` records `/api` only and `load` records `/runs` only
 
+#### Scenario: Each destructured binding holds its own default
+
+- **GIVEN** a Svelte script with `let { endpoint = "/runs", title = "Runs" } = $props()`
+- **WHEN** the file is parsed
+- **THEN** `endpoint` records `/runs` and not `Runs`
+- **AND** `title` records `Runs` and not `/runs`
+
 #### Scenario: Top-level script statements go to the component
 
 - **GIVEN** a Svelte component whose script calls `onMount(() => fetch("/x"))` at its top level and imports `"./y"`

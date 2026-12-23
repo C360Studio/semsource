@@ -56,8 +56,11 @@ that also carries a query string or a second path segment around a substitution 
 - function, arrow-function const, method, interface, type alias, enum: the whole declaration node.
 - class: the class node with `method_definition` children skipped (`skip`), since each method holds its own;
   field initializers, including arrow-function fields, stay on the class (they are not methods here).
-- const/var with a plain name: its declarator (type annotation and initializer). A destructuring declarator gives
-  every binding the initializer's literals, as Go's multi-name `var` with one multi-value initializer does.
+- const/var with a plain name: its declarator (type annotation and initializer). In a destructuring declarator,
+  each binding holds literals from its own default expression plus those of the shared initializer. A sibling's
+  default stays with that sibling. The binding nodes come from the `CollectPatternBindings` walk both extractors
+  already run; in `let { endpoint = "/runs", title = "Runs" } = $props()`, `endpoint` holds `/runs` only and
+  `title` holds `Runs` only.
 - `.ts`/`.js` file entity: every top-level statement that is not one of the above declarations, nor an
   `import`/`export … from` statement (module specifiers are already import edges). An `export` wrapping a
   declaration counts as that declaration. Svelte component entity: the same rule over the script's top level.
@@ -66,7 +69,8 @@ that also carries a query string or a second path segment around a substitution 
 
 ### D4. Tool text and nothing else outside the parsers
 
-The `code_search` description says "Go, TypeScript, JavaScript and Svelte" where it says "Go only". The
+The `code_search` description's literal sentence is reworded so Go, TypeScript, JavaScript and Svelte symbols are
+all found by an exact string literal, and only Go symbols by a struct tag key. The
 predicates, bounds, partitions, seed client and ranking guard are unchanged, so the existing guard test still covers
 "literals stay out of ranking text".
 
