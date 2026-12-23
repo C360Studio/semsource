@@ -1,0 +1,21 @@
+# #787 A/B overlay: own project (-p ab787), loopback high ports, fixed corpus and config.
+services:
+  semsource:
+    image: ab787-semsource:${AB_LABEL:?set AB_LABEL}
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:28080:8080"
+    volumes: !override
+      - /private/tmp/claude-501/s/327029931543/scratchpad/cfg:/etc/semsource:ro
+      - /private/tmp/claude-501/s/327029931543/scratchpad/dogfood:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:28222:4222"
+      - "127.0.0.1:28223:8222"
+    restart: "no"
+  semembed:
+    restart: "no"

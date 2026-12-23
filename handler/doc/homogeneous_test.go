@@ -14,6 +14,8 @@ import (
 //
 // The block is UNDER the 1,500-byte ceiling, so no size-based path could ever reach it.
 // These tests pin the trigger that does.
+//
+// spec: doc-passage-chunking / Splitting is deterministic and respects document structure
 func TestKeyValueGroupsDetection(t *testing.T) {
 	tests := []struct {
 		name       string

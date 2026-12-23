@@ -18,7 +18,8 @@ retrieval ranks by — while `DocSection` keeps the verbatim immediate heading f
 Passage IDs are `{org}.semsource.web.{system}.chunk.{path-slug}-{ordinal}`, derived from the parent path
 and ordinal alone so they are deterministic, total, and collision-free. Every passage body stays under
 the substrate's embedding truncation limit. The embedding model may read less: the default one reads 512
-tokens, and about 5% of Markdown passages are longer (a known limit, #787). Passages left behind when a document shrinks are marked `entity.lifecycle.stale`
+tokens, and prose is divided at 1,500 bytes so that about 1% of Markdown passages are longer, mostly
+long tables and identifier-dense prose (#787, #840). Passages left behind when a document shrinks are marked `entity.lifecycle.stale`
 rather than deleted.
 
 ## Requirements
