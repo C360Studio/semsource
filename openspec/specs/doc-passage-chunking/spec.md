@@ -65,6 +65,12 @@ the substrate.
 - **WHEN** a single line inside a fenced block is longer than the hard maximum
 - **THEN** it is cut into passages at or below the hard maximum, never inside a multi-byte character
 
+#### Scenario: The model window is disclosed where Tier 1 is enabled
+
+- **WHEN** a user reads the Tier 1 status in the tier documentation
+- **THEN** it names the default model's token window
+- **AND** the measured share of document passages longer than that window
+
 ### Requirement: A document body is never silently unindexed
 
 The verbatim body store SHALL be mandatory for document ingestion: when it cannot be created,
