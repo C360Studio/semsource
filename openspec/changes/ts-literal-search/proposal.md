@@ -1,6 +1,7 @@
 # TypeScript, JavaScript and Svelte string literals are findable by exact match
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:99a9893b1e77
 
 Track: design (adds a Requirement to `code-reference-resolution` and one to `fusion-gateway`). It reuses #706's
 mechanism (PR #723, archived `go-literal-search`) unchanged: the same partition predicates, bounds and search seed.
