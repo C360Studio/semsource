@@ -1,6 +1,7 @@
 package cfgfile_test
 
 import (
+	"slices"
 	"testing"
 
 	cfgfile "github.com/c360studio/semsource/handler/cfgfile"
@@ -380,6 +381,139 @@ EXPOSE 8080
 			}
 			if len(result.ExposedPorts) != tt.wantExposeCount {
 				t.Errorf("len(ExposedPorts) = %d, want %d", len(result.ExposedPorts), tt.wantExposeCount)
+			}
+		})
+	}
+}
+
+// ParseGradle reads every declaration starting its own line inside a
+// dependencies block, under its own configuration name, and nothing outside
+// one (#807). Expected values are written by hand from Gradle's notation
+// rules; the osh-core lines are from opensensorhub/osh-core at 235c0eab.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestParseGradle_AnyConfigurationInDependenciesBlock(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		want          []cfgfile.GradleDep
+	}{
+		{"project configurations", `dependencies {
+  implementation project(':sensorhub-core')
+  embeddedApi 'org.apache.lucene:lucene-analyzers-common:8.11.2'
+  embeddedImpl 'com.j2html:j2html:1.5.0'
+  testFixturesImplementation 'junit:junit:4.13.1'
+  annotationProcessor "org.projectlombok:lombok:1.18.30"
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "embeddedApi", Group: "org.apache.lucene", Name: "lucene-analyzers-common", Version: "8.11.2"},
+			{Configuration: "embeddedImpl", Group: "com.j2html", Name: "j2html", Version: "1.5.0"},
+			{Configuration: "testFixturesImplementation", Group: "junit", Name: "junit", Version: "4.13.1"},
+			{Configuration: "annotationProcessor", Group: "org.projectlombok", Name: "lombok", Version: "1.18.30"},
+		}},
+		{"computed versions keep classifier and extension", `dependencies {
+  embeddedImpl 'com.vaadin:vaadin-server:' + vaadinVersion
+  vaadin 'com.vaadin:vaadin-client-compiler:' + project.vaadinVersion  
+  implementation "io.acme:core:$coreVersion"
+  implementation "io.acme:util:${versions.util}"
+  implementation 'org.springframework.boot:spring-boot-starter-web'
+  runtimeOnly "org.lwjgl:lwjgl:$lwjglVersion:natives-linux"
+  runtimeOnly "org.lwjgl:lwjgl:${lwjglVersion}@zip"
+  runtimeOnly 'org.lwjgl:lwjgl-glfw:' + lwjglVersion + ':natives-macos'
+  implementation 'org.lwjgl:lwjgl:3.3.1:natives-linux'
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "embeddedImpl", Group: "com.vaadin", Name: "vaadin-server"},
+			{Configuration: "vaadin", Group: "com.vaadin", Name: "vaadin-client-compiler"},
+			{Configuration: "implementation", Group: "io.acme", Name: "core"},
+			{Configuration: "implementation", Group: "io.acme", Name: "util"},
+			{Configuration: "implementation", Group: "org.springframework.boot", Name: "spring-boot-starter-web"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: ":natives-linux"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "@zip"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl-glfw", Version: ":natives-macos"},
+			{Configuration: "implementation", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:natives-linux"},
+		}},
+		{"parentheses, platforms and map notation", `dependencies {
+  implementation("com.google.guava:guava:32.1.3-jre")
+  implementation platform('org.springframework.boot:spring-boot-dependencies:3.2.0')
+  implementation(enforcedPlatform("io.micronaut.platform:micronaut-platform:4.2.0"))
+  testImplementation group: 'commons-io', name: 'commons-io', version: '2.15.1'
+  compileOnly(group: 'org.osgi', name: 'org.osgi.core')
+  runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: lwjglVersion, classifier: 'natives-linux'
+  runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', ext: 'zip'
+  implementation group: 'io.acme', name: 'core', version: '1.' + minor
+  implementation group: "io.acme", name: "util", version: "$utilVersion"
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "implementation", Group: "com.google.guava", Name: "guava", Version: "32.1.3-jre"},
+			{Configuration: "implementation", Group: "org.springframework.boot", Name: "spring-boot-dependencies", Version: "3.2.0"},
+			{Configuration: "implementation", Group: "io.micronaut.platform", Name: "micronaut-platform", Version: "4.2.0"},
+			{Configuration: "testImplementation", Group: "commons-io", Name: "commons-io", Version: "2.15.1"},
+			{Configuration: "compileOnly", Group: "org.osgi", Name: "org.osgi.core"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: ":natives-linux"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1@zip"},
+			{Configuration: "implementation", Group: "io.acme", Name: "core"},
+			{Configuration: "implementation", Group: "io.acme", Name: "util"},
+		}},
+		{"only declarations inside a dependencies block", `plugins { id 'java' }
+ext.details = 'Storage module {beta}' + ' and {more'
+osgi {
+  manifest {
+    attributes 'Bundle-Vendor': 'Sensia Software LLC'
+  }
+}
+ext.pom >>= {
+  scm {
+    connection 'scm:git:git://github.com/opensensorhub/osh-core.git'
+  }
+}
+implementation 'outside:before:1.0'
+dependencies {
+  testImplementation(testFixtures(project(':sensorhub-core')))
+  implementation files('libs/a.jar')
+  // implementation 'commented:line:1.0'
+  /* implementation 'commented:block:1.0'
+     api 'commented:block2:1.0' } */
+  constraints {
+    implementation 'org.slf4j:slf4j-api:2.0.9'
+  }
+  embeddedApi(project(':ogc-services-sos')) {
+    exclude group: 'org.vast.opengis', module: 'swe-common-om'
+  }
+  if (useH2) {
+    implementation 'com.h2database:h2:2.2.224'
+  }
+  implementation "io.acme:brace:${v}" // a } in a comment
+  implementation('io.acme:pinned:2.0') { because 'CVE fix, see {issue} or }' }
+  implementation 'io.acme:last:1.0'
+}
+api 'outside:after:1.0'
+`, []cfgfile.GradleDep{
+			{Configuration: "implementation", Group: "com.h2database", Name: "h2", Version: "2.2.224"},
+			{Configuration: "implementation", Group: "io.acme", Name: "brace"},
+			{Configuration: "implementation", Group: "io.acme", Name: "pinned", Version: "2.0"},
+			{Configuration: "implementation", Group: "io.acme", Name: "last", Version: "1.0"},
+		}},
+		{"buildscript and subprojects blocks", `buildscript {
+  dependencies {
+    classpath 'com.android.tools.build:gradle:8.2.0'
+  }
+}
+subprojects {
+  dependencies {
+    testImplementation 'junit:junit:4.13'
+  }
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "classpath", Group: "com.android.tools.build", Name: "gradle", Version: "8.2.0"},
+			{Configuration: "testImplementation", Group: "junit", Name: "junit", Version: "4.13"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := cfgfile.ParseGradle([]byte(tc.content))
+			if err != nil {
+				t.Fatalf("ParseGradle: %v", err)
+			}
+			if !slices.Equal(result.Deps, tc.want) {
+				t.Errorf("deps:\n got %+v\nwant %+v", result.Deps, tc.want)
 			}
 		})
 	}

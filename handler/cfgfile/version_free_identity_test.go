@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/c360studio/semsource/handler"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -175,4 +176,97 @@ func TestIngestEntityStates_GradleClassifierIsItsOwnEntity(t *testing.T) {
 	if classified != 1 || typed != 1 {
 		t.Errorf("classifier natives-linux on %d states, type zip on %d; want 1 each", classified, typed)
 	}
+}
+
+// A version read from a project property is cleared, not the classifier or
+// extension after it: the plain jar, its natives and its zip stay three
+// entities, each with the ID its literal-version declaration has (#807, #393).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+// spec: entity-identity-safety / Config-file dependency and image identity excludes the version
+func TestIngestEntityStates_GradlePropertyVersionKeepsTheArtifactID(t *testing.T) {
+	literal := "dependencies {\n" +
+		"    implementation 'org.lwjgl:lwjgl:3.3.1'\n" +
+		"    runtimeOnly 'org.lwjgl:lwjgl:3.3.1:natives-linux'\n" +
+		"    runtimeOnly 'org.lwjgl:lwjgl:3.3.1@zip'\n}\n"
+	for _, tc := range []struct{ name, property string }{
+		{"dollar", "dependencies {\n" +
+			"    implementation \"org.lwjgl:lwjgl:$lwjglVersion\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:$lwjglVersion:natives-linux\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:$lwjglVersion@zip\"\n}\n"},
+		{"braces", "dependencies {\n" +
+			"    implementation \"org.lwjgl:lwjgl:${lwjglVersion}\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:${lwjglVersion}:natives-linux\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:${lwjglVersion}@zip\"\n}\n"},
+		{"concatenation", "dependencies {\n" +
+			"    implementation 'org.lwjgl:lwjgl:' + lwjglVersion\n" +
+			"    runtimeOnly 'org.lwjgl:lwjgl:' + lwjglVersion + ':natives-linux'\n" +
+			"    runtimeOnly 'org.lwjgl:lwjgl:' + lwjglVersion + '@zip'\n}\n"},
+		{"map", "dependencies {\n" +
+			"    implementation group: 'org.lwjgl', name: 'lwjgl', version: lwjglVersion\n" +
+			"    runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: \"$lwjglVersion\", classifier: 'natives-linux'\n" +
+			"    runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.' + minor, ext: 'zip'\n}\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTree(t, root, map[string]string{"build.gradle": literal})
+			want := idsOf(titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl"))
+
+			writeTree(t, root, map[string]string{"build.gradle": tc.property})
+			deps := titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl")
+			if got := idsOf(deps); len(want) != 3 || !slices.Equal(got, want) {
+				t.Fatalf("IDs = %v, want the three literal-version IDs %v", got, want)
+			}
+			for _, d := range deps {
+				if got := tripleValues(d, source.ConfigDepVersion); len(got) != 0 {
+					t.Errorf("%s versions = %v, want none for a property version", d.ID, got)
+				}
+			}
+		})
+	}
+}
+
+// The osh-core lines #807 found missing (235c0eab,
+// sensorhub-datastore-h2/build.gradle and sensorhub-webui-core/build.gradle)
+// become dependencies under their own configurations.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_GradleProjectConfigurations(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"sensorhub-datastore-h2/build.gradle": "dependencies {\n" +
+			"  implementation project(':sensorhub-core')\n" +
+			"  embeddedApi 'com.h2database:h2-mvstore:1.4.200'\n" +
+			"  embeddedApi 'org.apache.lucene:lucene-analyzers-common:8.11.2'\n" +
+			"  testImplementation(testFixtures(project(':sensorhub-core')))\n}\n",
+		"sensorhub-webui-core/build.gradle": "dependencies {\n" +
+			"  embeddedImpl 'com.vaadin:vaadin-server:' + vaadinVersion\n" +
+			"  compileOnly 'com.vaadin:vaadin-client:' + vaadinVersion\n}\n",
+	})
+	states := ingestTree(t, root)
+	for _, tc := range []struct{ title, configuration, version string }{
+		{"org.apache.lucene:lucene-analyzers-common", "embeddedApi", "8.11.2"},
+		{"com.h2database:h2-mvstore", "embeddedApi", "1.4.200"},
+		{"com.vaadin:vaadin-server", "embeddedImpl", ""},
+		{"com.vaadin:vaadin-client", "compileOnly", ""},
+	} {
+		dep := oneFolded(t, states, "dependency", tc.title)
+		if got := tripleValues(dep, source.ConfigDepConfiguration); !slices.Equal(got, []any{tc.configuration}) {
+			t.Errorf("%s configurations = %v, want [%s]", tc.title, got, tc.configuration)
+		}
+		var wantV []any
+		if tc.version != "" {
+			wantV = []any{tc.version}
+		}
+		if got := tripleValues(dep, source.ConfigDepVersion); !slices.Equal(got, wantV) {
+			t.Errorf("%s versions = %v, want %v", tc.title, got, wantV)
+		}
+	}
+}
+
+func idsOf(states []*handler.EntityState) []string {
+	ids := make([]string, 0, len(states))
+	for _, s := range states {
+		ids = append(ids, s.ID)
+	}
+	slices.Sort(ids)
+	return ids
 }
