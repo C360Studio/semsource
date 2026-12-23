@@ -139,7 +139,8 @@ func (p *Parser) populateEntities(ctx context.Context, parseResult *ast.ParseRes
 	// Parse script content if present
 	if scriptContent != nil {
 		// Parse script block with TypeScript parser
-		scriptEntities, imports := p.parseScriptBlock(ctx, scriptContent, scriptLang, relPath, componentEntity.ID)
+		scriptEntities, imports, topLiterals := p.parseScriptBlock(ctx, scriptContent, scriptLang, relPath, componentEntity.ID)
+		componentEntity.SetLiterals(topLiterals)
 
 		// Extract runes from script
 		runeInfo := extractRunes(scriptContent)
@@ -291,7 +292,9 @@ func (p *Parser) extractScriptLang(scriptNode *sitter.Node, source []byte) strin
 }
 
 // parseScriptBlock parses the script content as TypeScript/JavaScript
-func (p *Parser) parseScriptBlock(ctx context.Context, scriptContent []byte, lang, filePath, parentID string) ([]*ast.CodeEntity, []string) {
+// The third result is the literals of the script's top-level statements that
+// no script entity holds; the component entity holds them (ts-literal-search D3).
+func (p *Parser) parseScriptBlock(ctx context.Context, scriptContent []byte, lang, filePath, parentID string) ([]*ast.CodeEntity, []string, []string) {
 	var entities []*ast.CodeEntity
 	var imports []string
 
@@ -301,14 +304,14 @@ func (p *Parser) parseScriptBlock(ctx context.Context, scriptContent []byte, lan
 
 	tree, err := parser.ParseCtx(ctx, nil, scriptContent)
 	if err != nil {
-		return entities, imports
+		return entities, imports, nil
 	}
 	defer tree.Close()
 
 	// Check context after parsing
 	select {
 	case <-ctx.Done():
-		return entities, imports
+		return entities, imports, nil
 	default:
 	}
 
@@ -325,7 +328,17 @@ func (p *Parser) parseScriptBlock(ctx context.Context, scriptContent []byte, lan
 	// Extract functions, classes, etc.
 	entities = p.extractScriptEntities(rootNode, scriptContent, filePath, lang, parentID)
 
-	return entities, imports
+	return entities, imports, ts.TopLevelLiterals(rootNode, scriptContent, mintsEntities)
+}
+
+// mintsEntities reports whether walkScriptNode mints entities for a top-level
+// statement, whose literals those entities then hold instead of the component.
+func mintsEntities(n *sitter.Node) bool {
+	switch n.Type() {
+	case "function_declaration", "interface_declaration", "type_alias_declaration", "lexical_declaration", "variable_declaration":
+		return true
+	}
+	return false
 }
 
 // extractImports extracts import statements from TypeScript/JavaScript
@@ -461,6 +474,7 @@ func (p *Parser) extractFunction(node *sitter.Node, source []byte, filePath, lan
 	}
 	entity.DocComment = ast.CombineDocComment(ast.PrecedingJSDoc(node, source), metadata)
 	entity.Signature = ast.RenderTSFunctionSignature(node, source)
+	entity.SetLiterals(ts.Literals(source, node))
 
 	// Resolved call edges from the body (design D3), via the shared ts pass.
 	// lang is fixed to "svelte" (not the script's ts/js lang) because that is
@@ -492,6 +506,7 @@ func (p *Parser) extractInterface(node *sitter.Node, source []byte, filePath, la
 	entity.EndLine = endLine
 	entity.Visibility = ast.VisibilityPrivate
 	entity.DocComment = ast.PrecedingJSDoc(node, source)
+	entity.SetLiterals(ts.Literals(source, node))
 
 	return entity
 }
@@ -514,6 +529,7 @@ func (p *Parser) extractTypeAlias(node *sitter.Node, source []byte, filePath, la
 	entity.EndLine = endLine
 	entity.Visibility = ast.VisibilityPrivate
 	entity.DocComment = ast.PrecedingJSDoc(node, source)
+	entity.SetLiterals(ts.Literals(source, node))
 
 	return entity
 }
@@ -599,6 +615,7 @@ func (p *Parser) destructuredEntities(patternNode *sitter.Node, source []byte, f
 		entity.EndLine = int(binding.EndPoint().Row) + 1
 		entity.Visibility = ast.VisibilityPrivate
 		entity.DocComment = docComment
+		entity.SetLiterals(ts.DestructuredLiterals(binding, patternNode, patternNode.Parent(), source))
 		entities = append(entities, entity)
 	}
 	return entities
@@ -639,6 +656,7 @@ func (p *Parser) simpleDeclaratorEntity(node, nameNode *sitter.Node, source []by
 	entity.EndLine = endLine
 	entity.Visibility = ast.VisibilityPrivate
 	entity.DocComment = ast.CombineDocComment(ast.PrecedingJSDoc(declarationNode, source), metadata)
+	entity.SetLiterals(ts.Literals(source, node))
 
 	return entity
 }

@@ -109,7 +109,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
-		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'), reliable once embedding.ready is true (source_status). Also finds Go symbols holding a string literal or struct tag key exactly equal to the query (e.g. `graph.query.entity`, `json:\"index_interval\"`; no substring or case folding; Go only). Returns headings (name, path, lines, handle); `bodies` adds bodies, or pass a handle to code_context. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Semantic / natural-language search over indexed code (e.g. 'where is the retry-with-backoff logic'), reliable once embedding.ready is true (source_status). Also finds Go, TypeScript, JavaScript and Svelte symbols holding a string literal exactly equal to the query, and Go structs by a struct tag key (e.g. `graph.query.entity`, `/graph/triples`, `json:\"index_interval\"`; no substring or case folding). Returns headings (name, path, lines, handle); `bodies` adds bodies, or pass a handle to code_context. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.codeSearch)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "doc_context",

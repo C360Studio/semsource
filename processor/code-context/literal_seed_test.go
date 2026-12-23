@@ -19,6 +19,7 @@ import (
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/source/ast"
 	"github.com/c360studio/semsource/source/ast/golang"
+	"github.com/c360studio/semsource/source/ast/ts"
 	"github.com/c360studio/semsource/source/fusion/fusiontest"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
@@ -38,23 +39,33 @@ func literalFixture(t *testing.T, code string) (*fusiontest.MemGraph, map[string
 	if err != nil {
 		t.Fatal(err)
 	}
+	return parsedLiteralFixture(res)
+}
+
+// parsedLiteralFixture loads parse results, of any language, as literalFixture
+// does; file entities are left out.
+func parsedLiteralFixture(results ...*ast.ParseResult) (*fusiontest.MemGraph, map[string]string, literalLookup, *int) {
 	g := fusiontest.NewMemGraph()
 	ids := map[string]string{}
-	for _, e := range res.Entities {
-		if e == res.FileEntity {
-			continue
-		}
-		ids[e.Name] = e.ID
-		g.AddEntity(e.ID, map[string]any{})
-		for _, tr := range e.Triples() {
-			g.AddTriple(tr)
+	var entities []*ast.CodeEntity
+	for _, res := range results {
+		for _, e := range res.Entities {
+			if e == res.FileEntity {
+				continue
+			}
+			entities = append(entities, e)
+			ids[e.Name] = e.ID
+			g.AddEntity(e.ID, map[string]any{})
+			for _, tr := range e.Triples() {
+				g.AddTriple(tr)
+			}
 		}
 	}
 	calls := 0
 	lookup := func(_ context.Context, value string) ([]string, error) {
 		calls++
 		var out []string
-		for _, e := range res.Entities {
+		for _, e := range entities {
 			for _, tr := range e.Triples() {
 				if tr.Predicate == ast.LiteralPredicate(value) && tr.Object == value {
 					out = append(out, e.ID)
@@ -241,4 +252,43 @@ func TestLiteralSeedsOnlyOnSearch(t *testing.T) {
 
 func tripleOf(subject, predicate string, object any) message.Triple {
 	return message.Triple{Subject: subject, Predicate: predicate, Object: object}
+}
+
+// TestLiteralSeedsTypeScript pins ts-literal-search: a TypeScript holder is
+// seeded by the same lookup as a Go holder, so a route finds both halves of a
+// contract, and a literal only TypeScript holds is not a miss.
+// spec: fusion-gateway / Code search finds TypeScript, JavaScript and Svelte literal holders
+func TestLiteralSeedsTypeScript(t *testing.T) {
+	dir := t.TempDir()
+	auth := entityid.Authority{Org: "o", Platform: "semsource"}
+	goPath := filepath.Join(dir, "mux.go")
+	tsPath := filepath.Join(dir, "runStatusApi.ts")
+	if err := os.WriteFile(goPath, []byte("package p\n\nfunc prepareFullMux() string { return \"/graph/triples\" }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tsPath, []byte("export const TRIPLES_ENDPOINT = \"/graph/triples\";\nexport const FLOWS = `${base}/flowbuilder/flows`;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	goRes, err := golang.NewParser(auth, "lits", dir).ParseFile(context.Background(), goPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tsRes, err := ts.NewParser(auth, "lits", dir).ParseFile(context.Background(), tsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ids, lookup, _ := parsedLiteralFixture(goRes, tsRes)
+	c := literalSeedClient{RetrievalClient: g, lookup: lookup}
+	q := func(s string) fusion.ResolveQuery {
+		return fusion.ResolveQuery{Query: s, Mode: fusion.ResolveModePrefix}
+	}
+
+	got := seedNames(t, c, ids, q("/graph/triples"))
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"TRIPLES_ENDPOINT", "prepareFullMux"}) {
+		t.Errorf("/graph/triples seeds %v, want both halves", got)
+	}
+	if got := seedNames(t, c, ids, q("/flowbuilder/flows")); !slices.Equal(got, []string{"FLOWS"}) {
+		t.Errorf("/flowbuilder/flows seeds %v, want [FLOWS]", got)
+	}
 }
