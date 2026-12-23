@@ -270,3 +270,80 @@ func idsOf(states []*handler.EntityState) []string {
 	slices.Sort(ids)
 	return ids
 }
+
+// A computed classifier after a literal version keeps the literal version and
+// stays apart from the plain jar; its GString, concatenated and map forms are
+// one artifact (#807 review round 1).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+// spec: entity-identity-safety / Config-file dependency and image identity excludes the version
+func TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact(t *testing.T) {
+	var ids []string
+	for _, line := range []string{
+		`runtimeOnly "org.lwjgl:lwjgl:3.3.1:$lwjglNatives"`,
+		`runtimeOnly 'org.lwjgl:lwjgl:3.3.1:' + lwjglNatives`,
+		`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: lwjglNatives`,
+	} {
+		root := t.TempDir()
+		writeTree(t, root, map[string]string{"build.gradle": "dependencies {\n" +
+			"    implementation 'org.lwjgl:lwjgl:3.3.1'\n    " + line + "\n}\n"})
+		deps := titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl")
+		if len(deps) != 2 {
+			t.Fatalf("%s: want the plain jar and the qualified artifact as two entities, got %d", line, len(deps))
+		}
+		for _, d := range deps {
+			if got := tripleValues(d, source.ConfigDepVersion); !slices.Equal(got, []any{"3.3.1"}) {
+				t.Errorf("%s: %s versions = %v, want [3.3.1]", line, d.ID, got)
+			}
+			if slices.Equal(tripleValues(d, source.ConfigDepClassifier), []any{"$lwjglNatives"}) {
+				// Each form is ingested under its own root (system), so the
+				// instance, hash(coordinate+qualifier)-hash(file), is compared.
+				ids = append(ids, d.ID[strings.LastIndex(d.ID, ".")+1:])
+			}
+		}
+	}
+	if len(ids) != 3 || ids[0] != ids[1] || ids[1] != ids[2] {
+		t.Errorf("qualified artifact instances = %v, want one from all three forms", ids)
+	}
+}
+
+// Rule closures inside a dependencies block name coordinates without
+// declaring them: only the implementation is an entity, named once (#807
+// review round 1).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_GradleRuleClosuresDeclareNothing(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"build.gradle": `dependencies {
+  components {
+    withModule('com.google.guava:guava') {
+    }
+  }
+  modules {
+    module('com.google.collections:google-collections') {
+      replacedBy('com.google.guava:guava')
+    }
+  }
+  implementation('com.google.guava:guava:32.1.3-jre') {
+    capabilities {
+      requireCapability('com.google.guava:guava-android')
+    }
+  }
+}
+`})
+	states := ingestTree(t, root)
+	var deps int
+	for _, s := range states {
+		if strings.Contains(s.ID, ".config.dependency.") {
+			deps++
+		}
+	}
+	dep := oneFolded(t, states, "dependency", "com.google.guava:guava")
+	if deps != 1 {
+		t.Errorf("dependency entities = %d, want 1", deps)
+	}
+	if got := tripleValues(dep, source.ConfigDepConfiguration); !slices.Equal(got, []any{"implementation"}) {
+		t.Errorf("configurations = %v, want [implementation]", got)
+	}
+	if n := edgeCount(states, source.ConfigRequires, dep.ID); n != 1 {
+		t.Errorf("project edges to %s = %d, want 1", dep.ID, n)
+	}
+}

@@ -518,3 +518,77 @@ subprojects {
 		})
 	}
 }
+
+// Round-1 review of PR #843 (#807): a map declaration reads only its own
+// arguments, rule closures declare nothing, a computed classifier after a
+// literal version stays as written, and symbolic Scala artifact names are
+// kept as the base parser kept them. Expected values are hand-written.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestParseGradle_ReviewRound1Shapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		want          []cfgfile.GradleDep
+	}{
+		{"map reads only its arguments", `dependencies {
+  implementation(group: 'com.google.guava', name: 'guava', version: '32.1.3-jre') { exclude group: 'com.google.code.findbugs', module: 'jsr305' }
+  testImplementation group: 'commons-io', name: 'commons-io', version: '2.15.1' // version: '2.11.0'
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "implementation", Group: "com.google.guava", Name: "guava", Version: "32.1.3-jre"},
+			{Configuration: "testImplementation", Group: "commons-io", Name: "commons-io", Version: "2.15.1"},
+		}},
+		{"rule closures declare nothing", `dependencies {
+  components {
+    withModule('com.google.guava:guava') {
+    }
+  }
+  modules {
+    module('com.google.collections:google-collections') {
+      replacedBy('com.google.guava:guava')
+    }
+  }
+  implementation('com.google.guava:guava:32.1.3-jre') {
+    capabilities {
+      requireCapability('com.google.guava:guava-android')
+    }
+  }
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "implementation", Group: "com.google.guava", Name: "guava", Version: "32.1.3-jre"},
+		}},
+		{"computed classifier after a literal version", `dependencies {
+  runtimeOnly "org.lwjgl:lwjgl:3.3.1:$lwjglNatives"
+  runtimeOnly 'org.lwjgl:lwjgl:3.3.1:' + lwjglNatives
+  runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: lwjglNatives
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:$lwjglNatives"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:$lwjglNatives"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:$lwjglNatives"},
+		}},
+		{"symbolic group and name are kept", `dependencies {
+  implementation "org.scala-lang.modules:scala-xml_${scalaBinaryVersion}:2.2.0"
+  implementation "org.typelevel:cats-core_$scalaBinaryVersion:2.10.0"
+  implementation "${springGroup}:spring-core:5.3.31"
+  implementation group: 'org.scala-lang.modules', name: "scala-parser-combinators_${scalaBinaryVersion}", version: '2.3.0'
+  implementation project(':core')
+  implementation 'http://repo.example.com:8080/x'
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "implementation", Group: "org.scala-lang.modules", Name: "scala-xml_${scalaBinaryVersion}", Version: "2.2.0"},
+			{Configuration: "implementation", Group: "org.typelevel", Name: "cats-core_$scalaBinaryVersion", Version: "2.10.0"},
+			{Configuration: "implementation", Group: "${springGroup}", Name: "spring-core", Version: "5.3.31"},
+			{Configuration: "implementation", Group: "org.scala-lang.modules", Name: "scala-parser-combinators_${scalaBinaryVersion}", Version: "2.3.0"},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := cfgfile.ParseGradle([]byte(tc.content))
+			if err != nil {
+				t.Fatalf("ParseGradle: %v", err)
+			}
+			if !slices.Equal(result.Deps, tc.want) {
+				t.Errorf("deps:\n got %+v\nwant %+v", result.Deps, tc.want)
+			}
+		})
+	}
+}

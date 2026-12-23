@@ -327,24 +327,25 @@ type GradleDep struct {
 //	<configuration>("<group>:<name>[:<rest>]")
 //	<configuration> platform('<group>:<name>[:<rest>]')  (also enforcedPlatform)
 //
-// followed optionally by "+ <variable>" (a version concatenated from a
-// variable) and "+ ':<classifier>'" or "+ '@<ext>'" after it. The
+// followed optionally by "+ <variable>" (a version or qualifier concatenated
+// from a variable) and "+ ':<classifier>'" or "+ '@<ext>'" after it. The
 // group and name charset keeps project(':x'), URLs and manifest attributes
-// ('Key': value) out.
+// ('Key': value) out, and keeps a symbolic part such as
+// scala-xml_${scalaBinaryVersion} as written.
 var gradleDepRE = regexp.MustCompile(
-	`^\s*([A-Za-z_]\w*)\s*\(?\s*(?:(?:platform|enforcedPlatform)\s*\(\s*)?(['"])([\w.\-]+):([\w.\-]+)(:[^'"]*)?['"](\s*\+\s*[\w.]+(?:\s*\+\s*['"]([:@][^'"]*)['"])?|\s*\+)?`,
+	`^\s*([A-Za-z_]\w*)\s*\(?\s*(?:(?:platform|enforcedPlatform)\s*\(\s*)?(['"])([\w.\-${}]+):([\w.\-${}]+)(:[^'"]*)?['"](\s*\+\s*([\w.]+)(?:\s*\+\s*['"]([:@][^'"]*)['"])?|\s*\+)?`,
 )
 
 // gradleMapHeadRE matches a map-notation declaration's start:
 // <configuration> group: ... or <configuration>(group: ...).
 var gradleMapHeadRE = regexp.MustCompile(`^\s*([A-Za-z_]\w*)\s*\(?\s*group\s*:`)
 
-// gradleMapPairRE matches one quoted map entry, key: 'value', with an
-// optional trailing "+" (concatenation).
-var gradleMapPairRE = regexp.MustCompile(`(\w+)\s*:\s*(['"])([^'"]*)['"](\s*\+)?`)
+// gradleMapPairRE matches one map entry: key: 'value' with an optional
+// trailing "+" (concatenation), or key: variable.
+var gradleMapPairRE = regexp.MustCompile(`(\w+)\s*:\s*(?:(['"])([^'"]*)['"](\s*\+)?|([A-Za-z_][\w.]*))`)
 
 // gradleCoordRE is the group and name charset string notation accepts.
-var gradleCoordRE = regexp.MustCompile(`^[\w.\-]+$`)
+var gradleCoordRE = regexp.MustCompile(`^[\w.\-${}]+$`)
 
 // ParseGradle parses the content of a Gradle build file. A declaration is
 // read only when it starts its own line inside a dependencies block and
@@ -370,22 +371,36 @@ func ParseGradle(content []byte) (*GradleResult, error) {
 func parseGradleDepLine(line string) (GradleDep, bool) {
 	if m := gradleDepRE.FindStringSubmatch(line); m != nil {
 		rest := strings.TrimPrefix(m[5], ":")
-		if m[6] != "" || strings.Contains(rest, "$") {
-			rest = clearComputedVersion(rest) + m[7]
+		switch {
+		case m[6] == "":
+		case !strings.ContainsAny(rest, ":@"):
+			// The concatenated variable completes the version.
+			rest = m[8]
+		case m[7] != "":
+			// It completes a classifier or extension after the version: keep
+			// it symbolic, as "...:3.3.1:$natives" is, so the qualified
+			// artifact stays distinct from the plain jar.
+			rest += "$" + m[7] + m[8]
 		}
-		return GradleDep{Configuration: m[1], Group: m[3], Name: m[4], Version: strings.TrimSpace(rest)}, true
+		return GradleDep{Configuration: m[1], Group: m[3], Name: m[4], Version: strings.TrimSpace(clearComputedVersion(rest))}, true
 	}
 	m := gradleMapHeadRE.FindStringSubmatch(line)
 	if m == nil {
 		return GradleDep{}, false
 	}
 	vals := map[string]string{}
-	for _, p := range gradleMapPairRE.FindAllStringSubmatch(line[strings.LastIndex(m[0], "group"):], -1) {
+	for _, p := range gradleMapPairRE.FindAllStringSubmatch(mapArgs(line[strings.LastIndex(m[0], "group"):]), -1) {
 		v := p[3]
-		if p[4] != "" || strings.Contains(v, "$") {
-			v = ""
+		switch {
+		case p[5] != "":
+			v = "$" + p[5] // a variable: symbolic, emptied below if it is the version
+		case p[4] != "":
+			v += "$"
 		}
 		vals[p[1]] = v
+	}
+	if strings.Contains(vals["version"], "$") {
+		vals["version"] = ""
 	}
 	group, name := vals["group"], vals["name"]
 	if !gradleCoordRE.MatchString(group) || !gradleCoordRE.MatchString(name) {
@@ -401,20 +416,47 @@ func parseGradleDepLine(line string) (GradleDep, bool) {
 	return GradleDep{Configuration: m[1], Group: group, Name: name, Version: version}, true
 }
 
-// clearComputedVersion empties the version part of a notation's remainder and
-// keeps its ":classifier" and "@ext" suffix, so "$v:natives-linux" becomes
-// ":natives-linux" and the entity builder still keys the native artifact on
-// its own (#393, #807).
+// clearComputedVersion empties the version part of a notation's remainder
+// when it is computed and keeps its ":classifier" and "@ext" suffix, so
+// "$v:natives-linux" becomes ":natives-linux" and the entity builder still
+// keys the native artifact on its own (#393, #807). A computed classifier
+// after a literal version ("3.3.1:$natives") is kept as written.
 func clearComputedVersion(rest string) string {
+	version, suffix := rest, ""
 	if i := strings.IndexAny(rest, ":@"); i >= 0 {
-		return rest[i:]
+		version, suffix = rest[:i], rest[i:]
 	}
-	return ""
+	if strings.Contains(version, "$") {
+		return suffix
+	}
+	return rest
+}
+
+// mapArgs is a map-notation argument list up to its closing parenthesis, a
+// trailing closure or a comment, so an exclude inside the closure or a
+// commented alternative never overwrites the declared coordinate.
+func mapArgs(s string) string {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == ')' || c == '{' || c == '/' && i+1 < len(s) && s[i+1] == '/':
+			return s[:i]
+		}
+	}
+	return s
 }
 
 // gradleBlockScanner tracks brace depth across lines, skipping quoted text and
 // comments, to know whether a line starts inside a dependencies block and
-// outside its constraints block.
+// outside the rule closures nested in it (constraints, components, modules,
+// capabilities), which name coordinates without declaring dependencies.
 //
 // shortcut: braces are counted outside quotes and comments only; a multi-line
 // string or an unbalanced brace in a slashy string or regex literal can
@@ -422,12 +464,16 @@ func clearComputedVersion(rest string) string {
 type gradleBlockScanner struct {
 	depth        int
 	depsAt       int  // depth inside the open dependencies block; 0 = none
-	consAt       int  // depth inside the open constraints block; 0 = none
+	skipAt       int  // depth inside the open rule closure; 0 = none
 	blockComment bool // inside /* ... */ at the current position
 }
 
+// gradleRuleClosures are the closures inside a dependencies block whose
+// coordinates are rules, not declarations.
+var gradleRuleClosures = map[string]bool{"constraints": true, "components": true, "modules": true, "capabilities": true}
+
 func (s *gradleBlockScanner) inDependencies() bool {
-	return !s.blockComment && s.depsAt > 0 && s.consAt == 0
+	return !s.blockComment && s.depsAt > 0 && s.skipAt == 0
 }
 
 func (s *gradleBlockScanner) scan(line string) {
@@ -458,12 +504,12 @@ func (s *gradleBlockScanner) scan(line string) {
 			switch word := lastWord(line[:i]); {
 			case word == "dependencies" && s.depsAt == 0:
 				s.depsAt = s.depth
-			case word == "constraints" && s.depsAt > 0 && s.consAt == 0:
-				s.consAt = s.depth
+			case gradleRuleClosures[word] && s.depsAt > 0 && s.skipAt == 0:
+				s.skipAt = s.depth
 			}
 		case c == '}':
-			if s.depth == s.consAt {
-				s.consAt = 0
+			if s.depth == s.skipAt {
+				s.skipAt = 0
 			}
 			if s.depth == s.depsAt {
 				s.depsAt = 0

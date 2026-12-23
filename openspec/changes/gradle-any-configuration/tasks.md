@@ -23,6 +23,18 @@
 - [x] 2.3 `openspec validate --all --strict`, `task lint` (exit code), `go test ./handler/cfgfile/...`,
   `go test -tags=integration ./handler/cfgfile/...`, `scripts/ateam test-spec --base origin/main`.
 
-## 3. Archive
+## 3. Review round 1 (REQUEST CHANGES at d9d619b; coordinator routing under the owner's real-world filter)
 
-- [ ] 3.1 Archive the change after the approving review record.
+- [x] 3.1 Map notation reads only its own argument list, not a trailing closure or comment
+  (`TestParseGradle_ReviewRound1Shapes/map_reads_only_its_arguments`).
+- [x] 3.2 `components`, `modules` and `capabilities` closures declare nothing; control-flow blocks still count
+  (`.../rule_closures_declare_nothing`, `TestIngestEntityStates_GradleRuleClosuresDeclareNothing`).
+- [x] 3.3 A computed classifier after a literal version keeps the version, in GString, `+` and map forms
+  (`.../computed_classifier_after_a_literal_version`, `TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact`).
+- [x] 3.4 Symbolic group and name (`scala-xml_${scalaBinaryVersion}`) are kept as the base parser kept them
+  (`.../symbolic_group_and_name_are_kept`).
+- [x] 3.5 Disclose `${findProperty('x')}`, `versions['x']` concatenation and Elvis/ternary inside a coordinate.
+
+## 4. Archive
+
+- [ ] 4.1 Archive the change after the approving review record.
