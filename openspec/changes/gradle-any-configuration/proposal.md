@@ -1,6 +1,7 @@
 # Gradle dependencies are read under any configuration in a dependencies block
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:cce6a836f1a8
 
 Track: design (adds a Requirement in a new capability, `config-dependency-extraction`, seeded lazily). One parser
 (`handler/cfgfile/parsers.go`, `ParseGradle`) changes; no entity ID, predicate or setting changes.
