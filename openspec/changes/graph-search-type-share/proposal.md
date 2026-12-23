@@ -1,6 +1,7 @@
 # graph_search: one entity type no longer fills the whole match list
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:6ea3348f03b6
 
 Track: design (adds a Requirement to `graphrag-access`). No tool parameter, setting or entity ID changes.
 
