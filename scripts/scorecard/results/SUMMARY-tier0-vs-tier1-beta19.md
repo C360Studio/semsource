@@ -88,7 +88,9 @@ one verdict among them, L07, without finding its answer. The default tier is unc
   version, so it was left alone here.
 - **Dropped messages at Tier 1.** SemSource's log has `nats: slow consumer` errors on OSH (16) and sem* (49), and none at
   Tier 0 or on dogfood. This is the known limit in the beta.19 notes. Entity counts match Tier 0 and the embedding index
-  reached its target revision; the cause was not looked into.
+  reached its target revision; the cause was not looked into here. #795 later traced OSH's lines to two of
+  SemEngine's graph-embedding watches, which fetch again what they drop (`tier0-vs-tier1-beta19/evidence/osh-t1-sc795/`,
+  C360Studio/semengine#1098).
 - **Type-check fallback.** One build-tagged folder each in semsource and semteams has no type-checked edges, at both
   tiers, as on beta.18.
 
