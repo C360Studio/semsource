@@ -12,7 +12,7 @@ import (
 const maxBody = 3500
 
 // target is the size prose is divided at.
-const target = 2000
+const target = 1500
 
 func boundedPassages(t *testing.T, content string) []passage {
 	t.Helper()
@@ -30,7 +30,10 @@ func boundedPassages(t *testing.T, content string) []passage {
 }
 
 // Prose beside a fenced block is divided at the target size, as it is in a
-// section with no block. Only a passage holding a fence may be larger.
+// section with no block. Only a passage holding a fence may be larger. The
+// blank line ending a block stays with its last sentence rather than becoming a
+// passage of its own, so it is not counted: 9,000 bytes of 30-byte sentences
+// end exactly on a 1,500-byte cut and leave " \n\n" on the last one.
 //
 // spec: doc-passage-chunking / Every byte of an ingested document is retrievable
 func TestProseBesideAFenceIsBounded(t *testing.T) {
@@ -46,8 +49,8 @@ func TestProseBesideAFenceIsBounded(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, p := range boundedPassages(t, "# Section\n\n"+body) {
-				if len(p.Body) > target {
-					t.Errorf("passage %d is %d bytes, over the %d target", p.Ordinal, len(p.Body), target)
+				if n := len(strings.TrimRight(p.Body, " \n")); n > target {
+					t.Errorf("passage %d is %d bytes, over the %d target", p.Ordinal, n, target)
 				}
 			}
 		})
@@ -102,8 +105,8 @@ func TestOversizedFenceIsCutTheSameBesideProse(t *testing.T) {
 // spec: doc-passage-chunking / Every byte of an ingested document is retrievable
 // spec: doc-passage-chunking / Splitting is deterministic and respects document structure
 func TestProseTouchingAFence(t *testing.T) {
-	// 2,561 bytes. The last sentence end at or under 2,000 is 124*16 + 15 =
-	// 1,999, so alone it is cut into 1,999 and 562.
+	// 2,561 bytes. The last sentence end at or under 1,500 is 92*16 + 15 =
+	// 1,487, so alone it is cut into 1,487 and 1,074.
 	p := strings.Repeat("Ordinary prose. ", 160) + "\n"
 	f := "```go\n" + strings.Repeat("x := 1\n", 400) + "```\n" // 2,810 bytes
 	kv := "```sh\nA_X=1\nB_X=1\nC_X=1\n```\n"                  // 6, then 6 a group, then 4
@@ -111,12 +114,12 @@ func TestProseTouchingAFence(t *testing.T) {
 		name, content string
 		want          []int
 	}{
-		{"prose alone", p, []int{1999, 562}},
-		{"prose then fence", p + f, []int{1999, 562, 2810}},
-		{"fence then prose", f + p, []int{2810, 1999, 562}},
-		{"prose on both sides", p + f + p, []int{1999, 562, 2810, 1999, 562}},
-		{"prose then settings", p + kv, []int{1999, 562, 6, 6, 6, 6, 4}},
-		{"settings then prose", kv + p, []int{6, 6, 6, 6, 4, 1999, 562}},
+		{"prose alone", p, []int{1487, 1074}},
+		{"prose then fence", p + f, []int{1487, 1074, 2810}},
+		{"fence then prose", f + p, []int{2810, 1487, 1074}},
+		{"prose on both sides", p + f + p, []int{1487, 1074, 2810, 1487, 1074}},
+		{"prose then settings", p + kv, []int{1487, 1074, 6, 6, 6, 6, 4}},
+		{"settings then prose", kv + p, []int{6, 6, 6, 6, 4, 1487, 1074}},
 		{"fence then fence", f + f, []int{2810, 2810}},
 		// A lead-in under the 400-byte floor stays with its fence while both
 		// fit: 10 + 2,810. With a 3,499-byte fence they do not: 6 + 3,489 + 4.

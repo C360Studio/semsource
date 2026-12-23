@@ -1,0 +1,35 @@
+questions_version: 8
+
+band            ab787-base (B)                 ab787-cand (B)
+code            6/6  72792 B                   6/6  72792 B
+composition     4/4  20550 B                   4/4  20550 B
+discrimination  1/2  49860 B                   1/2  48688 B
+doc-early       3/3  65482 B                   3/3  64598 B
+doc-late        7/7  204224 B                  7/7  197199 B
+impact          2/2  14492 B                   2/2  14492 B
+lexical         3/3  70291 B                   3/3  65125 B
+loose           6/7  124562 B                  6/7  122894 B
+negative        2/2  24705 B                   2/2  27860 B
+TOTAL           34/36  646958 B (~161739 tok)  34/36  634198 B (~158549 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band            ab787-base (B)  ab787-cand (B)
+code            97 / 100 ms     100 / 108 ms
+composition     811 / 1266 ms   796 / 1228 ms
+discrimination  382 / 382 ms    362 / 362 ms
+doc-early       511 / 555 ms    500 / 548 ms
+doc-late        395 / 892 ms    425 / 804 ms
+impact          805 / 805 ms    788 / 788 ms
+lexical         394 / 434 ms    369 / 393 ms
+loose           100 / 331 ms    99 / 304 ms
+negative        469 / 469 ms    467 / 467 ms
+ALL             347 / 892 ms    354 / 804 ms
+  ab787-base: measured on x86_64/Darwin
+  ab787-cand: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  ab787-base: 10629 B (~2657 tok), 9 tools
+  ab787-cand: 10629 B (~2657 tok), 9 tools
+
+latency against ab787-base: fails at 1.5 times the median and 500 ms slower, both together:
+  ab787-cand: 36 judged, 0 materially slower

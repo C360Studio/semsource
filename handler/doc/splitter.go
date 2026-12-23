@@ -19,7 +19,9 @@ import (
 // semantic search. The gap between ceiling and hard max is headroom for the one
 // case where structure beats size: a fenced code block is kept whole even when
 // it exceeds the ceiling. The embedding model may read less than that cut: the
-// default one reads 512 tokens (#787).
+// default one reads 512 tokens, and at a 1,500-byte ceiling about 1% of
+// Markdown passages are longer, mostly tables, which have no sentence ends to
+// cut on (#840), and identifier-dense prose (#787).
 //
 // shortcut: hardMax leaves 498 characters for the title (the longest measured
 // on a passage over the ceiling was 230), subtract the real title length if a
@@ -37,8 +39,10 @@ type passageBounds struct {
 
 // defaultBounds are the passage size bounds used by splitPassages, and so by
 // every production caller. This is the single place today's shipped values —
-// 2000/400/3500 — are recorded.
-var defaultBounds = passageBounds{ceiling: 2000, floor: 400, hardMax: 3500}
+// 1500/400/3500 — are recorded. The 1,500-byte ceiling keeps most prose
+// passages inside the default Tier 1 model's 512-token window; a Tier 1
+// scorecard A/B against 2,000 changed no verdict (#787).
+var defaultBounds = passageBounds{ceiling: 1500, floor: 400, hardMax: 3500}
 
 // passage is one retrievable slice of a document. Start and End are byte
 // offsets into the original content, and Body is exactly content[Start:End] —
