@@ -30,7 +30,7 @@ were not replaced, and NATS monitoring was sampled every 5 s by [`natsmon.sh`](n
   15,551 messages again. It is attributed to the Worker rather than the vector cache (`LKrVI0uS`, opened 0.1 ms later,
   never dropped) for two reasons. Only an embedding-bound reader keeps a buffer full for 11 minutes. And its inbox was
   opened first, as the Worker's goroutine is started first. This is an inference, not a trace.
-- **Nothing lost.** Both watches resumed where they stopped. The embedding index reached its target (28,474) at
+- **No loss observed.** Both watches resumed where they stopped. The embedding index reached its target (28,474) at
   15:35:22, seconds after the Worker's reset. Through the drop window it climbed at embedding speed, so the drops
   discarded only backlog the Worker had not reached yet.
 

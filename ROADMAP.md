@@ -430,10 +430,11 @@ mini:
   (#788, H).
 - At Tier 1, a clean seed of a large store logs `nats: slow consumer, messages
   dropped` as an error: 16 times on OSH and 49 on sem* in the #678 runs, none
-  at Tier 0. Two of SemEngine's embedding watches fall behind and drop entries,
-  then fetch them again: nothing is lost, and the semantic index still reports
-  ready only once every entity is embedded (#795,
-  C360Studio/semengine#1098). Large stores have seen a long wait for
+  at Tier 0. The lines come from two of SemEngine's embedding watches falling
+  behind (#795, C360Studio/semengine#1098). On OSH the two watches recovered:
+  after seeding, the semantic index caught up to revision 28,474 and all 13
+  checks passed. No loss was observed. Wait for both `phase` and `embedding` to
+  report ready. Large stores have seen a long wait for
   `index.ready` after a restart (C360Studio/semengine#750,
   C360Studio/semengine#765).
 - A repository that needs a newer Go than the image's 1.26.12 is not
