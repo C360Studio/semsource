@@ -1,0 +1,20 @@
+# #796 task 3: this branch's image (TRIAL_IMAGE), own project, loopback ports,
+# Tier 0 (nats and semsource only).
+services:
+  semsource:
+    image: ${TRIAL_IMAGE:?set TRIAL_IMAGE}
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:38796:8080"
+    volumes: !override
+      - ${SEMREL_CONFIGS:?set SEMREL_CONFIGS}:/etc/semsource:ro
+      - ${SEMREL_CORPUS:?set SEMREL_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:35796:4222"
+      - "127.0.0.1:39796:8222"
+    restart: "no"

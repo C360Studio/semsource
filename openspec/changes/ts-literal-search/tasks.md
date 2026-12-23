@@ -25,10 +25,10 @@
 
 ## 3. Measurement (mini; only after the owner allows a full stack)
 
-- [ ] 3.1 On the rel corpus with this branch: busiest partition's holders and lookup time for `/graph/triples`,
+- [x] 3.1 On the rel corpus with this branch: busiest partition's holders and lookup time for `/graph/triples`,
   `agent.run.approval-pending`, `/flowbuilder/flows` and a common value, five runs each; stop and report if the
   slowest is not well inside 5 s.
-- [ ] 3.2 Inventory I07/I08 regraded: the UI entries found, 0 wrong, no entry lost; result on the PR.
+- [x] 3.2 Inventory I07/I08 regraded: the UI entries found, 0 wrong, no entry lost; result on the PR.
 
 ## 4. Archive
 
