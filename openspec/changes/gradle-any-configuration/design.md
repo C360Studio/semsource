@@ -24,17 +24,20 @@ configuration name. Non-goals: proposal § Non-goals.
 
 Per line, a small scanner strips `//` comments and skips `/* */` spans and quoted text, then counts `{`/`}`. A line
 whose code starts `dependencies {` (also inside `buildscript`, `subprojects`, `allprojects`) opens a block at the
-current depth; it closes when depth falls back. A nested `constraints {` inside it is skipped the same way. Lines at
-any depth inside the block are matched, so `if (...) { implementation '...' }` still counts.
+current depth; it closes when depth falls back. A nested `constraints {` inside it is skipped the same way. A
+declaration starting its own line inside a nested conditional counts.
 
 ### D2. One line grammar
 
 `^\s*(<ident>)\s*\(?\s*(?:(?:platform|enforcedPlatform)\s*\(\s*)?<quote>(g):(n)(?::(rest))?<quote>(\s*\+)?`, with
 `g` and `n` limited to `[A-Za-z0-9_.\-]+` (so `project(':x')`, URLs and `attributes 'K': v` cannot match). Then:
-`rest` absent, or the string followed by `+`, or a double-quoted `rest` holding `$` → version empty; otherwise `rest`
-is passed through as today (classifier and `@ext` stay in it for `newGradleDependencyEntity` to cut). Map notation is a
-second expression: configuration, optional `(`, then `group:`, `name:`, optional `version:` with quoted values in that
-order, the version emptied by the same `$` rule.
+`rest` absent → version empty. Otherwise clear only the computed version: when the string is followed by `+`, or a
+double-quoted `rest` holds `$`, the version part (up to the first `:` or `@` after it) is cleared and the classifier
+and extension suffix are preserved for the existing entity builder, e.g. `$lwjglVersion:natives-linux` becomes
+`:natives-linux` and `${v}@zip` becomes `@zip`; a literal `rest` is passed through as today, and
+`newGradleDependencyEntity` cuts classifier and `@ext` unchanged. Map notation is a second expression: configuration,
+optional `(`, then `group:`, `name:`, optional `version:` with quoted values in that order; the same computed-version
+rule applies to map values, including concatenation (`version: '1.' + minor`).
 
 ## Risks / Trade-offs
 

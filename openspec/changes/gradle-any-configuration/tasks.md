@@ -13,6 +13,9 @@
   absent, `constraints { }` absent, `//` and `/* */` commented lines absent, `buildscript { dependencies { classpath } }`.
 - [ ] 1.2 Entity test: the OSH `sensorhub-datastore-h2` and `sensorhub-webui-core` dependency blocks give
   `embeddedApi` Lucene with `8.11.2` and versionless `embeddedImpl` Vaadin entities; IDs of already-read lines unchanged.
+  The existing identity check (`version_free_identity_test.go`) gains the property-based variants: `"org.lwjgl:lwjgl:$lwjglVersion"`
+  and `"org.lwjgl:lwjgl:$lwjglVersion:natives-linux"` stay two entities, as do `"...:${v}"` and `"...:${v}@zip"`, each
+  with the ID its literal-version form has.
 
 ## 2. Implementation
 
