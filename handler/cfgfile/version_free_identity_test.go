@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/c360studio/semsource/handler"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -174,5 +175,226 @@ func TestIngestEntityStates_GradleClassifierIsItsOwnEntity(t *testing.T) {
 	}
 	if classified != 1 || typed != 1 {
 		t.Errorf("classifier natives-linux on %d states, type zip on %d; want 1 each", classified, typed)
+	}
+}
+
+// A version read from a project property is cleared, not the classifier or
+// extension after it: the plain jar, its natives and its zip stay three
+// entities, each with the ID its literal-version declaration has (#807, #393).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+// spec: entity-identity-safety / Config-file dependency and image identity excludes the version
+func TestIngestEntityStates_GradlePropertyVersionKeepsTheArtifactID(t *testing.T) {
+	literal := "dependencies {\n" +
+		"    implementation 'org.lwjgl:lwjgl:3.3.1'\n" +
+		"    runtimeOnly 'org.lwjgl:lwjgl:3.3.1:natives-linux'\n" +
+		"    runtimeOnly 'org.lwjgl:lwjgl:3.3.1@zip'\n}\n"
+	for _, tc := range []struct{ name, property string }{
+		{"dollar", "dependencies {\n" +
+			"    implementation \"org.lwjgl:lwjgl:$lwjglVersion\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:$lwjglVersion:natives-linux\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:$lwjglVersion@zip\"\n}\n"},
+		{"braces", "dependencies {\n" +
+			"    implementation \"org.lwjgl:lwjgl:${lwjglVersion}\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:${lwjglVersion}:natives-linux\"\n" +
+			"    runtimeOnly \"org.lwjgl:lwjgl:${lwjglVersion}@zip\"\n}\n"},
+		{"concatenation", "dependencies {\n" +
+			"    implementation 'org.lwjgl:lwjgl:' + lwjglVersion\n" +
+			"    runtimeOnly 'org.lwjgl:lwjgl:' + lwjglVersion + ':natives-linux'\n" +
+			"    runtimeOnly 'org.lwjgl:lwjgl:' + lwjglVersion + '@zip'\n}\n"},
+		{"map", "dependencies {\n" +
+			"    implementation group: 'org.lwjgl', name: 'lwjgl', version: lwjglVersion\n" +
+			"    runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: \"$lwjglVersion\", classifier: 'natives-linux'\n" +
+			"    runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.' + minor, ext: 'zip'\n}\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeTree(t, root, map[string]string{"build.gradle": literal})
+			want := idsOf(titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl"))
+
+			writeTree(t, root, map[string]string{"build.gradle": tc.property})
+			deps := titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl")
+			if got := idsOf(deps); len(want) != 3 || !slices.Equal(got, want) {
+				t.Fatalf("IDs = %v, want the three literal-version IDs %v", got, want)
+			}
+			for _, d := range deps {
+				if got := tripleValues(d, source.ConfigDepVersion); len(got) != 0 {
+					t.Errorf("%s versions = %v, want none for a property version", d.ID, got)
+				}
+			}
+		})
+	}
+}
+
+// The osh-core lines #807 found missing (235c0eab,
+// sensorhub-datastore-h2/build.gradle and sensorhub-webui-core/build.gradle)
+// become dependencies under their own configurations.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_GradleProjectConfigurations(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"sensorhub-datastore-h2/build.gradle": "dependencies {\n" +
+			"  implementation project(':sensorhub-core')\n" +
+			"  embeddedApi 'com.h2database:h2-mvstore:1.4.200'\n" +
+			"  embeddedApi 'org.apache.lucene:lucene-analyzers-common:8.11.2'\n" +
+			"  testImplementation(testFixtures(project(':sensorhub-core')))\n}\n",
+		"sensorhub-webui-core/build.gradle": "dependencies {\n" +
+			"  embeddedImpl 'com.vaadin:vaadin-server:' + vaadinVersion\n" +
+			"  compileOnly 'com.vaadin:vaadin-client:' + vaadinVersion\n}\n",
+	})
+	states := ingestTree(t, root)
+	for _, tc := range []struct{ title, configuration, version string }{
+		{"org.apache.lucene:lucene-analyzers-common", "embeddedApi", "8.11.2"},
+		{"com.h2database:h2-mvstore", "embeddedApi", "1.4.200"},
+		{"com.vaadin:vaadin-server", "embeddedImpl", ""},
+		{"com.vaadin:vaadin-client", "compileOnly", ""},
+	} {
+		dep := oneFolded(t, states, "dependency", tc.title)
+		if got := tripleValues(dep, source.ConfigDepConfiguration); !slices.Equal(got, []any{tc.configuration}) {
+			t.Errorf("%s configurations = %v, want [%s]", tc.title, got, tc.configuration)
+		}
+		var wantV []any
+		if tc.version != "" {
+			wantV = []any{tc.version}
+		}
+		if got := tripleValues(dep, source.ConfigDepVersion); !slices.Equal(got, wantV) {
+			t.Errorf("%s versions = %v, want %v", tc.title, got, wantV)
+		}
+	}
+}
+
+func idsOf(states []*handler.EntityState) []string {
+	ids := make([]string, 0, len(states))
+	for _, s := range states {
+		ids = append(ids, s.ID)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// A computed classifier after a literal version keeps the literal version and
+// stays apart from the plain jar; its GString, concatenated and map forms are
+// one artifact (#807 review rounds 1 and 2).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+// spec: entity-identity-safety / Config-file dependency and image identity excludes the version
+func TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact(t *testing.T) {
+	for _, tc := range []struct {
+		classifier string
+		lines      []string
+	}{
+		{"$lwjglNatives", []string{
+			`runtimeOnly "org.lwjgl:lwjgl:3.3.1:$lwjglNatives"`,
+			`runtimeOnly 'org.lwjgl:lwjgl:3.3.1:' + lwjglNatives`,
+			`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: lwjglNatives`,
+		}},
+		{"natives-$platform", []string{
+			`runtimeOnly "org.lwjgl:lwjgl:3.3.1:natives-$platform"`,
+			`runtimeOnly 'org.lwjgl:lwjgl:3.3.1:natives-' + platform`,
+			`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: 'natives-' + platform`,
+		}},
+	} {
+		t.Run(tc.classifier, func(t *testing.T) {
+			assertOneQualifiedArtifact(t, tc.classifier, tc.lines)
+		})
+	}
+}
+
+func assertOneQualifiedArtifact(t *testing.T, classifier string, lines []string) {
+	t.Helper()
+	var ids []string
+	for _, line := range lines {
+		root := t.TempDir()
+		writeTree(t, root, map[string]string{"build.gradle": "dependencies {\n" +
+			"    implementation 'org.lwjgl:lwjgl:3.3.1'\n    " + line + "\n}\n"})
+		deps := titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl")
+		if len(deps) != 2 {
+			t.Fatalf("%s: want the plain jar and the qualified artifact as two entities, got %d", line, len(deps))
+		}
+		for _, d := range deps {
+			if got := tripleValues(d, source.ConfigDepVersion); !slices.Equal(got, []any{"3.3.1"}) {
+				t.Errorf("%s: %s versions = %v, want [3.3.1]", line, d.ID, got)
+			}
+			if slices.Equal(tripleValues(d, source.ConfigDepClassifier), []any{classifier}) {
+				// Each form is ingested under its own root (system), so the
+				// instance, hash(coordinate+qualifier)-hash(file), is compared.
+				ids = append(ids, d.ID[strings.LastIndex(d.ID, ".")+1:])
+			}
+		}
+	}
+	if len(ids) != 3 || ids[0] != ids[1] || ids[1] != ids[2] {
+		t.Errorf("qualified artifact instances with classifier %s = %v, want one from all three forms", classifier, ids)
+	}
+}
+
+// Rule closures inside a dependencies block name coordinates without
+// declaring them: only the implementation is an entity, named once (#807
+// review round 1).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_GradleRuleClosuresDeclareNothing(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"build.gradle": `dependencies {
+  components {
+    withModule('com.google.guava:guava') {
+    }
+  }
+  modules {
+    module('com.google.collections:google-collections') {
+      replacedBy('com.google.guava:guava')
+    }
+  }
+  implementation('com.google.guava:guava:32.1.3-jre') {
+    capabilities {
+      requireCapability('com.google.guava:guava-android')
+    }
+  }
+}
+`})
+	states := ingestTree(t, root)
+	var deps int
+	for _, s := range states {
+		if strings.Contains(s.ID, ".config.dependency.") {
+			deps++
+		}
+	}
+	dep := oneFolded(t, states, "dependency", "com.google.guava:guava")
+	if deps != 1 {
+		t.Errorf("dependency entities = %d, want 1", deps)
+	}
+	if got := tripleValues(dep, source.ConfigDepConfiguration); !slices.Equal(got, []any{"implementation"}) {
+		t.Errorf("configurations = %v, want [implementation]", got)
+	}
+	if n := edgeCount(states, source.ConfigRequires, dep.ID); n != 1 {
+		t.Errorf("project edges to %s = %d, want 1", dep.ID, n)
+	}
+}
+
+// A map version read through a call keeps the literal qualifier after it: the
+// native artifact stays apart from the plain jar and has no version (#807
+// review round 2).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_GradleMapCallVersionKeepsItsQualifier(t *testing.T) {
+	for _, line := range []string{
+		`runtimeOnly(group: 'org.lwjgl', name: 'lwjgl', version: project.property('lwjglVersion'), classifier: 'natives-linux')`,
+		`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: project.property('lwjglVersion'), classifier: 'natives-linux'`,
+	} {
+		root := t.TempDir()
+		writeTree(t, root, map[string]string{"build.gradle": "dependencies {\n" +
+			"    implementation 'org.lwjgl:lwjgl:3.3.1'\n    " + line + "\n}\n"})
+		deps := titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl")
+		if len(deps) != 2 {
+			t.Fatalf("%s: want the plain jar and the natives as two entities, got %d", line, len(deps))
+		}
+		var natives int
+		for _, d := range deps {
+			if !slices.Equal(tripleValues(d, source.ConfigDepClassifier), []any{"natives-linux"}) {
+				continue
+			}
+			natives++
+			if got := tripleValues(d, source.ConfigDepVersion); len(got) != 0 {
+				t.Errorf("%s: natives versions = %v, want none", line, got)
+			}
+		}
+		if natives != 1 {
+			t.Errorf("%s: natives-linux on %d entities, want 1", line, natives)
+		}
 	}
 }
