@@ -19,13 +19,12 @@ per-type quotas open.
 
 - The gateway asks `graph.query.searchGraph` for its maximum, 100 matches (`graph.MaxSimilarityLimit`), instead of
   25. The substrate still ranks and fits the reply to the NATS payload limit itself.
-- The 25-row page is filled in the substrate's order, except that one entity type (the ID's type segment: `commit`,
-  `function`, `dependency`, ...) takes at most 12 rows while a match of another type is still waiting in the fetched
-  list. A row left empty because no other type is waiting goes to the next match by rank, whatever its type.
-  Shown rows keep the substrate's order and its relevance scores, so the caller can still see where each match ranked.
+- The 25-row page: "Select up to 25 matches in rank order, initially taking up to 12 per type. Fill remaining slots with the highest-ranked skipped matches regardless of type. Show the selected matches in original rank order." A type is the ID's type segment (`commit`, `function`, `dependency`, ...). Shown rows
+  keep the substrate's relevance scores, so the caller can still see where each match ranked.
 - The same fill applies to the Tier 1 merged list and to the embedding-only reply.
 - `total_matches` and `truncated` keep their meaning: the substrate's count, and whether anything was left out.
-- The tool description says that one type fills at most half the list when other types matched.
+- The tool description states the selection rule in those words, and says that the answer text and community
+  counts describe the fetched set, which can exceed the displayed list.
 - On the mini, after the owner allows the stack: OR03 regraded at Tier 0 over osh-core with history, and the
   scorecard's graph_search questions rerun to show nothing else moved down.
 
@@ -37,7 +36,8 @@ Approving accepts the recommended option of each decision unless you name anothe
   ordinary question that names a dependency finds it among the commits. Alternative: a `type` parameter and an
   `offset`, which only help a caller that already suspects the answer is hidden and knows the type's name. That is
   new tool surface, and the issue's ruling does not require it.
-- **The share is half the page, 12 of 25 (recommended).** On OR03 that leaves 13 rows for code, config and docs.
+- **The first pass takes up to 12 per type (recommended).** Two types get equal first-pass room and rank settles
+  the odd row; on OR03 the dependency gets a row whatever the commits do.
   A query that only commits match still shows 25 commits. Alternative: an even split per type, which could push a
   strong second commit below a weak config row.
 - **The substrate's answer text stays as it came (recommended).** It counts the fetched matches ("Showing the first

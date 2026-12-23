@@ -2,10 +2,9 @@
 
 ### Requirement: One entity type does not fill the whole match list
 
-`graph_search` SHALL ask the substrate for its maximum match count and render at most 25 matches in the
-substrate's order. One entity type (the ID's type segment) SHALL take at most 12 rows while a match of another
-type is left out; rows no other type can fill go to the next matches by rank. Total and truncation keep their
-meaning. The rule SHALL apply to every reply shape and SHALL add no tool parameter or setting.
+`graph_search` SHALL fetch the substrate's maximum match count, then: "Select up to 25 matches in rank order, initially taking up to 12 per type. Fill remaining slots with the highest-ranked skipped matches regardless of type. Show the selected matches in original rank order." A type is the ID's type segment.
+Total and truncation keep their meaning. The rule SHALL apply to every reply shape and SHALL add no tool parameter
+or setting.
 
 #### Scenario: A dependency is found among many matching commits
 

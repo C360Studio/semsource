@@ -29,26 +29,30 @@ truncated, never refused. The agent-facing result stays at 25 rows: the 197 KB t
 
 ### D2. Per-type share: 12 of 25
 
+The rule: "Select up to 25 matches in rank order, initially taking up to 12 per type. Fill remaining slots with the highest-ranked skipped matches regardless of type. Show the selected matches in original rank order."
+
 `fillByType(matches []graphMatch, rows, share int) []graphMatch`, pure, in `graph_matches.go`:
 
 1. Walk the matches in substrate order. Keep a match while fewer than `rows` are kept and its type (the ID's type
    segment; an empty segment counts as its own type) has fewer than `share` kept. Skip the rest.
 2. If fewer than `rows` were kept, append skipped matches in substrate order until `rows` are kept. This only
-   happens once every other type is used up, so "a type takes at most 12 rows while another type is waiting" holds.
+   happens once the first pass ran out of matches, and row 25 can then give a type its 13th row while another
+   type still has skipped hits: rank settles the odd row.
 3. Return the kept matches in substrate order (indices are increasing after step 1, and step 2 is merged back by
    index).
 
 `deriveMatches` and `deriveVectorMatches` call it in place of the plain cut. `total_matches` is still
 `max(text.Matched, len(fetched))`. `truncated` is still `text.Truncated || len(shown) < total`.
 
-Why 12: it is the largest share that leaves the other types at least half the page (13 rows). Even per-type
+Why 12: two types get equal first-pass room, and the highest-ranked skipped match takes the odd row. Even per-type
 splits would demote a strong second commit below a weak match of another type. The number is a constant, not a
 setting.
 
 ### D3. Substrate fields pass through unchanged
 
 `answer` counts the fetched list and community groups count members among it. The gateway does not restate them
-(spec: substrate values preserved, never restated). The gateway's own `matches`, `total_matches` and `truncated`
+(spec: substrate values preserved, never restated); the tool description tells callers they describe the fetched
+set, which can exceed the displayed list. The gateway's own `matches`, `total_matches` and `truncated`
 remain consistent with each other.
 
 ## Risks / Trade-offs
@@ -63,7 +67,8 @@ remain consistent with each other.
   give way, but when only commits match, all 25 rows are commits. A mixed query keeps the top 12 commits.
 - **Rows out of relevance order across types.** The shown rows keep substrate order. A shown dependency can have a
   lower relevance than a skipped commit, and `truncated` already says rows were left out. The tool description
-  states the share.
+  states the selection rule, and that the answer text and community counts describe the fetched set, which can
+  exceed the displayed list.
 
 ## Migration
 
