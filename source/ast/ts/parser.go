@@ -242,6 +242,7 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.nsExported, p.nsDecls = collectNamespaceExports(rootNode, content)
 
 	entities := p.extractEntities(rootNode, content, relPath, lang, fileEntity.ID)
+	fileEntity.SetLiterals(TopLevelLiterals(rootNode, content, func(n *sitter.Node) bool { return mintsEntities(n, lang) }))
 	for _, entity := range entities {
 		parseResult.Entities = append(parseResult.Entities, entity)
 		fileEntity.Contains = append(fileEntity.Contains, entity.ID)
@@ -445,6 +446,18 @@ func (p *Parser) walkNode(cursor *sitter.TreeCursor, source []byte, filePath, la
 	}
 
 	return entities
+}
+
+// mintsEntities reports whether walkNode mints entities for a top-level
+// statement, whose literals those entities then hold instead of the file.
+func mintsEntities(n *sitter.Node, lang string) bool {
+	switch n.Type() {
+	case "class_declaration", "function_declaration", "lexical_declaration", "variable_declaration":
+		return true
+	case "interface_declaration", "type_alias_declaration", "enum_declaration":
+		return lang == "typescript"
+	}
+	return false
 }
 
 // localScopeTypes are the node types that open a scope whose declarations are
@@ -733,6 +746,7 @@ func (p *Parser) extractClass(node *sitter.Node, source []byte, filePath, lang, 
 		metadata = "Decorators: " + strings.Join(decorators, ", ")
 	}
 	entity.DocComment = p.docCommentFor(node, source, metadata)
+	entity.SetLiterals(ClassLiterals(node, source))
 
 	return entity
 }
@@ -799,6 +813,7 @@ func (p *Parser) extractMethod(node *sitter.Node, source []byte, filePath, lang,
 	entity.StartLine = lineNum
 	entity.EndLine = endLine
 	entity.Visibility = p.determineMethodVisibility(node, source)
+	entity.SetLiterals(Literals(source, node))
 
 	var metadata string
 	if p.hasModifier(node, "async") {
@@ -835,6 +850,7 @@ func (p *Parser) extractInterface(node *sitter.Node, source []byte, filePath, la
 	entity.EndLine = endLine
 	entity.Visibility = p.determineVisibility(node, source)
 	entity.DocComment = p.docCommentFor(node, source, "")
+	entity.SetLiterals(Literals(source, node))
 
 	// Extract extends by walking all children
 	for i := 0; i < int(node.ChildCount()); i++ {
@@ -872,6 +888,7 @@ func (p *Parser) extractTypeAlias(node *sitter.Node, source []byte, filePath, la
 	entity.EndLine = endLine
 	entity.Visibility = p.determineVisibility(node, source)
 	entity.DocComment = p.docCommentFor(node, source, "")
+	entity.SetLiterals(Literals(source, node))
 
 	return entity
 }
@@ -893,6 +910,7 @@ func (p *Parser) extractEnum(node *sitter.Node, source []byte, filePath, lang, p
 	entity.EndLine = endLine
 	entity.Visibility = p.determineVisibility(node, source)
 	entity.DocComment = p.docCommentFor(node, source, "")
+	entity.SetLiterals(Literals(source, node))
 
 	return entity
 }
@@ -919,6 +937,7 @@ func (p *Parser) extractFunction(node *sitter.Node, source []byte, filePath, lan
 		metadata = "Async function"
 	}
 	entity.DocComment = p.docCommentFor(node, source, metadata)
+	entity.SetLiterals(Literals(source, node))
 	entity.Signature = ast.RenderTSFunctionSignature(node, source)
 
 	// Extract parameters and return type
@@ -1019,6 +1038,7 @@ func (p *Parser) destructuredEntities(patternNode *sitter.Node, source []byte, f
 		entity.EndLine = int(binding.EndPoint().Row) + 1
 		entity.Visibility = visibility
 		entity.DocComment = docComment
+		entity.SetLiterals(DestructuredLiterals(binding, patternNode, patternNode.Parent(), source))
 		entities = append(entities, entity)
 	}
 	return entities
@@ -1083,6 +1103,7 @@ func (p *Parser) simpleDeclaratorEntity(node, nameNode *sitter.Node, source []by
 	entity.EndLine = endLine
 	entity.Visibility = p.determineVisibility(declarationNode, source)
 	entity.DocComment = p.docCommentFor(declarationNode, source, metadata)
+	entity.SetLiterals(Literals(source, node))
 
 	return entity
 }
