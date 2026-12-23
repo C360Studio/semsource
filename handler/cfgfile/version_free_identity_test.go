@@ -273,16 +273,35 @@ func idsOf(states []*handler.EntityState) []string {
 
 // A computed classifier after a literal version keeps the literal version and
 // stays apart from the plain jar; its GString, concatenated and map forms are
-// one artifact (#807 review round 1).
+// one artifact (#807 review rounds 1 and 2).
 // spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
 // spec: entity-identity-safety / Config-file dependency and image identity excludes the version
 func TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact(t *testing.T) {
-	var ids []string
-	for _, line := range []string{
-		`runtimeOnly "org.lwjgl:lwjgl:3.3.1:$lwjglNatives"`,
-		`runtimeOnly 'org.lwjgl:lwjgl:3.3.1:' + lwjglNatives`,
-		`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: lwjglNatives`,
+	for _, tc := range []struct {
+		classifier string
+		lines      []string
+	}{
+		{"$lwjglNatives", []string{
+			`runtimeOnly "org.lwjgl:lwjgl:3.3.1:$lwjglNatives"`,
+			`runtimeOnly 'org.lwjgl:lwjgl:3.3.1:' + lwjglNatives`,
+			`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: lwjglNatives`,
+		}},
+		{"natives-$platform", []string{
+			`runtimeOnly "org.lwjgl:lwjgl:3.3.1:natives-$platform"`,
+			`runtimeOnly 'org.lwjgl:lwjgl:3.3.1:natives-' + platform`,
+			`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: 'natives-' + platform`,
+		}},
 	} {
+		t.Run(tc.classifier, func(t *testing.T) {
+			assertOneQualifiedArtifact(t, tc.classifier, tc.lines)
+		})
+	}
+}
+
+func assertOneQualifiedArtifact(t *testing.T, classifier string, lines []string) {
+	t.Helper()
+	var ids []string
+	for _, line := range lines {
 		root := t.TempDir()
 		writeTree(t, root, map[string]string{"build.gradle": "dependencies {\n" +
 			"    implementation 'org.lwjgl:lwjgl:3.3.1'\n    " + line + "\n}\n"})
@@ -294,7 +313,7 @@ func TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact(t *testi
 			if got := tripleValues(d, source.ConfigDepVersion); !slices.Equal(got, []any{"3.3.1"}) {
 				t.Errorf("%s: %s versions = %v, want [3.3.1]", line, d.ID, got)
 			}
-			if slices.Equal(tripleValues(d, source.ConfigDepClassifier), []any{"$lwjglNatives"}) {
+			if slices.Equal(tripleValues(d, source.ConfigDepClassifier), []any{classifier}) {
 				// Each form is ingested under its own root (system), so the
 				// instance, hash(coordinate+qualifier)-hash(file), is compared.
 				ids = append(ids, d.ID[strings.LastIndex(d.ID, ".")+1:])
@@ -302,7 +321,7 @@ func TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact(t *testi
 		}
 	}
 	if len(ids) != 3 || ids[0] != ids[1] || ids[1] != ids[2] {
-		t.Errorf("qualified artifact instances = %v, want one from all three forms", ids)
+		t.Errorf("qualified artifact instances with classifier %s = %v, want one from all three forms", classifier, ids)
 	}
 }
 
@@ -345,5 +364,37 @@ func TestIngestEntityStates_GradleRuleClosuresDeclareNothing(t *testing.T) {
 	}
 	if n := edgeCount(states, source.ConfigRequires, dep.ID); n != 1 {
 		t.Errorf("project edges to %s = %d, want 1", dep.ID, n)
+	}
+}
+
+// A map version read through a call keeps the literal qualifier after it: the
+// native artifact stays apart from the plain jar and has no version (#807
+// review round 2).
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_GradleMapCallVersionKeepsItsQualifier(t *testing.T) {
+	for _, line := range []string{
+		`runtimeOnly(group: 'org.lwjgl', name: 'lwjgl', version: project.property('lwjglVersion'), classifier: 'natives-linux')`,
+		`runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: project.property('lwjglVersion'), classifier: 'natives-linux'`,
+	} {
+		root := t.TempDir()
+		writeTree(t, root, map[string]string{"build.gradle": "dependencies {\n" +
+			"    implementation 'org.lwjgl:lwjgl:3.3.1'\n    " + line + "\n}\n"})
+		deps := titledStates(ingestTree(t, root), "dependency", "org.lwjgl:lwjgl")
+		if len(deps) != 2 {
+			t.Fatalf("%s: want the plain jar and the natives as two entities, got %d", line, len(deps))
+		}
+		var natives int
+		for _, d := range deps {
+			if !slices.Equal(tripleValues(d, source.ConfigDepClassifier), []any{"natives-linux"}) {
+				continue
+			}
+			natives++
+			if got := tripleValues(d, source.ConfigDepVersion); len(got) != 0 {
+				t.Errorf("%s: natives versions = %v, want none", line, got)
+			}
+		}
+		if natives != 1 {
+			t.Errorf("%s: natives-linux on %d entities, want 1", line, natives)
+		}
 	}
 }

@@ -35,6 +35,15 @@
   (`.../symbolic_group_and_name_are_kept`).
 - [x] 3.5 Disclose `${findProperty('x')}`, `versions['x']` concatenation and Elvis/ternary inside a coordinate.
 
-## 4. Archive
+## 4. Review round 2 (REQUEST CHANGES at eafc771; coordinator routing under the owner's real-world filter)
 
-- [ ] 4.1 Archive the change after the approving review record.
+- [x] 4.1 Map arguments track nested parentheses, so `version: project.property('v'), classifier: 'natives-linux'`
+  keeps its classifier (and `ext:`), with and without outer parentheses
+  (`.../map_values_with_calls_and_concatenated_qualifiers`, `TestIngestEntityStates_GradleMapCallVersionKeepsItsQualifier`).
+- [x] 4.2 Map `classifier: 'natives-' + platform` keeps its variable, one ID with the string form
+  (`TestIngestEntityStates_GradleComputedClassifierStaysItsOwnArtifact/natives-$platform`).
+- [x] 4.3 Disclose a block comment inside a map declaration's arguments.
+
+## 5. Archive
+
+- [ ] 5.1 Archive the change after the approving review record.

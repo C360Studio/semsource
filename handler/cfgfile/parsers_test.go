@@ -566,6 +566,18 @@ func TestParseGradle_ReviewRound1Shapes(t *testing.T) {
 			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:$lwjglNatives"},
 			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:$lwjglNatives"},
 		}},
+		{"map values with calls and concatenated qualifiers", `dependencies {
+  runtimeOnly(group: 'org.lwjgl', name: 'lwjgl', version: project.property('lwjglVersion'), classifier: 'natives-linux')
+  runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: findProperty('lwjglVersion'), ext: 'zip'
+  runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.3.1', classifier: 'natives-' + platform
+  runtimeOnly group: 'org.lwjgl', name: 'lwjgl', version: '3.' + minor, classifier: 'natives-' + platform
+}
+`, []cfgfile.GradleDep{
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: ":natives-linux"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "@zip"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: "3.3.1:natives-$platform"},
+			{Configuration: "runtimeOnly", Group: "org.lwjgl", Name: "lwjgl", Version: ":natives-$platform"},
+		}},
 		{"symbolic group and name are kept", `dependencies {
   implementation "org.scala-lang.modules:scala-xml_${scalaBinaryVersion}:2.2.0"
   implementation "org.typelevel:cats-core_$scalaBinaryVersion:2.10.0"

@@ -341,8 +341,8 @@ var gradleDepRE = regexp.MustCompile(
 var gradleMapHeadRE = regexp.MustCompile(`^\s*([A-Za-z_]\w*)\s*\(?\s*group\s*:`)
 
 // gradleMapPairRE matches one map entry: key: 'value' with an optional
-// trailing "+" (concatenation), or key: variable.
-var gradleMapPairRE = regexp.MustCompile(`(\w+)\s*:\s*(?:(['"])([^'"]*)['"](\s*\+)?|([A-Za-z_][\w.]*))`)
+// trailing "+ variable" (concatenation), or key: variable.
+var gradleMapPairRE = regexp.MustCompile(`(\w+)\s*:\s*(?:(['"])([^'"]*)['"](\s*\+\s*([A-Za-z_][\w.]*)|\s*\+)?|([A-Za-z_][\w.]*))`)
 
 // gradleCoordRE is the group and name charset string notation accepts.
 var gradleCoordRE = regexp.MustCompile(`^[\w.\-${}]+$`)
@@ -391,11 +391,14 @@ func parseGradleDepLine(line string) (GradleDep, bool) {
 	vals := map[string]string{}
 	for _, p := range gradleMapPairRE.FindAllStringSubmatch(mapArgs(line[strings.LastIndex(m[0], "group"):]), -1) {
 		v := p[3]
+		// A variable, alone or concatenated, stays symbolic as in string
+		// notation ("natives-" + platform is natives-$platform); a computed
+		// version is emptied below.
 		switch {
-		case p[5] != "":
-			v = "$" + p[5] // a variable: symbolic, emptied below if it is the version
+		case p[6] != "":
+			v = "$" + p[6]
 		case p[4] != "":
-			v += "$"
+			v += "$" + p[5]
 		}
 		vals[p[1]] = v
 	}
@@ -432,11 +435,16 @@ func clearComputedVersion(rest string) string {
 	return rest
 }
 
-// mapArgs is a map-notation argument list up to its closing parenthesis, a
-// trailing closure or a comment, so an exclude inside the closure or a
-// commented alternative never overwrites the declared coordinate.
+// mapArgs is a map-notation argument list up to its own closing parenthesis,
+// a trailing closure or a line comment, so an exclude inside the closure or a
+// commented alternative never overwrites the declared coordinate. Parentheses
+// nested in a value (project.property('v')) do not end it.
+//
+// shortcut: a block comment inside the arguments is read as arguments; upgrade
+// if a real build file disables a map field that way.
 func mapArgs(s string) string {
 	var quote byte
+	depth := 0
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
@@ -446,6 +454,10 @@ func mapArgs(s string) string {
 			}
 		case c == '\'' || c == '"':
 			quote = c
+		case c == '(':
+			depth++
+		case c == ')' && depth > 0:
+			depth--
 		case c == ')' || c == '{' || c == '/' && i+1 < len(s) && s[i+1] == '/':
 			return s[:i]
 		}
