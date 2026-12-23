@@ -428,10 +428,14 @@ mini:
   affected by either.
 - In two rare layouts a Markdown code fence can be split early. No text is lost
   (#788, H).
-- At Tier 1 the log can show `nats: slow consumer, messages dropped` while the
-  index catches up. It came once in the check and nothing was missing
-  afterwards. Large stores have seen a long wait for `index.ready` after a
-  restart (C360Studio/semengine#750, C360Studio/semengine#765).
+- At Tier 1, a clean seed of a large store logs `nats: slow consumer, messages
+  dropped` as an error: 16 times on OSH and 49 on sem* in the #678 runs, none
+  at Tier 0. Two of SemEngine's embedding watches fall behind and drop entries,
+  then fetch them again: nothing is lost, and the semantic index still reports
+  ready only once every entity is embedded (#795,
+  C360Studio/semengine#1098). Large stores have seen a long wait for
+  `index.ready` after a restart (C360Studio/semengine#750,
+  C360Studio/semengine#765).
 - A repository that needs a newer Go than the image's 1.26.12 is not
   type-checked (#729, F). SemEngine alpha.18 itself no longer hits this.
 - `code_impact` is still slower than on beta.17 (#730, O).
