@@ -11,7 +11,8 @@ Drafted by the developer run for #805 at `35dcede` (`claude`, `claude-opus-5-5`,
 - **What each parser links**, read at `35dcede` and checked by a probe parse where marked:
   - TS/JS and Svelte calls (`source/ast/ts/calls.go:13-21`, `:568-617`): `f()` on a same-file or in-tree imported
     function, `ns.f()` through a namespace import, `this.m()` on the class's own method. Inert: any other receiver,
-    property chains, computed callees, call chains, re-export barrels past one hop, bare specifiers.
+    property chains, computed callees, call chains, re-export barrels past one hop, bare specifiers with no
+    matching in-tree alias.
   - TS/JS types: `extends`/`implements` resolve imports (`imports.go:178`); parameter and return types resolve
     same-file only (`imports.go:205-230`, probe: an imported `Foo` dangles, #850); `Promise<Foo>` keeps `Promise`
     (`cleanTSTypeName`). No field, variable or `new` edge.

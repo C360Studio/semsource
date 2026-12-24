@@ -12,15 +12,16 @@ variables and files.
 - **THEN** it reads "This index links a TypeScript, JavaScript or Svelte function only to calls that name it: f() on
   a function of the same file or one imported from a module in the same tree, ns.f() through a namespace import, and
   this.m() on a method of the class itself. It never links a call on any other value, a call chain, a computed call,
-  a call through a re-export past one hop, a function used as a value, or a call from another package or repository
-  (#799)."
+  a call through a re-export past one hop, a function used as a value, or a call through an unresolved package
+  import or from another repository (#799)."
 
 #### Scenario: The type text
 
 - **THEN** it reads "This index links a TypeScript, JavaScript or Svelte type only to the classes and interfaces that
   extend or implement it, and to the functions in its own file that take or return it. It never links a new
   expression, a field or variable type, a parameter or return type written in another file (#850), a type argument
-  such as Promise<T>, a use inside a body, or a use from another package or repository (#799)."
+  such as Promise<T>, a use inside a body, or a use through an unresolved package import or from another
+  repository (#799)."
 
 #### Scenario: The component text
 
