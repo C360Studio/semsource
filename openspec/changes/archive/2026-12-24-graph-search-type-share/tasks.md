@@ -45,4 +45,4 @@ before it. That read can be refused as `response_too_large` at 100 where 25 fit 
 
 ## 4. Archive
 
-- [ ] 4.1 Archive the change after the approving review record.
+- [x] 4.1 Archive the change after the approving review record.
