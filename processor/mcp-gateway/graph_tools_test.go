@@ -27,6 +27,8 @@ func TestGraphSearchRequiresAQuery(t *testing.T) {
 // are reachable on stacks that provide neither clustering nor an LLM, so a
 // description that promises community reasoning or query understanding
 // unconditionally is a claim the running configuration may not be able to keep.
+// spec: graphrag-access / An answer discloses how far it escalated
+// spec: graphrag-access / One entity type does not fill the whole match list
 func TestGraphToolDescriptionsStayHonest(t *testing.T) {
 	cs := connect(t, newTestComponent(nil))
 	res, err := cs.ListTools(context.Background(), nil)
@@ -46,7 +48,11 @@ func TestGraphToolDescriptionsStayHonest(t *testing.T) {
 	// It must advertise the disclosure, or an agent has no reason to read it,
 	// and say it searches words: the substrate understands no meaning, so a
 	// description implying query understanding promises what it cannot keep.
-	for _, want := range []string{"retrieval", "word search", "never LLM-synthesized"} {
+	for _, want := range []string{"retrieval", "word search", "never LLM-synthesized",
+		// #809: the selection rule and what the substrate's counts describe.
+		"select up to 25 matches in rank order, initially taking up to 12 per type",
+		"highest-ranked skipped matches regardless of type", "original rank order",
+		"describe the fetched set, which can exceed the displayed list"} {
 		if !strings.Contains(search, want) {
 			t.Errorf("graph_search description missing %q: %s", want, search)
 		}
