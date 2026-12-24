@@ -1,6 +1,7 @@
 # code_impact lists a type's outside dependents before its own methods
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:f5e93b91a4f1
 
 Track: quick. One Requirement of one capability (`fusion-gateway`) changes its order; no Requirement is added, and no
 exported surface, boot path or durability behavior changes.
