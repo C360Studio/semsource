@@ -25,9 +25,9 @@
 
 ## 3. Measurement (on the mini, after the owner allows the stack)
 
-- [ ] 3.1 Tier 0 over osh-core with history: OR03 regraded; the dependency's place in the substrate's list.
-- [ ] 3.2 Reply bytes and wall time for OR03 and two other graph_search questions, before and after.
-- [ ] 3.3 Rerun the scorecard's graph_search questions; nothing that passed on main fails.
+- [x] 3.1 Tier 0 over osh-core with history: OR03 regraded; the dependency's place in the substrate's list.
+- [x] 3.2 Reply bytes and wall time for OR03 and two other graph_search questions, before and after.
+- [x] 3.3 Rerun the scorecard's graph_search questions; nothing that passed on main fails.
 
 ## 4. Archive
 
