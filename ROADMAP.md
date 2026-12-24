@@ -110,9 +110,10 @@ language server. False items are those outside the key that judges found untrue
 | OSH relationship, 6 questions | 6, 0 wrong | 5, 1 false | 4, 5 false |
 
 Measuring the marks with an agent is the owner's recorded choice for #818; this
-table is one pass of it, without repeats. Whether this single pass, or any of
-the scores above, is what the pass marks below use for v1 is the owner's
-decision and is still open.
+table is one pass of it, without repeats. The v1 pass marks below keep the
+fixed queries (owner, 2026-12-24): they grade the scores above, which ask the
+same fixed question sets the same way on every run, and an agent pass like
+this one is reported beside them, not graded against them.
 
 Rust is in the set because C360 projects built on SemEngine will include it.
 
