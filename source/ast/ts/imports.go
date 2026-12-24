@@ -71,10 +71,9 @@ func addImportStatement(node *sitter.Node, source []byte, bindings map[string]ts
 		child := clause.NamedChild(i)
 		switch child.Type() {
 		case "identifier": // default import: `import Def from '...'`
-			// A default import's origin is taken as the local name, which an
-			// `extends` target uses as written. A parameter or return type
-			// instead resolves it through the target's default export
-			// (typeRefID, via defaultImports), so a renamed one resolves too.
+			// A default import's origin is taken as the local name; a type
+			// reference resolves it through the target's default export instead
+			// (importedType, via defaultImports), so a renamed one resolves too.
 			bindings[nodeText(child, source)] = tsBinding{spec: spec, origin: nodeText(child, source)}
 		case "named_imports":
 			for j := 0; j < int(child.NamedChildCount()); j++ {
@@ -181,8 +180,9 @@ func collectTopLevelKind(node *sitter.Node, source []byte, kinds map[string]ast.
 // kind is fixed by syntactic position (D2), routed through NewCodeEntity so the
 // kind and SystemSlug segments match the definition (D1). The defining file is
 // resolved via a relative import (D3); a bare/`node_modules` import stays
-// external; an unimported name falls back to the current file (same-file base
-// type), staying inert if no such entity exists.
+// external, and so does a name the module does not export as a type (#850);
+// an unimported name falls back to the current file (same-file base type),
+// staying inert if no such entity exists.
 func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPath string) string {
 	name = cleanTSTypeName(name)
 	if name == "" {
@@ -202,7 +202,10 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 		return ast.NewScopedCodeEntity(p.authority, p.detectLanguage(fromRelPath), p.project, kind, scope, name, fromRelPath).ID
 	}
 	if rel, origin, ok := p.resolveTSImport(name, fromRelPath); ok {
-		return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, kind, origin, rel).ID
+		if decl, found := p.importedType(name, origin, rel); found {
+			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, kind, decl.name, rel).ID
+		}
+		return "external:" + name // not a type the module exports: never a private namesake
 	}
 	if _, imported := p.importBindings[name]; imported {
 		return "external:" + name // bare specifier or unresolved relative import
@@ -240,10 +243,7 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 		return ast.NewCodeEntity(p.authority, lang, p.project, kind, name, fromRelPath).ID
 	}
 	if rel, origin, ok := p.resolveTSImport(name, fromRelPath); ok {
-		if _, isDefault := p.defaultImports[name]; isDefault {
-			origin = "default"
-		}
-		if decl, found := p.moduleInfo(rel).types[origin]; found {
+		if decl, found := p.importedType(name, origin, rel); found {
 			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, decl.kind, decl.name, rel).ID
 		}
 	}
@@ -251,6 +251,16 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 		return "builtin:" + name
 	}
 	return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeType, name, fromRelPath).ID
+}
+
+// importedType returns the type declaration the module at rel exports under
+// the name the local binding imports: the default export for a default import.
+func (p *Parser) importedType(local, origin, rel string) (exportedType, bool) {
+	if _, isDefault := p.defaultImports[local]; isDefault {
+		origin = "default"
+	}
+	decl, found := p.moduleInfo(rel).types[origin]
+	return decl, found
 }
 
 // resolveTSImport resolves an imported name to (definingRelPath, originName) when

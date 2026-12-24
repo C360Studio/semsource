@@ -226,3 +226,29 @@ func TestTSImportedSignatureTypeShadowsBuiltin(t *testing.T) {
 		t.Errorf("type parameter got edges: %v %v", g.Parameters, g.Returns)
 	}
 }
+
+// An `extends` or `implements` target imported through an explicit extension
+// links to the type the module exports under the imported name, or stays
+// external: never to a private namesake beside it.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSImportedHierarchyTargetFollowsTheExport(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"client.ts": "class Client {}\nexport default class AuthenticatedClient extends Client { login() {} }\n",
+		"data.ts":   "export interface User {}\n",
+		"model.ts":  "interface User { name: string }\nexport { User } from './data';\n",
+		"app.ts": "import Client from './client.js';\nimport { User } from './model.js';\n" +
+			"export class ApiClient extends Client { run() { this.login(); } }\n" +
+			"export interface Admin extends User {}\n" +
+			"export class Account implements User { name = ''; }\n",
+	})
+	if got, want := entityAt(t, ents, "ApiClient", "app.ts").Extends, entityAt(t, ents, "AuthenticatedClient", "client.ts").ID; len(got) != 1 || got[0] != want {
+		t.Errorf("ApiClient extends = %v, want [%s]", got, want)
+	}
+	if got := entityAt(t, ents, "Admin", "app.ts").Extends; len(got) != 1 || got[0] != "external:User" {
+		t.Errorf("Admin extends = %v, want [external:User]", got)
+	}
+	if got := entityAt(t, ents, "Account", "app.ts").Implements; len(got) != 1 || got[0] != "external:User" {
+		t.Errorf("Account implements = %v, want [external:User]", got)
+	}
+}
