@@ -165,8 +165,8 @@ const (
 )
 
 // TestImpactDependentsNoteOpensWithWhatAReadLeftOut: each sentence that
-// applies opens the note, for a Go seed ahead of its own note and for a Python
-// seed as the whole note; a dependent with two roles is counted once.
+// applies opens the note, for a Go seed ahead of its own note and for a C seed
+// (no coverage row) as the whole note; a dependent with two roles is counted once.
 // spec: fusion-gateway / A dependents read that leaves a dependent out says so
 // spec: fusion-gateway / A Go seed's note says which provider answered
 func TestImpactDependentsNoteOpensWithWhatAReadLeftOut(t *testing.T) {
@@ -181,7 +181,7 @@ func TestImpactDependentsNoteOpensWithWhatAReadLeftOut(t *testing.T) {
 
 	for _, seed := range []struct{ name, id, own string }{
 		{"go", depSeed, wantGoCallableNote}, // never hydrates itself: no read sentence for that
-		{"python", depPrefix + "github-com-acme-engine.python.class.User", ""},
+		{"c", depPrefix + "github-com-acme-engine.c.function.ingest", ""},
 	} {
 		for _, tc := range []struct {
 			name     string

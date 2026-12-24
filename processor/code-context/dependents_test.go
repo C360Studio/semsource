@@ -888,21 +888,19 @@ func TestImpactDependentsGoTypesCarryTypeUseNote(t *testing.T) {
 	})
 }
 
-// TestImpactDependentsOtherSeedsCarryNoNote: only Go seeds get a note (Go
-// constants and variables too, since go-type-checked-uses-trial D4); a TypeScript interface,
-// function, method and class and a Python class (other languages, kinds a Go
-// note covers or neighbours) each kill a check of the kind alone; a handle that
-// is not an entity ID carries none either.
+// TestImpactDependentsOtherSeedsCarryNoNote: a seed whose language has no
+// coverage row gets no note; a C or C++ struct, type, function, method and class
+// (kinds a Go note covers or neighbours) each kill a check of the kind alone; a
+// handle that is not an entity ID carries none either.
 // spec: fusion-gateway / Go interface dependents disclose what the index omits
 // spec: fusion-gateway / A dependents read that leaves a dependent out says so
 func TestImpactDependentsOtherSeedsCarryNoNote(t *testing.T) {
 	for _, seed := range []string{
-		depPrefix + "github-com-acme-web.typescript.class.Widget",
-		depPrefix + "github-com-acme-web.typescript.type.Props",
-		depPrefix + "github-com-acme-web.typescript.function.render",
-		depPrefix + "github-com-acme-web.typescript.method.Widget-render",
-		depPrefix + "github-com-acme-engine.python.class.User",
-		depPrefix + "github-com-acme-web.typescript.interface.Props",
+		depPrefix + "github-com-acme-ui.cpp.class.Widget",
+		depPrefix + "github-com-acme-ui.c.type.Props",
+		depPrefix + "github-com-acme-ui.c.function.render",
+		depPrefix + "github-com-acme-ui.cpp.method.Widget-render",
+		depPrefix + "github-com-acme-engine.c.struct.User",
 		"golang.interface.NotAnID",
 		"golang.function.NotAnID",
 		"golang.struct.NotAnID",
@@ -935,8 +933,9 @@ func TestImpactDependentsCoverageRowsNameTheirTests(t *testing.T) {
 		}
 		src.Write(b)
 	}
-	if len(coverage) != 19 {
-		t.Fatalf("coverage has %d rows, want the 8 Go rows and the 11 Rust rows", len(coverage))
+	if len(coverage) != 58 {
+		t.Fatalf("coverage has %d rows, want 8 Go, 11 Rust, 9 TypeScript, 9 JavaScript, 7 Svelte, 7 Java and 7 Python rows",
+			len(coverage))
 	}
 	for k, row := range coverage {
 		if row.test == "" || !strings.Contains(src.String(), "\nfunc "+row.test+"(t *testing.T) {") {

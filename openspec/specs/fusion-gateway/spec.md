@@ -447,7 +447,7 @@ row MAY say so only when a named test shows it. A seed with no row, or with a ro
 
 #### Scenario: A failed neighbors read is named
 
-- **WHEN** a Python class seed's neighbors read fails
+- **WHEN** a C function seed's neighbors read fails
 - **THEN** its note is "The read of this symbol's dependents failed, so entries and total do not count them."
 
 #### Scenario: Damaged entities are named
@@ -525,7 +525,7 @@ functions, methods, constants and variables carry a note.
 
 #### Scenario: Other seeds carry no note
 
-- **WHEN** `code_impact` resolves a Python class on a healthy read
+- **WHEN** `code_impact` resolves a C function on a healthy read
 - **THEN** its dependents carry no `note`
 
 ### Requirement: Code answers leave out symbols removed from a live file
@@ -989,4 +989,126 @@ with Go.
 - **GIVEN** only a TypeScript symbol holds `/flowbuilder/flows`
 - **WHEN** an agent calls `code_search` with that query
 - **THEN** the reply's nodes include that symbol and the answer is not a miss
+
+### Requirement: TypeScript, JavaScript and Svelte dependents disclose what the index omits
+
+Each paged TypeScript, JavaScript or Svelte seed's `dependents` SHALL carry `"complete": false` and a `note` ending
+with its kind's text, on healthy and incomplete reads. The function text SHALL serve functions and methods, the
+hierarchy text TypeScript and JavaScript classes and interfaces, the unlinked type text TypeScript and JavaScript type
+aliases and enums and Svelte interfaces and type aliases, the component text Svelte components, and the last text
+constants, variables and files.
+
+#### Scenario: The function text
+
+- **THEN** it reads "This index links a TypeScript, JavaScript or Svelte function only to calls inside a function's
+  body that name it: f() on a function of the same file or one imported from a module in the same tree, ns.f()
+  through a namespace import, and this.m() on a method of the class itself. It never links a call at a file's or
+  script's top level or in Svelte markup, a call on any other value, a call chain, a computed call, a call through a
+  re-export past one hop, a function used as a value, or a call through an unresolved package import or from another
+  repository (#799)."
+
+#### Scenario: The hierarchy text
+
+- **THEN** it reads "This index links a TypeScript or JavaScript class only to the classes that extend it, and an
+  interface only to the classes that implement it and the interfaces that extend it. It never links a parameter or
+  return type, even in its own file (one from another file also links to an entity that does not exist, #850), a new
+  expression, a field or variable type, a type argument such as Promise<T>, a use inside a body, an extends or
+  implements in a Svelte script, or a use through an unresolved package import or from another repository (#799)."
+
+#### Scenario: The unlinked type text
+
+- **THEN** it reads "This index links no use of a TypeScript or JavaScript type alias or enum, or of a Svelte
+  interface or type alias: an extends or implements naming it, a parameter or return type, a field or variable type
+  and a use inside a body are not linked (#799)."
+
+#### Scenario: The component text
+
+- **THEN** it reads "This index links no use of a Svelte component: a <Component /> in another component's markup is
+  not linked (#851)."
+
+#### Scenario: The text for every other kind
+
+- **THEN** it reads "This index links no use of this kind of TypeScript, JavaScript or Svelte symbol (#799)."
+
+#### Scenario: A method called on a value
+
+- **GIVEN** a TypeScript method `load` called only as `store.load()`
+- **WHEN** `code_impact` resolves `load`
+- **THEN** its dependents list no caller, carry `"complete": false`, and the note holds the function text
+
+#### Scenario: A failed read keeps the note
+
+- **WHEN** the neighbors read of a TypeScript, JavaScript or Svelte seed fails
+- **THEN** its dependents carry `"complete": false` and a note ending with its kind's text
+
+### Requirement: Java dependents disclose what the index omits
+
+Each paged Java seed's `dependents` SHALL carry `"complete": false` and a `note` ending with its kind's text, on
+healthy and incomplete reads. The method text SHALL serve methods and constructors, the type text classes,
+interfaces, enums and records, and the last text fields and files.
+
+#### Scenario: The method text
+
+- **THEN** it reads "This index links a Java method or constructor only to calls whose receiver it can read from a
+  declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local variable or
+  field, Type.m(), and new Type(...). It never links a call among overloads that take the same number of arguments,
+  a call made through an interface or superclass method it overrides, a call chain, super.m(), a field access such as
+  this.x.m(), a var-declared variable, a method reference, a statically imported method, a call in a field
+  initializer or initializer block, or a call inside an anonymous or local class (#801)."
+
+#### Scenario: The type text
+
+- **THEN** it reads "This index links a Java type to the types that extend or implement it and to its own methods. It
+  links a field, parameter or return type naming it only when the type is declared in the same file or is a member
+  type in scope. It never links a field, parameter or return type naming a top-level type from another file or by
+  its package name, a type argument such as List<T>, a local variable, a new expression, a static call, an
+  annotation, a cast or instanceof, or a use from another repository (#801)."
+
+#### Scenario: The text for every other kind
+
+- **THEN** it reads "This index links no use of this kind of Java symbol (#801)."
+
+#### Scenario: A field typed with a class from another file
+
+- **GIVEN** public class `C` in `p/C.java`, and `package p; class App extends p.C { C field; C run(C x) { return x;
+  } }` in `p/App.java`
+- **WHEN** `code_impact` resolves `C`
+- **THEN** its dependents list `App` under `extended_by` and neither `field` nor `run`, carry `"complete": false`,
+  and the note holds the type text
+
+#### Scenario: A failed read keeps the note
+
+- **WHEN** the neighbors read of a Java seed fails
+- **THEN** its dependents carry `"complete": false` and a note ending with its kind's text
+
+### Requirement: Python dependents disclose what the index omits
+
+Each paged Python seed's `dependents` SHALL carry `"complete": false` and a `note` ending with its kind's text, on
+healthy and incomplete reads. The function text SHALL serve functions and methods, the type text classes and
+dataclasses, and the last text constants, variables and files.
+
+#### Scenario: The function text
+
+- **THEN** it reads "This index links a Python function only to calls inside a function's body that name it: f() on
+  a function of the same module or one imported from a module in the same tree, m.f() through an imported module or
+  its alias, and self.m() or cls.m() on a method of the class itself. It never links a call at a module's top level
+  or in a class body, a call on any other object, self.m() on a method a parent class defines, a class
+  instantiation, a function used as a value, a call in a parameter default, or a call from another repository
+  (#802)."
+
+#### Scenario: The type text
+
+- **THEN** it reads "This index links a Python class only to its subclasses, its methods, and the parameters, return
+  types and module variables annotated with its name, bare or through an imported module or its alias (m.C). It
+  never links an instantiation, an annotation that wraps it such as Optional[C], list[C] or C | None, a use inside a
+  body, or a use from another repository (#802)."
+
+#### Scenario: The text for every other kind
+
+- **THEN** it reads "This index links no use of this kind of Python symbol (#802)."
+
+#### Scenario: A failed read keeps the note
+
+- **WHEN** the neighbors read of a Python seed fails
+- **THEN** its dependents carry `"complete": false` and a note ending with its kind's text
 
