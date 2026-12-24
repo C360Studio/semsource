@@ -20,6 +20,7 @@ import (
 	"github.com/c360studio/semsource/source/ast/golang"
 	"github.com/c360studio/semsource/source/ast/java"
 	"github.com/c360studio/semsource/source/ast/python"
+	"github.com/c360studio/semsource/source/ast/svelte"
 	"github.com/c360studio/semsource/source/ast/ts"
 	"github.com/c360studio/semsource/source/fusion/fusiontest"
 	"github.com/c360studio/semsource/source/fusion/lens/code"
@@ -281,9 +282,10 @@ func parseSources(t *testing.T, files map[string]string) (*fusiontest.MemGraph, 
 	t.Helper()
 	root := writeFixture(t, files)
 	parsers := map[string]ast.FileParser{
-		".java": java.NewParser(sigAuthority, "fix", root),
-		".py":   python.NewParser(sigAuthority, "fix", root),
-		".ts":   ts.NewParser(sigAuthority, "fix", root),
+		".java":   java.NewParser(sigAuthority, "fix", root),
+		".py":     python.NewParser(sigAuthority, "fix", root),
+		".ts":     ts.NewParser(sigAuthority, "fix", root),
+		".svelte": svelte.NewParser(sigAuthority, "fix", root),
 	}
 	var results []*ast.ParseResult
 	for path := range files {

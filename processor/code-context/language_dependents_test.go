@@ -24,15 +24,17 @@ const (
 		"through an unresolved package import or from another repository (#799)."
 	wantScriptHierarchy = "This index links a TypeScript or JavaScript class only to the classes that extend it, and an " +
 		"interface only to the classes that implement it and the interfaces that extend it. It never links a " +
-		"parameter or return type, even in its own file (one from another file also links to an entity that " +
-		"does not exist, #850), a new expression, a field or variable type, a type argument such as " +
-		"Promise<T>, a use inside a body, an extends or implements in a Svelte script, or a use through an " +
-		"unresolved package import or from another repository (#799)."
+		"parameter or return type, even in its own file, a new expression, a field or variable type, a type " +
+		"argument such as Promise<T>, a use inside a body, an extends or implements in a Svelte script, or a " +
+		"use through an unresolved package import or from another repository (#799)."
 	wantScriptUnlinkedType = "This index links no use of a TypeScript or JavaScript type alias or enum, or of a Svelte interface " +
 		"or type alias: an extends or implements naming it, a parameter or return type, a field or variable " +
 		"type and a use inside a body are not linked (#799)."
-	wantSvelteComponent = "This index links no use of a Svelte component: a <Component /> in another component's markup is not " +
-		"linked (#851)."
+	wantSvelteComponent = "This index links a Svelte component only to the components whose markup renders it as <X /> through " +
+		"a default import of its .svelte file from the same tree, by a relative, $lib or tsconfig paths " +
+		"specifier. It never links a component from a package, a dotted tag such as <UI.Button>, a dynamic " +
+		"component, an import { default as X }, a use outside markup such as mount(App), or a use from " +
+		"another repository."
 	wantScriptOther  = "This index links no use of this kind of TypeScript, JavaScript or Svelte symbol (#799)."
 	wantJavaCallable = "This index links a Java method or constructor only to calls whose receiver it can read from a " +
 		"declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local " +
@@ -171,6 +173,36 @@ func TestImpactDependentsJavaTypeFromAnotherFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if d := got.Dependents[seed]; d.Complete || d.Note != wantJavaType {
+		t.Errorf("complete %v, note %q", d.Complete, d.Note)
+	}
+}
+
+// TestImpactDependentsSvelteComponentRenderedByAnother: a component another
+// component renders through a default import of its .svelte file lists that
+// component, beside complete false and the component text.
+// spec: fusion-gateway / TypeScript, JavaScript and Svelte dependents disclose what the index omits
+func TestImpactDependentsSvelteComponentRenderedByAnother(t *testing.T) {
+	g, ids, _ := parseSources(t, map[string]string{
+		"Button.svelte": "<script>export let label;</script>\n<button>{label}</button>\n",
+		"App.svelte":    "<script>import Button from './Button.svelte';</script>\n<Button label=\"x\" />\n",
+	})
+	seed := mustID(t, ids, "Button.svelte:Button")
+	c := sigComponent(t, g)
+	if got, want := dependentRoles(t, c, seed), []string{"referenced_by:App"}; !slices.Equal(got, want) {
+		t.Errorf("dependents = %v, want %v", got, want)
+	}
+	body, _ := json.Marshal(map[string]any{"query": seed, "dependents": map[string]any{}})
+	raw, err := c.serve(context.Background(), "impact", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Dependents map[string]dependents `json:"dependents"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if d := got.Dependents[seed]; d.Complete || d.Note != wantSvelteComponent {
 		t.Errorf("complete %v, note %q", d.Complete, d.Note)
 	}
 }

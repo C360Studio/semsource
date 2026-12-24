@@ -354,7 +354,7 @@ const rustNotesTest = "TestImpactDependentsRustSeedsCarryNotes"
 
 // The TypeScript, JavaScript and Svelte notes, one set for all three: a Svelte
 // script runs the TS resolver (language-coverage-notes D1). #799 is the open
-// trial of a type-checked index; #850 and #851 are resolver defects.
+// trial of a type-checked index.
 const (
 	scriptCallableNote = "This index links a TypeScript, JavaScript or Svelte function only to calls inside a function's body " +
 		"that name it: f() on a function of the same file or one imported from a module in the same tree, " +
@@ -364,15 +364,17 @@ const (
 		"through an unresolved package import or from another repository (#799)."
 	scriptHierarchyNote = "This index links a TypeScript or JavaScript class only to the classes that extend it, and an " +
 		"interface only to the classes that implement it and the interfaces that extend it. It never links a " +
-		"parameter or return type, even in its own file (one from another file also links to an entity that " +
-		"does not exist, #850), a new expression, a field or variable type, a type argument such as " +
-		"Promise<T>, a use inside a body, an extends or implements in a Svelte script, or a use through an " +
-		"unresolved package import or from another repository (#799)."
+		"parameter or return type, even in its own file, a new expression, a field or variable type, a type " +
+		"argument such as Promise<T>, a use inside a body, an extends or implements in a Svelte script, or a " +
+		"use through an unresolved package import or from another repository (#799)."
 	scriptUnlinkedTypeNote = "This index links no use of a TypeScript or JavaScript type alias or enum, or of a Svelte interface " +
 		"or type alias: an extends or implements naming it, a parameter or return type, a field or variable " +
 		"type and a use inside a body are not linked (#799)."
-	svelteComponentNote = "This index links no use of a Svelte component: a <Component /> in another component's markup is not " +
-		"linked (#851)."
+	svelteComponentNote = "This index links a Svelte component only to the components whose markup renders it as <X /> through " +
+		"a default import of its .svelte file from the same tree, by a relative, $lib or tsconfig paths " +
+		"specifier. It never links a component from a package, a dotted tag such as <UI.Button>, a dynamic " +
+		"component, an import { default as X }, a use outside markup such as mount(App), or a use from " +
+		"another repository."
 	scriptOtherNote = "This index links no use of this kind of TypeScript, JavaScript or Svelte symbol (#799)."
 	scriptNotesTest = "TestImpactDependentsScriptSeedsCarryNotes"
 )
