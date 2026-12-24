@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/c360studio/semsource/source/ast"
+	sitter "github.com/smacker/go-tree-sitter"
 )
 
 // Path aliases (#704, ts-path-aliases): a non-relative specifier resolves
@@ -69,14 +70,23 @@ func (p *Parser) aliasTargets(spec, fromRelPath string) []string {
 	return out
 }
 
-// ResolveComponentImport resolves name, when the script last passed to
-// PrepareCallResolution default-imports it from a `.svelte` module
-// (`import Button from './Button.svelte'` or `$lib/...`), to that in-tree
-// file's repo-root-relative path. Anything else, including a package
-// component or a path above the root, gives ok=false.
-func (p *Parser) ResolveComponentImport(name, fromRelPath string) (relPath string, ok bool) {
-	spec, imported := p.defaultImports[name]
-	if !imported || !strings.HasSuffix(spec, ".svelte") {
+// DefaultImports maps each name a script default-imports to its module
+// specifier (`import Button from './Button.svelte'` -> Button ->
+// "./Button.svelte").
+func DefaultImports(root *sitter.Node, content []byte) map[string]string {
+	return extractDefaultImports(root, content)
+}
+
+// ResolveComponentImport resolves spec, a default import's `.svelte` module
+// specifier written in fromRelPath (relative, or through tsconfig `paths` or
+// `$lib`), to that in-tree file's repo-root-relative path. Anything else,
+// including a package component or a path above the root, gives ok=false.
+//
+// shortcut: the specifier itself must end in .svelte, so a `paths` alias whose
+// target alone names the file (`"@button": ["./Button.svelte"]`) stays
+// unresolved; upgrade when a corpus imports components that way.
+func (p *Parser) ResolveComponentImport(spec, fromRelPath string) (relPath string, ok bool) {
+	if !strings.HasSuffix(spec, ".svelte") {
 		return "", false
 	}
 	candidates := []string{path.Join(path.Dir(filepath.ToSlash(fromRelPath)), spec)}

@@ -82,3 +82,22 @@ func TestComponentUseWithoutAScriptLinksNothing(t *testing.T) {
 		t.Fatalf("B references = %v, want none", b.References)
 	}
 }
+
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestComponentUseSeesBothScriptBlocks(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"Button.svelte":      `<button />`,
+		"ModuleFirst.svelte": `<script module>export const title = "Home";</script><script>import Button from './Button.svelte';</script><Button />`,
+		"LegacyModule.svelte": `<script context="module">export const prerender = true;</script>
+<script lang="ts">import Button from './Button.svelte';</script><Button />`,
+		"InstanceFirst.svelte": `<script>let n = 0;</script><script module>import Button from './Button.svelte';</script><Button />`,
+	})
+	p := NewParser(testAuthority("acme"), "github.com/acme/ui", root)
+	buttonID := componentOf(t, p, root, "Button.svelte").ID
+	for _, rel := range []string{"ModuleFirst.svelte", "LegacyModule.svelte", "InstanceFirst.svelte"} {
+		c := componentOf(t, p, root, rel)
+		if len(c.References) != 1 || c.References[0] != buttonID {
+			t.Errorf("%s references = %v, want [%s]", rel, c.References, buttonID)
+		}
+	}
+}
