@@ -203,9 +203,16 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 }
 
 // typeRefID builds the entity ID for an unknown-kind reference (a parameter or
-// return type). Its kind is not knowable from position, so it resolves only
-// against a SAME-FILE definition via the local-kind table (D5); anything else
-// keeps the historical local construction (inert if no entity exists).
+// return type). Its kind is not knowable from position, so it resolves against
+// a SAME-FILE definition via the local-kind table (D5), or, for a name imported
+// from an in-tree module, against the defining file's own module-level
+// declaration (#850). Where neither establishes the kind, it keeps the
+// historical local construction (inert if no entity exists).
+//
+// shortcut: only a type declared in the imported file itself resolves; a
+// re-export (`export * from`, `export { X } from`), a renamed export
+// (`export { X as Y }`) or a default-exported type stays inert. Upgrade when a
+// measured corpus shows barrel-file signatures missing from code_impact.
 func (p *Parser) typeRefID(name, fromRelPath string) string {
 	name = cleanTSTypeName(name)
 	if name == "" {
@@ -225,6 +232,11 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 	}
 	if kind, ok := p.localKinds[name]; ok {
 		return ast.NewCodeEntity(p.authority, lang, p.project, kind, name, fromRelPath).ID
+	}
+	if rel, origin, ok := p.resolveTSImport(name, fromRelPath); ok {
+		if kind, found := p.moduleInfo(rel).kinds[origin]; found {
+			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, kind, origin, rel).ID
+		}
 	}
 	return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeType, name, fromRelPath).ID
 }

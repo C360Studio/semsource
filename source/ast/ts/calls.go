@@ -57,6 +57,7 @@ type moduleCallInfo struct {
 	allDefs     map[string]bool
 	defaultName string
 	hasDefault  bool
+	kinds       map[string]ast.CodeEntityType // module-level type name -> kind (#850)
 }
 
 // moduleInfo returns another file's call-resolution view, parsing it once per
@@ -77,6 +78,7 @@ func (p *Parser) moduleInfo(relPath string) moduleCallInfo {
 			info.allDefs = collectModuleFuncNames(tree.RootNode(), content)
 			info.funcs = collectModuleExportedFuncs(tree.RootNode(), content, info.allDefs)
 			info.defaultName, info.hasDefault = findDefaultExportFunc(tree.RootNode(), content)
+			info.kinds = extractLocalKinds(tree.RootNode(), content)
 			tree.Close()
 		}
 	}
