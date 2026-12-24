@@ -71,9 +71,13 @@ func addImportStatement(node *sitter.Node, source []byte, bindings map[string]ts
 		child := clause.NamedChild(i)
 		switch child.Type() {
 		case "identifier": // default import: `import Def from '...'`
-			// A default import's origin is taken as the local name; a type
-			// reference resolves it through the target's default export instead
-			// (importedType, via defaultImports), so a renamed one resolves too.
+			// A default import's origin is taken as the local name: the module's
+			// real default-export symbol name is not knowable without parsing the
+			// target. The common `import Base from './base'` (matching the exported
+			// name) resolves; a *renamed* default import binds a name the definition
+			// does not use, so it stays inert (dropped) — never a wrong edge.
+			// A parameter or return type resolves it through the target's default
+			// export instead (importedType), so there a renamed one resolves too.
 			bindings[nodeText(child, source)] = tsBinding{spec: spec, origin: nodeText(child, source)}
 		case "named_imports":
 			for j := 0; j < int(child.NamedChildCount()); j++ {
@@ -180,9 +184,8 @@ func collectTopLevelKind(node *sitter.Node, source []byte, kinds map[string]ast.
 // kind is fixed by syntactic position (D2), routed through NewCodeEntity so the
 // kind and SystemSlug segments match the definition (D1). The defining file is
 // resolved via a relative import (D3); a bare/`node_modules` import stays
-// external, and so does a name the module does not export as a type (#850);
-// an unimported name falls back to the current file (same-file base type),
-// staying inert if no such entity exists.
+// external; an unimported name falls back to the current file (same-file base
+// type), staying inert if no such entity exists.
 func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPath string) string {
 	name = cleanTSTypeName(name)
 	if name == "" {
@@ -202,10 +205,7 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 		return ast.NewScopedCodeEntity(p.authority, p.detectLanguage(fromRelPath), p.project, kind, scope, name, fromRelPath).ID
 	}
 	if rel, origin, ok := p.resolveTSImport(name, fromRelPath); ok {
-		if decl, found := p.importedType(name, origin, rel); found {
-			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, kind, decl.name, rel).ID
-		}
-		return "external:" + name // not a type the module exports: never a private namesake
+		return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, kind, origin, rel).ID
 	}
 	if _, imported := p.importBindings[name]; imported {
 		return "external:" + name // bare specifier or unresolved relative import
@@ -242,7 +242,7 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 	if kind, ok := p.localKinds[name]; ok {
 		return ast.NewCodeEntity(p.authority, lang, p.project, kind, name, fromRelPath).ID
 	}
-	if rel, origin, ok := p.resolveTSImport(name, fromRelPath); ok {
+	if rel, origin, ok := p.resolveSignatureImport(name, fromRelPath); ok {
 		if decl, found := p.importedType(name, origin, rel); found {
 			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, decl.kind, decl.name, rel).ID
 		}
@@ -251,6 +251,28 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 		return "builtin:" + name
 	}
 	return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeType, name, fromRelPath).ID
+}
+
+// resolveSignatureImport is resolveTSImport for a parameter or return type: a
+// relative specifier with an explicit extension (`./model.js`, Node ESM /
+// nodenext) first names the file TypeScript would pick, its TypeScript source
+// before the emitted JS, ahead of extensionless probing, which would look for
+// `model.js.ts`. Only signatures use it: they confirm the export (importedType),
+// while `extends`/`implements` and calls keep the extensionless resolver.
+func (p *Parser) resolveSignatureImport(name, fromRelPath string) (relPath, origin string, ok bool) {
+	if b, imported := p.importBindings[name]; imported && strings.HasPrefix(b.spec, ".") {
+		joined := path.Join(path.Dir(filepath.ToSlash(fromRelPath)), b.spec)
+		subs, explicit := tsExplicitExtensions[path.Ext(joined)]
+		if explicit && joined != ".." && !strings.HasPrefix(joined, "../") {
+			stem := strings.TrimSuffix(joined, path.Ext(joined))
+			for _, ext := range subs {
+				if cand := stem + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
+					return filepath.FromSlash(cand), b.origin, true
+				}
+			}
+		}
+	}
+	return p.resolveTSImport(name, fromRelPath)
 }
 
 // importedType returns the type declaration the module at rel exports under
@@ -306,24 +328,12 @@ func (p *Parser) resolveTSModulePath(spec, fromRelPath string) (relPath string, 
 	return p.probeTSModule(path.Join(dir, spec))
 }
 
-// probeTSModule resolves joined, a normalized repo-root-relative module path,
-// to an in-tree file: the file an explicit extension names, else a same-named
-// source file, then a directory index. A path above the root never resolves.
+// probeTSModule resolves joined, a normalized repo-root-relative module path
+// without extension, to an in-tree file: a same-named source file first, then
+// a directory index. A path above the root never resolves.
 func (p *Parser) probeTSModule(joined string) (relPath string, ok bool) {
 	if joined == ".." || strings.HasPrefix(joined, "../") {
 		return "", false
-	}
-	// An explicit extension names the file itself, and an emitted-JS one
-	// (`./model.js`, Node ESM / nodenext) names its TypeScript source first,
-	// as TypeScript resolves it; both win over extensionless probing, which
-	// would find `model.js.ts`.
-	if subs, explicit := tsExplicitExtensions[path.Ext(joined)]; explicit {
-		stem := strings.TrimSuffix(joined, path.Ext(joined))
-		for _, ext := range subs {
-			if cand := stem + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
-				return filepath.FromSlash(cand), true
-			}
-		}
 	}
 	for _, ext := range tsExtensions {
 		if cand := joined + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {

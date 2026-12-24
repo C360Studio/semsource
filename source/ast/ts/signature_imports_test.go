@@ -228,8 +228,8 @@ func TestTSImportedSignatureTypeShadowsBuiltin(t *testing.T) {
 }
 
 // An `extends` or `implements` target imported through an explicit extension
-// links to the type the module exports under the imported name, or stays
-// external: never to a private namesake beside it.
+// keeps the base resolver, which does not resolve it: it stays external, never
+// a private namesake beside the export.
 //
 // spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
 func TestTSImportedHierarchyTargetFollowsTheExport(t *testing.T) {
@@ -242,13 +242,36 @@ func TestTSImportedHierarchyTargetFollowsTheExport(t *testing.T) {
 			"export interface Admin extends User {}\n" +
 			"export class Account implements User { name = ''; }\n",
 	})
-	if got, want := entityAt(t, ents, "ApiClient", "app.ts").Extends, entityAt(t, ents, "AuthenticatedClient", "client.ts").ID; len(got) != 1 || got[0] != want {
-		t.Errorf("ApiClient extends = %v, want [%s]", got, want)
+	if got := entityAt(t, ents, "ApiClient", "app.ts").Extends; len(got) != 1 || got[0] != "external:Client" {
+		t.Errorf("ApiClient extends = %v, want [external:Client]", got)
 	}
 	if got := entityAt(t, ents, "Admin", "app.ts").Extends; len(got) != 1 || got[0] != "external:User" {
 		t.Errorf("Admin extends = %v, want [external:User]", got)
 	}
 	if got := entityAt(t, ents, "Account", "app.ts").Implements; len(got) != 1 || got[0] != "external:User" {
 		t.Errorf("Account implements = %v, want [external:User]", got)
+	}
+}
+
+// An extensionless `extends` import keeps the base resolver, which does not
+// consult the ES export table: CommonJS and `export =` modules still link to
+// the parsed base class.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSExtensionlessHierarchyImportKeepsBaseResolver(t *testing.T) {
+	cases := []struct{ name, file, src, imp string }{
+		{"module.exports", "base.js", "class Base {}\nmodule.exports = Base;\n", "import Base from './base';\n"},
+		{"exports.Base", "base.js", "class Base {}\nexports.Base = Base;\n", "import { Base } from './base';\n"},
+		{"export = in .ts", "base.ts", "class Base {}\nexport = Base;\n", "import Base from './base';\n"},
+		{"export = in .d.ts", "base.d.ts", "declare class Base {}\nexport = Base;\n", "import Base from './base';\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ents := parseTree(t, map[string]string{c.file: c.src, "app.ts": c.imp + "export class Derived extends Base {}\n"})
+			want := entityAt(t, ents, "Base", c.file).ID
+			if got := entityAt(t, ents, "Derived", "app.ts").Extends; len(got) != 1 || got[0] != want {
+				t.Errorf("Derived extends = %v, want [%s]", got, want)
+			}
+		})
 	}
 }
