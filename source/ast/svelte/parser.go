@@ -160,11 +160,12 @@ func (p *Parser) populateEntities(ctx context.Context, parseResult *ast.ParseRes
 
 	// Extract template component usage. A tag links only to the component its
 	// script default-imports from an in-tree .svelte file; the import bindings
-	// are the script's, so a file without a script links nothing.
+	// are the script's, so a file without a script links nothing, and neither
+	// does a cancelled parse, whose script may not have refreshed them.
 	// shortcut: a package component, a dotted tag (`<UI.Button>`) and a dynamic
 	// component (`<svelte:component this={x}>`, `{@const C = ...}`) stay unlinked;
 	// upgrade when a corpus needs package or namespace component uses.
-	if scriptContent != nil {
+	if scriptContent != nil && ctx.Err() == nil {
 		for _, tag := range p.extractTemplateUsage(rootNode, content) {
 			if target, ok := p.callResolver.ResolveComponentImport(tag, relPath); ok {
 				componentEntity.References = append(componentEntity.References, p.componentEntityID(target))
