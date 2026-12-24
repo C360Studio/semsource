@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// spec: code-reference-resolution / Unresolvable references never produce a wrong edge
 func TestParser_ParseFile(t *testing.T) {
 	// Create temp directory
 	tmpDir := t.TempDir()
