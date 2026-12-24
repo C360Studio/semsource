@@ -15,6 +15,15 @@ import (
 // extensions ParseFile accepts.
 var tsExtensions = []string{".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"}
 
+// tsExplicitExtensions maps an extension written in a relative specifier to
+// the files it can name, in TypeScript's order: an emitted-JS extension names
+// its TypeScript source before the JS file itself.
+var tsExplicitExtensions = map[string][]string{
+	".ts": {".ts"}, ".tsx": {".tsx"}, ".mts": {".mts"}, ".cts": {".cts"},
+	".js": {".ts", ".tsx", ".d.ts", ".js"}, ".jsx": {".tsx", ".d.ts", ".jsx"},
+	".mjs": {".mts", ".mjs"}, ".cjs": {".cts", ".cjs"},
+}
+
 // tsBinding records where a locally-bound imported name came from, so a type
 // reference to that name resolves to the entity ID of its DEFINITION in the
 // imported module's file (task #46, code-reference-resolution).
@@ -67,6 +76,8 @@ func addImportStatement(node *sitter.Node, source []byte, bindings map[string]ts
 			// target. The common `import Base from './base'` (matching the exported
 			// name) resolves; a *renamed* default import binds a name the definition
 			// does not use, so it stays inert (dropped) — never a wrong edge.
+			// A parameter or return type resolves it through the target's default
+			// export instead (importedType), so there a renamed one resolves too.
 			bindings[nodeText(child, source)] = tsBinding{spec: spec, origin: nodeText(child, source)}
 		case "named_imports":
 			for j := 0; j < int(child.NamedChildCount()); j++ {
@@ -203,16 +214,21 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 }
 
 // typeRefID builds the entity ID for an unknown-kind reference (a parameter or
-// return type). Its kind is not knowable from position, so it resolves only
-// against a SAME-FILE definition via the local-kind table (D5); anything else
-// keeps the historical local construction (inert if no entity exists).
+// return type). Its kind is not knowable from position, so it resolves against
+// a SAME-FILE definition via the local-kind table (D5), or, for a name imported
+// from an in-tree module, against the declaration that module exports under
+// the imported name (#850). A confirmed binding shadows a built-in of the same
+// name (`import { Map } from './model'`). Where nothing establishes the kind,
+// it keeps the historical local construction (inert if no entity exists).
+//
+// shortcut: only a type the imported file itself declares and exports
+// resolves; a re-export barrel (`export * from`, `export { X } from`) stays
+// inert. Upgrade when a measured corpus shows barrel-file signatures missing
+// from code_impact.
 func (p *Parser) typeRefID(name, fromRelPath string) string {
 	name = cleanTSTypeName(name)
 	if name == "" {
 		return ""
-	}
-	if isTSBuiltinType(name) {
-		return "builtin:" + name
 	}
 	if strings.Contains(name, ".") {
 		return "external:" + name
@@ -226,7 +242,47 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 	if kind, ok := p.localKinds[name]; ok {
 		return ast.NewCodeEntity(p.authority, lang, p.project, kind, name, fromRelPath).ID
 	}
+	if rel, origin, ok := p.resolveSignatureImport(name, fromRelPath); ok {
+		if decl, found := p.importedType(name, origin, rel); found {
+			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, decl.kind, decl.name, rel).ID
+		}
+	}
+	if isTSBuiltinType(name) {
+		return "builtin:" + name
+	}
 	return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeType, name, fromRelPath).ID
+}
+
+// resolveSignatureImport is resolveTSImport for a parameter or return type: a
+// relative specifier with an explicit extension (`./model.js`, Node ESM /
+// nodenext) first names the file TypeScript would pick, its TypeScript source
+// before the emitted JS, ahead of extensionless probing, which would look for
+// `model.js.ts`. Only signatures use it: they confirm the export (importedType),
+// while `extends`/`implements` and calls keep the extensionless resolver.
+func (p *Parser) resolveSignatureImport(name, fromRelPath string) (relPath, origin string, ok bool) {
+	if b, imported := p.importBindings[name]; imported && strings.HasPrefix(b.spec, ".") {
+		joined := path.Join(path.Dir(filepath.ToSlash(fromRelPath)), b.spec)
+		subs, explicit := tsExplicitExtensions[path.Ext(joined)]
+		if explicit && joined != ".." && !strings.HasPrefix(joined, "../") {
+			stem := strings.TrimSuffix(joined, path.Ext(joined))
+			for _, ext := range subs {
+				if cand := stem + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
+					return filepath.FromSlash(cand), b.origin, true
+				}
+			}
+		}
+	}
+	return p.resolveTSImport(name, fromRelPath)
+}
+
+// importedType returns the type declaration the module at rel exports under
+// the name the local binding imports: the default export for a default import.
+func (p *Parser) importedType(local, origin, rel string) (exportedType, bool) {
+	if _, isDefault := p.defaultImports[local]; isDefault {
+		origin = "default"
+	}
+	decl, found := p.moduleInfo(rel).types[origin]
+	return decl, found
 }
 
 // resolveTSImport resolves an imported name to (definingRelPath, originName) when
