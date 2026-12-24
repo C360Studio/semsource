@@ -209,10 +209,12 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 // declaration (#850). Where neither establishes the kind, it keeps the
 // historical local construction (inert if no entity exists).
 //
-// shortcut: only a type declared in the imported file itself resolves; a
-// re-export (`export * from`, `export { X } from`), a renamed export
-// (`export { X as Y }`) or a default-exported type stays inert. Upgrade when a
-// measured corpus shows barrel-file signatures missing from code_impact.
+// shortcut: only a type declared in the imported file itself, under the name
+// it is imported by, resolves; a re-export (`export * from`, `export { X }
+// from`), a renamed export (`export { X as Y }`) or a default import under
+// another name stays inert, and a default import that shares its name with an
+// unrelated type in that file links to that type. Upgrade when a measured
+// corpus shows barrel-file signatures missing from code_impact.
 func (p *Parser) typeRefID(name, fromRelPath string) string {
 	name = cleanTSTypeName(name)
 	if name == "" {

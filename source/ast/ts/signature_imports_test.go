@@ -29,8 +29,7 @@ func TestTSImportedSignatureTypesResolveToDefiningFile(t *testing.T) {
 }
 
 // Ordinary variations: an aliased import, a directory index, a type alias and
-// an enum, a method signature, a Promise wrapper, an export list and an
-// `import type`.
+// an enum, a method signature, an export list and an `import type`.
 //
 // spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
 func TestTSImportedSignatureTypeShapes(t *testing.T) {
