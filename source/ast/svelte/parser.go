@@ -158,11 +158,20 @@ func (p *Parser) populateEntities(ctx context.Context, parseResult *ast.ParseRes
 		}
 	}
 
-	// Extract template component usage
-	templateUsage := p.extractTemplateUsage(rootNode, content)
-	for _, componentRef := range templateUsage {
-		refID := p.componentNameToEntityID(componentRef, relPath)
-		componentEntity.References = append(componentEntity.References, refID)
+	// Extract template component usage. A tag links only to the component a
+	// top-level script (instance or module, in either order) default-imports
+	// from an in-tree .svelte file; a file without a script links nothing.
+	// shortcut: a package component, a dotted tag (`<UI.Button>`), a dynamic
+	// component (`<svelte:component this={x}>`, `{@const C = ...}`) and
+	// `import { default as X }` stay unlinked; upgrade when a corpus needs them.
+	if imports := p.componentImports(ctx, rootNode, content); len(imports) > 0 {
+		for _, tag := range p.extractTemplateUsage(rootNode, content) {
+			if spec, ok := imports[tag]; ok {
+				if target, ok := p.callResolver.ResolveComponentImport(spec, relPath); ok {
+					componentEntity.References = append(componentEntity.References, p.componentEntityID(target))
+				}
+			}
+		}
 	}
 
 	parseResult.Entities = append(parseResult.Entities, componentEntity)
@@ -715,15 +724,49 @@ func (p *Parser) extractTagName(tagNode *sitter.Node, source []byte) string {
 	return ""
 }
 
-// componentNameToEntityID converts a component name to an entity ID reference
-func (p *Parser) componentNameToEntityID(componentName, filePath string) string {
-	if componentName == "" {
-		return ""
+// componentImports merges the default imports of every top-level script
+// block, since markup sees both the instance and the module script's bindings.
+// Script entities still come from the first script only (extractScriptContent).
+func (p *Parser) componentImports(ctx context.Context, root *sitter.Node, source []byte) map[string]string {
+	imports := make(map[string]string)
+	for i := 0; i < int(root.NamedChildCount()); i++ {
+		script := root.NamedChild(i)
+		if script.Type() != "script_element" {
+			continue
+		}
+		raw := findNamedChild(script, "raw_text")
+		if raw == nil {
+			continue
+		}
+		code := []byte(raw.Content(source))
+		parser := sitter.NewParser()
+		parser.SetLanguage(typescript.GetLanguage())
+		tree, err := parser.ParseCtx(ctx, nil, code)
+		if err != nil {
+			return nil // cancelled: link nothing rather than half the uses
+		}
+		for name, spec := range ts.DefaultImports(tree.RootNode(), code) {
+			imports[name] = spec
+		}
+		tree.Close()
 	}
+	return imports
+}
 
-	// Create entity ID within current project
-	instance := ast.BuildInstanceID(filePath, componentName, ast.TypeComponent)
-	return p.authority.Build(entityid.SystemSlug(p.project), "svelte", "component", instance)
+// findNamedChild returns n's first named child of type typ, or nil.
+func findNamedChild(n *sitter.Node, typ string) *sitter.Node {
+	for i := 0; i < int(n.NamedChildCount()); i++ {
+		if c := n.NamedChild(i); c.Type() == typ {
+			return c
+		}
+	}
+	return nil
+}
+
+// componentEntityID is the ID createComponentEntity gives the component
+// declared by the .svelte file at relPath.
+func (p *Parser) componentEntityID(relPath string) string {
+	return p.createComponentEntity(extractComponentName(relPath), relPath, "").ID
 }
 
 // hasModifier checks if a node has a specific modifier

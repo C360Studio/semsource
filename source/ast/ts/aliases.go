@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/c360studio/semsource/source/ast"
+	sitter "github.com/smacker/go-tree-sitter"
 )
 
 // Path aliases (#704, ts-path-aliases): a non-relative specifier resolves
@@ -36,7 +37,20 @@ var svelteConfigNames = []string{"svelte.config.js", "svelte.config.ts", "svelte
 // resolveTSAlias resolves a non-relative specifier written in fromRelPath to
 // an in-tree file. Matched `paths` targets are tried in order, then `$lib`.
 func (p *Parser) resolveTSAlias(spec, fromRelPath string) (relPath string, ok bool) {
+	for _, joined := range p.aliasTargets(spec, fromRelPath) {
+		if rel, ok := p.probeTSAliasTarget(joined); ok {
+			return rel, true
+		}
+	}
+	return "", false
+}
+
+// aliasTargets lists, in the order they are tried, the normalized
+// repo-root-relative paths a non-relative specifier written in fromRelPath
+// names: matched `paths` targets, then `$lib`. Nothing is probed here.
+func (p *Parser) aliasTargets(spec, fromRelPath string) []string {
 	cfg := p.aliasConfig(path.Dir(filepath.ToSlash(fromRelPath)))
+	var out []string
 	for _, target := range matchTSPaths(cfg.paths, spec) {
 		// A substitution can make the target absolute (`*` -> `*` with
 		// "/outside/m"): it names a file outside this checkout.
@@ -45,15 +59,45 @@ func (p *Parser) resolveTSAlias(spec, fromRelPath string) (relPath string, ok bo
 		}
 		// Substitute first, then normalize the whole path once, so the
 		// probed file and the ID built from it are the same path.
-		if rel, ok := p.probeTSAliasTarget(path.Join(cfg.base, target)); ok {
-			return rel, true
-		}
+		out = append(out, path.Join(cfg.base, target))
 	}
 	// shortcut: `$lib` is SvelteKit's default src/lib; kit.files.lib and
 	// kit.alias are not read (they need JavaScript evaluated), upgrade when a
 	// corpus moves its lib directory.
 	if cfg.libDir != "" && (spec == "$lib" || strings.HasPrefix(spec, "$lib/")) {
-		return p.probeTSAliasTarget(path.Join(cfg.libDir, strings.TrimPrefix(spec, "$lib")))
+		out = append(out, path.Join(cfg.libDir, strings.TrimPrefix(spec, "$lib")))
+	}
+	return out
+}
+
+// DefaultImports maps each name a script default-imports to its module
+// specifier (`import Button from './Button.svelte'` -> Button ->
+// "./Button.svelte").
+func DefaultImports(root *sitter.Node, content []byte) map[string]string {
+	return extractDefaultImports(root, content)
+}
+
+// ResolveComponentImport resolves spec, a default import's `.svelte` module
+// specifier written in fromRelPath (relative, or through tsconfig `paths` or
+// `$lib`), to that in-tree file's repo-root-relative path. Anything else,
+// including a package component or a path above the root, gives ok=false.
+//
+// shortcut: the specifier itself must end in .svelte, so a `paths` alias whose
+// target alone names the file (`"@button": ["./Button.svelte"]`) stays
+// unresolved; upgrade when a corpus imports components that way.
+func (p *Parser) ResolveComponentImport(spec, fromRelPath string) (relPath string, ok bool) {
+	if !strings.HasSuffix(spec, ".svelte") {
+		return "", false
+	}
+	candidates := []string{path.Join(path.Dir(filepath.ToSlash(fromRelPath)), spec)}
+	if !strings.HasPrefix(spec, ".") {
+		candidates = p.aliasTargets(spec, fromRelPath)
+	}
+	for _, c := range candidates {
+		if c == ".." || strings.HasPrefix(c, "../") || !p.fileInRoot(c) {
+			continue
+		}
+		return filepath.FromSlash(c), true
 	}
 	return "", false
 }
