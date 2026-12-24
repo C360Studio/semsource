@@ -516,6 +516,10 @@ type dependent struct {
 	// path and symbol name against that repository's index, not by the
 	// version the caller pins (go-cross-repository-call-edges D4).
 	LinkedBy string `json:"linked_by,omitempty"`
+	// own marks every entry of a source that is one of the seed's own members
+	// (it has a receiver_of edge to the seed); it sorts after the seed's other
+	// dependents (#848).
+	own bool
 }
 
 // linkedByImportPathAndSymbol is the only cross-repository link mechanism:
@@ -525,6 +529,10 @@ const linkedByImportPathAndSymbol = "import_path_and_symbol"
 // callerRole is the incoming role of a calls edge (the code lens's
 // ast.CodeCalls edge spec).
 const callerRole = "caller"
+
+// receiverOfRole is the incoming role of a receiver edge: the source is one
+// of the seed's own methods.
+const receiverOfRole = "receiver_of"
 
 // impactRoles maps each predicate the lens's impact facet walks to its incoming
 // role, the same edge specs the engine's impact closure walks.
@@ -657,6 +665,12 @@ type dependentEdge struct{ role, source string }
 func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependentEdge, hydrated map[string]*fusion.Entity, page dependentsPage) {
 	var all []dependent
 	unread := make(map[string]bool)
+	own := make(map[string]bool)
+	for _, e := range edges {
+		if e.role == receiverOfRole {
+			own[e.source] = true
+		}
+	}
 	for _, e := range edges {
 		ent := hydrated[e.source]
 		if ent == nil {
@@ -677,6 +691,7 @@ func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependent
 			Handle:     ent.ID,
 			Repository: systemOf(ent.ID),
 			Test:       ent.First(ast.CodeTest) != "",
+			own:        own[e.source],
 		}
 		if e.role == callerRole && dep.Repository != "" && seedSystem != "" && dep.Repository != seedSystem {
 			dep.LinkedBy = linkedByImportPathAndSymbol
@@ -697,11 +712,18 @@ func (d *dependents) page(lens fusion.Lens, seedSystem string, edges []dependent
 	}
 }
 
-// compareDependents orders production before tests, then repository, path,
-// line, role and handle, so pages are stable across reads.
+// compareDependents orders production before tests; within each, the seed's
+// own members after its other dependents (#848); then repository, path, line,
+// role and handle, so pages are stable across reads.
 func compareDependents(a, b dependent) int {
 	if a.Test != b.Test {
 		if !a.Test {
+			return -1
+		}
+		return 1
+	}
+	if a.own != b.own {
+		if !a.own {
 			return -1
 		}
 		return 1
