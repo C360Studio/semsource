@@ -1011,9 +1011,9 @@ constants, variables and files.
 
 - **THEN** it reads "This index links a TypeScript or JavaScript class only to the classes that extend it, and an
   interface only to the classes that implement it and the interfaces that extend it. It never links a parameter or
-  return type, even in its own file (one from another file also links to an entity that does not exist, #850), a new
-  expression, a field or variable type, a type argument such as Promise<T>, a use inside a body, an extends or
-  implements in a Svelte script, or a use through an unresolved package import or from another repository (#799)."
+  return type, even in its own file, a new expression, a field or variable type, a type argument such as Promise<T>,
+  a use inside a body, an extends or implements in a Svelte script, or a use through an unresolved package import or
+  from another repository (#799)."
 
 #### Scenario: The unlinked type text
 
@@ -1023,8 +1023,11 @@ constants, variables and files.
 
 #### Scenario: The component text
 
-- **THEN** it reads "This index links no use of a Svelte component: a <Component /> in another component's markup is
-  not linked (#851)."
+- **THEN** it reads "This index links a Svelte component only to the components whose markup renders it as <X />
+  through a default import whose specifier itself ends in .svelte and names its file in the same tree: relative, or
+  through $lib or tsconfig or jsconfig paths. It never links an import whose specifier does not end in .svelte, even
+  one a paths alias maps to the file, a component from a package, a dotted tag such as <UI.Button>, a dynamic
+  component, an import { default as X }, a use outside markup such as mount(App), or a use from another repository."
 
 #### Scenario: The text for every other kind
 
@@ -1035,6 +1038,22 @@ constants, variables and files.
 - **GIVEN** a TypeScript method `load` called only as `store.load()`
 - **WHEN** `code_impact` resolves `load`
 - **THEN** its dependents list no caller, carry `"complete": false`, and the note holds the function text
+
+#### Scenario: A component rendered by another
+
+- **GIVEN** `Button.svelte`, and `App.svelte` whose script default-imports `./Button.svelte` and whose markup renders
+  `<Button />`
+- **WHEN** `code_impact` resolves `Button`
+- **THEN** its dependents list `App` under `referenced_by`, carry `"complete": false`, and the note holds the
+  component text
+
+#### Scenario: A component imported through a paths alias
+
+- **GIVEN** a `jsconfig.json` mapping `@ui/*` to `./*`, and `App.svelte` importing `@ui/Button.svelte` and rendering
+  `<Button />`
+- **WHEN** `code_impact` resolves `Button`
+- **THEN** its dependents list `App` under `referenced_by`; with `@button` mapped to `./Button.svelte` and imported as
+  `@button`, in a `tsconfig.json` or a `jsconfig.json`, they list none, and the note holds the component text either way
 
 #### Scenario: A failed read keeps the note
 
