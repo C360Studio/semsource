@@ -29,6 +29,20 @@
 - [x] 3.2 Reply bytes and wall time for OR03 and two other graph_search questions, before and after.
 - [x] 3.3 Rerun the scorecard's graph_search questions; nothing that passed on main fails.
 
+## 3a. Review round 1 (REQUEST CHANGES at 324c30f)
+
+D1 is qualified: the substrate fits its final reply, but not the batch read of the fetched entities that comes
+before it. That read can be refused as `response_too_large` at 100 where 25 fit (a multi-module release history).
+
+- [x] 3a.1 On a `response_too_large` refusal at limit 100, and on no other error, `graphSearch` retries once at 25
+  with the same query. If the retry fails, its error is returned.
+- [x] 3a.2 Unit tests: success at 100 → 25, a second refusal, no retry on another error.
+- [x] 3a.3 MCP integration test: real Tier 0 components, 100 commits each touching 40 files. Limit 100 is refused;
+  graph_search answers with 25 rows of 100, truncated.
+- [x] 3a.4 Correct the measurement summary's "never refused" claim. Archive-safe citations on the new tests;
+  citations on the changed request and description tests. `scripts/ateam test-spec --base origin/main` and
+  `task verify` pass.
+
 ## 4. Archive
 
 - [ ] 4.1 Archive the change after the approving review record.

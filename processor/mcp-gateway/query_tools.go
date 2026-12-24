@@ -13,6 +13,7 @@ import (
 	"github.com/c360studio/semengine/pkg/errs"
 	"github.com/c360studio/semengine/pkg/fusion"
 
+	"github.com/c360studio/semsource/graph/prefixlist"
 	"github.com/c360studio/semsource/internal/exactint"
 	"github.com/c360studio/semsource/source/fusion/lens/docs"
 )
@@ -262,15 +263,19 @@ func withoutBodies(raw []byte) []byte {
 // reply itself and reports the true total in matched, and fillByType picks
 // the rows from the fetched list so one entity type cannot fill them all
 // (#809). The answer text and community groups count the fetched list.
+//
+// The substrate reads every fetched match's entity in one batch before it
+// fits the reply, so 100 large entities (a multi-module release history) can
+// be refused as response_too_large where 25 fit. That refusal alone is retried
+// once at 25, the limit before #809; a second failure is returned as it came.
 func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in GraphSearchInput) (*mcp.CallToolResult, any, error) {
 	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
-	data, err := json.Marshal(gtypes.GlobalSearchRequest{Query: in.Query, Limit: gtypes.MaxSimilarityLimit})
-	if err != nil {
-		return nil, nil, fmt.Errorf("marshal query: %w", err)
+	resp, err := c.searchGraph(ctx, in.Query, gtypes.MaxSimilarityLimit)
+	if prefixlist.IsResponseTooLarge(err) {
+		resp, err = c.searchGraph(ctx, in.Query, maxGraphMatches)
 	}
-	resp, err := c.request(ctx, "graph.query.searchGraph", data)
 	if err != nil {
 		return nil, nil, fmt.Errorf("graph search failed: %w", err)
 	}
@@ -287,6 +292,15 @@ func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 		return nil, nil, fmt.Errorf("marshal graph search result: %w", err)
 	}
 	return textResult(out), nil, nil
+}
+
+// searchGraph sends one GlobalSearchRequest for query at limit.
+func (c *Component) searchGraph(ctx context.Context, query string, limit int) ([]byte, error) {
+	data, err := json.Marshal(gtypes.GlobalSearchRequest{Query: query, Limit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("marshal query: %w", err)
+	}
+	return c.request(ctx, "graph.query.searchGraph", data)
 }
 
 // fusionQuery sends a fusion.Request ({"query": ...}, plus the caller's

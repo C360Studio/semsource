@@ -27,6 +27,8 @@ func TestGraphSearchRequiresAQuery(t *testing.T) {
 // are reachable on stacks that provide neither clustering nor an LLM, so a
 // description that promises community reasoning or query understanding
 // unconditionally is a claim the running configuration may not be able to keep.
+// spec: graphrag-access / An answer discloses how far it escalated
+// spec: graphrag-access / One entity type does not fill the whole match list
 func TestGraphToolDescriptionsStayHonest(t *testing.T) {
 	cs := connect(t, newTestComponent(nil))
 	res, err := cs.ListTools(context.Background(), nil)

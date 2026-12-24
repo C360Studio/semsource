@@ -1,12 +1,17 @@
 package mcpgateway
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	gtypes "github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/pkg/errs"
 )
 
 // rankedIDs builds entity IDs of one type, numbered by their 1-based place in
@@ -56,7 +61,7 @@ func span(kind string, from, to int) []any {
 // rank order, initially taking up to 12 per type. Fill remaining slots with the
 // highest-ranked skipped matches regardless of type. Show the selected matches
 // in original rank order." (#809: 25 commits hid a dependency the question named.)
-// spec: openspec/specs/graphrag-access/spec.md#Requirement: One entity type does not fill the whole match list
+// spec: graphrag-access / One entity type does not fill the whole match list
 func TestGraphSearchSelectsUpToTwelvePerTypeFirst(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -133,7 +138,7 @@ func firstOf(kinds []string, n int) []string {
 
 // TestEmbeddingOnlyReplySelectsByTypeToo: the embedding-only reply follows the
 // same selection, and each row keeps its place in the vector list.
-// spec: openspec/specs/graphrag-access/spec.md#Requirement: One entity type does not fill the whole match list
+// spec: graphrag-access / One entity type does not fill the whole match list
 func TestEmbeddingOnlyReplySelectsByTypeToo(t *testing.T) {
 	kinds := append(repeat("commit", 30), "dependency")
 	hits := make([]gtypes.SimilarityHit, len(kinds))
@@ -154,5 +159,59 @@ func TestEmbeddingOnlyReplySelectsByTypeToo(t *testing.T) {
 	}
 	if got.TotalMatches != 31 || !got.Truncated {
 		t.Errorf("total=%d truncated=%v, want 31/true", got.TotalMatches, got.Truncated)
+	}
+}
+
+// TestGraphSearchRetriesAtTwentyFiveOnlyWhenOneHundredIsTooLarge: a
+// response_too_large refusal at limit 100 is asked once more at 25 with the
+// same query; a second refusal is returned as it came, and any other error is
+// returned without a retry.
+// spec: graphrag-access / One entity type does not fill the whole match list
+func TestGraphSearchRetriesAtTwentyFiveOnlyWhenOneHundredIsTooLarge(t *testing.T) {
+	tooLarge := &errs.ClassifiedError{Class: errs.ErrorInvalid, Code: "response_too_large", Message: "response exceeds active NATS maximum payload"}
+	timeout := &errs.ClassifiedError{Class: errs.ErrorTransient, Message: "request timed out"}
+	const reply = `{"data":{"text":{"level":0,"groups":[],"matches":[{"id":"acme.semsource.repo.git.commit.a","score":1}],"matched":100,"truncated":true}}}`
+	cases := []struct {
+		name    string
+		errs    []error // the reply to each request in turn; nil answers reply
+		limits  []int
+		wantErr string
+	}{
+		{name: "100 too large, 25 answers", errs: []error{tooLarge, nil}, limits: []int{100, 25}},
+		{name: "both too large", errs: []error{tooLarge, tooLarge}, limits: []int{100, 25}, wantErr: "maximum payload"},
+		{name: "another error is not retried", errs: []error{timeout}, limits: []int{100}, wantErr: "timed out"},
+		{name: "100 answers", errs: []error{nil}, limits: []int{100}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTestComponent(nil)
+			var limits []int
+			c.requestFn = func(_ context.Context, subject string, data []byte) ([]byte, error) {
+				var req gtypes.GlobalSearchRequest
+				if err := json.Unmarshal(data, &req); err != nil || subject != "graph.query.searchGraph" || req.Query != "release version" {
+					t.Fatalf("request %s %s", subject, data)
+				}
+				limits = append(limits, req.Limit)
+				if err := tc.errs[len(limits)-1]; err != nil {
+					return nil, err
+				}
+				return []byte(reply), nil
+			}
+			res := callTool(t, connect(t, c), "graph_search", map[string]any{"query": "release version"})
+			text := res.Content[0].(*mcp.TextContent).Text
+			if !slices.Equal(limits, tc.limits) {
+				t.Errorf("limits sent = %v, want %v", limits, tc.limits)
+			}
+			if tc.wantErr != "" {
+				if !res.IsError || !strings.Contains(text, tc.wantErr) {
+					t.Errorf("result = %v %s, want the error %q", res.IsError, text, tc.wantErr)
+				}
+				return
+			}
+			var out graphSearchResult
+			if res.IsError || json.Unmarshal([]byte(text), &out) != nil || len(out.Matches) != 1 || out.TotalMatches != 100 {
+				t.Errorf("result = %s, want the reply's one match of 100", text)
+			}
+		})
 	}
 }

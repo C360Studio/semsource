@@ -32,8 +32,10 @@ agent still receives at most 25 rows.
 | G03 `apache felix osgi framework dependency version` | 1,810 | 132,862 | 737,936 | 8–9 | 26–29 |
 
 - **The reply is 4–6 times larger and takes about 20 ms longer.** The largest, 738 KB, is under the stack's NATS
-  `max_payload` of 1 MiB. A reply that would exceed it is fitted by the substrate itself: it keeps fewer matches and
-  says `truncated`. It is never refused.
+  `max_payload` of 1 MiB. That limit can be exceeded, though. Before fitting its reply, the substrate reads every
+  fetched match's entity in one batch, and that batch can be refused as `response_too_large`. One example is 100
+  commits that each touch 40 build files (review round 1 on PR #846). The gateway then asks once more at 25, the limit
+  before this change, and returns that answer. These four queries never needed the retry.
 
 ## Answers
 

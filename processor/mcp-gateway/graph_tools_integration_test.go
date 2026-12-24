@@ -5,6 +5,7 @@ package mcpgateway
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	graphquery "github.com/c360studio/semengine/processor/graph-query"
 	"github.com/c360studio/semengine/types"
 
+	"github.com/c360studio/semsource/graph/prefixlist"
 	"github.com/c360studio/semsource/internal/natstest"
 	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -44,28 +46,20 @@ func graphToolComponent(t *testing.T, client *natsclient.Client) *Component {
 	return c
 }
 
-// TestIntegration_GraphSearchAgainstRealGraphQuery drives graph_search through
-// a real graph-query and graph-lexical with no clustering (the Tier 0 shape),
-// so the request is decoded strictly and the reply is the pinned substrate's
-// own. It proves the tool answers rather than refusing, ranks the word hits
-// with their IDs, labels, and allowlisted values, and says the answer is NOT
-// community-backed.
-// spec: openspec/specs/graphrag-access/spec.md#Requirement: The surface is available at every tier
-func TestIntegration_GraphSearchAgainstRealGraphQuery(t *testing.T) {
+// realGraphQuery starts graph-ingest, graph-lexical and graph-query with no
+// clustering (the Tier 0 shape) on a fresh JetStream server, and returns its
+// client and a function writing an entity state to ENTITY_STATES.
+func realGraphQuery(t *testing.T) (*natstest.Server, func(gtypes.EntityState)) {
+	t.Helper()
 	ctx := t.Context()
 	// graph-ingest serves graph-query's batch read-back of the matched
 	// entities; its default entity stream must exist for it to start.
 	tc := natstest.New(t, natstest.WithJetStream(),
 		natstest.WithStreams(natstest.Stream{Name: "ENTITY", Subjects: []string{"entity.>"}}))
-
 	states, err := tc.Client.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: gtypes.BucketEntityStates})
 	if err != nil {
 		t.Fatalf("create ENTITY_STATES: %v", err)
 	}
-	const (
-		depID   = "acme.semsource.repo.config.dependency.guava"
-		otherID = "acme.semsource.docs.web.doc.unrelated"
-	)
 	put := func(e gtypes.EntityState) {
 		raw, err := gtypes.MarshalEntityState(&e)
 		if err != nil {
@@ -75,18 +69,6 @@ func TestIntegration_GraphSearchAgainstRealGraphQuery(t *testing.T) {
 			t.Fatalf("put %s: %v", e.ID, err)
 		}
 	}
-	now := time.Now().UTC()
-	fact := func(subject, predicate string, object any) message.Triple {
-		return message.Triple{Subject: subject, Predicate: predicate, Object: object, Source: "test", Timestamp: now}
-	}
-	put(gtypes.EntityState{ID: depID, Triples: []message.Triple{
-		fact(depID, source.DcTitle, "cobalt lantern routing library"),
-		fact(depID, source.ConfigDepVersion, "33.0.0-jre"),
-	}})
-	put(gtypes.EntityState{ID: otherID, Triples: []message.Triple{
-		fact(otherID, source.DcTitle, "an unrelated page"),
-	}})
-
 	deps := component.Dependencies{NATSClient: tc.Client, MetricsRegistry: metric.NewMetricsRegistry()}
 	startLifecycle(t, "graph-ingest", func() (component.Discoverable, error) {
 		withRegistry := deps
@@ -100,6 +82,79 @@ func TestIntegration_GraphSearchAgainstRealGraphQuery(t *testing.T) {
 	startLifecycle(t, "graph-query", func() (component.Discoverable, error) {
 		return graphquery.CreateGraphQuery(json.RawMessage(`{}`), deps)
 	})
+	return tc, put
+}
+
+// TestIntegration_GraphSearchFallsBackWhenOneHundredEntitiesDoNotFit: the
+// substrate reads every fetched match's entity in one batch before it fits its
+// reply, so 100 commits that each touched 40 build files exceed the 1 MiB
+// payload and the 100-match request is refused as response_too_large. The tool
+// asks again at 25 and answers with 25 rows of 100, truncated, never an error
+// (#809 review: a multi-module release history).
+// spec: graphrag-access / One entity type does not fill the whole match list
+func TestIntegration_GraphSearchFallsBackWhenOneHundredEntitiesDoNotFit(t *testing.T) {
+	tc, put := realGraphQuery(t)
+	now := time.Now().UTC()
+	for n := range 100 {
+		id := fmt.Sprintf("acme.semsource.repo.git.commit.%040x", n+1)
+		triples := []message.Triple{{Subject: id, Predicate: source.DcTitle, Object: fmt.Sprintf("Update release version %d", n), Source: "test", Timestamp: now}}
+		for m := range 40 {
+			path := fmt.Sprintf("modules/service-%d/%s/build.gradle", m, strings.Repeat("nested-directory-level/", 12))
+			triples = append(triples, message.Triple{Subject: id, Predicate: source.GitCommitTouches, Object: path, Source: "test", Timestamp: now})
+		}
+		put(gtypes.EntityState{ID: id, Triples: triples})
+	}
+
+	// The substrate's own refusal at 100, so the fallback is not tested against
+	// a fixture too small to need it.
+	raw, _ := json.Marshal(gtypes.GlobalSearchRequest{Query: "release version", Limit: gtypes.MaxSimilarityLimit})
+	var refused error
+	if !testutil.WaitFor(t, 15*time.Second, func() bool {
+		_, refused = tc.Client.RequestClassified(t.Context(), "graph.query.searchGraph", raw, 3*time.Second)
+		return prefixlist.IsResponseTooLarge(refused)
+	}) {
+		t.Fatalf("limit 100 was not refused as response_too_large; last error: %v", refused)
+	}
+
+	cs := connect(t, graphToolComponent(t, tc.Client))
+	res := callTool(t, cs, "graph_search", map[string]any{"query": "release version"})
+	text := res.Content[0].(*mcp.TextContent).Text
+	if res.IsError {
+		t.Fatalf("graph_search failed instead of falling back to 25: %s", text)
+	}
+	var out graphSearchResult
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(out.Matches) != maxGraphMatches || out.TotalMatches != 100 || !out.Truncated {
+		t.Fatalf("matches=%d total=%d truncated=%v, want 25 of 100, truncated", len(out.Matches), out.TotalMatches, out.Truncated)
+	}
+}
+
+// TestIntegration_GraphSearchAgainstRealGraphQuery drives graph_search through
+// a real graph-query and graph-lexical with no clustering (the Tier 0 shape),
+// so the request is decoded strictly and the reply is the pinned substrate's
+// own. It proves the tool answers rather than refusing, ranks the word hits
+// with their IDs, labels, and allowlisted values, and says the answer is NOT
+// community-backed.
+// spec: openspec/specs/graphrag-access/spec.md#Requirement: The surface is available at every tier
+func TestIntegration_GraphSearchAgainstRealGraphQuery(t *testing.T) {
+	tc, put := realGraphQuery(t)
+	const (
+		depID   = "acme.semsource.repo.config.dependency.guava"
+		otherID = "acme.semsource.docs.web.doc.unrelated"
+	)
+	now := time.Now().UTC()
+	fact := func(subject, predicate string, object any) message.Triple {
+		return message.Triple{Subject: subject, Predicate: predicate, Object: object, Source: "test", Timestamp: now}
+	}
+	put(gtypes.EntityState{ID: depID, Triples: []message.Triple{
+		fact(depID, source.DcTitle, "cobalt lantern routing library"),
+		fact(depID, source.ConfigDepVersion, "33.0.0-jre"),
+	}})
+	put(gtypes.EntityState{ID: otherID, Triples: []message.Triple{
+		fact(otherID, source.DcTitle, "an unrelated page"),
+	}})
 
 	cs := connect(t, graphToolComponent(t, tc.Client))
 	var out graphSearchResult
@@ -144,6 +199,8 @@ func TestIntegration_GraphSearchAgainstRealGraphQuery(t *testing.T) {
 // the tool sends (exactly the GlobalSearchRequest keys the substrate accepts)
 // and that an unreadable reply lowers the disclosure rather than failing the
 // call or claiming community backing.
+// spec: graphrag-access / An answer discloses how far it escalated
+// spec: graphrag-access / One entity type does not fill the whole match list
 func TestIntegration_GraphSearchUnreadableReplyDisclosesUnknown(t *testing.T) {
 	ctx := context.Background()
 	tc := natstest.New(t)
