@@ -1,7 +1,7 @@
 # code_impact says what each language's index never links
 
 Approved-by:
-Judged-by: codex (gpt-6.3-astra, medium) sha256:934f3986633b
+Judged-by: codex (gpt-6.3-astra, medium) sha256:caebbc1ec684
 
 Track: design (adds three Requirements to `fusion-gateway`). It reuses the coverage table (#711, #709 D1 A) and the
 Rust rows' shape (#681) unchanged: a note per language and kind, never `complete: true`.
