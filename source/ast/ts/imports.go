@@ -15,6 +15,15 @@ import (
 // extensions ParseFile accepts.
 var tsExtensions = []string{".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"}
 
+// tsExplicitExtensions maps an extension written in a relative specifier to
+// the files it can name, in TypeScript's order: an emitted-JS extension names
+// its TypeScript source before the JS file itself.
+var tsExplicitExtensions = map[string][]string{
+	".ts": {".ts"}, ".tsx": {".tsx"}, ".mts": {".mts"}, ".cts": {".cts"},
+	".js": {".ts", ".tsx", ".d.ts", ".js"}, ".jsx": {".tsx", ".d.ts", ".jsx"},
+	".mjs": {".mts", ".mjs"}, ".cjs": {".cts", ".cjs"},
+}
+
 // tsBinding records where a locally-bound imported name came from, so a type
 // reference to that name resolves to the entity ID of its DEFINITION in the
 // imported module's file (task #46, code-reference-resolution).
@@ -62,11 +71,10 @@ func addImportStatement(node *sitter.Node, source []byte, bindings map[string]ts
 		child := clause.NamedChild(i)
 		switch child.Type() {
 		case "identifier": // default import: `import Def from '...'`
-			// A default import's origin is taken as the local name: the module's
-			// real default-export symbol name is not knowable without parsing the
-			// target. The common `import Base from './base'` (matching the exported
-			// name) resolves; a *renamed* default import binds a name the definition
-			// does not use, so it stays inert (dropped) — never a wrong edge.
+			// A default import's origin is taken as the local name, which an
+			// `extends` target uses as written. A parameter or return type
+			// instead resolves it through the target's default export
+			// (typeRefID, via defaultImports), so a renamed one resolves too.
 			bindings[nodeText(child, source)] = tsBinding{spec: spec, origin: nodeText(child, source)}
 		case "named_imports":
 			for j := 0; j < int(child.NamedChildCount()); j++ {
@@ -205,23 +213,19 @@ func (p *Parser) hierarchyRefID(name string, kind ast.CodeEntityType, fromRelPat
 // typeRefID builds the entity ID for an unknown-kind reference (a parameter or
 // return type). Its kind is not knowable from position, so it resolves against
 // a SAME-FILE definition via the local-kind table (D5), or, for a name imported
-// from an in-tree module, against the defining file's own module-level
-// declaration (#850). Where neither establishes the kind, it keeps the
-// historical local construction (inert if no entity exists).
+// from an in-tree module, against the declaration that module exports under
+// the imported name (#850). A confirmed binding shadows a built-in of the same
+// name (`import { Map } from './model'`). Where nothing establishes the kind,
+// it keeps the historical local construction (inert if no entity exists).
 //
-// shortcut: only a type declared in the imported file itself, under the name
-// it is imported by, resolves; a re-export (`export * from`, `export { X }
-// from`), a renamed export (`export { X as Y }`) or a default import under
-// another name stays inert, and a default import that shares its name with an
-// unrelated type in that file links to that type. Upgrade when a measured
-// corpus shows barrel-file signatures missing from code_impact.
+// shortcut: only a type the imported file itself declares and exports
+// resolves; a re-export barrel (`export * from`, `export { X } from`) stays
+// inert. Upgrade when a measured corpus shows barrel-file signatures missing
+// from code_impact.
 func (p *Parser) typeRefID(name, fromRelPath string) string {
 	name = cleanTSTypeName(name)
 	if name == "" {
 		return ""
-	}
-	if isTSBuiltinType(name) {
-		return "builtin:" + name
 	}
 	if strings.Contains(name, ".") {
 		return "external:" + name
@@ -236,9 +240,15 @@ func (p *Parser) typeRefID(name, fromRelPath string) string {
 		return ast.NewCodeEntity(p.authority, lang, p.project, kind, name, fromRelPath).ID
 	}
 	if rel, origin, ok := p.resolveTSImport(name, fromRelPath); ok {
-		if kind, found := p.moduleInfo(rel).kinds[origin]; found {
-			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, kind, origin, rel).ID
+		if _, isDefault := p.defaultImports[name]; isDefault {
+			origin = "default"
 		}
+		if decl, found := p.moduleInfo(rel).types[origin]; found {
+			return ast.NewCodeEntity(p.authority, p.detectLanguage(rel), p.project, decl.kind, decl.name, rel).ID
+		}
+	}
+	if isTSBuiltinType(name) {
+		return "builtin:" + name
 	}
 	return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeType, name, fromRelPath).ID
 }
@@ -286,12 +296,24 @@ func (p *Parser) resolveTSModulePath(spec, fromRelPath string) (relPath string, 
 	return p.probeTSModule(path.Join(dir, spec))
 }
 
-// probeTSModule resolves joined, a normalized repo-root-relative module path
-// without extension, to an in-tree file: a same-named source file first, then
-// a directory index. A path above the root never resolves.
+// probeTSModule resolves joined, a normalized repo-root-relative module path,
+// to an in-tree file: the file an explicit extension names, else a same-named
+// source file, then a directory index. A path above the root never resolves.
 func (p *Parser) probeTSModule(joined string) (relPath string, ok bool) {
 	if joined == ".." || strings.HasPrefix(joined, "../") {
 		return "", false
+	}
+	// An explicit extension names the file itself, and an emitted-JS one
+	// (`./model.js`, Node ESM / nodenext) names its TypeScript source first,
+	// as TypeScript resolves it; both win over extensionless probing, which
+	// would find `model.js.ts`.
+	if subs, explicit := tsExplicitExtensions[path.Ext(joined)]; explicit {
+		stem := strings.TrimSuffix(joined, path.Ext(joined))
+		for _, ext := range subs {
+			if cand := stem + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {
+				return filepath.FromSlash(cand), true
+			}
+		}
 	}
 	for _, ext := range tsExtensions {
 		if cand := joined + ext; ast.FileExists(p.repoRoot, filepath.Join(p.repoRoot, filepath.FromSlash(cand))) {

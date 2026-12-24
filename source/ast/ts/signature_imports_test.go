@@ -111,3 +111,118 @@ func TestTSImportedSignatureTypeUnknownKindStaysInert(t *testing.T) {
 		}
 	}
 }
+
+// entityAt returns the entity named name that the file rel declares.
+func entityAt(t *testing.T, ents []*ast.CodeEntity, name, rel string) *ast.CodeEntity {
+	t.Helper()
+	for _, e := range ents {
+		if e.Name == name && e.Path == rel {
+			return e
+		}
+	}
+	t.Fatalf("no entity %s in %s", name, rel)
+	return nil
+}
+
+// assertSignature checks a function's single parameter and return edges.
+func assertSignature(t *testing.T, fn *ast.CodeEntity, want string) {
+	t.Helper()
+	if len(fn.Parameters) != 1 || fn.Parameters[0] != want {
+		t.Errorf("%s parameters = %v, want [%s]", fn.Name, fn.Parameters, want)
+	}
+	if len(fn.Returns) != 1 || fn.Returns[0] != want {
+		t.Errorf("%s returns = %v, want [%s]", fn.Name, fn.Returns, want)
+	}
+}
+
+// An import resolves to the declaration the module exports under the imported
+// name, never to a private declaration that happens to share the local name:
+// default exports (declared, referenced or listed), a renamed local export, and
+// a renamed default import.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSImportedSignatureTypeFollowsTheExport(t *testing.T) {
+	const use = "export function use(x: User): User { return x; }\n"
+	cases := map[string]string{
+		"export default class":   "interface User {}\nexport default class UserModel {}\n",
+		"export default ident":   "interface User {}\nclass UserModel {}\nexport default UserModel;\n",
+		"export as default":      "interface User {}\nclass UserModel {}\nexport { UserModel as default };\n",
+		"renamed local export":   "interface Other {}\nclass UserModel {}\nexport { UserModel as User };\n",
+		"renamed default import": "export default class UserModel {}\n",
+	}
+	imports := map[string]string{
+		"renamed local export": "import { User } from './model';\n",
+	}
+	for name, model := range cases {
+		t.Run(name, func(t *testing.T) {
+			imp := "import User from './model';\n"
+			if i, ok := imports[name]; ok {
+				imp = i
+			}
+			ents := parseTree(t, map[string]string{"model.ts": model, "app.ts": imp + use})
+			assertSignature(t, entityAt(t, ents, "use", "app.ts"), entityAt(t, ents, "UserModel", "model.ts").ID)
+		})
+	}
+}
+
+// A re-export beside a same-named private declaration names the other file's
+// type: the edge targets neither the private declaration nor guesses through
+// the barrel.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSImportedSignatureTypeSkipsPrivateBesideReExport(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"data.ts":  "export class User {}\n",
+		"model.ts": "interface User { name: string }\nexport { User } from './data';\n",
+		"app.ts":   "import { User } from './model';\nexport function use(x: User): User { return x; }\n",
+	})
+	use := entityAt(t, ents, "use", "app.ts")
+	private := entityAt(t, ents, "User", "model.ts").ID
+	for _, ref := range append(append([]string(nil), use.Parameters...), use.Returns...) {
+		if ref == private || strings.Contains(ref, "model-ts") || strings.Contains(ref, "data-ts") {
+			t.Errorf("edge %q targets a type the import does not establish", ref)
+		}
+	}
+}
+
+// An explicit relative extension resolves: an emitted-JS specifier names its
+// TypeScript source (over a competing double-extension file), a `.ts` one
+// names the file itself, and a `.js` one with no TypeScript source names the
+// JS file.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSImportedSignatureTypeExplicitExtension(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"model.ts":    "export interface Foo { a: number }\n",
+		"model.js.ts": "export interface Foo { b: number }\n",
+		"user.ts":     "export class User {}\n",
+		"legacy.js":   "export class Legacy {}\n",
+		"app.ts": "import { Foo } from './model.js';\nimport { User } from './user.ts';\nimport { Legacy } from './legacy.js';\n" +
+			"export function useFoo(x: Foo): Foo { return x; }\n" +
+			"export function useUser(x: User): User { return x; }\n" +
+			"export function useLegacy(x: Legacy): Legacy { return x; }\n",
+	})
+	assertSignature(t, entityAt(t, ents, "useFoo", "app.ts"), entityAt(t, ents, "Foo", "model.ts").ID)
+	assertSignature(t, entityAt(t, ents, "useUser", "app.ts"), entityAt(t, ents, "User", "user.ts").ID)
+	assertSignature(t, entityAt(t, ents, "useLegacy", "app.ts"), entityAt(t, ents, "Legacy", "legacy.js").ID)
+}
+
+// A confirmed import binding shadows a built-in of the same name, aliased or
+// not; an unimported built-in and a type parameter keep their old handling.
+//
+// spec: code-reference-resolution / Cross-file references resolve per-language to the defining file
+func TestTSImportedSignatureTypeShadowsBuiltin(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"model.ts": "export class Map {}\nexport class Store {}\n",
+		"app.ts":   "import { Map } from './model';\nexport function use(x: Map): Map { return x; }\n",
+		"alias.ts": "import { Store as Map } from './model';\nexport function aliased(x: Map): Map { return x; }\n",
+		"plain.ts": "export function plain(x: Map<string, number>): Map<string, number> { return x; }\n" +
+			"export function generic<Map>(x: Map): Map { return x; }\n",
+	})
+	assertSignature(t, entityAt(t, ents, "use", "app.ts"), entityAt(t, ents, "Map", "model.ts").ID)
+	assertSignature(t, entityAt(t, ents, "aliased", "alias.ts"), entityAt(t, ents, "Store", "model.ts").ID)
+	assertSignature(t, entityAt(t, ents, "plain", "plain.ts"), "builtin:Map")
+	if g := entityAt(t, ents, "generic", "plain.ts"); len(g.Parameters)+len(g.Returns) != 0 {
+		t.Errorf("type parameter got edges: %v %v", g.Parameters, g.Returns)
+	}
+}

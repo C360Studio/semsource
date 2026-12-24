@@ -57,7 +57,7 @@ type moduleCallInfo struct {
 	allDefs     map[string]bool
 	defaultName string
 	hasDefault  bool
-	kinds       map[string]ast.CodeEntityType // module-level type name -> kind (#850)
+	types       map[string]exportedType // public export name ("default" for the default) -> declaration (#850)
 }
 
 // moduleInfo returns another file's call-resolution view, parsing it once per
@@ -78,7 +78,7 @@ func (p *Parser) moduleInfo(relPath string) moduleCallInfo {
 			info.allDefs = collectModuleFuncNames(tree.RootNode(), content)
 			info.funcs = collectModuleExportedFuncs(tree.RootNode(), content, info.allDefs)
 			info.defaultName, info.hasDefault = findDefaultExportFunc(tree.RootNode(), content)
-			info.kinds = extractLocalKinds(tree.RootNode(), content)
+			info.types = collectModuleExportedTypes(tree.RootNode(), content)
 			tree.Close()
 		}
 	}
@@ -219,6 +219,74 @@ func collectModuleExportedFuncs(root *sitter.Node, source []byte, localDefs map[
 				publicName = nodeText(alias, source)
 			}
 			exported[publicName] = localName
+		}
+	}
+	return exported
+}
+
+// exportedType is a module-level type declaration as another file imports it:
+// the name it is declared under and the kind its declaration fixes.
+type exportedType struct {
+	name string
+	kind ast.CodeEntityType
+}
+
+// collectModuleExportedTypes maps each public name a module exports a type
+// under to that type's own declaration, mirroring collectModuleExportedFuncs:
+// an export-wrapped declaration (`export interface Foo`), a local export list
+// (`export { Foo }`, `export { Foo as Bar }`), and the default export
+// (`export default class Foo`, `export default Foo;`, `export { Foo as default }`)
+// under the key "default". A re-export with a source names another file's
+// type and confirms nothing; a private declaration is not importable (#850).
+func collectModuleExportedTypes(root *sitter.Node, source []byte) map[string]exportedType {
+	local := extractLocalKinds(root, source)
+	exported := make(map[string]exportedType)
+	for i := 0; i < int(root.NamedChildCount()); i++ {
+		node := root.NamedChild(i)
+		if node.Type() != "export_statement" {
+			continue
+		}
+		if decl := node.ChildByFieldName("declaration"); decl != nil {
+			kinds := make(map[string]ast.CodeEntityType)
+			collectTopLevelKind(decl, source, kinds)
+			for name, kind := range kinds {
+				public := name
+				if isDefaultExport(node) {
+					public = "default"
+				}
+				exported[public] = exportedType{name: name, kind: kind}
+			}
+			continue
+		}
+		if node.ChildByFieldName("source") != nil {
+			continue // re-export: another file's type (one-hop rule, D3)
+		}
+		if value := node.ChildByFieldName("value"); value != nil && value.Type() == "identifier" && isDefaultExport(node) {
+			if kind, ok := local[nodeText(value, source)]; ok {
+				exported["default"] = exportedType{name: nodeText(value, source), kind: kind}
+			}
+			continue
+		}
+		clause := findChild(node, "export_clause")
+		if clause == nil {
+			continue
+		}
+		for j := 0; j < int(clause.NamedChildCount()); j++ {
+			spec := clause.NamedChild(j)
+			nameNode := spec.ChildByFieldName("name")
+			if spec.Type() != "export_specifier" || nameNode == nil {
+				continue
+			}
+			name := nodeText(nameNode, source)
+			kind, ok := local[name]
+			if !ok {
+				continue
+			}
+			public := name
+			if alias := spec.ChildByFieldName("alias"); alias != nil {
+				public = nodeText(alias, source)
+			}
+			exported[public] = exportedType{name: name, kind: kind}
 		}
 	}
 	return exported
