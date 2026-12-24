@@ -289,7 +289,11 @@ func parseSources(t *testing.T, files map[string]string) (*fusiontest.MemGraph, 
 	}
 	var results []*ast.ParseResult
 	for path := range files {
-		r, err := parsers[filepath.Ext(path)].ParseFile(context.Background(), filepath.Join(root, path))
+		parser, ok := parsers[filepath.Ext(path)]
+		if !ok {
+			continue // a config file the parsers read, such as jsconfig.json
+		}
+		r, err := parser.ParseFile(context.Background(), filepath.Join(root, path))
 		if err != nil {
 			t.Fatal(err)
 		}

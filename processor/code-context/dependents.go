@@ -371,10 +371,11 @@ const (
 		"or type alias: an extends or implements naming it, a parameter or return type, a field or variable " +
 		"type and a use inside a body are not linked (#799)."
 	svelteComponentNote = "This index links a Svelte component only to the components whose markup renders it as <X /> through " +
-		"a default import of its .svelte file from the same tree, by a relative, $lib or tsconfig paths " +
-		"specifier. It never links a component from a package, a dotted tag such as <UI.Button>, a dynamic " +
-		"component, an import { default as X }, a use outside markup such as mount(App), or a use from " +
-		"another repository."
+		"a default import whose specifier itself ends in .svelte and names its file in the same tree: " +
+		"relative, or through $lib or tsconfig or jsconfig paths. It never links an import whose specifier " +
+		"does not end in .svelte, even one a paths alias maps to the file, a component from a package, a " +
+		"dotted tag such as <UI.Button>, a dynamic component, an import { default as X }, a use outside " +
+		"markup such as mount(App), or a use from another repository."
 	scriptOtherNote = "This index links no use of this kind of TypeScript, JavaScript or Svelte symbol (#799)."
 	scriptNotesTest = "TestImpactDependentsScriptSeedsCarryNotes"
 )

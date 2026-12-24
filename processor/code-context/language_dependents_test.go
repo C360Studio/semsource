@@ -31,10 +31,11 @@ const (
 		"or type alias: an extends or implements naming it, a parameter or return type, a field or variable " +
 		"type and a use inside a body are not linked (#799)."
 	wantSvelteComponent = "This index links a Svelte component only to the components whose markup renders it as <X /> through " +
-		"a default import of its .svelte file from the same tree, by a relative, $lib or tsconfig paths " +
-		"specifier. It never links a component from a package, a dotted tag such as <UI.Button>, a dynamic " +
-		"component, an import { default as X }, a use outside markup such as mount(App), or a use from " +
-		"another repository."
+		"a default import whose specifier itself ends in .svelte and names its file in the same tree: " +
+		"relative, or through $lib or tsconfig or jsconfig paths. It never links an import whose specifier " +
+		"does not end in .svelte, even one a paths alias maps to the file, a component from a package, a " +
+		"dotted tag such as <UI.Button>, a dynamic component, an import { default as X }, a use outside " +
+		"markup such as mount(App), or a use from another repository."
 	wantScriptOther  = "This index links no use of this kind of TypeScript, JavaScript or Svelte symbol (#799)."
 	wantJavaCallable = "This index links a Java method or constructor only to calls whose receiver it can read from a " +
 		"declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local " +
@@ -204,5 +205,51 @@ func TestImpactDependentsSvelteComponentRenderedByAnother(t *testing.T) {
 	}
 	if d := got.Dependents[seed]; d.Complete || d.Note != wantSvelteComponent {
 		t.Errorf("complete %v, note %q", d.Complete, d.Note)
+	}
+}
+
+// TestImpactDependentsSvelteComponentThroughPathsAlias: a paths alias links a
+// rendered component only when the import specifier itself ends in .svelte,
+// from a tsconfig.json or a jsconfig.json, and the note says so either way.
+// spec: fusion-gateway / TypeScript, JavaScript and Svelte dependents disclose what the index omits
+func TestImpactDependentsSvelteComponentThroughPathsAlias(t *testing.T) {
+	const button = "<script>export let label;</script>\n<button>{label}</button>\n"
+	app := func(spec string) string {
+		return "<script>import Button from '" + spec + "';</script>\n<Button label=\"x\" />\n"
+	}
+	for _, tc := range []struct {
+		name, config, paths, spec string
+		want                      []string
+	}{
+		{"jsconfig wildcard to a .svelte specifier", "jsconfig.json", `{"@ui/*":["./*"]}`, "@ui/Button.svelte", []string{"referenced_by:App"}},
+		{"tsconfig alias naming the file", "tsconfig.json", `{"@button":["./Button.svelte"]}`, "@button", []string{}},
+		{"jsconfig alias naming the file", "jsconfig.json", `{"@button":["./Button.svelte"]}`, "@button", []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, ids, _ := parseSources(t, map[string]string{
+				tc.config:       `{"compilerOptions":{"baseUrl":".","paths":` + tc.paths + `}}`,
+				"Button.svelte": button,
+				"App.svelte":    app(tc.spec),
+			})
+			seed := mustID(t, ids, "Button.svelte:Button")
+			c := sigComponent(t, g)
+			if got := dependentRoles(t, c, seed); !slices.Equal(got, tc.want) {
+				t.Errorf("dependents = %v, want %v", got, tc.want)
+			}
+			body, _ := json.Marshal(map[string]any{"query": seed, "dependents": map[string]any{}})
+			raw, err := c.serve(context.Background(), "impact", body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Dependents map[string]dependents `json:"dependents"`
+			}
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if d := got.Dependents[seed]; d.Complete || d.Note != wantSvelteComponent {
+				t.Errorf("complete %v, note %q", d.Complete, d.Note)
+			}
+		})
 	}
 }

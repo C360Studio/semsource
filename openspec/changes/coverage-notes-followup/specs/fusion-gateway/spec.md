@@ -34,9 +34,10 @@ constants, variables and files.
 #### Scenario: The component text
 
 - **THEN** it reads "This index links a Svelte component only to the components whose markup renders it as <X />
-  through a default import of its .svelte file from the same tree, by a relative, $lib or tsconfig paths specifier.
-  It never links a component from a package, a dotted tag such as <UI.Button>, a dynamic component, an import
-  { default as X }, a use outside markup such as mount(App), or a use from another repository."
+  through a default import whose specifier itself ends in .svelte and names its file in the same tree: relative, or
+  through $lib or tsconfig or jsconfig paths. It never links an import whose specifier does not end in .svelte, even
+  one a paths alias maps to the file, a component from a package, a dotted tag such as <UI.Button>, a dynamic
+  component, an import { default as X }, a use outside markup such as mount(App), or a use from another repository."
 
 #### Scenario: The text for every other kind
 
@@ -55,6 +56,14 @@ constants, variables and files.
 - **WHEN** `code_impact` resolves `Button`
 - **THEN** its dependents list `App` under `referenced_by`, carry `"complete": false`, and the note holds the
   component text
+
+#### Scenario: A component imported through a paths alias
+
+- **GIVEN** a `jsconfig.json` mapping `@ui/*` to `./*`, and `App.svelte` importing `@ui/Button.svelte` and rendering
+  `<Button />`
+- **WHEN** `code_impact` resolves `Button`
+- **THEN** its dependents list `App` under `referenced_by`; with `@button` mapped to `./Button.svelte` and imported as
+  `@button`, in a `tsconfig.json` or a `jsconfig.json`, they list none, and the note holds the component text either way
 
 #### Scenario: A failed read keeps the note
 

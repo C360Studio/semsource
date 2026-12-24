@@ -18,7 +18,8 @@ the notes in one follow-up (PR #849, option B). Two texts are now wrong on main:
 
 ## What Changes
 
-- The component text says what #852 links and what its `shortcut:` leaves unlinked (package components, dotted tags,
+- The component text says what #852 links (the specifier itself ends in `.svelte`: relative, `$lib`, or tsconfig or
+  jsconfig `paths`) and what its `shortcut:` leaves unlinked (package components, dotted tags,
   dynamic components, `import { default as X }`) plus uses outside markup and from another repository. No open issue
   covers those, so the text names none.
 - The hierarchy text drops the #850 clause and keeps "even in its own file".
