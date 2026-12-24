@@ -18,4 +18,4 @@
 
 ## 3. Archive
 
-- [ ] 3.1 Archive the change after the approving review record.
+- [x] 3.1 Archive the change after the approving review record.
