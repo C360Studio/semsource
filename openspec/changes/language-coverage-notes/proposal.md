@@ -22,6 +22,8 @@ promised.
 - Each note names the open issue that would close the gap: #799 (TypeScript, JavaScript, Svelte), #801 (Java),
   #802 (Python), and the two resolver defects found while reading the parsers, #850 (an imported TypeScript
   parameter or return type) and #851 (a Svelte component used in markup).
+- Two current scenarios that use a Python class as the seed with no language note ("A failed neighbors read is
+  named", "Other seeds carry no note") use a C function instead (design D3); found when the rows broke their tests.
 - No parser, ID or graph change; no reseed. The note appears on the next `code_impact` call after deploy.
 
 ## Decisions you are making by approving

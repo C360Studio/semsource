@@ -101,3 +101,82 @@ dataclasses, and the last text constants, variables and files.
 
 - **WHEN** the neighbors read of a Python seed fails
 - **THEN** its dependents carry `"complete": false` and a note ending with its kind's text
+
+## MODIFIED Requirements
+
+### Requirement: A dependents read that leaves a dependent out says so
+
+If a batch fails or omits a source, the reply SHALL retain entries from successful reads and set `complete: false`
+for each seed missing a dependent. A seed's `complete` SHALL be `true` only when its reads left nothing out **and**
+the coverage table has a row for the seed's language and kind saying the index records every use of that kind; a
+row MAY say so only when a named test shows it. A seed with no row, or with a row that does not say so, SHALL carry
+`complete: false`.
+
+#### Scenario: A read that left something out says so
+
+- **WHEN** the seed's neighbors read reports a damaged entity, or one dependent does not hydrate
+- **THEN** that seed's dependents carry `"complete": false`, and the dependents that were read are still listed
+
+#### Scenario: A healthy read of a kind the index does not fully record
+
+- **WHEN** `code_impact` resolves a Go constant or a Python class on a healthy read
+- **THEN** its dependents carry `"complete": false`
+
+#### Scenario: A row that records every use
+
+- **GIVEN** a coverage row saying the index records every use of its language and kind
+- **WHEN** `code_impact` resolves a seed of that kind on a healthy read
+- **THEN** its dependents carry `"complete": true`, and on a failed read `"complete": false`
+
+#### Scenario: The note opens with what a read left out
+
+- **WHEN** a seed's reads leave something out, whatever its language
+- **THEN** its note opens with each sentence below that applies, before every other sentence, and `total` counts only
+  the dependents that were read; a seed whose reads left nothing out carries none of these sentences
+
+#### Scenario: Dependents that did not hydrate are counted
+
+- **WHEN** 50 of a seed's 195 dependents do not hydrate
+- **THEN** its `total` is 145 and its note begins "Dependents that could not be read, so they are missing from entries
+  and total: 50."
+
+#### Scenario: A failed neighbors read is named
+
+- **WHEN** a C function seed's neighbors read fails
+- **THEN** its note is "The read of this symbol's dependents failed, so entries and total do not count them."
+
+#### Scenario: Damaged entities are named
+
+- **WHEN** a seed's neighbors read reports 2 damaged entities
+- **THEN** its note begins "The index reported 2 damaged entities on this read, so dependents may be missing from
+  entries and total."
+
+### Requirement: Go interface dependents disclose what the index omits
+
+Each paged Go interface seed's `dependents.note`, on healthy and incomplete reads, SHALL end with the interface
+sentence, scoped to hand-resolved packages. `complete` SHALL be `false`. Go interfaces, structs, named types,
+functions, methods, constants and variables carry a note.
+
+#### Scenario: The interface sentence
+
+- **THEN** it reads "In hand-resolved packages, this index can omit implementers declared in external test packages
+  or build-constrained files, implementers outside the interface's own package and its importing packages, other
+  interfaces with the same or a larger method set, and references in function signatures and bodies."
+
+#### Scenario: A healthy read of a Go interface carries the note
+
+- **GIVEN** `graph.Graphable` (a Go interface) with three indexed production and eight internal test implementers
+  and a healthy graph
+- **WHEN** `code_impact` is called with `{"query": "Graphable"}` and every page is followed
+- **THEN** its dependents carry `"complete": false` and a `note` ending with that sentence, which no longer names test
+  files in general, and the eight test handles appear under the `implemented_by` role with `test: true`
+
+#### Scenario: A failed read of a Go interface keeps the note
+
+- **WHEN** `code_impact` resolves a Go interface seed and its neighbors read fails
+- **THEN** its dependents carry `"complete": false` and a `note` ending with that sentence
+
+#### Scenario: Other seeds carry no note
+
+- **WHEN** `code_impact` resolves a C function on a healthy read
+- **THEN** its dependents carry no `note`

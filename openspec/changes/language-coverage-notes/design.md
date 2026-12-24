@@ -45,6 +45,10 @@ would close each gap. Non-goals: as in the proposal.
 - **D2. One test per family**, as `TestImpactDependentsRustSeedsCarryNotes` does: every kind's row on a healthy read
   and on a failed read, `complete: false` both times. The test names go in each row's `test` field.
 
+- **D3. A C seed stands in where a scenario needs a seed with no note.** Two current scenarios name a Python class
+  for that; with these rows it carries the type text. A C function has no row. Each MODIFIED block repeats its
+  requirement verbatim except that one seed.
+
 ## Risks / Trade-offs
 
 - A text can go stale when a parser learns a new link. Mitigation: each text names the issue that would change it,
