@@ -158,11 +158,18 @@ func (p *Parser) populateEntities(ctx context.Context, parseResult *ast.ParseRes
 		}
 	}
 
-	// Extract template component usage
-	templateUsage := p.extractTemplateUsage(rootNode, content)
-	for _, componentRef := range templateUsage {
-		refID := p.componentNameToEntityID(componentRef, relPath)
-		componentEntity.References = append(componentEntity.References, refID)
+	// Extract template component usage. A tag links only to the component its
+	// script default-imports from an in-tree .svelte file; the import bindings
+	// are the script's, so a file without a script links nothing.
+	// shortcut: a package component, a dotted tag (`<UI.Button>`) and a dynamic
+	// component (`<svelte:component this={x}>`, `{@const C = ...}`) stay unlinked;
+	// upgrade when a corpus needs package or namespace component uses.
+	if scriptContent != nil {
+		for _, tag := range p.extractTemplateUsage(rootNode, content) {
+			if target, ok := p.callResolver.ResolveComponentImport(tag, relPath); ok {
+				componentEntity.References = append(componentEntity.References, p.componentEntityID(target))
+			}
+		}
 	}
 
 	parseResult.Entities = append(parseResult.Entities, componentEntity)
@@ -715,15 +722,10 @@ func (p *Parser) extractTagName(tagNode *sitter.Node, source []byte) string {
 	return ""
 }
 
-// componentNameToEntityID converts a component name to an entity ID reference
-func (p *Parser) componentNameToEntityID(componentName, filePath string) string {
-	if componentName == "" {
-		return ""
-	}
-
-	// Create entity ID within current project
-	instance := ast.BuildInstanceID(filePath, componentName, ast.TypeComponent)
-	return p.authority.Build(entityid.SystemSlug(p.project), "svelte", "component", instance)
+// componentEntityID is the ID createComponentEntity gives the component
+// declared by the .svelte file at relPath.
+func (p *Parser) componentEntityID(relPath string) string {
+	return p.createComponentEntity(extractComponentName(relPath), relPath, "").ID
 }
 
 // hasModifier checks if a node has a specific modifier

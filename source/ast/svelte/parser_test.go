@@ -95,8 +95,9 @@ func TestParser_ParseFile(t *testing.T) {
 	assert.Contains(t, componentEntity.DocComment, "count")
 	assert.Contains(t, componentEntity.DocComment, "Effects:")
 
-	// Verify component references
-	assert.NotEmpty(t, componentEntity.References, "Should have component references")
+	// Card.svelte is absent here, so neither tag links: an edge to a file that
+	// is not in the tree would dangle (#851; TestComponentUse* cover linking).
+	assert.Empty(t, componentEntity.References)
 }
 
 func TestParser_ParseFileSimple(t *testing.T) {
