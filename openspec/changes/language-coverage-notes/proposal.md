@@ -17,8 +17,8 @@ promised.
 ## What Changes
 
 - Coverage rows for every kind the TS/JS, Svelte, Java and Python parsers mint, each `complete: false` with a note
-  read from the parser (design D1): a callable text, a type text and a "links no use" text per language family, plus
-  one Svelte component text.
+  read from the parser (design D1): a callable text, a type text and a "links no use" text per language family; for
+  TS/JS/Svelte the type text splits into a hierarchy text and an unlinked type text, plus a Svelte component text.
 - Each note names the open issue that would close the gap: #799 (TypeScript, JavaScript, Svelte), #801 (Java),
   #802 (Python), and the two resolver defects found while reading the parsers, #850 (an imported TypeScript
   parameter or return type) and #851 (a Svelte component used in markup).

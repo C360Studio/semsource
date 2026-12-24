@@ -356,18 +356,23 @@ const rustNotesTest = "TestImpactDependentsRustSeedsCarryNotes"
 // script runs the TS resolver (language-coverage-notes D1). #799 is the open
 // trial of a type-checked index; #850 and #851 are resolver defects.
 const (
-	scriptCallableNote = "This index links a TypeScript, JavaScript or Svelte function only to calls that name it: f() on " +
-		"a function of the same file or one imported from a module in the same tree, ns.f() through a namespace import, and " +
-		"this.m() on a method of the class itself. It never links a call on any other value, a call chain, a computed call, " +
-		"a call through a re-export past one hop, a function used as a value, or a call through an unresolved package " +
-		"import or from another repository (#799)."
-	scriptTypeNote = "This index links a TypeScript, JavaScript or Svelte type only to the classes and interfaces that " +
-		"extend or implement it, and to the functions in its own file that take or return it. It never links a new " +
-		"expression, a field or variable type, a parameter or return type written in another file (#850), a type argument " +
-		"such as Promise<T>, a use inside a body, or a use through an unresolved package import or from another " +
-		"repository (#799)."
-	svelteComponentNote = "This index links no use of a Svelte component: a <Component /> in another component's markup is " +
-		"not linked (#851)."
+	scriptCallableNote = "This index links a TypeScript, JavaScript or Svelte function only to calls inside a function's body " +
+		"that name it: f() on a function of the same file or one imported from a module in the same tree, " +
+		"ns.f() through a namespace import, and this.m() on a method of the class itself. It never links a " +
+		"call at a file's or script's top level or in Svelte markup, a call on any other value, a call chain, " +
+		"a computed call, a call through a re-export past one hop, a function used as a value, or a call " +
+		"through an unresolved package import or from another repository (#799)."
+	scriptHierarchyNote = "This index links a TypeScript or JavaScript class only to the classes that extend it, and an " +
+		"interface only to the classes that implement it and the interfaces that extend it. It never links a " +
+		"parameter or return type, even in its own file (one from another file also links to an entity that " +
+		"does not exist, #850), a new expression, a field or variable type, a type argument such as " +
+		"Promise<T>, a use inside a body, an extends or implements in a Svelte script, or a use through an " +
+		"unresolved package import or from another repository (#799)."
+	scriptUnlinkedTypeNote = "This index links no use of a TypeScript or JavaScript type alias or enum, or of a Svelte interface " +
+		"or type alias: an extends or implements naming it, a parameter or return type, a field or variable " +
+		"type and a use inside a body are not linked (#799)."
+	svelteComponentNote = "This index links no use of a Svelte component: a <Component /> in another component's markup is not " +
+		"linked (#851)."
 	scriptOtherNote = "This index links no use of this kind of TypeScript, JavaScript or Svelte symbol (#799)."
 	scriptNotesTest = "TestImpactDependentsScriptSeedsCarryNotes"
 )
@@ -376,15 +381,18 @@ const (
 // type-checked index.
 const (
 	javaCallableNote = "This index links a Java method or constructor only to calls whose receiver it can read from a " +
-		"declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local variable or " +
-		"field, Type.m(), and new Type(...). It never links a call made through an interface or superclass method it " +
-		"overrides, a call chain, super.m(), a field access such as this.x.m(), a var-declared variable, a method reference, " +
-		"a statically imported method, a call in a field initializer or initializer block, or a call inside an anonymous or " +
-		"local class (#801)."
-	javaTypeNote = "This index links a Java type only to the types that extend or implement it, its own methods, and " +
-		"the fields, parameters and return types that name it. It never links a type argument such as List<T>, a local " +
-		"variable, a new expression, a static call, an annotation, a cast or instanceof, a type written with its package " +
-		"name, or a use from another repository (#801)."
+		"declaration: m() and this.m() in its own class or a subclass, x.m() on a declared parameter, local " +
+		"variable or field, Type.m(), and new Type(...). It never links a call among overloads that take the " +
+		"same number of arguments, a call made through an interface or superclass method it overrides, a call " +
+		"chain, super.m(), a field access such as this.x.m(), a var-declared variable, a method reference, a " +
+		"statically imported method, a call in a field initializer or initializer block, or a call inside an " +
+		"anonymous or local class (#801)."
+	javaTypeNote = "This index links a Java type to the types that extend or implement it and to its own methods. It " +
+		"links a field, parameter or return type naming it only when the type is declared in the same file or " +
+		"is a member type in scope. It never links a field, parameter or return type naming a top-level type " +
+		"from another file or by its package name, a type argument such as List<T>, a local variable, a new " +
+		"expression, a static call, an annotation, a cast or instanceof, or a use from another repository " +
+		"(#801)."
 	javaOtherNote = "This index links no use of this kind of Java symbol (#801)."
 	javaNotesTest = "TestImpactDependentsJavaSeedsCarryNotes"
 )
@@ -392,13 +400,16 @@ const (
 // The Python notes (language-coverage-notes D1). #802 is the open trial of a
 // type-checked index.
 const (
-	pythonCallableNote = "This index links a Python function only to calls that name it: f() on a function of the same " +
-		"module or one imported from a module in the same tree, and self.m() or cls.m() on a method of the class itself. It " +
-		"never links a call on any other object, self.m() on a method a parent class defines, a class instantiation, a " +
-		"function used as a value, a call in a parameter default, or a call from another repository (#802)."
+	pythonCallableNote = "This index links a Python function only to calls inside a function's body that name it: f() on a " +
+		"function of the same module or one imported from a module in the same tree, m.f() through an " +
+		"imported module or its alias, and self.m() or cls.m() on a method of the class itself. It never " +
+		"links a call at a module's top level or in a class body, a call on any other object, self.m() on a " +
+		"method a parent class defines, a class instantiation, a function used as a value, a call in a " +
+		"parameter default, or a call from another repository (#802)."
 	pythonTypeNote = "This index links a Python class only to its subclasses, its methods, and the parameters, return " +
-		"types and module variables annotated with its bare name. It never links an instantiation, an annotation that wraps " +
-		"it such as Optional[C], list[C] or C | None, a use inside a body, or a use from another repository (#802)."
+		"types and module variables annotated with its name, bare or through an imported module or its alias " +
+		"(m.C). It never links an instantiation, an annotation that wraps it such as Optional[C], list[C] or " +
+		"C | None, a use inside a body, or a use from another repository (#802)."
 	pythonOtherNote = "This index links no use of this kind of Python symbol (#802)."
 	pythonNotesTest = "TestImpactDependentsPythonSeedsCarryNotes"
 )
@@ -432,27 +443,27 @@ var coverage = map[coverageKey]coverageRow{
 
 	{"typescript", string(ast.TypeFunction)}:  {note: scriptCallableNote, test: scriptNotesTest},
 	{"typescript", string(ast.TypeMethod)}:    {note: scriptCallableNote, test: scriptNotesTest},
-	{"typescript", string(ast.TypeClass)}:     {note: scriptTypeNote, test: scriptNotesTest},
-	{"typescript", string(ast.TypeInterface)}: {note: scriptTypeNote, test: scriptNotesTest},
-	{"typescript", string(ast.TypeType)}:      {note: scriptTypeNote, test: scriptNotesTest},
-	{"typescript", string(ast.TypeEnum)}:      {note: scriptTypeNote, test: scriptNotesTest},
+	{"typescript", string(ast.TypeClass)}:     {note: scriptHierarchyNote, test: scriptNotesTest},
+	{"typescript", string(ast.TypeInterface)}: {note: scriptHierarchyNote, test: scriptNotesTest},
+	{"typescript", string(ast.TypeType)}:      {note: scriptUnlinkedTypeNote, test: scriptNotesTest},
+	{"typescript", string(ast.TypeEnum)}:      {note: scriptUnlinkedTypeNote, test: scriptNotesTest},
 	{"typescript", string(ast.TypeConst)}:     {note: scriptOtherNote, test: scriptNotesTest},
 	{"typescript", string(ast.TypeVar)}:       {note: scriptOtherNote, test: scriptNotesTest},
 	{"typescript", string(ast.TypeFile)}:      {note: scriptOtherNote, test: scriptNotesTest},
 
 	{"javascript", string(ast.TypeFunction)}:  {note: scriptCallableNote, test: scriptNotesTest},
 	{"javascript", string(ast.TypeMethod)}:    {note: scriptCallableNote, test: scriptNotesTest},
-	{"javascript", string(ast.TypeClass)}:     {note: scriptTypeNote, test: scriptNotesTest},
-	{"javascript", string(ast.TypeInterface)}: {note: scriptTypeNote, test: scriptNotesTest},
-	{"javascript", string(ast.TypeType)}:      {note: scriptTypeNote, test: scriptNotesTest},
-	{"javascript", string(ast.TypeEnum)}:      {note: scriptTypeNote, test: scriptNotesTest},
+	{"javascript", string(ast.TypeClass)}:     {note: scriptHierarchyNote, test: scriptNotesTest},
+	{"javascript", string(ast.TypeInterface)}: {note: scriptHierarchyNote, test: scriptNotesTest},
+	{"javascript", string(ast.TypeType)}:      {note: scriptUnlinkedTypeNote, test: scriptNotesTest},
+	{"javascript", string(ast.TypeEnum)}:      {note: scriptUnlinkedTypeNote, test: scriptNotesTest},
 	{"javascript", string(ast.TypeConst)}:     {note: scriptOtherNote, test: scriptNotesTest},
 	{"javascript", string(ast.TypeVar)}:       {note: scriptOtherNote, test: scriptNotesTest},
 	{"javascript", string(ast.TypeFile)}:      {note: scriptOtherNote, test: scriptNotesTest},
 
 	{"svelte", string(ast.TypeFunction)}:  {note: scriptCallableNote, test: scriptNotesTest},
-	{"svelte", string(ast.TypeInterface)}: {note: scriptTypeNote, test: scriptNotesTest},
-	{"svelte", string(ast.TypeType)}:      {note: scriptTypeNote, test: scriptNotesTest},
+	{"svelte", string(ast.TypeInterface)}: {note: scriptUnlinkedTypeNote, test: scriptNotesTest},
+	{"svelte", string(ast.TypeType)}:      {note: scriptUnlinkedTypeNote, test: scriptNotesTest},
 	{"svelte", string(ast.TypeComponent)}: {note: svelteComponentNote, test: scriptNotesTest},
 	{"svelte", string(ast.TypeConst)}:     {note: scriptOtherNote, test: scriptNotesTest},
 	{"svelte", string(ast.TypeVar)}:       {note: scriptOtherNote, test: scriptNotesTest},
