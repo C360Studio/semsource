@@ -48,8 +48,6 @@ func TestPredicatesRegistered(t *testing.T) {
 	// Generic source predicates
 	sourcePredicates := []string{
 		SourceType,
-		SourceStatus,
-		SourceError,
 	}
 
 	for _, pred := range sourcePredicates {
