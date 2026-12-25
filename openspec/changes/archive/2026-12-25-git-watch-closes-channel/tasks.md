@@ -11,8 +11,8 @@
 - [x] 1.2 Mutation (design D3): with `defer close(ch)` withheld through an overlay, run each subtest separately with
   a finite `go test -timeout` and `-v`; each must print the explicit two-second closure failure before cleanup
   blocks. A process timeout alone is not detection.
-- [ ] 1.3 `openspec validate --all --strict`, `task verify`, `scripts/ateam test-spec --base origin/main`.
+- [x] 1.3 `openspec validate --all --strict`, `task verify`, `scripts/ateam test-spec --base origin/main`.
 
 ## 2. Archive
 
-- [ ] 2.1 Archive the change after the approving review record.
+- [x] 2.1 Archive the change after the approving review record.
