@@ -671,26 +671,121 @@ func refOrHead(ctx context.Context, repoPath string, ref headRef) (headRef, erro
 	return readHeadRef(ctx, repoPath)
 }
 
-// headReadHook, when set by a test (export_test.go), runs in readHeadOnce
-// between reading what HEAD names and resolving its commit. Nil in production.
+// headReadHook, when set by a test (export_test.go), runs between reading
+// what HEAD holds and resolving its commit. Nil in production.
 var headReadHook atomic.Pointer[func()]
 
-// headReadAttempts bounds how many times readHeadRef reads HEAD while looking
-// for two consecutive reads that agree.
-const headReadAttempts = 4
+func runHeadReadHook() {
+	if hook := headReadHook.Load(); hook != nil {
+		(*hook)()
+	}
+}
 
 // readHeadRef returns the checkout's branch and commit from one coherent
-// observation (#567). One read takes two git processes, so a checkout that
-// detaches or reattaches between them can yield a pair that never existed:
-// detached when symbolic-ref runs, then the reattached branch's commit from
-// rev-parse HEAD. A pair is accepted only when the next read returns the same
-// pair; a read that differs from the one before it starts a new comparison.
-//
-// shortcut: two agreeing reads rule out one transition during a read, not an
-// exact sequence of transitions that recreates the first pair; reading HEAD
-// itself once (not portable to the reftable backend) is the upgrade if a
-// checkout is ever seen switching that fast.
+// observation of HEAD (#567). It reads the HEAD file once: a detached HEAD
+// names its commit there, so its pair needs no second read, and an attached
+// HEAD names its branch, whose commit is resolved from the branch ref itself
+// (resolveBranch). Reading what HEAD names with one git process and its commit
+// with another could pair a detached HEAD with the commit of a branch the
+// checkout reattached to in between (#558 review round 3). A HEAD the file
+// cannot answer for (the reftable backend's stub, a symbolic link) is read
+// through git instead (readHeadStable).
 func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
+	full, sha, ok, err := readHeadFile(ctx, repoPath)
+	if err != nil {
+		return headRef{}, err
+	}
+	if !ok {
+		return readHeadStable(ctx, repoPath)
+	}
+	runHeadReadHook()
+	if full == "" {
+		return headRef{Branch: "HEAD", SHA: sha}, nil
+	}
+	return resolveBranch(ctx, repoPath, full)
+}
+
+// readHeadFile reads the checkout's HEAD file once and returns the full ref
+// it names (attached) or the commit it holds (detached), parsed as git's
+// files backend parses it: after "ref:" and leading ASCII whitespace, less
+// trailing ASCII whitespace, so a branch name ending in a non-ASCII space
+// keeps it (#558 round 3). ok is false when the file is not a plain HEAD the
+// files backend wrote: the reftable stub refs/heads/.invalid, a symbolic link
+// (core.preferSymlinkRefs), or content that is neither form.
+func readHeadFile(ctx context.Context, repoPath string) (full, sha string, ok bool, err error) {
+	path, err := gitOutput(ctx, repoPath, "rev-parse", "--git-path", "HEAD")
+	if err != nil {
+		return "", "", false, fmt.Errorf("git handler: get HEAD: %w", err)
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(repoPath, path)
+	}
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return "", "", false, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", "", false, fmt.Errorf("git handler: get HEAD: %w", err)
+	}
+	const asciiSpace = " \t\n\v\f\r"
+	content := strings.TrimRight(string(raw), asciiSpace)
+	if rest, isRef := strings.CutPrefix(content, "ref:"); isRef {
+		full = strings.TrimLeft(rest, asciiSpace)
+		if full == "refs/heads/.invalid" {
+			return "", "", false, nil
+		}
+		return full, "", true, nil
+	}
+	if isObjectID(content) {
+		return "", content, true, nil
+	}
+	return "", "", false, nil
+}
+
+// isObjectID reports whether s is a full lowercase SHA-1 or SHA-256 object ID.
+func isObjectID(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveBranch returns full's branch name and the commit full resolves to,
+// from the branch ref itself, not from HEAD, so a checkout that switches
+// branch after HEAD was read still yields a name and a commit that belong
+// together (#558 review round 2). full is used exactly as read, so it resolves
+// to itself and not to a sibling; the name is full with its refs/heads/ prefix
+// removed, never a second, possibly ambiguous lookup, and an empty name is
+// refused (#558 round 3).
+func resolveBranch(ctx context.Context, repoPath, full string) (headRef, error) {
+	name := strings.TrimPrefix(full, "refs/heads/")
+	if name == "" {
+		return headRef{}, fmt.Errorf("git handler: get branch: HEAD names %q, which has no branch name", full)
+	}
+	sha, err := gitOutput(ctx, repoPath, "rev-parse", "--verify", "-q", full+"^{commit}")
+	if err != nil {
+		return headRef{}, fmt.Errorf("git handler: get HEAD: resolve %q: %w", full, err)
+	}
+	return headRef{Branch: name, SHA: sha}, nil
+}
+
+// headReadAttempts bounds how many times readHeadStable reads HEAD while
+// looking for two consecutive reads that agree.
+const headReadAttempts = 4
+
+// readHeadStable reads HEAD through git, for a HEAD readHeadFile cannot
+// answer for, and accepts a pair only when the next read returns the same pair.
+//
+// shortcut: two agreeing reads rule out one checkout transition during a read,
+// not a timed sequence of transitions that recreates the first mixed pair
+// (#870 review round 1); it applies only to reftable or symlinked HEADs. Read
+// HEAD through a single git process if one ever exposes both forms at once.
+func readHeadStable(ctx context.Context, repoPath string) (headRef, error) {
 	prev, err := readHeadOnce(ctx, repoPath)
 	if err != nil {
 		return headRef{}, err
@@ -708,21 +803,14 @@ func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
 	return headRef{}, fmt.Errorf("git handler: get HEAD: the checkout changed during each of %d reads", headReadAttempts)
 }
 
-// readHeadOnce reads which branch HEAD names, then resolves that branch's
-// commit from the branch ref itself, not from HEAD, so a checkout that
-// switches branch between the two reads still yields a name and a commit
-// that belong together (#558 review round 2). The ref's bytes are kept
-// exactly as git printed them, less its newline terminator, so a branch name
-// ending in a space-like character resolves to itself and not to a sibling;
-// the name is that ref with its refs/heads/ prefix removed, never a second,
-// possibly ambiguous lookup, and an empty name is refused (#558 round 3).
+// readHeadOnce reads which ref HEAD names with git symbolic-ref, keeping its
+// bytes as git printed them less the newline terminator, then resolves it
+// (resolveBranch); a detached HEAD's commit comes from a second process.
 func readHeadOnce(ctx context.Context, repoPath string) (headRef, error) {
 	symref := exec.CommandContext(ctx, "git", "symbolic-ref", "-q", "HEAD")
 	symref.Dir = repoPath
 	out, err := symref.Output()
-	if hook := headReadHook.Load(); hook != nil {
-		(*hook)()
-	}
+	runHeadReadHook()
 	if err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
@@ -735,16 +823,7 @@ func readHeadOnce(ctx context.Context, repoPath string) (headRef, error) {
 		}
 		return headRef{Branch: "HEAD", SHA: sha}, nil
 	}
-	full := strings.TrimSuffix(string(out), "\n")
-	name := strings.TrimPrefix(full, "refs/heads/")
-	if name == "" {
-		return headRef{}, fmt.Errorf("git handler: get branch: HEAD names %q, which has no branch name", full)
-	}
-	sha, err := gitOutput(ctx, repoPath, "rev-parse", "--verify", "-q", full+"^{commit}")
-	if err != nil {
-		return headRef{}, fmt.Errorf("git handler: get HEAD: resolve %q: %w", full, err)
-	}
-	return headRef{Branch: name, SHA: sha}, nil
+	return resolveBranch(ctx, repoPath, strings.TrimSuffix(string(out), "\n"))
 }
 
 // gitOutput runs git in repoPath and returns its trimmed standard output.

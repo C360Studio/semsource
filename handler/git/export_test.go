@@ -11,7 +11,7 @@ func SetRebuildHook(h *Handler, f func() error) {
 }
 
 // SetHeadReadHook makes every later HEAD read run f between reading what HEAD
-// names and resolving its commit (nil removes it). Test-only; the hook is
+// holds and resolving its commit (nil removes it). Test-only; the hook is
 // package-wide, so a test that sets it must not run in parallel.
 func SetHeadReadHook(f func()) {
 	if f == nil {
