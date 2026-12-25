@@ -73,6 +73,10 @@ type rootState struct {
 	// was a directory and has gone is no deleted file, whatever document an
 	// earlier file of that name left in the graph.
 	dir os.FileInfo
+	// parent is the directory that held a file root when it was last watched,
+	// nil for a directory root. The watch is on that directory, so a checkout
+	// replaced around the file leaves it watching the old one (#751).
+	parent os.FileInfo
 	// cancelWatch and changes are the root's running watch; both nil without
 	// one. The handler closes changes after its fsnotify watcher.
 	cancelWatch context.CancelFunc
@@ -92,6 +96,27 @@ type rootState struct {
 	owed bool
 	// lastSweep is when the last accepted sweep was sent.
 	lastSweep time.Time
+	// fileLost: the watch of a file root reported the file deleted. Its
+	// directory may have gone with it, and a checkout cloned again in its
+	// place can get the old directory's inode (ext4 reuses one at once), so
+	// identity alone cannot show that the watch has lost it (#751).
+	fileLost bool
+}
+
+// loseFile records that the watch of a file root reported the file deleted.
+func (r *rootState) loseFile() {
+	r.mu.Lock()
+	r.fileLost = true
+	r.mu.Unlock()
+}
+
+// takeFileLost reports and clears whether the file was reported deleted.
+func (r *rootState) takeFileLost() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	lost := r.fileLost
+	r.fileLost = false
+	return lost
 }
 
 func (r *rootState) currentKind() rootKind {
@@ -105,6 +130,7 @@ func (r *rootState) become(kind rootKind) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.kind, r.settled, r.owed = kind, false, false // settling owes the first sweep
+	r.fileLost = false
 	r.era++
 	return r.era
 }
@@ -315,9 +341,11 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 		return rootUnavailable, fmt.Errorf("docs root vanished before it was watched: %w", err)
 	}
 	kind := rootFile
-	r.dir = nil
+	r.dir, r.parent = nil, nil
 	if info.IsDir() {
 		kind, r.dir = rootDirectory, info
+	} else if parent, err := os.Stat(filepath.Dir(r.path)); err == nil {
+		r.parent = parent
 	}
 	if c.beforeWatch != nil {
 		c.beforeWatch(r.path)
@@ -348,6 +376,9 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 				if !ok {
 					return
 				}
+				if kind == rootFile && event.Operation == handler.OperationDelete {
+					r.loseFile()
+				}
 				c.handleChangeEvent(watchCtx, event)
 			}
 		}
@@ -358,23 +389,36 @@ func (c *Component) watchRoot(r *rootState) (rootKind, error) {
 // noticeChange takes a root that is no longer what it was found to be back to
 // unavailable, so it is indexed and watched again as what it is now: a root
 // that has gone, a directory replaced by another (its watch saw only the old
-// one), a file replaced by a directory or the reverse, and a deleted file
-// whose directory has gone too, which no longer shows that it was deleted.
+// one), a file whose directory was replaced by another (a checkout cloned or
+// swapped into place around it) or whose watch reported it deleted, a file
+// replaced by a directory or the reverse, and a deleted file whose directory
+// has gone too, which no longer shows that it was deleted.
 //
-// shortcut: a directory removed and recreated between two ticks that gets the
-// same inode (ext4 may reuse it) looks unchanged and stays unwatched until a
-// restart, though its sweeps go on; upgrade when FSWatcher reports its root's
-// own removal.
+// shortcut: a directory root removed and recreated between two ticks that
+// gets the same inode (ext4 may reuse it) looks unchanged and stays unwatched
+// until a restart, though its sweeps go on; upgrade when FSWatcher reports its
+// root's own removal.
 func (c *Component) noticeChange(ctx context.Context, r *rootState) {
 	kind := r.currentKind()
 	if kind == rootUnavailable {
 		return
 	}
 	if r.sweepable() {
-		if kind != rootDirectory {
-			return
-		}
-		if info, err := os.Stat(r.path); err == nil && os.SameFile(r.dir, info) {
+		switch {
+		case kind == rootDirectory:
+			if info, err := os.Stat(r.path); err == nil && os.SameFile(r.dir, info) {
+				return
+			}
+		case kind == rootFile:
+			// A file deleted and back is watched again even in its old
+			// directory: one extra read after a save that deleted first.
+			if r.takeFileLost() {
+				break
+			}
+			if info, err := os.Stat(filepath.Dir(r.path)); r.parent == nil || err == nil && os.SameFile(r.parent, info) {
+				return
+			}
+		default:
 			return
 		}
 	}
