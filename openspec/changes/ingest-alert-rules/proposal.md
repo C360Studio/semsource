@@ -23,7 +23,8 @@ case; the drill cannot start until a rule exists here. Detection stays SemSource
   dropped rising). Thresholds and `for` windows are examples the operator tunes.
 - The file's header states what the rules depend on: idle is not stalled, series are per source instance, what a
   restart does to a rate window, and how `publish_backpressure` relates to the counters.
-- A Go test fences those properties and checks that every metric a rule names is one SemSource registers.
+- A Go test fences those properties: it checks the four publish counters SemSource registers and each rule's
+  source extraction, matching and conditions.
 - A README line under the metrics port points at the file.
 
 ## Decisions you are making by approving
@@ -37,9 +38,10 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **The test checks the rule text and the registered metric names (recommended).** It runs with the unit tests and
   adds no dependency. Alternative: evaluate the rules against sample series with Prometheus's own engine, which
   proves firing directly but adds the whole Prometheus server module to the build.
-- **Stalled is read from the counters, not the backpressure flag (recommended).** A source that gave up on an entity
-  and then went idle keeps the flag raised forever; the counters do not page on it. The flag is documented as "a
-  publish is retrying right now".
+- **Stalled is read from the counters, not the backpressure flag (recommended).** A source is stalled only when
+  its retries rose and its published count was measured flat over the same window; a source with all four
+  counters flat is idle and pages nothing. A source that gave up on an entity keeps the flag raised until its next
+  delivery, so the flag alone never keeps a stall alert going; a first-attempt failure pages as data loss.
 - **No seeding rule (recommended).** The seed counters look the same when a source is wedged as when it has nothing
   to do, so a rule on them would page on every idle source. The status payload's phase answers that question.
 

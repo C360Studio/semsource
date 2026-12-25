@@ -7,11 +7,12 @@
 ## 1. Test (`internal/entitypub`; fails on main, where the file does not exist)
 
 - [ ] 1.1 `alert_rules_test.go` (D2 A): parse `configs/prometheus/rules/ingest-progress.yml` with `gopkg.in/yaml.v3`;
-  register `newPubMetrics` and `NewSeedMetrics` (`metrics.go:77`, `seedmetrics.go:34`) on a real
-  `metric.MetricsRegistry`, gather, and check every metric suffix a rule names is registered. Fence: the stalled
-  rule requires a retries increase and excludes a published increase (idle; D3); no rule reads
-  `publish_backpressure` as the stall signal; no `absent`; every aggregation keeps `source`; every rule has a
-  `severity` label, `summary` and `description`. Each test cites its scenario with `// spec:`.
+  gather `newPubMetrics` (`metrics.go:77`) on a real `metric.MetricsRegistry` and check the four expected
+  registered counters (published, failed, dropped, retries) are the only metrics rules name. Check each rule
+  directly: source extraction before `increase`, matching `on(source, job, instance)`; stalled = positive retry
+  increase AND `== 0` published increase (D3 A); slow = both increases positive; loss = failed OR dropped, each
+  firing alone (covers the terminal-first-attempt case, `publisher.go:524-530`). Keep YAML, `severity`, `summary`,
+  `description` and no-`absent` checks. Each test cites its scenario with `// spec:`.
 
 ## 2. Implementation
 
