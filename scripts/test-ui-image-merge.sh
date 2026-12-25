@@ -68,6 +68,11 @@ setup_digests
 printf 'sha256:short\n' >"$tmp_dir/d/arm64"
 expect_refusal "merged a malformed digest"
 
+# A valid first line must not carry trailing junk past the per-line grep.
+setup_digests
+printf '%s\njunk\n' "$arm" >"$tmp_dir/d/arm64"
+expect_refusal "merged a multi-line digest file"
+
 setup_digests
 printf '%s\n' "$amd" >"$tmp_dir/d/extra"
 expect_refusal "merged with an unexpected extra digest"
