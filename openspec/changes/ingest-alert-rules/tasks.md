@@ -2,11 +2,11 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
+- [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
 
 ## 1. Test (`internal/entitypub`; fails on main, where the file does not exist)
 
-- [ ] 1.1 `alert_rules_test.go` (D2 A): parse `configs/prometheus/rules/ingest-progress.yml` with `gopkg.in/yaml.v3`;
+- [x] 1.1 `alert_rules_test.go` (D2 A): parse `configs/prometheus/rules/ingest-progress.yml` with `gopkg.in/yaml.v3`;
   gather `newPubMetrics` (`metrics.go:77`) on a real `metric.MetricsRegistry` and check the four expected
   registered counters (published, failed, dropped, retries) are the only metrics rules name. Check each rule
   directly: source extraction before `increase`, matching `on(source, job, instance)`; stalled = positive retry
@@ -16,10 +16,10 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 `configs/prometheus/rules/ingest-progress.yml`: stalled, slow and losing-data rules per D1 A and D3 A,
+- [x] 2.1 `configs/prometheus/rules/ingest-progress.yml`: stalled, slow and losing-data rules per D1 A and D3 A,
   with the header semantics (idle, per source, restarts, backpressure, no seed rule per D4 A).
-- [ ] 2.2 `README.md:352`: one line pointing at the rule file from the metrics port row.
-- [ ] 2.3 `openspec validate --all --strict`, `task verify`, `scripts/ateam test-spec --base origin/main`.
+- [x] 2.2 `README.md` (after the port table, metrics port row at :352): one line pointing at the rule file.
+- [x] 2.3 `openspec validate --all --strict`, `task verify`, `scripts/ateam test-spec --base origin/main`.
 
 ## 3. Archive
 
