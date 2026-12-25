@@ -1,6 +1,7 @@
 # A git watch closes its channel when its context ends
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:f0e1951f3487
 
 Track: design (adds one Requirement to `typed-source-change-events`). No production code changes: the poll loop
 already closes its channel (`handler/git/handler.go:416`); this change states the guarantee and cites it.
