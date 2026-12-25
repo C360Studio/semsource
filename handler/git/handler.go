@@ -671,7 +671,44 @@ func refOrHead(ctx context.Context, repoPath string, ref headRef) (headRef, erro
 	return readHeadRef(ctx, repoPath)
 }
 
-// readHeadRef reads which branch HEAD names, then resolves that branch's
+// headReadHook, when set by a test (export_test.go), runs in readHeadOnce
+// between reading what HEAD names and resolving its commit. Nil in production.
+var headReadHook atomic.Pointer[func()]
+
+// headReadAttempts bounds how many times readHeadRef reads HEAD while looking
+// for two consecutive reads that agree.
+const headReadAttempts = 4
+
+// readHeadRef returns the checkout's branch and commit from one coherent
+// observation (#567). One read takes two git processes, so a checkout that
+// detaches or reattaches between them can yield a pair that never existed:
+// detached when symbolic-ref runs, then the reattached branch's commit from
+// rev-parse HEAD. A pair is accepted only when the next read returns the same
+// pair; a read that differs from the one before it starts a new comparison.
+//
+// shortcut: two agreeing reads rule out one transition during a read, not an
+// exact sequence of transitions that recreates the first pair; reading HEAD
+// itself once (not portable to the reftable backend) is the upgrade if a
+// checkout is ever seen switching that fast.
+func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
+	prev, err := readHeadOnce(ctx, repoPath)
+	if err != nil {
+		return headRef{}, err
+	}
+	for range headReadAttempts - 1 {
+		next, err := readHeadOnce(ctx, repoPath)
+		if err != nil {
+			return headRef{}, err
+		}
+		if next == prev {
+			return next, nil
+		}
+		prev = next
+	}
+	return headRef{}, fmt.Errorf("git handler: get HEAD: the checkout changed during each of %d reads", headReadAttempts)
+}
+
+// readHeadOnce reads which branch HEAD names, then resolves that branch's
 // commit from the branch ref itself, not from HEAD, so a checkout that
 // switches branch between the two reads still yields a name and a commit
 // that belong together (#558 review round 2). The ref's bytes are kept
@@ -679,10 +716,13 @@ func refOrHead(ctx context.Context, repoPath string, ref headRef) (headRef, erro
 // ending in a space-like character resolves to itself and not to a sibling;
 // the name is that ref with its refs/heads/ prefix removed, never a second,
 // possibly ambiguous lookup, and an empty name is refused (#558 round 3).
-func readHeadRef(ctx context.Context, repoPath string) (headRef, error) {
+func readHeadOnce(ctx context.Context, repoPath string) (headRef, error) {
 	symref := exec.CommandContext(ctx, "git", "symbolic-ref", "-q", "HEAD")
 	symref.Dir = repoPath
 	out, err := symref.Output()
+	if hook := headReadHook.Load(); hook != nil {
+		(*hook)()
+	}
 	if err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
