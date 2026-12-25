@@ -6,6 +6,7 @@ import (
 	"github.com/c360studio/semengine/vocabulary"
 )
 
+// spec: source-vocabulary-contract / Registered vocabulary is emitted or removed, never reserved indefinitely
 func TestPredicatesRegistered(t *testing.T) {
 	// Document predicates
 	docPredicates := []string{
@@ -48,8 +49,6 @@ func TestPredicatesRegistered(t *testing.T) {
 	// Generic source predicates
 	sourcePredicates := []string{
 		SourceType,
-		SourceStatus,
-		SourceError,
 	}
 
 	for _, pred := range sourcePredicates {
