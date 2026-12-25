@@ -32,6 +32,8 @@ type mention struct {
 const (
 	identPart = `[\p{L}_][\p{L}\p{N}_]*`
 	pathPart  = `[\p{L}\p{N}_.\-]+`
+	// spacedPart is a path segment that may hold single spaces.
+	spacedPart = `(?:[\p{L}\p{N}_\-]+(?: [\p{L}\p{N}_][\p{L}\p{N}_\-]*)* )?[\p{L}\p{N}_.][\p{L}\p{N}_.\-]*`
 )
 
 var (
@@ -40,10 +42,21 @@ var (
 	identifierForm = regexp.MustCompile(`^(?:\(\*` + identPart + `\)\.` + identPart + `|` + identPart + `(?:\.` + identPart + `)*)(?:\(\))?$`)
 	// pathForm matches a relative path of at least two segments, such as
 	// `processor/supersession` or `pkg/café.go`, or one file name with an
-	// extension, such as `docker-compose.yml`. It admits no space: in this
-	// repository's docs a backticked string with a space and a slash is a
-	// command (`go test ./...`) about 120 times for each spaced path (#626).
+	// extension, such as `docker-compose.yml`. It admits no space; see
+	// spacedPathForm.
 	pathForm = regexp.MustCompile(`^(?:` + pathPart + `(?:/` + pathPart + `)+/?|[\p{L}\p{N}_][\p{L}\p{N}_.\-]*\.\p{L}[\p{L}\p{N}]*)$`)
+	// spacedPathForm matches a path whose later segments hold single spaces,
+	// such as `internal/my file.go` or `docs/Design Notes/a.md` (#626). A
+	// backticked string with a space and a slash is far more often a command
+	// (`go test ./...`, `git worktree add -b x/y`), so the first segment holds
+	// no space, the last ends in a file extension, a word before a space holds
+	// no dot and a word after one starts with no dash.
+	//
+	// shortcut: a command led by a relative executable and ending in a file
+	// argument (`bin/tool run cfg.json`) reads as a path, and a spaced first
+	// segment (`My Docs/a.md`) is missed; neither occurs in this repository's
+	// docs. Upgrade if an adopter corpus measures either.
+	spacedPathForm = regexp.MustCompile(`^` + pathPart + `(?:/` + spacedPart + `)*/` + spacedPart + `\.\p{L}[\p{L}\p{N}]*$`)
 	// asciidocLink matches a complete `link:target[text]`, `xref:target[text]`,
 	// `<<target>>` or `<<target,text>>`. Group 1 is a preceding backslash,
 	// which escapes the macro. Exactly one of groups 2-4 is set.
@@ -162,8 +175,9 @@ func markdownMentions(content []byte, r resolver) []mention {
 }
 
 // codeSpanToken returns a code span's whole source range, backticks included,
-// and its text with each soft line break read as a space. An empty span is not
-// a token.
+// and its text with each line ending read as a space, as CommonMark reads it:
+// the parser keeps the line ending in the text segment. An empty span is not a
+// token.
 func codeSpanToken(n *ast.CodeSpan, source []byte) (int, int, string, bool) {
 	first, last, ok := textBounds(n)
 	if !ok {
@@ -172,8 +186,10 @@ func codeSpanToken(n *ast.CodeSpan, source []byte) (int, int, string, bool) {
 	var b strings.Builder
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 		if t, ok := c.(*ast.Text); ok {
-			b.Write(t.Segment.Value(source))
-			if t.SoftLineBreak() {
+			v := t.Segment.Value(source)
+			trimmed := bytes.TrimRight(v, "\r\n")
+			b.Write(trimmed)
+			if len(trimmed) < len(v) || t.SoftLineBreak() {
 				b.WriteByte(' ')
 			}
 		}
@@ -444,7 +460,7 @@ func spanMention(s string) (string, bool) {
 	if identifierForm.MatchString(s) {
 		return identifierPrefix + s, true
 	}
-	if pathForm.MatchString(s) {
+	if pathForm.MatchString(s) || spacedPathForm.MatchString(s) {
 		return strings.TrimSuffix(s, "/"), true
 	}
 	return "", false
