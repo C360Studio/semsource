@@ -110,39 +110,122 @@ func TestFSWatcher_FollowsAReplacedCheckout(t *testing.T) {
 
 // A directory removed and recreated can keep its identity (ext4 may reuse the
 // inode), but its watch ended with it. The root check then finds the root
-// unwatched and watches it again, so a later edit is reported.
+// unwatched and watches it again, so a later edit is reported, however the
+// root is spelled: the system names its watch by the cleaned path.
 //
 // spec: typed-source-change-events / A source watches the directories it seeds
 func TestFSWatcher_WatchesAnUnwatchedRootAgain(t *testing.T) {
-	root := t.TempDir()
-	file := filepath.Join(root, "go.mod")
-	if err := os.WriteFile(file, []byte("module seed"), 0o644); err != nil {
-		t.Fatal(err)
+	for _, spelling := range []string{"absolute", "checkout", "./checkout", "checkout/"} {
+		t.Run(spelling, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if err := os.Mkdir("checkout", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			root := spelling
+			if spelling == "absolute" {
+				wd, err := os.Getwd()
+				if err != nil {
+					t.Fatal(err)
+				}
+				root = filepath.Join(wd, "checkout")
+			}
+			file := filepath.Join(root, "go.mod")
+			if err := os.WriteFile(file, []byte("module seed"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			w, err := New(WatchConfig{Enabled: true, DebounceDelay: "10ms", FileExtensions: []string{".mod"}, ExistingRootOnly: true}, root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.rootEvery = 20 * time.Millisecond
+			t.Cleanup(func() { _ = w.Stop() })
+			if err := w.Start(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			// What the system does when the watched directory is removed.
+			if err := w.watcher.Remove(filepath.Clean(root)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("module edited"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			want := ContentHash([]byte("module edited"))
+			for {
+				ev, ok := testutil.ReceiveWithin(t, w.Events(), 5*time.Second)
+				if !ok {
+					t.Fatalf("no event for %s after its root's watch ended", file)
+				}
+				if got, _ := w.GetHash(file); ev.Path == file && got == want {
+					return
+				}
+			}
+		})
 	}
-	w, err := New(WatchConfig{Enabled: true, DebounceDelay: "10ms", FileExtensions: []string{".mod"}, ExistingRootOnly: true}, root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.rootEvery = 20 * time.Millisecond
-	t.Cleanup(func() { _ = w.Stop() })
-	if err := w.Start(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	// What the system does when the watched directory is removed.
-	if err := w.watcher.Remove(root); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte("module edited"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	want := ContentHash([]byte("module edited"))
-	for {
-		ev, ok := testutil.ReceiveWithin(t, w.Events(), 5*time.Second)
-		if !ok {
-			t.Fatalf("no event for %s after its root's watch ended", file)
+}
+
+// A rollback swaps in a release that lacks a file the old checkout had, and
+// the file is then restored. Its later edits are reported: no watch of the
+// old directory's file takes the restored one for a file already seen.
+//
+// spec: typed-source-change-events / A source watches the directories it seeds
+func TestFSWatcher_ReportsAFileRestoredAfterASwap(t *testing.T) {
+	try := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got, _ := w.GetHash(file); ev.Path == file && got == want {
-			return
-		}
+	}
+	for _, shape := range []string{"directory root", "file root"} {
+		t.Run(shape, func(t *testing.T) {
+			dir := t.TempDir()
+			checkout := filepath.Join(dir, "checkout")
+			try(t, os.Mkdir(checkout, 0o755))
+			mod, docker := filepath.Join(checkout, "go.mod"), filepath.Join(checkout, "Dockerfile")
+			try(t, os.WriteFile(mod, []byte("module seed"), 0o644))
+			try(t, os.WriteFile(docker, []byte("FROM seed"), 0o644))
+			root := checkout
+			if shape == "file root" {
+				root = docker
+			}
+			w, err := New(WatchConfig{Enabled: true, DebounceDelay: "10ms", FileExtensions: []string{".mod"}, FileNames: []string{"Dockerfile"}, ExistingRootOnly: true}, root)
+			try(t, err)
+			w.rootEvery = 20 * time.Millisecond
+			t.Cleanup(func() { _ = w.Stop() })
+			try(t, w.Start(t.Context()))
+
+			// await receives events until one for path matches: deleted,
+			// or recorded with content.
+			await := func(what, path, content string) {
+				t.Helper()
+				for {
+					ev, ok := testutil.ReceiveWithin(t, w.Events(), 5*time.Second)
+					if !ok {
+						t.Fatalf("%s: no event for %s", what, path)
+					}
+					if ev.Path != path {
+						continue
+					}
+					got, seen := w.GetHash(path)
+					if content == "" && !seen || content != "" && got == ContentHash([]byte(content)) {
+						return
+					}
+				}
+			}
+
+			release := filepath.Join(dir, "release")
+			try(t, os.Mkdir(release, 0o755))
+			try(t, os.WriteFile(filepath.Join(release, "go.mod"), []byte("module release"), 0o644))
+			try(t, os.Rename(checkout, filepath.Join(dir, "old")))
+			try(t, os.Rename(release, checkout))
+			if shape == "file root" {
+				await("the release lacks it", docker, "")
+			} else {
+				await("the release", mod, "module release")
+			}
+			try(t, os.WriteFile(docker, []byte("FROM restored"), 0o644))
+			await("restored", docker, "FROM restored")
+			try(t, os.WriteFile(docker, []byte("FROM edited"), 0o644))
+			await("an edit of the restored file", docker, "FROM edited")
+		})
 	}
 }

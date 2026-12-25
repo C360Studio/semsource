@@ -198,7 +198,9 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 			return err
 		}
 	}
-	w.physical = inroot.Physical(w.root)
+	// Cleaned: inotify lists a watch by its cleaned path (./checkout as
+	// checkout), kqueue as added, and rootWatched compares the two.
+	w.physical = filepath.Clean(inroot.Physical(w.root))
 	w.isFile = isFile
 	if isFile {
 		w.watchFile()
@@ -287,7 +289,7 @@ func (w *FSWatcher) checkRoot() {
 	if err != nil || !info.IsDir() {
 		return // gone for now: compared again on the next check
 	}
-	physical := inroot.Physical(w.root)
+	physical := filepath.Clean(inroot.Physical(w.root))
 	if w.rootID != nil && os.SameFile(w.rootID, info) && physical == w.physical && (!w.rootHeld || w.rootWatched()) {
 		return
 	}
@@ -307,32 +309,27 @@ func (w *FSWatcher) checkRoot() {
 	w.rootHeld = w.rootWatched()
 }
 
-// dropStaleWatches ends any watch still registered under a path of the new
-// checkout. kqueue watches each file of a watched directory too, by path; when
-// the directory is renamed away it drops the directory's watch but keeps its
-// files', so adding the new directory skips its files and their edits go
-// unseen. Removing a path that has no watch only returns an error.
+// dropStaleWatches ends the watches kqueue still holds for the files of the
+// root's old directory. kqueue watches each file of a watched directory too,
+// by path; when the directory is renamed away it drops the directory's watch
+// but keeps its files', so adding the new directory skips a file of the same
+// name, and a file restored later is taken for one already seen. Removing a
+// directory ends its files' watches, whatever their names, so the directory
+// is added and removed again. Elsewhere this only costs a watch added and
+// removed.
 func (w *FSWatcher) dropStaleWatches(physical string) {
+	dirs := []string{physical}
 	if w.isFile {
+		dirs = dirs[:0]
 		for _, file := range w.file {
-			dir := filepath.Dir(file)
-			entries, _ := os.ReadDir(dir) // a directory gone has no watch to drop
-			for _, e := range entries {
-				_ = w.watcher.Remove(filepath.Join(dir, e.Name()))
-			}
+			dirs = append(dirs, filepath.Dir(file))
 		}
-		return
 	}
-	_ = filepath.WalkDir(physical, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || path == physical {
-			return nil
+	for _, dir := range dirs {
+		if w.watcher.Add(dir) == nil {
+			_ = w.watcher.Remove(dir)
 		}
-		if d.IsDir() && skipsDir(path) {
-			return filepath.SkipDir // never watched
-		}
-		_ = w.watcher.Remove(path)
-		return nil
-	})
+	}
 }
 
 // rootWatched reports whether the root's own directory is still watched.
