@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
+- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta. Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Test (`internal/entitypub`; fails on main, where the file does not exist)
 

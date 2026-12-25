@@ -29,8 +29,9 @@ firing on an idle source. Non-goals: thresholds, routing, new metrics, a deploym
 ### D1. Per source instance, by extracting the subsystem (recommended)
 
 - **A (recommended):** each rule selects `{__name__=~"semsource_.+_publish_retries_total"}`, copies the subsystem
-  into a `source` label with `label_replace` (which keeps the name), and takes `increase(...[10m:1m])` over that
-  sub-query, extracting before the increase. Every comparison between two counters matches
+  into a `source` label with `label_replace` (which keeps the name), and takes `increase(...[10m:15s])` over that
+  sub-query, extracting before the increase. The sub-query step must not be coarser than the scrape interval (15s
+  assumed): a coarser step skips scrapes, so a failure scraped just before a restart never reaches the increase. Every comparison between two counters matches
   `on(source, job, instance)`, so one source on one scrape target is compared only with itself. Cost: sub-query
   evaluation, small at a few dozen series. Forecloses nothing.
 - **B:** `sum` across sources. A healthy sibling hides a stalled source, the failure ADR-0011 rejected.
