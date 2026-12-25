@@ -1,10 +1,11 @@
 # osh-core Tier 0 on main fb8903dc against beta.19
 
-**OR01 is back to 5/5.** After #848's dependent ordering (#855), `code_impact AbstractSensorModule` again puts
-`SWEVirtualSensor` and `SensorSystem` on the first page, with all 37 dependents. No score fell against beta.19 on any
-set. With semengine alpha.21 (#862), `code_impact` takes 46–62 ms where beta.19 took 112–232 ms. The only per-question
-latency that went up is `graph_search`: about 30–60 ms slower, still under 100 ms. That is not a regression an agent
-would notice.
+**OR01 is back to 5/5.** After #848's dependent ordering (#855), `code_impact AbstractSensorModule` puts
+`SensorSystem` and `SWEVirtualSensor` first and third on its first page. That page holds 25 of the 37 dependents
+(`next_offset` 25, `complete` false). No score fell against beta.19 on any set. With semengine alpha.21 (#862),
+`code_impact` took 46–62 ms on the plain leg (beta.19: 114–232 ms) and 47–62 ms on the history leg (beta.19:
+112–225 ms). `graph_search` rose by 27–39 ms on the plain leg and 29–63 ms on the history leg, and stayed under 100 ms.
+An agent would not notice that, so it is not called a regression here.
 
 Two legs, each from a clean seed, on the mini (EvilLabMini), 2026-12-25. The image was built from main `fb8903dc`. The
 baselines are beta.19 on the same machine and the same harness (`SUMMARY-tier0-vs-tier1-beta19.md`,
@@ -19,8 +20,9 @@ only over the corpus with git history, so question (a) needed the second leg, `o
 | `code_impact` step | 265 ms, 30,190 B | 3,474 ms, 40,254 B | 738 ms, 40,612 B |
 | Whole question | 339 ms | 3,543 ms | 814 ms |
 
-The page is now about as large as it was at #846 (37 dependents rather than 2), and it ranks the outside dependents
-first. The step costs 738 ms, against 3,474 ms before alpha.21.
+AbstractSensorModule has 37 dependents now, against 2 at beta.19. The first page holds 25 of them and ranks the
+outside dependents first, so `SensorSystem` and `SWEVirtualSensor` are back on it. The other 12 are on the next page. The
+step costs 738 ms, against 3,474 ms before alpha.21.
 
 ## Plain leg (`questions-osh.json`, no history): against `beta19-osh-t0-B.json`
 
@@ -42,7 +44,8 @@ first. The step costs 738 ms, against 3,474 ms before alpha.21.
 | G02 | graph_search | correct | correct | 37 | 64 |
 | G03 | graph_search | correct | correct | 38 | 77 |
 
-Response sizes are the same, except D01 (16,655 → 14,885 B) and N02 (16,355 → 16,193 B).
+Node body bytes are the same, except D01 (16,655 → 14,885 B) and N02 (16,355 → 16,193 B). The whole response
+(`context_bytes`) changed on 11 of the 13 questions, 206,505 → 209,220 B in total.
 
 ## History leg: against `beta19-osh-t0-history-*.json`
 
@@ -69,11 +72,12 @@ The OR03 and OR04 gains came in before this pin (PR #846 had them too). On the h
 | | beta.19 osh-t0 | main osh-t0 | beta.19 history | main history |
 | --- | --- | --- | --- | --- |
 | Seed to gate | 7 min 18 s | 7 min 50 s | 8 min 19 s | 8 min 59 s |
-| SemSource CPU at gate | 608 s | 621 s | 692 s | 705 s |
+| SemSource CPU after the B set | 608 s | 621 s | 692 s | 705 s |
 | SemSource memory peak | 1,903 MiB | 1,888 MiB | 2,342 MiB | 2,328 MiB |
 | NATS data | 953,772 KiB | 955,532 KiB | 1,125,388 KiB | 1,122,608 KiB |
 
-Neither leg logged an ERROR line. The lowest free disk was 16.9 GiB.
+The CPU and memory readings were taken 9–11 s after the gate, once the B set had run. Seed time rose 438 → 470 s
+(+7.3%) on the plain leg and 499 → 539 s (+8.0%) on the history leg. Neither leg logged an ERROR line. The lowest free disk was 16.9 GiB.
 
 ## How it ran
 
@@ -93,9 +97,8 @@ run, the stacks, their volumes, the local image and the corpora were removed.
 
 ## Not covered and residual risk
 
-- One run per leg, so run-to-run variance is unmeasured. The `graph_search` rise of 30–60 ms is in the range one run
-  can move, and it was not repeated.
+- One seed per leg, so run-to-run variance is unknown. Whether the `graph_search` rise (27–63 ms) and the seed-time
+  rise (+7.3%, +8.0%) last is not shown.
 - Tier 1 was not run.
 - The image is a local build, not a released, digest-pinned image. A release build of the same commit should match, but
   that was not checked.
-- The plain leg's seed was 32 s slower than beta.19's, from one sample each.
