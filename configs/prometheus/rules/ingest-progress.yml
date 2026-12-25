@@ -42,14 +42,24 @@
 #    target is compared only with itself. Renaming a source instance gives it a
 #    new `source` value.
 #
-# 3. RESTARTS.
+# 3. THE SUB-QUERY STEP MUST NOT BE COARSER THAN YOUR SCRAPE INTERVAL.
+#
+#    A sub-query sees one sample per step, not every scrape. With a step
+#    coarser than the scrape interval, scrapes between two steps are skipped:
+#    a failure scraped just before a restart can vanish from `increase`
+#    entirely, because the next step already sees the reset counter. The
+#    `[10m:15s]` here assumes a 15s scrape interval. Set the step to your
+#    scrape interval or finer, in all six operands; finer costs evaluation
+#    time, coarser loses observations.
+#
+# 4. RESTARTS.
 #
 #    A restart starts every counter again at zero. An observed decrease is
 #    treated as a reset, never as a negative increase. A window can include
 #    pre-restart samples. A new series needs enough samples to measure an
 #    increase, with no fixed one-window delay.
 #
-# 4. publish_backpressure IS NOT THE STALL SIGNAL.
+# 5. publish_backpressure IS NOT THE STALL SIGNAL.
 #
 #    Backpressure stays set from a retry until a successful publish. After
 #    exhaustion, earlier retries can still count toward stalled until they
@@ -57,13 +67,13 @@
 #    sustain a stall alert. It reads 1 under both slow and stalled; use it on a
 #    dashboard, not as a rule.
 #
-# 5. LOSS DOES NOT NEED RETRIES.
+# 6. LOSS DOES NOT NEED RETRIES.
 #
 #    A terminal error on the first attempt counts an entity failed while
 #    retries and published both stay flat. That is loss, not idle: the loss
 #    rule reads failed and dropped independently of the other counters.
 #
-# 6. NO SEEDING RULE.
+# 7. NO SEEDING RULE.
 #
 #    The seed counters (files_parsed_total, bodies_offloaded_total) are flat
 #    both when a seed is wedged and when a source is idle, so a rule on them
@@ -77,26 +87,27 @@ groups:
     rules:
       - alert: SemSourceIngestStalled
         expr: >-
-          increase(label_replace({__name__=~"semsource_.+_publish_retries_total"}, "source", "$1", "__name__", "semsource_(.+)_publish_retries_total")[10m:1m]) > 0
+          increase(label_replace({__name__=~"semsource_.+_publish_retries_total"}, "source", "$1", "__name__", "semsource_(.+)_publish_retries_total")[10m:15s]) > 0
           and on(source, job, instance)
-          increase(label_replace({__name__=~"semsource_.+_entities_published_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_published_total")[10m:1m]) == 0
+          increase(label_replace({__name__=~"semsource_.+_entities_published_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_published_total")[10m:15s]) == 0
         for: 10m
         labels:
           severity: warning
         annotations:
           summary: "SemSource source {{ $labels.source }} is stalled: retrying, publishing nothing"
           description: >-
-            Source {{ $labels.source }} on {{ $labels.instance }} has retried publishes while
-            delivering no entity for at least 10 minutes. The graph ingest transport is refusing
-            its writes; entities are held, not yet lost. Report-only. Check the GRAPH stream
-            and graph-ingest, and the `backpressure` field of the source in GET /source-manifest/status. If
-            SemSourceIngestLosingData follows, the retry budget ran out.
+            Source {{ $labels.source }} on {{ $labels.instance }} has retried publishes while its
+            published count did not move, for at least 10 minutes: the graph ingest transport is
+            refusing its writes. Retrying entities are not yet counted lost, but a retry budget is
+            90 seconds, so check SemSourceIngestLosingData for the same source as well. Report-only.
+            Check the GRAPH stream and graph-ingest, and the source's `backpressure` field in
+            GET /source-manifest/status.
 
       - alert: SemSourceIngestSlow
         expr: >-
-          increase(label_replace({__name__=~"semsource_.+_publish_retries_total"}, "source", "$1", "__name__", "semsource_(.+)_publish_retries_total")[10m:1m]) > 0
+          increase(label_replace({__name__=~"semsource_.+_publish_retries_total"}, "source", "$1", "__name__", "semsource_(.+)_publish_retries_total")[10m:15s]) > 0
           and on(source, job, instance)
-          increase(label_replace({__name__=~"semsource_.+_entities_published_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_published_total")[10m:1m]) > 0
+          increase(label_replace({__name__=~"semsource_.+_entities_published_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_published_total")[10m:15s]) > 0
         for: 30m
         labels:
           severity: info
@@ -104,15 +115,16 @@ groups:
           summary: "SemSource source {{ $labels.source }} is publishing under sustained backpressure"
           description: >-
             Source {{ $labels.source }} on {{ $labels.instance }} has retried publishes for at
-            least 30 minutes while still delivering entities. Slow but healthy and
-            self-correcting. Report-only and informational: a long seed against a busy
-            transport looks like this.
+            least 30 minutes while its published count still rose: progress is observed. This
+            alone does not show that nothing was lost; check SemSourceIngestLosingData for the
+            same source. Report-only and informational: a long seed against a busy transport
+            looks like this.
 
       - alert: SemSourceIngestLosingData
         expr: >-
-          increase(label_replace({__name__=~"semsource_.+_entities_failed_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_failed_total")[10m:1m]) > 0
+          increase(label_replace({__name__=~"semsource_.+_entities_failed_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_failed_total")[10m:15s]) > 0
           or
-          increase(label_replace({__name__=~"semsource_.+_entities_dropped_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_dropped_total")[10m:1m]) > 0
+          increase(label_replace({__name__=~"semsource_.+_entities_dropped_total"}, "source", "$1", "__name__", "semsource_(.+)_entities_dropped_total")[10m:15s]) > 0
         for: 0m
         labels:
           severity: warning
@@ -121,6 +133,8 @@ groups:
           description: >-
             Source {{ $labels.source }} on {{ $labels.instance }} counted entities failed (retry
             budget exhausted or a terminal publish error) or dropped (invalid encoding or bounded
-            backpressure) in the last 10 minutes. Those entities did not reach the graph and stay
-            missing until the source publishes them again. Report-only. Read the source's Warn
-            log for the first failure, then fix the cause and re-run the source.
+            backpressure) in the last 10 minutes. A dropped entity never left SemSource. A failed
+            one was not confirmed delivered: a publish that timed out may still have reached the
+            graph, so treat it as possibly missing until the source publishes it again.
+            Report-only. Read the source's Warn log for the first failure, then fix the cause and
+            re-run the source.

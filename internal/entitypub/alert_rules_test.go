@@ -62,10 +62,13 @@ func loadAlertRules(t *testing.T) (string, map[string]alertRule) {
 }
 
 // perSource is the D1 extraction: copy the instance out of the metric name into
-// a source label before the increase, over a 10m sub-query.
+// a source label before the increase, over a 10m sub-query whose 15s step is
+// no coarser than the 15s scrape interval the file assumes: a coarser step
+// skips scrapes, so a failure scraped just before a restart never reaches the
+// increase (PR #866 round 1).
 func perSource(counter string) string {
 	return `increase(label_replace({__name__=~"semsource_.+_` + counter +
-		`"}, "source", "$1", "__name__", "semsource_(.+)_` + counter + `")[10m:1m])`
+		`"}, "source", "$1", "__name__", "semsource_(.+)_` + counter + `")[10m:15s])`
 }
 
 func normalize(expr string) string { return strings.Join(strings.Fields(expr), " ") }
@@ -202,6 +205,7 @@ func TestAlertRules_AreAnnotatedReportOnlyAndNeverKeyOnDisappearance(t *testing.
 		"An observed decrease is",
 		"Backpressure stays set from a retry until a successful publish",
 		"Once the retry increase is zero, the gauge alone cannot",
+		"MUST NOT BE COARSER THAN YOUR SCRAPE INTERVAL",
 	} {
 		if !strings.Contains(normalize(header.String()), phrase) {
 			t.Errorf("rule file header does not state %q", phrase)
