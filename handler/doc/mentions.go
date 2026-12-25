@@ -57,6 +57,16 @@ var (
 	// segment (`My Docs/a.md`) is missed; neither occurs in this repository's
 	// docs. Upgrade if an adopter corpus measures either.
 	spacedPathForm = regexp.MustCompile(`^` + pathPart + `(?:/` + spacedPart + `)*/` + spacedPart + `\.\p{L}[\p{L}\p{N}]*$`)
+	// variantFileForm matches a single extensionless file name that is a
+	// well-known build file stem, a dash and a variant, such as
+	// `Dockerfile-dev` or `Jenkinsfile-release` (#627). Any other hyphenated
+	// word with no slash and no extension is a label, flag or version in real
+	// docs (`gate-change-approved`, `v1.0.0-beta.15`), so only these stems
+	// read as files.
+	//
+	// shortcut: an extensionless hyphenated name with another stem, such as a
+	// script `run-tests`, is missed. Upgrade if an adopter corpus measures one.
+	variantFileForm = regexp.MustCompile(`^(?:Dockerfile|Containerfile|Makefile|Jenkinsfile|Procfile|Vagrantfile)-[\p{L}\p{N}_][\p{L}\p{N}_.\-]*$`)
 	// asciidocLink matches a complete `link:target[text]`, `xref:target[text]`,
 	// `<<target>>` or `<<target,text>>`. Group 1 is a preceding backslash,
 	// which escapes the macro. Exactly one of groups 2-4 is set.
@@ -460,7 +470,7 @@ func spanMention(s string) (string, bool) {
 	if identifierForm.MatchString(s) {
 		return identifierPrefix + s, true
 	}
-	if pathForm.MatchString(s) || spacedPathForm.MatchString(s) {
+	if pathForm.MatchString(s) || spacedPathForm.MatchString(s) || variantFileForm.MatchString(s) {
 		return strings.TrimSuffix(s, "/"), true
 	}
 	return "", false
