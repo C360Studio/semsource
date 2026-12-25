@@ -202,8 +202,10 @@ func TestE2E_QuickstartSingleTrack(t *testing.T) {
 		{
 			name:     "first query: code-context/context Classify",
 			retryFor: 2 * time.Minute,
+			// The body can follow the name in a later reply, so the retry
+			// waits for both (#285).
 			retryUntil: func(out string) bool {
-				return strings.Contains(out, `"name":"Classify"`)
+				return strings.Contains(out, `"name":"Classify"`) && strings.Contains(out, "func Classify")
 			},
 			assert: func(t *testing.T, env *quickstartEnv) {
 				out := env.lastOutput()
@@ -322,8 +324,10 @@ func TestE2E_QuickstartMultiTrack(t *testing.T) {
 		{
 			name:     "query the parent scope: Classify",
 			retryFor: 3 * time.Minute,
+			// The body can follow the name in a later reply, so the retry
+			// waits for both (#285).
 			retryUntil: func(out string) bool {
-				return strings.Contains(out, `"name":"Classify"`)
+				return strings.Contains(out, `"name":"Classify"`) && strings.Contains(out, "func Classify")
 			},
 			assert: func(t *testing.T, env *quickstartEnv) {
 				out := env.lastOutput()

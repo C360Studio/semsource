@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const pollTimeoutMs = Number(process.env.UI_PROFILE_TIMEOUT_MS || 240_000);
 const pollIntervalMs = Number(process.env.UI_PROFILE_POLL_MS || 1_000);
+const seededReadTimeoutMs = 60_000;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -289,7 +290,13 @@ async function assertProxyAllowlist(request, projectKey) {
     healthy: true,
   });
 
-  await assertGraphQLSeededOperations(request, projectKey);
+  // The capabilities gate is not a barrier for these reads: source-ready can be
+  // sent before the publisher drains, and the index-ready envelope can be stale
+  // and read ready for an empty graph (#285). Retry until the whole seeded
+  // condition holds.
+  await expect(async () => {
+    await assertGraphQLSeededOperations(request, projectKey);
+  }).toPass({ timeout: seededReadTimeoutMs, intervals: [pollIntervalMs] });
 
   const metrics = await request.get("/metrics", { failOnStatusCode: false });
   const metricsBody = await expectBackendResponse(metrics, "metrics");

@@ -1551,7 +1551,7 @@ func runRuntimeSourceAddTest(t *testing.T, namespace string) {
 	if err := os.MkdirAll(baselineDocs, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(baselineDocs, "base.md"), []byte("# Baseline\n\nStable initial source.\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(baselineDocs, "base.md"), []byte("# Baseline\n\nStable initial source.\n\n"+runtimeContextControl+".\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runtimeDocs := filepath.Join(workDir, "runtime")
@@ -1657,6 +1657,12 @@ func hasSourceInstance(status statusPayload, instance string) bool {
 	return false
 }
 
+// runtimeContextControl is baseline text the runtime context query also
+// matches. waitForRuntimeContext accepts only a reply that carries it, so an
+// answer missing from a reply is evidence of scope, not of an index that is not
+// serving the baseline yet.
+const runtimeContextControl = "Baseline quasar control passage"
+
 func waitForRuntimeContext(t *testing.T, nc *nats.Conn, answer string, want bool) {
 	t.Helper()
 	deadline := time.Now().Add(90 * time.Second)
@@ -1675,13 +1681,16 @@ func waitForRuntimeContext(t *testing.T, nc *nats.Conn, answer string, want bool
 				} `json:"nodes"`
 			}
 			if json.Unmarshal(reply.Data, &result) == nil && result.Error == nil && result.ContractVersion == "2" {
-				found := false
+				found, control := false, false
 				for _, node := range result.Nodes {
 					if strings.Contains(node.Body, answer) {
 						found = true
 					}
+					if strings.Contains(node.Body, runtimeContextControl) {
+						control = true
+					}
 				}
-				if found == want {
+				if control && found == want {
 					return
 				}
 			}
@@ -1690,7 +1699,7 @@ func waitForRuntimeContext(t *testing.T, nc *nats.Conn, answer string, want bool
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	t.Fatalf("default document scope contains runtime answer=%t not achieved: %s", want, last)
+	t.Fatalf("default document scope contains runtime answer=%t (with the baseline control) not achieved: %s", want, last)
 }
 
 // waitForDrained polls until status is past seeding, every source has settled
