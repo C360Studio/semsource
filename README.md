@@ -532,9 +532,11 @@ are retained the same way.
   file.
 - When the file differs from the retained configuration and is not newer, the
   boot logs a warning naming the differing entries (for example
-  `components.source-manifest` or `model_registry`) and runs the retained
+  `components.doc-source-guide` or `model_registry`) and runs the retained
   configuration. Entries only the retained configuration has, such as a source
-  added at runtime with `add_source`, are listed separately as `retained_only`.
+  added at runtime with `add_source`, are listed separately as `retained_only`;
+  branches and submodules that discovery admits are not, since every start
+  discovers them again.
   Sources the file defines and a runtime `remove_source` turned off are listed
   as `retained_disabled`.
 - A newer file replaces the retained configuration and deletes the retained
