@@ -972,6 +972,41 @@ func TestFileRootFollowsAReplacedCheckout(t *testing.T) {
 	}
 }
 
+// A file root its watch reported deleted is read and watched again once it is
+// back, even in a directory with the same identity: a checkout removed and
+// cloned again can get the old directory's inode on ext4, and the old watch
+// ended with the directory (#751).
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestFileRootReportedDeletedIsWatchedAgain(t *testing.T) {
+	checkout := t.TempDir()
+	readme := filepath.Join(checkout, "README.md")
+	f := newRootsFixture(t, readme)
+	f.c.sourceCfg.coalesceMs = 20
+	f.write(checkout, "README.md", docBody)
+	f.start()
+	f.sweeps(readme)
+	r := f.c.roots.roots[0]
+
+	mustRemove(t, readme)
+	if !testutil.WaitFor(t, 10*time.Second, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.fileLost
+	}) {
+		t.Fatal("the watch's delete of the file root was not recorded")
+	}
+	f.write(checkout, "README.md", docBody)
+	r.mu.Lock()
+	era := r.era
+	r.mu.Unlock()
+	f.tickOne("", 1)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.era != era+2 || r.kind != rootFile {
+		t.Fatalf("era %d -> %d, kind %v: want the root given up and started again as a file", era, r.era, r.kind)
+	}
+}
+
 // The setup wizard's pair: an edit of each root, a save of README.md by rename
 // and a new file in docs are published without a restart.
 // spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
