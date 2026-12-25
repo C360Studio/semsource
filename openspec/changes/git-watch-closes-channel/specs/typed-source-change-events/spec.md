@@ -2,9 +2,8 @@
 
 ### Requirement: A git watch closes its channel when its context ends
 
-Once the context passed to the git handler's `Watch` or `WatchSeeded` is cancelled, its poll loop SHALL start no
-further poll and SHALL close its change channel once any poll in progress has stopped. An event handed to the
-channel before it closed MAY still be read.
+When the context passed to the git handler's `Watch` or `WatchSeeded` is cancelled, the poll loop SHALL exit and
+close its change channel. Events buffered before closure MAY still be read.
 
 #### Scenario: A cancelled watch closes its channel
 

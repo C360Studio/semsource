@@ -16,12 +16,12 @@ the watch. `processor/git-source` depends on the closure: its stop joins the wat
 
 ## What Changes
 
-- One Requirement and one scenario in `typed-source-change-events`: once the context given to `Watch` or
-  `WatchSeeded` is cancelled, the poll loop starts no further poll and closes its change channel once any poll in
-  progress has stopped; an event handed to the channel before it closed stays readable.
+- One Requirement and one scenario in `typed-source-change-events`: when the context given to `Watch` or
+  `WatchSeeded` is cancelled, the poll loop exits and closes its change channel; events buffered before closure may
+  still be read. It promises closure only, not that no poll starts after cancellation (design D1).
 - `TestGitHandler_Watch_ClosesOnContextCancel` cites it, keeps its 2 s closure assertion, calls
   `stopWatch(t, cancel, ch)` so its cleanup drains to closure, and runs once through `Watch` and once through
-  `WatchSeeded` (design D2).
+  `WatchSeeded` (design D2). Mutation evidence runs each mutated subtest on its own (design D3).
 - No ID, graph or config change; no reseed.
 
 ## Decisions you are making by approving
@@ -31,8 +31,8 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **The Requirement covers the git watch only (recommended).** It names the git handler's `Watch` and
   `WatchSeeded`, the case #570 hit. Alternative: state it for every `SourceHandler.Watch` (doc, ast, cfgfile, url,
   media), which needs a closure test per handler and is a larger change than #572 asks.
-- **No deadline in the Requirement (recommended).** It says the channel closes once the poll in progress stops; the
-  git commands that poll runs take the cancelled context, so it stops promptly. The test keeps 2 s as a regression
+- **No deadline in the Requirement (recommended).** It says the poll loop exits and closes the channel; the git
+  commands a poll runs take the cancelled context, so the loop exits promptly. The test keeps 2 s as a regression
   bound. Alternative: write a fixed bound such as "within two seconds" into the spec, which a slow fetch on a loaded
   host could miss without any defect.
 - **Both entry points are tested (recommended).** `Watch` and `WatchSeeded` share `pollLoop`, but the Requirement

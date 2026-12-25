@@ -8,7 +8,9 @@
 
 - [ ] 1.1 `TestGitHandler_Watch_ClosesOnContextCancel`: cite the Requirement; subtests for `Watch` and `WatchSeeded`;
   `stopWatch(t, cancel, ch)`; keep the 2 s closure assertion.
-- [ ] 1.2 Mutation: withholding `defer close(ch)` fails both subtests.
+- [ ] 1.2 Mutation (design D3): with `defer close(ch)` withheld through an overlay, run each subtest separately with
+  a finite `go test -timeout` and `-v`; each must print the explicit two-second closure failure before cleanup
+  blocks. A process timeout alone is not detection.
 - [ ] 1.3 `openspec validate --all --strict`, `task verify`, `scripts/ateam test-spec --base origin/main`.
 
 ## 2. Archive
