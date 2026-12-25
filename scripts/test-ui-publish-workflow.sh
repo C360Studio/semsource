@@ -41,6 +41,10 @@ require_text 'org.opencontainers.image.revision=${{ github.sha }}'
 # The core image carries the v-prefixed tag like the UI image does; semver
 # patterns other than {{version}} are dropped on prereleases (#402).
 require_text "type=ref,event=tag"
+# The latest tag must rank below type=sha (priority 100), or a main build
+# injects VERSION=latest and two main builds look alike (#858).
+require_text "type=raw,value=latest,enable={{is_default_branch}},priority=50"
+require_text "type=sha,prefix="
 if grep -F "pattern=v{{version}}" "$workflow" >/dev/null; then
 	fail "type=semver,pattern=v{{version}} emits nothing on a prerelease; use type=ref,event=tag"
 fi

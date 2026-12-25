@@ -446,8 +446,11 @@ jobs:
           # type=ref,event=tag is the git tag verbatim (v1.0.0-beta.N), as the
           # UI image publishes. type=semver drops every pattern but {{version}}
           # on a prerelease (#402), so a v-prefixed semver pattern emits nothing.
+          # outputs.version is the highest-priority tag: latest is lowered below
+          # type=sha (100), so a main build reports its short sha, not latest
+          # (#858); a tag build still reports the semver (900).
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable={{is_default_branch}},priority=50
             type=sha,prefix=
             type=semver,pattern={{version}}
             type=ref,event=tag
@@ -463,7 +466,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           # Inject the resolved version into the binary. On a tag build this is
-          # the semver (e.g. 1.0.0-beta.1); on main it's the branch/sha fallback.
+          # the semver (e.g. 1.0.0-beta.1); on main it is the short sha.
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
