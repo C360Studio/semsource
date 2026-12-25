@@ -45,6 +45,16 @@ func TestStartPolling_FirstPollComparesAgainstTheSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	pub.Start(context.Background())
+	// Stop the publisher's drain loop and reconcile worker on every exit
+	// path (#560). Cleanups run last-in first-out, so the poll loop that
+	// feeds the publisher is joined below before this runs.
+	t.Cleanup(func() {
+		stopCtx, cancelStop := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancelStop()
+		if err := pub.Stop(stopCtx); err != nil {
+			t.Errorf("stop the publisher: %v", err)
+		}
+	})
 	c := newGitComponent(t, repo)
 	c.publisher = pub
 	c.logger = slog.New(slog.NewTextHandler(io.Discard, nil))
