@@ -922,6 +922,56 @@ func TestRootThatChangesKindIsIndexedAgain(t *testing.T) {
 	}
 }
 
+// A single-file root whose checkout is replaced while the source runs, by a
+// deploy that swaps a new clone into place or removes the old one first, is
+// read and watched again: a later edit in the new checkout is published
+// without a restart (#751). The new checkout exists before the old one goes,
+// so it cannot get the old one's inode.
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+// spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
+func TestFileRootFollowsAReplacedCheckout(t *testing.T) {
+	for _, swap := range []bool{true, false} {
+		base := t.TempDir()
+		checkout := filepath.Join(base, "checkout")
+		readme := filepath.Join(checkout, "README.md")
+		f := newRootsFixture(t, readme)
+		f.c.sourceCfg.coalesceMs = 20
+		f.write(checkout, "README.md", docBody)
+		f.start()
+		f.sweeps(readme)
+
+		next := filepath.Join(base, "next")
+		f.write(next, "README.md", "# Cloned readme\n\nText.\n")
+		if swap {
+			if err := os.Rename(checkout, filepath.Join(base, "old")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			mustRemove(t, checkout)
+		}
+		if err := os.Rename(next, checkout); err != nil {
+			t.Fatal(err)
+		}
+		f.client.reset()
+		f.tick(1)
+		f.sweeps(readme)
+		published := func(title string) bool {
+			return testutil.WaitFor(t, 10*time.Second, func() bool {
+				f.client.mu.Lock()
+				defer f.client.mu.Unlock()
+				return slices.ContainsFunc(f.client.msgs, func(m []byte) bool { return strings.Contains(string(m), title) })
+			})
+		}
+		if !published("Cloned readme") {
+			t.Fatalf("swap=%v: the replaced checkout's file was not read again", swap)
+		}
+		f.write(checkout, "README.md", "# Edited after deploy\n\nText.\n")
+		if !published("Edited after deploy") {
+			t.Fatalf("swap=%v: an edit in the replaced checkout was not published", swap)
+		}
+	}
+}
+
 // The setup wizard's pair: an edit of each root, a save of README.md by rename
 // and a new file in docs are published without a restart.
 // spec: typed-source-change-events / Doc and URL watch changes publish typed entity state
