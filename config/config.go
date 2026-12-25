@@ -543,6 +543,13 @@ func validateCapabilityRoles(reg *model.Registry) error {
 	}
 	for _, capability := range llmCapabilities {
 		name := reg.Resolve(capability)
+		if name == "" && reg.GetCapability(capability) == nil {
+			// Since semengine alpha.19 Resolve no longer falls back to
+			// defaults.model (semengine#1074), so look at it here: a
+			// defaults.model that names an embedder still asserts a chat route
+			// it cannot serve, and stays refused.
+			name = reg.GetDefault()
+		}
 		if name == "" {
 			continue // unbound: the consuming component uses its documented non-LLM path
 		}
