@@ -18,6 +18,7 @@ import (
 
 // TestClassifyPublishError is the class table (#176): retryable is decided by
 // errors.Is/As over typed values — including wrapped forms — never by string.
+// spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: Publish errors are classified by kind, and only terminal kinds fail an entity
 func TestClassifyPublishError(t *testing.T) {
 	bg := context.Background()
 	capacityErr := &jetstream.APIError{ErrorCode: jetstream.ErrorCode(10077), Description: "maximum bytes exceeded"}
@@ -31,6 +32,9 @@ func TestClassifyPublishError(t *testing.T) {
 		{"nats timeout", nats.ErrTimeout, publishRetryable},
 		{"deadline exceeded", context.DeadlineExceeded, publishRetryable},
 		{"no responders", nats.ErrNoResponders, publishRetryable},
+		// The real JetStream client's form after its own no-responders retries (#747).
+		{"no stream response", jetstream.ErrNoStreamResponse, publishRetryable},
+		{"no stream response wrapped", fmt.Errorf("publish: %w", jetstream.ErrNoStreamResponse), publishRetryable},
 		{"stream capacity bytes", capacityErr, publishRetryable},
 		{"stream capacity wrapped", fmt.Errorf("nats: %w", capacityErr), publishRetryable},
 		{"capacity code, unrelated description", &jetstream.APIError{ErrorCode: jetstream.ErrorCode(10077), Description: "something else"}, publishTerminal},

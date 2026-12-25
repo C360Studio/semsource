@@ -113,13 +113,6 @@ const (
 	// SourceType is the source type discriminator.
 	// Values: "repository", "document", "web"
 	SourceType = "source.meta.type"
-
-	// SourceStatus is the overall source status.
-	// Values: pending, indexing, ready, error, stale
-	SourceStatus = "source.meta.status"
-
-	// SourceError is the error message if source processing failed.
-	SourceError = "source.meta.error"
 )
 
 func init() {
@@ -259,14 +252,4 @@ func registerSourcePredicates() {
 		vocabulary.WithDescription("Source type discriminator: repository or document"),
 		vocabulary.WithDataType("string"),
 		vocabulary.WithIRI(Namespace+"sourceType"))
-
-	vocabulary.Register(SourceStatus,
-		vocabulary.WithDescription("Overall source status"),
-		vocabulary.WithDataType("string"),
-		vocabulary.WithIRI(Namespace+"status"))
-
-	vocabulary.Register(SourceError,
-		vocabulary.WithDescription("Error message if source processing failed"),
-		vocabulary.WithDataType("string"),
-		vocabulary.WithIRI(Namespace+"error"))
 }

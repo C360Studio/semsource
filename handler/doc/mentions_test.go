@@ -291,6 +291,21 @@ func TestPassageMentions(t *testing.T) {
 			want:    [][]string{{"docker-compose.yml"}},
 		},
 		{
+			// #627: a build file stem with a variant is a file; other
+			// extensionless hyphenated words are not.
+			name: "an extensionless build file variant; labels are not files",
+			path: "README.md",
+			content: "Build with `Dockerfile-dev`, `Containerfile-ubi9` or `Makefile-linux`," +
+				" not `docker-compose`, `Dockerfile-`, `Dockerfiles-dev`, `my-Dockerfile-dev` or `run-tests`.\n",
+			want: [][]string{{"Dockerfile-dev", "Containerfile-ubi9", "Makefile-linux"}},
+		},
+		{
+			name:    "an asciidoc build file variant",
+			path:    "guide.adoc",
+			content: "Build with `Dockerfile-dev`, not `gate-change-approved`.\n",
+			want:    [][]string{{"Dockerfile-dev"}},
+		},
+		{
 			name:    "asciidoc escaped and unfinished macros give none",
 			path:    "guide.adoc",
 			content: "\\link:fake.go[fake] then link:real.go[real] and link:open.go[\n",
