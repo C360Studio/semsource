@@ -11,7 +11,7 @@ no embedder is composed. It has two compositions — Structural (`graph.lexical_
 |------|------|--------------------|------------------|------------------------------|
 | **0 — Structural** | graph-ingest / index / query / gateway | refused: `501 not_enabled` (byName / prefix / relations / impact only) | none | ✅ (`tier0-foundation.json`, `graph.lexical_search: false`) |
 | **0 — Lexical** (default) | graph-lexical (**BM25** word index) | keyword-statistical: good for term overlap, weak for paraphrase | none | ✅ (`mvp.json`, `tier0-statistical.json`) |
-| **1 — Semantic** | graph-embedding (**HTTP → semembed**), merged with the word index | word and embedding hits merged by rank, paraphrase-robust | **semembed** (:8081, OpenAI-compatible embeddings) | ✅ opt-in (`tier1-semantic.json`, `graph.semantic_search: true`); qualified on alpha.7, not yet measured on alpha.18 ([status](#tier-1-status)) |
+| **1 — Semantic** | graph-embedding (**HTTP → semembed**), merged with the word index | word and embedding hits merged by rank, paraphrase-robust | **semembed** (:8081, OpenAI-compatible embeddings) | ✅ opt-in (`tier1-semantic.json`, `graph.semantic_search: true`); qualified on alpha.7, not yet measured on alpha.21 ([status](#tier-1-status)) |
 | **2 — Generative** | graph-clustering + LLM community summaries (**seminstruct**) | + community/summary reasoning | **seminstruct** (:8083, inference proxy) | ❌ LLM summaries are not shipped ([semengine#485](https://github.com/C360Studio/semengine/issues/485)); no config ships |
 
 The structural verbs — `code_context`, `code_impact`, and byName/prefix resolution — don't depend on the word
@@ -19,7 +19,7 @@ index or an embedder and work at every tier. `doc_context` needs a source that p
 [Tier 0 — Structural](#tier-0--structural-tier0-foundationjson--works-today)). The tier only changes
 `code_search` NL quality and (Tier 2) community/summary features.
 
-> **On `semengine v0.1.0-alpha.18` Tier 0 is the default and Tier 1 is opt-in.** Tier 0 word search is
+> **On `semengine v0.1.0-alpha.21` Tier 0 is the default and Tier 1 is opt-in.** Tier 0 word search is
 > `graph-lexical`, on by default; `graph.embedder_type` is retired and refused at load. Tier 1 is
 > `graph.semantic_search: true` with a `model_registry` embedding endpoint (`tier1-semantic.json`);
 > what has been measured, and on which pin, is in [Tier 1 status](#tier-1-status).
@@ -81,7 +81,7 @@ semsource run --config configs/tiers/tier0-statistical.json
 
 Tier 1 is shipped, opt-in, and off by default. It was qualified on SemEngine alpha.7 with semembed 0.2.1
 ([#234](https://github.com/C360Studio/semsource/issues/234), closed by #327). **Its answer quality on the current pin,
-`v0.1.0-alpha.18`, has not been measured.** The records, oldest first:
+`v0.1.0-alpha.21`, has not been measured.** The records, oldest first:
 
 | Build | SemEngine | Measured at Tier 1 |
 |-------|-----------|--------------------|
@@ -318,5 +318,5 @@ not currently expose, so it is off in every deployment.
   unit tests over substrate-shaped replies (`processor/mcp-gateway/disclosure_test.go`), not by a live
   clustered stack.
 - **Tier 1 is opt-in** (`tier1-semantic.json`, `graph.semantic_search: true`). It was
-  qualified on alpha.7; treat its answer quality on alpha.18 as unmeasured (see
+  qualified on alpha.7; treat its answer quality on alpha.21 as unmeasured (see
   [Tier 1 status](#tier-1-status)).

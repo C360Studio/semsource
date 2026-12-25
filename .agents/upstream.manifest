@@ -1,7 +1,7 @@
 # Reviewed skill relationship to the exact SemEngine pin.
 # Fields: name, mode, upstream sha256. Exclusions and their reasons are in README.md.
 upstream_module	github.com/c360studio/semengine
-upstream_version	v0.1.0-alpha.18
+upstream_version	v0.1.0-alpha.21
 entity-or-bucket	vendored	e2faec1c8813f08d69fd28ea7e19b9303f884468ba63adafa5bf68f082d698c3
 kv-or-stream	vendored	bbb281237374b90c0917f643606b9b041d62c0d6848bb62def119a7283c4ca0c
 orchestration-check	vendored	0d7ded4f43c3989c0c4efae02d1942c4f7c3bf496c5ea5d60271fa5fb8f7506c
