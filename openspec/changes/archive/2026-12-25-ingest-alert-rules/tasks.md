@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
+- [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
 
 ## 1. Test (`internal/entitypub`; fails on main, where the file does not exist)
 
@@ -30,4 +30,4 @@
 
 ## 4. Archive
 
-- [ ] 4.1 Archive the change after the approving review record.
+- [x] 4.1 Archive the change after the approving review record.
