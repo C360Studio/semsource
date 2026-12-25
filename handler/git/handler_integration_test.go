@@ -258,8 +258,10 @@ func TestGitHandler_Ingest_CommitHasFileTouchEdges(t *testing.T) {
 
 // TestGitHandler_Watch_DetectsNewCommit: the change event for a commit made
 // after startup carries that commit, as a raw entity and as typed state for
-// the new HEAD's SHA (read with git, not from the handler) under the
-// configured authority.
+// a HEAD SHA committed after startup (read with git, not from the handler)
+// under the configured authority. Commits are added until an event arrives,
+// because the poll loop records its baseline HEAD asynchronously and a commit
+// made before that is not a change.
 //
 // spec: openspec/specs/typed-source-change-events/spec.md#Requirement: Git watch changes carry typed entity state
 func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
@@ -282,37 +284,46 @@ func TestGitHandler_Watch_DetectsNewCommit(t *testing.T) {
 		t.Fatal("Watch() returned nil channel with watch enabled")
 	}
 
-	// Give the watcher one poll cycle to record the baseline HEAD.
-	time.Sleep(200 * time.Millisecond)
+	committed := map[string]bool{}
+	commit := time.NewTicker(200 * time.Millisecond)
+	defer commit.Stop()
+	for n := 0; ; n++ {
+		select {
+		case ev := <-ch:
+			assertNewCommitEvent(t, ev, committed)
+			return
+		case <-commit.C:
+			addCommit(t, repoDir, fmt.Sprintf("watched-%d.go", n), "watch trigger commit")
+			committed[gitHead(t, repoDir)] = true
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for watch event after new commits")
+		}
+	}
+}
 
-	// Add a commit to trigger a change.
-	addCommit(t, repoDir, "watched.go", "watch trigger commit")
-	head := gitHead(t, repoDir)
-
-	select {
-	case ev := <-ch:
-		if ev.Operation != handler.OperationCreate && ev.Operation != handler.OperationModify {
-			t.Errorf("unexpected operation %v, want Create or Modify", ev.Operation)
+// assertNewCommitEvent checks a watch event against the SHAs committed after
+// the watch started.
+func assertNewCommitEvent(t *testing.T, ev handler.ChangeEvent, committed map[string]bool) {
+	t.Helper()
+	if ev.Operation != handler.OperationCreate && ev.Operation != handler.OperationModify {
+		t.Errorf("unexpected operation %v, want Create or Modify", ev.Operation)
+	}
+	var hasCommit bool
+	for _, e := range ev.Entities {
+		if e.EntityType == "commit" {
+			hasCommit = true
 		}
-		var hasCommit bool
-		for _, e := range ev.Entities {
-			if e.EntityType == "commit" {
-				hasCommit = true
-			}
+	}
+	if !hasCommit {
+		t.Error("watch ChangeEvent should contain commit entities")
+	}
+	if !carriesCommit(ev.EntityStates, committed) {
+		t.Errorf("watch ChangeEvent carries no typed commit state for a HEAD committed after startup %v (%d states)", committed, len(ev.EntityStates))
+	}
+	for _, st := range ev.EntityStates {
+		if findPredicate(st.Triples, "source.git.commit-sha") != nil && !strings.HasPrefix(st.ID, "acme.test-platform.") {
+			t.Errorf("commit state %q is not under the configured authority acme.test-platform", st.ID)
 		}
-		if !hasCommit {
-			t.Error("watch ChangeEvent should contain commit entities")
-		}
-		if !carriesCommit(ev.EntityStates, map[string]bool{head: true}) {
-			t.Errorf("watch ChangeEvent carries no typed commit state for the new HEAD %s (%d states)", head, len(ev.EntityStates))
-		}
-		for _, st := range ev.EntityStates {
-			if findPredicate(st.Triples, "source.git.commit-sha") != nil && !strings.HasPrefix(st.ID, "acme.test-platform.") {
-				t.Errorf("commit state %q is not under the configured authority acme.test-platform", st.ID)
-			}
-		}
-	case <-ctx.Done():
-		t.Error("timed out waiting for watch event after new commit")
 	}
 }
 

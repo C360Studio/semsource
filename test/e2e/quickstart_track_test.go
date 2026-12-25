@@ -123,6 +123,8 @@ func idsContaining(raw, needle string) []string {
 // documented first queries returning Classify content. The scratch env
 // contains nothing but the documented prerequisites — a needed undocumented
 // step fails here as a document defect.
+//
+// spec: onboarding-quickstart / The quickstart is executable truth
 func TestE2E_QuickstartSingleTrack(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network e2e in short mode")
@@ -202,8 +204,10 @@ func TestE2E_QuickstartSingleTrack(t *testing.T) {
 		{
 			name:     "first query: code-context/context Classify",
 			retryFor: 2 * time.Minute,
+			// The body can follow the name in a later reply, so the retry
+			// waits for both (#285).
 			retryUntil: func(out string) bool {
-				return strings.Contains(out, `"name":"Classify"`)
+				return strings.Contains(out, `"name":"Classify"`) && strings.Contains(out, "func Classify")
 			},
 			assert: func(t *testing.T, env *quickstartEnv) {
 				out := env.lastOutput()
@@ -231,6 +235,8 @@ func TestE2E_QuickstartSingleTrack(t *testing.T) {
 // pin. Asserts per-source readiness, submodule loudness, a query answering
 // from each source's scope, and the dedup contract: one merged Farewell
 // entity, not per-source forks (ADR-0012).
+//
+// spec: onboarding-quickstart / The quickstart is executable truth
 func TestE2E_QuickstartMultiTrack(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping network e2e in short mode")
@@ -322,8 +328,10 @@ func TestE2E_QuickstartMultiTrack(t *testing.T) {
 		{
 			name:     "query the parent scope: Classify",
 			retryFor: 3 * time.Minute,
+			// The body can follow the name in a later reply, so the retry
+			// waits for both (#285).
 			retryUntil: func(out string) bool {
-				return strings.Contains(out, `"name":"Classify"`)
+				return strings.Contains(out, `"name":"Classify"`) && strings.Contains(out, "func Classify")
 			},
 			assert: func(t *testing.T, env *quickstartEnv) {
 				out := env.lastOutput()
