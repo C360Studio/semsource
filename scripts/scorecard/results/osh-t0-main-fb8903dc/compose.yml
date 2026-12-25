@@ -1,0 +1,27 @@
+# The tier0-vs-tier1-beta19 overlay with the image swapped for one built from main
+# fb8903dc: docker build -t semsource-local:main-fb8903dc --build-arg VERSION=main-fb8903dc .
+# Otherwise as compose.tvt19.yml: own project (-p tvt19), loopback ports, NATS_URL
+# and SEMSOURCE_API_TOKEN pinned.
+services:
+  semsource:
+    image: semsource-local:main-fb8903dc
+    pull_policy: never
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:48080:8080"
+    volumes: !override
+      - ${TVT_CONFIGS:?set TVT_CONFIGS}:/etc/semsource:ro
+      - ${TVT_CORPUS:?set TVT_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:45222:4222"
+      - "127.0.0.1:49222:8222"
+    restart: "no"
+  semembed:
+    ports: !override
+      - "127.0.0.1:48081:8081"
+    restart: "no"
