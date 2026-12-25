@@ -21,6 +21,13 @@
 - [x] 2.2 `README.md` (after the port table, metrics port row at :352): one line pointing at the rule file.
 - [x] 2.3 `openspec validate --all --strict`, `task verify`, `scripts/ateam test-spec --base origin/main`.
 
-## 3. Archive
+## 3. Review round 1 (PR #866 comment 8072949906)
 
-- [ ] 3.1 Archive the change after the approving review record.
+- [x] 3.1 Sub-query step `[10m:15s]` in all six operands of `configs/prometheus/rules/ingest-progress.yml`, header
+  section 3 on the step versus scrape interval, expectation in `alert_rules_test.go` `perSource`; promtool 3.5.0
+  fixtures (failed, dropped, running-then-restart) fire at 15s and miss at 1m.
+- [x] 3.2 Non-blocking: slow, stalled and loss annotations describe observed counters and point at concurrent loss.
+
+## 4. Archive
+
+- [ ] 4.1 Archive the change after the approving review record.
