@@ -5,6 +5,7 @@ package governance
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -120,12 +121,13 @@ func TestIntegration_Supersession_CrossVersionLineage(t *testing.T) {
 	assertHasObject(t, older, semsourceast.CodeVersion, "v1.9.0")
 
 	// Idempotency: a second pass over the now-edged graph adds no duplicate edge.
+	// Stopping supersession flushes its publisher; the barrier then proves any
+	// write the second pass made to runNew has been applied before the count.
 	_ = runPassAndSummary(t, ctx, tc.Client)
-	time.Sleep(500 * time.Millisecond)
-	newer, ok := fetchEntity(ctx, qc, runNew)
-	if !ok {
-		t.Fatal("newer Run entity missing on idempotency check")
+	if err := stopWithin(5*time.Second, scomp.Stop); err != nil {
+		t.Fatalf("stop supersession: %v", err)
 	}
+	newer := applyBarrier(t, ctx, qc, runNew)
 	if n := countObject(newer, semsourceast.CodeSupersedes, runOld); n != 1 {
 		t.Errorf("supersedes edge count after two passes = %d, want exactly 1 (no duplicate)", n)
 	}
@@ -214,6 +216,48 @@ func waitEntity(t *testing.T, ctx context.Context, qc *natsclient.Client, id str
 		time.Sleep(100 * time.Millisecond)
 	}
 	return nil, false
+}
+
+// barrierPredicate carries applyBarrier's marker; no production code reads it.
+const barrierPredicate = "test.barrier.marker"
+
+// applyBarrier publishes a marker triple to id, waits until it is visible and
+// returns the entity as read then. graph-ingest applies one entity's inputs in
+// order on one lane, so once the marker shows, every write to id that reached
+// the GRAPH stream before it has been applied. Callers flush the publisher whose
+// writes they want covered (stop its component) before calling.
+func applyBarrier(t *testing.T, ctx context.Context, client *natsclient.Client, id string) *semgraph.EntityState {
+	t.Helper()
+	marker := fmt.Sprintf("apply-barrier-%d", time.Now().UnixNano())
+	pub, err := entitypub.New(client, nil)
+	if err != nil {
+		t.Fatalf("entitypub.New: %v", err)
+	}
+	pub.Start(ctx)
+	payload := &semsourcegraph.EntityPayload{
+		ID:                  id,
+		TripleData:          []message.Triple{{Subject: id, Predicate: barrierPredicate, Object: marker}},
+		UpdatedAt:           time.Now(),
+		IndexingProfileHint: semsourcegraph.IndexingProfileControl,
+	}
+	if err := entitypub.ValidatePayload(payload); err != nil {
+		t.Fatalf("invalid barrier payload %s: %v", id, err)
+	}
+	if err := pub.Send(ctx, payload); err != nil {
+		t.Fatalf("send barrier to %s: %v", id, err)
+	}
+	if err := pub.Stop(ctx); err != nil { // flush: the marker is in the stream
+		t.Fatalf("flush barrier to %s: %v", id, err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if e, ok := fetchEntity(ctx, client, id); ok && countObject(e, barrierPredicate, marker) > 0 {
+			return e
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("barrier marker on %s never applied", id)
+	return nil
 }
 
 func waitTriple(t *testing.T, ctx context.Context, qc *natsclient.Client, id, predicate, object string, timeout time.Duration) {

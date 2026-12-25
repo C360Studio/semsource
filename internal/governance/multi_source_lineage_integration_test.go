@@ -115,8 +115,13 @@ func TestIntegration_MultiSourceVersionedLineage(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = stopWithin(5*time.Second, astComp.Stop) })
 
-	// Wait until all three sources' symbols are queryable, then locate them.
+	// Wait until all three sources' symbols are queryable, then locate them. The
+	// wait also covers every versioned entity the supersession pass will count
+	// (2 versions x {file, run, stable}): graph-ingest applies entities on keyed
+	// lanes, so the symbols being visible does not prove the file entities are.
+	const wantVersioned = 6
 	var runOld, runNew, stableOld, stableNew, appMain *semgraph.EntityState
+	versioned := 0
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		ents := prefixAll(ctx, tc.Client, "acme.test-a1b2c3")
@@ -125,14 +130,17 @@ func TestIntegration_MultiSourceVersionedLineage(t *testing.T) {
 		stableOld = pickByNameVersion(ents, "stable", "v1.9.0")
 		stableNew = pickByNameVersion(ents, "stable", "v1.10.0")
 		appMain = pickByNameVersion(ents, "app_main", "")
-		if runOld != nil && runNew != nil && stableOld != nil && stableNew != nil && appMain != nil {
+		versioned = countVersioned(ents)
+		if runOld != nil && runNew != nil && stableOld != nil && stableNew != nil && appMain != nil &&
+			versioned == wantVersioned {
 			break
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	if runOld == nil || runNew == nil || stableOld == nil || stableNew == nil || appMain == nil {
-		t.Fatalf("not all symbols indexed: runOld=%v runNew=%v stableOld=%v stableNew=%v appMain=%v",
-			runOld != nil, runNew != nil, stableOld != nil, stableNew != nil, appMain != nil)
+	if runOld == nil || runNew == nil || stableOld == nil || stableNew == nil || appMain == nil ||
+		versioned != wantVersioned {
+		t.Fatalf("not all entities indexed: runOld=%v runNew=%v stableOld=%v stableNew=%v appMain=%v versioned=%d (want %d)",
+			runOld != nil, runNew != nil, stableOld != nil, stableNew != nil, appMain != nil, versioned, wantVersioned)
 	}
 
 	// (1) REAL ast-source emitted version scoping on depA; appB stays version-less.
@@ -164,7 +172,7 @@ func TestIntegration_MultiSourceVersionedLineage(t *testing.T) {
 	// Each of the three artifacts corresponds across the two versions; run and the
 	// containing file changed (run's body differs), stable did not. We assert the
 	// meaningful symbol-level classification below and keep the counts robust.
-	if summary.Entities != 6 {
+	if summary.Entities != wantVersioned {
 		t.Errorf("supersession considered %d entities, want 6 (only depA's versioned symbols): %+v", summary.Entities, summary)
 	}
 	if summary.Supersedes < 2 {
@@ -181,14 +189,18 @@ func TestIntegration_MultiSourceVersionedLineage(t *testing.T) {
 	waitTriple(t, ctx, tc.Client, stableNew.ID, semsourceast.CodeLineageChange, "unchanged", 15*time.Second)
 
 	// (3) Cross-source isolation: appB's symbol carries no lineage edge to depA.
-	freshApp, _ := fetchEntity(ctx, tc.Client, appMain.ID)
-	if freshApp != nil {
-		for _, pred := range []string{semsourceast.CodeSupersedes, semsourceast.CodeSupersededBy} {
-			for i := range freshApp.Triples {
-				if freshApp.Triples[i].Predicate == pred {
-					t.Errorf("appB app_main got a lineage edge %s -> %v; must not cross projects",
-						pred, freshApp.Triples[i].Object)
-				}
+	// Stopping supersession flushes its publisher, and the barrier then proves
+	// every write to appMain published before it has been applied, so the read
+	// below cannot run ahead of a wrong lineage edge.
+	if err := stopWithin(5*time.Second, scomp.Stop); err != nil {
+		t.Fatalf("stop supersession: %v", err)
+	}
+	freshApp := applyBarrier(t, ctx, tc.Client, appMain.ID)
+	for _, pred := range []string{semsourceast.CodeSupersedes, semsourceast.CodeSupersededBy} {
+		for i := range freshApp.Triples {
+			if freshApp.Triples[i].Predicate == pred {
+				t.Errorf("appB app_main got a lineage edge %s -> %v; must not cross projects",
+					pred, freshApp.Triples[i].Object)
 			}
 		}
 	}
@@ -271,6 +283,21 @@ func prefixAll(ctx context.Context, client *natsclient.Client, prefix string) []
 		cursor = resp.NextCursor
 	}
 	return out
+}
+
+// countVersioned counts the entities carrying a code.artifact.version triple:
+// the set a supersession pass enumerates.
+func countVersioned(ents []semgraph.EntityState) int {
+	n := 0
+	for i := range ents {
+		for j := range ents[i].Triples {
+			if ents[i].Triples[j].Predicate == semsourceast.CodeVersion {
+				n++
+				break
+			}
+		}
+	}
+	return n
 }
 
 // pickByNameVersion returns the entity whose DcTitle == name and CodeVersion ==
