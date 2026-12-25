@@ -100,6 +100,21 @@ func TestPassageMentions(t *testing.T) {
 			want: [][]string{{"id//Name", "id//Name()", "id//a.b.Name", "id//T.M", "id//(*T).M", "processor/supersession", "handler/doc/entities.go"}},
 		},
 		{
+			// #626: a spaced path is kept; a command with a slash is not.
+			name: "a code-span path with a space, commands dropped",
+			path: "README.md",
+			content: "Open `internal/my file.go`, `docs/Design Notes/a.md`, `pkg/my\nfile.go` and `docs/a b.md`," +
+				" not `go run cmd/main.go`, `git worktree add -b x/y`, `./bin/semsource run`, `scripts/gen.sh api.yaml`," +
+				" `scripts/build.sh -o out.go`, `bin/tool -c cfg.json`, `pkg/my  file.go` or `docs/a b/`.\n",
+			want: [][]string{{"internal/my file.go", "docs/Design Notes/a.md", "pkg/my file.go", "docs/a b.md"}},
+		},
+		{
+			name:    "an asciidoc code-span path with a space",
+			path:    "guide.adoc",
+			content: "Open `internal/my file.go`, not `go run cmd/main.go`.\n",
+			want:    [][]string{{"internal/my file.go"}},
+		},
+		{
 			name: "relative links resolve within the root; others dropped",
 			path: "docs/adr/0001.md",
 			content: "See [x](../../pkg/x.go), [y](./y.md#top \"Y\"), [out](../../../etc/passwd), " +
