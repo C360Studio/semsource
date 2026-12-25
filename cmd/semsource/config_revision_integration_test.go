@@ -187,9 +187,7 @@ func TestIntegrationConfigRevisionArbitration(t *testing.T) {
 			edit: func(t *testing.T, path string) {
 				writeFile(t, path, revisionFile("", guideEdited))
 			},
-			// The manifest's sources mirror the source component, which is
-			// named; the drift check leaves them out of the manifest (#601).
-			wantDrift:    []string{"components.doc-source-guide"},
+			wantDrift:    []string{"components.doc-source-guide", "components.source-manifest"},
 			wantVersion:  fmt.Sprintf("%d.0.0", compositionGeneration),
 			wantPaths:    []string{"./guide"},
 			wantManifest: []string{"docs"},

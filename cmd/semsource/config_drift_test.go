@@ -140,7 +140,24 @@ func TestRetainedConfigDrift(t *testing.T) {
 			name: "source-manifest seed timeout differs from its default",
 			mutate: func(c *semconfig.Config) {
 				m := c.Components["source-manifest"]
-				m.Config = json.RawMessage(`{"sources":[],"seed_timeout":"300s"}`)
+				m.Config = json.RawMessage(`{"sources":[{"type":"docs","paths":["./guide"]}],"seed_timeout":"300s"}`)
+				c.Components["source-manifest"] = m
+			},
+			wantDiffering: []string{"components.source-manifest"},
+		},
+		{
+			name: "source-manifest sources retained in another order beside a runtime one",
+			mutate: func(c *semconfig.Config) {
+				m := c.Components["source-manifest"]
+				m.Config = json.RawMessage(`{"sources":[{"type":"docs","paths":["/r/runtime"]},{"type":"docs","paths":["./guide"]}]}`)
+				c.Components["source-manifest"] = m
+			},
+		},
+		{
+			name: "file source edited only in the manifest",
+			mutate: func(c *semconfig.Config) {
+				m := c.Components["source-manifest"]
+				m.Config = json.RawMessage(`{"sources":[{"type":"docs","paths":["./guide"],"watch":true}]}`)
 				c.Components["source-manifest"] = m
 			},
 			wantDiffering: []string{"components.source-manifest"},
@@ -258,6 +275,37 @@ func TestRetainedConfigDrift_SameFileAfterBootRewrite(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestRetainedConfigDrift_URLWatchEdit is the review's reproduction on #601:
+// the URL component leaves watch out, so only the manifest holds it, and an
+// edit to it without a revision bump must still be reported.
+//
+// spec: openspec/specs/runtime-configuration/spec.md#Requirement: A retained configuration that differs from the file is reported
+func TestRetainedConfigDrift_URLWatchEdit(t *testing.T) {
+	urlFile := func(watch bool) *semconfig.Config {
+		cfg := &config.Config{Namespace: "acme", Sources: []config.SourceEntry{
+			{Type: "url", URLs: []string{"https://example.org/guide"}, Watch: watch},
+		}}
+		built, err := buildSemstreamsConfig(cfg, "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return built
+	}
+	before, after := urlFile(false), urlFile(true)
+	store := &reconcileStore{components: maps.Clone(before.Components)}
+	plan := &discoveryPlan{desired: semconfig.ComponentConfigs{}, entries: map[string]config.SourceEntry{}}
+	if err := reconcileDiscovery(context.Background(), store, plan, before.Components, reconcileOpts, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	effective := after.Clone()
+	effective.Components = store.components
+	got := retainedConfigDrift(after, effective)
+	if !slices.Equal(got.differing, []string{"components.source-manifest"}) || len(got.retainedOnly)+len(got.retainedDisabled) != 0 {
+		t.Errorf("drift = %+v; want only components.source-manifest differing", got)
+	}
+	assertNoDrift(t, before, store.components)
 }
 
 // assertNoDrift checks a same-file boot over retained finds nothing to report.

@@ -15,6 +15,7 @@ import (
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semengine/graph/kvcatalog"
 	"github.com/c360studio/semengine/natsclient"
+	"github.com/c360studio/semengine/types"
 
 	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
 )
@@ -207,7 +208,8 @@ func retainedConfigDrift(fromFile, effective *semconfig.Config) configDrift {
 			drift.retainedDisabled = append(drift.retainedDisabled, "components."+name)
 		}
 	}
-	appendDrift(&drift, "components", comparableManifest(fromFile.Components), comparableManifest(effective.Components), disabled)
+	fileComponents, effectiveComponents := comparableManifests(fromFile.Components, effective.Components)
+	appendDrift(&drift, "components", fileComponents, effectiveComponents, disabled)
 	// Boot-time discovery reconciles the components it recorded at every
 	// start, after this check, so the file does not lose to them.
 	discovered := discoveredNames(effective.Components)
@@ -266,30 +268,74 @@ func decodedJSON(v any) (any, bool) {
 	return out, true
 }
 
-// comparableManifest returns components with the source-manifest entry
-// decoded over its defaults and without the fields every boot rewrites after
-// this check: its sources and expected count, which mirror the source
-// components compared one by one, and the discovery record. Without it the
-// boot's own rewrite reads as drift on the next same-file restart (#601). An
-// entry that does not decode is left as it is, and so reported.
-func comparableManifest(components semconfig.ComponentConfigs) semconfig.ComponentConfigs {
-	envelope, ok := components["source-manifest"]
-	if !ok {
-		return components
+// comparableManifests returns both component sets with the source-manifest
+// entry decoded over its defaults and without what every boot rewrites after
+// this check: the expected count, the discovery record, and the sources only
+// the retained entry holds, which discovery or a runtime add put there (a
+// runtime add is named by its component). Each file source must be retained
+// as the file states it, in any order: a builder can drop a field such as a
+// URL source's watch, so the manifest is the only entry an edit to it changes.
+// Without this the boot's own rewrite reads as drift on the next same-file
+// restart (#601). An entry that does not decode is left as it is, and so
+// reported.
+func comparableManifests(fromFile, effective semconfig.ComponentConfigs) (semconfig.ComponentConfigs, semconfig.ComponentConfigs) {
+	fileEnv, okF := fromFile["source-manifest"]
+	effEnv, okE := effective["source-manifest"]
+	if !okF || !okE {
+		return fromFile, effective
 	}
-	m := sourcemanifest.DefaultConfig()
-	if err := json.Unmarshal(envelope.Config, &m); err != nil {
-		return components
+	fileM, effM := sourcemanifest.DefaultConfig(), sourcemanifest.DefaultConfig()
+	if json.Unmarshal(fileEnv.Config, &fileM) != nil || json.Unmarshal(effEnv.Config, &effM) != nil {
+		return fromFile, effective
 	}
-	m.Sources, m.ExpectedSourceCount, m.Discovered = nil, 0, nil
-	raw, err := json.Marshal(m)
+	retained := map[string]int{}
+	for _, src := range effM.Sources {
+		retained[sourceKey(src)]++
+	}
+	var fileKeys, keptKeys []string
+	for _, src := range fileM.Sources {
+		key := sourceKey(src)
+		fileKeys = append(fileKeys, key)
+		if retained[key] > 0 {
+			retained[key]--
+			keptKeys = append(keptKeys, key)
+		}
+	}
+	slices.Sort(fileKeys)
+	slices.Sort(keptKeys)
+	fileOut, okF := withComparableManifest(fromFile, fileEnv, fileM, fileKeys)
+	effOut, okE := withComparableManifest(effective, effEnv, effM, keptKeys)
+	if !okF || !okE {
+		return fromFile, effective
+	}
+	return fileOut, effOut
+}
+
+// sourceKey is a manifest source's JSON encoding.
+func sourceKey(src sourcemanifest.ManifestSource) string {
+	raw, err := json.Marshal(src)
 	if err != nil {
-		return components
+		return fmt.Sprintf("%#v", src) // unreachable: every field encodes
+	}
+	return string(raw)
+}
+
+// withComparableManifest returns components with m in place of the
+// source-manifest entry, its sources given as their sorted keys.
+func withComparableManifest(components semconfig.ComponentConfigs, envelope types.ComponentConfig, m sourcemanifest.Config, sourceKeys []string) (semconfig.ComponentConfigs, bool) {
+	cmp := struct {
+		sourcemanifest.Config
+		Sources []string `json:"sources"`
+	}{Config: m, Sources: sourceKeys}
+	cmp.ExpectedSourceCount, cmp.Discovered = 0, nil
+	raw, err := json.Marshal(cmp)
+	if err != nil {
+		return components, false
 	}
 	envelope.Config = raw
 	out := maps.Clone(components)
 	out["source-manifest"] = envelope
-	return out
+	return out, true
 }
 
 // discoveredNames is the component names the retained source-manifest's
