@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1551,7 +1552,7 @@ func runRuntimeSourceAddTest(t *testing.T, namespace string) {
 	if err := os.MkdirAll(baselineDocs, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(baselineDocs, "base.md"), []byte("# Baseline\n\nStable initial source.\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(baselineDocs, "base.md"), []byte("# Baseline\n\nStable initial source.\n\n"+runtimeContextControl+".\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runtimeDocs := filepath.Join(workDir, "runtime")
@@ -1608,7 +1609,7 @@ func runRuntimeSourceAddTest(t *testing.T, namespace string) {
 	}
 	// This goes through the default NL lens scope, so a source absent from the
 	// original JSON must be included from the effective persisted boot snapshot.
-	waitForRuntimeContext(t, nc, answer, true)
+	runtimeHandles := waitForRuntimeContext(t, nc, answer, true, nil)
 	removeReq, _ := json.Marshal(map[string]string{"instance_name": added})
 	removed, err := nc.Request("graph.ingest.remove."+namespace, removeReq, 15*time.Second)
 	if err != nil {
@@ -1645,7 +1646,7 @@ func runRuntimeSourceAddTest(t *testing.T, namespace string) {
 	if effectivePlatform(t, nc, namespace) != authority {
 		t.Fatal("removal restart changed authority")
 	}
-	waitForRuntimeContext(t, nc, answer, false)
+	waitForRuntimeContext(t, nc, answer, false, runtimeHandles)
 }
 
 func hasSourceInstance(status statusPayload, instance string) bool {
@@ -1657,40 +1658,110 @@ func hasSourceInstance(status statusPayload, instance string) bool {
 	return false
 }
 
-func waitForRuntimeContext(t *testing.T, nc *nats.Conn, answer string, want bool) {
+// runtimeContextControl is baseline text the runtime context query also
+// matches. waitForRuntimeContext accepts only a reply that carries it, so an
+// answer missing from a reply is evidence of scope, not of an index that is not
+// serving the baseline yet.
+const runtimeContextControl = "Baseline quasar control passage"
+
+// waitForRuntimeContext waits until the default document scope does (want) or
+// does not (!want) answer with the runtime passage, and returns the handles of
+// the nodes carrying it (want only). The !want check rejects those handles
+// even with an empty body.
+func waitForRuntimeContext(t *testing.T, nc *nats.Conn, answer string, want bool, runtimeHandles []string) []string {
 	t.Helper()
-	deadline := time.Now().Add(90 * time.Second)
+	return pollRuntimeContext(t, func() ([]byte, error) {
+		reply, err := nc.Request("docs.v1.context", []byte(`{"query":"quasar","want":["body"]}`), 5*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		return reply.Data, nil
+	}, answer, want, runtimeHandles, 90*time.Second, 100*time.Millisecond)
+}
+
+// runtimeContextReply is the part of a docs.v1.context reply the runtime
+// scope check reads, including every field that marks the answer incomplete.
+type runtimeContextReply struct {
+	ContractVersion string `json:"contract_version"`
+	Error           *struct {
+		Code string `json:"code"`
+	} `json:"error"`
+	Nodes []struct {
+		Handle     string `json:"handle"`
+		Body       string `json:"body"`
+		BodyReason string `json:"body_reason"`
+	} `json:"nodes"`
+	Unhydrated       []json.RawMessage `json:"unhydrated"`
+	Deferred         bool              `json:"deferred"`
+	Truncated        bool              `json:"truncated"`
+	DamagedEntities  int               `json:"damaged_entities"`
+	BodiesNotIndexed int               `json:"bodies_not_indexed"`
+}
+
+// incomplete reports whether the reply may have left a node out or failed to
+// read one: such a reply proves nothing about what is absent.
+func (r runtimeContextReply) incomplete() bool {
+	if len(r.Unhydrated) > 0 || r.Deferred || r.Truncated || r.DamagedEntities > 0 || r.BodiesNotIndexed > 0 {
+		return true
+	}
+	for _, n := range r.Nodes {
+		if n.BodyReason != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func pollRuntimeContext(t *testing.T, request func() ([]byte, error), answer string, want bool,
+	runtimeHandles []string, timeout, interval time.Duration) []string {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
 	var last string
 	for time.Now().Before(deadline) {
-		reply, err := nc.Request("docs.v1.context", []byte(`{"query":"quasar","want":["body"]}`), 5*time.Second)
-		if err == nil {
-			last = string(reply.Data)
-			var result struct {
-				ContractVersion string `json:"contract_version"`
-				Error           *struct {
-					Code string `json:"code"`
-				} `json:"error"`
-				Nodes []struct {
-					Body string `json:"body"`
-				} `json:"nodes"`
-			}
-			if json.Unmarshal(reply.Data, &result) == nil && result.Error == nil && result.ContractVersion == "2" {
-				found := false
-				for _, node := range result.Nodes {
-					if strings.Contains(node.Body, answer) {
-						found = true
-					}
-				}
-				if found == want {
-					return
-				}
-			}
-		} else {
+		data, err := request()
+		if err != nil {
 			last = err.Error()
+		} else {
+			last = string(data)
+			var r runtimeContextReply
+			if json.Unmarshal(data, &r) == nil && r.Error == nil && r.ContractVersion == "2" {
+				if handles, ok := decideRuntimeContext(r, answer, want, runtimeHandles); ok {
+					return handles
+				}
+			}
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(interval)
 	}
-	t.Fatalf("default document scope contains runtime answer=%t not achieved: %s", want, last)
+	t.Fatalf("default document scope contains runtime answer=%t (with the baseline control) not achieved: %s", want, last)
+	return nil
+}
+
+// decideRuntimeContext reports whether one complete-enough reply settles the
+// check. want needs the runtime passage and the control, both read; !want
+// needs a complete reply with the control and neither the passage nor any
+// runtime handle.
+func decideRuntimeContext(r runtimeContextReply, answer string, want bool, runtimeHandles []string) ([]string, bool) {
+	var found []string
+	control, rejected := false, false
+	for _, node := range r.Nodes {
+		if strings.Contains(node.Body, answer) {
+			found = append(found, node.Handle)
+		}
+		if strings.Contains(node.Body, runtimeContextControl) {
+			control = true
+		}
+		if node.Handle != "" && slices.Contains(runtimeHandles, node.Handle) {
+			rejected = true
+		}
+	}
+	if !control {
+		return nil, false
+	}
+	if want {
+		// The !want check needs a handle to reject, so want waits for one.
+		return found, len(found) > 0 && !slices.Contains(found, "")
+	}
+	return nil, !r.incomplete() && len(found) == 0 && !rejected
 }
 
 // waitForDrained polls until status is past seeding, every source has settled
