@@ -51,18 +51,25 @@ func TestFSWatcher_FollowsAReplacedCheckout(t *testing.T) {
 				try(t, os.Rename(next, filepath.Join(dir, "checkout")))
 			},
 		},
-		{
-			"link pointed at a new release",
+	}
+	// A link spelled current, current/ or current/. names the same root.
+	for _, spelling := range []string{"current", "current/", "current/."} {
+		replacements = append(replacements, struct {
+			name    string
+			setup   func(t *testing.T, dir string) string
+			replace func(t *testing.T, dir, next string)
+		}{
+			"link " + spelling + " pointed at a new release",
 			func(t *testing.T, dir string) string {
 				try(t, os.Mkdir(filepath.Join(dir, "release1"), 0o755))
 				try(t, os.Symlink("release1", filepath.Join(dir, "current")))
-				return filepath.Join(dir, "current")
+				return dir + string(filepath.Separator) + spelling
 			},
 			func(t *testing.T, dir, next string) {
 				try(t, os.Symlink(filepath.Base(next), filepath.Join(dir, "current.new")))
 				try(t, os.Rename(filepath.Join(dir, "current.new"), filepath.Join(dir, "current")))
 			},
-		},
+		})
 	}
 	for _, shape := range []string{"directory root", "file root"} {
 		for _, r := range replacements {
@@ -96,6 +103,10 @@ func TestFSWatcher_FollowsAReplacedCheckout(t *testing.T) {
 						}
 					}
 				}
+
+				// Events name the file under the root as configured.
+				write(t, file, "module before")
+				awaitContent("an edit before the replacement", "module before")
 
 				next := filepath.Join(dir, "next")
 				write(t, filepath.Join(next, "go.mod"), "module next")

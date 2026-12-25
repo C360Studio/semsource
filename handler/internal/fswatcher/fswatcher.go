@@ -198,9 +198,7 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 			return err
 		}
 	}
-	// Cleaned: inotify lists a watch by its cleaned path (./checkout as
-	// checkout), kqueue as added, and rootWatched compares the two.
-	w.physical = filepath.Clean(inroot.Physical(w.root))
+	w.physical = physicalRoot(w.root)
 	w.isFile = isFile
 	if isFile {
 		w.watchFile()
@@ -264,6 +262,21 @@ func (w *FSWatcher) watchFile() {
 	}
 }
 
+// physicalRoot is inroot.Physical cleaned: inotify lists a watch by its cleaned
+// path (./checkout as checkout), kqueue as added, and rootWatched compares the
+// two. A link spelled with a trailing slash (current/) reads as a directory,
+// but cleaned it is the link again, which no walk descends, so it is resolved
+// as spelled instead.
+func physicalRoot(root string) string {
+	physical := filepath.Clean(inroot.Physical(root))
+	if info, err := os.Lstat(physical); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if resolved, err := inroot.Resolve(root); err == nil {
+			return resolved
+		}
+	}
+	return physical
+}
+
 // rootDir is the directory whose replacement ends every watch: the root, or a
 // single-file root's directory.
 //
@@ -289,7 +302,7 @@ func (w *FSWatcher) checkRoot() {
 	if err != nil || !info.IsDir() {
 		return // gone for now: compared again on the next check
 	}
-	physical := filepath.Clean(inroot.Physical(w.root))
+	physical := physicalRoot(w.root)
 	if w.rootID != nil && os.SameFile(w.rootID, info) && physical == w.physical && (!w.rootHeld || w.rootWatched()) {
 		return
 	}
