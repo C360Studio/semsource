@@ -712,6 +712,7 @@ func TestE2E_NativeQuickStart(t *testing.T) {
 }
 
 // spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: The ingest transport stream refuses rather than evicts
+// spec: openspec/specs/semstreams-governance/spec.md#Requirement: Source entities declare indexing intent
 func TestE2E_RunStartsAndPublishesEntities(t *testing.T) {
 	// Start NATS via Docker.
 	natsURL, cleanup := startNATS(t)
@@ -952,6 +953,9 @@ func TestE2E_RunStartsAndPublishesEntities(t *testing.T) {
 		t.Error("no entities have triples — vocabulary predicates not being emitted")
 	}
 
+	// 6b. Every stored entity carries the indexing profile its role calls for.
+	assertIndexingProfiles(t, entities)
+
 	// 7. Log some entity details for visibility.
 	seen := map[string]bool{}
 	for _, e := range entities {
@@ -962,6 +966,74 @@ func TestE2E_RunStartsAndPublishesEntities(t *testing.T) {
 				seen[key] = true
 				t.Logf("  entity type: %s (example: %s, triples: %d)", key, e.ID, len(e.Triples))
 			}
+		}
+	}
+}
+
+// wantIndexingProfile is the profile each domain.type this suite's sources
+// (Go AST, docs, config) emit must carry, written from the governance spec's
+// roles rather than from the handlers: human-authored text and code symbols
+// are retrievable content; files, packages, folders and config facts are
+// structural control. Any other domain.type still needs one valid profile.
+var wantIndexingProfile = map[string]string{
+	"web.doc":          "content",
+	"web.chunk":        "content",
+	"golang.function":  "content",
+	"golang.method":    "content",
+	"golang.struct":    "content",
+	"golang.interface": "content",
+	"golang.const":     "content",
+	"golang.var":       "content",
+	"golang.type":      "content",
+	"golang.field":     "content",
+	"golang.file":      "control",
+	"code.folder":      "control",
+	"code.repo":        "control",
+}
+
+// assertIndexingProfiles checks the profile graph-ingest stored for every
+// entity as its entity.indexing.profile triple. The payload type's registered
+// floor is control, so a dropped profile would surface only on content
+// entities: the test therefore also requires content in both the code and the
+// document taxonomies, and control in config.
+func assertIndexingProfiles(t *testing.T, entities []entityPayload) {
+	t.Helper()
+	valid := map[string]bool{"content": true, "control": true, "signal": true, "trace": true}
+	seen := map[string]bool{} // "<domain>:<profile>"
+	for _, e := range entities {
+		parts := strings.Split(e.ID, ".")
+		if len(parts) != 6 {
+			continue // reported by the ID-shape assertion
+		}
+		var profiles []string
+		for _, tr := range e.Triples {
+			if tr.Predicate == "entity.indexing.profile" {
+				p, _ := tr.Object.(string)
+				profiles = append(profiles, p)
+			}
+		}
+		if len(profiles) != 1 {
+			t.Errorf("entity %s has indexing profiles %q, want exactly one", e.ID, profiles)
+			continue
+		}
+		got := profiles[0]
+		if !valid[got] {
+			t.Errorf("entity %s has indexing profile %q, not a SemEngine profile", e.ID, got)
+			continue
+		}
+		key := parts[3] + "." + parts[4]
+		want, ok := wantIndexingProfile[key]
+		if parts[3] == "config" {
+			want, ok = "control", true
+		}
+		if ok && got != want {
+			t.Errorf("entity %s (%s) has indexing profile %q, want %q", e.ID, key, got, want)
+		}
+		seen[parts[3]+":"+got] = true
+	}
+	for _, need := range []string{"golang:content", "golang:control", "code:control", "web:content", "config:control"} {
+		if !seen[need] {
+			t.Errorf("no stored entity with %s indexing profile; seen %v", need, seen)
 		}
 	}
 }
