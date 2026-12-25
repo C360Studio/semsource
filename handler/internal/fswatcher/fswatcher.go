@@ -93,6 +93,10 @@ type pendingEvent struct {
 	first, last time.Time
 }
 
+// rootCheck is how often a watcher compares its root directory with the one it
+// watches (#881).
+const rootCheck = time.Minute
+
 // maxWaitFactor caps the debounce: a path pending this many delays since its
 // first event flushes even while it is still being written (#419).
 const maxWaitFactor = 5
@@ -116,6 +120,15 @@ type FSWatcher struct {
 	// file, set by Start, is empty unless the root is a single file. Then it
 	// holds the file's path and, for a link, its target's, as events name them.
 	file []string
+	// isFile records that Start found the root to be a single file.
+	isFile bool
+	// rootID is the directory rootDir names, as the watches were last
+	// registered on it; rootEvery is how often it is compared.
+	rootID    os.FileInfo
+	rootEvery time.Duration
+	// rootHeld records that the root's own directory was watched when its
+	// watches were last registered: one never watched is not tried again.
+	rootHeld bool
 
 	extensions map[string]bool // normalised extensions → true
 
@@ -161,6 +174,7 @@ func New(cfg WatchConfig, root string) (*FSWatcher, error) {
 		extensions: extensions,
 		pending:    make(map[string]pendingEvent),
 		now:        time.Now,
+		rootEvery:  rootCheck,
 		hashes:     make(map[string]string),
 		events:     make(chan handler.ChangeEvent, eventChannelBuffer),
 	}, nil
@@ -184,12 +198,15 @@ func (w *FSWatcher) Start(ctx context.Context) error {
 			return err
 		}
 	}
-	w.physical = inroot.Physical(w.root)
+	w.physical = physicalRoot(w.root)
+	w.isFile = isFile
 	if isFile {
 		w.watchFile()
 	} else if err := w.addWatchesRecursive(w.physical); err != nil {
 		return err
 	}
+	w.rootID, _ = os.Stat(w.rootDir())
+	w.rootHeld = w.rootWatched()
 	if len(w.watcher.WatchList()) == 0 {
 		w.logger.Warn("FSWatcher: no directory is watched, changes will not be seen until a restart", "root", w.root)
 	}
@@ -243,6 +260,101 @@ func (w *FSWatcher) watchFile() {
 			w.logger.Warn("FSWatcher: failed to watch the directory of a file", "path", path, "error", err)
 		}
 	}
+}
+
+// physicalRoot is inroot.Physical cleaned: inotify lists a watch by its cleaned
+// path (./checkout as checkout), kqueue as added, and rootWatched compares the
+// two. A link spelled with a trailing slash (current/) reads as a directory,
+// but cleaned it is the link again, which no walk descends, so it is resolved
+// as spelled instead.
+func physicalRoot(root string) string {
+	physical := filepath.Clean(inroot.Physical(root))
+	if info, err := os.Lstat(physical); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		if resolved, err := inroot.Resolve(root); err == nil {
+			return resolved
+		}
+	}
+	return physical
+}
+
+// rootDir is the directory whose replacement ends every watch: the root, or a
+// single-file root's directory.
+//
+// shortcut: a linked file root whose target's directory is replaced is not noticed, as in docs (#751); upgrade when someone reports it.
+func (w *FSWatcher) rootDir() string {
+	if w.isFile {
+		return filepath.Dir(w.root)
+	}
+	return w.root
+}
+
+// checkRoot watches the root again when its directory was replaced since its
+// watches were registered: a deploy that swaps in a new checkout by renames,
+// removes the old one and moves a clone into place, or points a link at a new
+// release (#881). Stat follows links, so a repointed link differs. A directory
+// removed and recreated can reuse its identity, but its watch ended with it,
+// so a root no longer in the watch list is watched again too. The files
+// already there are queued; the content hash absorbs the unchanged ones.
+//
+// shortcut: a file missing from the new checkout is retracted only when its removal was seen (rm -rf), not after a swap by renames, until the next seed; upgrade when someone reports stale entities after a swap.
+func (w *FSWatcher) checkRoot() {
+	info, err := os.Stat(w.rootDir())
+	if err != nil || !info.IsDir() {
+		return // gone for now: compared again on the next check
+	}
+	physical := physicalRoot(w.root)
+	if w.rootID != nil && os.SameFile(w.rootID, info) && physical == w.physical && (!w.rootHeld || w.rootWatched()) {
+		return
+	}
+	w.logger.Info("FSWatcher: the root directory was replaced, watching it again", "root", w.root)
+	for _, watched := range w.watcher.WatchList() {
+		_ = w.watcher.Remove(watched) // fails only when it is already gone
+	}
+	w.dropStaleWatches(physical)
+	w.rootID, w.physical = info, physical
+	if w.isFile {
+		w.file = nil
+		w.watchFile()
+		w.queue(w.root, fsnotify.Create)
+	} else {
+		w.rescan(w.physical)
+	}
+	w.rootHeld = w.rootWatched()
+}
+
+// dropStaleWatches ends the watches kqueue still holds for the files of the
+// root's old directory. kqueue watches each file of a watched directory too,
+// by path; when the directory is renamed away it drops the directory's watch
+// but keeps its files', so adding the new directory skips a file of the same
+// name, and a file restored later is taken for one already seen. Removing a
+// directory ends its files' watches, whatever their names, so the directory
+// is added and removed again. Elsewhere this only costs a watch added and
+// removed.
+func (w *FSWatcher) dropStaleWatches(physical string) {
+	dirs := []string{physical}
+	if w.isFile {
+		dirs = dirs[:0]
+		for _, file := range w.file {
+			dirs = append(dirs, filepath.Dir(file))
+		}
+	}
+	for _, dir := range dirs {
+		if w.watcher.Add(dir) == nil {
+			_ = w.watcher.Remove(dir)
+		}
+	}
+}
+
+// rootWatched reports whether the root's own directory is still watched.
+func (w *FSWatcher) rootWatched() bool {
+	dir := w.physical
+	if w.isFile {
+		if len(w.file) == 0 {
+			return false
+		}
+		dir = filepath.Dir(w.file[0])
+	}
+	return slices.Contains(w.watcher.WatchList(), dir)
 }
 
 // addWatchesRecursive walks root and registers an fsnotify watch on every
@@ -312,6 +424,8 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 
 	ticker := time.NewTicker(max(w.config.GetDebounceDelay()/4, 10*time.Millisecond))
 	defer ticker.Stop()
+	rootTicker := time.NewTicker(w.rootEvery)
+	defer rootTicker.Stop()
 
 	for {
 		select {
@@ -338,6 +452,9 @@ func (w *FSWatcher) processEvents(ctx context.Context) {
 
 		case <-ticker.C:
 			w.flushPending(ctx)
+
+		case <-rootTicker.C:
+			w.checkRoot()
 		}
 	}
 }
