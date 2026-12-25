@@ -435,13 +435,18 @@ caller into the callee's file, or a new doc summarizing both sides of a join,
 makes the question single-passage-answerable without anyone noticing. So it gets
 the discrimination treatment: `check-composition.py` scans the corpus before
 every scored run and FAILS any composition question whose full fact set co-occurs
-in one window. Doc windows are 3500 B — the splitter's `hardMax`, not its 2000 B
+in one window. Doc windows are 3500 B — the splitter's `hardMax`, not its 1500 B
 ceiling, because a fenced block is kept whole past the ceiling and gating on the
 smaller number would admit a question one oversized passage answers. Code and
 config files are one window each: a symbol body never extends beyond its file,
 so whole-file is a strict, language-neutral upper bound. `--simulate` plants a
 synthetic one-window doc carrying a real question's facts and requires the gate
 to fire; `test-matcher.sh` asserts both directions plus the window arithmetic.
+
+Run it on the corpus the run scores, never on your working checkout: the verdict
+is a property of that corpus. P01 is CLEAN on the pinned dogfood corpus
+(`git archive 758a805`, the #678 recipe) and FATAL on main since `chunkInstance`
+went in #492 and `SanitizeInstance` left this repository with `entityid` (#859).
 
 **The band is impact-closure-only, and that is the finding, not an oversight.**
 The other three designed shapes are inadmissible on this corpus, each for a

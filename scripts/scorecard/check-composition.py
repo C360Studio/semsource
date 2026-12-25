@@ -19,7 +19,7 @@ Window semantics mirror what the INGESTER makes retrievable, erring strict:
 
   * Doc files (.md/.mdx/.txt) are chunked into passages, so the window is the
     LARGEST passage the splitter can legally emit — hardMax (3500 B in
-    handler/doc/splitter.go's defaultBounds), not the 2000 B ceiling. A fenced
+    handler/doc/splitter.go's defaultBounds), not the 1500 B ceiling. A fenced
     code block is kept whole past the ceiling, so gating on the ceiling would
     admit a question that one oversized passage answers. If the splitter's
     bounds change, DOC_WINDOW_BYTES must follow.
