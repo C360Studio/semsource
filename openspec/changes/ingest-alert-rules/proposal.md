@@ -1,7 +1,7 @@
 # Example alert rules tell a stalled source from a slow one
 
 Approved-by:
-Judged-by: codex (gpt-6.3-astra, medium) sha256:c4764f3bdf5a
+Judged-by: codex (gpt-6.3-astra, medium) sha256:d63ec002424a
 
 Track: design (adds one Requirement to `runtime-telemetry`). No Go code outside a test changes; no metric is added,
 renamed or relabelled; no boot path, ID or graph change.
