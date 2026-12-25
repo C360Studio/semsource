@@ -54,7 +54,11 @@ func classifyPublishError(ctx context.Context, err error) publishErrClass {
 	if errors.Is(err, natsclient.ErrNotConnected) ||
 		errors.Is(err, nats.ErrTimeout) ||
 		errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, nats.ErrNoResponders) {
+		errors.Is(err, nats.ErrNoResponders) ||
+		// nats.go's JetStream publish retries no-responders briefly, then
+		// returns ErrNoStreamResponse, which does not wrap ErrNoResponders
+		// (#747); a missing GRAPH stream is the same no-responders condition.
+		errors.Is(err, jetstream.ErrNoStreamResponse) {
 		return publishRetryable
 	}
 	var apiErr *jetstream.APIError
