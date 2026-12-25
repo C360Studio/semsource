@@ -6,13 +6,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semengine/graph/kvcatalog"
 	"github.com/c360studio/semengine/natsclient"
+
+	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
 )
 
 // maxDriftNames bounds the names one drift warning lists per attribute; the
@@ -203,7 +207,13 @@ func retainedConfigDrift(fromFile, effective *semconfig.Config) configDrift {
 			drift.retainedDisabled = append(drift.retainedDisabled, "components."+name)
 		}
 	}
-	appendDrift(&drift, "components", fromFile.Components, effective.Components, disabled)
+	appendDrift(&drift, "components", comparableManifest(fromFile.Components), comparableManifest(effective.Components), disabled)
+	// Boot-time discovery reconciles the components it recorded at every
+	// start, after this check, so the file does not lose to them.
+	discovered := discoveredNames(effective.Components)
+	drift.retainedOnly = slices.DeleteFunc(drift.retainedOnly, func(name string) bool {
+		return discovered[strings.TrimPrefix(name, "components.")]
+	})
 	if !sameDecodedJSON(fromFile.ModelRegistry, effective.ModelRegistry) {
 		drift.differing = append(drift.differing, "model_registry")
 	}
@@ -254,4 +264,50 @@ func decodedJSON(v any) (any, bool) {
 		return nil, false
 	}
 	return out, true
+}
+
+// comparableManifest returns components with the source-manifest entry
+// decoded over its defaults and without the fields every boot rewrites after
+// this check: its sources and expected count, which mirror the source
+// components compared one by one, and the discovery record. Without it the
+// boot's own rewrite reads as drift on the next same-file restart (#601). An
+// entry that does not decode is left as it is, and so reported.
+func comparableManifest(components semconfig.ComponentConfigs) semconfig.ComponentConfigs {
+	envelope, ok := components["source-manifest"]
+	if !ok {
+		return components
+	}
+	m := sourcemanifest.DefaultConfig()
+	if err := json.Unmarshal(envelope.Config, &m); err != nil {
+		return components
+	}
+	m.Sources, m.ExpectedSourceCount, m.Discovered = nil, 0, nil
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return components
+	}
+	envelope.Config = raw
+	out := maps.Clone(components)
+	out["source-manifest"] = envelope
+	return out
+}
+
+// discoveredNames is the component names the retained source-manifest's
+// discovery record owns; none when it is absent or does not decode.
+func discoveredNames(components semconfig.ComponentConfigs) map[string]bool {
+	names := map[string]bool{}
+	envelope, ok := components["source-manifest"]
+	if !ok {
+		return names
+	}
+	var m sourcemanifest.Config
+	if json.Unmarshal(envelope.Config, &m) != nil {
+		return names
+	}
+	for _, r := range m.Discovered {
+		for _, name := range r.Components {
+			names[name] = true
+		}
+	}
+	return names
 }
