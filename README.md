@@ -352,6 +352,8 @@ SemSource defaults to `nats://localhost:4222`; override with `--nats-url` or `NA
 | 9091 | Prometheus metrics                    | Internal, proxied at `/metrics` (ui profile)                                                             |
 | 3000 | SemSource workbench                   | Internal UI service, proxied only at `/` and `/_app/*` (ui profile)                                      |
 
+Example alert rules for slow, stalled and data-losing ingest, per source: [`configs/prometheus/rules/ingest-progress.yml`](configs/prometheus/rules/ingest-progress.yml).
+
 ### Connect an agent (MCP)
 
 Once the stack is up, point Claude Code (or any MCP client) at the gateway:

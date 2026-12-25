@@ -456,34 +456,64 @@ func (r *statesFailureRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
 
 func (r *statesFailureRecorder) WithGroup(string) slog.Handler { return r }
 
+// TestGitHandler_Watch_ClosesOnContextCancel: a cancelled git watch closes its
+// change channel, through either entry point (#572). The oracle is the
+// channel's closed state, read directly. stopWatch drains to closure in
+// cleanup, so with the close withheld this test fails after 2 s and then
+// blocks: run each subtest on its own with a finite -timeout to see it fail.
+//
+// spec: typed-source-change-events / A git watch closes its channel when its context ends
 func TestGitHandler_Watch_ClosesOnContextCancel(t *testing.T) {
-	repoDir := initTempRepo(t)
-
-	cfg := githandler.DefaultConfig()
-	cfg.PollInterval = 50 * time.Millisecond
-	h := githandler.New(cfg)
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	ch, err := h.Watch(ctx, &srcCfg{typ: "git", path: repoDir, watch: true})
-	if err != nil {
-		t.Fatalf("Watch() error = %v", err)
-	}
-
-	cancel()
-
-	// Channel must close within a reasonable time after context cancellation.
-	deadline := time.After(2 * time.Second)
-	for {
-		select {
-		case _, ok := <-ch:
-			if !ok {
-				return // channel closed — pass
+	start := map[string]func(t *testing.T, ctx context.Context, h *githandler.Handler, src *srcCfg) (<-chan handler.ChangeEvent, error){
+		"Watch": func(_ *testing.T, ctx context.Context, h *githandler.Handler, src *srcCfg) (<-chan handler.ChangeEvent, error) {
+			return h.Watch(ctx, src)
+		},
+		"WatchSeeded": func(t *testing.T, ctx context.Context, h *githandler.Handler, src *srcCfg) (<-chan handler.ChangeEvent, error) {
+			_, seed, err := h.IngestSeed(ctx, src, testAuthority("acme"))
+			if err != nil {
+				t.Fatalf("IngestSeed() error = %v", err)
 			}
-		case <-deadline:
-			t.Error("watch channel did not close after context cancellation")
-			return
-		}
+			return h.WatchSeeded(ctx, src, seed)
+		},
+	}
+	for name, watch := range start {
+		t.Run(name, func(t *testing.T) {
+			repoDir := initTempRepo(t)
+
+			cfg := githandler.DefaultConfig()
+			cfg.PollInterval = 50 * time.Millisecond
+			cfg.Authority = testAuthority("acme")
+			h := githandler.New(cfg)
+
+			ctx, cancel := context.WithCancel(context.Background())
+
+			ch, err := watch(t, ctx, h, &srcCfg{typ: "git", path: repoDir, watch: true})
+			if err != nil {
+				cancel()
+				t.Fatalf("%s() error = %v", name, err)
+			}
+			if ch == nil {
+				cancel()
+				t.Fatalf("%s() returned no channel for a watched source", name)
+			}
+			stopWatch(t, cancel, ch)
+
+			cancel()
+
+			// Channel must close within a reasonable time after context cancellation.
+			deadline := time.After(2 * time.Second)
+			for {
+				select {
+				case _, ok := <-ch:
+					if !ok {
+						return // channel closed — pass
+					}
+				case <-deadline:
+					t.Error("watch channel did not close after context cancellation")
+					return
+				}
+			}
+		})
 	}
 }
 
