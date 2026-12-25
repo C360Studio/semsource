@@ -28,6 +28,11 @@ set --
 for arch in amd64 arm64; do
 	[ -f "$digest_dir/$arch" ] || fail "missing $arch digest"
 	digest=$(cat "$digest_dir/$arch")
+	# grep matches per line, so refuse a file holding more than one line first.
+	case "$digest" in
+	*"
+"*) fail "$arch digest file holds more than one line" ;;
+	esac
 	printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' ||
 		fail "$arch digest is not a lowercase sha256 digest: $digest"
 	set -- "$@" "$repository@$digest"
