@@ -39,8 +39,18 @@ tasks:
     desc: Install the pinned ateam into the main checkout's .tools/bin (skips when already at the pin)
     status:
       - '"{{.ATEAM}}" version 2>/dev/null | grep -q "ateam {{.ATEAM_VERSION}} "'
+    # `go install pkg@version` fails outright when it cannot load the deprecation
+    # notice from the LATEST ateam's go.mod, which it checks against
+    # sum.golang.org; right after an ateam release the checksum database can 404
+    # it, failing CI on every PR (#513). So `go mod download` first verifies the
+    # pin itself against the checksum database into the module cache (it does no
+    # latest lookup), and the install skips the checksum database for ateam's
+    # path only: the pin builds from that verified cache entry, the latest go.mod
+    # is read just for its deprecation comment, and ateam's dependencies are still
+    # verified. Installing at pkg@version keeps `ateam version` at the tag.
     cmds:
-      - GOBIN="{{.ATEAM_BIN_DIR}}" GOTOOLCHAIN=auto go install github.com/c360studio/ateam/cmd/ateam@{{.ATEAM_VERSION}}
+      - GOTOOLCHAIN=auto go mod download github.com/c360studio/ateam@{{.ATEAM_VERSION}}
+      - GOBIN="{{.ATEAM_BIN_DIR}}" GOTOOLCHAIN=auto GONOSUMDB=github.com/c360studio/ateam go install github.com/c360studio/ateam/cmd/ateam@{{.ATEAM_VERSION}}
 
   tools:openspec:
     desc: Install the pinned openspec CLI globally with npm (CI; spec:check needs it on PATH)
