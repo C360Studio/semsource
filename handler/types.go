@@ -31,8 +31,8 @@ const (
 // builds governed EntityState values. Nothing converts RawEntity values to
 // triples generically. Its live consumers are the media handlers
 // (handler/image, handler/audio, handler/video), which build one per file in
-// ingestFile and convert it to an EntityState with their own *FromRaw
-// functions, and the image, audio and video source processors, which read
+// ingestFile, plus one per extracted video keyframe, and convert each to an
+// EntityState with their own *FromRaw functions, and the image, audio and video source processors, which read
 // ChangeEvent.Entities only through those handlers' StoreFaulted. The AST,
 // config-file and git handlers also build RawEntity values, from
 // SourceHandler.Ingest and on their watch events, but no processor reads them.
@@ -96,8 +96,8 @@ const (
 	OperationModify ChangeOperation = "modify"
 
 	// OperationDelete signals an entity was removed. Entities and EntityStates
-	// are empty: Path is the signal, and the source processor retires the
-	// entities it read from Path.
+	// are empty: Path is the signal. What happens to the entities read from
+	// Path is up to each source processor.
 	OperationDelete ChangeOperation = "delete"
 )
 
