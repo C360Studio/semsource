@@ -67,7 +67,7 @@ func changesOnlyFixture() (map[string]docFixture, []gtypes.EntityState) {
 	return fx, all
 }
 
-// spec: openspec/changes/objectstore-change-only/specs/entity-staleness/spec.md#Requirement: A change-only staleness request leaves the paths it does not name alone
+// spec: entity-staleness / A change-only staleness request leaves the paths it does not name alone
 func TestChangesOnly_UnnamedPathsFollowTheirDocument(t *testing.T) {
 	fx, entities := changesOnlyFixture()
 	req := changesOnly([]string{"c.md"}, []string{"d.md", "h.md"})
@@ -124,7 +124,7 @@ func TestChangesOnly_FullSetStillTreatsUnnamedAsPresent(t *testing.T) {
 	}
 }
 
-// spec: openspec/changes/objectstore-change-only/specs/entity-staleness/spec.md#Requirement: A change-only staleness request leaves the paths it does not name alone
+// spec: entity-staleness / A change-only staleness request leaves the paths it does not name alone
 func TestChangesOnly_MalformedRequestsAreRefused(t *testing.T) {
 	c := &Component{authority: entityid.Authority{Org: "acme", Platform: "semsource"}}
 	cases := map[string]func(*graph.LifecycleRunRequest){

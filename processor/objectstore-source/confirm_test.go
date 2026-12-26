@@ -263,6 +263,7 @@ func (f *retractFixture) startWithBulkDeletion(n int) ([]string, graph.Lifecycle
 // spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestConfirm_ABulkDeletionIsSentInParts(t *testing.T) {
 	f := newRetractFixture(t)
+	idle := f.watchIdle()
 	keys, req := f.startWithBulkDeletion(5000)
 
 	// 2,000 a request, in key order, each part after the last one is seen.
@@ -273,11 +274,16 @@ func TestConfirm_ABulkDeletionIsSentInParts(t *testing.T) {
 			t.Fatalf("check after part %v waits %v, want one poll interval", part, d)
 		}
 		f.lister.script(listerReply{docs: f.markedAll(keys[:part[1]])})
+		for len(idle) > 0 {
+			<-idle // the start-up request's settle, spent
+		}
 		f.tick()
 		if part[1] < len(keys) {
 			req = f.nextSend()
 		}
 	}
+	// Nothing is left: no fourth request, no timer.
+	f.awaitSettled(idle)
 	if got := f.maxIn.Load(); got != 1 {
 		t.Errorf("requests in flight at once = %d, want 1", got)
 	}
@@ -291,6 +297,26 @@ func TestConfirm_ABulkDeletionIsSentInParts(t *testing.T) {
 // spec: object-store-source / A retraction is sent again until the graph shows it
 func TestConfirm_ABusyBucketDrainsWhileChangesContinue(t *testing.T) {
 	f := newRetractFixture(t)
+	// Each timer gets its own channel, so the test fires the check's own
+	// deadline: a sender that re-armed the check on a change would leave that
+	// channel unwatched and never check.
+	armed := make(chan chan time.Time, 16)
+	f.c.after = func(d time.Duration) <-chan time.Time {
+		ch := make(chan time.Time, 1)
+		f.afterCalls <- d
+		armed <- ch
+		return ch
+	}
+	nextTimer := func() chan time.Time {
+		t.Helper()
+		select {
+		case ch := <-armed:
+			return ch
+		case <-time.After(10 * time.Second):
+			t.Fatal("the sender armed no timer")
+			return nil
+		}
+	}
 	late := []string{"reports/z1.md", "reports/z2.md", "reports/z3.md", "reports/z4.md"}
 	f.put(late...)
 	keys, req := f.startWithBulkDeletion(5000)
@@ -302,6 +328,7 @@ func TestConfirm_ABusyBucketDrainsWhileChangesContinue(t *testing.T) {
 		if d := f.awaitRetry(); d != time.Minute {
 			t.Fatalf("round %d: check waits %v, want one poll interval", i, d)
 		}
+		check := nextTimer()
 		for _, k := range req.Absent {
 			if !strings.HasPrefix(k, "reports/z") {
 				sentOriginal = append(sentOriginal, k)
@@ -315,8 +342,9 @@ func TestConfirm_ABusyBucketDrainsWhileChangesContinue(t *testing.T) {
 		f.store.remove(late[i])
 		f.pass()
 		f.awaitRetry() // the change may bring the check forward, never later
+		nextTimer()    // that earlier timer is never fired here
 		f.noSendPending()
-		f.tick()
+		check <- time.Now() // the check's own deadline
 		req = f.nextSend()
 		if got := f.lister.callCount(); got != listings+1 {
 			t.Fatalf("round %d: the tick ran %d listings, want the one pending check", i, got-listings)
