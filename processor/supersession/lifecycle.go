@@ -102,6 +102,11 @@ func (c *Component) validateLifecycleRequest(req graph.LifecycleRunRequest) erro
 	if stat == nil && req.Reason == graph.LifecycleReasonSymbolRemoved {
 		return fmt.Errorf("lifecycle run: reason %s is derived from containment and needs a liveness oracle", req.Reason)
 	}
+	// declaration_removed is derived the same way, from a manifest's current
+	// declaration listing (#421 D2).
+	if stat == nil && req.Reason == graph.LifecycleReasonDeclarationRemoved {
+		return fmt.Errorf("lifecycle run: reason %s is derived from a manifest listing and needs a liveness oracle", req.Reason)
+	}
 	if len(req.Deleted) > 0 && (req.Reason != graph.LifecycleReasonFileDeleted || req.RootPath == "") {
 		return fmt.Errorf("lifecycle run: deleted needs reason %s and root_path", graph.LifecycleReasonFileDeleted)
 	}
@@ -694,7 +699,9 @@ func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat fu
 // file_deleted at or under a named path, which also replaces an earlier pass's
 // path_missing, and path_missing otherwise; without it, the request's own. A
 // symbol_removed symbol whose file then goes missing takes the filesystem
-// reason (#458 D1): visibility follows the reason. Other markers stay.
+// reason (#458 D1): visibility follows the reason. A declaration_removed
+// config entity whose manifest goes missing does the same (#421 D2). Other
+// markers stay.
 func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reason string, named func(path string) bool) []message.Triple {
 	want, observed := missingPathReason(reason), false
 	if named != nil {
@@ -707,6 +714,7 @@ func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reas
 	for i := range group {
 		cur := staleReason(group[i].Triples)
 		if !isMarkedStale(group[i].Triples) || cur == graph.LifecycleReasonSymbolRemoved ||
+			cur == graph.LifecycleReasonDeclarationRemoved ||
 			(observed && cur == graph.LifecycleReasonPathMissing) {
 			toMark = append(toMark, staleTriple(group[i].ID, want))
 		}
@@ -754,6 +762,7 @@ func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, na
 			toMark = markMissing(toMark, group, path, reason, named)
 			continue
 		}
+		declarations, haveManifest := manifestListing(group)
 		// The file is present, but a document that SHRANK leaves passages
 		// behind that no filesystem check can see: every passage of a
 		// ten-passage document that is now seven passages long still carries
@@ -762,6 +771,13 @@ func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, na
 		// index < count rather than stat().
 		for i := range group {
 			if isSourceRemoved(group[i].Triples) {
+				continue
+			}
+			if isDeclaredConfig(group[i]) {
+				// A config entity of a manifest that is still here keeps that
+				// manifest's path; only the manifest's current listing shows
+				// whether the latest parse still declares it (#421 D1).
+				toMark, toClear = judgeDeclared(group[i], declarations, haveManifest, toMark, toClear)
 				continue
 			}
 			if isCodeSymbol(group[i].Triples) {

@@ -116,6 +116,11 @@ type Component struct {
 	// sent gates the #336 reconcile to republishes this process knows changed.
 	sent sentContent
 
+	// settlePasses holds, per root, the waiter that runs the staleness pass
+	// after a create or modify has settled (#421 D3).
+	settleMu     sync.Mutex
+	settlePasses map[string]*settlePass
+
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
 	workers     workerjoin.Group
@@ -305,7 +310,7 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 			c.ingestErrors.Add(1)
 			continue
 		}
-		if err := c.publishEntity(ctx, payload); err != nil {
+		if err := c.publishEntity(ctx, payload, state.ReconcileFirstPublish); err != nil {
 			c.logger.Warn("Failed to publish cfgfile entity",
 				"id", state.ID,
 				"error", err)
@@ -373,19 +378,18 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"entity_states", len(event.EntityStates))
 
 	// A deleted manifest's entities stay in the graph; the staleness pass
-	// marks them once it finds the manifest gone, and a create (a re-created
-	// manifest, or an editor's save by rename) clears that mark, since its
-	// same-content republish does not reconcile (#393). A plain modify needs
-	// no pass: the manifest is still there.
+	// marks them once it finds the manifest gone (#393).
 	if event.Operation == handler.OperationDelete {
 		c.triggerLifecycleRuns(ctx, event.Path)
 		return
 	}
-	// The create's pass fires after its republish is queued, narrowing the
-	// window in which the pass races this event's own writes; supersession
-	// re-runs a pass that still loses that race (#424).
-	if event.Operation == handler.OperationCreate {
-		defer c.triggerLifecycleRuns(ctx, event.Path)
+	// A create (a re-created manifest, or an editor's save by rename) and a
+	// modify that published states are judged by the manifest entity's new
+	// listing, which the pass may read only once this event's publishes and
+	// their reconciles have settled (#421 D3). A modify whose parse failed
+	// published nothing and is no evidence.
+	if event.Operation == handler.OperationCreate || len(event.EntityStates) > 0 {
+		defer c.triggerLifecycleAfterSettle(ctx, event.Path)
 	}
 
 	for _, state := range event.EntityStates {
@@ -398,7 +402,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 			c.ingestErrors.Add(1)
 			continue
 		}
-		if err := c.publishEntity(ctx, payload); err != nil {
+		if err := c.publishEntity(ctx, payload, state.ReconcileFirstPublish); err != nil {
 			c.logger.Warn("Failed to publish cfgfile entity on change",
 				"id", state.ID,
 				"error", err)
@@ -414,10 +418,14 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 // publishEntity enqueues an EntityPayload for buffered publishing via the
 // entity publisher. Non-blocking; the publisher handles NATS delivery. It is
 // reconciled only when this process already sent the entity with different
-// statements, so the first pass after a start never reconciles (#336, D4).
-func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload) error {
+// statements, so the first pass after a start does not reconcile (#336, D4),
+// except a manifest root's first publish on a watching source
+// (reconcileFirst): its listing must lose what the manifest stopped declaring
+// while the source was down (#421 D5).
+func (c *Component) publishEntity(ctx context.Context, payload *graph.EntityPayload, reconcileFirst bool) error {
 	sum := fingerprint(payload.TripleData)
-	payload.SkipReconcile = !c.sent.differs(payload.ID, sum)
+	first := reconcileFirst && c.config.WatchEnabled && !c.sent.seen(payload.ID)
+	payload.SkipReconcile = !first && !c.sent.differs(payload.ID, sum)
 	if err := c.publisher.Send(ctx, payload); err != nil {
 		return err
 	}
@@ -586,6 +594,68 @@ func (c *Component) triggerLifecycleRuns(ctx context.Context, path string) {
 	for _, root := range c.rootsForPath(path) {
 		c.triggerLifecycleRun(ctx, root, graph.LifecycleReasonFileDeleted)
 	}
+}
+
+// triggerLifecycleAfterSettle runs the staleness pass for every root that
+// contains path once every entity the publisher has accepted, this event's
+// included, is published and reconciled or has failed terminally (#421 D3,
+// the AST source's #458 D2 pattern). One waiter per root waits as long as
+// publication takes, until ctx ends; an event that arrives meanwhile marks
+// the root dirty and the waiter waits again after its send, so each event is
+// followed by a pass that starts after it settled.
+func (c *Component) triggerLifecycleAfterSettle(ctx context.Context, path string) {
+	for _, root := range c.rootsForPath(path) {
+		w := c.settleWaiter(root)
+		w.dirty.Store(true)
+		if !w.waiting.CompareAndSwap(false, true) {
+			continue
+		}
+		c.workers.Go(func() { c.passAfterSettle(ctx, root, w) })
+	}
+}
+
+// passAfterSettle is one root's waiter loop.
+func (c *Component) passAfterSettle(ctx context.Context, root string, w *settlePass) {
+	for {
+		w.dirty.Store(false)
+		// WaitSettled answers an idle publisher before it looks at ctx: a
+		// watch that ended meanwhile sends nothing.
+		if c.publisher.WaitSettled(ctx) != nil || ctx.Err() != nil {
+			w.waiting.Store(false)
+			return
+		}
+		c.runLifecycle(ctx, c.lifecycleRequest(root, graph.LifecycleReasonPathMissing))
+		if w.dirty.Load() {
+			continue
+		}
+		w.waiting.Store(false)
+		// An event that found the waiter still set before the line above has
+		// marked the root dirty: take the waiter back for it.
+		if !w.dirty.Load() || !w.waiting.CompareAndSwap(false, true) {
+			return
+		}
+	}
+}
+
+// settlePass is one root's after-settle waiter state.
+type settlePass struct {
+	dirty   atomic.Bool
+	waiting atomic.Bool
+}
+
+// settleWaiter returns root's waiter state, creating it on first use.
+func (c *Component) settleWaiter(root string) *settlePass {
+	c.settleMu.Lock()
+	defer c.settleMu.Unlock()
+	if c.settlePasses == nil {
+		c.settlePasses = make(map[string]*settlePass)
+	}
+	w, ok := c.settlePasses[root]
+	if !ok {
+		w = &settlePass{}
+		c.settlePasses[root] = w
+	}
+	return w
 }
 
 // triggerLifecycleRun runs the pass for root in the background so the watch
