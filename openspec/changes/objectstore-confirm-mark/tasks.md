@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta, and answers design.md Q1.
+- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta, (Q1 and Q2 answered by the owner 2026-12-26).
   Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Tests (`processor/objectstore-source`; each fails on main; each cites its scenario)
@@ -19,8 +19,8 @@
 
 - [ ] 2.1 `processor/objectstore-source/component.go`: `confirming` state and backoff timer in `runRetractions`; a
   check that lists documents (shared with `reconcileGone`'s listing, without merging into the tracker) (D1, D2).
-- [ ] 2.2 Replace the #449 accepted-limit sentence in the code comments with this behaviour; README source-type note if
-  it names the limit.
+- [ ] 2.2 Replace the #449 accepted-limit sentence in the code comments with this behaviour; disclose the missed-passage
+  limit (Q2 A) as a `// shortcut:` at the check and one line in the object-store docs.
 
 ## 3. Verify and land
 

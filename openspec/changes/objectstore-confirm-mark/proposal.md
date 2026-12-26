@@ -36,10 +36,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   staleness service retries a failed pass; one line, but a missed document stays live.
 - **Back off to 16 poll intervals (recommended).** Absent-set requests never merge in the staleness queue, so a fixed
   one-interval resend could stack redundant passes behind a long pass. Alternative: resend every poll interval.
-- **Check documents, not passages: disclose (recommended; design.md Q2, a question for the owner).** A pass that
+- **Check documents, not passages: disclose (owner chose this, 2026-12-26; design.md Q2).** A pass that
   fails part-way can mark a document and miss one of its passages, which then stays live. Checking passages lists
   several times more entities, and a bucket with more than 200,000 of them would never confirm.
-- **#891 stays separate (recommended; see design.md Q1, a question for the owner).** Its change-only request mode
+- **#891 stays separate (owner chose this, 2026-12-26; design.md Q1).** Its change-only request mode
   would forget a key once this check confirms it, so it reuses this change; taking it here adds the lifecycle
   contract, the staleness pass and the `entity-staleness` spec.
 

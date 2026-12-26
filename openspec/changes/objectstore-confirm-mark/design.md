@@ -49,9 +49,10 @@ staleness pass, a reappeared object whose marker a missed pass did not clear, #8
 - **B:** one interval every time. A pass longer than the interval would get a redundant request queued per interval,
   and absent-set requests do not merge.
 
-### D3. Documents only (recommended; see Q2)
+### D3. Documents only (owner chose Q2 A: disclose)
 
-The listing is the documents', as at start-up. A passage left unmarked beside its marked document is not detected.
+The listing is the documents', as at start-up. A passage left unmarked beside its marked document is not detected;
+this is disclosed in a `// shortcut:` at the check and a line in the object-store docs.
 
 ## Risks / Trade-offs
 
@@ -69,7 +70,7 @@ None: no ID, payload, request or stored-state change.
 
 ## Open Questions
 
-### Q1. Take #891 in this PR? (question for the owner)
+### Q1. Take #891 in this PR? — owner chose A, keep separate (2026-12-26)
 
 #891 adds a change-only request mode: a request names newly gone and reappeared keys, and unnamed paths keep their
 marker. Its source side must drop a key from requests once a pass has marked it, which is this change's check. So
@@ -81,10 +82,12 @@ one change could fit both.
 - **B:** take #891 here. About +150 lines and tests across `graph/`, `processor/supersession` and this source, three
   capabilities, and a supersession change reviewed together with this one.
 
-### Q2. Passages a part-failed pass missed: fix or disclose? (question for the owner)
+### Q2. Passages a part-failed pass missed: fix or disclose? — owner chose A, disclose (2026-12-26)
 
 - **A (recommended): disclose** as an accepted limit in the `// shortcut:` and the object-store docs. Needs a pass to
   fail between a document's mark and one of its passages; the document itself is marked, so readers of documents see
   the object gone.
 - **B: fix** by listing `<org>.<platform>.<system>.web.*` (documents and passages) in the check. Several times the
   listing cost, and a bucket with more than 200,000 documents plus passages never confirms.
+
+Owner's answer, relayed unchanged by the coordinator (t167) on 2026-12-26: "#496: Q1 A, Q2 A".
