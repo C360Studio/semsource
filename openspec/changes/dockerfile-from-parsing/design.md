@@ -7,6 +7,8 @@ Drafted by the developer run for #890 at `ade27262` (`claude`, `claude-opus-5-5`
 - `ParseDockerfile` (`handler/cfgfile/parsers.go:119`) scans lines with `bufio.Scanner`; `FROM ` lines keep the text
   before ` AS ` (`:131`); `scanner.Err()` is never checked, so a line over 64 KiB ends the scan with a short result
   and no error.
+- `imageName` cuts at the last colon after the last slash, so a tag variable with a `:-` fallback
+  leaves `golang:${GO_VERSION` as the name (judge ruling on PR #897, round 1).
 - Both callers (`dockerEntityStates`, `entities.go:765`, and the legacy `dockerfileEntities`, `handler.go:456`) take
   `DockerfileResult{BaseImages, ExposedPorts}` unchanged and, on an error, publish nothing for the file.
 - Since #421, the manifest entity lists what the latest successful parse declared; an image missing from a
@@ -30,14 +32,19 @@ token, case-insensitive. A file ending inside a continuation still yields its la
 
 ### D2. FROM grammar
 
-`strings.Fields` after `FROM`: drop leading tokens starting `--`; the next is the image; then nothing, or exactly
+`strings.Fields` after `FROM`: drop leading tokens of the shape `--<name>=<value>` (non-empty name and value); a
+leading `--` token of any other shape (`--platform alpine`) is an error; the next is the image; then nothing, or exactly
 `AS <name>` (case-insensitive `AS`). Any other shape (no image, a lone `AS`, extra tokens) returns an error naming the
 line number. A recorded alias is stored lowercased; a later `FROM` whose image lowercased equals one yields nothing.
 
-### D3. Variables
+### D3. Variables, and one image name for filtering and identity
 
-After D2, if `imageName(ref)` contains `$` the reference yields nothing; otherwise it is kept verbatim (a `$` in a tag
-or digest stays in the reference fact). `imageName` already lives in `entities.go`, same package.
+`imageName` (`entities.go:331`) strips the digest, then cuts at the **first** colon after the last slash (today: the
+last), so a registry port still stays in the name and `golang:${GO_VERSION:-1.23}` gives `golang`, not
+`golang:${GO_VERSION`. A tag holds no colon, so every reference that parses today keeps its name and ID. After D2, if
+`imageName(ref)` contains `$` the reference yields nothing; otherwise the full reference is kept verbatim as a fact.
+The same `imageName` result drives that check and the entity ID (`newDockerImageEntity`), so the two cannot
+disagree.
 
 ### D4. Scanner errors
 

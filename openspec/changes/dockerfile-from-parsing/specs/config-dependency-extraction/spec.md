@@ -32,6 +32,17 @@ yield a shorter list.
 - **WHEN** it is ingested
 - **THEN** a `config.image` entity exists for `golang` carrying reference `golang:${GO_VERSION}`, and none is named after `${BASE}`
 
+#### Scenario: A tag variable with a fallback keeps the image
+
+- **GIVEN** a Dockerfile already ingested with `FROM golang:1.23`
+- **WHEN** it is changed to `FROM golang:${GO_VERSION:-1.23}` and re-ingested
+- **THEN** the `golang` image entity keeps its ID, carries reference `golang:${GO_VERSION:-1.23}`, and is not marked `declaration_removed`
+
+#### Scenario: A flag without a value is malformed
+
+- **WHEN** a Dockerfile holds `FROM --platform alpine`
+- **THEN** the parse fails
+
 #### Scenario: A malformed FROM fails the parse
 
 - **GIVEN** a Dockerfile already ingested with `FROM golang:1.23`, then edited to also hold `FROM alpine 3.20`

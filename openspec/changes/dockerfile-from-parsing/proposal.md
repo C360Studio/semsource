@@ -3,7 +3,7 @@
 Approved-by:
 
 Track: design (adds a Requirement to `config-dependency-extraction`). One parser (`handler/cfgfile/parsers.go`,
-`ParseDockerfile`) changes; no predicate, setting or ID scheme changes.
+`ParseDockerfile`) and `imageName` (`entities.go`) change; no predicate, setting or ID scheme changes.
 
 ## Why
 
@@ -16,10 +16,12 @@ used (`golang`) get none. Agents asking "which base images does this repo build 
 
 - Continued lines (trailing `\`, or the character a `# escape=` directive names) are joined before an instruction is
   read; blank and comment lines inside a continuation are dropped, as Docker drops them.
-- `FROM` reads `[--flag=value ...] <image> [AS <name>]`; leading flags are not part of the image.
+- `FROM` reads `[--flag=value ...] <image> [AS <name>]`; leading flags are not part of the image, and a `--` token
+  without `=value` is malformed.
 - A `FROM` naming an earlier stage's alias (case-insensitive) yields no image.
 - A reference whose image name still holds `$` yields no image. One whose only variable is in the tag or digest
-  (`golang:${GO_VERSION}`) keeps its image `golang`, with the reference recorded as written (design Q1).
+  (`golang:${GO_VERSION}`, `golang:${GO_VERSION:-1.23}`) keeps its image `golang`, with the reference recorded as
+  written (design Q1, D3). The image name is cut at the first tag colon, not the last, for filtering and identity alike.
 - A `FROM` with no image or with tokens other than `AS <name>` after it, or a line longer than the scanner's buffer,
   is a parse error: the file publishes nothing and its last listing stands, so nothing is falsely marked stale (#421).
 - Entity IDs: the real images of `--platform` and continued `FROM` lines get new entities; the old junk entities
