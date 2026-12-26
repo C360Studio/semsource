@@ -1,6 +1,7 @@
 # An object-store source names only what changed in a staleness request
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:51fddad204b6
 
 Track: design (wire contract, staleness pass; adds an `entity-staleness` Requirement overriding the absent-set rule,
 since that one is past the 500-character limit; modifies two `object-store-source` Requirements). No gate file.
