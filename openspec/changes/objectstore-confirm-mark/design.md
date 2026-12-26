@@ -61,7 +61,7 @@ this is disclosed in a `// shortcut:` at the check and a line in the object-stor
 - **Listing cost.** One paged document listing per check while unconfirmed; a bucket that never confirms (a key whose
   document a pass refuses every time) pays one listing per 16 intervals. Logged once by a new edge-triggered state, as
   `lifecycleFailing` is, cleared when the graph agrees.
-- **Accepted limits:** a bucket of more than 200,000 documents never confirms and resends at the capped rate; a
+- **Accepted limits:** if the document listing exceeds 200,000 documents, start-up reconciliation retries without sending, and a truncated confirmation check retries the listing without triggering a resend; a
   document marked by another source's pass at the same key counts only when its owner fact matches.
 
 ## Migration Plan
