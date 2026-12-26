@@ -3,7 +3,6 @@
 ## 0. Approval
 
 - [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta, (Q1 and Q2 answered by the owner 2026-12-26).
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Tests (`processor/objectstore-source`; each fails on main; each cites its scenario)
 

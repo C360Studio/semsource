@@ -1,6 +1,7 @@
 # An object-store source sends a retraction again until the graph shows it
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:15c3c8baa576
 
 Track: design (changes when an accepted staleness request counts as delivered, an ack path, and adds an
 `object-store-source` Requirement). No gate file.
