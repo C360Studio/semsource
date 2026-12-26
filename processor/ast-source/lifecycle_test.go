@@ -61,32 +61,36 @@ func TestLifecycleRunRequestFor_SweepReason(t *testing.T) {
 // The lifecycle scope must name the system the watch path's entities are
 // published under. At the length cap ScopedSystemSlug and the published
 // segment differ when the cut lands on a hyphen (#645); this walks the cut
-// across every byte of a hyphenated project so that case is reached.
+// across every byte of a hyphenated project so that case is reached, with and
+// without a version: unversioned, a project over the cap drifts the same way
+// (#565). Unversioned, the cut lands on a hyphen at pads 64, 66, ... 72, where
+// the 82- to 90-byte project has '-' at byte 72.
 //
 // spec: openspec/specs/entity-staleness/spec.md#Requirement: A staleness sweep judges only the entities its own root produced
 func TestLifecycleRunRequestForMatchesPublishedSystemAtTheCap(t *testing.T) {
 	authority := entityid.Authority{Org: "acme", Platform: "semsource"}
-	differed := 0
-	for pad := 60; pad <= 90; pad++ {
-		project := strings.Repeat("a", pad) + "-b-c-d-e-f-g-h-i-j"
-		version := "v1.2.3"
-		pw := &pathWatcher{
-			root:         "/repo",
-			scopedSystem: entityid.ScopedSystemSlug(project, version),
-			config:       WatchPathConfig{Org: "acme", Project: project, Version: version},
-		}
-		file := semsourceast.NewCodeEntity(authority, "golang", pw.scopedSystem, semsourceast.TypeFile, "main.go", "main.go")
-		published := strings.Split(file.ID, ".")[2]
-		if published != pw.scopedSystem {
-			differed++
-		}
+	for _, version := range []string{"v1.2.3", ""} {
+		differed := 0
+		for pad := 60; pad <= 90; pad++ {
+			project := strings.Repeat("a", pad) + "-b-c-d-e-f-g-h-i-j"
+			pw := &pathWatcher{
+				root:         "/repo",
+				scopedSystem: entityid.ScopedSystemSlug(project, version),
+				config:       WatchPathConfig{Org: "acme", Project: project, Version: version},
+			}
+			file := semsourceast.NewCodeEntity(authority, "golang", pw.scopedSystem, semsourceast.TypeFile, "main.go", "main.go")
+			published := strings.Split(file.ID, ".")[2]
+			if published != pw.scopedSystem {
+				differed++
+			}
 
-		req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
-		if len(req.Systems) != 1 || req.Systems[0] != published {
-			t.Errorf("pad %d: Systems = %v, want the published system [%s]", pad, req.Systems, published)
+			req := lifecycleRunRequestFor(pw, graph.LifecycleReasonFileDeleted)
+			if len(req.Systems) != 1 || req.Systems[0] != published {
+				t.Errorf("version %q pad %d: Systems = %v, want the published system [%s]", version, pad, req.Systems, published)
+			}
 		}
-	}
-	if differed == 0 {
-		t.Fatal("no cut landed on a hyphen; the test no longer reaches the #645 case")
+		if differed == 0 {
+			t.Fatalf("version %q: no cut landed on a hyphen; the test no longer reaches the #645/#565 case", version)
+		}
 	}
 }
