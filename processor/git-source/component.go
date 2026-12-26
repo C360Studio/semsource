@@ -303,7 +303,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 
 // ingestOnce runs a single ingest pass: calls the git handler to produce
 // typed EntityState values with vocabulary-predicate triples, then publishes
-// each as an EntityPayload to NATS — no normalizer pass required. On success
+// each as an EntityPayload to NATS. On success
 // it returns the checkout and HEAD the states were built from, for
 // startPolling; a single failed publication is counted and does not fail the
 // pass.
@@ -392,7 +392,7 @@ func (c *Component) startPolling(ctx context.Context, seed githandler.Seed) cont
 }
 
 // handleChangeEvent processes a change event from the git handler's watch channel.
-// When the event carries EntityStates (the normalizer-free path), they are
+// When the event carries EntityStates, they are
 // published directly. This is the expected path for git-source watch events
 // when cfg.Org is configured.
 func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeEvent) {

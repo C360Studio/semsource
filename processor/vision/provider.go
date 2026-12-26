@@ -2,9 +2,10 @@
 // with ML-generated vision labels by sending binary content to a pluggable
 // vision model backend.
 //
-// The processor enriches handler.RawEntity slices before SemSource normalizes
-// them into governed graph payloads, so entity IDs are not yet assigned when
-// Process is called.
+// The processor enriches handler.RawEntity values, which carry no entity ID.
+// No production path calls it: nothing outside its tests imports this
+// package, and the media handlers' *FromRaw converters do not read the
+// vision property keys it writes, so its output reaches no graph fact.
 //
 // Usage:
 //

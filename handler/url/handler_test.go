@@ -355,7 +355,7 @@ type stubURLSourceConfig struct {
 func (s *stubURLSourceConfig) GetPollInterval() string { return s.pollInterval }
 
 // ---------------------------------------------------------------------------
-// IngestEntityStates — normalizer-free path
+// IngestEntityStates — typed entity production
 // ---------------------------------------------------------------------------
 
 func TestURLHandler_IngestEntityStates_ReturnsState(t *testing.T) {

@@ -478,7 +478,7 @@ func TestAudioHandler_Ingest_NoPathsError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// IngestEntityStates — normalizer-free typed entity production
+// IngestEntityStates — typed entity production
 // ---------------------------------------------------------------------------
 
 // writeMinimalMP3 writes a minimal valid MP3 stub file (ID3v2 header only).

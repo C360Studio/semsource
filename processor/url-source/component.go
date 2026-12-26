@@ -243,7 +243,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 }
 
 // ingestAll performs a single ingest pass over every configured URL using
-// IngestEntityStates (bypassing the normalizer).
+// IngestEntityStates.
 func (c *Component) ingestAll(ctx context.Context) error {
 	for _, rawURL := range c.config.URLs {
 		// A cancelled pass stops at the next entity rather than publishing on.
@@ -360,7 +360,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		return
 	}
 
-	// Prefer pre-built EntityStates — no normalizer pass required.
+	// Publish the pre-built EntityStates.
 	if len(event.EntityStates) > 0 {
 		for _, state := range event.EntityStates {
 			// A cancelled pass stops at the next entity rather than publishing on.

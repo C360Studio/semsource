@@ -107,8 +107,8 @@ func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan h
 }
 
 // enrichEvent re-processes the changed file and populates ev.Entities.
-// When h.authority is set it also populates ev.EntityStates for the normalizer-free
-// processor path. For delete events the file is gone, so both slices remain empty.
+// When h.authority is set it also populates ev.EntityStates, which the
+// processor publishes. For delete events the file is gone, so both slices remain empty.
 func (h *Handler) enrichEvent(ctx context.Context, ev handler.ChangeEvent, root string) handler.ChangeEvent {
 	if ev.Operation == handler.OperationDelete {
 		ev.Timestamp = time.Now()

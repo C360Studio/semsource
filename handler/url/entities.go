@@ -13,7 +13,7 @@ import (
 )
 
 // PageEntity is a fully-typed URL page entity that builds triples directly
-// using canonical vocabulary predicates, bypassing the normalizer.
+// using canonical vocabulary predicates.
 type PageEntity struct {
 	ID          string
 	RawURL      string
@@ -27,7 +27,7 @@ type PageEntity struct {
 
 // newPageEntity constructs a PageEntity with a deterministic 6-part ID.
 // The instance is derived from the canonical URL — identical to urlInstanceID
-// so that normalizer and direct paths produce the same entity ID.
+// so that Ingest's RawEntity and this typed entity name the same instance.
 func newPageEntity(authority entityid.Authority, rawURL, contentType, etag, contentHash string, indexedAt time.Time) *PageEntity {
 	system := domainSlug(rawURL)
 	instance := urlInstanceID(rawURL)
@@ -86,7 +86,7 @@ func (e *PageEntity) EntityState() *handler.EntityState {
 }
 
 // IngestEntityStates fetches the URL and returns a fully-typed entity state that
-// embeds vocabulary-predicate triples directly, bypassing the normalizer entirely.
+// embeds vocabulary-predicate triples directly.
 // authority is the effective deployment authority (e.g. "acme") used in the 6-part entity ID.
 func (h *URLHandler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
 	if err := authority.Validate(); err != nil {

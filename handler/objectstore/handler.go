@@ -292,7 +292,7 @@ func (h *Handler) ingestObject(ctx context.Context, key, prefix, system string, 
 // which nothing changed costs one listing and reads no bodies.
 //
 // Events carry typed EntityStates and never RawEntity: this source publishes
-// canonical state, so there is nothing for a normalizer pass to do with it.
+// canonical state, and its processor publishes only EntityStates.
 func (h *Handler) Watch(ctx context.Context, cfg handler.SourceConfig) (<-chan handler.ChangeEvent, error) {
 	if !cfg.IsWatchEnabled() {
 		return nil, nil

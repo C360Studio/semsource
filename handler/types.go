@@ -27,9 +27,15 @@ const (
 	DomainMedia  = "media"
 )
 
-// RawEntity is a pre-normalization entity extracted by a source handler.
-// The normalizer consumes RawEntity values and produces GraphEntity values
-// with fully qualified 6-part deterministic IDs.
+// RawEntity is an untyped entity record a source handler extracts before it
+// builds governed EntityState values. Nothing converts RawEntity values to
+// triples generically. Its live consumers are the media handlers
+// (handler/image, handler/audio, handler/video), which build one per file in
+// ingestFile and convert it to an EntityState with their own *FromRaw
+// functions, and the image, audio and video source processors, which read
+// ChangeEvent.Entities only through those handlers' StoreFaulted. The AST,
+// config-file and git handlers also build RawEntity values, from
+// SourceHandler.Ingest and on their watch events, but no processor reads them.
 type RawEntity struct {
 	// SourceType identifies the handler that produced this entity (git, ast, doc, config, url).
 	SourceType string
@@ -48,18 +54,19 @@ type RawEntity struct {
 	Instance string
 
 	// Properties holds source-specific metadata. Values must be JSON-serializable.
-	// The normalizer converts these to triples with Subject=entityID and
-	// Predicate="{domain}.{entityType}.{key}".
+	// A media handler's *FromRaw function reads the keys it knows by name;
+	// no consumer turns the remaining keys into triples.
 	Properties map[string]any
 
-	// Edges are raw directed relationships to be resolved by the normalizer
-	// into relationship triples (where Object is the target entity ID).
+	// Edges are directed relationships expressed as instance hints. No
+	// production consumer resolves them: handlers that publish relationships
+	// build relationship triples directly in their EntityState values.
 	Edges []RawEdge
 }
 
-// RawEdge is a directed relationship between two entities before ID normalization.
-// FromHint and ToHint are instance-level hints (symbol names, SHAs, paths) that
-// the normalizer uses to resolve full entity IDs.
+// RawEdge is a directed relationship between two RawEntity values, named by
+// instance-level hints (symbol names, SHAs, paths) instead of full entity IDs.
+// No production consumer resolves the hints to entity IDs.
 type RawEdge struct {
 	// FromHint is the Instance-level hint for the source entity.
 	FromHint string
@@ -88,14 +95,15 @@ const (
 	// OperationModify signals an existing entity was modified.
 	OperationModify ChangeOperation = "modify"
 
-	// OperationDelete signals an entity was removed. Entities may be empty — the
-	// normalizer uses Path to issue RETRACT events.
+	// OperationDelete signals an entity was removed. Entities and EntityStates
+	// are empty: Path is the signal, and the source processor retires the
+	// entities it read from Path.
 	OperationDelete ChangeOperation = "delete"
 )
 
 // EntityState is a handler-level entity ready for direct graph publication.
-// Handlers that build typed entity structs (bypassing the normalizer) populate
-// this type so processors can convert directly to graph.EntityPayload.
+// Handlers build typed entity structs and populate this type so processors
+// can convert it directly to graph.EntityPayload.
 type EntityState struct {
 	// ID is the fully-qualified 6-part entity identifier.
 	ID string
@@ -140,12 +148,13 @@ type ChangeEvent struct {
 	// Timestamp is when the change was detected.
 	Timestamp time.Time
 
-	// Entities are the raw entities extracted from the changed source.
-	// May be empty for delete operations, where the path itself is the signal.
+	// Entities are the raw entities extracted from the changed source. Only
+	// the image, audio and video processors read it, and only through their
+	// handlers' StoreFaulted. Empty for delete operations, where the path
+	// itself is the signal.
 	Entities []RawEntity
 
-	// EntityStates holds pre-built typed entities for handlers that bypass the
-	// normalizer (e.g. git-source). When populated, processors should prefer
-	// EntityStates over Entities to avoid a redundant normalizer pass.
+	// EntityStates holds the typed entities processors publish. It is the
+	// event's graph content; processors never derive states from Entities.
 	EntityStates []*EntityState
 }

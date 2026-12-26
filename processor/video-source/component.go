@@ -305,8 +305,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 }
 
 // ingestOnce runs a single ingest pass: calls IngestEntityStates on the video
-// handler and publishes each EntityState directly as a graph.EntityPayload,
-// bypassing the normalizer entirely.
+// handler and publishes each EntityState directly as a graph.EntityPayload.
 func (c *Component) ingestOnce(ctx context.Context) error {
 	states, err := c.handler.IngestEntityStates(ctx, c.sourceCfg, c.authority)
 	if err != nil {
@@ -406,8 +405,7 @@ func (c *Component) startWatching(ctx context.Context) context.CancelFunc {
 }
 
 // handleChangeEvent processes a change event from the video handler's watch channel.
-// It uses event.EntityStates (populated by enrichEvent when org is set) so that
-// no normalizer pass is needed.
+// It publishes event.EntityStates (populated by enrichEvent when org is set).
 func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeEvent) {
 	c.logger.Debug("Video-source change event received",
 		"path", event.Path,

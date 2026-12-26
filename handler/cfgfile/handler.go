@@ -37,8 +37,8 @@ type Config struct {
 	Watch fswatcher.WatchConfig
 
 	// Authority is the effective deployment authority used when building typed EntityState
-	// values via IngestEntityStates and Watch. Required for the normalizer-free
-	// processor path.
+	// values via IngestEntityStates and Watch. Required for the typed states
+	// the cfgfile-source processor publishes.
 	Authority entityid.Authority
 
 	// Project, when non-empty, overrides the path-derived entity-ID system
@@ -141,7 +141,7 @@ func (h *ConfigHandler) Ingest(ctx context.Context, cfg handler.SourceConfig) ([
 
 // IngestEntityStates walks all configured paths, parses recognised config
 // files, and returns fully-typed entity states that embed vocabulary-predicate
-// triples directly — bypassing the normalizer entirely. The authority parameter is
+// triples directly. The authority parameter is
 // the effective deployment authority (e.g. "acme") used in the 6-part entity ID.
 func (h *ConfigHandler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
 	if err := authority.Validate(); err != nil {
@@ -365,7 +365,7 @@ func (h *ConfigHandler) goModEntities(content []byte, path, system string) []han
 	})
 
 	// Dependency entities — instance is content hash of (module+version).
-	// Edges live on the module entity so the normalizer uses the module's ID as FromID.
+	// Edges live on the module entity, so the module is each edge's source.
 	for _, dep := range result.Deps {
 		instance := contentHashShort(dep.Path + "@" + dep.Version)
 		entities = append(entities, handler.RawEntity{
@@ -422,7 +422,7 @@ func (h *ConfigHandler) packageJSONEntities(content []byte, path, system string)
 	})
 
 	// Dependency entities.
-	// Edges live on the package entity so the normalizer uses the package's ID as FromID.
+	// Edges live on the package entity, so the package is each edge's source.
 	for _, dep := range result.Deps {
 		instance := contentHashShort(dep.Name + "@" + dep.Version)
 		depKind := "prod"

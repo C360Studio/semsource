@@ -13,7 +13,7 @@ import (
 )
 
 // Entity is a fully-typed video entity that produces triples using
-// canonical vocabulary predicates, bypassing the normalizer entirely.
+// canonical vocabulary predicates.
 type Entity struct {
 	ID            string
 	FilePath      string
@@ -94,7 +94,7 @@ func (e *Entity) EntityState() *handler.EntityState {
 }
 
 // KeyframeEntity is a fully-typed keyframe entity that produces triples using
-// canonical vocabulary predicates, bypassing the normalizer entirely.
+// canonical vocabulary predicates.
 type KeyframeEntity struct {
 	ID string
 	// FilePath is the video's root-relative path, so the keyframe goes stale
@@ -259,7 +259,7 @@ func keyframeEntityFromRaw(authority entityid.Authority, videoID, storeBucket st
 
 // IngestEntityStates walks every path in cfg, extracts video and keyframe
 // entities, and returns fully-typed EntityState values with vocabulary-predicate
-// triples — bypassing the normalizer entirely. The authority parameter is the
+// triples. The authority parameter is the
 // effective deployment authority used in the 6-part entity ID.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
 	if err := authority.Validate(); err != nil {

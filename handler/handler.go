@@ -65,8 +65,9 @@ type SourceHandler interface {
 	SourceType() string
 
 	// Ingest processes the source described by cfg and returns all raw entities
-	// extracted from it, before ID normalization. Called on initial seed and
-	// on explicit refresh. Implementations must respect ctx cancellation.
+	// extracted from it. No production path calls it: source processors seed
+	// from typed entity states (a handler's IngestEntityStates, or the AST
+	// source's own parse pass). Implementations must respect ctx cancellation.
 	Ingest(ctx context.Context, cfg SourceConfig) ([]RawEntity, error)
 
 	// Watch returns a channel of ChangeEvents for real-time source monitoring.
