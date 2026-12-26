@@ -189,6 +189,13 @@ func BuildInstanceID(path, name string, entityType CodeEntityType) string {
 // entity name. Each scope segment is run through SanitizePathSegment so
 // generic markers like "*", "[T]", or "Foo.Inner" produce single, valid
 // graph-ingest segments. Empty scope segments are silently skipped.
+//
+// shortcut: scope segments are joined with "-", so the flattening is not
+// injective; only crafted names that spell a sanitize hash collide (#380), and
+// the ast-source ID guard keeps the first declaration and counts the rest on
+// id_collisions. Upgrade to one hashed segment per scope chain (identity-
+// breaking: clean storage break and reseed) when a collision is reported from
+// real code or a real corpus shows scope-caused id_collisions.
 func BuildScopedInstanceID(path string, scope []string, name string, entityType CodeEntityType) string {
 	parts := []string{SanitizePathSegment(path)}
 	for _, s := range scope {
