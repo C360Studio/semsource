@@ -685,3 +685,40 @@ func TestModuleValueShadowsTypeOnlyImport(t *testing.T) {
 		ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "make", "types.ts").ID,
 		ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "arrow", "app.ts").ID)
 }
+
+// TestGeneratorDeclarationsShadowImports pins #341 review round 2: a generator
+// declaration (sync or async) is a runtime binding with no entity, so inside a
+// namespace or at module level it shadows a same-named import. A direct call,
+// a namespace-receiver call through a namespace exporting only a generator,
+// and a module generator beside a type-only import all stay inert; the module
+// call keeps the imported edge.
+// spec: openspec/specs/code-call-graph/spec.md#Requirement: Unresolvable and out-of-scope calls never produce a wrong edge
+func TestGeneratorDeclarationsShadowImports(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"api.ts": "export function range(n: number) { return [n]; }\nexport function ticks() { return [1]; }\n",
+		"client.ts": "import { range, ticks } from './api';\n" +
+			"import * as Api from './api';\n" +
+			"import type { Handler } from '@app/types';\n" +
+			"export function eager() { return range(3); }\n" +
+			"export namespace Lazy {\n" +
+			"  export function* range(n: number) { yield n; }\n" +
+			"  export function first() { return range(3).next().value; }\n" +
+			"}\n" +
+			"export namespace Stream {\n" +
+			"  export async function* ticks() { yield 1; }\n" +
+			"  export function firstTick() { return ticks().next(); }\n" +
+			"}\n" +
+			"export namespace Gen {\n" +
+			"  export namespace Api { export function* range(n: number) { yield n; } }\n" +
+			"  export function viaReceiver() { return Api.range(3); }\n" +
+			"}\n" +
+			"function* Handler() { yield 1; }\n" +
+			"export function viaTypeOnly() { return Handler(); }\n",
+	})
+	rangeID := ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "range", "api.ts").ID
+	assertCallsExactly(t, ents, "eager", rangeID)
+	assertNoCalls(t, ents, "first")
+	assertNoCalls(t, ents, "firstTick")
+	assertNoCalls(t, ents, "viaReceiver")
+	assertNoCalls(t, ents, "viaTypeOnly")
+}
