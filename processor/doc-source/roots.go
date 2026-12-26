@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -430,6 +431,13 @@ func (c *Component) noticeChange(ctx context.Context, r *rootState) {
 // that is now gone, rather than a directory that may be an unmounted disk. The
 // evidence is the stored document: only a single-file root's has the path ".".
 // A failed read is no evidence.
+//
+// A directory that replaced the file leaves that document too (#742). Its
+// sweep marks the document, since a directory is not its file, and leaves the
+// directory's own documents unmarked; a file indexed last is swept unmarked.
+// So a marked document counts only when no other document of the root is
+// unmarked. A file deleted while running is also marked, with every document
+// a former directory left marked by the same sweep.
 func (c *Component) isDeletedFile(ctx context.Context, root string) bool {
 	if c.graph == nil || !missingFromParent(root) {
 		return false
@@ -444,8 +452,52 @@ func (c *Component) isDeletedFile(ctx context.Context, root string) bool {
 	if err != nil || stored == nil || stored.Entity == nil {
 		return false
 	}
-	return hasFact(stored.Entity.Triples, source.DocFilePath, ".") &&
-		hasFact(stored.Entity.Triples, source.EntityLifecycleOwner, c.lifecycleRoots().Owner(root))
+	owner := c.lifecycleRoots().Owner(root)
+	if !hasFact(stored.Entity.Triples, source.DocFilePath, ".") ||
+		!hasFact(stored.Entity.Triples, source.EntityLifecycleOwner, owner) {
+		return false
+	}
+	return !hasPredicate(stored.Entity.Triples, source.EntityLifecycleStale) || !c.holdsUnmarkedChild(ctx, id, owner)
+}
+
+// holdsUnmarkedChild reports whether the graph holds an unmarked document of
+// owner under the system of the root document id, which is marked, as are its
+// passages. A failed listing counts as one: no evidence of a deleted file.
+//
+// shortcut: reads at most 500 of the root's entities and takes a directory
+// whose first 500 were all deleted for a file; page on when a directory of
+// mostly deleted documents is reported missing after a restart.
+func (c *Component) holdsUnmarkedChild(ctx context.Context, id, owner string) bool {
+	parts := strings.SplitN(id, ".", 4)
+	if len(parts) < 4 {
+		return true
+	}
+	var client prefixlist.Client = c.linkLister
+	if client == nil {
+		client = c.natsClient
+	}
+	prefix := strings.Join(parts[:3], ".")
+	entities, _, err := prefixlist.All(ctx, client, gtypes.PrefixQueryRequest{Prefix: prefix}, prefix,
+		func(e string) (bool, error) { return strings.HasPrefix(e, prefix+"."), nil }, 500)
+	if err != nil {
+		c.logger.Debug("cannot list a missing docs root's documents; it stays unavailable", "root_document", id, "error", err)
+		return true
+	}
+	for _, e := range entities {
+		if hasFact(e.Triples, source.EntityLifecycleOwner, owner) && !hasPredicate(e.Triples, source.EntityLifecycleStale) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasPredicate(triples []message.Triple, predicate string) bool {
+	for i := range triples {
+		if triples[i].Predicate == predicate {
+			return true
+		}
+	}
+	return false
 }
 
 func hasFact(triples []message.Triple, predicate, value string) bool {
