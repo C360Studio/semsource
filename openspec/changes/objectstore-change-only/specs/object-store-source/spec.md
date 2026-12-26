@@ -1,12 +1,16 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: Every retraction names every object the source knows is gone`
+- TO: `### Requirement: A retraction names each change the graph has not yet shown`
+
 ## MODIFIED Requirements
 
-### Requirement: Every retraction names every object the source knows is gone
+### Requirement: A retraction names each change the graph has not yet shown
 
 An object-store source SHALL send change-only staleness requests naming the owned documents gone, or come back,
-whose markers the graph has not yet been seen to agree with, including changes made while the service was stopped; a
-key the graph agrees with is not named. It SHALL read its own documents from the graph before its first request, send
-none with nothing to name, resend a refused or unanswered request with the current sets, and keep at most one in
-flight.
+whose markers the graph has not yet been seen to agree with, changes made while stopped included, at most 2,000 keys
+each. It SHALL read its own documents from the graph before its first request, which it sends even when empty; later
+it SHALL send none with nothing to name, resend a refused or unanswered request, and keep one in flight.
 
 #### Scenario: A second deletion keeps the first one marked
 
@@ -21,6 +25,12 @@ flight.
 - **GIVEN** a source whose request is waiting behind a long staleness pass
 - **WHEN** more than 256 objects are deleted and one poll observes them
 - **THEN** that poll causes one request naming every deleted object, and the source has at most one request in flight
+
+#### Scenario: A bulk deletion is sent in parts
+
+- **WHEN** one poll observes 5,000 objects deleted
+- **THEN** the first request names 2,000 of them, and once the graph shows those marked the next names the next 2,000,
+  until all 5,000 documents are marked
 
 #### Scenario: A refused request is sent again
 
@@ -40,7 +50,7 @@ flight.
 - **WHEN** the graph does not answer the start-up listing of the source's documents, or answers it truncated
 - **THEN** the source sends no staleness request, and tries the read again one poll interval later
 
-#### Scenario: A reappeared object is named present
+#### Scenario: A reappeared object leaves the set
 
 - **WHEN** a gone object is listed again and ingested, or the start-up listing shows an object whose document carries
   a staleness marker

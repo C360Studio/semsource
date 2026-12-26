@@ -9,13 +9,17 @@
 
 - [ ] 1.1 `processor/supersession`: a change-only pass with an empty `absent` keeps an unnamed `file_deleted` document
   and its passages marked, leaves an unmarked document unmarked, marks a vanished passage of it, marks a named absent
-  path and clears a named present one (`source_removed` kept) (D2).
+  path and clears a named present one (`source_removed` kept); an unnamed path's passages follow their document's
+  marker both ways; a group with no document is untouched (D2).
 - [ ] 1.2 `processor/supersession`: refusals: `present` without `changes_only`, a path in both, `changes_only` with nil
-  `absent`, with `root_path`, with `deleted`, without owner, with another reason; a full-set request unchanged (D1).
+  `absent`, with `root_path`, with `deleted`, without owner, with another reason, links-only with either field; a
+  full-set request unchanged (D1).
 - [ ] 1.3 `handler/objectstore`: `Settle`, `Reconcile` and `Confirm` move keys between gone, to-mark and to-clear as
-  D3 states, including a key that returns before it is confirmed marked.
+  D3 states, including a key that returns before it is confirmed marked, a key that moves outbox between the snapshot
+  and `Confirm`, and a `source_removed` document.
 - [ ] 1.4 `processor/objectstore-source`: a request names only unconfirmed keys; a confirmed key is not named again;
-  nothing is sent with nothing to name; start-up names an unmarked unlisted document and a marked listed one only;
+  the start-up request is sent empty, later empty sends are not; start-up names an unmarked unlisted document and a
+  marked listed one only; 5,000 gone keys go out as 2,000-key requests as each confirms (Q1 A);
   existing retraction, reconcile and confirm tests updated to the change-only wire shape (D4).
 
 ## 2. Implementation
@@ -26,7 +30,7 @@
 - [ ] 2.3 `handler/objectstore/changes.go` and `handler.go`: outboxes, `Changes`, `Confirm`, `Reconcile` with markers
   (D3).
 - [ ] 2.4 `processor/objectstore-source/component.go`: change-only request, skip empty sends, confirm per key; replace
-  the #891 `// shortcut:`; README note (D4, Q1).
+  2,000-key cap; replace the #891 `// shortcut:`; README note (D4, Q1).
 
 ## 3. Verify and land
 
