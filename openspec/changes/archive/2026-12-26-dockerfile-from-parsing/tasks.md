@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the
+- [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the
   spec delta, with design.md Q1 answered.
 
 ## 1. Repro (each fails on main)
@@ -35,4 +35,4 @@
 
 ## 4. Archive
 
-- [ ] 4.1 Archive the change after the approving review record.
+- [x] 4.1 Archive the change after the approving review record.
