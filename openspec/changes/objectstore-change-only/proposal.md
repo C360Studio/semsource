@@ -40,7 +40,7 @@ Approving accepts the recommended option of each decision unless you name anothe
   passages then stay wrong for good.
 - **The start-up request is sent even when empty (recommended).** It is the only pass that marks a shrunk object's
   leftover passages in a bucket that sees edits but no deletions. Alternative: send nothing; those stay live.
-- **A poll losing more than about 10,000 objects (design.md Q1): fix (recommended).** An S3 expiry rule on a large
+- **A poll losing more than about 10,000 objects (design.md Q1): fix (owner chose this, 2026-12-26).** An S3 expiry rule on a large
   bucket can do this; one request would exceed 1 MiB and be refused for good, a restart included. Fix: at most 2,000
   keys per request, about +30 lines. Alternative: disclose.
 

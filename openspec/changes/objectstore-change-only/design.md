@@ -84,7 +84,7 @@ markers disagree with the listing, normally none.
 
 ## Open Questions
 
-### Q1. One poll losing more than about 10,000 objects: fix or disclose?
+### Q1. One poll losing more than about 10,000 objects: fix or disclose? — owner chose A, fix (2026-12-26)
 
 That request alone exceeds 1 MiB and is refused, and every resend carries the same set, so no later change in that
 bucket is marked or cleared; a restart rebuilds the same set. An S3 expiry rule on a large bucket can delete that
@@ -93,3 +93,5 @@ many objects between two polls (specialist review W5). Today's code fails the sa
 - **A (recommended): fix** by sending at most 2,000 keys per request, marks before clears, the rest owed until the
   confirm check drops the sent ones (each check that confirms any key resets the wait). About +30 lines and one test.
 - **B: disclose** in the README and a `// shortcut:` at the request builder.
+
+Owner's answer, relayed unchanged by the coordinator (t167) on 2026-12-26: "#891: A".
