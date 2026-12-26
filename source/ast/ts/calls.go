@@ -151,6 +151,44 @@ func collectTopLevelArrowNames(node *sitter.Node, source []byte, funcs map[strin
 	}
 }
 
+// collectTopLevelValueNames records every name a top-level const/let/var
+// (declared or ambient) or import alias binds, destructured names included. Used for namespace bodies (#341), where
+// such a value shadows an outer function or import. An arrow-function const is
+// recorded here too, but it is also a function (collectTopLevelArrowNames),
+// and namespaceChain checks functions before values, so it still resolves.
+func collectTopLevelValueNames(node *sitter.Node, source []byte, values map[string]bool) {
+	switch node.Type() {
+	case "lexical_declaration", "variable_declaration":
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			decl := node.NamedChild(i)
+			if decl.Type() != "variable_declarator" {
+				continue
+			}
+			name := decl.ChildByFieldName("name")
+			if name == nil {
+				continue
+			}
+			var bindings []*sitter.Node
+			ast.CollectPatternBindings(name, &bindings)
+			for _, b := range bindings {
+				values[nodeText(b, source)] = true
+			}
+		}
+	case "import_alias": // `import h = Other.h;` binds h
+		if node.NamedChildCount() > 0 && node.NamedChild(0).Type() == "identifier" {
+			values[nodeText(node.NamedChild(0), source)] = true
+		}
+	case "ambient_declaration": // `declare const g: Fn;`
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			collectTopLevelValueNames(node.NamedChild(i), source, values)
+		}
+	case "export_statement":
+		if decl := node.ChildByFieldName("declaration"); decl != nil {
+			collectTopLevelValueNames(decl, source, values)
+		}
+	}
+}
+
 // collectModuleExportedFuncs computes the EXPORT-AWARE confirmable function
 // map for a module: PUBLIC exported name -> INTERNAL definition name. A
 // public name confirms only when THIS FILE both defines it as a
@@ -673,8 +711,8 @@ func (p *Parser) callTargetID(fn, bodyRoot *sitter.Node, source []byte, filePath
 			return ast.NewScopedCodeEntity(p.authority, lang, p.project, ast.TypeMethod, scope, instance, filePath).ID
 		case "identifier":
 			ns := nodeText(obj, source)
-			if locals[ns] {
-				return "" // ns is a local value, not a namespace-import binding
+			if locals[ns] || p.namespaceBinds(ns) {
+				return "" // ns is a local or namespace member, not a namespace-import binding
 			}
 			return p.namespaceCalleeID(ns, method, filePath)
 		default:
