@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -94,23 +95,36 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	result.Entities = append(result.Entities, fileEntity)
 
 	p.defs = map[*ast.CodeEntity]bool{}
-	childIDs := make([]string, 0)
-	p.walk(root, content, relPath, nil, func(entity *ast.CodeEntity, topLevel bool) {
-		if topLevel {
-			entity.ContainedBy = fileEntity.ID
-			childIDs = append(childIDs, entity.ID)
+	places := map[*ast.CodeEntity]place{}
+	containers := map[string]string{} // placement key -> container entity ID
+	// The same key with unnamed namespaces left out: a scope sees the members
+	// of an unnamed namespace inside it, so net::Impl may name a class in
+	// `namespace net { namespace { ... } }`. Several IDs here are ambiguous.
+	seen := map[string][]string{}
+	p.walk(root, content, relPath, nil, func(entity *ast.CodeEntity, at place, container bool) {
+		if container {
+			path := append(normalizeScope(at.lexical), splitQualified(entity.Name)...)
+			if key := placementKey(path); containers[key] == "" {
+				containers[key] = entity.ID
+			}
+			if key := placementKey(withoutAnonymous(path)); !slices.Contains(seen[key], entity.ID) {
+				seen[key] = append(seen[key], entity.ID)
+			}
+		}
+		// Copied: walk extends scope with append, so a later sibling's
+		// chain could overwrite this one's backing array.
+		places[entity] = place{
+			lexical: append([]string(nil), at.lexical...),
+			qual:    append([]string(nil), at.qual...),
 		}
 		result.Entities = append(result.Entities, entity)
 	})
-
 	for i := 0; i < int(root.NamedChildCount()); i++ {
 		if inc := includePath(root.NamedChild(i), content); inc != "" {
 			result.Imports = append(result.Imports, inc)
 			fileEntity.Imports = append(fileEntity.Imports, inc)
 		}
 	}
-
-	fileEntity.Contains = childIDs
 
 	// A prototype and its definition, or a symbol in both branches of an #if,
 	// share one ID: they are one symbol. A definition supplies the facts;
@@ -119,12 +133,192 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 		return p.defs[candidate] && !p.defs[kept]
 	})
 	p.defs = nil
+
+	// Each symbol's parent is the namespace or class this file defines that it
+	// is a member of, else its nearest enclosing one, else the file; that
+	// parent lists it (#595). Placement runs after the fold, so each surviving
+	// symbol is placed once, and after the walk, so an out-of-line
+	// `void A::m() {}` finds class A wherever it is written. It reads only
+	// this parse, so parent and child always agree. IDs are not touched.
+	byID := make(map[string]*ast.CodeEntity, len(result.Entities))
+	for _, e := range result.Entities {
+		byID[e.ID] = e
+	}
+	lookup := func(path []string) *ast.CodeEntity {
+		// The spelling as written first, so an explicit specialization wins;
+		// then without template arguments, for a primary template's member
+		// spelled Box<T>::reset. Each tries the exact chain, then one match
+		// through unnamed namespaces.
+		for _, try := range [][]string{path, stripTemplateArgs(path)} {
+			if id, ok := containers[placementKey(try)]; ok {
+				return byID[id]
+			}
+			if ids := seen[placementKey(withoutAnonymous(try))]; len(ids) == 1 {
+				return byID[ids[0]]
+			}
+		}
+		return nil
+	}
+	fileEntity.Contains = make([]string, 0)
+	for _, e := range result.Entities {
+		if e == fileEntity {
+			continue
+		}
+		parent := placeSymbol(places[e], lookup)
+		if parent == nil {
+			parent = fileEntity
+		}
+		e.ContainedBy = parent.ID
+		parent.Contains = append(parent.Contains, e.ID)
+	}
 	return result, nil
 }
 
-// emit receives each extracted entity; topLevel marks those directly under the
-// file rather than nested in a class or namespace.
-type emit func(entity *ast.CodeEntity, topLevel bool)
+// place is where the walk found a symbol: the lexical namespace/class chain
+// around it, and the qualifier its own name carried (`A::m` gives [A];
+// `::n::A::m` gives ["", n, A], the empty head marking the global scope).
+type place struct {
+	lexical, qual []string
+}
+
+// placeSymbol finds the container a symbol belongs to. C++ requires an
+// out-of-line definition to sit in a namespace enclosing its class, so a
+// qualified name is looked up from the innermost enclosing scope outward
+// (from the global scope only, after a leading ::), but only where the result
+// lies inside the enclosing namespace: `net::Client::start` written inside
+// `namespace net` may repeat net, and never resolves to a Client outside it,
+// which would be another class. Otherwise the nearest lexical container holds
+// it. Nil means the file.
+func placeSymbol(at place, lookup func([]string) *ast.CodeEntity) *ast.CodeEntity {
+	lexical := normalizeScope(at.lexical)
+	qual := at.qual
+	global := len(qual) > 0 && qual[0] == ""
+	if global {
+		qual = qual[1:]
+	}
+	if q := normalizeScope(qual); len(q) > 0 {
+		start := len(lexical)
+		if global {
+			start = 0
+		}
+		for k := start; k >= 0; k-- {
+			candidate := append(lexical[:k:k], q...)
+			if len(candidate) < len(lexical) || !slices.Equal(candidate[:len(lexical)], lexical) {
+				continue
+			}
+			if c := lookup(candidate); c != nil {
+				return c
+			}
+		}
+	}
+	for n := len(lexical); n > 0; n-- {
+		if c := lookup(lexical[:n]); c != nil {
+			return c
+		}
+	}
+	return nil
+}
+
+// withoutAnonymous drops unnamed-namespace components from a placement path.
+func withoutAnonymous(path []string) []string {
+	out := make([]string, 0, len(path))
+	for _, c := range path {
+		if c != anonymousScope {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// anonymousScope stands for an unnamed namespace in a placement key. It is no
+// identifier, so no qualifier can spell it, and a class there stays distinct
+// from a same-named class beside the namespace.
+const anonymousScope = "\x01"
+
+// normalizeScope rewrites a scope chain into placement components: a
+// C++17 `a::b` namespace becomes [a b], spacing is normalized, and an unnamed
+// namespace becomes anonymousScope. Placement only; IDs keep the raw chain.
+func normalizeScope(scope []string) []string {
+	out := make([]string, 0, len(scope))
+	for _, c := range scope {
+		if c == "" {
+			out = append(out, anonymousScope)
+			continue
+		}
+		out = append(out, splitQualified(c)...)
+	}
+	return out
+}
+
+// splitQualified splits a name on :: outside template arguments, so
+// `Box<std::string>` stays one component.
+func splitQualified(name string) []string {
+	var parts []string
+	depth, from := 0, 0
+	for i := 0; i < len(name); i++ {
+		switch name[i] {
+		case '<':
+			depth++
+		case '>':
+			depth--
+		case ':':
+			if depth == 0 && i+1 < len(name) && name[i+1] == ':' {
+				parts = append(parts, name[from:i])
+				from = i + 2
+				i++
+			}
+		}
+	}
+	parts = append(parts, name[from:])
+	out := parts[:0]
+	for _, p := range parts {
+		if p = normalizeSpacing(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// normalizeSpacing keeps a space only between two identifier characters, so
+// `Serializer<int, double>` and `Serializer<int,double>` share a key while
+// `unsigned int` keeps its token boundary. Placement only.
+func normalizeSpacing(s string) string {
+	var b strings.Builder
+	for _, tok := range strings.Fields(s) {
+		if b.Len() > 0 && isIdentByte(b.String()[b.Len()-1]) && isIdentByte(tok[0]) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(tok)
+	}
+	return b.String()
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// stripTemplateArgs drops each component's template arguments.
+func stripTemplateArgs(path []string) []string {
+	out := make([]string, len(path))
+	for i, c := range path {
+		if j := strings.Index(c, "<"); j >= 0 {
+			c = strings.TrimSpace(c[:j])
+		}
+		out[i] = c
+	}
+	return out
+}
+
+// emit receives each extracted entity with where it was found; container
+// marks a namespace or class whose members carry its name as the next scope
+// element.
+type emit func(entity *ast.CodeEntity, at place, container bool)
+
+// placementKey joins placement components into a map key. NUL cannot occur
+// in an identifier, so distinct chains never share a key.
+func placementKey(path []string) string {
+	return strings.Join(path, "\x00")
+}
 
 // walk descends a declaration list, carrying the enclosing namespace/class chain
 // as scope. Scope is what disambiguates two methods of the same name on
@@ -136,8 +330,6 @@ func (p *Parser) walk(node *sitter.Node, content []byte, relPath string, scope [
 }
 
 func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope []string, out emit) {
-	topLevel := len(scope) == 0
-
 	switch node.Type() {
 	case "namespace_definition":
 		// A namespace is recorded as a type rather than a package: the package
@@ -147,7 +339,7 @@ func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope 
 		if name != "" {
 			entity := p.newEntity(ast.TypeType, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, place{lexical: scope}, true)
 		}
 		if body := node.ChildByFieldName("body"); body != nil {
 			p.walk(body, content, relPath, append(scope, name), out)
@@ -171,21 +363,21 @@ func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope 
 		if name := nodeText(node.ChildByFieldName("name"), content); name != "" {
 			entity := p.newEntity(ast.TypeEnum, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, place{lexical: scope}, false)
 		}
 
 	case "alias_declaration":
 		if name := nodeText(node.ChildByFieldName("name"), content); name != "" {
 			entity := p.newEntity(ast.TypeType, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, place{lexical: scope}, false)
 		}
 
 	case "type_definition":
 		if name := declaratorName(node.ChildByFieldName("declarator"), content); name != "" {
 			entity := p.newEntity(ast.TypeType, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, place{lexical: scope}, false)
 		}
 
 	case "function_definition", "declaration", "field_declaration":
@@ -198,7 +390,7 @@ func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope 
 				entity.Signature = name + params.Content(content)
 			}
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, place{lexical: scope}, false)
 		}
 
 	case "preproc_ifdef", "preproc_if", "preproc_else", "preproc_elif",
@@ -240,7 +432,7 @@ func (p *Parser) classEntity(node *sitter.Node, content []byte, relPath string, 
 	entity := p.newEntity(entityType, name, relPath, scope, node)
 	entity.DocComment = docComment(node, content)
 	entity.Extends = baseClasses(node, content)
-	out(entity, len(scope) == 0)
+	out(entity, place{lexical: scope}, true)
 	p.walk(body, content, relPath, append(scope, name), out)
 }
 
@@ -251,8 +443,6 @@ func (p *Parser) callableOrField(node *sitter.Node, content []byte, relPath stri
 	if declarator == nil {
 		return
 	}
-	topLevel := len(scope) == 0
-
 	if fn := functionDeclarator(declarator); fn != nil {
 		inner := fn.ChildByFieldName("declarator")
 		name, extraScope := callableName(inner, content)
@@ -273,7 +463,7 @@ func (p *Parser) callableOrField(node *sitter.Node, content []byte, relPath stri
 		entity.ID = p.overloadID(entityType, name, relPath, effectiveScope, fn, content)
 		entity.Signature = functionSignature(node, fn, content)
 		entity.DocComment = docComment(node, content)
-		out(entity, topLevel)
+		out(entity, place{lexical: scope, qual: extraScope}, false)
 		return
 	}
 
@@ -283,7 +473,7 @@ func (p *Parser) callableOrField(node *sitter.Node, content []byte, relPath stri
 	}
 	entity := p.newEntity(ast.TypeVar, name, relPath, scope, node)
 	entity.DocComment = docComment(node, content)
-	out(entity, topLevel)
+	out(entity, place{lexical: scope}, false)
 }
 
 // callableName returns a callable's name and any scope its declarator carries.
