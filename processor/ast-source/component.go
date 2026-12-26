@@ -113,6 +113,9 @@ type pathWatcher struct {
 	// pendingContainers holds the changed paths of a container publish the
 	// publisher refused, retried by the next one (fileset.go).
 	pendingContainers []string
+	// detached holds the root-relative paths a full pass stopped reaching
+	// while they stay on disk, stat'ed by each sweep (syncDetached, #445).
+	detached map[string]bool
 
 	// lifecycleCurrent is set once a periodic sweep has announced this path
 	// to the staleness pass, and cleared by anything that could give the pass
@@ -130,6 +133,10 @@ type pathWatcher struct {
 	// sent (UnixNano; 0 before the first), so a sweep can resync after
 	// lifecycleResyncInterval without seeing a change.
 	lastLifecyclePass atomic.Int64
+	// sweepPassInFlight is set while a pass the periodic sweep sent awaits its
+	// reply, so a sweep that ticks meanwhile sends no second request for the
+	// root and leaves the due state for the first sweep after the reply (#446).
+	sweepPassInFlight atomic.Bool
 	// editPassWaiting is set while a worker waits for the publisher to settle
 	// before an edit's staleness pass; editPassDirty records an edit that
 	// worker has not yet waited for (triggerLifecycleAfterSettle).
@@ -894,17 +901,19 @@ func (c *Component) performFullIndex(ctx context.Context) {
 		// something changed since, a trigger failed, or the last successful
 		// pass is lifecycleResyncInterval old (#438).
 		//
-		// shortcut: a path under a nested git boundary that appears after its
-		// files were indexed drops out of the walk and its watch events, so a
-		// delete inside it converges within lifecycleResyncInterval rather
-		// than on the next sweep; upgrade when #445 is picked up.
-		//
 		// shortcut: a pass that runs before this sweep's buffered entitypub
 		// writes land converges within lifecycleResyncInterval rather than on
 		// the next sweep; upgrade if that lag is observed to matter, or when
 		// the pass can read the publisher's settled state.
-		if c.lifecycleDue(pw) {
-			c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+		//
+		// A sweep that ticks while its last pass awaits a reply skips the due
+		// check, so a change or failure it would consume is still due after.
+		if !pw.sweepPassInFlight.Load() && c.lifecycleDue(pw) {
+			pw.sweepPassInFlight.Store(true)
+			c.workers.Go(func() {
+				defer pw.sweepPassInFlight.Store(false)
+				c.sendLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+			})
 		}
 	}
 
@@ -973,8 +982,10 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 	semsourceast.BuildHierarchy(results, c.authority, pw.scopedSystem)
 	pw.filesMu.Lock()
 	setChanged := pw.replaceFiles(results)
+	dropped := pw.droppedPaths(setChanged)
 	c.publishContainers(ctx, pw, setChanged, true, true, true)
 	pw.filesMu.Unlock()
+	detachedGone := pw.syncDetached(dropped)
 
 	accepted := true
 	for _, result := range results {
@@ -1008,8 +1019,9 @@ func (c *Component) reindexPathGuarded(ctx context.Context, pw *pathWatcher, gua
 
 	// A path added or gone since the last pass (a delete no watch event saw,
 	// with watch off or while it was down, including of a file that no longer
-	// parses) or a republished file is news to the staleness pass.
-	if len(setChanged) > 0 || failedChanged || published > 0 {
+	// parses), a delete of a file the walk no longer reaches (#445), or a
+	// republished file is news to the staleness pass.
+	if len(setChanged) > 0 || failedChanged || detachedGone || published > 0 {
 		pw.lifecycleCurrent.Store(false)
 	}
 	return scanned, published, nil

@@ -297,7 +297,11 @@ func TestLifecyclePassJudgesConfigFilesByTheirAbsolutePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The live manifest's manifest entity declares its dependency (#421 D1).
+	manifest := cfgEntity("acme.semsource.sys.config.manifest.go-mod", present, false)
+	manifest.Triples = append(manifest.Triples, message.Triple{Subject: manifest.ID, Predicate: source.ConfigDeclares, Object: "dep-of-live"})
 	toMark, toClear, _ := decideLifecycleActions([]gtypes.EntityState{
+		manifest,
 		cfgEntity("dep-of-live", present, true),
 		cfgEntity("dep-of-gone", gone, false),
 		codeEntityAt("code", "run.go", true),

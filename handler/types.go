@@ -120,6 +120,13 @@ type EntityState struct {
 	// derives its lifecycle owner key from it. Empty when the entity did not
 	// come from a filesystem root.
 	Root string
+
+	// ReconcileFirstPublish asks a watching source to reconcile this entity's
+	// first publish after a start, even though the source does not know its
+	// content changed. Not a graph fact. Set only on config manifest roots,
+	// whose listing must drop what a manifest stopped declaring while the
+	// source was down (#421 D5).
+	ReconcileFirstPublish bool
 }
 
 // ChangeEvent is emitted by a handler's Watch channel when a source change is detected.

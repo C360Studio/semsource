@@ -104,8 +104,11 @@ func TestConfigHandler_Watch_DockerfileEditAndDelete(t *testing.T) {
 
 	write("FROM alpine:3.20\nEXPOSE 9090\n")
 	edit := next()
-	if edit.Operation == handler.OperationDelete || len(edit.EntityStates) != 1 {
-		t.Fatalf("edit = %s with %d entity states, want a create or modify with the one image", edit.Operation, len(edit.EntityStates))
+	// The image, then the Dockerfile's manifest entity (#421 D1).
+	if edit.Operation == handler.OperationDelete || len(edit.EntityStates) != 2 ||
+		!strings.Contains(edit.EntityStates[0].ID, ".config.image.") ||
+		!strings.Contains(edit.EntityStates[1].ID, ".config.manifest.") {
+		t.Fatalf("edit = %s with %d entity states, want a create or modify with the image and the manifest entity", edit.Operation, len(edit.EntityStates))
 	}
 	var ports []any
 	for _, tr := range edit.EntityStates[0].Triples {

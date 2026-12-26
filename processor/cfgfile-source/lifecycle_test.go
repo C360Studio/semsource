@@ -30,15 +30,16 @@ func TestCfgfileEveryPublishedEntityCarriesOwnerAndManifestPath(t *testing.T) {
 
 	owner := source.EntityLifecycleOwner + "=" + graph.LifecycleOwner("cfgfile-source", root)
 	published := f.groupStatements()
-	if len(published) != 4 {
-		t.Fatalf("published %d entities, want module + 2 deps + image", len(published))
+	// Each manifest also publishes its manifest entity (#421 D1).
+	if len(published) != 6 {
+		t.Fatalf("published %d entities, want module + 2 deps + image + 2 manifest entities", len(published))
 	}
 	for subject, stmts := range published {
 		if !slices.Contains(stmts, owner) {
 			t.Errorf("%s carries no %s", subject, owner)
 		}
 		want := source.ConfigFilePath + "=" + gomod
-		if strings.Contains(subject, ".config.image.") {
+		if strings.Contains(subject, ".config.image.") || strings.Contains(subject, ".config.manifest.dockerfile-") {
 			want = source.ConfigFilePath + "=" + docker
 		}
 		if !slices.Contains(stmts, want) {

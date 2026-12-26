@@ -46,6 +46,12 @@ const (
 	// file. The symbol carries the path of a file that is present, so only
 	// the containment edges show it (#458).
 	LifecycleReasonSymbolRemoved = "symbol_removed"
+	// LifecycleReasonDeclarationRemoved marks a config entity (a dependency,
+	// POM module, base image or a renamed-away root) whose manifest still
+	// exists but whose latest successful parse no longer declares it. The
+	// entity carries the path of a manifest that is present, so only the
+	// manifest entity's declaration listing shows it (#421).
+	LifecycleReasonDeclarationRemoved = "declaration_removed"
 )
 
 // lifecycleTriggerTimeout bounds one request/reply round trip to the

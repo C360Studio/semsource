@@ -165,6 +165,20 @@ ideas (#638, #639).
 already stored are cleared only by a fresh store, and nothing refuses a kept
 one. No entity ID changes.
 
+- **A dependency removed from a manifest that still exists goes stale** (#421,
+  OpenSpec `cfgfile-manifest-stale`). A dependency, Maven module or Dockerfile
+  base image that a `go.mod`, `package.json`, `pom.xml`, `build.gradle` or
+  `Dockerfile` no longer declares is kept and marked
+  `entity.lifecycle.stale` with reason `declaration_removed` once the save is
+  picked up, and is cleared if it is declared again; so is a module, package or
+  project entity the file was renamed away from. Each manifest file is now one
+  `config.manifest` entity, titled with its relative path, that lists with
+  `source.config.declares` what its latest successful parse declared; a file
+  that fails to parse changes nothing. A watching config source reconciles each
+  manifest's own entities once at start, so something removed while SemSource
+  was stopped is marked by the start's sweep. An entity orphaned before the
+  upgrade is marked at its manifest's next parse, if that manifest still
+  exists. No entity ID changes.
 - **Java and Python types link to the nearest definition** (#804, OpenSpec
   `nearest-scope-type-binding`). A Java field, parameter or return type now
   links to a type nested in its own class, an enclosing class or an ancestor

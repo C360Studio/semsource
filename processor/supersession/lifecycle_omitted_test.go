@@ -25,6 +25,9 @@ const (
 	svcModule = "acme.semsource.svc-cfg.config.module.svc"
 	svcDep    = "acme.semsource.svc-cfg.config.dependency.d1"
 	svcOwner  = "cfgfile-source/svc"
+	// svcManifest is the file's manifest entity, which declares the other two
+	// (#421 D1).
+	svcManifest = "acme.semsource.svc-cfg.config.manifest.go-mod"
 )
 
 // exactReadMutator is replayMutator with its exact-ID reads and its writes
@@ -67,6 +70,15 @@ func manifestEntity(id, manifest, owner string) gtypes.EntityState {
 	}}
 }
 
+// declaringEntity is a manifest entity declaring ids.
+func declaringEntity(id, manifest, owner string, ids ...string) gtypes.EntityState {
+	e := manifestEntity(id, manifest, owner)
+	for _, d := range ids {
+		e.Triples = append(e.Triples, message.Triple{Subject: id, Predicate: source.ConfigDeclares, Object: d, Datatype: message.EntityReferenceDatatype})
+	}
+	return e
+}
+
 // omissionStep is one lifecycle pass. The listing it enumerates is the store's
 // current contents less omit, the entities a prefix listing skipped although
 // they exist for the whole listing (#424).
@@ -84,8 +96,8 @@ type omissionStep struct {
 // spec: openspec/specs/entity-staleness/spec.md#Requirement: Config-file entities go stale with their manifest
 // spec: openspec/specs/entity-staleness/spec.md#Requirement: A staleness sweep judges only the entities its own root produced
 func TestLifecyclePassJudgesMarkedEntitiesTheListingOmitted(t *testing.T) {
-	// Every case starts as the manifest's deletion leaves it: both entities marked.
-	deleted := omissionStep{wantWrites: []string{svcDep, svcModule}}
+	// Every case starts as the manifest's deletion leaves it: every entity marked.
+	deleted := omissionStep{wantWrites: []string{svcDep, svcManifest, svcModule}}
 	unavailable := &projection.MutationError{
 		Operation: projection.MutationOperationReadAuthoritative, Kind: projection.MutationUnavailable,
 		Class: errs.ErrorTransient, Commit: projection.CommitNotCommitted, Err: errors.New("nats: timeout"),
@@ -99,20 +111,20 @@ func TestLifecyclePassJudgesMarkedEntitiesTheListingOmitted(t *testing.T) {
 		{
 			name: "re-create clears an entity the listing omitted",
 			steps: []omissionStep{deleted,
-				{manifest: true, omit: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcDep, svcModule}},
+				{manifest: true, omit: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcDep, svcManifest, svcModule}},
 			},
 		},
 		{
 			name: "a pass after the clear reads nothing",
 			steps: []omissionStep{deleted,
-				{manifest: true, omit: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcDep, svcModule}},
+				{manifest: true, omit: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcDep, svcManifest, svcModule}},
 				{manifest: true, omit: []string{svcDep}},
 			},
 		},
 		{
 			name: "an omitted entity that is gone is forgotten without a write or an error",
 			steps: []omissionStep{deleted,
-				{manifest: true, drop: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcModule}},
+				{manifest: true, drop: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcManifest, svcModule}},
 				{manifest: true},
 			},
 		},
@@ -121,19 +133,19 @@ func TestLifecyclePassJudgesMarkedEntitiesTheListingOmitted(t *testing.T) {
 			steps: []omissionStep{deleted,
 				{system: "web-cfg", manifest: true, omit: []string{svcDep}},
 			},
-			wantStale: []string{svcDep, svcModule},
+			wantStale: []string{svcDep, svcManifest, svcModule},
 		},
 		{
 			name: "an omitted entity of another owner is not read",
 			steps: []omissionStep{deleted,
 				{owner: "cfgfile-source/web", manifest: true, omit: []string{svcDep}},
 			},
-			wantStale: []string{svcDep, svcModule},
+			wantStale: []string{svcDep, svcManifest, svcModule},
 		},
 		{
 			name: "a failed exact read fails the pass and the next pass reads again",
 			steps: []omissionStep{deleted,
-				{manifest: true, omit: []string{svcDep}, readErr: unavailable, wantReads: []string{svcDep}, wantWrites: []string{svcModule}, wantErr: true},
+				{manifest: true, omit: []string{svcDep}, readErr: unavailable, wantReads: []string{svcDep}, wantWrites: []string{svcManifest, svcModule}, wantErr: true},
 				{manifest: true, omit: []string{svcDep}, wantReads: []string{svcDep}, wantWrites: []string{svcDep}},
 			},
 		},
@@ -143,8 +155,9 @@ func TestLifecyclePassJudgesMarkedEntitiesTheListingOmitted(t *testing.T) {
 			root := t.TempDir()
 			manifest := filepath.Join(root, "svc", "go.mod")
 			m := &exactReadMutator{replayMutator: &replayMutator{entities: map[string]gtypes.EntityState{
-				svcModule: manifestEntity(svcModule, manifest, svcOwner),
-				svcDep:    manifestEntity(svcDep, manifest, svcOwner),
+				svcModule:   manifestEntity(svcModule, manifest, svcOwner),
+				svcDep:      manifestEntity(svcDep, manifest, svcOwner),
+				svcManifest: declaringEntity(svcManifest, manifest, svcOwner, svcModule, svcDep),
 			}}}
 			p := &replayRequester{}
 			c := replayComponent(p, nil)

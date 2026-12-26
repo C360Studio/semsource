@@ -30,6 +30,14 @@ func (s *sentContent) differs(id string, sum [sha256.Size]byte) bool {
 	return ok && prev != sum
 }
 
+// seen reports whether this process has sent id before.
+func (s *sentContent) seen(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.sums[id]
+	return ok
+}
+
 // record notes a publish the publisher accepted. Called only after Send
 // succeeds, so a refused publish is compared again next time.
 func (s *sentContent) record(id string, sum [sha256.Size]byte) {

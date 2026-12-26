@@ -32,6 +32,7 @@ func TestConfigPredicatesRegistered(t *testing.T) {
 		ConfigRequires,
 		ConfigDepends,
 		ConfigContains,
+		ConfigDeclares,
 	}
 
 	for _, pred := range predicates {
@@ -80,6 +81,7 @@ func TestConfigPredicateDataTypes(t *testing.T) {
 		{ConfigRequires, "entity_id"},
 		{ConfigDepends, "entity_id"},
 		{ConfigContains, "entity_id"},
+		{ConfigDeclares, "entity_id"},
 	}
 
 	for _, tt := range tests {
@@ -162,6 +164,7 @@ func TestConfigPredicateConstantValues(t *testing.T) {
 		{"ConfigRequires", ConfigRequires, "source.config.requires"},
 		{"ConfigDepends", ConfigDepends, "source.config.depends"},
 		{"ConfigContains", ConfigContains, "source.config.contains"},
+		{"ConfigDeclares", ConfigDeclares, "source.config.declares"},
 	}
 
 	for _, c := range checks {
