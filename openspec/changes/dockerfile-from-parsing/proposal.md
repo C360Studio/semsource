@@ -1,6 +1,7 @@
 # Dockerfile base images are read from each FROM instruction's image reference
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:34ceaa2a158c
 
 Track: design (adds a Requirement to `config-dependency-extraction`). One parser (`handler/cfgfile/parsers.go`,
 `ParseDockerfile`) and `imageName` (`entities.go`) change; no predicate, setting or ID scheme changes.
