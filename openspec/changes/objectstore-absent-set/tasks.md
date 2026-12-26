@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta. Hold: OPEN-Q proposal awaits owner approval
+- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta.
 
 ## 1. Tests (`processor/objectstore-source`; each fails on main unless marked a guard; each cites its scenario)
 

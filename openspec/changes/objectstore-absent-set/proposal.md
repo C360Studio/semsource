@@ -1,6 +1,7 @@
 # An object-store source names every gone object in each retraction
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:18cd5bf71ec1
 
 Track: design (adds an `object-store-source` Requirement and a graph read at start, a boot path). No gate file.
 
