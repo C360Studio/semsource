@@ -2,6 +2,7 @@ package docsource
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -52,8 +53,9 @@ type rootsFixture struct {
 	listTimeout time.Duration
 }
 
-// RequestClassified answers the graph listing a sweep checks first.
-func (f *rootsFixture) RequestClassified(_ context.Context, _ string, _ []byte, timeout time.Duration) ([]byte, error) {
+// RequestClassified answers the graph listing a sweep checks first, and a
+// listing of a system's stored entities.
+func (f *rootsFixture) RequestClassified(_ context.Context, _ string, data []byte, timeout time.Duration) ([]byte, error) {
 	f.mu.Lock()
 	f.listTimeout = timeout
 	f.mu.Unlock()
@@ -64,7 +66,20 @@ func (f *rootsFixture) RequestClassified(_ context.Context, _ string, _ []byte, 
 		f.listErrs--
 		return nil, errors.New("no responders available for request")
 	}
-	return []byte(`{"entities":[]}`), nil
+	var req gtypes.PrefixQueryRequest
+	if err := json.Unmarshal(data, &req); err != nil {
+		return nil, err
+	}
+	resp := gtypes.PrefixQueryResponse{Entities: []gtypes.EntityState{}}
+	if strings.Count(req.Prefix, ".") == 2 { // a system, not the whole deployment
+		for id, e := range f.stored {
+			if strings.HasPrefix(id, req.Prefix+".") {
+				resp.Entities = append(resp.Entities, *e.Entity)
+			}
+		}
+	}
+	resp.Total = len(resp.Entities)
+	return json.Marshal(resp)
 }
 
 func newRootsFixture(t *testing.T, roots ...string) *rootsFixture {
@@ -138,19 +153,37 @@ func (f *rootsFixture) ReadAuthoritative(_ context.Context, id string) (*gtypes.
 	return nil, errors.New("entity not found")
 }
 
-// store puts a single-file root's document in the graph, owned by owner.
+// store puts a single-file root's document in the graph, owned by owner, in
+// place of anything stored before.
 func (f *rootsFixture) store(root, owner string) {
 	f.t.Helper()
-	id, err := dochandler.DocumentEntityID(f.c.authority, dochandler.SystemSlug("", root), ".")
+	f.mu.Lock()
+	f.stored = nil
+	f.mu.Unlock()
+	f.storeDoc(root, ".", owner, false)
+}
+
+// storeDoc adds root's document at path to the graph, owned by owner and
+// carrying the staleness marker when stale.
+func (f *rootsFixture) storeDoc(root, path, owner string, stale bool) {
+	f.t.Helper()
+	id, err := dochandler.DocumentEntityID(f.c.authority, dochandler.SystemSlug("", root), path)
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	triples := []message.Triple{
+		{Subject: id, Predicate: source.DocFilePath, Object: path},
+		{Subject: id, Predicate: source.EntityLifecycleOwner, Object: owner},
+	}
+	if stale {
+		triples = append(triples, message.Triple{Subject: id, Predicate: source.EntityLifecycleStale, Object: graph.LifecycleReasonPathMissing})
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.stored = map[string]*gtypes.ExactEntity{id: {Entity: &gtypes.EntityState{ID: id, Triples: []message.Triple{
-		{Subject: id, Predicate: source.DocFilePath, Object: "."},
-		{Subject: id, Predicate: source.EntityLifecycleOwner, Object: owner},
-	}}}}
+	if f.stored == nil {
+		f.stored = map[string]*gtypes.ExactEntity{}
+	}
+	f.stored[id] = &gtypes.ExactEntity{Entity: &gtypes.EntityState{ID: id, Triples: triples}}
 }
 
 func (f *rootsFixture) start() {
@@ -1079,6 +1112,64 @@ func TestMissingDirectoryIsNotTakenForAnEarlierFile(t *testing.T) {
 	mustRemove(t, root)
 	f.tick(1)
 	f.sweeps(root)
+}
+
+// After a restart, a missing root whose graph holds both its single-file
+// document and documents under it is a deleted file only when the file came
+// last. The sweep of whichever came last marked what the other left (#742).
+// spec: entity-staleness / An unavailable docs root does not hold back its siblings
+func TestRestartTellsADirectoryFromAnEarlierFile(t *testing.T) {
+	setup := func(t *testing.T, fileStale, childStale bool) (*rootsFixture, string) {
+		base := t.TempDir()
+		root := filepath.Join(base, "notes.md")
+		f := newRootsFixture(t, root)
+		owner := graph.LifecycleOwner("doc-source", root)
+		f.store(root, owner)
+		f.storeDoc(root, ".", owner, fileStale)
+		f.storeDoc(root, "child.md", owner, childStale)
+		return f, root
+	}
+	t.Run("directory last", func(t *testing.T) {
+		f, root := setup(t, true, false)
+		f.start()
+		f.tick(2)
+		f.quiet("a tick with the directory missing")
+		f.absent(root)
+		if got, e := f.c.currentPhase(), f.c.seed.LastError(); got != "ingesting" || e == nil || !strings.Contains(e.Message, root) {
+			t.Errorf("phase, error = %s, %+v, want ingesting and one naming %s", got, e, root)
+		}
+		f.write(root, "child.md", docBody)
+		f.tick(1)
+		f.sweeps(root)
+		if e := f.c.seed.LastError(); e != nil {
+			t.Errorf("last error after the directory is back = %+v, want none", e)
+		}
+	})
+	for name, stale := range map[string]bool{
+		"file last":                    false, // its sweep cleared the file's marker
+		"file deleted, then a restart": true,  // the deleted file's sweep marked both
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, root := setup(t, stale, true)
+			// Another source's document under the same system says nothing.
+			f.storeDoc(root, "other.md", "doc-source:/elsewhere", false)
+			f.start()
+			f.sweeps(root)
+			if got, e := f.c.currentPhase(), f.c.seed.LastError(); got != "watching" || e != nil {
+				t.Errorf("phase, error = %s, %+v, want watching, none", got, e)
+			}
+		})
+	}
+	t.Run("failed listing", func(t *testing.T) {
+		f, root := setup(t, true, true)
+		f.listErrs = 1 << 20
+		f.start()
+		f.tick(1)
+		f.quiet("a tick that cannot list the root")
+		if e := f.c.seed.LastError(); e == nil || !strings.Contains(e.Message, root) {
+			t.Errorf("last error = %+v, want one naming %s", e, root)
+		}
+	})
 }
 
 // A deleted file whose directory goes too is unavailable, and says so, until
