@@ -12,6 +12,7 @@ import (
 	"github.com/c360studio/semengine/message"
 
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/handler/objectstore"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -366,4 +367,36 @@ func TestConfirm_ABusyBucketDrainsWhileChangesContinue(t *testing.T) {
 		}
 	}
 	f.reply(nil)
+}
+
+// TestOwnedDocs_OnlyFileMarkersCountAsClearable: file_deleted and path_missing
+// are the markers a present judgement clears, so they alone make a listed
+// document owe a clear, or a restored one held gone (#891 D3, review round 1).
+// Any marker confirms a mark; another bucket's document is not this source's.
+//
+// spec: object-store-source / A retraction names each change the graph has not yet shown
+func TestOwnedDocs_OnlyFileMarkersCountAsClearable(t *testing.T) {
+	f := newRetractFixture(t)
+	docs := ownedDocs([]gtypes.EntityState{
+		f.marked("reports/fd.md", graph.LifecycleReasonFileDeleted),
+		f.marked("reports/pm.md", graph.LifecycleReasonPathMissing),
+		f.marked("reports/sr.md", graph.LifecycleReasonSourceRemoved),
+		f.doc("reports/live.md", f.c.owner()),
+		f.doc("reports/other.md", graph.LifecycleOwner("objectstore-2", "other")),
+	}, f.c.owner())
+
+	want := map[string]objectstore.DocState{
+		"reports/fd.md":   {Marked: true, FileMarked: true},
+		"reports/pm.md":   {Marked: true, FileMarked: true},
+		"reports/sr.md":   {Marked: true},
+		"reports/live.md": {},
+	}
+	if len(docs) != len(want) {
+		t.Fatalf("ownedDocs = %v, want %v", docs, want)
+	}
+	for key, state := range want {
+		if got, ok := docs[key]; !ok || got != state {
+			t.Errorf("%s = %+v (%v), want %+v", key, got, ok, state)
+		}
+	}
 }

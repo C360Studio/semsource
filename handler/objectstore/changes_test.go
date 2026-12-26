@@ -496,3 +496,46 @@ func TestTracker_OutboxesFollowSettleAndConfirm(t *testing.T) {
 		t.Errorf("Gone() = %v, want a, b, c still known gone", got)
 	}
 }
+
+// TestTracker_ARestoreDuringTheStartUpReadIsCleared: an object deleted and
+// marked before the service started is restored while the start-up graph read
+// runs. Whether the running poll records it before or after Reconcile, its
+// completed listing queues the clear, an unchanged poll does not lose it, and
+// confirmation retires it (review round 1 on PR #896). Which file marker the
+// document carries (file_deleted or path_missing) is mapped to OwnedDoc.Marked
+// by ownedDocs, pinned in objectstore-source's TestOwnedDocs test.
+//
+// spec: object-store-source / A retraction names each change the graph has not yet shown
+func TestTracker_ARestoreDuringTheStartUpReadIsCleared(t *testing.T) {
+	const key = "reports/a.md"
+	for _, recordFirst := range []bool{true, false} {
+		tracker := objectstore.NewTracker()
+		tracker.Settle(set(), nil) // the seed listing lacks a
+		if recordFirst {
+			tracker.Record(key, "etag")
+		}
+		if err := tracker.Reconcile([]objectstore.OwnedDoc{{Key: key, Marked: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if !recordFirst {
+			tracker.Record(key, "etag")
+		}
+		tracker.Settle(set(key), nil) // the poll that restored a completes
+		tracker.Settle(set(key), nil) // and an unchanged one follows
+
+		absent, present := tracker.Changes(2000)
+		if len(absent) != 0 || !slices.Equal(present, []string{key}) {
+			t.Fatalf("record first=%v: Changes = %v / %v, want [] / [%s]", recordFirst, absent, present, key)
+		}
+		if got := tracker.Gone(); len(got) != 0 {
+			t.Errorf("record first=%v: Gone() = %v, want none", recordFirst, got)
+		}
+		if obs := tracker.Observed(); obs[key] != "etag" {
+			t.Errorf("record first=%v: token = %q, want etag kept", recordFirst, obs[key])
+		}
+		// The clear is seen: nothing is left to send.
+		if progress, done := tracker.Confirm(nil, present, map[string]objectstore.DocState{key: {}}); !progress || !done {
+			t.Errorf("record first=%v: Confirm = (%v, %v), want progress and done", recordFirst, progress, done)
+		}
+	}
+}

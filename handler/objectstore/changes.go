@@ -306,8 +306,14 @@ func (t *Tracker) Reconcile(owned []OwnedDoc) error {
 			continue
 		}
 		if _, known := t.observed[key]; known {
-			// Recorded by a pass that completed after the listing was kept;
-			// the next pass decides it.
+			// Recorded by a pass still running, or completed, after the
+			// listing was kept: the next completed pass decides it. A marked
+			// document is held gone meanwhile, so that pass, listing the key,
+			// queues its clear rather than leaving the marker on a restored
+			// object (review round 1 on PR #896).
+			if doc.Marked {
+				t.gone[key] = struct{}{}
+			}
 			continue
 		}
 		t.gone[key] = struct{}{}

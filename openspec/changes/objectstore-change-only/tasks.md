@@ -38,4 +38,8 @@
 
 - [x] 3.1 `task verify`, `go test -race ./processor/supersession/... ./processor/objectstore-source/... ./handler/objectstore/...`,
   `scripts/ateam mutate` on the `keep` branch and `Confirm`.
-- [ ] 3.2 Archive this change in a document-only commit after the approving review record.
+- [x] 3.2 Review round 1 (REQUEST CHANGES at d8724ed): `Tracker.Reconcile` holds a file-marked owned key gone when
+  a running poll already recorded it, so the completed listing that shows the restored object queues its clear;
+  regression test for both orderings with an unchanged poll and confirmation, and `ownedDocs` pinned for
+  `file_deleted`/`path_missing`.
+- [ ] 3.3 Archive this change in a document-only commit after the approving review record.
