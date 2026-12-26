@@ -38,4 +38,4 @@
 
 ## 3. Archive
 
-- [ ] 3.1 After the approving review record, archive this change in a document-only commit.
+- [x] 3.1 After the approving review record, archive this change in a document-only commit.
