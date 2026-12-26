@@ -42,4 +42,4 @@
 
 - [x] 3.1 `task verify`, `task lint` (exit code), unit tests of touched packages, `-race` on cfgfile-source and
   supersession, integration test 1.6; `ateam mutate` on the verdict and trigger code.
-- [ ] 3.2 Archive the change after the approving review record (MODIFIED blocks keep every scenario title).
+- [x] 3.2 Archive the change after the approving review record (MODIFIED blocks keep every scenario title).

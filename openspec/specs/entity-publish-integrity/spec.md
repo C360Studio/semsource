@@ -246,7 +246,7 @@ log lines.
   surfaces
 
 ### Requirement: A republish leaves exactly the statements the source last emitted
-When a reconcile-enabled publisher republishes an entity ID whose producer knows the source content changed, the entity's `semsource` statements in contract group `source` SHALL converge to exactly the group statements that publish carried, so a predicate the source stopped emitting is removed. The publisher MUST follow each successful stream publish of a payload not marked `SkipReconcile` with one reconcile of group `source` for that entity, and MUST NOT touch statements outside the group or from any other source. A producer SHALL mark `SkipReconcile` every publish whose content it does not know changed, including the first pass after a start.
+When a reconcile-enabled publisher republishes an entity ID whose producer knows the source content changed, its `semsource` statements in contract group `source` SHALL converge to exactly what that publish carried. Each successful stream publish not marked `SkipReconcile` MUST be followed by one reconcile of group `source`, touching no other group or source. Producers SHALL mark `SkipReconcile` when change is unknown, even on the first pass after a start, except a watched cfgfile manifest root.
 
 #### Scenario: A dropped call and doc comment are removed
 - **GIVEN** ast-source has published function `Run` with `code.relationship.calls` and `code.doc.comment`
@@ -260,7 +260,7 @@ When a reconcile-enabled publisher republishes an entity ID whose producer knows
 - **THEN** the publisher sends no reconcile request
 
 #### Scenario: An edit made while semsource was down is the known gap
-- **GIVEN** a file edited to drop a predicate while semsource was not running
+- **GIVEN** a file edited to drop a predicate while semsource was not running, on an entity other than a watched cfgfile manifest root
 - **WHEN** semsource starts and its first pass republishes the file
 - **THEN** the dropped predicate stays until the file's next edit, which reconciles it
 
@@ -490,4 +490,22 @@ unapplied entities.
 - **AND** graph-ingest applies that entity
 - **AND** once it has, the stream holds no `graph.ingest.entity` message and still holds the messages on the other
   subjects
+
+### Requirement: A watched cfgfile manifest root reconciles its first publish after a start
+On a watching config-file source, the first publish after a start of each manifest root (the `config.manifest` entity and the module, package or project entity) SHALL be reconciled on every successful parse, even with no declarations. Other cfgfile entities, other sources and `watch: false` sources SHALL keep the first-pass skip.
+
+#### Scenario: A requirement removed while down loses its edge at start
+- **GIVEN** a watched `svc/go.mod` whose only requirement `github.com/a/b` was ingested, and the source stopped
+- **WHEN** that requirement is removed and the source starts
+- **THEN** the stored module and manifest entities carry no edge to `github.com/a/b` once the publisher settles
+
+#### Scenario: A child's first publish after a start is not reconciled
+- **GIVEN** a watched config source restarting over an unchanged `svc/go.mod`
+- **WHEN** its first pass republishes the dependency entities
+- **THEN** the publisher sends no reconcile request for them
+
+#### Scenario: A frozen config source keeps the skip
+- **GIVEN** a config source with `watch: false` over a retained store
+- **WHEN** it starts and publishes its manifests
+- **THEN** the publisher sends no reconcile request
 
