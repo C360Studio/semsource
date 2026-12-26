@@ -106,6 +106,14 @@ The three media types are **alpha**: functional metadata ingestion, but not
 recently exercised and outside the current hardening focus (see the note at
 the top).
 
+An `s3` source marks a deleted object's document stale by naming every
+document the bucket has lost in each staleness request, including objects
+deleted while SemSource was stopped. That request grows with the bucket's
+deletion history: past about 10,000 deleted objects it no longer fits NATS's
+default 1 MiB message, and staleness marking for that bucket stops, logged as
+a failing lifecycle trigger. A request that names only changes is tracked in
+[#891](https://github.com/C360Studio/semsource/issues/891).
+
 ## CLI Reference
 
 ```

@@ -246,23 +246,19 @@ func TestPublishDocument_EmptyStatesIsAContractFailure(t *testing.T) {
 // makes object-key removal work at all. RootPath anchors a stat check, and an
 // object key is not a file; an empty RootPath means "mark everything in
 // scope", which is the source-removed shape, not one document's.
+//
+// spec: object-store-source / Every retraction names every object the source knows is gone
 func TestRetractionRequest_UsesTheAbsentSetNotAFilesystemRoot(t *testing.T) {
 	c := &Component{system: "artifacts"}
 	c.config.Org = "acme"
 	c.config.Bucket = "artifacts"
 
-	req, hasWork := c.retractionRequest([]objectstore.Removal{
-		{Key: "reports/q4.md", EntityID: "acme.semsource.web.artifacts.doc.reports-q4-md"},
-		{Key: "reports/old.md", EntityID: "acme.semsource.web.artifacts.doc.reports-old-md"},
-	})
-	if !hasWork {
-		t.Fatal("expected a request")
-	}
+	req := c.retractionRequest([]string{"reports/old.md", "reports/q4.md"})
 
 	if req.RootPath != "" {
 		t.Errorf("RootPath = %q — an object key cannot be stat-ed", req.RootPath)
 	}
-	if len(req.Absent) != 2 {
+	if len(req.Absent) != 2 || req.Absent[0] != "reports/old.md" || req.Absent[1] != "reports/q4.md" {
 		t.Fatalf("Absent = %v, want both keys", req.Absent)
 	}
 	if req.Org != "acme" {
@@ -278,44 +274,46 @@ func TestRetractionRequest_UsesTheAbsentSetNotAFilesystemRoot(t *testing.T) {
 	}
 }
 
-// TestRetractionRequest_NothingRemovedSendsNothing keeps this source from
-// asserting a liveness claim it did not make. An empty absent set says
-// "nothing is gone" and clears markers; no request at all says nothing.
-func TestRetractionRequest_NothingRemovedSendsNothing(t *testing.T) {
+// TestRetractionRequest_NothingGoneIsAnEmptySetNotNoClaim: an empty absent
+// set says "nothing is gone" and clears the marker of an object that came
+// back (#449); a nil one would be the remove-source shape.
+//
+// spec: object-store-source / Every retraction names every object the source knows is gone
+func TestRetractionRequest_NothingGoneIsAnEmptySetNotNoClaim(t *testing.T) {
 	c := &Component{system: "artifacts"}
 	c.config.Org = "acme"
 
-	if _, hasWork := c.retractionRequest(nil); hasWork {
-		t.Error("a pass with no removals must send no lifecycle request")
-	}
-	if _, hasWork := c.retractionRequest([]objectstore.Removal{}); hasWork {
-		t.Error("a pass with no removals must send no lifecycle request")
+	for _, gone := range [][]string{nil, {}} {
+		if req := c.retractionRequest(gone); req.Absent == nil || len(req.Absent) != 0 {
+			t.Errorf("retractionRequest(%#v).Absent = %#v, want a non-nil empty set", gone, req.Absent)
+		}
 	}
 }
 
 // TestRetractionRequest_SurvivesTheWire pairs with the field's missing
 // omitempty: the absent set has to still be an absent set when supersession
 // decodes it, or the request degrades into "mark every entity in scope".
+//
+// spec: object-store-source / Every retraction names every object the source knows is gone
 func TestRetractionRequest_SurvivesTheWire(t *testing.T) {
 	c := &Component{system: "artifacts"}
 	c.config.Org = "acme"
 
-	req, _ := c.retractionRequest([]objectstore.Removal{{Key: "reports/q4.md"}})
-
-	encoded, err := json.Marshal(req)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	var decoded graph.LifecycleRunRequest
-	if err := json.Unmarshal(encoded, &decoded); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-
-	if decoded.Absent == nil {
-		t.Fatalf("the absent set did not survive the wire: %s", encoded)
-	}
-	if decoded.RootPath != "" {
-		t.Errorf("RootPath came back as %q", decoded.RootPath)
+	for _, gone := range [][]string{{"reports/q4.md"}, {}} {
+		encoded, err := json.Marshal(c.retractionRequest(gone))
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var decoded graph.LifecycleRunRequest
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if decoded.Absent == nil || len(decoded.Absent) != len(gone) {
+			t.Fatalf("the absent set did not survive the wire: %s", encoded)
+		}
+		if decoded.RootPath != "" {
+			t.Errorf("RootPath came back as %q", decoded.RootPath)
+		}
 	}
 }
 

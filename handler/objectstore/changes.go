@@ -1,6 +1,7 @@
 package objectstore
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -143,22 +144,37 @@ func skipReason(info s3store.ObjectInfo) (SkipReason, bool) {
 }
 
 // Tracker remembers the change token of every key this source has ingested
-// successfully, for the life of the process.
+// successfully, for the life of the process, and the keys that are gone.
 //
 // State is in memory and not persisted: a restart re-ingests the prefix once,
 // which is idempotent by construction — same key, same entity ID, per-predicate
 // replace — and consistent with seeding being the first pass of the continuous
-// loop rather than a separate mode.
+// loop rather than a separate mode. What is gone is rebuilt at start-up from
+// the graph's record of this source's documents (Reconcile, #449).
 //
 // Safe for concurrent use.
 type Tracker struct {
 	mu       sync.RWMutex
 	observed map[string]string
+	// gone holds every owned key a completed listing stopped showing and no
+	// later listing showed again. A staleness request names all of it: the
+	// pass treats any path a request does not name as present (#449).
+	gone map[string]struct{}
+	// listed is the latest completed pass's listing, skipped keys included;
+	// nil until a pass completes.
+	listed map[string]struct{}
+	// changed carries one signal per settled pass or reconcile that changed
+	// gone, however many keys moved.
+	changed chan struct{}
 }
 
 // NewTracker returns an empty Tracker.
 func NewTracker() *Tracker {
-	return &Tracker{observed: make(map[string]string)}
+	return &Tracker{
+		observed: make(map[string]string),
+		gone:     make(map[string]struct{}),
+		changed:  make(chan struct{}, 1),
+	}
 }
 
 // Observed returns a copy of the recorded key-to-token map, suitable for
@@ -187,8 +203,8 @@ func (t *Tracker) Record(key, token string) {
 	t.observed[key] = token
 }
 
-// Forget drops a key, after the entities for a removed object have been
-// retracted. A key that is forgotten and later reappears ingests as new.
+// Forget drops a key from change detection. A key that is forgotten and later
+// reappears ingests as new.
 func (t *Tracker) Forget(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -204,6 +220,99 @@ func (t *Tracker) Invalidate(key string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.observed[key] = ""
+}
+
+// Settle applies a completed pass in one step: each removed key leaves change
+// detection and joins the gone set, and each listed key leaves the gone set.
+// A gone key listed again keeps the token the pass recorded for it; one the
+// pass skipped (empty, unreadable) is kept known with the empty token, so a
+// later listing that loses it still reports it removed. It signals once when
+// the gone set changed.
+func (t *Tracker) Settle(listed map[string]struct{}, removed []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	changed := false
+	for _, key := range removed {
+		delete(t.observed, key)
+		if _, gone := t.gone[key]; !gone {
+			t.gone[key] = struct{}{}
+			changed = true
+		}
+	}
+	for key := range listed {
+		if _, gone := t.gone[key]; !gone {
+			continue
+		}
+		delete(t.gone, key)
+		changed = true
+		if _, known := t.observed[key]; !known {
+			t.observed[key] = ""
+		}
+	}
+	t.listed = listed
+	if changed {
+		t.signal()
+	}
+}
+
+// ErrNoCompletedPass refuses a reconcile before any pass has completed: with
+// no listing there is nothing to compare the graph's documents against.
+var ErrNoCompletedPass = errors.New("objectstore tracker: no completed pass to reconcile against")
+
+// Reconcile merges the keys of this source's documents the graph holds,
+// compared against the latest completed listing under the same lock as Settle.
+// An owned key the listing lacks joins the gone set; one it shows is kept
+// known (with the empty token when it has none yet), so a later listing that
+// loses it reports it removed even if it was never read successfully.
+func (t *Tracker) Reconcile(owned []string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.listed == nil {
+		return ErrNoCompletedPass
+	}
+	for _, key := range owned {
+		if _, listed := t.listed[key]; listed {
+			if _, known := t.observed[key]; !known {
+				t.observed[key] = ""
+			}
+			continue
+		}
+		if _, known := t.observed[key]; known {
+			// Recorded by a pass that completed after the listing was kept;
+			// the next pass decides it.
+			continue
+		}
+		t.gone[key] = struct{}{}
+	}
+	return nil
+}
+
+// Gone returns the gone set, sorted. It is never nil: an empty set is a real
+// assertion that nothing is gone, distinct from making no claim.
+func (t *Tracker) Gone() []string {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	out := make([]string, 0, len(t.gone))
+	for key := range t.gone {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// GoneChanged signals after a pass changed the gone set. It holds at most one
+// pending signal, so a burst of changes reads as one.
+func (t *Tracker) GoneChanged() <-chan struct{} { return t.changed }
+
+// signal posts a change without blocking; t.mu must be held.
+func (t *Tracker) signal() {
+	select {
+	case t.changed <- struct{}{}:
+	default:
+	}
 }
 
 // Len returns how many keys are currently tracked.
