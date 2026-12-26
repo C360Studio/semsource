@@ -327,13 +327,16 @@ func newDockerImageEntity(authority entityid.Authority, image string, exposedPor
 
 // imageName strips an image reference's digest and tag. A colon is a tag
 // separator only after the last slash, so a registry port
-// (registry:5000/team/app) stays part of the name.
+// (registry:5000/team/app) stays part of the name; the first such colon
+// starts the tag, so a tag variable with a fallback
+// (golang:${GO_VERSION:-1.23}) still names golang (#890).
 func imageName(ref string) string {
 	if i := strings.Index(ref, "@"); i >= 0 {
 		ref = ref[:i]
 	}
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		ref = ref[:i]
+	slash := strings.LastIndex(ref, "/")
+	if i := strings.Index(ref[slash+1:], ":"); i >= 0 {
+		ref = ref[:slash+1+i]
 	}
 	return ref
 }

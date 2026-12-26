@@ -115,38 +115,128 @@ type DockerfileResult struct {
 	ExposedPorts []string
 }
 
-// ParseDockerfile parses the content of a Dockerfile.
+// ParseDockerfile parses the content of a Dockerfile. It reads logical lines
+// as Docker does (continuations joined, the `# escape=` directive honoured)
+// and takes each FROM's image after its --name=value flags and before
+// AS <name>. A FROM naming an earlier stage, or whose image name still holds
+// a build argument, yields no image (#890). A FROM of any other shape, or a
+// line the scanner cannot read whole, is an error: a shorter list would mark
+// live images declaration_removed (#421).
 func ParseDockerfile(content []byte) (*DockerfileResult, error) {
+	lines, err := dockerfileLogicalLines(content)
+	if err != nil {
+		return nil, err
+	}
 	result := &DockerfileResult{}
 	seen := make(map[string]bool)
-
-	scanner := bufio.NewScanner(bytes.NewReader(content))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		upper := strings.ToUpper(line)
-
-		if strings.HasPrefix(upper, "FROM ") {
-			rest := strings.TrimSpace(line[5:])
-			// Strip AS alias: "golang:1.21 AS builder" -> "golang:1.21"
-			if idx := strings.Index(strings.ToUpper(rest), " AS "); idx >= 0 {
-				rest = strings.TrimSpace(rest[:idx])
+	stages := make(map[string]bool)
+	for _, l := range lines {
+		fields := strings.Fields(l.text)
+		switch strings.ToUpper(fields[0]) {
+		case "FROM":
+			ref, alias, err := parseDockerFrom(fields[1:])
+			if err != nil {
+				return nil, fmt.Errorf("dockerfile line %d: %w", l.num, err)
 			}
-			if rest != "" && !seen[rest] {
-				seen[rest] = true
-				result.BaseImages = append(result.BaseImages, rest)
+			skip := stages[strings.ToLower(ref)] || strings.Contains(imageName(ref), "$")
+			if alias != "" {
+				stages[strings.ToLower(alias)] = true
 			}
-			continue
-		}
-
-		if strings.HasPrefix(upper, "EXPOSE ") {
-			port := strings.TrimSpace(line[7:])
-			if port != "" {
+			if !skip && !seen[ref] {
+				seen[ref] = true
+				result.BaseImages = append(result.BaseImages, ref)
+			}
+		case "EXPOSE":
+			if port := strings.TrimSpace(l.text[len(fields[0]):]); port != "" {
 				result.ExposedPorts = append(result.ExposedPorts, port)
 			}
 		}
 	}
-
 	return result, nil
+}
+
+// dockerLine is one logical Dockerfile instruction and the physical line it
+// starts on.
+type dockerLine struct {
+	num  int
+	text string
+}
+
+// dockerDirectiveRE matches a parser directive line, e.g. "# escape=`".
+var dockerDirectiveRE = regexp.MustCompile(`^#\s*([A-Za-z]+)\s*=\s*(\S+)\s*$`)
+
+// dockerfileLogicalLines joins continued lines and drops blank and comment
+// lines, including those inside a continuation, as Docker's parser does.
+// Parser directives are read only before the first other line.
+func dockerfileLogicalLines(content []byte) ([]dockerLine, error) {
+	escape := "\\"
+	directives := true
+	var out []dockerLine
+	var cur strings.Builder
+	continued := false
+	start := 0
+	scanner := bufio.NewScanner(bytes.NewReader(content))
+	for n := 1; scanner.Scan(); n++ {
+		raw := scanner.Text()
+		line := strings.TrimSpace(raw)
+		if directives {
+			if m := dockerDirectiveRE.FindStringSubmatch(line); m != nil {
+				if strings.EqualFold(m[1], "escape") && (m[2] == "`" || m[2] == "\\") {
+					escape = m[2]
+				}
+				continue
+			}
+			directives = false
+		}
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		if !continued {
+			start = n
+		}
+		trimmed := strings.TrimRight(raw, " \t\r")
+		if strings.HasSuffix(trimmed, escape) {
+			cur.WriteString(trimmed[:len(trimmed)-1])
+			continued = true
+			continue
+		}
+		cur.WriteString(raw)
+		out = appendDockerLine(out, start, cur.String())
+		cur.Reset()
+		continued = false
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read Dockerfile: %w", err)
+	}
+	if continued {
+		out = appendDockerLine(out, start, cur.String())
+	}
+	return out, nil
+}
+
+func appendDockerLine(out []dockerLine, num int, text string) []dockerLine {
+	if text = strings.TrimSpace(text); text != "" {
+		out = append(out, dockerLine{num: num, text: text})
+	}
+	return out
+}
+
+// parseDockerFrom reads FROM's arguments: [--name=value ...] <image> [AS <name>].
+func parseDockerFrom(args []string) (ref, alias string, err error) {
+	for len(args) > 0 && strings.HasPrefix(args[0], "--") {
+		name, value, ok := strings.Cut(args[0][2:], "=")
+		if !ok || name == "" || value == "" {
+			return "", "", fmt.Errorf("FROM flag %q is not --name=value", args[0])
+		}
+		args = args[1:]
+	}
+	switch {
+	case len(args) == 1:
+		return args[0], "", nil
+	case len(args) == 3 && strings.EqualFold(args[1], "AS"):
+		return args[0], args[2], nil
+	}
+	return "", "", fmt.Errorf("FROM %q is not [--name=value ...] <image> [AS <name>]", strings.Join(args, " "))
 }
 
 // ---------------------------------------------------------------------------
