@@ -86,6 +86,15 @@ func (p *Pass) Prefix() string {
 	return p.prefix
 }
 
+// keys returns the set of keys this pass listed, skipped ones included.
+func (p *Pass) keys() map[string]struct{} {
+	out := make(map[string]struct{}, len(p.seen))
+	for key := range p.seen {
+		out[key] = struct{}{}
+	}
+	return out
+}
+
 // Len returns how many objects the pass observed.
 func (p *Pass) Len() int {
 	if p == nil {

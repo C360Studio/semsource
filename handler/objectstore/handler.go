@@ -262,6 +262,9 @@ func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConf
 		}
 		result.Removed = append(result.Removed, Removal{Key: key, EntityID: id})
 	}
+	// The pass completed: its removals join the gone set and its listing
+	// leaves it, in one step (#449).
+	h.tracker.Settle(pass.keys(), plan.Removed)
 	return result, nil
 }
 
@@ -386,9 +389,18 @@ func (h *Handler) System(bucket string) string {
 // so the next pass does not fetch it again.
 func (h *Handler) Record(key, token string) { h.tracker.Record(key, token) }
 
-// Forget drops a key from change detection, so the next pass treats it as new.
-// Call it after publishing a retraction.
-func (h *Handler) Forget(key string) { h.tracker.Forget(key) }
+// Gone returns, sorted and never nil, every owned key a completed listing
+// stopped showing and no later listing showed again. A staleness request names
+// all of it.
+func (h *Handler) Gone() []string { return h.tracker.Gone() }
+
+// GoneChanged signals, at most once per pass, that the gone set changed.
+func (h *Handler) GoneChanged() <-chan struct{} { return h.tracker.GoneChanged() }
+
+// Reconcile merges the keys of the documents the graph holds for this source
+// into the gone set, against the latest completed listing; see
+// Tracker.Reconcile.
+func (h *Handler) Reconcile(owned []string) error { return h.tracker.Reconcile(owned) }
 
 // Invalidate makes the next pass fetch a key again while keeping it known to
 // removal detection. Call it for an object whose entities were not all

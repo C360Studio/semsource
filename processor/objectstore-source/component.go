@@ -10,15 +10,19 @@ import (
 	"github.com/c360studio/semsource/internal/workerjoin"
 	"log/slog"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/c360studio/semengine/component"
+	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/natsclient"
+	semtypes "github.com/c360studio/semengine/pkg/types"
 	"github.com/c360studio/semengine/types"
 
 	"github.com/c360studio/semsource/graph"
+	"github.com/c360studio/semsource/graph/prefixlist"
 	"github.com/c360studio/semsource/handler"
 	dochandler "github.com/c360studio/semsource/handler/doc"
 	"github.com/c360studio/semsource/handler/objectstore"
@@ -27,6 +31,7 @@ import (
 	"github.com/c360studio/semsource/internal/seedloss"
 	"github.com/c360studio/semsource/internal/seedsup"
 	"github.com/c360studio/semsource/internal/sourcestatus"
+	source "github.com/c360studio/semsource/source/vocabulary"
 	"github.com/c360studio/semsource/storage/filestore"
 	"github.com/c360studio/semsource/storage/s3store"
 )
@@ -38,6 +43,11 @@ var objectStoreSourceSchema = component.GenerateConfigSchema(reflect.TypeOf(Conf
 // lifecycle pass. Generous: it is fired off a background goroutine, never a
 // caller's synchronous path, and a full pass may enumerate many entities.
 const lifecycleTriggerTimeout = 30 * time.Second
+
+// reconcileBudget bounds the start-up listing of this source's documents, as
+// supersession bounds its own (DefaultMaxEntities). A truncated listing cannot
+// tell which documents are gone, so it reconciles nothing.
+const reconcileBudget = 200000
 
 // sourceCfg is a minimal handler.SourceConfig adapter for the object-store
 // handler. The bucket and prefix ride in the URL, which is what the existing
@@ -125,6 +135,14 @@ type Component struct {
 	// Background goroutine cancellation
 	cancelFuncs []context.CancelFunc
 	workers     workerjoin.Group
+
+	// Retraction seams (#449). Nil means the live path: the NATS client lists
+	// documents and carries the lifecycle trigger, and time.After paces retries.
+	docLister     prefixlist.Client
+	sendLifecycle func(context.Context, graph.LifecycleRunRequest) error
+	after         func(time.Duration) <-chan time.Time
+	// reconcileLimit replaces reconcileBudget when positive.
+	reconcileLimit int
 }
 
 // NewComponent creates a new objectstore-source processor component.
@@ -262,6 +280,13 @@ func (c *Component) runSeed(ctx context.Context) error {
 		"entities_published", c.entitiesPublished.Load(),
 		"tracked_objects", c.handler.Tracked())
 
+	// Started after the first completed pass, watching or not: the start-up
+	// reconcile compares the graph against that pass's listing.
+	retractCancel := c.startRetractions(ctx)
+	c.mu.Lock()
+	c.cancelFuncs = append(c.cancelFuncs, retractCancel)
+	c.mu.Unlock()
+
 	if !c.config.WatchEnabled {
 		c.publishStatusReport(ctx, "ready")
 		c.reportWhenSettled(ctx)
@@ -319,11 +344,11 @@ func (c *Component) ingestOnce(ctx context.Context) error {
 			c.handler.Invalidate(ingested.Key)
 		}
 	}
-	// A pass cut short forgets nothing: the next pass re-derives removals.
+	// Removals need nothing here: the completed pass already moved them to
+	// the tracker's gone set, which the retraction sender announces (#449).
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("object-store ingest: %w", err)
 	}
-	c.retract(ctx, result.Removed)
 	return nil
 }
 
@@ -396,27 +421,28 @@ func (c *Component) owner() string {
 	return graph.LifecycleOwner(instance, c.config.Bucket)
 }
 
-// retractionRequest builds the lifecycle request for a completed pass's
-// removals.
+// retractionRequest builds the lifecycle request naming every key the
+// tracker holds as gone.
 //
 // The absent set, not a filesystem root: object keys are not files, and the
 // pass's stat check has nothing to stat. Supersession groups by the path
 // predicate, so naming the key reaches the document AND its passages — which
 // is why this rides the existing pass rather than marking entities here.
 //
-// Pure, so what goes on the wire is directly assertable. Returns false when
-// there is nothing to retract, which is not the same as an empty absent set:
-// an empty set would assert "nothing is gone" and clear markers, and this
-// source has no business making that claim from a pass it did not run.
-func (c *Component) retractionRequest(removed []objectstore.Removal) (graph.LifecycleRunRequest, bool) {
-	if len(removed) == 0 {
-		return graph.LifecycleRunRequest{}, false
-	}
-
-	absent := make([]string, 0, len(removed))
-	for _, removal := range removed {
-		absent = append(absent, removal.Key)
-	}
+// The pass treats every owned path the set does not name as present, so the
+// set is always the whole of what is gone, never one poll's removals (#449).
+// An empty set is sent as a non-nil empty slice: "nothing is gone", which
+// clears the marker of an object that came back.
+//
+// shortcut: the request carries every gone key, and the graph keeps deleted
+// objects' documents, so the set grows with the bucket's deletion history;
+// past about 10,000 keys of 80 bytes it exceeds NATS's default 1 MiB payload
+// and every trigger is refused. Upgrade with a change-only request mode (#891).
+//
+// Pure, so what goes on the wire is directly assertable.
+func (c *Component) retractionRequest(gone []string) graph.LifecycleRunRequest {
+	absent := make([]string, 0, len(gone))
+	absent = append(absent, gone...)
 
 	return graph.LifecycleRunRequest{
 		Org:     c.config.Org,
@@ -425,43 +451,149 @@ func (c *Component) retractionRequest(removed []objectstore.Removal) (graph.Life
 		Reason:  graph.LifecycleReasonFileDeleted,
 		// Only this bucket's documents answer to its listing (#286).
 		Owner: c.owner(),
-	}, true
+	}
 }
 
-// retract announces the objects a completed pass no longer observed to the
-// staleness lifecycle pass. Called only for a pass that completed — a failed
-// pass returns before this.
-func (c *Component) retract(ctx context.Context, removed []objectstore.Removal) {
-	req, hasWork := c.retractionRequest(removed)
-	if !hasWork {
-		return
+// startRetractions starts the retraction sender and returns its cancel func.
+func (c *Component) startRetractions(ctx context.Context) context.CancelFunc {
+	sendCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	c.workers.Go(func() { c.runRetractions(sendCtx) })
+	return cancel
+}
+
+// runRetractions is the one sender of this source's staleness requests
+// (#449). It first reconciles the gone set against the graph, and until that
+// succeeds sends nothing: a request naming only what this process saw removed
+// would clear the markers of objects removed before it started. Then it sends
+// the whole gone set once, and again each time a pass changes it. One request
+// is in flight at a time; a refused or failed one stays owed and is retried
+// after one poll interval on the sender's own timer, so a source that does not
+// watch still retries.
+func (c *Component) runRetractions(ctx context.Context) {
+	after := c.after
+	if after == nil {
+		after = time.After
 	}
-
-	c.logger.Info("Objectstore-source retracting removed objects",
-		"bucket", c.config.Bucket, "keys", len(req.Absent))
-
-	// The keys are forgotten regardless of whether the trigger lands. A
-	// retraction that failed is re-derived by the next pass that still does
-	// not see the object — the lifecycle pass is convergent, so a missed
-	// trigger costs latency, not correctness. Holding the keys instead would
-	// re-announce the same removals on every pass forever.
-	for _, removal := range removed {
-		c.handler.Forget(removal.Key)
-	}
-
-	c.workers.Go(func() {
-		runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
-		defer cancel()
-		if _, err := graph.PublishLifecycleTrigger(runCtx, c.natsClient, req); err != nil {
-			// Edge-triggered (ADR-0011): when this fails, staleness marking
-			// stops and retracted documents linger as live facts.
-			c.lifecycleFailing.Enter(c.logger,
-				"staleness lifecycle trigger is failing — retractions may linger",
-				"bucket", c.config.Bucket, "error", err)
-			return
+	changed := c.handler.GoneChanged()
+	reconciled := false
+	owed := true // the start-up request, sent even when nothing is gone
+	var retry <-chan time.Time
+	for {
+		if owed && retry == nil {
+			if !reconciled {
+				reconciled = c.reconcileGone(ctx)
+			}
+			if reconciled {
+				// A change after this drain and before the snapshot is in the
+				// snapshot; one after it leaves a signal, so the set is sent again.
+				select {
+				case <-changed:
+				default:
+				}
+				owed = !c.sendGone(ctx)
+			}
+			if owed {
+				retry = after(c.config.PollInterval())
+			}
 		}
-		c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
-	})
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+			owed = true
+		case <-retry:
+			retry = nil
+		}
+	}
+}
+
+// reconcileGone lists this source's documents in the graph and merges every
+// one the latest completed listing lacks into the gone set. It reports whether
+// that succeeded; a failed or truncated listing merges nothing.
+func (c *Component) reconcileGone(ctx context.Context) bool {
+	var client prefixlist.Client = c.docLister
+	if client == nil {
+		if c.natsClient == nil {
+			return false
+		}
+		client = c.natsClient
+	}
+	budget := reconcileBudget
+	if c.reconcileLimit > 0 {
+		budget = c.reconcileLimit
+	}
+	pattern := strings.Join([]string{c.authority.Org, c.authority.Platform, c.system, "web", "doc", "*"}, ".")
+	listCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
+	defer cancel()
+	states, truncated, err := prefixlist.All(listCtx, client, gtypes.PrefixQueryRequest{Pattern: pattern}, pattern,
+		func(id string) (bool, error) { return semtypes.MatchEntityIDPattern(pattern, id) }, budget)
+	if err == nil && truncated {
+		err = fmt.Errorf("listing truncated at %d documents", budget)
+	}
+	if err == nil {
+		err = c.handler.Reconcile(ownedPaths(states, c.owner()))
+	}
+	if err != nil && ctx.Err() == nil {
+		c.lifecycleFailing.Enter(c.logger,
+			"object-store documents could not be read from the graph — no retraction is sent until they can",
+			"bucket", c.config.Bucket, "error", err)
+	}
+	return err == nil
+}
+
+// ownedPaths returns the object keys of the documents owner produced.
+func ownedPaths(states []gtypes.EntityState, owner string) []string {
+	var paths []string
+	for _, state := range states {
+		var path string
+		owned := false
+		for _, t := range state.Triples {
+			switch t.Predicate {
+			case source.EntityLifecycleOwner:
+				owned = t.Object == owner
+			case source.DocFilePath:
+				path, _ = t.Object.(string)
+			}
+		}
+		if owned && path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// sendGone sends the current gone set and reports whether it was accepted.
+func (c *Component) sendGone(ctx context.Context) bool {
+	req := c.retractionRequest(c.handler.Gone())
+	if len(req.Absent) > 0 {
+		c.logger.Info("Objectstore-source retracting removed objects",
+			"bucket", c.config.Bucket, "keys", len(req.Absent))
+	}
+	send := c.sendLifecycle
+	if send == nil {
+		send = c.publishLifecycle
+	}
+	if err := send(ctx, req); err != nil {
+		if ctx.Err() != nil {
+			return false
+		}
+		// Edge-triggered (ADR-0011): while this fails, staleness marking
+		// stops and retracted documents linger as live facts.
+		c.lifecycleFailing.Enter(c.logger,
+			"staleness lifecycle trigger is failing — retractions may linger",
+			"bucket", c.config.Bucket, "error", err)
+		return false
+	}
+	c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
+	return true
+}
+
+// publishLifecycle is the live trigger: accepted means queued.
+func (c *Component) publishLifecycle(ctx context.Context, req graph.LifecycleRunRequest) error {
+	runCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
+	defer cancel()
+	_, err := graph.PublishLifecycleTrigger(runCtx, c.natsClient, req)
+	return err
 }
 
 // startPolling starts the watch goroutine and returns its cancel func, or nil
@@ -488,7 +620,7 @@ func (c *Component) startPolling(ctx context.Context) context.CancelFunc {
 
 	// Events drained at stop are never published: invalidate their keys so
 	// the next pass fetches them again. A drained removal needs nothing — the
-	// key stays tracked, so the next pass reports it removed again.
+	// pass already moved the key to the gone set.
 	c.workers.JoinOnStop(func(joinCtx context.Context) error {
 		for {
 			select {
@@ -528,7 +660,8 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 		"entity_states", len(event.EntityStates))
 
 	if event.Operation == handler.OperationDelete {
-		c.retract(ctx, []objectstore.Removal{{Key: event.Path}})
+		// The pass that emitted this already moved the key to the gone set,
+		// and the retraction sender announces the whole set (#449).
 		return
 	}
 

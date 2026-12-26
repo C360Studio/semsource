@@ -315,3 +315,118 @@ func assertSkips(t *testing.T, got []objectstore.Skip, want map[string]objectsto
 		}
 	}
 }
+
+func set(keys ...string) map[string]struct{} {
+	out := make(map[string]struct{}, len(keys))
+	for _, k := range keys {
+		out[k] = struct{}{}
+	}
+	return out
+}
+
+func signalled(tracker *objectstore.Tracker) bool {
+	select {
+	case <-tracker.GoneChanged():
+		return true
+	default:
+		return false
+	}
+}
+
+// TestTracker_SettleMovesRemovalsToGoneInOneStep: a completed pass's removals
+// leave change detection and join the gone set together, a listed key leaves
+// the gone set, and a pass that changed it signals exactly once (#449).
+//
+// spec: object-store-source / Every retraction names every object the source knows is gone
+func TestTracker_SettleMovesRemovalsToGoneInOneStep(t *testing.T) {
+	tracker := objectstore.NewTracker()
+	if got := tracker.Gone(); got == nil || len(got) != 0 {
+		t.Fatalf("Gone() = %#v, want a non-nil empty set", got)
+	}
+	for _, k := range []string{"r/a.md", "r/b.md", "r/c.md"} {
+		tracker.Record(k, "etag-"+k)
+	}
+
+	tracker.Settle(set("r/c.md"), []string{"r/b.md", "r/a.md"})
+	if got := tracker.Gone(); len(got) != 2 || got[0] != "r/a.md" || got[1] != "r/b.md" {
+		t.Fatalf("Gone() = %v, want [r/a.md r/b.md] sorted", got)
+	}
+	if obs := tracker.Observed(); len(obs) != 1 || obs["r/c.md"] != "etag-r/c.md" {
+		t.Errorf("Observed() = %v, want only r/c.md with its token", obs)
+	}
+	if !signalled(tracker) || signalled(tracker) {
+		t.Error("a pass that removed two keys must signal exactly once")
+	}
+
+	tracker.Settle(set("r/c.md"), nil)
+	if signalled(tracker) {
+		t.Error("a pass that changed nothing signalled")
+	}
+}
+
+// TestTracker_AReturningKeyKeepsItsTokenOrStaysKnown: a gone key listed again
+// leaves the gone set. One the pass ingested keeps the token it recorded; one
+// it skipped stays known with the empty token, so a later listing that loses
+// it reports it removed (judge ruling on PR #887).
+//
+// spec: object-store-source / Every retraction names every object the source knows is gone
+func TestTracker_AReturningKeyKeepsItsTokenOrStaysKnown(t *testing.T) {
+	tracker := objectstore.NewTracker()
+	tracker.Record("r/a.md", "etag-1")
+	tracker.Record("r/b.md", "etag-1")
+	tracker.Settle(set(), []string{"r/a.md", "r/b.md"})
+	<-tracker.GoneChanged()
+
+	tracker.Record("r/a.md", "etag-2") // a re-ingested; b listed but unreadable
+	tracker.Settle(set("r/a.md", "r/b.md"), nil)
+
+	if got := tracker.Gone(); len(got) != 0 {
+		t.Fatalf("Gone() = %v, want none", got)
+	}
+	obs := tracker.Observed()
+	if obs["r/a.md"] != "etag-2" {
+		t.Errorf("r/a.md token = %q, want etag-2", obs["r/a.md"])
+	}
+	if token, known := obs["r/b.md"]; !known || token != "" {
+		t.Errorf("r/b.md = (%q, %v), want known with the empty token", token, known)
+	}
+	if !signalled(tracker) {
+		t.Error("keys leaving the gone set must signal")
+	}
+}
+
+// TestTracker_ReconcileComparesAgainstTheLatestListing: the graph's owned keys
+// the latest listing lacks join the gone set; the ones it shows stay known,
+// a token they already have kept. Before any completed pass there is nothing
+// to compare against, so it refuses.
+//
+// spec: object-store-source / Every retraction names every object the source knows is gone
+func TestTracker_ReconcileComparesAgainstTheLatestListing(t *testing.T) {
+	tracker := objectstore.NewTracker()
+	if err := tracker.Reconcile([]string{"r/x.md"}); err == nil {
+		t.Fatal("Reconcile before any completed pass must refuse")
+	}
+
+	tracker.Record("r/y.md", "etag-y")
+	tracker.Settle(set("r/y.md", "r/u.md"), nil) // u listed, never read
+	if err := tracker.Reconcile([]string{"r/x.md", "r/y.md", "r/u.md"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := tracker.Gone(); len(got) != 1 || got[0] != "r/x.md" {
+		t.Fatalf("Gone() = %v, want [r/x.md]", got)
+	}
+	obs := tracker.Observed()
+	if obs["r/y.md"] != "etag-y" {
+		t.Errorf("r/y.md token = %q, want etag-y kept", obs["r/y.md"])
+	}
+	if token, known := obs["r/u.md"]; !known || token != "" {
+		t.Errorf("r/u.md = (%q, %v), want known with the empty token", token, known)
+	}
+
+	// The next pass that loses u reports it removed.
+	store := &fakeStore{objects: []s3store.ObjectInfo{obj("r/y.md", "etag-y", 10)}}
+	if got := plan(t, store, "r/", tracker.Observed()); len(got.Removed) != 1 || got.Removed[0] != "r/u.md" {
+		t.Errorf("Removed = %v, want [r/u.md]", got.Removed)
+	}
+}
