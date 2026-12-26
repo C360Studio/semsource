@@ -178,7 +178,7 @@ func walkTriples(v any, fn func(subject, predicate string, object any)) {
 	}
 }
 
-const twoDeps = "module example.com/svc\n\ngo 1.22\n\nrequire (\n\tgithub.com/a/one v1.0.0\n\tgithub.com/b/two v2.0.0\n)\n"
+const twoDeps = "module example.com/svc\n\ngo 1.22\n\nrequire (\n\tgithub.com/a/one v1.0.0\n\tgithub.com/b/two v1.2.0\n)\n"
 const oneDep = "module example.com/svc\n\ngo 1.22\n\nrequire github.com/a/one v1.0.0\n"
 
 // The two-declaration POM folds into one dependency carrying both scopes

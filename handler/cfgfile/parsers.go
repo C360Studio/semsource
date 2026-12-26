@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"golang.org/x/mod/modfile"
 )
 
 // GoModResult holds parsed data from a go.mod file.
@@ -30,76 +32,32 @@ type GoModDep struct {
 	Indirect bool
 }
 
-// ParseGoMod parses the content of a go.mod file.
-// Returns an error if the content is empty or the module directive is missing.
+// ParseGoMod parses the content of a go.mod file with the go command's own
+// grammar (golang.org/x/mod/modfile), so a require directive is read however
+// it is spaced or commented, as in "require ( // direct", and a file the go
+// command cannot read is an error rather than a partial result. A partial
+// result would be evidence that every dependency it missed was removed (#421).
+// Returns an error if the content is empty, does not parse, or has no module
+// directive.
 func ParseGoMod(content []byte) (*GoModResult, error) {
 	if len(bytes.TrimSpace(content)) == 0 {
 		return nil, fmt.Errorf("go.mod: empty content")
 	}
-
-	result := &GoModResult{}
-	scanner := bufio.NewScanner(bytes.NewReader(content))
-	inRequire := false
-
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-
-		if strings.HasPrefix(line, "module ") {
-			result.Module = strings.TrimSpace(strings.TrimPrefix(line, "module "))
-			continue
-		}
-		if strings.HasPrefix(line, "go ") {
-			result.GoVersion = strings.TrimSpace(strings.TrimPrefix(line, "go "))
-			continue
-		}
-		if line == "require (" {
-			inRequire = true
-			continue
-		}
-		if inRequire && line == ")" {
-			inRequire = false
-			continue
-		}
-		// Single-line require: require module version
-		if strings.HasPrefix(line, "require ") {
-			rest := strings.TrimPrefix(line, "require ")
-			dep := parseRequireLine(rest)
-			if dep != nil {
-				result.Deps = append(result.Deps, *dep)
-			}
-			continue
-		}
-		if inRequire && line != "" {
-			dep := parseRequireLine(line)
-			if dep != nil {
-				result.Deps = append(result.Deps, *dep)
-			}
-		}
+	f, err := modfile.ParseLax("go.mod", content, nil)
+	if err != nil {
+		return nil, fmt.Errorf("go.mod: %w", err)
 	}
-
-	if result.Module == "" {
+	if f.Module == nil || f.Module.Mod.Path == "" {
 		return nil, fmt.Errorf("go.mod: missing module directive")
 	}
+	result := &GoModResult{Module: f.Module.Mod.Path}
+	if f.Go != nil {
+		result.GoVersion = f.Go.Version
+	}
+	for _, r := range f.Require {
+		result.Deps = append(result.Deps, GoModDep{Path: r.Mod.Path, Version: r.Mod.Version, Indirect: r.Indirect})
+	}
 	return result, nil
-}
-
-// parseRequireLine parses a single require line: "module/path v1.2.3 // indirect"
-func parseRequireLine(line string) *GoModDep {
-	// Strip inline comment
-	if idx := strings.Index(line, "//"); idx >= 0 {
-		indirect := strings.Contains(line[idx:], "indirect")
-		line = strings.TrimSpace(line[:idx])
-		parts := strings.Fields(line)
-		if len(parts) < 2 {
-			return nil
-		}
-		return &GoModDep{Path: parts[0], Version: parts[1], Indirect: indirect}
-	}
-	parts := strings.Fields(line)
-	if len(parts) < 2 {
-		return nil
-	}
-	return &GoModDep{Path: parts[0], Version: parts[1]}
 }
 
 // PackageJSONResult holds parsed data from a package.json file.
@@ -478,6 +436,11 @@ type gradleBlockScanner struct {
 	depsAt       int  // depth inside the open dependencies block; 0 = none
 	skipAt       int  // depth inside the open rule closure; 0 = none
 	blockComment bool // inside /* ... */ at the current position
+	// prevWord is the identifier that ended the last line holding code, so
+	// a brace alone on its line ("dependencies" then "{") opens the block the
+	// line above names (#421: a missed block would read as every dependency
+	// removed).
+	prevWord string
 }
 
 // gradleRuleClosures are the closures inside a dependencies block whose
@@ -490,6 +453,8 @@ func (s *gradleBlockScanner) inDependencies() bool {
 
 func (s *gradleBlockScanner) scan(line string) {
 	var quote byte
+	codeEnd := len(line)
+scan:
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 		switch {
@@ -507,13 +472,18 @@ func (s *gradleBlockScanner) scan(line string) {
 		case c == '\'' || c == '"':
 			quote = c
 		case c == '/' && i+1 < len(line) && line[i+1] == '/':
-			return
+			codeEnd = i
+			break scan
 		case c == '/' && i+1 < len(line) && line[i+1] == '*':
 			s.blockComment = true
 			i++
 		case c == '{':
 			s.depth++
-			switch word := lastWord(line[:i]); {
+			word := lastWord(line[:i])
+			if strings.TrimSpace(line[:i]) == "" {
+				word = s.prevWord
+			}
+			switch {
 			case word == "dependencies" && s.depsAt == 0:
 				s.depsAt = s.depth
 			case gradleRuleClosures[word] && s.depsAt > 0 && s.skipAt == 0:
@@ -530,6 +500,9 @@ func (s *gradleBlockScanner) scan(line string) {
 				s.depth--
 			}
 		}
+	}
+	if code := line[:codeEnd]; strings.TrimSpace(code) != "" {
+		s.prevWord = lastWord(code)
 	}
 }
 

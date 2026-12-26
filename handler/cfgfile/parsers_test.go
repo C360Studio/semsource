@@ -604,3 +604,76 @@ func TestParseGradle_ReviewRound1Shapes(t *testing.T) {
 		})
 	}
 }
+
+// A require directive is read however it is spaced or commented, indirect
+// flags included, and a go.mod the go command cannot read is an error, never
+// a partial list: a missed requirement would be marked declaration_removed
+// (#421, review round 1 on PR #886). Expected deps are literals.
+// spec: entity-staleness / An entity a live manifest stops declaring goes stale
+func TestParseGoMod_RequireGrammar(t *testing.T) {
+	for _, tc := range []struct {
+		name, content string
+		want          []cfgfile.GoModDep
+	}{
+		{"commented opener and closer",
+			"module example.com/a\n\ngo 1.23\n\nrequire ( // direct dependencies\n\tgithub.com/google/uuid v1.6.0\n\tgolang.org/x/mod v0.43.0 // indirect\n) // end\n",
+			[]cfgfile.GoModDep{{Path: "github.com/google/uuid", Version: "v1.6.0"}, {Path: "golang.org/x/mod", Version: "v0.43.0", Indirect: true}}},
+		{"opener without a space, blank and comment lines inside",
+			"module example.com/a\n\nrequire(\n\n\t// pinned\n\tgithub.com/a/b v1.0.0\n)\n",
+			[]cfgfile.GoModDep{{Path: "github.com/a/b", Version: "v1.0.0"}}},
+		{"single-line requires with comments, and two blocks",
+			"module example.com/a\n\nrequire github.com/a/b v1.0.0 // pinned for #1\nrequire github.com/c/d v1.2.0 // indirect\n\nrequire (\n\tgithub.com/e/f v0.1.0\n)\n",
+			[]cfgfile.GoModDep{{Path: "github.com/a/b", Version: "v1.0.0"}, {Path: "github.com/c/d", Version: "v1.2.0", Indirect: true}, {Path: "github.com/e/f", Version: "v0.1.0"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := cfgfile.ParseGoMod([]byte(tc.content))
+			if err != nil {
+				t.Fatalf("ParseGoMod: %v", err)
+			}
+			if !slices.Equal(got.Deps, tc.want) {
+				t.Errorf("deps = %+v, want %+v", got.Deps, tc.want)
+			}
+		})
+	}
+
+	for name, content := range map[string]string{
+		"an unclosed block":             "module example.com/a\n\nrequire (\n\tgithub.com/a/b v1.0.0\n",
+		"a requirement with no version": "module example.com/a\n\nrequire github.com/a/b\n",
+		"no module directive":           "go 1.23\n\nrequire github.com/a/b v1.0.0\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got, err := cfgfile.ParseGoMod([]byte(content)); err == nil {
+				t.Errorf("ParseGoMod accepted it with deps %+v; want an error", got.Deps)
+			}
+		})
+	}
+}
+
+// A dependencies block is found however its brace is placed or commented,
+// and a brace on the next line opens only the block the line above names; a
+// missed block would read as every dependency removed (#421). Expected deps
+// are literals.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+// spec: entity-staleness / An entity a live manifest stops declaring goes stale
+func TestParseGradle_BlockPlacement(t *testing.T) {
+	slf4j := cfgfile.GradleDep{Configuration: "implementation", Group: "org.slf4j", Name: "slf4j-api", Version: "2.0.8"}
+	for _, tc := range []struct {
+		name, content string
+		want          []cfgfile.GradleDep
+	}{
+		{"brace on the next line", "dependencies\n{\n    implementation 'org.slf4j:slf4j-api:2.0.8'\n}\n", []cfgfile.GradleDep{slf4j}},
+		{"brace on the next line after a comment line", "dependencies // libraries\n\n// pinned below\n{\n    implementation 'org.slf4j:slf4j-api:2.0.8'\n}\n", []cfgfile.GradleDep{slf4j}},
+		{"commented opener and closer", "dependencies { // libraries\n    implementation 'org.slf4j:slf4j-api:2.0.8' // pinned\n} // end\n", []cfgfile.GradleDep{slf4j}},
+		{"a next-line brace of another block", "repositories\n{\n    implementation 'org.slf4j:slf4j-api:2.0.8'\n}\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := cfgfile.ParseGradle([]byte(tc.content))
+			if err != nil {
+				t.Fatalf("ParseGradle: %v", err)
+			}
+			if !slices.Equal(got.Deps, tc.want) {
+				t.Errorf("deps = %+v, want %+v", got.Deps, tc.want)
+			}
+		})
+	}
+}

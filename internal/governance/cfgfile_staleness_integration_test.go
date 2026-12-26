@@ -31,7 +31,8 @@ import (
 // an entity a manifest that still exists stops declaring is retained and
 // marked declaration_removed, also after a package rename in the same save, a
 // changed Dockerfile FROM line, and a last requirement removed while the
-// source was stopped; declared again, it is cleared (#421).
+// source was stopped; declared again, it is cleared; and a comment-only edit
+// of a go.mod require block marks nothing (#421).
 //
 // spec: entity-staleness / Config-file entities go stale with their manifest
 // spec: entity-staleness / An entity a live manifest stops declaring goes stale
@@ -166,13 +167,30 @@ func TestIntegration_CfgfileStaleness(t *testing.T) {
 	writeManifest(t, liveMod, liveBoth)
 	waitPredicateAbsent(t, ctx, tc.Client, seeded["github.com/c/d"].ID, source.EntityLifecycleStale, 20*time.Second)
 
+	// A comment-only edit of the require block (commented opener, closer
+	// and line) declares the same two dependencies (review round 1 on PR
+	// #886). The rename below is a real removal in the same root, so its
+	// pass, which runs after this edit's, re-judges live/go.mod too.
+	writeManifest(t, liveMod, "module example.com/live\n\ngo 1.23\n\nrequire ( // direct dependencies\n\tgithub.com/c/d v1.0.0 // pinned\n\tgithub.com/e/f v1.0.0\n) // end of requires\n")
+
 	// One save renames the package and drops left-pad: the old package
 	// entity still lists left-pad, but only the manifest entity is evidence.
 	writeManifest(t, webPkg, `{"name":"new-app","version":"1.0.0","dependencies":{"chalk":"5.0.0"}}`)
 	for _, title := range []string{"old-app", "left-pad"} {
 		waitTriple(t, ctx, tc.Client, seeded[title].ID, source.EntityLifecycleStale, semsourcegraph.LifecycleReasonDeclarationRemoved, 20*time.Second)
 	}
-	assertUnmarked(t, ctx, tc, seeded, "chalk")
+	assertUnmarked(t, ctx, tc, seeded, "chalk", "github.com/c/d", "github.com/e/f")
+	liveModule, _ := fetchEntity(ctx, tc.Client, seeded["example.com/live"].ID)
+	liveManifest, _ := fetchEntity(ctx, tc.Client, seeded["live/go.mod"].ID)
+	for _, title := range []string{"github.com/c/d", "github.com/e/f"} {
+		id := seeded[title].ID
+		if liveModule == nil || countObject(liveModule, source.ConfigRequires, id) != 1 {
+			t.Errorf("after the comment-only edit the live module does not require %s", title)
+		}
+		if liveManifest == nil || countObject(liveManifest, source.ConfigDeclares, id) != 1 {
+			t.Errorf("after the comment-only edit live/go.mod does not declare %s", title)
+		}
+	}
 
 	// A changed FROM line marks the image it no longer names.
 	writeManifest(t, imgDocker, "FROM golang:1.23 AS build\nFROM nginx:1.27\n")

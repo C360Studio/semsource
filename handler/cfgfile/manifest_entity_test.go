@@ -131,3 +131,43 @@ func TestIngestEntityStates_EmptyAndFailedParses(t *testing.T) {
 		t.Errorf("an unparsable package.json produced %d states, want none", len(states))
 	}
 }
+
+// A comment-only edit of a go.mod's require block leaves the module's
+// requires edges and the manifest entity's listing as they were; a real
+// removal, the positive control, drops the requirement from both (#421,
+// review round 1 on PR #886).
+// spec: entity-staleness / An entity a live manifest stops declaring goes stale
+func TestIngestEntityStates_CommentOnlyGoModEditKeepsTheListing(t *testing.T) {
+	const plain = "module example.com/a\n\ngo 1.23\n\nrequire (\n\tgithub.com/a/b v1.0.0\n\tgithub.com/c/d v1.0.0 // indirect\n)\n"
+	const commented = "module example.com/a\n\ngo 1.23\n\nrequire ( // direct dependencies\n\tgithub.com/a/b v1.0.0 // pinned\n\tgithub.com/c/d v1.0.0 // indirect\n) // end of requires\n"
+	const removed = "module example.com/a\n\ngo 1.23\n\nrequire ( // direct dependencies\n\tgithub.com/c/d v1.0.0 // indirect\n) // end of requires\n"
+	root := t.TempDir()
+	edges := func(content string) (requires, declares []any) {
+		t.Helper()
+		writeTree(t, root, map[string]string{"go.mod": content})
+		states := ingestTree(t, root)
+		manifest, rest := manifestStates(t, states)
+		for _, s := range rest {
+			requires = append(requires, tripleValues(s, source.ConfigRequires)...)
+		}
+		declares = tripleValues(manifest, source.ConfigDeclares)
+		sortAny := func(v []any) {
+			slices.SortFunc(v, func(a, b any) int { return strings.Compare(a.(string), b.(string)) })
+		}
+		sortAny(requires)
+		sortAny(declares)
+		return requires, declares
+	}
+	plainReq, plainDecl := edges(plain)
+	if len(plainReq) != 2 || len(plainDecl) != 3 {
+		t.Fatalf("plain go.mod: %d requires, %d declares; want 2 and 3 (module + 2 deps)", len(plainReq), len(plainDecl))
+	}
+	commentReq, commentDecl := edges(commented)
+	if !slices.Equal(commentReq, plainReq) || !slices.Equal(commentDecl, plainDecl) {
+		t.Errorf("comment-only edit changed the listing: requires %v -> %v, declares %v -> %v", plainReq, commentReq, plainDecl, commentDecl)
+	}
+	removedReq, removedDecl := edges(removed)
+	if len(removedReq) != 1 || len(removedDecl) != 2 {
+		t.Errorf("real removal: %d requires, %d declares; want 1 and 2", len(removedReq), len(removedDecl))
+	}
+}
