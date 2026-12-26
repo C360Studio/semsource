@@ -1,6 +1,7 @@
 package objectstore_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -337,7 +338,7 @@ func signalled(tracker *objectstore.Tracker) bool {
 // leave change detection and join the gone set together, a listed key leaves
 // the gone set, and a pass that changed it signals exactly once (#449).
 //
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestTracker_SettleMovesRemovalsToGoneInOneStep(t *testing.T) {
 	tracker := objectstore.NewTracker()
 	if got := tracker.Gone(); got == nil || len(got) != 0 {
@@ -369,7 +370,7 @@ func TestTracker_SettleMovesRemovalsToGoneInOneStep(t *testing.T) {
 // it skipped stays known with the empty token, so a later listing that loses
 // it reports it removed (judge ruling on PR #887).
 //
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestTracker_AReturningKeyKeepsItsTokenOrStaysKnown(t *testing.T) {
 	tracker := objectstore.NewTracker()
 	tracker.Record("r/a.md", "etag-1")
@@ -396,25 +397,32 @@ func TestTracker_AReturningKeyKeepsItsTokenOrStaysKnown(t *testing.T) {
 }
 
 // TestTracker_ReconcileComparesAgainstTheLatestListing: the graph's owned keys
-// the latest listing lacks join the gone set; the ones it shows stay known,
-// a token they already have kept. Before any completed pass there is nothing
-// to compare against, so it refuses.
+// the latest listing lacks join the gone set, and the to-mark outbox unless
+// already marked; the ones it shows stay known, a token they already have
+// kept, and join the to-clear outbox when marked (#891). Before any completed
+// pass there is nothing to compare against, so it refuses.
 //
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestTracker_ReconcileComparesAgainstTheLatestListing(t *testing.T) {
 	tracker := objectstore.NewTracker()
-	if err := tracker.Reconcile([]string{"r/x.md"}); err == nil {
+	if err := tracker.Reconcile([]objectstore.OwnedDoc{{Key: "r/x.md"}}); err == nil {
 		t.Fatal("Reconcile before any completed pass must refuse")
 	}
 
 	tracker.Record("r/y.md", "etag-y")
-	tracker.Settle(set("r/y.md", "r/u.md"), nil) // u listed, never read
-	if err := tracker.Reconcile([]string{"r/x.md", "r/y.md", "r/u.md"}); err != nil {
+	tracker.Settle(set("r/y.md", "r/u.md", "r/v.md"), nil) // u listed, never read
+	if err := tracker.Reconcile([]objectstore.OwnedDoc{
+		{Key: "r/x.md"}, {Key: "r/w.md", Marked: true}, {Key: "r/y.md"}, {Key: "r/u.md"}, {Key: "r/v.md", Marked: true},
+	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := tracker.Gone(); len(got) != 1 || got[0] != "r/x.md" {
-		t.Fatalf("Gone() = %v, want [r/x.md]", got)
+	if got := tracker.Gone(); !slices.Equal(got, []string{"r/w.md", "r/x.md"}) {
+		t.Fatalf("Gone() = %v, want [r/w.md r/x.md]", got)
+	}
+	absent, present := tracker.Changes(10)
+	if !slices.Equal(absent, []string{"r/x.md"}) || !slices.Equal(present, []string{"r/v.md"}) {
+		t.Fatalf("Changes = %v / %v, want [r/x.md] / [r/v.md] (w is already marked)", absent, present)
 	}
 	obs := tracker.Observed()
 	if obs["r/y.md"] != "etag-y" {
@@ -424,9 +432,110 @@ func TestTracker_ReconcileComparesAgainstTheLatestListing(t *testing.T) {
 		t.Errorf("r/u.md = (%q, %v), want known with the empty token", token, known)
 	}
 
-	// The next pass that loses u reports it removed.
+	// The next pass that loses u and v reports them removed.
 	store := &fakeStore{objects: []s3store.ObjectInfo{obj("r/y.md", "etag-y", 10)}}
-	if got := plan(t, store, "r/", tracker.Observed()); len(got.Removed) != 1 || got.Removed[0] != "r/u.md" {
-		t.Errorf("Removed = %v, want [r/u.md]", got.Removed)
+	if got := plan(t, store, "r/", tracker.Observed()); !slices.Equal(got.Removed, []string{"r/u.md", "r/v.md"}) {
+		t.Errorf("Removed = %v, want [r/u.md r/v.md]", got.Removed)
+	}
+}
+
+// TestTracker_OutboxesFollowSettleAndConfirm: a removed key is owed a mark, a
+// returning one a clear (leaving the mark it may not have had confirmed);
+// Confirm retires only the batch's keys still owed in the same direction, a
+// mark on a marked or missing document and a clear on a missing one or one
+// without a file marker; Changes caps the batch, marks first (#891 D3, Q1).
+//
+// spec: object-store-source / A retraction names each change the graph has not yet shown
+func TestTracker_OutboxesFollowSettleAndConfirm(t *testing.T) {
+	tracker := objectstore.NewTracker()
+	for _, k := range []string{"r/a.md", "r/b.md", "r/c.md", "r/d.md"} {
+		tracker.Record(k, "etag")
+	}
+	tracker.Settle(set(), []string{"r/a.md", "r/b.md", "r/c.md", "r/d.md"})
+	absent, present := tracker.Changes(10)
+	if !slices.Equal(absent, []string{"r/a.md", "r/b.md", "r/c.md", "r/d.md"}) || present == nil || len(present) != 0 {
+		t.Fatalf("Changes = %#v / %#v, want all four absent, a non-nil empty present", absent, present)
+	}
+	batchAbsent := absent
+
+	// d returns before its mark is confirmed: it is owed a clear instead.
+	tracker.Settle(set("r/d.md"), nil)
+	docs := map[string]objectstore.DocState{
+		"r/a.md": {Marked: true, FileMarked: true},
+		// r/b.md has no document: nothing to mark
+		"r/c.md": {},                               // unmarked: still owed
+		"r/d.md": {Marked: true, FileMarked: true}, // marked, but d moved to to-clear
+	}
+	progress, done := tracker.Confirm(batchAbsent, nil, docs)
+	if !progress || done {
+		t.Fatalf("Confirm = (%v, %v), want progress and not done", progress, done)
+	}
+	absent, present = tracker.Changes(10)
+	if !slices.Equal(absent, []string{"r/c.md"}) || !slices.Equal(present, []string{"r/d.md"}) {
+		t.Fatalf("Changes = %v / %v, want [r/c.md] / [r/d.md]", absent, present)
+	}
+
+	// The cap takes marks first.
+	if absent, present := tracker.Changes(1); !slices.Equal(absent, []string{"r/c.md"}) || len(present) != 0 {
+		t.Fatalf("Changes(1) = %v / %v, want [r/c.md] / []", absent, present)
+	}
+
+	// A clear is confirmed by a document with no file marker; a
+	// source_removed one has no file marker, so it confirms rather than
+	// waiting on a marker no pass clears.
+	if progress, _ := tracker.Confirm(nil, []string{"r/d.md"}, map[string]objectstore.DocState{"r/d.md": {Marked: true, FileMarked: true}}); progress {
+		t.Fatal("a clear confirmed while the document still carries file_deleted")
+	}
+	progress, done = tracker.Confirm([]string{"r/c.md"}, []string{"r/d.md"}, map[string]objectstore.DocState{
+		"r/c.md": {Marked: true, FileMarked: true}, "r/d.md": {Marked: true},
+	})
+	if !progress || !done {
+		t.Fatalf("Confirm = (%v, %v), want progress and done", progress, done)
+	}
+	if got := tracker.Gone(); !slices.Equal(got, []string{"r/a.md", "r/b.md", "r/c.md"}) {
+		t.Errorf("Gone() = %v, want a, b, c still known gone", got)
+	}
+}
+
+// TestTracker_ARestoreDuringTheStartUpReadIsCleared: an object deleted and
+// marked before the service started is restored while the start-up graph read
+// runs. Whether the running poll records it before or after Reconcile, its
+// completed listing queues the clear, an unchanged poll does not lose it, and
+// confirmation retires it (review round 1 on PR #896). Which file marker the
+// document carries (file_deleted or path_missing) is mapped to OwnedDoc.Marked
+// by ownedDocs, pinned in objectstore-source's TestOwnedDocs test.
+//
+// spec: object-store-source / A retraction names each change the graph has not yet shown
+func TestTracker_ARestoreDuringTheStartUpReadIsCleared(t *testing.T) {
+	const key = "reports/a.md"
+	for _, recordFirst := range []bool{true, false} {
+		tracker := objectstore.NewTracker()
+		tracker.Settle(set(), nil) // the seed listing lacks a
+		if recordFirst {
+			tracker.Record(key, "etag")
+		}
+		if err := tracker.Reconcile([]objectstore.OwnedDoc{{Key: key, Marked: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if !recordFirst {
+			tracker.Record(key, "etag")
+		}
+		tracker.Settle(set(key), nil) // the poll that restored a completes
+		tracker.Settle(set(key), nil) // and an unchanged one follows
+
+		absent, present := tracker.Changes(2000)
+		if len(absent) != 0 || !slices.Equal(present, []string{key}) {
+			t.Fatalf("record first=%v: Changes = %v / %v, want [] / [%s]", recordFirst, absent, present, key)
+		}
+		if got := tracker.Gone(); len(got) != 0 {
+			t.Errorf("record first=%v: Gone() = %v, want none", recordFirst, got)
+		}
+		if obs := tracker.Observed(); obs[key] != "etag" {
+			t.Errorf("record first=%v: token = %q, want etag kept", recordFirst, obs[key])
+		}
+		// The clear is seen: nothing is left to send.
+		if progress, done := tracker.Confirm(nil, present, map[string]objectstore.DocState{key: {}}); !progress || !done {
+			t.Errorf("record first=%v: Confirm = (%v, %v), want progress and done", recordFirst, progress, done)
+		}
 	}
 }

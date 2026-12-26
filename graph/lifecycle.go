@@ -85,7 +85,8 @@ type LifecycleRunRequest struct {
 	// tells nobody what it holds except by being listed. A non-nil Absent
 	// names every path the caller's COMPLETED enumeration found to be gone;
 	// every other in-scope path is treated as present, which is what lets a
-	// reappeared artifact clear its marker on the same pass.
+	// reappeared artifact clear its marker on the same pass. With ChangesOnly
+	// it names only the paths newly gone instead; see ChangesOnly.
 	//
 	// It is mutually exclusive with RootPath: two liveness oracles disagreeing
 	// silently is worse than a rejected request.
@@ -119,6 +120,19 @@ type LifecycleRunRequest struct {
 	// indexed once may never go stale, yet its passages still link. It carries
 	// only Org; a Reason, Systems, RootPath, Absent, Owner or Deleted refuses it.
 	LinksOnly bool `json:"links_only,omitempty"`
+
+	// ChangesOnly makes Absent and Present a change set rather than a full
+	// one (#891): Absent names the paths newly gone and Present the paths that
+	// came back, and a path named in neither follows its document's current
+	// marker (gone when it carries file_deleted or path_missing, present when it
+	// carries neither, untouched without a document). A full set grows with a
+	// source's deletion history; a change set grows only with what the graph
+	// has not yet been seen to take. It needs a non-nil Absent, an Owner and
+	// reason file_deleted, and refuses RootPath and Deleted.
+	ChangesOnly bool `json:"changes_only,omitempty"`
+
+	// Present lists the paths that came back, valid only with ChangesOnly.
+	Present []string `json:"present,omitempty"`
 
 	// SeedSweep marks the one sweep a config or media source sends for a root
 	// after its seed. Nothing repeats that sweep, so its pass also runs again,

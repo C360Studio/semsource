@@ -157,9 +157,14 @@ type Tracker struct {
 	mu       sync.RWMutex
 	observed map[string]string
 	// gone holds every owned key a completed listing stopped showing and no
-	// later listing showed again. A staleness request names all of it: the
-	// pass treats any path a request does not name as present (#449).
+	// later listing showed again; it is how a returning key is recognised.
 	gone map[string]struct{}
+	// toMark and toClear are the change-only outboxes (#891 D3): gone keys
+	// whose document the graph has not yet been seen to mark, and returned
+	// keys whose document it has not yet been seen to clear. A staleness
+	// request names only these, so it does not grow with deletion history.
+	toMark  map[string]struct{}
+	toClear map[string]struct{}
 	// listed is the latest completed pass's listing, skipped keys included;
 	// nil until a pass completes.
 	listed map[string]struct{}
@@ -173,6 +178,8 @@ func NewTracker() *Tracker {
 	return &Tracker{
 		observed: make(map[string]string),
 		gone:     make(map[string]struct{}),
+		toMark:   make(map[string]struct{}),
+		toClear:  make(map[string]struct{}),
 		changed:  make(chan struct{}, 1),
 	}
 }
@@ -223,7 +230,8 @@ func (t *Tracker) Invalidate(key string) {
 }
 
 // Settle applies a completed pass in one step: each removed key leaves change
-// detection and joins the gone set, and each listed key leaves the gone set.
+// detection and joins the gone set and the to-mark outbox, and each listed key
+// in the gone set leaves it and moves to the to-clear outbox.
 // A gone key listed again keeps the token the pass recorded for it; one the
 // pass skipped (empty, unreadable) is kept known with the empty token, so a
 // later listing that loses it still reports it removed. It signals once when
@@ -237,6 +245,8 @@ func (t *Tracker) Settle(listed map[string]struct{}, removed []string) {
 		delete(t.observed, key)
 		if _, gone := t.gone[key]; !gone {
 			t.gone[key] = struct{}{}
+			t.toMark[key] = struct{}{}
+			delete(t.toClear, key)
 			changed = true
 		}
 	}
@@ -245,6 +255,8 @@ func (t *Tracker) Settle(listed map[string]struct{}, removed []string) {
 			continue
 		}
 		delete(t.gone, key)
+		delete(t.toMark, key)
+		t.toClear[key] = struct{}{}
 		changed = true
 		if _, known := t.observed[key]; !known {
 			t.observed[key] = ""
@@ -260,33 +272,110 @@ func (t *Tracker) Settle(listed map[string]struct{}, removed []string) {
 // no listing there is nothing to compare the graph's documents against.
 var ErrNoCompletedPass = errors.New("objectstore tracker: no completed pass to reconcile against")
 
-// Reconcile merges the keys of this source's documents the graph holds,
-// compared against the latest completed listing under the same lock as Settle.
-// An owned key the listing lacks joins the gone set; one it shows is kept
-// known (with the empty token when it has none yet), so a later listing that
-// loses it reports it removed even if it was never read successfully.
-func (t *Tracker) Reconcile(owned []string) error {
+// OwnedDoc is one of this source's documents as the graph holds it: its
+// object key, and whether it carries a file marker (file_deleted or
+// path_missing), the only markers a present judgement clears.
+type OwnedDoc struct {
+	Key    string
+	Marked bool
+}
+
+// Reconcile merges this source's documents the graph holds, compared against
+// the latest completed listing under the same lock as Settle. An owned key the
+// listing lacks joins the gone set, and the to-mark outbox unless its document
+// is already marked; one it shows is kept known (with the empty token when it
+// has none yet), so a later listing that loses it reports it removed even if
+// it was never read successfully, and joins the to-clear outbox when its
+// document is marked.
+func (t *Tracker) Reconcile(owned []OwnedDoc) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	if t.listed == nil {
 		return ErrNoCompletedPass
 	}
-	for _, key := range owned {
+	for _, doc := range owned {
+		key := doc.Key
 		if _, listed := t.listed[key]; listed {
 			if _, known := t.observed[key]; !known {
 				t.observed[key] = ""
 			}
+			if doc.Marked {
+				t.toClear[key] = struct{}{}
+			}
 			continue
 		}
 		if _, known := t.observed[key]; known {
-			// Recorded by a pass that completed after the listing was kept;
-			// the next pass decides it.
+			// Recorded by a pass still running, or completed, after the
+			// listing was kept: the next completed pass decides it. A marked
+			// document is held gone meanwhile, so that pass, listing the key,
+			// queues its clear rather than leaving the marker on a restored
+			// object (review round 1 on PR #896).
+			if doc.Marked {
+				t.gone[key] = struct{}{}
+			}
 			continue
 		}
 		t.gone[key] = struct{}{}
+		if !doc.Marked {
+			t.toMark[key] = struct{}{}
+		}
 	}
 	return nil
+}
+
+// Changes returns at most limit outstanding keys, to-mark keys first, each set
+// sorted and never nil: the change-only request a sender sends next.
+func (t *Tracker) Changes(limit int) (absent, present []string) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+
+	absent = firstSorted(t.toMark, limit)
+	present = firstSorted(t.toClear, limit-len(absent))
+	return absent, present
+}
+
+// firstSorted returns the n smallest keys of set, sorted and never nil.
+func firstSorted(set map[string]struct{}, n int) []string {
+	out := make([]string, 0, len(set))
+	for key := range set {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out[:max(0, min(n, len(out)))]
+}
+
+// DocState is what the graph shows of one key's owned document.
+type DocState struct {
+	Marked     bool // carries any staleness marker
+	FileMarked bool // carries file_deleted or path_missing
+}
+
+// Confirm retires the keys of an accepted request the graph shows taken: a
+// to-mark key whose document is marked or absent from docs, and a to-clear key
+// whose document is absent or carries no file marker. Only the batch's keys
+// are judged, and only while still owed in the same direction, so a key that
+// moved since the request was built waits for a later check. It reports
+// whether any key was retired and whether nothing is left to send.
+func (t *Tracker) Confirm(absent, present []string, docs map[string]DocState) (progress, done bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	for _, key := range absent {
+		doc, exists := docs[key]
+		if _, owed := t.toMark[key]; owed && (!exists || doc.Marked) {
+			delete(t.toMark, key)
+			progress = true
+		}
+	}
+	for _, key := range present {
+		doc, exists := docs[key]
+		if _, owed := t.toClear[key]; owed && (!exists || !doc.FileMarked) {
+			delete(t.toClear, key)
+			progress = true
+		}
+	}
+	return progress, len(t.toMark)+len(t.toClear) == 0
 }
 
 // Gone returns the gone set, sorted. It is never nil: an empty set is a real
