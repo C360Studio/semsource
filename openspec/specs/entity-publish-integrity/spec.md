@@ -38,18 +38,11 @@ counter, log the entity ID and source at WARN, and surface the counter in source
 
 ### Requirement: Source status reflects delivery truth
 
-Per-source status SHALL count an entity as ingested only after confirmed hand-off to delivery,
-and SHALL surface parse failures and publish rejections in `error_count` (with `last_error`
-detail), so a healthy-looking status implies entities actually reached the graph substrate.
-
-"Confirmed hand-off to delivery" means the entity was confirmed onto the graph stream. Acceptance
-into the publisher's send buffer SHALL NOT satisfy this requirement: acceptance succeeds before any
-delivery outcome exists, so a count taken at that point reports intent rather than arrival.
-
-An entity SHALL NOT be provisionally counted as ingested and later corrected. An entity that is
-accepted and subsequently fails terminally after retries, or is dropped on buffer overflow, SHALL
-be absent from the confirmed count for the whole of its lifetime, and SHALL be reflected in the
-loss figures instead.
+Per-source status SHALL count an entity as ingested only once it is confirmed onto the graph stream,
+never at acceptance into the send buffer and never provisionally with a later correction. Parse
+failures and publish rejections SHALL appear in `error_count` with `last_error` detail, and buffer
+drops and terminal publish failures in `error_count` and the loss figures, so a healthy-looking
+status implies entities reached the graph substrate.
 
 #### Scenario: Parse failure is visible
 
@@ -73,6 +66,16 @@ loss figures instead.
 - **WHEN** the status surface is polled
 - **THEN** the entity is absent from the confirmed count at every point in its lifetime, and is
   reflected in the loss figures
+
+#### Scenario: A terminal failure after admission is resent only on an input change or a restart
+
+- **GIVEN** an entity that was accepted for publication and then failed terminally, for example
+  because NATS stayed unreachable past the delivery budget
+- **WHEN** its source reindexes later and the entity's input is unchanged
+- **THEN** the entity is not guaranteed to be published again, and stays reflected in the loss
+  figures and the source's `error_count`
+- **AND** it is published again when its input changes or the source restarts, and restarting the
+  source is the remedy (an automatic resend is tracked in #894)
 
 ### Requirement: The ingest transport stream refuses rather than evicts
 
