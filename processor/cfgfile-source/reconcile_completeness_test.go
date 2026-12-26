@@ -82,6 +82,10 @@ func newCfgFixture(t *testing.T, root string) *cfgFixture {
 	pub.Start(f.ctx)
 	t.Cleanup(func() { _ = pub.Stop(context.Background()) })
 	f.c.publisher = pub
+	// A watch event's after-settle staleness pass goes nowhere: these tests
+	// assert what is published and reconciled.
+	f.c.publishLifecycle = func(context.Context, graph.LifecycleRunRequest) error { return nil }
+	t.Cleanup(func() { _ = f.c.workers.Wait(context.Background()) })
 	return f
 }
 
@@ -232,8 +236,9 @@ func TestCfgfileWatchRepublishCarriesTheCompleteGroupSet(t *testing.T) {
 }
 
 // spec: openspec/specs/entity-publish-integrity/spec.md#Requirement: Reconcile is enabled only for handlers proven to publish complete sets
+// spec: entity-publish-integrity / A watched cfgfile manifest root reconciles its first publish after a start
 func TestCfgfileReconcileOnlyKnownChanges(t *testing.T) {
-	t.Run("a first pass, an unchanged republish and a new manifest make no reconcile calls", func(t *testing.T) {
+	t.Run("only manifest roots reconcile a first publish; an unchanged republish reconciles nothing", func(t *testing.T) {
 		root := t.TempDir()
 		f := newCfgFixture(t, root)
 		path := writeFile(t, root, "go.mod", twoDeps)
@@ -243,23 +248,75 @@ func TestCfgfileReconcileOnlyKnownChanges(t *testing.T) {
 		other := t.TempDir()
 		g := newCfgFixture(t, other)
 		g.watchModify(other, writeFile(t, other, "package.json", `{"name":"web","version":"1.0.0"}`))
-		if ids := append(f.rec.IDs(), g.rec.IDs()...); len(ids) != 0 {
-			t.Errorf("reconciled %v without a known content change", ids)
+		// Each root's first publish after the start, once: the go module
+		// and the package, and each file's manifest entity (#421 D5). No
+		// dependency, and nothing for the unchanged republish.
+		want := []string{".config.gomod.example-com-svc-", ".config.manifest.go-mod-",
+			".config.package.web-", ".config.manifest.package-json-"}
+		ids := append(f.rec.IDs(), g.rec.IDs()...)
+		if len(ids) != len(want) {
+			t.Fatalf("reconciled %v; want one each of %v", ids, want)
+		}
+		for i, part := range want {
+			if !strings.Contains(ids[i], part) {
+				t.Errorf("reconcile %d is %s; want an ID containing %s", i, ids[i], part)
+			}
 		}
 	})
 
-	t.Run("a dropped requirement reconciles the module, which loses its requires edge", func(t *testing.T) {
+	t.Run("a go.mod emptied of its last requirement while down reconciles its roots at start", func(t *testing.T) {
+		root := t.TempDir()
+		f := newCfgFixture(t, root)
+		writeFile(t, root, "go.mod", "module example.com/svc\n\ngo 1.22\n")
+		f.seed()
+		ids := f.rec.IDs()
+		if len(ids) != 2 || !strings.Contains(ids[0], ".config.gomod.") || !strings.Contains(ids[1], ".config.manifest.") {
+			t.Fatalf("reconciled %v; want the go module entity, then its manifest entity", ids)
+		}
+		var declares []string
+		for _, st := range f.groupStatements()[ids[1]] {
+			if v, ok := strings.CutPrefix(st, source.ConfigDeclares+"="); ok {
+				declares = append(declares, v)
+			}
+		}
+		if len(declares) != 1 || declares[0] != ids[0] {
+			t.Errorf("manifest entity declares %v; want only the module %s", declares, ids[0])
+		}
+	})
+
+	t.Run("a frozen source reconciles no first publish", func(t *testing.T) {
+		root := t.TempDir()
+		f := newCfgFixture(t, root)
+		f.c.config.WatchEnabled = false
+		writeFile(t, root, "go.mod", twoDeps)
+		f.seed()
+		if ids := f.rec.IDs(); len(ids) != 0 {
+			t.Errorf("watch:false reconciled %v; want nothing", ids)
+		}
+	})
+
+	t.Run("a dropped requirement reconciles the module and the manifest entity, which lose their edges", func(t *testing.T) {
 		root := t.TempDir()
 		f := newCfgFixture(t, root)
 		path := writeFile(t, root, "go.mod", twoDeps)
 		f.seed()
+		seeded := len(f.rec.IDs())
 		writeFile(t, root, "go.mod", oneDep)
 		f.client.reset()
 		f.watchModify(root, path)
 
-		ids := f.rec.IDs()
-		if len(ids) != 1 || !strings.Contains(ids[0], ".config.gomod.") {
-			t.Fatalf("reconciled %v; want only the go module entity", ids)
+		ids := f.rec.IDs()[seeded:]
+		if len(ids) != 2 || !strings.Contains(ids[0], ".config.gomod.") || !strings.Contains(ids[1], ".config.manifest.") {
+			t.Fatalf("reconciled %v; want the go module entity, then its manifest entity", ids)
+		}
+		declares := 0
+		for _, st := range f.groupStatements()[ids[1]] {
+			if strings.HasPrefix(st, source.ConfigDeclares+"=") {
+				declares++
+			}
+		}
+		if declares != 2 {
+			t.Errorf("manifest entity publish carries %d declares edges; want 2 (module and one dependency)", declares)
 		}
 		requires := 0
 		for _, st := range f.groupStatements()[ids[0]] {

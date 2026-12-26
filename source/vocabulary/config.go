@@ -119,6 +119,11 @@ const (
 	// ConfigContains is the edge type from a Maven parent project to a
 	// sub-module declared in the <modules> section of pom.xml.
 	ConfigContains = "source.config.contains"
+
+	// ConfigDeclares is the edge type from a manifest entity (one per manifest
+	// file, named by its path) to every other entity its latest successful
+	// parse produced. The staleness pass judges a config entity by it (#421).
+	ConfigDeclares = "source.config.declares"
 )
 
 // registerConfigPredicates registers all config entity predicates with the
@@ -245,4 +250,9 @@ func registerConfigPredicates() {
 		vocabulary.WithDescription("Relationship: Maven parent project contains a sub-module (pom.xml <modules>)"),
 		vocabulary.WithDataType("entity_id"),
 		vocabulary.WithIRI(Namespace+"configContains"))
+
+	vocabulary.Register(ConfigDeclares,
+		vocabulary.WithDescription("Relationship: a manifest file declares an entity its latest successful parse produced (module, package, project, dependency, module or base image)"),
+		vocabulary.WithDataType("entity_id"),
+		vocabulary.WithIRI(Namespace+"configDeclares"))
 }

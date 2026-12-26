@@ -153,6 +153,7 @@ func TestLifecycleRequestIsAcceptedWhileItsPassBlocks(t *testing.T) {
 }
 
 // spec: entity-staleness / A lifecycle request is accepted and queued, not run inside the request
+// spec: entity-staleness / An entity a live manifest stops declaring goes stale
 func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	r := newBlockingRequester()
 	c, _ := queueComponent(t, r)
@@ -169,6 +170,8 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 	noOwner.Owner = ""
 	symbolNoOracle := lifecycleReq("docs")
 	symbolNoOracle.Reason, symbolNoOracle.RootPath, symbolNoOracle.Owner = graph.LifecycleReasonSymbolRemoved, "", ""
+	declarationNoOracle := lifecycleReq("docs")
+	declarationNoOracle.Reason, declarationNoOracle.RootPath, declarationNoOracle.Owner = graph.LifecycleReasonDeclarationRemoved, "", ""
 	deletedSweep := lifecycleReq("docs")
 	deletedSweep.Reason, deletedSweep.Deleted = graph.LifecycleReasonPathMissing, []string{"q.go"}
 	deletedAbsent := lifecycleReq("docs")
@@ -191,6 +194,8 @@ func TestInvalidLifecycleRequestIsRefusedAndNotQueued(t *testing.T) {
 		// #458 review round 1, finding 3: an unconditional pass would stamp
 		// symbol_removed on every entity in scope and readers would hide it.
 		"symbol removed without an oracle": {symbolNoOracle, "needs a liveness oracle"},
+		// #421 D2: declaration_removed is derived from a manifest listing.
+		"declaration removed without an oracle": {declarationNoOracle, "needs a liveness oracle"},
 		// Round 2, finding 3: only a watch delete names an observed path.
 		"deleted on a sweep request": {deletedSweep, "deleted needs reason"},
 		"deleted without a root":     {deletedAbsent, "deleted needs reason"},

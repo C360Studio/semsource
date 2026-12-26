@@ -23,6 +23,34 @@ func controlState(id string, triples []message.Triple, indexedAt time.Time) *han
 	}
 }
 
+// rootState flags a manifest root for a reconciled first publish after a
+// start (#421 D5).
+func rootState(s *handler.EntityState) *handler.EntityState {
+	s.ReconcileFirstPublish = true
+	return s
+}
+
+// newManifestEntityState is the one entity of a manifest file whose ID
+// depends only on the source and the file's relative path, so a rename of the
+// module, package or project it holds keeps it (#421 D1). It lists, with
+// config.declares, every other entity this successful parse produced, even
+// none, and the staleness pass judges those entities against that listing.
+// It is published last, after what it lists.
+func newManifestEntityState(authority entityid.Authority, base, path, system, rel string, listed []*handler.EntityState, indexedAt time.Time) *handler.EntityState {
+	id := authority.Build(system, "config", "manifest", declared(slugify(base), rel))
+	triples := []message.Triple{
+		{Subject: id, Predicate: source.DcTitle, Object: rel, Source: entityid.PlatformSemsource, Confidence: 1.0},
+		filePathTriple(id, path),
+	}
+	for _, s := range listed {
+		triples = append(triples, message.Triple{
+			Subject: id, Predicate: source.ConfigDeclares, Object: s.ID,
+			Datatype: message.EntityReferenceDatatype, Source: entityid.PlatformSemsource, Confidence: 1.0,
+		})
+	}
+	return rootState(controlState(id, triples, indexedAt))
+}
+
 // filePathTriple names the manifest that declares subject. Dependencies and
 // images carry it too, so the staleness pass judges them by that manifest
 // (#393).
@@ -663,18 +691,25 @@ func (h *ConfigHandler) parseFileEntityStates(base, path string, content []byte,
 		path = abs
 	}
 	var states []*handler.EntityState
+	var ok bool
 	switch base {
 	case "go.mod":
-		states = h.goModEntityStates(content, path, system, rel, authority, now)
+		states, ok = h.goModEntityStates(content, path, system, rel, authority, now)
 	case "package.json":
-		states = h.npmPackageEntityStates(content, path, system, rel, authority, now)
+		states, ok = h.npmPackageEntityStates(content, path, system, rel, authority, now)
 	case "Dockerfile":
-		states = h.dockerEntityStates(content, path, system, rel, authority, now)
+		states, ok = h.dockerEntityStates(content, path, system, rel, authority, now)
 	case "pom.xml":
-		states = h.mavenEntityStates(content, path, system, rel, authority, now)
+		states, ok = h.mavenEntityStates(content, path, system, rel, authority, now)
 	case "build.gradle":
-		states = h.gradleEntityStates(content, path, system, rel, authority, now)
+		states, ok = h.gradleEntityStates(content, path, system, rel, authority, now)
 	}
+	// A failed parse publishes nothing, not even its manifest entity, so it
+	// is no evidence that anything stopped being declared (#421 D1).
+	if !ok {
+		return nil
+	}
+	states = append(states, newManifestEntityState(authority, base, path, system, rel, states, now))
 	// The source derives each entity's lifecycle owner from its root (#393).
 	for _, s := range states {
 		s.Root = root
@@ -682,11 +717,11 @@ func (h *ConfigHandler) parseFileEntityStates(base, path string, content []byte,
 	return states
 }
 
-func (h *ConfigHandler) goModEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) []*handler.EntityState {
+func (h *ConfigHandler) goModEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, bool) {
 	result, err := ParseGoMod(content)
 	if err != nil {
 		h.logger.Warn("cfgfile: parse go.mod failed", "path", path, "error", err)
-		return nil
+		return nil, false
 	}
 
 	mod := newGoModuleEntity(authority, result.Module, result.GoVersion, path, system, rel, now)
@@ -702,14 +737,14 @@ func (h *ConfigHandler) goModEntityStates(content []byte, path, system, rel stri
 	}
 
 	// Module entity first so consumers see the root before its leaves.
-	return append([]*handler.EntityState{mod.entityState()}, depStates...)
+	return append([]*handler.EntityState{rootState(mod.entityState())}, depStates...), true
 }
 
-func (h *ConfigHandler) npmPackageEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) []*handler.EntityState {
+func (h *ConfigHandler) npmPackageEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, bool) {
 	result, err := ParsePackageJSON(content)
 	if err != nil {
 		h.logger.Warn("cfgfile: parse package.json failed", "path", path, "error", err)
-		return nil
+		return nil, false
 	}
 
 	pkg := newNPMPackageEntity(authority, result.Name, result.Version, path, system, rel, now)
@@ -724,14 +759,14 @@ func (h *ConfigHandler) npmPackageEntityStates(content []byte, path, system, rel
 		depStates = append(depStates, d.entityState())
 	}
 
-	return append([]*handler.EntityState{pkg.entityState()}, depStates...)
+	return append([]*handler.EntityState{rootState(pkg.entityState())}, depStates...), true
 }
 
-func (h *ConfigHandler) dockerEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) []*handler.EntityState {
+func (h *ConfigHandler) dockerEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, bool) {
 	result, err := ParseDockerfile(content)
 	if err != nil {
 		h.logger.Warn("cfgfile: parse Dockerfile failed", "path", path, "error", err)
-		return nil
+		return nil, false
 	}
 
 	images := make([]*dockerImageEntity, 0, len(result.BaseImages))
@@ -742,14 +777,14 @@ func (h *ConfigHandler) dockerEntityStates(content []byte, path, system, rel str
 	for _, e := range foldByID(images) {
 		states = append(states, e.entityState())
 	}
-	return states
+	return states, true
 }
 
-func (h *ConfigHandler) mavenEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) []*handler.EntityState {
+func (h *ConfigHandler) mavenEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, bool) {
 	result, err := ParsePOM(content)
 	if err != nil {
 		h.logger.Warn("cfgfile: parse pom.xml failed", "path", path, "error", err)
-		return nil
+		return nil, false
 	}
 
 	proj := newMavenProjectEntity(authority, result.GroupID, result.ArtifactID, result.Version, result.Packaging, path, system, rel, now)
@@ -775,14 +810,14 @@ func (h *ConfigHandler) mavenEntityStates(content []byte, path, system, rel stri
 		childStates = append(childStates, m.entityState())
 	}
 
-	return append([]*handler.EntityState{proj.entityState()}, childStates...)
+	return append([]*handler.EntityState{rootState(proj.entityState())}, childStates...), true
 }
 
-func (h *ConfigHandler) gradleEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) []*handler.EntityState {
+func (h *ConfigHandler) gradleEntityStates(content []byte, path, system, rel string, authority entityid.Authority, now time.Time) ([]*handler.EntityState, bool) {
 	result, err := ParseGradle(content)
 	if err != nil {
 		h.logger.Warn("cfgfile: parse build.gradle failed", "path", path, "error", err)
-		return nil
+		return nil, false
 	}
 
 	// A root-level build.gradle is named for its source (the project
@@ -803,7 +838,7 @@ func (h *ConfigHandler) gradleEntityStates(content []byte, path, system, rel str
 		depStates = append(depStates, d.entityState())
 	}
 
-	return append([]*handler.EntityState{proj.entityState()}, depStates...)
+	return append([]*handler.EntityState{rootState(proj.entityState())}, depStates...), true
 }
 
 // declaringPath is the manifest's path relative to the source root,
