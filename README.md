@@ -112,7 +112,11 @@ deleted while SemSource was stopped. That request grows with the bucket's
 deletion history: past about 10,000 deleted objects it no longer fits NATS's
 default 1 MiB message, and staleness marking for that bucket stops, logged as
 a failing lifecycle trigger. A request that names only changes is tracked in
-[#891](https://github.com/C360Studio/semsource/issues/891).
+[#891](https://github.com/C360Studio/semsource/issues/891). After the
+staleness service accepts a request, the source checks the graph and sends it
+again until each deleted object's document is marked, waiting up to 16 poll
+intervals between checks. It checks documents, not passages: a staleness pass
+that fails part-way can leave a passage of a marked document live.
 
 ## CLI Reference
 

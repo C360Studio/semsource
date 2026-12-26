@@ -69,9 +69,17 @@ type scriptedLister struct {
 	mu      sync.Mutex
 	replies []listerReply
 	calls   int
+	// onCall, when set, runs at the start of each call, outside the lock.
+	onCall func()
 }
 
 func (l *scriptedLister) RequestClassified(_ context.Context, _ string, _ []byte, _ time.Duration) ([]byte, error) {
+	l.mu.Lock()
+	onCall := l.onCall
+	l.mu.Unlock()
+	if onCall != nil {
+		onCall()
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	r := l.replies[min(l.calls, len(l.replies)-1)]
@@ -80,6 +88,18 @@ func (l *scriptedLister) RequestClassified(_ context.Context, _ string, _ []byte
 		return nil, r.err
 	}
 	return json.Marshal(gtypes.PrefixQueryResponse{Entities: r.docs, Total: len(r.docs)})
+}
+
+func (l *scriptedLister) script(replies ...listerReply) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.replies, l.calls = replies, 0
+}
+
+func (l *scriptedLister) hook(onCall func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.onCall = onCall
 }
 
 func (l *scriptedLister) callCount() int {
@@ -101,7 +121,7 @@ type retractFixture struct {
 	inFlight atomic.Int32
 	maxIn    atomic.Int32
 
-	afterCalls chan struct{}
+	afterCalls chan time.Duration
 	ticks      chan time.Time
 	stop       context.CancelFunc
 }
@@ -125,7 +145,7 @@ func newRetractFixture(t *testing.T) *retractFixture {
 		lister:     &scriptedLister{},
 		sends:      make(chan graph.LifecycleRunRequest),
 		replies:    make(chan error),
-		afterCalls: make(chan struct{}, 16),
+		afterCalls: make(chan time.Duration, 16),
 		ticks:      make(chan time.Time),
 	}
 	c := &Component{
@@ -135,8 +155,8 @@ func newRetractFixture(t *testing.T) *retractFixture {
 		system:    h.System("artifacts"),
 		sourceCfg: &sourceCfg{url: objectstore.SourceURL("artifacts", "reports/")},
 		docLister: f.lister,
-		after: func(time.Duration) <-chan time.Time {
-			f.afterCalls <- struct{}{}
+		after: func(d time.Duration) <-chan time.Time {
+			f.afterCalls <- d
 			return f.ticks
 		},
 	}
@@ -236,14 +256,17 @@ func (f *retractFixture) reply(err error) {
 	}
 }
 
-// awaitRetry waits until the sender has armed its retry timer, which it does
-// only after deciding to send nothing more until the timer fires.
-func (f *retractFixture) awaitRetry() {
+// awaitRetry waits until the sender has armed its retry or confirmation
+// timer, which it does only after deciding to send nothing more until the
+// timer fires, and returns the wait it asked for.
+func (f *retractFixture) awaitRetry() time.Duration {
 	f.t.Helper()
 	select {
-	case <-f.afterCalls:
+	case d := <-f.afterCalls:
+		return d
 	case <-time.After(10 * time.Second):
 		f.t.Fatal("the sender armed no retry")
+		return 0
 	}
 }
 
