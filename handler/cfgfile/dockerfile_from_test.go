@@ -44,6 +44,18 @@ func TestParseDockerfile_FromShapes(t *testing.T) {
 		{"file ends inside a continuation",
 			"FROM \\\n  alpine:3.20 \\",
 			[]string{"alpine:3.20"}},
+		{"doubled escape ends the instruction, a single one joins",
+			"FROM mcr.microsoft.com/windows/servercore:ltsc2022 \\\n  AS build\nCOPY app.exe C:\\\\\nFROM mcr.microsoft.com/windows/nanoserver:ltsc2022\n",
+			[]string{"mcr.microsoft.com/windows/servercore:ltsc2022", "mcr.microsoft.com/windows/nanoserver:ltsc2022"}},
+		{"doubled backtick ends the instruction under escape=`",
+			"# escape=`\nFROM alpine:3.20 `\n  AS build\nRUN echo ``\nFROM busybox\n",
+			[]string{"alpine:3.20", "busybox"}},
+		{"byte order mark before the first FROM",
+			"\ufeffFROM alpine:3.20 AS build\nFROM busybox\n",
+			[]string{"alpine:3.20", "busybox"}},
+		{"byte order mark before an escape directive",
+			"\ufeff# escape=`\nFROM alpine:3.20 `\n  AS build\nRUN dir C:\\\nFROM busybox\n",
+			[]string{"alpine:3.20", "busybox"}},
 		{"continued EXPOSE does not hide a later FROM",
 			"FROM golang:1.23 AS build\nEXPOSE 80 \\\n  443\nFROM alpine:3.20\n",
 			[]string{"golang:1.23", "alpine:3.20"}},
@@ -137,5 +149,40 @@ func TestIngestEntityStates_MalformedDockerfileEditPublishesNothing(t *testing.T
 	writeTree(t, root, map[string]string{"Dockerfile": "FROM golang:1.23\nFROM alpine 3.20\n"})
 	if states := ingestTree(t, root); len(states) != 0 {
 		t.Errorf("malformed Dockerfile produced %d states, want none", len(states))
+	}
+}
+
+// A doubled escape at a line's end and a UTF-8 byte order mark are ordinary
+// Windows Dockerfile spellings; the edit into either keeps both images in the
+// manifest's listing under their original IDs, so neither goes stale
+// (#890 review round 1 on PR #897; BuildKit parses two FROMs in each).
+// spec: config-dependency-extraction / Dockerfile base images are read from each FROM instruction's image reference
+func TestIngestEntityStates_DockerfileWindowsSpellingsKeepTheListing(t *testing.T) {
+	for _, tc := range []struct{ name, before, after string }{
+		{"doubled backslash destination",
+			"FROM mcr.microsoft.com/windows/servercore:ltsc2022 AS build\nCOPY app.exe C:/\nFROM mcr.microsoft.com/windows/nanoserver:ltsc2022\nCOPY --from=build C:/app.exe C:/app.exe\n",
+			"FROM mcr.microsoft.com/windows/servercore:ltsc2022 AS build\nCOPY app.exe C:\\\\\nFROM mcr.microsoft.com/windows/nanoserver:ltsc2022\nCOPY --from=build C:/app.exe C:/app.exe\n"},
+		{"byte order mark",
+			"FROM alpine:3.20 AS build\nFROM busybox\nCOPY --from=build /etc/alpine-release /\n",
+			"\ufeffFROM alpine:3.20 AS build\nFROM busybox\nCOPY --from=build /etc/alpine-release /\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			declares := func(content string) []any {
+				t.Helper()
+				writeTree(t, root, map[string]string{"Dockerfile": content})
+				manifest, _ := manifestStates(t, ingestTree(t, root))
+				got := tripleValues(manifest, source.ConfigDeclares)
+				slices.SortFunc(got, func(a, b any) int { return strings.Compare(a.(string), b.(string)) })
+				return got
+			}
+			before := declares(tc.before)
+			if len(before) != 2 {
+				t.Fatalf("control: before declares %v, want two images", before)
+			}
+			if after := declares(tc.after); !slices.Equal(after, before) {
+				t.Errorf("edit changed the listing: %v -> %v", before, after)
+			}
+		})
 	}
 }

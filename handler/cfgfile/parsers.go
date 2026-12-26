@@ -175,6 +175,9 @@ func dockerfileLogicalLines(content []byte) ([]dockerLine, error) {
 	var cur strings.Builder
 	continued := false
 	start := 0
+	// An editor's UTF-8 byte order mark would hide the first instruction or
+	// directive; Docker strips it too (#890 review round 1).
+	content = bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 	for n := 1; scanner.Scan(); n++ {
 		raw := scanner.Text()
@@ -195,7 +198,7 @@ func dockerfileLogicalLines(content []byte) ([]dockerLine, error) {
 			start = n
 		}
 		trimmed := strings.TrimRight(raw, " \t\r")
-		if strings.HasSuffix(trimmed, escape) {
+		if continuesDockerLine(trimmed, escape) {
 			cur.WriteString(trimmed[:len(trimmed)-1])
 			continued = true
 			continue
@@ -212,6 +215,18 @@ func dockerfileLogicalLines(content []byte) ([]dockerLine, error) {
 		out = appendDockerLine(out, start, cur.String())
 	}
 	return out, nil
+}
+
+// continuesDockerLine reports whether a right-trimmed physical line ends in
+// the escape character that continues it. As in BuildKit's
+// ([^e])e[ \t]*$|^e[ \t]*$, an escape preceded by another escape does not
+// continue, so `COPY app.exe C:\\` ends its instruction.
+func continuesDockerLine(trimmed, escape string) bool {
+	if !strings.HasSuffix(trimmed, escape) {
+		return false
+	}
+	rest := trimmed[:len(trimmed)-len(escape)]
+	return !strings.HasSuffix(rest, escape)
 }
 
 func appendDockerLine(out []dockerLine, num int, text string) []dockerLine {

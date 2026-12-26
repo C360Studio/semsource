@@ -25,6 +25,14 @@
   `go test -tags=integration ./handler/cfgfile/...`, `scripts/ateam test-spec --base origin/main`.
 - [x] 2.3 PR body: changed IDs, accepted limits (proposal § Non-goals).
 
-## 3. Archive
+## 3. Review round 1 (REQUEST CHANGES at f3678a7; coordinator routing under the owner's real-world filter)
 
-- [ ] 3.1 Archive the change after the approving review record.
+- [x] 3.1 A terminal escape preceded by the escape character does not continue the line, as BuildKit's
+  `([^e])e[ \t]*$|^e[ \t]*$`, for `\` and `` ` `` (`TestParseDockerfile_FromShapes/doubled_*`,
+  `TestIngestEntityStates_DockerfileWindowsSpellingsKeepTheListing/doubled_backslash_destination`).
+- [x] 3.2 One leading UTF-8 byte order mark is stripped before directive and instruction recognition
+  (`TestParseDockerfile_FromShapes/byte_order_mark_*`, `.../byte_order_mark`).
+
+## 4. Archive
+
+- [ ] 4.1 Archive the change after the approving review record.
