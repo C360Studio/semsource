@@ -114,6 +114,10 @@ type Component struct {
 	bucketUnreachable degraded.Condition
 	// lifecycleFailing: staleness marking has stopped working.
 	lifecycleFailing degraded.Condition
+	// graphReadFailing: the start-up read of this source's documents fails,
+	// so no retraction is sent yet (#449). Kept apart from lifecycleFailing so
+	// each fault is reported, and cleared, on its own.
+	graphReadFailing degraded.Condition
 
 	// Metrics
 	entitiesPublished atomic.Int64
@@ -523,9 +527,9 @@ func (c *Component) reconcileGone(ctx context.Context) bool {
 		budget = c.reconcileLimit
 	}
 	pattern := strings.Join([]string{c.authority.Org, c.authority.Platform, c.system, "web", "doc", "*"}, ".")
-	listCtx, cancel := context.WithTimeout(ctx, lifecycleTriggerTimeout)
-	defer cancel()
-	states, truncated, err := prefixlist.All(listCtx, client, gtypes.PrefixQueryRequest{Pattern: pattern}, pattern,
+	// Each page carries its own timeout (prefixlist.PageTimeout); a whole-listing
+	// bound would fail every attempt on a large bucket.
+	states, truncated, err := prefixlist.All(ctx, client, gtypes.PrefixQueryRequest{Pattern: pattern}, pattern,
 		func(id string) (bool, error) { return semtypes.MatchEntityIDPattern(pattern, id) }, budget)
 	if err == nil && truncated {
 		err = fmt.Errorf("listing truncated at %d documents", budget)
@@ -533,12 +537,16 @@ func (c *Component) reconcileGone(ctx context.Context) bool {
 	if err == nil {
 		err = c.handler.Reconcile(ownedPaths(states, c.owner()))
 	}
-	if err != nil && ctx.Err() == nil {
-		c.lifecycleFailing.Enter(c.logger,
-			"object-store documents could not be read from the graph — no retraction is sent until they can",
-			"bucket", c.config.Bucket, "error", err)
+	if err != nil {
+		if ctx.Err() == nil {
+			c.graphReadFailing.Enter(c.logger,
+				"object-store documents could not be read from the graph — no retraction is sent until they can",
+				"bucket", c.config.Bucket, "error", err)
+		}
+		return false
 	}
-	return err == nil
+	c.graphReadFailing.Clear(c.logger, "object-store documents read from the graph")
+	return true
 }
 
 // ownedPaths returns the object keys of the documents owner produced.
