@@ -479,3 +479,62 @@ func TestLifecycleRecovery_RunsAPassEveryTick(t *testing.T) {
 		}
 	}
 }
+
+// markBoundary makes dir (root-relative) the root of its own git working tree,
+// as a submodule init or a clone into the tree does.
+func markBoundary(t *testing.T, f *foldFixture, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.root, dir, ".git"), []byte("gitdir: ../.git/modules/c\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A nested repository that appears over indexed files drops them from the
+// walk and from watch events; a later delete of one is still a change, since
+// its entities carry this root's owner fact (#445).
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_DeleteUnderLateNestedBoundaryRunsLifecyclePass(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	f.reindex()
+	rec.take()
+	markBoundary(t, f, "a/c")
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the sweep that sees the boundary appear")
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Fatalf("the idle sweep after the boundary appeared ran %d passes, want 0", len(got))
+	}
+	// No watch event: fsnotify events under a boundary are dropped.
+	if err := os.Remove(filepath.Join(f.root, "a/c/y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "a sweep after a delete under the late boundary")
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("the idle sweep after that delete ran %d passes, want 0", len(got))
+	}
+}
+
+// A boundary present from boot was never indexed by this root, so neither
+// idle sweeps nor a delete inside it run a pass (the #438 idle cost).
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_PermanentNestedBoundaryStaysIdle(t *testing.T) {
+	f := newContainerFixture(t)
+	markBoundary(t, f, "a/c")
+	rec := &lifecycleRecorder{}
+	f.c.lifecycleTrigger = rec.send
+	f.seed()
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the first sweep after boot")
+	f.reindex()
+	if err := os.Remove(filepath.Join(f.root, "a/c/y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("sweeps of a root with a permanent boundary ran %d passes, want 0: %+v", len(got), got)
+	}
+}
