@@ -358,6 +358,7 @@ var explicitRoles = map[string]string{
 	source.ConfigRequires:      RoleRelationship,
 	source.ConfigDepends:       RoleRelationship,
 	source.ConfigContains:      RoleRelationship,
+	source.ConfigDeclares:      RoleRelationship,
 	source.GitCommitAuthoredBy: RoleRelationship,
 	source.GitCommitTouches:    RoleRelationship,
 	source.MediaKeyframeOf:     RoleRelationship,
