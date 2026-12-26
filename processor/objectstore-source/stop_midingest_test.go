@@ -265,17 +265,29 @@ func TestRetriedModifyIsReconciled(t *testing.T) {
 	f := newReconcileFixture(t)
 	f.bucket.put("reports/q3.md", "# Q3\n\n## Revenue\n\nRevenue grew.\n")
 	f.seed()
-	f.watch()
+	watchCtx, stopWatch := context.WithCancel(f.ctx)
+	defer stopWatch()
+	events, err := f.c.handler.Watch(watchCtx, f.c.sourceCfg)
+	if err != nil || events == nil {
+		t.Fatalf("start watch: %v", err)
+	}
 
 	f.bucket.put("reports/q3.md", "# Q3\n\nRevenue grew.\n")
 	var edit handler.ChangeEvent
 	select {
-	case edit = <-f.events:
+	case edit = <-events:
 	case <-time.After(10 * time.Second):
 		t.Fatal("no poll event for the edit")
 	}
 	if edit.Operation != handler.OperationModify {
 		t.Fatalf("edit polled as %v, want modify", edit.Operation)
+	}
+	// Stop the watch and wait for its goroutine to exit (it closes the
+	// channel), so no later poll can re-record the key the interrupted
+	// handle invalidates before the retry below fetches it.
+	stopWatch()
+	for ev := range events {
+		t.Logf("discarded poll event for %s after the stop", ev.Path)
 	}
 	// The stop lands before the publisher admits anything.
 	stopped, cancel := context.WithCancel(f.ctx)

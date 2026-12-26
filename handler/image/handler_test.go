@@ -702,7 +702,7 @@ func TestImageHandler_Ingest_WithoutStore_NoStorageTriples(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// IngestEntityStates — normalizer-free typed entity production
+// IngestEntityStates — typed entity production
 // ---------------------------------------------------------------------------
 
 func TestImageHandler_IngestEntityStates_ReturnsEntityStates(t *testing.T) {

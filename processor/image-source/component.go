@@ -280,8 +280,7 @@ func (c *Component) runSeed(ctx context.Context) error {
 }
 
 // ingestOnce runs a single ingest pass: calls IngestEntityStates on the image
-// handler and publishes each EntityState directly as a graph.EntityPayload,
-// bypassing the normalizer entirely.
+// handler and publishes each EntityState directly as a graph.EntityPayload.
 func (c *Component) ingestOnce(ctx context.Context) error {
 	states, err := c.handler.IngestEntityStates(ctx, c.sourceCfg, c.authority)
 	if err != nil {

@@ -304,8 +304,9 @@ func TestIngest_MentionsStayInsideThePrefix(t *testing.T) {
 }
 
 // TestIngest_TypedStatesOnly pins the publishing contract: this source emits
-// canonical entity state, so there is nothing for a normalizer pass to do and
-// no RawEntity to populate.
+// canonical entity state and no RawEntity.
+//
+// spec: typed-source-change-events / Object-store changes publish typed entity state without a filesystem watcher
 func TestIngest_TypedStatesOnly(t *testing.T) {
 	store := newCorpus(t, map[string]string{"reports/q3.md": "# Q3\n\nbody\n"})
 	h := newHandler(t, store)
@@ -674,6 +675,7 @@ func TestWatch_DisabledReturnsNoChannel(t *testing.T) {
 	}
 }
 
+// spec: typed-source-change-events / Object-store changes publish typed entity state without a filesystem watcher
 func TestWatch_EmitsTypedEventsForChangesAndRemovals(t *testing.T) {
 	store := newCorpus(t, map[string]string{"reports/q3.md": "# Q3\n\nbody\n"})
 	h := newHandler(t, store, objectstore.WithPollInterval(10*time.Millisecond))
@@ -696,7 +698,7 @@ func TestWatch_EmitsTypedEventsForChangesAndRemovals(t *testing.T) {
 	if len(created.EntityStates) == 0 {
 		t.Error("a create event carries no entity states")
 	}
-	// Typed state only: a normalizer pass has nothing to do with this source.
+	// Typed state only: this source populates no RawEntity.
 	if len(created.Entities) != 0 {
 		t.Errorf("event populated %d RawEntity values", len(created.Entities))
 	}

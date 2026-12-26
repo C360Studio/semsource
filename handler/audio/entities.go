@@ -13,7 +13,7 @@ import (
 )
 
 // Entity is a fully-typed audio entity that produces triples using
-// canonical vocabulary predicates, bypassing the normalizer entirely.
+// canonical vocabulary predicates.
 type Entity struct {
 	ID          string
 	FilePath    string
@@ -127,8 +127,8 @@ func audioEntityFromRaw(authority entityid.Authority, storeBucket string, r hand
 }
 
 // IngestEntityStates walks every path in cfg, reads each supported audio file,
-// and returns fully-typed EntityState values with vocabulary-predicate triples —
-// bypassing the normalizer entirely. The authority parameter is the effective org/platform
+// and returns fully-typed EntityState values with vocabulary-predicate triples.
+// The authority parameter is the effective org/platform
 // pair established at boot and used in the 6-part entity ID.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
 	if err := authority.Validate(); err != nil {

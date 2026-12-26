@@ -68,7 +68,7 @@ func BuildBranchEntity(branchName, headSHA, system string) handler.RawEntity {
 }
 
 // --------------------------------------------------------------------------
-// Typed entity structs — bypass the normalizer, build triples directly.
+// Typed entity structs — build triples directly.
 // These follow the same pattern as source/ast.CodeEntity.
 // --------------------------------------------------------------------------
 

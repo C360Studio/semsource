@@ -717,7 +717,7 @@ func TestVideoHandler_Ingest_MultiplePaths(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// IngestEntityStates — normalizer-free typed entity production
+// IngestEntityStates — typed entity production
 // ---------------------------------------------------------------------------
 
 func TestVideoHandler_IngestEntityStates_EmptyDirReturnsEmpty(t *testing.T) {

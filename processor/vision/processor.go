@@ -171,7 +171,7 @@ func (p *Processor) applyResult(entity handler.RawEntity, result *Result) handle
 		objectsJSON = []byte("[]")
 	}
 
-	// Store vision results in Properties — normalizer converts to triples.
+	// Store vision results in Properties; see the package comment for who reads them.
 	if entity.Properties == nil {
 		entity.Properties = make(map[string]any)
 	}

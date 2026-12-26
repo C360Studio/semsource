@@ -815,8 +815,7 @@ func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeE
 
 	if len(event.EntityStates) == 0 {
 		// A non-delete event with no typed state is a contract violation: it
-		// publishes nothing and is counted, rather than falling back to a
-		// normalizer pass this source does not use.
+		// publishes nothing and is counted.
 		c.ingestErrors.Add(1)
 		c.logger.Warn("Objectstore-source change event missing required EntityStates",
 			"key", event.Path, "operation", event.Operation)
