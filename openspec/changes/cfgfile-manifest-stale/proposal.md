@@ -1,6 +1,7 @@
 # A dependency a manifest stops declaring goes stale
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:66039bb7f4c3
 
 Track: design (modifies an `entity-staleness` Requirement and adds one, modifies an `entity-publish-integrity`
 Requirement; changes the staleness pass and the config source's publish and trigger timing).
