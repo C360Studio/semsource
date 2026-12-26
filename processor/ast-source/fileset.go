@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semsource/entityid"
@@ -73,15 +74,19 @@ func (pw *pathWatcher) droppedPaths(changed []string) []string {
 // reports true when one is gone. A path the walk reaches again stays until
 // deleted, which the set's change reports as well. Called only by full
 // reindex passes, which run in sequence (as for parseFailed).
+//
+// Both probes follow links, as the lifecycle pass does, so a link whose
+// target is gone counts as gone; an error that does not mean absence keeps
+// the path for the next sweep.
 func (pw *pathWatcher) syncDetached(dropped []string) (gone bool) {
 	for p := range pw.detached {
-		if _, err := os.Lstat(filepath.Join(pw.root, p)); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(filepath.Join(pw.root, p)); isAbsent(err) {
 			delete(pw.detached, p)
 			gone = true
 		}
 	}
 	for _, p := range dropped {
-		if _, err := os.Lstat(filepath.Join(pw.root, p)); err == nil {
+		if _, err := os.Stat(filepath.Join(pw.root, p)); err == nil {
 			if pw.detached == nil {
 				pw.detached = make(map[string]bool)
 			}
@@ -89,6 +94,12 @@ func (pw *pathWatcher) syncDetached(dropped []string) (gone bool) {
 		}
 	}
 	return gone
+}
+
+// isAbsent reports whether a lookup error means the path is not there: a
+// missing entry, or a parent replaced by a file (ENOTDIR).
+func isAbsent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // addFile records one indexed file and reports whether the set changed. A
