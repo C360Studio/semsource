@@ -7,17 +7,17 @@
 
 ## 1. Tests (each fails on main; each cites its scenario)
 
-- [ ] 1.1 `processor/supersession`: a change-only pass with an empty `absent` keeps an unnamed `file_deleted` document
+- [x] 1.1 `processor/supersession`: a change-only pass with an empty `absent` keeps an unnamed `file_deleted` document
   and its passages marked, leaves an unmarked document unmarked, marks a vanished passage of it, marks a named absent
   path and clears a named present one (`source_removed` kept); an unnamed path's passages follow their document's
   marker both ways; a group with no document is untouched (D2).
-- [ ] 1.2 `processor/supersession`: refusals: `present` without `changes_only`, a path in both, `changes_only` with nil
+- [x] 1.2 `processor/supersession`: refusals: `present` without `changes_only`, a path in both, `changes_only` with nil
   `absent`, with `root_path`, with `deleted`, without owner, with another reason, links-only with either field; a
   full-set request unchanged (D1).
-- [ ] 1.3 `handler/objectstore`: `Settle`, `Reconcile` and `Confirm` move keys between gone, to-mark and to-clear as
+- [x] 1.3 `handler/objectstore`: `Settle`, `Reconcile` and `Confirm` move keys between gone, to-mark and to-clear as
   D3 states, including a key that returns before it is confirmed marked, a key that moves outbox between the snapshot
   and `Confirm`, and a `source_removed` document.
-- [ ] 1.4 `processor/objectstore-source`: a request names only unconfirmed keys; a confirmed key is not named again;
+- [x] 1.4 `processor/objectstore-source`: a request names only unconfirmed keys; a confirmed key is not named again;
   the start-up request is sent empty, later empty sends are not; start-up names an unmarked unlisted document and a
   marked listed one only; 5,000 gone keys go out as 2,000-key requests as each confirms (Q1 A); with a fake clock,
   a later-sorting deletion arriving before each check deadline and every pass marking its batch, the original 5,000
@@ -26,16 +26,16 @@
 
 ## 2. Implementation
 
-- [ ] 2.1 `graph/lifecycle.go`: `ChangesOnly`, `Present`, doc comments (D1).
-- [ ] 2.2 `processor/supersession/lifecycle.go`: validation in `livenessOracle`, and the links-only refusal in
+- [x] 2.1 `graph/lifecycle.go`: `ChangesOnly`, `Present`, doc comments (D1).
+- [x] 2.2 `processor/supersession/lifecycle.go`: validation in `livenessOracle`, and the links-only refusal in
   `validateLinksOnly`; the change-only oracle in `decideRequest` and the per-path loop (D1, D2).
-- [ ] 2.3 `handler/objectstore/changes.go` and `handler.go`: outboxes, `Changes`, `Confirm`, `Reconcile` with markers
+- [x] 2.3 `handler/objectstore/changes.go` and `handler.go`: outboxes, `Changes`, `Confirm`, `Reconcile` with markers
   (D3).
-- [ ] 2.4 `processor/objectstore-source/component.go`: change-only request, skip empty sends, confirm per key; replace
+- [x] 2.4 `processor/objectstore-source/component.go`: change-only request, skip empty sends, confirm per key;
   apply the 2,000-key cap; replace the #891 `// shortcut:`; README note (D4, Q1).
 
 ## 3. Verify and land
 
-- [ ] 3.1 `task verify`, `go test -race ./processor/supersession/... ./processor/objectstore-source/... ./handler/objectstore/...`,
+- [x] 3.1 `task verify`, `go test -race ./processor/supersession/... ./processor/objectstore-source/... ./handler/objectstore/...`,
   `scripts/ateam mutate` on the `keep` branch and `Confirm`.
 - [ ] 3.2 Archive this change in a document-only commit after the approving review record.

@@ -389,18 +389,23 @@ func (h *Handler) System(bucket string) string {
 // so the next pass does not fetch it again.
 func (h *Handler) Record(key, token string) { h.tracker.Record(key, token) }
 
-// Gone returns, sorted and never nil, every owned key a completed listing
-// stopped showing and no later listing showed again. A staleness request names
-// all of it.
-func (h *Handler) Gone() []string { return h.tracker.Gone() }
+// Changes returns the next change-only request's keys, at most limit, to-mark
+// keys first; see Tracker.Changes.
+func (h *Handler) Changes(limit int) (absent, present []string) { return h.tracker.Changes(limit) }
+
+// Confirm retires the keys of an accepted request the graph shows taken; see
+// Tracker.Confirm.
+func (h *Handler) Confirm(absent, present []string, docs map[string]DocState) (progress, done bool) {
+	return h.tracker.Confirm(absent, present, docs)
+}
 
 // GoneChanged signals, at most once per pass, that the gone set changed.
 func (h *Handler) GoneChanged() <-chan struct{} { return h.tracker.GoneChanged() }
 
-// Reconcile merges the keys of the documents the graph holds for this source
-// into the gone set, against the latest completed listing; see
+// Reconcile merges the documents the graph holds for this source into the
+// gone set and the outboxes, against the latest completed listing; see
 // Tracker.Reconcile.
-func (h *Handler) Reconcile(owned []string) error { return h.tracker.Reconcile(owned) }
+func (h *Handler) Reconcile(owned []OwnedDoc) error { return h.tracker.Reconcile(owned) }
 
 // Invalidate makes the next pass fetch a key again while keeping it known to
 // removal detection. Call it for an object whose entities were not all

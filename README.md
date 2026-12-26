@@ -106,17 +106,15 @@ The three media types are **alpha**: functional metadata ingestion, but not
 recently exercised and outside the current hardening focus (see the note at
 the top).
 
-An `s3` source marks a deleted object's document stale by naming every
-document the bucket has lost in each staleness request, including objects
-deleted while SemSource was stopped. That request grows with the bucket's
-deletion history: past about 10,000 deleted objects it no longer fits NATS's
-default 1 MiB message, and staleness marking for that bucket stops, logged as
-a failing lifecycle trigger. A request that names only changes is tracked in
-[#891](https://github.com/C360Studio/semsource/issues/891). After the
-staleness service accepts a request, the source checks the graph and sends it
-again until each deleted object's document is marked, waiting up to 16 poll
+An `s3` source marks a deleted object's document stale, and clears the marker
+of one that comes back, by naming in each staleness request only the changes
+the graph has not yet shown, including changes made while SemSource was
+stopped; a request names at most 2,000 objects, so a bulk deletion goes out in
+parts. After the staleness service accepts a request, the source checks the
+graph and sends what it has not yet taken again, waiting up to 16 poll
 intervals between checks. It checks documents, not passages: a staleness pass
-that fails part-way can leave a passage of a marked document live.
+that fails part-way can leave a passage on the wrong side of its document's
+marker until the next request from that bucket.
 
 ## CLI Reference
 

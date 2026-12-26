@@ -301,12 +301,12 @@ func assertAbsent(t *testing.T, req graph.LifecycleRunRequest, want ...string) {
 	}
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetraction_ASecondDeletionKeepsTheFirstNamed(t *testing.T) {
 	f := newRetractFixture(t)
 	f.put("reports/a.md", "reports/b.md", "reports/c.md")
 	f.pass()
-	f.lister.replies = []listerReply{{docs: f.owned("reports/a.md", "reports/b.md", "reports/c.md")}}
+	f.lister.script(listerReply{docs: f.owned("reports/a.md", "reports/b.md", "reports/c.md")})
 	f.start()
 
 	assertAbsent(t, f.nextSend())
@@ -316,15 +316,26 @@ func TestRetraction_ASecondDeletionKeepsTheFirstNamed(t *testing.T) {
 	f.pass()
 	assertAbsent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+	f.awaitRetry() // a's check
 
-	// main sent ["reports/b.md"] here, which clears a's marker.
+	// a's pass marked it; b goes while that check is pending. The change
+	// waits for the check (at most one interval), which retires a.
+	f.lister.script(listerReply{docs: append(f.owned("reports/b.md", "reports/c.md"),
+		f.marked("reports/a.md", graph.LifecycleReasonFileDeleted))})
 	f.store.remove("reports/b.md")
 	f.pass()
-	assertAbsent(t, f.nextSend(), "reports/a.md", "reports/b.md")
+	if d := f.awaitRetry(); d != time.Minute {
+		t.Fatalf("a change during a check brings it to %v, want one poll interval", d)
+	}
+	f.noSendPending()
+	f.tick()
+
+	// main sent ["reports/a.md", "reports/b.md"] here: the full set (#891).
+	assertAbsent(t, f.nextSend(), "reports/b.md")
 	f.reply(nil)
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetraction_ABurstIsOneRequestWithOneInFlight(t *testing.T) {
 	f := newRetractFixture(t)
 	var keys []string
@@ -333,7 +344,7 @@ func TestRetraction_ABurstIsOneRequestWithOneInFlight(t *testing.T) {
 	}
 	f.put(keys...)
 	f.pass()
-	f.lister.replies = []listerReply{{docs: f.owned(keys...)}}
+	f.lister.script(listerReply{docs: f.owned(keys...)})
 	f.start()
 
 	// The start-up request is held in flight while 300 objects go.
@@ -347,12 +358,20 @@ func TestRetraction_ABurstIsOneRequestWithOneInFlight(t *testing.T) {
 
 	assertAbsent(t, f.nextSend(), burst...)
 	f.reply(nil)
+	f.awaitRetry()
 
-	// The next request is the next change, not a repeat of the burst: one
-	// pass, one request (main sent 300).
+	// The next request is the next change, not a repeat of the burst, once
+	// the check sees the burst marked.
+	var docs []gtypes.EntityState
+	for _, k := range burst {
+		docs = append(docs, f.marked(k, graph.LifecycleReasonFileDeleted))
+	}
+	f.lister.script(listerReply{docs: append(docs, f.owned(keys[300])...)})
 	f.store.remove(keys[300])
 	f.pass()
-	assertAbsent(t, f.nextSend(), keys...)
+	f.awaitRetry()
+	f.tick()
+	assertAbsent(t, f.nextSend(), keys[300])
 	f.reply(nil)
 
 	if got := f.maxIn.Load(); got != 1 {
@@ -360,7 +379,7 @@ func TestRetraction_ABurstIsOneRequestWithOneInFlight(t *testing.T) {
 	}
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetraction_ARefusedRequestIsSentAgainWithoutWatching(t *testing.T) {
 	f := newRetractFixture(t)
 	f.c.config.WatchEnabled = false
@@ -382,31 +401,50 @@ func TestRetraction_ARefusedRequestIsSentAgainWithoutWatching(t *testing.T) {
 	f.reply(nil)
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetraction_StartUpReconcilesFromTheGraph(t *testing.T) {
 	f := newRetractFixture(t)
-	f.put("reports/y.md")
+	f.put("reports/y.md", "reports/v.md")
 	f.pass()
-	// x was deleted while the service was down; z is another bucket's
-	// document under the same system slug (#286).
-	f.lister.replies = []listerReply{{docs: append(f.owned("reports/x.md", "reports/y.md"),
-		f.doc("reports/z.md", graph.LifecycleOwner("objectstore-2", "other")))}}
+	// x was deleted while the service was down; w was deleted and marked
+	// before it stopped; v is listed but its document still carries the
+	// marker of an earlier deletion; z is another bucket's document under the
+	// same system slug (#286).
+	f.lister.script(listerReply{docs: append(f.owned("reports/x.md", "reports/y.md"),
+		f.marked("reports/w.md", graph.LifecycleReasonFileDeleted),
+		f.marked("reports/v.md", graph.LifecycleReasonFileDeleted),
+		f.doc("reports/z.md", graph.LifecycleOwner("objectstore-2", "other")))})
 	f.start()
 
-	assertAbsent(t, f.nextSend(), "reports/x.md")
+	req := f.nextSend()
+	assertAbsent(t, req, "reports/x.md")
+	if !slices.Equal(req.Present, []string{"reports/v.md"}) {
+		t.Fatalf("Present = %v, want [reports/v.md]", req.Present)
+	}
 	f.reply(nil)
+	f.awaitRetry()
 
+	// The check sees x marked and v cleared; y's deletion is the only change.
+	f.lister.script(listerReply{docs: append(f.owned("reports/y.md", "reports/v.md"),
+		f.marked("reports/w.md", graph.LifecycleReasonFileDeleted),
+		f.marked("reports/x.md", graph.LifecycleReasonFileDeleted))})
 	f.store.remove("reports/y.md")
 	f.pass()
-	assertAbsent(t, f.nextSend(), "reports/x.md", "reports/y.md")
+	f.awaitRetry()
+	f.tick()
+	req = f.nextSend()
+	assertAbsent(t, req, "reports/y.md")
+	if len(req.Present) != 0 {
+		t.Fatalf("Present = %v, want none", req.Present)
+	}
 	f.reply(nil)
 
 	if got := f.lister.callCount(); got != 1 {
-		t.Errorf("graph listings = %d, want 1", got)
+		t.Errorf("graph listings since the start-up read = %d, want 1 (the check)", got)
 	}
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetraction_AnUnreadableOwnedObjectStillRetracts(t *testing.T) {
 	f := newRetractFixture(t)
 	f.put("reports/u.md", "reports/v.md")
@@ -428,7 +466,7 @@ func TestRetraction_AnUnreadableOwnedObjectStillRetracts(t *testing.T) {
 	}
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetraction_NoRequestBeforeTheStartUpRead(t *testing.T) {
 	f := newRetractFixture(t)
 	f.c.reconcileLimit = 1
@@ -453,12 +491,12 @@ func TestRetraction_NoRequestBeforeTheStartUpRead(t *testing.T) {
 	f.reply(nil)
 }
 
-// spec: object-store-source / Every retraction names every object the source knows is gone
-func TestRetraction_TheLastGoneObjectReturningSendsAnEmptySet(t *testing.T) {
+// spec: object-store-source / A retraction names each change the graph has not yet shown
+func TestRetraction_AReturnedObjectIsNamedPresent(t *testing.T) {
 	f := newRetractFixture(t)
 	f.put("reports/a.md")
 	f.pass()
-	f.lister.replies = []listerReply{{docs: f.owned("reports/a.md")}}
+	f.lister.script(listerReply{docs: f.owned("reports/a.md")})
 	f.start()
 	assertAbsent(t, f.nextSend())
 	f.reply(nil)
@@ -467,31 +505,52 @@ func TestRetraction_TheLastGoneObjectReturningSendsAnEmptySet(t *testing.T) {
 	f.pass()
 	assertAbsent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+	f.awaitRetry()
 
-	// a comes back: the pass alone causes a request, and it says nothing is
-	// gone; a refusal of it is retried with the same empty set.
+	// a comes back before the check: the check runs when due, and the next
+	// request names a present; a refusal of it is retried unchanged.
+	f.lister.script(listerReply{docs: []gtypes.EntityState{f.marked("reports/a.md", graph.LifecycleReasonFileDeleted)}})
 	f.put("reports/a.md")
 	f.pass()
-	assertAbsent(t, f.nextSend())
+	f.awaitRetry()
+	f.tick()
+	assertPresent(t, f.nextSend(), "reports/a.md")
 	f.reply(errors.New("supersession stopping"))
 	f.awaitRetry()
 	f.tick()
-	assertAbsent(t, f.nextSend())
+	assertPresent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+	f.awaitRetry()
 
-	// Returning unreadable still leaves the set and stays known, so its
-	// next deletion is retracted.
+	// The clear is seen; returning unreadable still leaves the set and stays
+	// known, so its next deletion is retracted.
+	f.lister.script(listerReply{docs: f.owned("reports/a.md")})
+	f.tick()
 	f.store.remove("reports/a.md")
 	f.pass()
 	assertAbsent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+	f.awaitRetry()
+	f.lister.script(listerReply{docs: []gtypes.EntityState{f.marked("reports/a.md", graph.LifecycleReasonFileDeleted)}})
+	f.tick()
 	f.put("reports/a.md")
 	f.store.setUnreadable("reports/a.md", true)
 	f.pass()
-	assertAbsent(t, f.nextSend())
+	assertPresent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+	f.awaitRetry()
+	f.lister.script(listerReply{docs: f.owned("reports/a.md")})
+	f.tick()
 	f.store.remove("reports/a.md")
 	f.pass()
 	assertAbsent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+}
+
+func assertPresent(t *testing.T, req graph.LifecycleRunRequest, want ...string) {
+	t.Helper()
+	assertAbsent(t, req)
+	if !req.ChangesOnly || !slices.Equal(req.Present, want) {
+		t.Fatalf("ChangesOnly = %v, Present = %v, want %v", req.ChangesOnly, req.Present, want)
+	}
 }
