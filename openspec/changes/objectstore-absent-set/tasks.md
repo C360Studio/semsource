@@ -14,11 +14,15 @@
 - [ ] 1.3 A sender that refuses once: the same set is sent again after the poll interval (fake clock), with no new
   pass, and with watch disabled (D2 A).
 - [ ] 1.4 Start-up reconcile with a fake listing client holding owned documents `x` (gone) and `y` (listed), and a
-  foreign-owner document `z`: the first request is `["x"]`; a later deletion of `y` sends `["x", "y"]` (D3 A).
+  foreign-owner document `z`: the first request is `["x"]`; a later deletion of `y` sends `["x", "y"]` (D3 A). Second
+  case: owned `u` is listed but unreadable at start-up (no token), then deleted before any successful read; the next
+  completed pass sends a request naming `u`, and the listing client is called exactly once.
 - [ ] 1.5 A listing client that fails, then one that reports truncation: no request is sent; the next attempt after
   the poll interval reconciles and sends (D3 A).
-- [ ] 1.6 A gone key listed again leaves the set; the next request omits it (D1 A). Guard: an empty start-up set is
-  sent as a non-nil empty `Absent` (existing JSON test kept).
+- [ ] 1.6 The sole gone key `a` returns: after the request naming `a` is accepted, the next pass ingests `a` and the
+  sender makes an actual second send with a non-nil empty `Absent`, with no further poll or restart. A refusal of
+  that send is retried with the current (still empty, non-nil) snapshot (D1 A, D2 A). Guard: an empty start-up set
+  is sent as a non-nil empty `Absent` (existing JSON test kept).
 
 ## 2. Implementation
 

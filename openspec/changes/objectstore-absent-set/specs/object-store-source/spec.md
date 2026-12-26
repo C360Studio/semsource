@@ -41,4 +41,6 @@ at most one request SHALL be in flight.
 #### Scenario: A reappeared object leaves the set
 
 - **WHEN** an object in the gone set is listed again and ingested
-- **THEN** the next request does not name it, so its ordinary staleness marker clears
+- **THEN** the source sends a request that does not name it, with no further poll or restart, so its ordinary
+  staleness marker clears
+- **AND** when it was the only gone object, that request carries an empty, non-nil absent set

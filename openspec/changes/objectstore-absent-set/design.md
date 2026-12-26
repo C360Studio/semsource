@@ -30,8 +30,8 @@ pass, #496's "send until a pass confirms the mark".
   completed pass the handler moves the pass's `Removed` keys from `observed` to `gone` and drops from `gone` every
   key the pass listed, in one locked step, and keeps that pass's listed keys (skipped included). When `gone` changed
   it signals the component once (a cap-1 channel), so a pass removing 1,000 keys is one signal, not 1,000. Watch
-  delete events stop driving retraction. `retractionRequest` builds `Absent` from the sorted snapshot; an empty set is
-  sent only by D3's start-up request.
+  delete events stop driving retraction. Build `Absent` from the sorted current snapshot. Send a non-nil empty `Absent`
+  whenever a send is due and nothing is gone, including start-up, the last key returning, and retry.
 - **B:** the component keeps the set and reacts to each delete event. One poll's burst then queues many growing
   requests, each a full pass (review finding), and the start-up compare races the tracker.
 - **C:** a "present set" oracle in `graph.LifecycleRunRequest`; see Open Questions.
@@ -49,7 +49,9 @@ pass, #496's "send until a pass confirms the mark".
 - **A (recommended):** after the first completed pass, the sender lists this source's documents with
   `prefixlist.All` over the pattern `<org>.<platform>.<system>.web.doc.*`, keeps those whose owner fact equals
   `c.owner()`, and hands their `DocFilePath` values to `Tracker.Reconcile`, which, under the tracker lock, adds each
-  path the latest completed pass did not list. Only then is `reconciled` set and one request sent, even with an empty
+  path the latest completed pass did not list. Keep graph-owned listed keys eligible for removal even without a
+  successful read token: `Reconcile` gives each one tracker membership with an empty token (as `Invalidate` does), so
+  a completed listing that loses such a key moves it to `gone` with no further graph read. Only then is `reconciled` set and one request sent, even with an empty
   set. A failed or truncated listing (budget: supersession's `DefaultMaxEntities`, 200,000) sends nothing and is tried
   again one poll interval later; meanwhile passes still update `gone`. This also recovers a request discarded at
   Stop (#449 comment 1). With watch off, the seed is the only pass, and the sender's timer retries the read.
@@ -63,7 +65,8 @@ pass, #496's "send until a pass confirms the mark".
   note, and #891.
 - **Start-up delay.** Marking after a restart waits for the graph to answer one listing.
 - **Skipped objects.** A key the latest pass listed but skipped (unreadable, empty) counts as listed at start-up, so a
-  transient read failure never marks a live object.
+  transient read failure never marks a live object; if it is graph-owned it keeps tracker membership, so its later
+  deletion is still retracted (judge ruling on PR #887, round 1).
 - **Accepted limits (contrived, from the specialist review):** a bucket of more than 200,000 documents never
   reconciles after a restart; narrowing the configured prefix across a restart marks the documents now outside it
   `file_deleted`; a request accepted and then lost while the process keeps running is resent only at the next change
