@@ -130,6 +130,10 @@ type pathWatcher struct {
 	// sent (UnixNano; 0 before the first), so a sweep can resync after
 	// lifecycleResyncInterval without seeing a change.
 	lastLifecyclePass atomic.Int64
+	// sweepPassInFlight is set while a pass the periodic sweep sent awaits its
+	// reply, so a sweep that ticks meanwhile sends no second request for the
+	// root and leaves the due state for the first sweep after the reply (#446).
+	sweepPassInFlight atomic.Bool
 	// editPassWaiting is set while a worker waits for the publisher to settle
 	// before an edit's staleness pass; editPassDirty records an edit that
 	// worker has not yet waited for (triggerLifecycleAfterSettle).
@@ -903,8 +907,15 @@ func (c *Component) performFullIndex(ctx context.Context) {
 		// writes land converges within lifecycleResyncInterval rather than on
 		// the next sweep; upgrade if that lag is observed to matter, or when
 		// the pass can read the publisher's settled state.
-		if c.lifecycleDue(pw) {
-			c.triggerLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+		//
+		// A sweep that ticks while its last pass awaits a reply skips the due
+		// check, so a change or failure it would consume is still due after.
+		if !pw.sweepPassInFlight.Load() && c.lifecycleDue(pw) {
+			pw.sweepPassInFlight.Store(true)
+			c.workers.Go(func() {
+				defer pw.sweepPassInFlight.Store(false)
+				c.sendLifecycleRun(ctx, pw, graph.LifecycleReasonPathMissing)
+			})
 		}
 	}
 

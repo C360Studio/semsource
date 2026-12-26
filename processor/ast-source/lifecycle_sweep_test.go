@@ -280,6 +280,101 @@ func TestSweep_IdleSweepResyncsAfterInterval(t *testing.T) {
 	}
 }
 
+// blockedResponder holds the first lifecycle request it receives until
+// release is called, answering it with err, and records every request.
+type blockedResponder struct {
+	rec     *lifecycleRecorder
+	entered chan struct{}
+	release chan error
+	first   atomic.Bool
+}
+
+func newBlockedResponder(f *foldFixture, rec *lifecycleRecorder) *blockedResponder {
+	b := &blockedResponder{rec: rec, entered: make(chan struct{}), release: make(chan error, 1)}
+	f.c.lifecycleTrigger = func(ctx context.Context, req graph.LifecycleRunRequest) error {
+		if b.first.CompareAndSwap(false, true) {
+			_ = b.rec.send(ctx, req)
+			close(b.entered)
+			return <-b.release
+		}
+		return b.rec.send(ctx, req)
+	}
+	return b
+}
+
+// dueResyncInFlight seeds a sweep fixture whose resync is due, then runs one
+// sweep whose pass is held by a blocked responder, and returns once that
+// request has been received.
+func dueResyncInFlight(t *testing.T) (*foldFixture, *lifecycleRecorder, *blockedResponder, *fakeClock) {
+	t.Helper()
+	f, rec := newSweepFixture(t)
+	clock := &fakeClock{t: time.Unix(1_000_000, 0)}
+	f.c.now = clock.now
+	f.reindex() // the boot pass succeeds
+	rec.take()
+	clock.advance(lifecycleResyncInterval)
+	b := newBlockedResponder(f, rec)
+	f.c.performFullIndex(f.ctx) // the due resync's request is now pending
+	select {
+	case <-b.entered:
+	case <-time.After(10 * time.Second): // a bound on a missed send, not a sync point
+		t.Fatal("the due resync sent no request")
+	}
+	return f, rec, b, clock
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_InFlightResyncIsCoalesced(t *testing.T) {
+	// #446: a sweep interval shorter than the trigger timeout ticks again
+	// while the resync is pending; that tick must send nothing.
+	f, rec, b, _ := dueResyncInFlight(t)
+	f.c.performFullIndex(f.ctx)
+	f.c.performFullIndex(f.ctx)
+	b.release <- nil
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantOnePathMissingRun(t, f, rec.take(), "a due resync and two sweeps while it was pending")
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("the idle sweep after the resync was answered ran %d passes, want 0", len(got))
+	}
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_InFlightResyncFailureIsRetried(t *testing.T) {
+	f, rec, b, _ := dueResyncInFlight(t)
+	f.c.performFullIndex(f.ctx) // coalesced
+	b.release <- errors.New("no responder")
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	rec.take()
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the sweep after the pending resync failed")
+}
+
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_ChangeWhileResyncInFlightRunsNextPass(t *testing.T) {
+	// The pending pass may have read the graph before the change, so the
+	// change seen by a coalesced sweep still owes a pass after the reply.
+	f, rec, b, _ := dueResyncInFlight(t)
+	if err := os.Remove(filepath.Join(f.root, "a/c/y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	f.c.performFullIndex(f.ctx) // sees the delete, but is coalesced
+	b.release <- nil
+	if err := f.c.workers.Wait(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.settle()
+	if got := rec.take(); len(got) != 1 {
+		t.Fatalf("passes while the resync was pending = %d, want 1", len(got))
+	}
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the sweep after a change seen while the resync was pending")
+}
+
 // spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
 func TestSweep_SameRelativeNameInTwoWatchPathsStaysIdle(t *testing.T) {
 	f, rec := newSweepFixture(t)
