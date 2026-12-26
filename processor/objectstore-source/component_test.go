@@ -247,13 +247,19 @@ func TestPublishDocument_EmptyStatesIsAContractFailure(t *testing.T) {
 // object key is not a file; an empty RootPath means "mark everything in
 // scope", which is the source-removed shape, not one document's.
 //
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetractionRequest_UsesTheAbsentSetNotAFilesystemRoot(t *testing.T) {
 	c := &Component{system: "artifacts"}
 	c.config.Org = "acme"
 	c.config.Bucket = "artifacts"
 
-	req := c.retractionRequest([]string{"reports/old.md", "reports/q4.md"})
+	req := c.retractionRequest([]string{"reports/old.md", "reports/q4.md"}, []string{"reports/back.md"})
+
+	// Change-only (#891): an unnamed key keeps its marker, so the request
+	// names only changes and does not grow with deletion history.
+	if !req.ChangesOnly || len(req.Present) != 1 || req.Present[0] != "reports/back.md" {
+		t.Errorf("ChangesOnly = %v, Present = %v, want a change-only request naming the returned key", req.ChangesOnly, req.Present)
+	}
 
 	if req.RootPath != "" {
 		t.Errorf("RootPath = %q — an object key cannot be stat-ed", req.RootPath)
@@ -275,16 +281,16 @@ func TestRetractionRequest_UsesTheAbsentSetNotAFilesystemRoot(t *testing.T) {
 }
 
 // TestRetractionRequest_NothingGoneIsAnEmptySetNotNoClaim: an empty absent
-// set says "nothing is gone" and clears the marker of an object that came
-// back (#449); a nil one would be the remove-source shape.
+// set says "nothing newly gone" (#449, #891); a nil one would be the
+// remove-source shape.
 //
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetractionRequest_NothingGoneIsAnEmptySetNotNoClaim(t *testing.T) {
 	c := &Component{system: "artifacts"}
 	c.config.Org = "acme"
 
 	for _, gone := range [][]string{nil, {}} {
-		if req := c.retractionRequest(gone); req.Absent == nil || len(req.Absent) != 0 {
+		if req := c.retractionRequest(gone, nil); req.Absent == nil || len(req.Absent) != 0 {
 			t.Errorf("retractionRequest(%#v).Absent = %#v, want a non-nil empty set", gone, req.Absent)
 		}
 	}
@@ -294,13 +300,13 @@ func TestRetractionRequest_NothingGoneIsAnEmptySetNotNoClaim(t *testing.T) {
 // omitempty: the absent set has to still be an absent set when supersession
 // decodes it, or the request degrades into "mark every entity in scope".
 //
-// spec: object-store-source / Every retraction names every object the source knows is gone
+// spec: object-store-source / A retraction names each change the graph has not yet shown
 func TestRetractionRequest_SurvivesTheWire(t *testing.T) {
 	c := &Component{system: "artifacts"}
 	c.config.Org = "acme"
 
 	for _, gone := range [][]string{{"reports/q4.md"}, {}} {
-		encoded, err := json.Marshal(c.retractionRequest(gone))
+		encoded, err := json.Marshal(c.retractionRequest(gone, nil))
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
 		}
@@ -313,6 +319,9 @@ func TestRetractionRequest_SurvivesTheWire(t *testing.T) {
 		}
 		if decoded.RootPath != "" {
 			t.Errorf("RootPath came back as %q", decoded.RootPath)
+		}
+		if !decoded.ChangesOnly {
+			t.Fatalf("changes_only did not survive the wire: %s", encoded)
 		}
 	}
 }

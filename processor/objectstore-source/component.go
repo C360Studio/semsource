@@ -431,38 +431,36 @@ func (c *Component) owner() string {
 	return graph.LifecycleOwner(instance, c.config.Bucket)
 }
 
-// retractionRequest builds the lifecycle request naming every key the
-// tracker holds as gone.
+// retractionRequest builds the change-only lifecycle request naming the keys
+// newly gone (absent) and come back (present) that the graph has not yet been
+// seen to take (#891).
 //
 // The absent set, not a filesystem root: object keys are not files, and the
 // pass's stat check has nothing to stat. Supersession groups by the path
 // predicate, so naming the key reaches the document AND its passages — which
-// is why this rides the existing pass rather than marking entities here.
-//
-// The pass treats every owned path the set does not name as present, so the
-// set is always the whole of what is gone, never one poll's removals (#449).
-// An empty set is sent as a non-nil empty slice: "nothing is gone", which
-// clears the marker of an object that came back.
-//
-// shortcut: the request carries every gone key, and the graph keeps deleted
-// objects' documents, so the set grows with the bucket's deletion history;
-// past about 10,000 keys of 80 bytes it exceeds NATS's default 1 MiB payload
-// and every trigger is refused. Upgrade with a change-only request mode (#891).
+// is why this rides the existing pass rather than marking entities here. A key
+// the request does not name follows its document's current marker, so a set
+// built from changes alone neither clears earlier markers nor grows with the
+// bucket's deletion history. absent is never nil.
 //
 // Pure, so what goes on the wire is directly assertable.
-func (c *Component) retractionRequest(gone []string) graph.LifecycleRunRequest {
-	absent := make([]string, 0, len(gone))
-	absent = append(absent, gone...)
-
+func (c *Component) retractionRequest(absent, present []string) graph.LifecycleRunRequest {
 	return graph.LifecycleRunRequest{
-		Org:     c.config.Org,
-		Systems: []string{c.system},
-		Absent:  absent,
-		Reason:  graph.LifecycleReasonFileDeleted,
+		Org:         c.config.Org,
+		Systems:     []string{c.system},
+		ChangesOnly: true,
+		Absent:      append(make([]string, 0, len(absent)), absent...),
+		Present:     present,
+		Reason:      graph.LifecycleReasonFileDeleted,
 		// Only this bucket's documents answer to its listing (#286).
 		Owner: c.owner(),
 	}
 }
+
+// requestKeyCap bounds the keys one request names (#891 Q1, owner chose the
+// fix): at about 80 bytes a key, 2,000 keys stay far below NATS's default
+// 1 MiB payload, so a bulk deletion goes out in parts as each is confirmed.
+const requestKeyCap = 2000
 
 // startRetractions starts the retraction sender and returns its cancel func.
 func (c *Component) startRetractions(ctx context.Context) context.CancelFunc {
@@ -472,21 +470,25 @@ func (c *Component) startRetractions(ctx context.Context) context.CancelFunc {
 }
 
 // runRetractions is the one sender of this source's staleness requests
-// (#449). It first reconciles the gone set against the graph, and until that
-// succeeds sends nothing: a request naming only what this process saw removed
-// would clear the markers of objects removed before it started. Then it sends
-// the whole gone set once, and again each time a pass changes it. One request
-// is in flight at a time; a refused or failed one stays owed and is retried
-// after one poll interval on the sender's own timer, so a source that does not
-// watch still retries.
+// (#449). It first reconciles against the graph, and until that succeeds sends
+// nothing: what this process saw change is not all that changed while it was
+// down. Then it sends the start-up request, even when empty, since that pass
+// is the one that judges a shrunk object's leftover passages in a bucket that
+// loses nothing. Later it sends whenever the tracker owes a change. One
+// request is in flight at a time; a refused or failed one stays owed and is
+// retried after one poll interval on the sender's own timer, so a source that
+// does not watch still retries.
 //
 // Accepted means queued, not marked: the pass can fail later, or its listing
 // can miss the document (semengine#821). So after an accepted request naming
-// any key the sender checks the graph (#496): while a gone key's document
-// lacks a staleness marker it sends the set again, waiting one poll interval
-// before the first check and doubling up to confirmCap intervals, since
-// absent-set requests never merge in the staleness queue. A change restarts
-// the wait at one interval.
+// any key the sender checks the graph (#496) and retires the batch's keys the
+// graph shows taken, then sends the next bounded batch of what is still owed,
+// old and new. A change while a check is pending only coalesces into the
+// tracker: it may bring the check forward to one interval but never postpones
+// it, or a bucket changing every poll would resend its first batch forever
+// (judge ruling on PR #896). The wait between checks starts at one interval,
+// resets on a change or a check that retired a key, and otherwise doubles up
+// to confirmCap intervals.
 func (c *Component) runRetractions(ctx context.Context) {
 	after := c.after
 	if after == nil {
@@ -495,30 +497,31 @@ func (c *Component) runRetractions(ctx context.Context) {
 	interval := c.config.PollInterval()
 	changed := c.handler.GoneChanged()
 	reconciled := false
-	owed := true // the start-up request, sent even when nothing is gone
-	var timer <-chan time.Time
-	confirming := false // timer is a confirmation check, not a retry
+	owed := true    // the start-up request, sent even when nothing is owed
+	startup := true // the next send is the start-up request
+	var timer, soon <-chan time.Time
+	var batch graph.LifecycleRunRequest // the accepted request awaiting a check
+	confirming := false                 // timer is a confirmation check, not a retry
+	changedSince := false               // a change arrived while a check was pending
 	wait := interval
 	for {
 		if owed && timer == nil {
 			if !reconciled {
 				reconciled = c.reconcileGone(ctx)
 			}
-			sent := false
 			if reconciled {
 				// A change after this drain and before the snapshot is in the
-				// snapshot; one after it leaves a signal, so the set is sent again.
+				// snapshot; one after it leaves a signal, so it is sent next.
 				select {
 				case <-changed:
 					wait = interval
 				default:
 				}
-				var named int
-				sent, named = c.sendGone(ctx)
+				req, sent := c.sendNext(ctx, startup)
 				owed = !sent
-				confirming = sent && named > 0
-				if sent && named == 0 {
-					c.confirmPending.Clear(c.logger, "nothing is gone")
+				startup = startup && !sent
+				if sent && len(req.Absent)+len(req.Present) > 0 {
+					batch, confirming = req, true
 				}
 			}
 			switch {
@@ -538,42 +541,90 @@ func (c *Component) runRetractions(ctx context.Context) {
 			owed = true
 			wait = interval
 			if confirming {
-				timer, confirming = nil, false // the new set is sent now
+				changedSince = true
+				if soon == nil {
+					// Brings the check forward without moving it later.
+					soon = after(interval)
+				}
 			}
+			continue
 		case <-timer:
-			timer = nil
-			if !confirming {
-				continue // a retry: owed is still set
-			}
-			confirming = false
-			confirmed, err := c.goneMarked(ctx)
-			if err == nil && confirmed {
-				c.confirmPending.Clear(c.logger, "every gone object's document is marked stale")
-				continue
-			}
+		case <-soon:
+		}
+		timer, soon = nil, nil
+		if !confirming {
+			continue // a retry: owed is still set
+		}
+		progress, done, err := c.checkBatch(ctx, batch)
+		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
-			wait = min(2*wait, confirmCap*interval)
-			if err != nil {
-				// No evidence either way: check again, send nothing.
-				c.graphReadFailing.Enter(c.logger,
-					"object-store documents could not be read from the graph to confirm a retraction — checking again later",
-					"bucket", c.config.Bucket, "error", err)
-				confirming = true
-				timer = after(wait)
-				continue
-			}
-			c.confirmPending.Enter(c.logger,
-				"a deleted object's document is not marked stale after an accepted request — sending it again",
-				"bucket", c.config.Bucket)
-			owed = true
+			// No evidence either way: check again, send nothing.
+			wait = nextWait(wait, interval, false)
+			timer = after(wait)
+			continue
+		}
+		confirming = false
+		wait = nextWait(wait, interval, progress || changedSince)
+		changedSince = false
+		owed = owed || !done
+	}
+}
+
+// sendNext sends the next bounded batch of what the tracker owes, and the
+// start-up request even when it names nothing. sent reports that the request
+// was accepted, or that there was nothing to send.
+func (c *Component) sendNext(ctx context.Context, startup bool) (req graph.LifecycleRunRequest, sent bool) {
+	req = c.retractionRequest(c.handler.Changes(requestKeyCap))
+	if len(req.Absent)+len(req.Present) == 0 {
+		c.confirmPending.Clear(c.logger, "nothing is owed")
+		if !startup {
+			return req, true
 		}
 	}
+	return req, c.sendGone(ctx, req)
+}
+
+// checkBatch lists this source's documents and retires the keys of the
+// accepted request batch the graph shows taken (Tracker.Confirm), reporting
+// whether any was retired and whether nothing is left to send. A failed or
+// truncated listing retires nothing and returns its error.
+func (c *Component) checkBatch(ctx context.Context, batch graph.LifecycleRunRequest) (progress, done bool, err error) {
+	docs, err := c.listDocuments(ctx)
+	if err != nil {
+		if ctx.Err() == nil {
+			c.graphReadFailing.Enter(c.logger,
+				"object-store documents could not be read from the graph to confirm a retraction — checking again later",
+				"bucket", c.config.Bucket, "error", err)
+		}
+		return false, false, err
+	}
+	c.graphReadFailing.Clear(c.logger, "object-store documents read from the graph")
+	progress, done = c.handler.Confirm(batch.Absent, batch.Present, ownedDocs(docs, c.owner()))
+	switch {
+	case done:
+		c.confirmPending.Clear(c.logger, "the graph shows every change this source sent")
+	case !progress:
+		c.confirmPending.Enter(c.logger,
+			"a changed object's document is not yet marked or cleared after an accepted request — sending it again",
+			"bucket", c.config.Bucket)
+	}
+	return progress, done, nil
 }
 
 // confirmCap bounds the wait between confirmation checks, in poll intervals.
 const confirmCap = 16
+
+// nextWait is the wait before the next confirmation check: one interval on a
+// reset (a change or a check that retired a key), otherwise double the last,
+// up to confirmCap intervals.
+func nextWait(wait, interval time.Duration, reset bool) time.Duration {
+	if reset {
+		return interval
+	}
+	return min(2*wait, confirmCap*interval)
+}
 
 // listDocuments lists this source's documents in the graph, failing on a
 // truncated listing.
@@ -600,13 +651,19 @@ func (c *Component) listDocuments(ctx context.Context) ([]gtypes.EntityState, er
 	return states, err
 }
 
-// reconcileGone lists this source's documents in the graph and merges every
-// one the latest completed listing lacks into the gone set. It reports whether
-// that succeeded; a failed or truncated listing merges nothing.
+// reconcileGone lists this source's documents in the graph and merges them
+// into the tracker against the latest completed listing (Tracker.Reconcile).
+// It reports whether that succeeded; a failed or truncated listing merges
+// nothing.
 func (c *Component) reconcileGone(ctx context.Context) bool {
 	states, err := c.listDocuments(ctx)
 	if err == nil {
-		err = c.handler.Reconcile(ownedPaths(states, c.owner(), false))
+		docs := ownedDocs(states, c.owner())
+		owned := make([]objectstore.OwnedDoc, 0, len(docs))
+		for key, doc := range docs {
+			owned = append(owned, objectstore.OwnedDoc{Key: key, Marked: doc.FileMarked})
+		}
+		err = c.handler.Reconcile(owned)
 	}
 	if err != nil {
 		if ctx.Err() == nil {
@@ -620,43 +677,20 @@ func (c *Component) reconcileGone(ctx context.Context) bool {
 	return true
 }
 
-// goneMarked reports whether every key in the gone set has no owned document
-// in the graph or one carrying a staleness marker. It only reads: merging the
-// listing into the tracker here would race a pass that has published a new
-// object's document but not yet recorded its listing.
+// ownedDocs returns, by object key, what the graph shows of each document
+// owner produced: any staleness marker, and a file marker (file_deleted or
+// path_missing), the only kind a present judgement clears.
 //
-// shortcut: only documents are checked, so a passage a part-failed pass left
-// unmarked beside its marked document stays live (owner, #496 Q2: disclose);
-// upgrade by listing web.* if missed passages are seen in practice.
-func (c *Component) goneMarked(ctx context.Context) (bool, error) {
-	gone := c.handler.Gone()
-	if len(gone) == 0 {
-		return true, nil
-	}
-	states, err := c.listDocuments(ctx)
-	if err != nil {
-		return false, err
-	}
-	c.graphReadFailing.Clear(c.logger, "object-store documents read from the graph")
-	unmarked := make(map[string]bool)
-	for _, path := range ownedPaths(states, c.owner(), true) {
-		unmarked[path] = true
-	}
-	for _, key := range gone {
-		if unmarked[key] {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
-// ownedPaths returns the object keys of the documents owner produced; with
-// unmarkedOnly, only those without a staleness marker.
-func ownedPaths(states []gtypes.EntityState, owner string, unmarkedOnly bool) []string {
-	var paths []string
+// shortcut: only documents are read, so a passage a part-failed pass left on
+// the wrong side of its document's marker is not seen here (owner, #496 Q2:
+// disclose); the next request from this bucket judges it with its document
+// (#891 D2). Upgrade by listing web.* if missed passages are seen in practice.
+func ownedDocs(states []gtypes.EntityState, owner string) map[string]objectstore.DocState {
+	docs := make(map[string]objectstore.DocState)
 	for _, state := range states {
 		var path string
-		owned, marked := false, false
+		var doc objectstore.DocState
+		owned := false
 		for _, t := range state.Triples {
 			switch t.Predicate {
 			case source.EntityLifecycleOwner:
@@ -664,23 +698,24 @@ func ownedPaths(states []gtypes.EntityState, owner string, unmarkedOnly bool) []
 			case source.DocFilePath:
 				path, _ = t.Object.(string)
 			case source.EntityLifecycleStale:
-				marked = true
+				doc.Marked = true
+				reason, _ := t.Object.(string)
+				doc.FileMarked = doc.FileMarked || reason == graph.LifecycleReasonFileDeleted ||
+					reason == graph.LifecycleReasonPathMissing
 			}
 		}
-		if owned && path != "" && !(unmarkedOnly && marked) {
-			paths = append(paths, path)
+		if owned && path != "" {
+			docs[path] = doc
 		}
 	}
-	return paths
+	return docs
 }
 
-// sendGone sends the current gone set and reports whether it was accepted
-// and how many keys it named.
-func (c *Component) sendGone(ctx context.Context) (bool, int) {
-	req := c.retractionRequest(c.handler.Gone())
-	if len(req.Absent) > 0 {
-		c.logger.Info("Objectstore-source retracting removed objects",
-			"bucket", c.config.Bucket, "keys", len(req.Absent))
+// sendGone sends req and reports whether it was accepted.
+func (c *Component) sendGone(ctx context.Context, req graph.LifecycleRunRequest) bool {
+	if n := len(req.Absent) + len(req.Present); n > 0 {
+		c.logger.Info("Objectstore-source sending object changes to the staleness pass",
+			"bucket", c.config.Bucket, "gone", len(req.Absent), "returned", len(req.Present))
 	}
 	send := c.sendLifecycle
 	if send == nil {
@@ -688,17 +723,17 @@ func (c *Component) sendGone(ctx context.Context) (bool, int) {
 	}
 	if err := send(ctx, req); err != nil {
 		if ctx.Err() != nil {
-			return false, 0
+			return false
 		}
 		// Edge-triggered (ADR-0011): while this fails, staleness marking
 		// stops and retracted documents linger as live facts.
 		c.lifecycleFailing.Enter(c.logger,
 			"staleness lifecycle trigger is failing — retractions may linger",
 			"bucket", c.config.Bucket, "error", err)
-		return false, 0
+		return false
 	}
 	c.lifecycleFailing.Clear(c.logger, "staleness lifecycle trigger recovered")
-	return true, len(req.Absent)
+	return true
 }
 
 // publishLifecycle is the live trigger: accepted means queued.

@@ -126,7 +126,7 @@ func (c *Component) validateLinksOnly(req graph.LifecycleRunRequest) error {
 	if req.Org != c.authority.Org {
 		return fmt.Errorf("lifecycle request org %q differs from deployment authority", req.Org)
 	}
-	if req.Reason != "" || len(req.Systems) > 0 || req.RootPath != "" || req.Absent != nil || req.Owner != "" || len(req.Deleted) > 0 || req.SeedSweep {
+	if req.Reason != "" || len(req.Systems) > 0 || req.RootPath != "" || req.Absent != nil || req.Owner != "" || len(req.Deleted) > 0 || req.SeedSweep || req.ChangesOnly || req.Present != nil {
 		return fmt.Errorf("lifecycle run: a links-only request carries only org")
 	}
 	return nil
@@ -511,6 +511,9 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 	if (req.RootPath != "" || req.Absent != nil) && req.Owner == "" {
 		return nil, fmt.Errorf("lifecycle run: owner is required with root_path or absent")
 	}
+	if err := validateChangesOnly(req); err != nil {
+		return nil, err
+	}
 
 	if req.RootPath != "" {
 		return func(path string) bool {
@@ -545,6 +548,39 @@ func livenessOracle(req graph.LifecycleRunRequest) (func(path string) bool, erro
 	}
 
 	return nil, nil
+}
+
+// validateChangesOnly checks a change-only request's shape (#891 D1): it needs
+// a non-nil Absent and reason file_deleted (the owner and the root exclusion
+// are checked with every absent set), refuses observed deletes, and names no
+// path in both sets. Present is meaningless without the mode, so it refuses
+// that too rather than being ignored.
+func validateChangesOnly(req graph.LifecycleRunRequest) error {
+	if !req.ChangesOnly {
+		if req.Present != nil {
+			return fmt.Errorf("lifecycle run: present needs changes_only")
+		}
+		return nil
+	}
+	if req.Absent == nil {
+		return fmt.Errorf("lifecycle run: changes_only needs an absent set")
+	}
+	if req.Reason != graph.LifecycleReasonFileDeleted {
+		return fmt.Errorf("lifecycle run: changes_only needs reason %s", graph.LifecycleReasonFileDeleted)
+	}
+	if len(req.Deleted) > 0 {
+		return fmt.Errorf("lifecycle run: changes_only refuses deleted")
+	}
+	absent := make(map[string]struct{}, len(req.Absent))
+	for _, p := range req.Absent {
+		absent[p] = struct{}{}
+	}
+	for _, p := range req.Present {
+		if _, both := absent[p]; both {
+			return fmt.Errorf("lifecycle run: path %q is both absent and present", p)
+		}
+	}
+	return nil
 }
 
 // mediaPathMark prefixes a media entity's path in the pass's path index, so
@@ -628,7 +664,68 @@ func decideRequest(judged []gtypes.EntityState, req graph.LifecycleRunRequest, s
 		}
 		observed = func(p string) bool { return underNamed(rootRelative(req.RootPath, p), named) }
 	}
-	return decideLifecycleActionsNamed(judged, req.Reason, observed, stat)
+	return decideLifecycleActionsNamed(judged, req.Reason, observed, unnamedPaths(req), stat)
+}
+
+// unnamedPaths returns, for a change-only request, the predicate true for a
+// path the request names in neither set (#891 D2); nil for any other request.
+func unnamedPaths(req graph.LifecycleRunRequest) func(path string) bool {
+	if !req.ChangesOnly {
+		return nil
+	}
+	named := make(map[string]struct{}, len(req.Absent)+len(req.Present))
+	for _, p := range req.Absent {
+		named[p] = struct{}{}
+	}
+	for _, p := range req.Present {
+		named[p] = struct{}{}
+	}
+	return func(path string) bool {
+		_, ok := named[unmarkedPath(path)]
+		return !ok
+	}
+}
+
+// groupByPresenceKey groups entities by the path their liveness is judged by;
+// an entity with no path predicate is left out, since nothing can judge it.
+func groupByPresenceKey(entities []gtypes.EntityState) map[string][]gtypes.EntityState {
+	byPath := make(map[string][]gtypes.EntityState)
+	for i := range entities {
+		if p, ok := presenceKey(entities[i].Triples); ok {
+			byPath[p] = append(byPath[p], entities[i])
+		}
+	}
+	return byPath
+}
+
+// pathPresence answers whether path's artifact is present: by its document's
+// marker for a path a change-only request does not name, by stat otherwise.
+// judged is false when the path is left untouched.
+func pathPresence(path string, group []gtypes.EntityState, unnamed, stat func(string) bool) (present, judged bool) {
+	if unnamed != nil && unnamed(path) {
+		return documentPresence(group)
+	}
+	return stat(path), true
+}
+
+// documentPresence judges a path a change-only request does not name by its
+// document's own marker (#891 D2): the group's entity with a document path and
+// no chunk index. present is false when that document carries file_deleted or
+// path_missing; ok is false when the group has no document, which leaves the
+// path untouched. Judging the whole group by it heals a passage a part-failed
+// pass left on the other side of its document's marker.
+func documentPresence(group []gtypes.EntityState) (present, ok bool) {
+	for i := range group {
+		if tripleString(group[i].Triples, source.DocFilePath) == "" || isPassage(group[i].Triples) {
+			continue
+		}
+		switch staleReason(group[i].Triples) {
+		case graph.LifecycleReasonFileDeleted, graph.LifecycleReasonPathMissing:
+			return false, true
+		}
+		present, ok = true, true
+	}
+	return present, ok
 }
 
 // rootRelative is a presence key as a slash-separated path below root: a marked
@@ -691,7 +788,7 @@ func missingPathReason(reason string) string {
 // entity whose artifact is present produces no action — only the boundary
 // crossings do.
 func decideLifecycleActions(inScope []gtypes.EntityState, reason string, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
-	return decideLifecycleActionsNamed(inScope, reason, nil, stat)
+	return decideLifecycleActionsNamed(inScope, reason, nil, nil, stat)
 }
 
 // markMissing appends the markers for one missing path's group. With named
@@ -723,9 +820,11 @@ func markMissing(toMark []message.Triple, group []gtypes.EntityState, path, reas
 }
 
 // decideLifecycleActionsNamed is decideLifecycleActions for a request naming
-// observed deletes (decideRequest); named is nil for any other request. Each
-// path is stat-ed once and each entity gets at most one action.
-func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, named func(path string) bool, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
+// observed deletes (decideRequest); named is nil for any other request. unnamed
+// is non-nil only for a change-only request, and a path it reports is judged
+// by its document's marker instead of stat (documentPresence). Each path is
+// stat-ed once and each entity gets at most one action.
+func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, named, unnamed func(path string) bool, stat func(path string) bool) (toMark []message.Triple, toClear []string, pathCount int) {
 	if stat == nil {
 		// Nothing to check liveness against — the source itself is gone, so
 		// every in-scope entity is unconditionally stale.
@@ -746,18 +845,14 @@ func decideLifecycleActionsNamed(inScope []gtypes.EntityState, reason string, na
 	}
 	videos := keyframeListings(inScope)
 	symbols := newContainmentJudge(inScope)
-	byPath := make(map[string][]gtypes.EntityState)
-	for i := range inScope {
-		p, ok := presenceKey(inScope[i].Triples)
-		if !ok {
-			continue // no path predicate — can't determine liveness
-		}
-		byPath[p] = append(byPath[p], inScope[i])
-	}
+	byPath := groupByPresenceKey(inScope)
 	pathCount = len(byPath)
 
 	for path, group := range byPath {
-		present := stat(path)
+		present, judged := pathPresence(path, group, unnamed, stat)
+		if !judged {
+			continue
+		}
 		if !present {
 			toMark = markMissing(toMark, group, path, reason, named)
 			continue
