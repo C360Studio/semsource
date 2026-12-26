@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the
+- [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the
   spec deltas, with design.md Q1 answered.
 
 ## 1. Tests (each fails on main; each cites its scenario)
@@ -42,4 +42,4 @@
   a running poll already recorded it, so the completed listing that shows the restored object queues its clear;
   regression test for both orderings with an unchanged poll and confirmation, and `ownedDocs` pinned for
   `file_deleted`/`path_missing`.
-- [ ] 3.3 Archive this change in a document-only commit after the approving review record.
+- [x] 3.3 Archive this change in a document-only commit after the approving review record.

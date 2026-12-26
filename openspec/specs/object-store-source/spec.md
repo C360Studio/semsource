@@ -122,38 +122,81 @@ surfaces need no source-specific handling.
 - **THEN** its entry carries the same fields as every other configured source
 - **AND** its skipped-object count is visible without a source-specific query
 
-### Requirement: Every retraction names every object the source knows is gone
+### Requirement: A retraction is sent again until the graph shows it
 
-An object-store source SHALL name, in each staleness request, every owned document the bucket no longer holds,
-including those removed before the service last started. It SHALL NOT send a request before it has read its own
-documents from the graph at start-up. A refused or unanswered request SHALL be sent again with the current set, and
-at most one request SHALL be in flight.
+After the staleness service accepts an object-store source's request, the source SHALL check its own documents in
+the graph. It SHALL stop naming a gone key once that key's document is marked or absent, and a returned key once its
+document is unmarked or absent, and SHALL send the keys still unconfirmed again. It SHALL stop checking once no key is
+left to name, and SHALL wait at least one poll interval between checks; a change SHALL NOT postpone a pending check.
+
+#### Scenario: A pass that missed the document is followed by another request
+
+- **GIVEN** an accepted request naming deleted object `a`, whose staleness pass did not mark `a`'s document
+- **WHEN** no other object changes and one poll interval passes
+- **THEN** the source sends a request naming `a` again, without a new deletion or a restart
+
+#### Scenario: A confirmed key is not named again
+
+- **GIVEN** an accepted request naming deleted objects `a` and `b`, whose pass marked only `a`'s document
+- **WHEN** the next check runs
+- **THEN** the source sends a request naming `b` and not `a`
+
+#### Scenario: Checking stops once the graph agrees
+
+- **WHEN** every named gone key's document carries a staleness marker or has no document in the graph, and every
+  named returned key's document carries none
+- **THEN** the source sends no further request and lists its documents no more until a key changes
+
+#### Scenario: A busy bucket's changes do not postpone the check
+
+- **GIVEN** 5,000 deleted objects whose first 2,000 are named in an accepted request
+- **WHEN** another object is deleted before each check is due, and each pass marks the documents it names
+- **THEN** each check still runs when due and the next request names keys not yet named, until all 5,000 are marked
+
+#### Scenario: Checks back off
+
+- **WHEN** the document stays unmarked across checks
+- **THEN** the wait between checks doubles from one poll interval up to sixteen, and at most one request is in flight
+
+### Requirement: A retraction names each change the graph has not yet shown
+
+An object-store source SHALL send change-only staleness requests naming the owned documents gone, or come back,
+whose markers the graph has not yet been seen to agree with, changes made while stopped included, at most 2,000 keys
+each. It SHALL read its own documents from the graph before its first request, which it sends even when empty; later
+it SHALL send none with nothing to name, resend a refused or unanswered request, and keep one in flight.
 
 #### Scenario: A second deletion keeps the first one marked
 
-- **GIVEN** an object-store source watching a bucket whose objects `a` and `b` are ingested
-- **WHEN** `a` is deleted, a poll observes it, and a later poll observes `b` deleted
-- **THEN** the request the second poll causes names both `a` and `b`
+- **GIVEN** an object-store source watching a bucket whose objects `a` and `b` are ingested, and `a`'s deletion
+  already marked stale in the graph
+- **WHEN** a later poll observes `b` deleted
+- **THEN** the request that poll causes names `b` and not `a`
 - **AND** both documents end marked stale
 
 #### Scenario: A burst of deletions loses no retraction
 
-- **GIVEN** a source whose request is waiting behind a long staleness pass
-- **WHEN** more than 256 objects are deleted and one poll observes them
+- **GIVEN** a source with no earlier unconfirmed change, whose request is waiting behind a long staleness pass
+- **WHEN** between 257 and 2,000 objects are deleted and one poll observes them
 - **THEN** that poll causes one request naming every deleted object, and the source has at most one request in flight
+
+#### Scenario: A bulk deletion is sent in parts
+
+- **WHEN** one poll observes 5,000 objects deleted
+- **THEN** the first request names 2,000 of them, and once the graph shows those marked the next names the next 2,000,
+  until all 5,000 documents are marked
 
 #### Scenario: A refused request is sent again
 
 - **WHEN** the staleness service refuses or fails to answer a request
-- **THEN** the source sends the current set again after one poll interval, with no new deletion needed, whether or not
-  watching is enabled
+- **THEN** the source sends the current sets again after one poll interval, with no new deletion needed, whether or
+  not watching is enabled
 
 #### Scenario: Markers survive a restart
 
 - **GIVEN** a document marked stale because its object was deleted, and another object deleted while the service was
   stopped
 - **WHEN** the service starts, completes its first listing and reads its own documents from the graph
-- **THEN** its first request names both objects, and every later request keeps naming them while they stay gone
+- **THEN** its first request names only the object deleted while it was stopped, and the earlier marker stays
 
 #### Scenario: No request before the start-up read
 
@@ -162,31 +205,14 @@ at most one request SHALL be in flight.
 
 #### Scenario: A reappeared object leaves the set
 
-- **WHEN** an object in the gone set is listed again and ingested
-- **THEN** the source sends a request that does not name it, with no further poll or restart, so its ordinary
-  staleness marker clears
-- **AND** when it was the only gone object, that request carries an empty, non-nil absent set
+- **WHEN** a gone object is listed again and ingested, or the start-up listing shows an object whose document carries
+  a staleness marker
+- **THEN** the source sends a request naming it present, with no further poll or restart, so its ordinary staleness
+  marker clears
 
-### Requirement: A retraction is sent again until the graph shows it
+#### Scenario: A busy bucket keeps marking
 
-After the staleness service accepts an object-store source's request, the source SHALL check its own documents in
-the graph, and SHALL send the current gone set again while any gone key's document lacks a staleness marker. It
-SHALL stop checking once every gone key's document is marked or absent, and SHALL wait at least one poll interval
-between checks.
-
-#### Scenario: A pass that missed the document is followed by another request
-
-- **GIVEN** an accepted request naming deleted object `a`, whose staleness pass did not mark `a`'s document
-- **WHEN** no other object changes and one poll interval passes
-- **THEN** the source sends a request naming `a` again, without a new deletion or a restart
-
-#### Scenario: Checking stops once the graph agrees
-
-- **WHEN** every gone key's document carries a staleness marker, or has no document in the graph
-- **THEN** the source sends no further request and lists its documents no more until the gone set changes
-
-#### Scenario: Checks back off
-
-- **WHEN** the document stays unmarked across checks
-- **THEN** the wait between checks doubles from one poll interval up to sixteen, and at most one request is in flight
+- **GIVEN** a bucket whose more than 10,000 deleted objects' documents are all marked stale
+- **WHEN** one more object is deleted
+- **THEN** the request names only that object, and its document is marked stale
 
