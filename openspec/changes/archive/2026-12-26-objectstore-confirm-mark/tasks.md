@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta, (Q1 and Q2 answered by the owner 2026-12-26).
+- [x] 0.1 Owner (or judge) approves `proposal.md`, `design.md` and the spec delta, (Q1 and Q2 answered by the owner 2026-12-26).
 
 ## 1. Tests (`processor/objectstore-source`; each fails on main; each cites its scenario)
 
@@ -23,5 +23,5 @@
 
 ## 3. Verify and land
 
-- [ ] 3.1 `task verify`, `go test -race ./processor/objectstore-source/...`, `scripts/ateam mutate` on the check.
-- [ ] 3.2 Archive this change in a document-only commit after the approving review record.
+- [x] 3.1 `task verify`, `go test -race ./processor/objectstore-source/...`, `scripts/ateam mutate` on the check.
+- [x] 3.2 Archive this change in a document-only commit after the approving review record.
