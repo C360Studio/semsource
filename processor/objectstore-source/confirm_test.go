@@ -78,7 +78,11 @@ func (f *retractFixture) startWithGone(keys, gone []string) <-chan struct{} {
 	}
 	// The start-up request named nothing, so the sender settled once after
 	// it; that signal is spent here.
-	<-idle
+	select {
+	case <-idle:
+	case <-time.After(10 * time.Second):
+		f.t.Fatal("the sender did not settle after the start-up request")
+	}
 	return idle
 }
 
@@ -139,7 +143,11 @@ func TestConfirm_ChecksBackOffToSixteenIntervals(t *testing.T) {
 	inCall, resume := make(chan struct{}), make(chan struct{})
 	f.lister.hook(func() { inCall <- struct{}{}; <-resume })
 	f.tick()
-	<-inCall
+	select {
+	case <-inCall:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the check did not list")
+	}
 	f.store.remove("reports/b.md")
 	f.pass()
 	close(resume)
@@ -180,23 +188,38 @@ func TestConfirm_AFailedOrTruncatedCheckSendsNothing(t *testing.T) {
 		listerReply{docs: []gtypes.EntityState{f.marked("reports/a.md", graph.LifecycleReasonFileDeleted)}},
 	)
 
+	// Failed checks back off like unconfirmed ones.
 	f.tick()
-	f.awaitRetry()
+	if d := f.awaitRetry(); d != 2*time.Minute {
+		t.Fatalf("check after a failed listing waits %v, want two poll intervals", d)
+	}
 	f.noSendPending()
+	if !f.c.graphReadFailing.Active() {
+		t.Error("a failed check listing was not reported")
+	}
 
 	f.tick()
-	f.awaitRetry()
+	if d := f.awaitRetry(); d != 4*time.Minute {
+		t.Fatalf("check after a truncated listing waits %v, want four poll intervals", d)
+	}
 	f.noSendPending()
 
 	f.tick()
 	assertAbsent(t, f.nextSend(), "reports/a.md")
 	f.reply(nil)
+	if f.c.graphReadFailing.Active() {
+		t.Error("a successful check listing did not clear the report")
+	}
 
 	// A failed check followed by one that sees the mark ends with nothing
 	// owed: the failure did not leave a resend behind.
-	f.awaitRetry()
+	if d := f.awaitRetry(); d != 8*time.Minute {
+		t.Fatalf("check after a resend waits %v, want eight poll intervals", d)
+	}
 	f.tick()
-	f.awaitRetry()
+	if d := f.awaitRetry(); d != 16*time.Minute {
+		t.Fatalf("check after a failed listing waits %v, want sixteen poll intervals", d)
+	}
 	f.noSendPending()
 	f.tick()
 	f.awaitSettled(idle)

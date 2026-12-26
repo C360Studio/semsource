@@ -557,6 +557,9 @@ func (c *Component) runRetractions(ctx context.Context) {
 			wait = min(2*wait, confirmCap*interval)
 			if err != nil {
 				// No evidence either way: check again, send nothing.
+				c.graphReadFailing.Enter(c.logger,
+					"object-store documents could not be read from the graph to confirm a retraction — checking again later",
+					"bucket", c.config.Bucket, "error", err)
 				confirming = true
 				timer = after(wait)
 				continue
@@ -634,6 +637,7 @@ func (c *Component) goneMarked(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	c.graphReadFailing.Clear(c.logger, "object-store documents read from the graph")
 	unmarked := make(map[string]bool)
 	for _, path := range ownedPaths(states, c.owner(), true) {
 		unmarked[path] = true
