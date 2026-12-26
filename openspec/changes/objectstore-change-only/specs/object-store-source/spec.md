@@ -22,8 +22,8 @@ it SHALL send none with nothing to name, resend a refused or unanswered request,
 
 #### Scenario: A burst of deletions loses no retraction
 
-- **GIVEN** a source whose request is waiting behind a long staleness pass
-- **WHEN** more than 256 objects are deleted and one poll observes them
+- **GIVEN** a source with no earlier unconfirmed change, whose request is waiting behind a long staleness pass
+- **WHEN** between 257 and 2,000 objects are deleted and one poll observes them
 - **THEN** that poll causes one request naming every deleted object, and the source has at most one request in flight
 
 #### Scenario: A bulk deletion is sent in parts
@@ -68,7 +68,7 @@ it SHALL send none with nothing to name, resend a refused or unanswered request,
 After the staleness service accepts an object-store source's request, the source SHALL check its own documents in
 the graph. It SHALL stop naming a gone key once that key's document is marked or absent, and a returned key once its
 document is unmarked or absent, and SHALL send the keys still unconfirmed again. It SHALL stop checking once no key is
-left to name, and SHALL wait at least one poll interval between checks.
+left to name, and SHALL wait at least one poll interval between checks; a change SHALL NOT postpone a pending check.
 
 #### Scenario: A pass that missed the document is followed by another request
 
@@ -87,6 +87,12 @@ left to name, and SHALL wait at least one poll interval between checks.
 - **WHEN** every named gone key's document carries a staleness marker or has no document in the graph, and every
   named returned key's document carries none
 - **THEN** the source sends no further request and lists its documents no more until a key changes
+
+#### Scenario: A busy bucket's changes do not postpone the check
+
+- **GIVEN** 5,000 deleted objects whose first 2,000 are named in an accepted request
+- **WHEN** another object is deleted before each check is due, and each pass marks the documents it names
+- **THEN** each check still runs when due and the next request names keys not yet named, until all 5,000 are marked
 
 #### Scenario: Checks back off
 

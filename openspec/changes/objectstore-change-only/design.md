@@ -24,8 +24,9 @@ persisting the tracker, passages a part-failed pass missed (#496 Q2).
 
 - **A (recommended):** `ChangesOnly bool json:"changes_only,omitempty"` and `Present []string json:"present,omitempty"`.
   A change-only request needs a non-nil `Absent`, an `Owner`, reason `file_deleted`, and no `RootPath` or `Deleted`;
-  `Present` without `ChangesOnly`, or a path in both sets, is refused, and a links-only request refuses both fields.
-  Validation lives in `livenessOracle`, which the handler and the queued pass both call.
+  `Present` without `ChangesOnly`, or a path in both sets, is refused. Validation lives in `livenessOracle`, which
+  the handler and the queued pass both call; a links-only request returns before it (`validateLifecycleRequest`), so
+  `validateLinksOnly` refuses either field itself.
 - **B:** infer the mode from `Present != nil`. An empty `present` would drop off the wire and the request would read
   as a full set, clearing every unnamed marker.
 
@@ -46,22 +47,26 @@ persisting the tracker, passages a part-failed pass missed (#496 Q2).
   outboxes under the same lock: `toMark` and `toClear`. `Settle`: a removed key joins `gone` and `toMark` and leaves
   `toClear`; a listed key in `gone` leaves `gone` and `toMark` and joins `toClear`. `Reconcile(docs)` takes each owned
   document's key and whether it carries a marker: unlisted and not known joins `gone`, and `toMark` when unmarked;
-  listed and marked joins `toClear`. `Changes()` returns both sorted; `Confirm(marked, unmarked)` drops a `toMark` key
-  whose document is marked or absent and a `toClear` key whose document carries neither `file_deleted` nor
-  `path_missing` (only those can clear; a sticky `source_removed` would never confirm), and reports whether both
-  outboxes are empty. It drops only keys on the same outbox in the snapshot the sender took before its listing, so a
-  key that moved during the listing is judged by the next check. `Reconcile`'s "marked" means the same two reasons.
+  listed and marked joins `toClear`. `Changes()` returns both sorted; `Confirm(batch, docs)` drops a `toMark` key
+  whose document is marked or absent, and a `toClear` key whose document is absent or carries neither `file_deleted`
+  nor `path_missing` (only those can clear; a sticky `source_removed` would never confirm), and reports whether it
+  dropped any key and whether both outboxes are empty. It judges only the keys of `batch`, the accepted request, and
+  drops one only while it is still owed in the same direction, so a key that moved since is judged later. `Reconcile`'s "marked" means the same two reasons.
   `gone` still grows, in memory only (about 1 MB per 10,000 keys).
 - **B:** drop `gone` and detect returns from the graph on each pass. A graph read per poll.
 
 ### D4. Sender (recommended)
 
-- **A (recommended):** `runRetractions` keeps its states and backoff. `sendGone` sends `Changes()` (non-nil slices)
-  as a change-only request. The start-up request is sent even when empty: a bucket that sees edits but no deletions
-  has no other pass to mark a shrunk object's leftover passages (specialist review B1). Later, with nothing to name,
-  nothing is sent. The confirmation check calls `Confirm` with the listing, so each resend names only the keys still
-  unconfirmed; a check that confirmed any key resets the wait to one interval. A failed or truncated listing confirms
-  nothing, as today.
+- **A (recommended):** one sender and one timer, as today. `sendGone` sends a bounded snapshot of `Changes()`
+  (non-nil slices, at most 2,000 keys, marks before clears, Q1) as a change-only request and keeps it as the pending
+  batch. The start-up request is sent even when empty: a bucket that sees edits but no deletions has no other pass to
+  mark a shrunk object's leftover passages (specialist review B1). Later, with nothing to name, nothing is sent.
+- While a batch awaits confirmation, a change only coalesces into the tracker: it may shorten the wait to one
+  interval but never postpones or cancels the pending check (judge ruling on PR #896: under steady expiry a change
+  arrives each poll, and cancelling the check would resend the same first 2,000 keys forever). The check calls
+  `Confirm(batch, listing)`, then sends the next bounded snapshot of what is still outstanding, old and new. The wait
+  resets to one interval on a change or a check that confirmed any key, and otherwise doubles to 16 intervals. A
+  failed or truncated listing confirms nothing and checks again, as today.
 - **B:** send nothing when empty, start-up included. Those passages stay live until the bucket loses an object.
 
 ## Risks / Trade-offs

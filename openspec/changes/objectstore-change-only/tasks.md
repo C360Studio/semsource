@@ -19,18 +19,20 @@
   and `Confirm`, and a `source_removed` document.
 - [ ] 1.4 `processor/objectstore-source`: a request names only unconfirmed keys; a confirmed key is not named again;
   the start-up request is sent empty, later empty sends are not; start-up names an unmarked unlisted document and a
-  marked listed one only; 5,000 gone keys go out as 2,000-key requests as each confirms (Q1 A);
+  marked listed one only; 5,000 gone keys go out as 2,000-key requests as each confirms (Q1 A); with a fake clock,
+  a later-sorting deletion arriving before each check deadline and every pass marking its batch, the original 5,000
+  drain while changes continue, and a change never postpones the pending check (D4);
   existing retraction, reconcile and confirm tests updated to the change-only wire shape (D4).
 
 ## 2. Implementation
 
 - [ ] 2.1 `graph/lifecycle.go`: `ChangesOnly`, `Present`, doc comments (D1).
-- [ ] 2.2 `processor/supersession/lifecycle.go`: validation in `livenessOracle`; `keep` in `decideRequest` and the
-  per-path loop (D1, D2).
+- [ ] 2.2 `processor/supersession/lifecycle.go`: validation in `livenessOracle`, and the links-only refusal in
+  `validateLinksOnly`; the change-only oracle in `decideRequest` and the per-path loop (D1, D2).
 - [ ] 2.3 `handler/objectstore/changes.go` and `handler.go`: outboxes, `Changes`, `Confirm`, `Reconcile` with markers
   (D3).
 - [ ] 2.4 `processor/objectstore-source/component.go`: change-only request, skip empty sends, confirm per key; replace
-  2,000-key cap; replace the #891 `// shortcut:`; README note (D4, Q1).
+  apply the 2,000-key cap; replace the #891 `// shortcut:`; README note (D4, Q1).
 
 ## 3. Verify and land
 
