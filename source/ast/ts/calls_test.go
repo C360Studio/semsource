@@ -611,3 +611,120 @@ func TestLocalDefinitionShadowsImport(t *testing.T) {
 		t.Fatalf("run calls = %v, want exactly one edge (own-file helper only)", run.Calls)
 	}
 }
+
+// TestNamespaceClassOrValueNamespaceShadowsNamespaceImport pins #341 review
+// round 1 finding 1: inside a namespace, a runtime class or a nested namespace
+// that declares values, named like a namespace import, is what `Api.send()`
+// calls (TypeScript runs the mock and the queued send). Both calls stay inert;
+// the module-level call keeps the imported edge. A type-only member of the
+// same name (an interface, a namespace of types) does not shadow.
+// spec: openspec/specs/code-call-graph/spec.md#Requirement: Unresolvable and out-of-scope calls never produce a wrong edge
+func TestNamespaceClassOrValueNamespaceShadowsNamespaceImport(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"api.ts": "export function send() { return 'live'; }\n",
+		"client.ts": "import * as Api from './api';\n" +
+			"export function live() { return Api.send(); }\n" +
+			"export namespace Mock {\n" +
+			"  export class Api { static send() { return 'mock'; } }\n" +
+			"  export function mockRun() { return Api.send(); }\n" +
+			"}\n" +
+			"export namespace Offline {\n" +
+			"  export namespace Api { export function send() { return 'queued'; } }\n" +
+			"  export function offlineRun() { return Api.send(); }\n" +
+			"}\n" +
+			"export namespace Local {\n" +
+			"  namespace Api { export function send() { return 'local'; } }\n" +
+			"  export function localRun() { return Api.send(); }\n" +
+			"}\n" +
+			"export namespace Typed {\n" +
+			"  interface Api { send(): string }\n" +
+			"  namespace Api { export type T = string; }\n" +
+			"  export function typedRun() { return Api.send(); }\n" +
+			"}\n",
+	})
+	send := ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "send", "api.ts").ID
+	assertCallsExactly(t, ents, "live", send)
+	assertNoCalls(t, ents, "mockRun")
+	assertNoCalls(t, ents, "offlineRun")
+	assertNoCalls(t, ents, "localRun")
+	assertCallsExactly(t, ents, "typedRun", send)
+}
+
+// TestModuleValueShadowsTypeOnlyImport pins #341 review round 1 finding 2: a
+// module-level value may share its name with a type-only import (the import
+// is erased), so a call through that value is a call through the value, never
+// an external marker or an in-tree edge for the import. Bare, default-import
+// and receiver calls, destructured names included. A confirmed module function or arrow
+// keeps its own edge, and an import with no value namesake still resolves.
+// spec: openspec/specs/code-call-graph/spec.md#Requirement: Unresolvable and out-of-scope calls never produce a wrong edge
+func TestModuleValueShadowsTypeOnlyImport(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"types.ts": "export function Handler() { return 'x'; }\nexport function Client() {}\nexport function make() {}\nexport default function Def() {}\n",
+		"app.ts": "import type { Handler } from '@app/types';\n" +
+			"import type * as Schema from './types';\n" +
+			"import type { Client } from './types';\n" +
+			"import { make } from './types';\n" +
+			"import type Def from './types';\n" +
+			"const Def = pickDefault();\n" +
+			"function getHandler(): Handler { return () => 'custom'; }\n" +
+			"const Handler: Handler = getHandler();\n" +
+			"const Schema = { make() {} };\n" +
+			"const { Client } = deps;\n" +
+			"const arrow = () => 1;\n" +
+			"export function run() { return Handler(); }\n" +
+			"export function viaReceiver() { return Schema.make(); }\n" +
+			"export function viaDestructure() { return Client(); }\n" +
+			"export function viaDefault() { return Def(); }\n" +
+			"export function control() { make(); arrow(); }\n",
+	})
+	assertNoCalls(t, ents, "run")
+	assertNoCalls(t, ents, "viaReceiver")
+	assertNoCalls(t, ents, "viaDestructure")
+	assertNoCalls(t, ents, "viaDefault")
+	assertCallsExactly(t, ents, "control",
+		ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "make", "types.ts").ID,
+		ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "arrow", "app.ts").ID)
+}
+
+// TestGeneratorDeclarationsShadowImports pins #341 review round 2: a generator
+// declaration (sync or async), like a `declare function`, is a runtime
+// binding with no entity, so inside a
+// namespace or at module level it shadows a same-named import. A direct call,
+// a namespace-receiver call through a namespace exporting only a generator,
+// and a module generator beside a type-only import all stay inert; the module
+// call keeps the imported edge.
+// spec: openspec/specs/code-call-graph/spec.md#Requirement: Unresolvable and out-of-scope calls never produce a wrong edge
+func TestGeneratorDeclarationsShadowImports(t *testing.T) {
+	ents := parseTree(t, map[string]string{
+		"api.ts": "export function range(n: number) { return [n]; }\nexport function ticks() { return [1]; }\n",
+		"client.ts": "import { range, ticks } from './api';\n" +
+			"import * as Api from './api';\n" +
+			"import type { Handler } from '@app/types';\n" +
+			"export function eager() { return range(3); }\n" +
+			"export namespace Lazy {\n" +
+			"  export function* range(n: number) { yield n; }\n" +
+			"  export function first() { return range(3).next().value; }\n" +
+			"}\n" +
+			"export namespace Stream {\n" +
+			"  export async function* ticks() { yield 1; }\n" +
+			"  export function firstTick() { return ticks().next(); }\n" +
+			"}\n" +
+			"export namespace Gen {\n" +
+			"  export namespace Api { export function* range(n: number) { yield n; } }\n" +
+			"  export function viaReceiver() { return Api.range(3); }\n" +
+			"}\n" +
+			"export namespace Ambient {\n" +
+			"  declare function range(n: number): number[];\n" +
+			"  export function ambientRange() { return range(3); }\n" +
+			"}\n" +
+			"function* Handler() { yield 1; }\n" +
+			"export function viaTypeOnly() { return Handler(); }\n",
+	})
+	rangeID := ast.NewCodeEntity(testAuthority("acme"), "typescript", "test", ast.TypeFunction, "range", "api.ts").ID
+	assertCallsExactly(t, ents, "eager", rangeID)
+	assertNoCalls(t, ents, "first")
+	assertNoCalls(t, ents, "firstTick")
+	assertNoCalls(t, ents, "viaReceiver")
+	assertNoCalls(t, ents, "viaTypeOnly")
+	assertNoCalls(t, ents, "ambientRange")
+}

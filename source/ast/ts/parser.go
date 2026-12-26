@@ -51,6 +51,7 @@ type Parser struct {
 	// an edited target module is re-read on the next parse rather than served
 	// stale.
 	localFuncs       map[string]bool   // same-file top-level function names
+	moduleValues     map[string]bool   // same-file top-level value bindings (collectTopLevelValueNames)
 	namespaceImports map[string]string // local namespace name -> module specifier
 	defaultImports   map[string]string // local default-import name -> module specifier
 	moduleInfoMemo   map[string]moduleCallInfo
@@ -67,20 +68,26 @@ type Parser struct {
 	nsDecls    map[string]int // namespace chain -> declarations with a body
 }
 
-// nsMembers is the functions and types a namespace body declares.
+// nsMembers is the functions, types and other values a namespace body
+// declares. values holds every name a const/let/var binds (#341): those that
+// are not also in funcs are not callable members, but they shadow an outer
+// function or import of the same name.
 type nsMembers struct {
-	funcs map[string]bool
-	kinds map[string]ast.CodeEntityType
+	funcs  map[string]bool
+	kinds  map[string]ast.CodeEntityType
+	values map[string]bool
 }
 
 func newNSMembers() nsMembers {
-	return nsMembers{funcs: make(map[string]bool), kinds: make(map[string]ast.CodeEntityType)}
+	return nsMembers{funcs: make(map[string]bool), kinds: make(map[string]ast.CodeEntityType), values: make(map[string]bool)}
 }
 
-// add records the function or type a direct child of a namespace body declares.
+// add records the function, type or value a direct child of a namespace body
+// declares.
 func (m nsMembers) add(node *sitter.Node, source []byte) {
 	collectTopLevelFuncNode(node, source, m.funcs)
 	collectTopLevelKind(node, source, m.kinds)
+	collectTopLevelValueNames(node, source, m.values)
 }
 
 // nsFrame is one namespace body on the walk stack: its full scope chain and
@@ -229,17 +236,10 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 
 	// Refresh per-file resolver state used to point type references at the entity
 	// ID of their DEFINITION (same-file or imported module) — see imports.go.
-	p.importBindings = extractImportBindings(rootNode, content)
 	p.localKinds = extractLocalKinds(rootNode, content)
 
-	// Refresh call-resolution state (calls.go).
-	p.localFuncs = collectModuleFuncNames(rootNode, content)
-	p.namespaceImports = extractNamespaceImports(rootNode, content)
-	p.defaultImports = extractDefaultImports(rootNode, content)
-	p.moduleInfoMemo = make(map[string]moduleCallInfo)
-	p.aliasMemo = nil
-	p.nsScope, p.nsFrames = nil, nil
-	p.nsExported, p.nsDecls = collectNamespaceExports(rootNode, content)
+	// Refresh call-resolution state, import bindings included (calls.go).
+	p.PrepareCallResolution(rootNode, content)
 
 	entities := p.extractEntities(rootNode, content, relPath, lang, fileEntity.ID)
 	fileEntity.SetLiterals(TopLevelLiterals(rootNode, content, func(n *sitter.Node) bool { return mintsEntities(n, lang) }))
@@ -608,9 +608,10 @@ func (p *Parser) IsNamespaceLocal(node *sitter.Node) bool {
 // plus the exported members of every declaration of the chain (merging).
 // `namespace A.B {}` encloses chain A without walking an A body, so only A's
 // exported members are visible there, as in TypeScript. inert reports a name
-// bound by a merged body's local (see nsFrame): the reference resolves to
+// bound by a merged body's local (see nsFrame), or, when shadows is not nil, a
+// chain whose members satisfy shadows but not has: the reference resolves to
 // nothing, and the caller must not fall back to an outer definition.
-func (p *Parser) namespaceChain(has func(nsMembers) bool) (scope []string, found, inert bool) {
+func (p *Parser) namespaceChain(has, shadows func(nsMembers) bool) (scope []string, found, inert bool) {
 	for n := len(p.nsScope); n > 0; n-- {
 		chain := p.nsScope[:n]
 		key := chainKey(chain)
@@ -625,17 +626,33 @@ func (p *Parser) namespaceChain(has func(nsMembers) bool) (scope []string, found
 			if has(f.own) {
 				return chain, true, false
 			}
+			if shadows != nil && shadows(f.own) {
+				return nil, false, true
+			}
 		}
-		if m, ok := p.nsExported[key]; ok && has(m) {
-			return chain, true, false
+		if m, ok := p.nsExported[key]; ok {
+			if has(m) {
+				return chain, true, false
+			}
+			if shadows != nil && shadows(m) {
+				return nil, false, true
+			}
 		}
 	}
 	return nil, false, false
 }
 
 // namespaceFunc finds name among the enclosing namespaces' visible functions.
+// A visible value binding of name shadows like a merged local: inert (#341).
 func (p *Parser) namespaceFunc(name string) (scope []string, found, inert bool) {
-	return p.namespaceChain(func(m nsMembers) bool { return m.funcs[name] })
+	return p.namespaceChain(func(m nsMembers) bool { return m.funcs[name] }, func(m nsMembers) bool { return m.values[name] })
+}
+
+// namespaceBinds reports whether an enclosing namespace binds name as a
+// function or value, which shadows a namespace import of that name (#341).
+func (p *Parser) namespaceBinds(name string) bool {
+	_, found, inert := p.namespaceChain(func(m nsMembers) bool { return m.funcs[name] || m.values[name] }, nil)
+	return found || inert
 }
 
 // namespaceType finds name among the enclosing namespaces' visible types,
@@ -647,7 +664,7 @@ func (p *Parser) namespaceType(name string) (scope []string, kind ast.CodeEntity
 			kind = k
 		}
 		return ok
-	})
+	}, nil)
 	return scope, kind, found, inert
 }
 

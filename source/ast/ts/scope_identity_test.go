@@ -515,6 +515,62 @@ namespace N { function priv() { return 2; } export function b() { return priv();
 	}
 }
 
+// TestNamespaceValueBindingsShadowOuterCallees pins #341: inside a namespace
+// body, a value binding (a const/let/var that is not an arrow function, any
+// destructured name, a `declare const`, an `import x = A.b` alias) shadows an outer function, import or namespace import of
+// the same name, as in TypeScript. A call through it is a call through a value,
+// so it emits no edge, never one to the outer namesake. An arrow-function const
+// stays a callable member and keeps its edge.
+// spec: openspec/specs/code-call-graph/spec.md#Requirement: Unresolvable and out-of-scope calls never produce a wrong edge
+func TestNamespaceValueBindingsShadowOuterCallees(t *testing.T) {
+	auth := testAuthority("test-org")
+	fn := func(scope []string, name string) string {
+		return ast.NewScopedCodeEntity(auth, "typescript", "test-project", ast.TypeFunction, scope, name, "v.ts").ID
+	}
+	n := []string{"N"}
+	tests := []struct {
+		name string
+		src  string
+		want map[string]refEdges
+	}{
+		{"const shadows a module function (issue repro)",
+			"function g() {}\nnamespace N { const g = suppliedCallback; export function call() { g(); } }\n",
+			map[string]refEdges{fn(n, "call"): {}, fn(nil, "g"): {}}},
+		{"let shadows a named import; outside the namespace the import still resolves",
+			"import { h } from 'pkg';\nnamespace N { let h = makeH(); export function call() { h(); } }\nexport function top() { h(); }\n",
+			map[string]refEdges{fn(n, "call"): {}, fn(nil, "top"): {calls: []string{"external:pkg.h"}}}},
+		{"destructured var shadows a module function",
+			"function g() {}\nnamespace N { var { g } = deps; export function call() { g(); } }\n",
+			map[string]refEdges{fn(n, "call"): {}}},
+		{"exported value of a merged declaration shadows",
+			"function g() {}\nnamespace N { export const g = suppliedCallback; }\nnamespace N { export function call() { g(); } }\n",
+			map[string]refEdges{fn(n, "call"): {}}},
+		{"outer namespace value shadows from a nested namespace",
+			"function g() {}\nnamespace N { const g = cb; export namespace Inner { export function call() { g(); } } }\n",
+			map[string]refEdges{fn([]string{"N", "Inner"}, "call"): {}}},
+		{"value shadows a namespace-import head",
+			"import * as fs from 'fs';\nnamespace N { const fs = fakeFs; export function call() { fs.readFile(); } }\nexport function top() { fs.readFile(); }\n",
+			map[string]refEdges{fn(n, "call"): {}, fn(nil, "top"): {calls: []string{"external:fs.readFile"}}}},
+		{"ambient declared const shadows a module function",
+			"function g() {}\nnamespace N { declare const g: () => void; export function call() { g(); } }\n",
+			map[string]refEdges{fn(n, "call"): {}}},
+		{"import alias shadows a module function",
+			"function g() {}\nnamespace Other { export function g() {} }\nnamespace N { import g = Other.g; export function call() { g(); } }\n",
+			map[string]refEdges{fn(n, "call"): {}}},
+		{"arrow const is still a callable member",
+			"function g() {}\nnamespace N { const g = () => 1; export function call() { g(); } }\n",
+			map[string]refEdges{fn(n, "call"): {calls: []string{fn(n, "g")}}}},
+		{"inner function shadows an outer namespace value",
+			"namespace N { const g = cb; export namespace Inner { function g() {} export function call() { g(); } } }\n",
+			map[string]refEdges{fn([]string{"N", "Inner"}, "call"): {calls: []string{fn([]string{"N", "Inner"}, "g")}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertRefEdges(t, parseTSFile(t, "v.ts", tt.src), tt.want)
+		})
+	}
+}
+
 // #340: string module names keep their raw specifier in the ID, so a
 // `declare module "foo.bar"` member no longer shares an ID with the same name
 // in `namespace foo.bar` or in `declare module "foo/bar"`. Calls inside each

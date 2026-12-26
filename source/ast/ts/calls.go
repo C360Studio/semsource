@@ -151,6 +151,89 @@ func collectTopLevelArrowNames(node *sitter.Node, source []byte, funcs map[strin
 	}
 }
 
+// collectTopLevelValueNames records every runtime name a top-level statement
+// binds: a const/let/var (declared or ambient, destructured names included),
+// an import alias, a class, an enum, a generator (sync or async), a
+// `declare function`, and a namespace that declares values
+// (#341). Used for namespace bodies and the module, where such a value
+// shadows an outer function or import (a module value may share its name
+// only with a type-only import, which is erased). An arrow-function const is
+// recorded here too, but it is also a function (collectTopLevelArrowNames),
+// which callers check first, so it still resolves. Type-only names (an
+// interface, a type alias, a namespace of types only) are not values.
+func collectTopLevelValueNames(node *sitter.Node, source []byte, values map[string]bool) {
+	switch node.Type() {
+	case "lexical_declaration", "variable_declaration":
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			decl := node.NamedChild(i)
+			if decl.Type() != "variable_declarator" {
+				continue
+			}
+			name := decl.ChildByFieldName("name")
+			if name == nil {
+				continue
+			}
+			var bindings []*sitter.Node
+			ast.CollectPatternBindings(name, &bindings)
+			for _, b := range bindings {
+				values[nodeText(b, source)] = true
+			}
+		}
+	case "class_declaration", "abstract_class_declaration", "enum_declaration",
+		"generator_function_declaration", "function_signature": // generators and `declare function` have no entity, so never a call target
+		if nameNode := node.ChildByFieldName("name"); nameNode != nil {
+			values[nodeText(nameNode, source)] = true
+		}
+	case "internal_module", "module":
+		// `namespace A.B {}` binds A; a string-named module binds nothing.
+		if nameNode := node.ChildByFieldName("name"); nameNode != nil && nameNode.Type() != "string" && namespaceHasValues(node, source) {
+			if segments := NamespaceSegments(node, source); len(segments) > 0 {
+				values[segments[0]] = true
+			}
+		}
+	case "expression_statement": // `namespace X {}` parses as a statement
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			collectTopLevelValueNames(node.NamedChild(i), source, values)
+		}
+	case "import_alias": // `import h = Other.h;` binds h
+		if node.NamedChildCount() > 0 && node.NamedChild(0).Type() == "identifier" {
+			values[nodeText(node.NamedChild(0), source)] = true
+		}
+	case "ambient_declaration": // `declare const g: Fn;`
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			collectTopLevelValueNames(node.NamedChild(i), source, values)
+		}
+	case "export_statement":
+		if decl := node.ChildByFieldName("declaration"); decl != nil {
+			collectTopLevelValueNames(decl, source, values)
+		}
+	}
+}
+
+// collectModuleValueNames returns the module's top-level value bindings.
+func collectModuleValueNames(root *sitter.Node, source []byte) map[string]bool {
+	values := make(map[string]bool)
+	for i := 0; i < int(root.NamedChildCount()); i++ {
+		collectTopLevelValueNames(root.NamedChild(i), source, values)
+	}
+	return values
+}
+
+// namespaceHasValues reports whether a namespace body declares a function or
+// value, which makes the namespace itself a runtime value in TypeScript.
+func namespaceHasValues(node *sitter.Node, source []byte) bool {
+	body := node.ChildByFieldName("body")
+	if body == nil {
+		return false
+	}
+	found := make(map[string]bool)
+	for i := 0; i < int(body.NamedChildCount()) && len(found) == 0; i++ {
+		collectTopLevelFuncNode(body.NamedChild(i), source, found)
+		collectTopLevelValueNames(body.NamedChild(i), source, found)
+	}
+	return len(found) > 0
+}
+
 // collectModuleExportedFuncs computes the EXPORT-AWARE confirmable function
 // map for a module: PUBLIC exported name -> INTERNAL definition name. A
 // public name confirms only when THIS FILE both defines it as a
@@ -673,8 +756,8 @@ func (p *Parser) callTargetID(fn, bodyRoot *sitter.Node, source []byte, filePath
 			return ast.NewScopedCodeEntity(p.authority, lang, p.project, ast.TypeMethod, scope, instance, filePath).ID
 		case "identifier":
 			ns := nodeText(obj, source)
-			if locals[ns] {
-				return "" // ns is a local value, not a namespace-import binding
+			if locals[ns] || p.namespaceBinds(ns) || p.moduleValues[ns] {
+				return "" // ns is a local, namespace member or module value, not a namespace-import binding
 			}
 			return p.namespaceCalleeID(ns, method, filePath)
 		default:
@@ -702,6 +785,9 @@ func (p *Parser) callNameToEntityID(name, filePath, lang string) string {
 	}
 	if p.localFuncs[name] {
 		return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeFunction, name, filePath).ID
+	}
+	if p.moduleValues[name] {
+		return "" // a module value; any same-named import is type-only (#341)
 	}
 	if spec, ok := p.defaultImports[name]; ok {
 		return p.defaultCalleeID(spec, filePath)
@@ -796,6 +882,7 @@ func (p *Parser) defaultCalleeID(spec, filePath string) string {
 func (p *Parser) PrepareCallResolution(root *sitter.Node, content []byte) {
 	p.importBindings = extractImportBindings(root, content)
 	p.localFuncs = collectModuleFuncNames(root, content)
+	p.moduleValues = collectModuleValueNames(root, content)
 	p.namespaceImports = extractNamespaceImports(root, content)
 	p.defaultImports = extractDefaultImports(root, content)
 	p.moduleInfoMemo = make(map[string]moduleCallInfo)
