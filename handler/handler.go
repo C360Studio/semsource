@@ -1,9 +1,10 @@
 // Package handler defines the SourceHandler interface and supporting types
 // for the SemSource ingestion pipeline.
 //
-// All source handlers implement SourceHandler. The engine uses Supports to
-// route each configured source to the correct handler, then calls Ingest for
-// initial seeding and Watch for real-time change tracking.
+// All source handlers implement SourceHandler. Each source processor holds
+// its own handler, seeds through that handler's typed seed method
+// (IngestEntityStates, or git's IngestSeed) and follows changes through
+// Watch (git: WatchSeeded); no production path calls Supports or Ingest.
 package handler
 
 import "context"
@@ -65,8 +66,9 @@ type SourceHandler interface {
 	SourceType() string
 
 	// Ingest processes the source described by cfg and returns all raw entities
-	// extracted from it, before ID normalization. Called on initial seed and
-	// on explicit refresh. Implementations must respect ctx cancellation.
+	// extracted from it. No production path calls it: source processors seed
+	// through typed seed methods (IngestEntityStates, git's IngestSeed, or the
+	// AST source's own parse pass). Implementations must respect ctx cancellation.
 	Ingest(ctx context.Context, cfg SourceConfig) ([]RawEntity, error)
 
 	// Watch returns a channel of ChangeEvents for real-time source monitoring.
@@ -76,7 +78,7 @@ type SourceHandler interface {
 	Watch(ctx context.Context, cfg SourceConfig) (<-chan ChangeEvent, error)
 
 	// Supports returns true if this handler can process the given config.
-	// Used by the engine for handler dispatch — a handler should return true
+	// No production path dispatches on it; a handler should return true
 	// only when it is certain it can handle the source without error.
 	Supports(cfg SourceConfig) bool
 }

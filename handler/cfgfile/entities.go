@@ -59,7 +59,7 @@ func filePathTriple(subject, path string) message.Triple {
 }
 
 // --------------------------------------------------------------------------
-// Typed entity structs — bypass the normalizer, build triples directly.
+// Typed entity structs — build triples directly.
 // Statements carry no Timestamp: graph-ingest stamps them with the envelope
 // time, which is what the #336 reconcile fences its write on (#384).
 // Each struct mirrors the fields produced by its corresponding parseFile*

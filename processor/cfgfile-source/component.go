@@ -62,7 +62,7 @@ func (s *sourceCfg) GetCoalesceMs() int          { return s.coalesceMs }
 // Component implements the cfgfile-source processor.
 // It delegates all file discovery, parsing, and watching to the existing
 // handler/cfgfile package and publishes EntityPayload messages with
-// vocabulary-predicate triples directly to NATS JetStream — no normalizer pass.
+// vocabulary-predicate triples directly to NATS JetStream.
 type Component struct {
 	authority entityid.Authority
 	name      string
@@ -287,8 +287,8 @@ func (c *Component) runSeed(ctx context.Context) error {
 	return nil
 }
 
-// ingestOnce runs a single ingest pass using IngestEntityStates — the
-// normalizer-free path that builds vocabulary-predicate triples directly.
+// ingestOnce runs a single ingest pass using IngestEntityStates, which builds
+// vocabulary-predicate triples directly.
 func (c *Component) ingestOnce(ctx context.Context) error {
 	states, err := c.handler.IngestEntityStates(ctx, c.sourceCfg, c.authority)
 	if err != nil {
@@ -368,9 +368,8 @@ func (c *Component) startWatching(ctx context.Context) context.CancelFunc {
 }
 
 // handleChangeEvent processes a change event from the cfgfile handler's watch
-// channel. When the handler has populated EntityStates (normalizer-free path),
-// those are used directly; otherwise the event is silently skipped since the
-// component no longer carries a normalizer.
+// channel. It publishes the event's EntityStates; an event without them
+// publishes nothing.
 func (c *Component) handleChangeEvent(ctx context.Context, event handler.ChangeEvent) {
 	c.logger.Debug("Cfgfile-source change event received",
 		"path", event.Path,

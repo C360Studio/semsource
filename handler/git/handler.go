@@ -1,6 +1,6 @@
 // Package git implements the SourceHandler for git repositories.
 // It clones or opens local repos, walks commit history, and emits
-// commit/author/branch RawEntity values for the normalizer.
+// commit/author/branch entity states for the git-source processor.
 package git
 
 import (
@@ -50,7 +50,7 @@ type Config struct {
 	TokenHosts []string
 
 	// Authority is the effective deployment authority used when building typed EntityState values
-	// via IngestEntityStates. Required for the git-source processor's normalizer-free path.
+	// via IngestEntityStates. Required for the typed states the git-source processor publishes.
 	Authority entityid.Authority
 
 	// BranchSlug, when non-empty, scopes entity IDs to a specific branch.
@@ -243,8 +243,8 @@ func (h *Handler) ingestRaw(ctx context.Context, cfg handler.SourceConfig, ref h
 }
 
 // IngestEntityStates resolves the repo path, walks commit history, and returns
-// fully-typed entity states that embed vocabulary-predicate triples directly —
-// bypassing the normalizer entirely. The authority parameter is the effective org/platform
+// fully-typed entity states that embed vocabulary-predicate triples directly.
+// The authority parameter is the effective org/platform
 // pair established at boot and used in the 6-part entity ID.
 func (h *Handler) IngestEntityStates(ctx context.Context, cfg handler.SourceConfig, authority entityid.Authority) ([]*handler.EntityState, error) {
 	states, _, _, err := h.ingestStates(ctx, cfg, authority, headRef{})
@@ -482,8 +482,8 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 			// last advances only once the HEAD change is built, so a
 			// failed build is retried on the next tick (#355).
 			// Re-ingest the repo to get updated entities.
-			// Populate both Entities (for backward compat) and EntityStates
-			// (for the normalizer-free processor path).
+			// Populate both Entities and EntityStates; the git-source
+			// processor publishes EntityStates and does not read Entities.
 			// The URL rides along so systemSlug matches the seed (#350).
 			// Both rebuilds are pinned to current, the branch and commit read
 			// as one pair, so the event, the next baseline and Freshness name

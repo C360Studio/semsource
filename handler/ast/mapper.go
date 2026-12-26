@@ -32,7 +32,8 @@ func mapParseResult(result *semsourceast.ParseResult, lang, system string) []han
 // mapCodeEntity converts a single CodeEntity to a RawEntity.
 // All scalar fields from CodeEntity are mapped to Properties. Relationship
 // fields (calls, implements, imports, embeds, etc.) are expressed as RawEdge
-// values so the normalizer can resolve full entity IDs from instance hints.
+// values naming their targets by instance hint; no production consumer reads
+// them (see handler.RawEntity).
 func mapCodeEntity(ce *semsourceast.CodeEntity, domain, system string) handler.RawEntity {
 	props := map[string]any{
 		"path":       ce.Path,

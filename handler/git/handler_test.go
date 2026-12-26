@@ -240,7 +240,7 @@ func TestBuildBranchEntity(t *testing.T) {
 }
 
 // --------------------------------------------------------------------------
-// Typed entity struct tests (normalizer-free path)
+// Typed entity struct tests
 // --------------------------------------------------------------------------
 
 // findPredicate returns the first Triple with the given predicate from ts, or nil.
