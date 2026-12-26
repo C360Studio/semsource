@@ -103,6 +103,55 @@ func TestMembersDeclareTheirEnclosingParent(t *testing.T) {
 			},
 		},
 		{
+			// A leading :: names the global scope even inside namespace net.
+			label: "leading global qualifier inside the namespace",
+			src:   "namespace net { struct Client { void start(); }; void ::net::Client::start() {} }\n",
+			parent: map[string]string{
+				"type.c-cpp-net":                                    "",
+				"struct.c-cpp-net-Client":                           "type.c-cpp-net",
+				"method.c-cpp-net-Client-start-2e38e7":              "struct.c-cpp-net-Client",
+				"method.c-cpp-net-e3b0c442-net-Client-start-2e38e7": "struct.c-cpp-net-Client",
+			},
+		},
+		{
+			// client.hpp declares net::Client; this file has a private
+			// Client of its own. A definition inside namespace net cannot
+			// belong to a Client outside net, so with net::Client absent it
+			// falls back to net (clang++ accepts this with the header).
+			label: "header-declared class beside a private same-named class",
+			src:   "#include \"client.hpp\"\nnamespace { struct Client { void log() {} }; }\nnamespace net { void Client::start() {} }\n",
+			parent: map[string]string{
+				"type.c-cpp-net":                          "",
+				"struct.c-cpp-e3b0c442-Client":            "",
+				"method.c-cpp-e3b0c442-Client-log-2e38e7": "struct.c-cpp-e3b0c442-Client",
+				"method.c-cpp-net-Client-start-2e38e7":    "type.c-cpp-net",
+			},
+		},
+		{
+			// net::Impl names the class in net's unnamed namespace, the one
+			// match through it.
+			label: "private class in a named namespace's unnamed namespace",
+			src:   "namespace net { namespace { struct Impl { void start(); }; } }\nvoid net::Impl::start() {}\n",
+			parent: map[string]string{
+				"type.c-cpp-net":                              "",
+				"struct.c-cpp-net-e3b0c442-Impl":              "type.c-cpp-net",
+				"method.c-cpp-net-e3b0c442-Impl-start-2e38e7": "struct.c-cpp-net-e3b0c442-Impl",
+				"method.c-cpp-net-Impl-start-2e38e7":          "struct.c-cpp-net-e3b0c442-Impl",
+			},
+		},
+		{
+			// Spacing inside template arguments is insignificant: the
+			// definition belongs to the specialization, not the primary.
+			label: "specialization spelled with different spacing",
+			src:   "template<class T, class U> struct Serializer {};\ntemplate<> struct Serializer<int, double> { void write(); };\nvoid Serializer<int,double>::write() {}\n",
+			parent: map[string]string{
+				"struct.c-cpp-Serializer":                                    "",
+				"struct.c-cpp-Serializer-int--double--d683cae1":              "",
+				"method.c-cpp-Serializer-int--double--d683cae1-write-2e38e7": "struct.c-cpp-Serializer-int--double--d683cae1",
+				"method.c-cpp-Serializer-int-double--7b586ad2-write-2e38e7":  "struct.c-cpp-Serializer-int--double--d683cae1",
+			},
+		},
+		{
 			// A qualified name is looked up from the innermost enclosing
 			// namespace outward, so n::A inside namespace n is the same A
 			// (clang++ -std=c++17 -fsyntax-only accepts this source).
@@ -209,5 +258,24 @@ void ::net::Client::start() {}
 				}
 			}
 		})
+	}
+}
+
+// spec: entity-staleness / A symbol removed from a file that still exists goes stale
+func TestNormalizeSpacingKeepsOnlyTokenBoundaries(t *testing.T) {
+	// Placement keys must agree across spellings of one name, or a member
+	// defined out of line lands on the wrong parent (#595). Expected values
+	// are the canonical spellings, written by hand.
+	for in, want := range map[string]string{
+		"Serializer<int, double>": "Serializer<int,double>",
+		"Serializer<int,double>":  "Serializer<int,double>",
+		"A< B< C > >":             "A<B<C>>",
+		"Box<unsigned  int>":      "Box<unsigned int>",
+		"Box<const T *>":          "Box<const T*>",
+		"  Plain ":                "Plain",
+	} {
+		if got := normalizeSpacing(in); got != want {
+			t.Errorf("normalizeSpacing(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

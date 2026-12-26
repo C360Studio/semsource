@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -96,11 +97,18 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	p.defs = map[*ast.CodeEntity]bool{}
 	places := map[*ast.CodeEntity]place{}
 	containers := map[string]string{} // placement key -> container entity ID
+	// The same key with unnamed namespaces left out: a scope sees the members
+	// of an unnamed namespace inside it, so net::Impl may name a class in
+	// `namespace net { namespace { ... } }`. Several IDs here are ambiguous.
+	seen := map[string][]string{}
 	p.walk(root, content, relPath, nil, func(entity *ast.CodeEntity, at place, container bool) {
 		if container {
-			key := placementKey(append(normalizeScope(at.lexical), splitQualified(entity.Name)...))
-			if _, seen := containers[key]; !seen {
+			path := append(normalizeScope(at.lexical), splitQualified(entity.Name)...)
+			if key := placementKey(path); containers[key] == "" {
 				containers[key] = entity.ID
+			}
+			if key := placementKey(withoutAnonymous(path)); !slices.Contains(seen[key], entity.ID) {
+				seen[key] = append(seen[key], entity.ID)
 			}
 		}
 		// Copied: walk extends scope with append, so a later sibling's
@@ -137,13 +145,17 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 		byID[e.ID] = e
 	}
 	lookup := func(path []string) *ast.CodeEntity {
-		if id, ok := containers[placementKey(path)]; ok {
-			return byID[id]
-		}
-		// A primary template's out-of-line member is spelled Box<T>::reset;
-		// an exact key above already took an explicit specialization.
-		if id, ok := containers[placementKey(stripTemplateArgs(path))]; ok {
-			return byID[id]
+		// The spelling as written first, so an explicit specialization wins;
+		// then without template arguments, for a primary template's member
+		// spelled Box<T>::reset. Each tries the exact chain, then one match
+		// through unnamed namespaces.
+		for _, try := range [][]string{path, stripTemplateArgs(path)} {
+			if id, ok := containers[placementKey(try)]; ok {
+				return byID[id]
+			}
+			if ids := seen[placementKey(withoutAnonymous(try))]; len(ids) == 1 {
+				return byID[ids[0]]
+			}
 		}
 		return nil
 	}
@@ -169,11 +181,14 @@ type place struct {
 	lexical, qual []string
 }
 
-// placeSymbol finds the container a symbol belongs to. A qualified name is
-// looked up as C++ does: from the innermost enclosing scope outward (from the
-// global scope only, after a leading ::), at each level also inside an unnamed
-// namespace there, whose members that scope sees. Otherwise the nearest
-// lexical container holds it. Nil means the file.
+// placeSymbol finds the container a symbol belongs to. C++ requires an
+// out-of-line definition to sit in a namespace enclosing its class, so a
+// qualified name is looked up from the innermost enclosing scope outward
+// (from the global scope only, after a leading ::), but only where the result
+// lies inside the enclosing namespace: `net::Client::start` written inside
+// `namespace net` may repeat net, and never resolves to a Client outside it,
+// which would be another class. Otherwise the nearest lexical container holds
+// it. Nil means the file.
 func placeSymbol(at place, lookup func([]string) *ast.CodeEntity) *ast.CodeEntity {
 	lexical := normalizeScope(at.lexical)
 	qual := at.qual
@@ -182,15 +197,16 @@ func placeSymbol(at place, lookup func([]string) *ast.CodeEntity) *ast.CodeEntit
 		qual = qual[1:]
 	}
 	if q := normalizeScope(qual); len(q) > 0 {
-		for k := len(lexical); k >= 0; k-- {
-			if global && k > 0 {
+		start := len(lexical)
+		if global {
+			start = 0
+		}
+		for k := start; k >= 0; k-- {
+			candidate := append(lexical[:k:k], q...)
+			if len(candidate) < len(lexical) || !slices.Equal(candidate[:len(lexical)], lexical) {
 				continue
 			}
-			outer := lexical[:k:k]
-			if c := lookup(append(outer, q...)); c != nil {
-				return c
-			}
-			if c := lookup(append(append(outer, anonymousScope), q...)); c != nil {
+			if c := lookup(candidate); c != nil {
 				return c
 			}
 		}
@@ -203,13 +219,24 @@ func placeSymbol(at place, lookup func([]string) *ast.CodeEntity) *ast.CodeEntit
 	return nil
 }
 
+// withoutAnonymous drops unnamed-namespace components from a placement path.
+func withoutAnonymous(path []string) []string {
+	out := make([]string, 0, len(path))
+	for _, c := range path {
+		if c != anonymousScope {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // anonymousScope stands for an unnamed namespace in a placement key. It is no
 // identifier, so no qualifier can spell it, and a class there stays distinct
 // from a same-named class beside the namespace.
 const anonymousScope = "\x01"
 
 // normalizeScope rewrites a scope chain into placement components: a
-// C++17 `a::b` namespace becomes [a b], whitespace is collapsed, and an unnamed
+// C++17 `a::b` namespace becomes [a b], spacing is normalized, and an unnamed
 // namespace becomes anonymousScope. Placement only; IDs keep the raw chain.
 func normalizeScope(scope []string) []string {
 	out := make([]string, 0, len(scope))
@@ -236,20 +263,38 @@ func splitQualified(name string) []string {
 			depth--
 		case ':':
 			if depth == 0 && i+1 < len(name) && name[i+1] == ':' {
-				parts = append(parts, collapseSpace(name[from:i]))
+				parts = append(parts, name[from:i])
 				from = i + 2
 				i++
 			}
 		}
 	}
-	parts = append(parts, collapseSpace(name[from:]))
+	parts = append(parts, name[from:])
 	out := parts[:0]
 	for _, p := range parts {
-		if p != "" {
+		if p = normalizeSpacing(p); p != "" {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// normalizeSpacing keeps a space only between two identifier characters, so
+// `Serializer<int, double>` and `Serializer<int,double>` share a key while
+// `unsigned int` keeps its token boundary. Placement only.
+func normalizeSpacing(s string) string {
+	var b strings.Builder
+	for _, tok := range strings.Fields(s) {
+		if b.Len() > 0 && isIdentByte(b.String()[b.Len()-1]) && isIdentByte(tok[0]) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(tok)
+	}
+	return b.String()
+}
+
+func isIdentByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // stripTemplateArgs drops each component's template arguments.
