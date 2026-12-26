@@ -24,7 +24,7 @@ var containmentFixtures = []struct {
 	{"typescript", "a.ts", "export class A { f = 1; m() {} }\nexport function f() {}\nexport interface I { x: number }\nexport const c = () => 1\nexport enum E { X }\n", true},
 	{"svelte", "a.svelte", "<script lang=\"ts\">\n  export let p = 1;\n  function f() {}\n  const g = () => 2;\n</script>\n<div>{p}</div>\n", true},
 	{"c", "a.c", "struct S { int x; };\nint f(void) { return 0; }\nstatic int g;\n#define M 1\n", false},
-	{"cpp", "a.cpp", "namespace n { class A { public: void m(); int x; }; void A::m() {} struct B {}; }\nint f() { return 1; }\n", false},
+	{"cpp", "a.cpp", "namespace n { class A { public: void m(); int x; }; void A::m() {} struct B {}; }\nint f() { return 1; }\n", true},
 }
 
 // spec: entity-staleness / A symbol removed from a file that still exists goes stale
@@ -79,14 +79,7 @@ func TestParsers_DeclaredParentListsChild(t *testing.T) {
 			if fx.nested && nested == 0 {
 				t.Errorf("no member is nested under a non-file parent; the fixture no longer exercises nesting")
 			}
-			// C++ namespace and class members declare no parent (#595), so the
-			// containment rule leaves them on the path rule. Every other parser
-			// links every symbol.
-			if fx.lang == "cpp" {
-				if unlinked == 0 {
-					t.Errorf("every C++ member now declares a parent: remove this exception and close #595")
-				}
-			} else if unlinked != 0 {
+			if unlinked != 0 {
 				t.Errorf("%d symbols declare no parent", unlinked)
 			}
 		})

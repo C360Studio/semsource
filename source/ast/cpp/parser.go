@@ -94,14 +94,43 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	result.Entities = append(result.Entities, fileEntity)
 
 	p.defs = map[*ast.CodeEntity]bool{}
-	childIDs := make([]string, 0)
-	p.walk(root, content, relPath, nil, func(entity *ast.CodeEntity, topLevel bool) {
-		if topLevel {
-			entity.ContainedBy = fileEntity.ID
-			childIDs = append(childIDs, entity.ID)
+	type placed struct {
+		entity *ast.CodeEntity
+		scope  []string
+	}
+	var symbols []placed
+	containers := map[string]*ast.CodeEntity{}
+	p.walk(root, content, relPath, nil, func(entity *ast.CodeEntity, scope []string, container bool) {
+		if container {
+			key := scopeKey(append(append([]string(nil), scope...), entity.Name))
+			if _, seen := containers[key]; !seen {
+				containers[key] = entity
+			}
 		}
+		// Copied: walk extends scope with append, so a later sibling's
+		// chain could overwrite this one's backing array.
+		symbols = append(symbols, placed{entity, append([]string(nil), scope...)})
 		result.Entities = append(result.Entities, entity)
 	})
+
+	// Each symbol's parent is the nearest enclosing namespace or class this
+	// file defines, else the file, and that parent lists it (#595). Placement
+	// runs after the walk so an out-of-line `void A::m() {}` finds class A
+	// wherever it is written. The lookup reads only this parse, so parent and
+	// child always agree; a twin folded below carries the same scope and so
+	// the same parent, and the fold merges the twins' contains.
+	fileEntity.Contains = make([]string, 0)
+	for _, s := range symbols {
+		parent := fileEntity
+		for n := len(s.scope); n > 0; n-- {
+			if c, ok := containers[scopeKey(s.scope[:n])]; ok {
+				parent = c
+				break
+			}
+		}
+		s.entity.ContainedBy = parent.ID
+		parent.Contains = append(parent.Contains, s.entity.ID)
+	}
 
 	for i := 0; i < int(root.NamedChildCount()); i++ {
 		if inc := includePath(root.NamedChild(i), content); inc != "" {
@@ -109,8 +138,6 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 			fileEntity.Imports = append(fileEntity.Imports, inc)
 		}
 	}
-
-	fileEntity.Contains = childIDs
 
 	// A prototype and its definition, or a symbol in both branches of an #if,
 	// share one ID: they are one symbol. A definition supplies the facts;
@@ -122,9 +149,16 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 	return result, nil
 }
 
-// emit receives each extracted entity; topLevel marks those directly under the
-// file rather than nested in a class or namespace.
-type emit func(entity *ast.CodeEntity, topLevel bool)
+// emit receives each extracted entity with the namespace/class chain it is
+// declared under; container marks a namespace or class whose members carry its
+// name as the next scope element.
+type emit func(entity *ast.CodeEntity, scope []string, container bool)
+
+// scopeKey joins a scope chain into a map key. NUL cannot occur in an
+// identifier, so distinct chains never share a key.
+func scopeKey(scope []string) string {
+	return strings.Join(scope, "\x00")
+}
 
 // walk descends a declaration list, carrying the enclosing namespace/class chain
 // as scope. Scope is what disambiguates two methods of the same name on
@@ -136,8 +170,6 @@ func (p *Parser) walk(node *sitter.Node, content []byte, relPath string, scope [
 }
 
 func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope []string, out emit) {
-	topLevel := len(scope) == 0
-
 	switch node.Type() {
 	case "namespace_definition":
 		// A namespace is recorded as a type rather than a package: the package
@@ -147,7 +179,7 @@ func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope 
 		if name != "" {
 			entity := p.newEntity(ast.TypeType, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, scope, true)
 		}
 		if body := node.ChildByFieldName("body"); body != nil {
 			p.walk(body, content, relPath, append(scope, name), out)
@@ -171,21 +203,21 @@ func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope 
 		if name := nodeText(node.ChildByFieldName("name"), content); name != "" {
 			entity := p.newEntity(ast.TypeEnum, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, scope, false)
 		}
 
 	case "alias_declaration":
 		if name := nodeText(node.ChildByFieldName("name"), content); name != "" {
 			entity := p.newEntity(ast.TypeType, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, scope, false)
 		}
 
 	case "type_definition":
 		if name := declaratorName(node.ChildByFieldName("declarator"), content); name != "" {
 			entity := p.newEntity(ast.TypeType, name, relPath, scope, node)
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, scope, false)
 		}
 
 	case "function_definition", "declaration", "field_declaration":
@@ -198,7 +230,7 @@ func (p *Parser) visit(node *sitter.Node, content []byte, relPath string, scope 
 				entity.Signature = name + params.Content(content)
 			}
 			entity.DocComment = docComment(node, content)
-			out(entity, topLevel)
+			out(entity, scope, false)
 		}
 
 	case "preproc_ifdef", "preproc_if", "preproc_else", "preproc_elif",
@@ -240,7 +272,7 @@ func (p *Parser) classEntity(node *sitter.Node, content []byte, relPath string, 
 	entity := p.newEntity(entityType, name, relPath, scope, node)
 	entity.DocComment = docComment(node, content)
 	entity.Extends = baseClasses(node, content)
-	out(entity, len(scope) == 0)
+	out(entity, scope, true)
 	p.walk(body, content, relPath, append(scope, name), out)
 }
 
@@ -251,8 +283,6 @@ func (p *Parser) callableOrField(node *sitter.Node, content []byte, relPath stri
 	if declarator == nil {
 		return
 	}
-	topLevel := len(scope) == 0
-
 	if fn := functionDeclarator(declarator); fn != nil {
 		inner := fn.ChildByFieldName("declarator")
 		name, extraScope := callableName(inner, content)
@@ -273,7 +303,7 @@ func (p *Parser) callableOrField(node *sitter.Node, content []byte, relPath stri
 		entity.ID = p.overloadID(entityType, name, relPath, effectiveScope, fn, content)
 		entity.Signature = functionSignature(node, fn, content)
 		entity.DocComment = docComment(node, content)
-		out(entity, topLevel)
+		out(entity, effectiveScope, false)
 		return
 	}
 
@@ -283,7 +313,7 @@ func (p *Parser) callableOrField(node *sitter.Node, content []byte, relPath stri
 	}
 	entity := p.newEntity(ast.TypeVar, name, relPath, scope, node)
 	entity.DocComment = docComment(node, content)
-	out(entity, topLevel)
+	out(entity, scope, false)
 }
 
 // callableName returns a callable's name and any scope its declarator carries.

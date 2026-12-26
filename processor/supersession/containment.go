@@ -44,8 +44,8 @@ func newContainmentJudge(entities []gtypes.EntityState) *containmentJudge {
 // isCodeSymbol reports whether triples describe a code symbol the containment
 // rule judges: an AST entity, not a file, folder or repo, with a declared
 // parent. Files, folders and repos also declare parents (source/ast
-// hierarchy.go) but keep the path rule; a C++ member declares none and so
-// gives no evidence (D6).
+// hierarchy.go) but keep the path rule; a symbol that declares none gives no
+// evidence (D6).
 func isCodeSymbol(triples []message.Triple) bool {
 	switch semsourceast.CodeEntityType(tripleString(triples, semsourceast.CodeType)) {
 	case "", semsourceast.TypeFile, semsourceast.TypeFolder, semsourceast.TypeRepo:
