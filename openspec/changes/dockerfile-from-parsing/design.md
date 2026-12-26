@@ -58,6 +58,8 @@ next publish. The PR body states which IDs change.
 
 ### Q1. Unresolved `${VAR}` in the image name: skip or resolve from `ARG` defaults?
 
+Answered: **A**. Owner, relayed unchanged by the coordinator (t167) on 2026-12-26: "#890: A".
+
 - **A (recommended): skip.** Smaller (D3 is one check). Version arguments keep their image, since tags are not
   identity. A whole image in an `ARG` (`FROM ${BASE}`) gets no entity, disclosed in the PR body.
 - **B: resolve.** Substitute `$V`/`${V}` from `ARG V=default` lines before the first `FROM`, then skip what is still
