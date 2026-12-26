@@ -151,11 +151,15 @@ func collectTopLevelArrowNames(node *sitter.Node, source []byte, funcs map[strin
 	}
 }
 
-// collectTopLevelValueNames records every name a top-level const/let/var
-// (declared or ambient) or import alias binds, destructured names included. Used for namespace bodies (#341), where
-// such a value shadows an outer function or import. An arrow-function const is
+// collectTopLevelValueNames records every runtime name a top-level statement
+// binds: a const/let/var (declared or ambient, destructured names included),
+// an import alias, a class, an enum, and a namespace that declares values
+// (#341). Used for namespace bodies and the module, where such a value
+// shadows an outer function or import (a module value may share its name
+// only with a type-only import, which is erased). An arrow-function const is
 // recorded here too, but it is also a function (collectTopLevelArrowNames),
-// and namespaceChain checks functions before values, so it still resolves.
+// which callers check first, so it still resolves. Type-only names (an
+// interface, a type alias, a namespace of types only) are not values.
 func collectTopLevelValueNames(node *sitter.Node, source []byte, values map[string]bool) {
 	switch node.Type() {
 	case "lexical_declaration", "variable_declaration":
@@ -174,6 +178,21 @@ func collectTopLevelValueNames(node *sitter.Node, source []byte, values map[stri
 				values[nodeText(b, source)] = true
 			}
 		}
+	case "class_declaration", "abstract_class_declaration", "enum_declaration":
+		if nameNode := node.ChildByFieldName("name"); nameNode != nil {
+			values[nodeText(nameNode, source)] = true
+		}
+	case "internal_module", "module":
+		// `namespace A.B {}` binds A; a string-named module binds nothing.
+		if nameNode := node.ChildByFieldName("name"); nameNode != nil && nameNode.Type() != "string" && namespaceHasValues(node, source) {
+			if segments := NamespaceSegments(node, source); len(segments) > 0 {
+				values[segments[0]] = true
+			}
+		}
+	case "expression_statement": // `namespace X {}` parses as a statement
+		for i := 0; i < int(node.NamedChildCount()); i++ {
+			collectTopLevelValueNames(node.NamedChild(i), source, values)
+		}
 	case "import_alias": // `import h = Other.h;` binds h
 		if node.NamedChildCount() > 0 && node.NamedChild(0).Type() == "identifier" {
 			values[nodeText(node.NamedChild(0), source)] = true
@@ -187,6 +206,30 @@ func collectTopLevelValueNames(node *sitter.Node, source []byte, values map[stri
 			collectTopLevelValueNames(decl, source, values)
 		}
 	}
+}
+
+// collectModuleValueNames returns the module's top-level value bindings.
+func collectModuleValueNames(root *sitter.Node, source []byte) map[string]bool {
+	values := make(map[string]bool)
+	for i := 0; i < int(root.NamedChildCount()); i++ {
+		collectTopLevelValueNames(root.NamedChild(i), source, values)
+	}
+	return values
+}
+
+// namespaceHasValues reports whether a namespace body declares a function or
+// value, which makes the namespace itself a runtime value in TypeScript.
+func namespaceHasValues(node *sitter.Node, source []byte) bool {
+	body := node.ChildByFieldName("body")
+	if body == nil {
+		return false
+	}
+	found := make(map[string]bool)
+	for i := 0; i < int(body.NamedChildCount()) && len(found) == 0; i++ {
+		collectTopLevelFuncNode(body.NamedChild(i), source, found)
+		collectTopLevelValueNames(body.NamedChild(i), source, found)
+	}
+	return len(found) > 0
 }
 
 // collectModuleExportedFuncs computes the EXPORT-AWARE confirmable function
@@ -711,8 +754,8 @@ func (p *Parser) callTargetID(fn, bodyRoot *sitter.Node, source []byte, filePath
 			return ast.NewScopedCodeEntity(p.authority, lang, p.project, ast.TypeMethod, scope, instance, filePath).ID
 		case "identifier":
 			ns := nodeText(obj, source)
-			if locals[ns] || p.namespaceBinds(ns) {
-				return "" // ns is a local or namespace member, not a namespace-import binding
+			if locals[ns] || p.namespaceBinds(ns) || p.moduleValues[ns] {
+				return "" // ns is a local, namespace member or module value, not a namespace-import binding
 			}
 			return p.namespaceCalleeID(ns, method, filePath)
 		default:
@@ -740,6 +783,9 @@ func (p *Parser) callNameToEntityID(name, filePath, lang string) string {
 	}
 	if p.localFuncs[name] {
 		return ast.NewCodeEntity(p.authority, lang, p.project, ast.TypeFunction, name, filePath).ID
+	}
+	if p.moduleValues[name] {
+		return "" // a module value; any same-named import is type-only (#341)
 	}
 	if spec, ok := p.defaultImports[name]; ok {
 		return p.defaultCalleeID(spec, filePath)
@@ -834,6 +880,7 @@ func (p *Parser) defaultCalleeID(spec, filePath string) string {
 func (p *Parser) PrepareCallResolution(root *sitter.Node, content []byte) {
 	p.importBindings = extractImportBindings(root, content)
 	p.localFuncs = collectModuleFuncNames(root, content)
+	p.moduleValues = collectModuleValueNames(root, content)
 	p.namespaceImports = extractNamespaceImports(root, content)
 	p.defaultImports = extractDefaultImports(root, content)
 	p.moduleInfoMemo = make(map[string]moduleCallInfo)

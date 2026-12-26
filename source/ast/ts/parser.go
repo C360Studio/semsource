@@ -51,6 +51,7 @@ type Parser struct {
 	// an edited target module is re-read on the next parse rather than served
 	// stale.
 	localFuncs       map[string]bool   // same-file top-level function names
+	moduleValues     map[string]bool   // same-file top-level value bindings (collectTopLevelValueNames)
 	namespaceImports map[string]string // local namespace name -> module specifier
 	defaultImports   map[string]string // local default-import name -> module specifier
 	moduleInfoMemo   map[string]moduleCallInfo
@@ -235,17 +236,10 @@ func (p *Parser) ParseFile(ctx context.Context, filePath string) (*ast.ParseResu
 
 	// Refresh per-file resolver state used to point type references at the entity
 	// ID of their DEFINITION (same-file or imported module) — see imports.go.
-	p.importBindings = extractImportBindings(rootNode, content)
 	p.localKinds = extractLocalKinds(rootNode, content)
 
-	// Refresh call-resolution state (calls.go).
-	p.localFuncs = collectModuleFuncNames(rootNode, content)
-	p.namespaceImports = extractNamespaceImports(rootNode, content)
-	p.defaultImports = extractDefaultImports(rootNode, content)
-	p.moduleInfoMemo = make(map[string]moduleCallInfo)
-	p.aliasMemo = nil
-	p.nsScope, p.nsFrames = nil, nil
-	p.nsExported, p.nsDecls = collectNamespaceExports(rootNode, content)
+	// Refresh call-resolution state, import bindings included (calls.go).
+	p.PrepareCallResolution(rootNode, content)
 
 	entities := p.extractEntities(rootNode, content, relPath, lang, fileEntity.ID)
 	fileEntity.SetLiterals(TopLevelLiterals(rootNode, content, func(n *sitter.Node) bool { return mintsEntities(n, lang) }))
