@@ -687,7 +687,8 @@ func TestModuleValueShadowsTypeOnlyImport(t *testing.T) {
 }
 
 // TestGeneratorDeclarationsShadowImports pins #341 review round 2: a generator
-// declaration (sync or async) is a runtime binding with no entity, so inside a
+// declaration (sync or async), like a `declare function`, is a runtime
+// binding with no entity, so inside a
 // namespace or at module level it shadows a same-named import. A direct call,
 // a namespace-receiver call through a namespace exporting only a generator,
 // and a module generator beside a type-only import all stay inert; the module
@@ -712,6 +713,10 @@ func TestGeneratorDeclarationsShadowImports(t *testing.T) {
 			"  export namespace Api { export function* range(n: number) { yield n; } }\n" +
 			"  export function viaReceiver() { return Api.range(3); }\n" +
 			"}\n" +
+			"export namespace Ambient {\n" +
+			"  declare function range(n: number): number[];\n" +
+			"  export function ambientRange() { return range(3); }\n" +
+			"}\n" +
 			"function* Handler() { yield 1; }\n" +
 			"export function viaTypeOnly() { return Handler(); }\n",
 	})
@@ -721,4 +726,5 @@ func TestGeneratorDeclarationsShadowImports(t *testing.T) {
 	assertNoCalls(t, ents, "firstTick")
 	assertNoCalls(t, ents, "viaReceiver")
 	assertNoCalls(t, ents, "viaTypeOnly")
+	assertNoCalls(t, ents, "ambientRange")
 }

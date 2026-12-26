@@ -153,8 +153,8 @@ func collectTopLevelArrowNames(node *sitter.Node, source []byte, funcs map[strin
 
 // collectTopLevelValueNames records every runtime name a top-level statement
 // binds: a const/let/var (declared or ambient, destructured names included),
-// an import alias, a class, an enum, a generator (sync or async), and a
-// namespace that declares values
+// an import alias, a class, an enum, a generator (sync or async), a
+// `declare function`, and a namespace that declares values
 // (#341). Used for namespace bodies and the module, where such a value
 // shadows an outer function or import (a module value may share its name
 // only with a type-only import, which is erased). An arrow-function const is
@@ -180,7 +180,7 @@ func collectTopLevelValueNames(node *sitter.Node, source []byte, values map[stri
 			}
 		}
 	case "class_declaration", "abstract_class_declaration", "enum_declaration",
-		"generator_function_declaration": // no generator entity exists, so never a call target
+		"generator_function_declaration", "function_signature": // generators and `declare function` have no entity, so never a call target
 		if nameNode := node.ChildByFieldName("name"); nameNode != nil {
 			values[nodeText(nameNode, source)] = true
 		}
