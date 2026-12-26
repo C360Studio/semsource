@@ -38,10 +38,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   the next deletion, and objects deleted while down stay live until a re-seed.
 - **No request until the start-up read succeeds (recommended).** An unreachable graph delays marking but never clears
   a marker wrongly. Alternative: send the in-memory set meanwhile, clearing the markers the read exists to keep.
-- **The gone set only grows: disclose now, fix in a follow-up (recommended; design.md Q1).** It carries every
+- **The gone set only grows: disclose now, fix in #891 (owner chose this, 2026-12-26; design.md Q1).** It carries every
   document the bucket ever lost; about 10,000 keys fill NATS's 1 MiB payload, which a bucket losing 50 objects a day
-  reaches in about 200 days, and then that bucket's staleness stops. Alternative: add an additive request mode to the
-  lifecycle contract in this change (+150 lines across two capabilities).
+  reaches in about 200 days, and then that bucket's staleness stops. Not taken: the additive request mode in this
+  change (+150 lines across two capabilities).
 
 ## Cost and risk
 

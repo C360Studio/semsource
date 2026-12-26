@@ -25,9 +25,12 @@
 - [ ] 2.1 `handler/objectstore/changes.go`, `handler.go`: gone set, latest listed keys, `Reconcile`, and the
   once-per-pass signal (D1 A).
 - [ ] 2.2 `processor/objectstore-source/component.go`: one sender worker with owed flag and retry timer (D2 A); watch
-  delete events no longer retract; remove the incorrect "re-derived by the next pass" comment; growth shortcut per Q1.
+  delete events no longer retract; remove the incorrect "re-derived by the next pass" comment; growth shortcut per 2.4.
 - [ ] 2.3 Start-up reconcile per D3 A, with injectable trigger sender and `prefixlist.Client`.
-- [ ] 2.4 `go test -race ./processor/objectstore-source/ ./handler/objectstore/`, `task lint`, `task verify`.
+- [ ] 2.4 Disclosure (Q1 A): the `// shortcut:` comment at the snapshot that builds `Absent` names the ~10,000-key
+  payload limit and #891; README § Source Types gains a note under the table that an `s3` source's staleness requests
+  grow with the bucket's deletion history and stop past about 10,000 deleted objects, linking #891.
+- [ ] 2.5 `go test -race ./processor/objectstore-source/ ./handler/objectstore/`, `task lint`, `task verify`.
 
 ## 3. Archive
 

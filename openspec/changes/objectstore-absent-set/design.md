@@ -59,7 +59,8 @@ pass, #496's "send until a pass confirms the mark".
 
 ## Risks / Trade-offs
 
-- **Growth.** See Open Questions.
+- **Growth.** Disclosed per Q1 A: a `// shortcut:` at the snapshot that builds `Absent`, the README's source-type
+  note, and #891.
 - **Start-up delay.** Marking after a restart waits for the graph to answer one listing.
 - **Skipped objects.** A key the latest pass listed but skipped (unreadable, empty) counts as listed at start-up, so a
   transient read failure never marks a live object.
@@ -76,18 +77,20 @@ None. No ID, payload or stored state changes; the first start after the upgrade 
 
 ## Open Questions
 
-### Q1. The gone set only grows: fix now or disclose (recommended: disclose, with a follow-up issue)
+### Q1. The gone set only grows: fix now or disclose — owner chose A, disclose (2026-12-26)
 
 The graph keeps a deleted object's entities, so `gone` holds every document the bucket ever lost and each request
 carries all of it. NATS's default 1 MiB payload (no override in `deploy/`) holds about 10,000 keys of 80 bytes. A
 bucket of rolling artifacts losing 50 objects a day reaches it in about 200 days; after that every request is refused
 and that bucket's staleness stops, new deletions included, with only a `lifecycleFailing` log line.
 
-- **A (recommended):** ship this change with the limit marked `// shortcut:` and stated in the object-store docs,
-  and file a follow-up issue in F2 next to #496 for an additive request mode: the request names only newly gone keys
+- **A (recommended; chosen):** ship this change with the limit marked `// shortcut:` and stated in the object-store
+  docs; follow-up #891 (placement by a judge, suggested F2 next to #496) holds an additive request mode: the request names only newly gone keys
   to mark and reappeared keys to clear, and unnamed paths keep their marker. #496's "forget only after a pass
   confirms the mark" needs the same contract change. Cost here: none extra.
 - **B:** do the additive mode in this change: a new `graph.LifecycleRunRequest` field, a second oracle in
   `processor/supersession/lifecycle.go`, and a modified `entity-staleness` Requirement; the start-up reconcile then
   also sends the reappeared set. Roughly +150 lines and tests across two capabilities, and it touches the lifecycle
   code #421 (PR #886) may also change.
+
+Owner's answer, relayed unchanged by the coordinator (t167) on 2026-12-26: "#449: disclose".
