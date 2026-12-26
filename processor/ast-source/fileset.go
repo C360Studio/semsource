@@ -3,12 +3,16 @@ package astsource
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semsource/entityid"
@@ -49,6 +53,53 @@ func (pw *pathWatcher) replaceFiles(results []*semsourceast.ParseResult) []strin
 	}
 	pw.files = next
 	return changed
+}
+
+// droppedPaths returns the paths of changed that the set no longer holds:
+// the files this walk did not reach. The caller holds filesMu.
+func (pw *pathWatcher) droppedPaths(changed []string) []string {
+	var out []string
+	for _, p := range changed {
+		if _, ok := pw.files[p]; !ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// syncDetached keeps pw.detached: the paths an earlier pass indexed that later
+// walks stop reaching while they stay on disk, such as files under a nested
+// git boundary or a Cargo target that appeared over them (#445). Neither a
+// walk nor a watch event sees their delete, so each sweep stats them, and it
+// reports true when one is gone. A path the walk reaches again stays until
+// deleted, which the set's change reports as well. Called only by full
+// reindex passes, which run in sequence (as for parseFailed).
+//
+// Both probes follow links, as the lifecycle pass does, so a link whose
+// target is gone counts as gone; an error that does not mean absence keeps
+// the path for the next sweep.
+func (pw *pathWatcher) syncDetached(dropped []string) (gone bool) {
+	for p := range pw.detached {
+		if _, err := os.Stat(filepath.Join(pw.root, p)); isAbsent(err) {
+			delete(pw.detached, p)
+			gone = true
+		}
+	}
+	for _, p := range dropped {
+		if _, err := os.Stat(filepath.Join(pw.root, p)); err == nil {
+			if pw.detached == nil {
+				pw.detached = make(map[string]bool)
+			}
+			pw.detached[p] = true
+		}
+	}
+	return gone
+}
+
+// isAbsent reports whether a lookup error means the path is not there: a
+// missing entry, or a parent replaced by a file (ENOTDIR).
+func isAbsent(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // addFile records one indexed file and reports whether the set changed. A

@@ -574,3 +574,134 @@ func TestLifecycleRecovery_RunsAPassEveryTick(t *testing.T) {
 		}
 	}
 }
+
+// markBoundary makes dir (root-relative) the root of its own git working tree,
+// as a submodule init or a clone into the tree does.
+func markBoundary(t *testing.T, f *foldFixture, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(f.root, dir, ".git"), []byte("gitdir: ../.git/modules/c\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A nested repository that appears over indexed files drops them from the
+// walk and from watch events; a later delete of one is still a change, since
+// its entities carry this root's owner fact (#445).
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_DeleteUnderLateNestedBoundaryRunsLifecyclePass(t *testing.T) {
+	f, rec := newSweepFixture(t)
+	f.reindex()
+	rec.take()
+	markBoundary(t, f, "a/c")
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the sweep that sees the boundary appear")
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Fatalf("the idle sweep after the boundary appeared ran %d passes, want 0", len(got))
+	}
+	// No watch event: fsnotify events under a boundary are dropped.
+	if err := os.Remove(filepath.Join(f.root, "a/c/y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "a sweep after a delete under the late boundary")
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("the idle sweep after that delete ran %d passes, want 0", len(got))
+	}
+}
+
+// A boundary present from boot was never indexed by this root, so neither
+// idle sweeps nor a delete inside it run a pass (the #438 idle cost).
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_PermanentNestedBoundaryStaysIdle(t *testing.T) {
+	f := newContainerFixture(t)
+	markBoundary(t, f, "a/c")
+	rec := &lifecycleRecorder{}
+	f.c.lifecycleTrigger = rec.send
+	f.seed()
+	f.reindex()
+	wantOnePathMissingRun(t, f, rec.take(), "the first sweep after boot")
+	f.reindex()
+	if err := os.Remove(filepath.Join(f.root, "a/c/y.ts")); err != nil {
+		t.Fatal(err)
+	}
+	f.reindex()
+	if got := rec.take(); len(got) != 0 {
+		t.Errorf("sweeps of a root with a permanent boundary ran %d passes, want 0: %+v", len(got), got)
+	}
+}
+
+// A file under a late boundary can also go without being unlinked: a checkout
+// inside the nested repository replaces its directory with a same-named file
+// (the probe gets ENOTDIR), or a link's target disappears. The lifecycle pass
+// follows links and sees both as gone, so each is a change (#445 round 1).
+//
+// spec: openspec/specs/entity-staleness/spec.md#Requirement: Stale facts are distinguishable from live facts
+func TestSweep_TargetLossUnderLateNestedBoundaryRunsLifecyclePass(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		indexed string // root-relative path indexed before the boundary
+		setup   func(f *foldFixture)
+		remove  func(f *foldFixture)
+	}{
+		{
+			name:    "directory replaced by a file",
+			indexed: "a/c/d/z.ts",
+			setup:   func(f *foldFixture) { f.write("a/c/d/z.ts", "export function zed() {}\n") },
+			remove: func(f *foldFixture) {
+				if err := os.RemoveAll(filepath.Join(f.root, "a/c/d")); err != nil {
+					t.Fatal(err)
+				}
+				f.write("a/c/d", "#!/bin/sh\n")
+			},
+		},
+		{
+			name:    "link target removed",
+			indexed: "a/c/l.ts",
+			setup: func(f *foldFixture) {
+				f.write("gen/l.ts.in", "export function linked() {}\n")
+				if err := os.Symlink("../../gen/l.ts.in", filepath.Join(f.root, "a/c/l.ts")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			remove: func(f *foldFixture) {
+				if err := os.Remove(filepath.Join(f.root, "gen/l.ts.in")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newContainerFixture(t)
+			tc.setup(f)
+			rec := &lifecycleRecorder{}
+			f.c.lifecycleTrigger = rec.send
+			f.seed()
+			f.pw.filesMu.Lock()
+			_, indexed := f.pw.files[tc.indexed]
+			f.pw.filesMu.Unlock()
+			if !indexed {
+				t.Fatalf("%s was not indexed before the boundary appeared", tc.indexed)
+			}
+			f.reindex()
+			rec.take()
+			markBoundary(t, f, "a/c")
+			f.reindex()
+			wantOnePathMissingRun(t, f, rec.take(), "the sweep that sees the boundary appear")
+			f.reindex()
+			if got := rec.take(); len(got) != 0 {
+				t.Fatalf("the idle sweep after the boundary appeared ran %d passes, want 0", len(got))
+			}
+			tc.remove(f)
+			f.reindex()
+			wantOnePathMissingRun(t, f, rec.take(), "a sweep after "+tc.name)
+			f.reindex()
+			if got := rec.take(); len(got) != 0 {
+				t.Errorf("the idle sweep after %s ran %d passes, want 0", tc.name, len(got))
+			}
+		})
+	}
+}
