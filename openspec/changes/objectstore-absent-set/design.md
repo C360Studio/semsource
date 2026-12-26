@@ -24,47 +24,49 @@ pass, #496's "send until a pass confirms the mark".
 
 ## Decisions
 
-### D1. A gone set, sent whole (recommended)
+### D1. A gone set in the tracker, sent whole (recommended)
 
-- **A (recommended):** the component keeps `gone map[string]struct{}`. After a completed pass, and on a watch delete
-  event, each removed key joins it and is forgotten by the tracker (the gone set now owns it). A key a pass ingests
-  again (create) leaves it. Either change makes a request owed. `retractionRequest` builds `Absent` from the sorted
-  set. An empty set is sent only by D3's start-up request, never by an ordinary poll with no change.
-- **B:** keep removed keys in the tracker until a later listing shows them. Same effect, but couples change detection
-  to retraction and does not survive a restart.
-- **C:** a "present set" oracle in `graph.LifecycleRunRequest`. No growth, but changes `entity-staleness` and the
-  pass, and puts the whole listing in each request.
+- **A (recommended):** `objectstore.Tracker` keeps `gone` beside `observed`, under the same lock. At the end of each
+  completed pass the handler moves the pass's `Removed` keys from `observed` to `gone` and drops from `gone` every
+  key the pass listed, in one locked step, and keeps that pass's listed keys (skipped included). When `gone` changed
+  it signals the component once (a cap-1 channel), so a pass removing 1,000 keys is one signal, not 1,000. Watch
+  delete events stop driving retraction. `retractionRequest` builds `Absent` from the sorted snapshot; an empty set is
+  sent only by D3's start-up request.
+- **B:** the component keeps the set and reacts to each delete event. One poll's burst then queues many growing
+  requests, each a full pass (review finding), and the start-up compare races the tracker.
+- **C:** a "present set" oracle in `graph.LifecycleRunRequest`; see Open Questions.
 
-### D2. One request in flight, owed until accepted (recommended)
+### D2. One sender, owed until accepted (recommended)
 
-- **A (recommended):** one sender worker per component. Events set `owed` and wake it. It sends the current set; on
-  acceptance it clears `owed` unless a change arrived meanwhile, and on refusal or error it keeps `owed`, enters the
-  existing `lifecycleFailing` state and waits one poll interval before trying again. A burst of 1,000 deletions is
-  then one or two requests, never 1,000.
-- **B:** the handler emits one batched delete event per poll. Smaller send count, but changes `handler.ChangeEvent`
-  use for this source and still needs the retry.
+- **A (recommended):** one sender worker per component, started whether or not watch is enabled. A signal sets
+  `owed`. It sends the current snapshot; on acceptance it clears `owed` unless another signal arrived, and on refusal
+  or error it keeps `owed`, enters the existing `lifecycleFailing` state and tries again after one poll interval on
+  its own timer (injected clock in tests), so a source with watch off still retries.
+- **B:** keep the per-key send and add a retry. Fills the 256-slot queue on a burst.
 
 ### D3. Start-up reconcile from the graph (recommended)
 
-- **A (recommended):** after the first completed listing, the sender first lists this source's documents with
+- **A (recommended):** after the first completed pass, the sender lists this source's documents with
   `prefixlist.All` over the pattern `<org>.<platform>.<system>.web.doc.*`, keeps those whose owner fact equals
-  `c.owner()`, and adds to `gone` each `DocFilePath` the tracker and the last pass's skipped keys do not hold. Only
-  then is `reconciled` set and one request sent, even with an empty set. A failed or truncated listing (budget:
-  supersession's `DefaultMaxEntities`, 200,000) sends nothing and is tried again one poll interval later; meanwhile
-  removals still join `gone`. This also recovers a request discarded at Stop (#449 comment 1).
+  `c.owner()`, and hands their `DocFilePath` values to `Tracker.Reconcile`, which, under the tracker lock, adds each
+  path the latest completed pass did not list. Only then is `reconciled` set and one request sent, even with an empty
+  set. A failed or truncated listing (budget: supersession's `DefaultMaxEntities`, 200,000) sends nothing and is tried
+  again one poll interval later; meanwhile passes still update `gone`. This also recovers a request discarded at
+  Stop (#449 comment 1). With watch off, the seed is the only pass, and the sender's timer retries the read.
 - **B:** no read; restarts become accepted limits (an earlier marker clears on the next deletion; an object deleted
   while down is never marked).
-- **C:** persist `gone` in a KV bucket. Survives restarts but not a request lost before it was persisted, and adds
-  an operational bucket for state the graph already holds.
+- **C:** persist `gone` in a KV bucket. Adds an operational bucket for state the graph already holds.
 
 ## Risks / Trade-offs
 
-- **Growth.** `gone` holds every owned document still in the graph that the bucket lacks. A request near NATS's
-  1 MiB payload (about 10,000 keys of 80 bytes) is refused; the source logs the failing state and retries each poll.
-  Marked `// shortcut:` with the upgrade path (D1 C).
+- **Growth.** See Open Questions.
 - **Start-up delay.** Marking after a restart waits for the graph to answer one listing.
-- **Skipped objects.** A key the last pass skipped as unreadable is treated as present at start-up, so a transient
-  read failure never marks a live object; a later pass that no longer lists it removes it as usual.
+- **Skipped objects.** A key the latest pass listed but skipped (unreadable, empty) counts as listed at start-up, so a
+  transient read failure never marks a live object.
+- **Accepted limits (contrived, from the specialist review):** a bucket of more than 200,000 documents never
+  reconciles after a restart; narrowing the configured prefix across a restart marks the documents now outside it
+  `file_deleted`; a request accepted and then lost while the process keeps running is resent only at the next change
+  (#496).
 - **Seams.** Tests inject the trigger sender and the listing client (as doc-source injects `linkLister`), so no
   test needs NATS.
 
@@ -74,4 +76,18 @@ None. No ID, payload or stored state changes; the first start after the upgrade 
 
 ## Open Questions
 
-None beyond the decisions above; each names its recommended option.
+### Q1. The gone set only grows: fix now or disclose (recommended: disclose, with a follow-up issue)
+
+The graph keeps a deleted object's entities, so `gone` holds every document the bucket ever lost and each request
+carries all of it. NATS's default 1 MiB payload (no override in `deploy/`) holds about 10,000 keys of 80 bytes. A
+bucket of rolling artifacts losing 50 objects a day reaches it in about 200 days; after that every request is refused
+and that bucket's staleness stops, new deletions included, with only a `lifecycleFailing` log line.
+
+- **A (recommended):** ship this change with the limit marked `// shortcut:` and stated in the object-store docs,
+  and file a follow-up issue in F2 next to #496 for an additive request mode: the request names only newly gone keys
+  to mark and reappeared keys to clear, and unnamed paths keep their marker. #496's "forget only after a pass
+  confirms the mark" needs the same contract change. Cost here: none extra.
+- **B:** do the additive mode in this change: a new `graph.LifecycleRunRequest` field, a second oracle in
+  `processor/supersession/lifecycle.go`, and a modified `entity-staleness` Requirement; the start-up reconcile then
+  also sends the reappeared set. Roughly +150 lines and tests across two capabilities, and it touches the lifecycle
+  code #421 (PR #886) may also change.

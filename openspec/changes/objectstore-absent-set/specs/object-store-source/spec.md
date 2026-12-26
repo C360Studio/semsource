@@ -17,13 +17,14 @@ at most one request SHALL be in flight.
 #### Scenario: A burst of deletions loses no retraction
 
 - **GIVEN** a source whose request is waiting behind a long staleness pass
-- **WHEN** more than 256 objects are deleted before the next polls observe them
-- **THEN** the source has at most one request in flight, and its next accepted request names every deleted object
+- **WHEN** more than 256 objects are deleted and one poll observes them
+- **THEN** that poll causes one request naming every deleted object, and the source has at most one request in flight
 
 #### Scenario: A refused request is sent again
 
 - **WHEN** the staleness service refuses or fails to answer a request
-- **THEN** the source sends the current set again after one poll interval, with no new deletion needed
+- **THEN** the source sends the current set again after one poll interval, with no new deletion needed, whether or not
+  watching is enabled
 
 #### Scenario: Markers survive a restart
 

@@ -18,14 +18,14 @@ sends only the keys removed since the last poll, then forgets them (`processor/o
 
 ## What Changes
 
-- The source keeps the set of gone keys (owned documents its completed listings no longer show); a removed key joins,
-  a key listed again leaves. Every request sends the whole set.
+- The handler's tracker keeps the set of gone keys (owned documents its completed listings no longer show); a removed
+  key joins, a key listed again leaves, in one step per pass. Every request sends the whole set.
 - At start, after the first completed listing, the source lists its own document entities in the graph (one paged
   `graph.query.prefix` over `<org>.<platform>.<system>.web.doc.*`, owner fact equal to this bucket's) and adds each one
   the listing does not show. Until that read succeeds the source sends no request, so it never clears a marker it
-  cannot vouch for; a failed read is tried again on the next poll.
-- At most one request per source is in flight. Removals that arrive meanwhile, and a refused or failed request, leave
-  the request owed; it is sent with the current set when the one in flight answers, or on the next poll.
+  cannot vouch for; a failed read is tried again one poll interval later, with or without watch.
+- One sender per source, woken once per pass that changed the set. A refused or failed request stays owed and is
+  sent again with the current set one poll interval later.
 - Once the read succeeds the source sends one request even when nothing is gone, so an object that came back while
   the service was down has its marker cleared.
 
@@ -38,10 +38,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   the next deletion, and objects deleted while down stay live until a re-seed.
 - **No request until the start-up read succeeds (recommended).** An unreachable graph delays marking but never clears
   a marker wrongly. Alternative: send the in-memory set meanwhile, clearing the markers the read exists to keep.
-- **The gone set is not trimmed (recommended).** It holds every owned document still in the graph that the bucket no
-  longer has, so it grows with deletions; the request carries it whole. Limit, marked as a shortcut: about 10,000 gone
-  keys of 80 bytes fill NATS's default 1 MiB payload, after which the trigger is refused and logged as failing.
-  Alternative: a new "present set" oracle in the lifecycle contract, a cross-capability change.
+- **The gone set only grows: disclose now, fix in a follow-up (recommended; design.md Q1).** It carries every
+  document the bucket ever lost; about 10,000 keys fill NATS's 1 MiB payload, which a bucket losing 50 objects a day
+  reaches in about 200 days, and then that bucket's staleness stops. Alternative: add an additive request mode to the
+  lifecycle contract in this change (+150 lines across two capabilities).
 
 ## Cost and risk
 
