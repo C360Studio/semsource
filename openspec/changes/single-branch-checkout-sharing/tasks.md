@@ -7,31 +7,32 @@
 
 ## 1. sourcespawn (tests first; each cites the new Requirement)
 
-- [ ] 1.1 Branch rule in `sameSource`/`distinctSources` and `instanceTakeovers` for git-source components (D2):
-  `CheckSourceCollisions` refuses `repo` main + `repo` feature/b of one URL and two `git` sources likewise, naming both
-  branches and the remedy; same branch listed twice passes; unset vs set refused.
-- [ ] 1.2 `CheckSourceCollisions` plans `ParentCloneEntry` for a declared remote multi-branch source (D3): clone (no
-  branch) + `git` feature/b refused; clone (no branch) + `repo` (no branch) passes; a local multi-branch source plans
-  no clone.
-- [ ] 1.3 `checkAddCollisions`: an add of `git` feature/b under a discovery-owned clone name is refused,
-  `validation_failed`, nothing written; a re-add with a new branch over a source discovery does not own still
-  replaces it (D3).
+- [ ] 1.1 `CheckDeclaredBranches` (D2), unit tests: `repo` main + `repo` feature/b refused naming both; two `git`
+  likewise; multi-branch clone (unset) + `git` feature/b refused; multi-branch clone + `repo` `branch: main` refused;
+  same branch twice passes; clone + `repo` unset passes; entries with `path` and local multi-branch sources ignored;
+  no remote is contacted (an unreachable URL still yields the verdict).
+- [ ] 1.2 `discoveredTakeover` clone exception (D3): add `git` `branch: main` and `branch: feature/b` under a
+  discovery-owned clone stored with resolved `main` refused, `validation_failed`, nothing written; the same add with
+  no branch admitted; a re-add with another branch over an ordinary (not discovery-owned) git source replaces it.
 
-## 2. Boot
+## 2. Entry points
 
-- [ ] 2.1 `loadAndExpandConfig` passes the clones of remote `expand.Watchers` to `CheckSourceCollisions`; test: the
-  multi-branch + `git` feature/b config is refused on a first boot and on a boot whose discovery record already owns
-  the clone's name (D3).
+- [ ] 2.1 `loadAndExpandConfig` calls it before `ExpandRepoSources`; test: second boot with an existing checkout and
+  a counting TLS git server (`internal/testutil` `TLSGitServer` over `GitHTTPBackend`) refuses the multi-branch +
+  `git` feature/b set with zero requests and the checkout's refs and worktree list unchanged (D3).
 - [ ] 2.2 `semsource validate` refuses both #911 shapes (cli test).
-- [ ] 2.3 A lone explicit-branch `repo` source boots with the same checkout path, instance names and git/ast system
-  slugs as before (regression test over `ExpandRepoSources` + `Build`).
+- [ ] 2.3 `semsource add` checks the prospective file set before `config.WriteSources`; test: refused add leaves the
+  file bytes and `config_revision` unchanged.
+- [ ] 2.4 A lone explicit-branch `repo` source plans the same checkout path, instance names and git/ast system slugs
+  as before (regression test over `ExpandRepoSources` + `Build`).
 
 ## 3. Docs and verify
 
-- [ ] 3.1 Docs describing several branches of one remote repository point to `branches` and name the refusal;
-  release note in `ROADMAP.md`'s unreleased section if it has one.
+- [ ] 3.1 Upgrade note, before rollout: docs describing several branches of one remote repository and the release
+  note in `ROADMAP.md` name the refusal and the remedies (drop a redundant entry; one `repo` with `branches` for
+  several heads), and say moving to branch-scoped children can change those entities' IDs.
 - [ ] 3.2 `task lint`, `go test ./...`, `go test -tags=integration ./internal/sourcespawn/ ./cmd/semsource/ ./cli/`,
-  `scripts/ateam test-spec`, `task spec:check`; `ateam mutate` on the branch comparison.
+  `scripts/ateam test-spec`, `task spec:check`; `ateam mutate` on the branch comparison and the clone exception.
 
 ## 4. Archive
 

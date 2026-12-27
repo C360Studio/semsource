@@ -7,76 +7,82 @@
   docs and config children at it (`config/expand.go:136-141`). Each pull runs `git checkout <branch>` in it
   (`workspace/workspace.go:286`). A remote multi-branch source's clone (`config.ParentCloneEntry`,
   `config/expand.go:334-336`) is a URL-only git source on the same directory, kept at boot by `planDiscovery`
-  (`cmd/semsource/discovery.go:118-126`); #910 makes it the only writer of that directory while watched.
-- Instance names: git `git-source-<SystemSlug(url)>` scoped by branch slug only (`internal/sourcespawn/components.go:148-158`);
-  ast, doc and config take the checkout's base name, which is the URL slug (`entityid.SystemSlug` keeps only the
-  base name of an absolute path, `entityid/entityid.go:151-153`). A single-branch source has no branch slug
-  (`config/source.go:164-166` sets it only in multi-branch expansion). Measured at 5783621 with a scratch test over
-  `ExpandRepoSources` and `instanceNames`: `repo url branch: main` and `repo url branch: feature/b` build the same four
-  instances; two `git` sources likewise; `ParentCloneEntry` builds `git-source-github-com-acme-app`, the same name.
+  (`cmd/semsource/discovery.go:126`); #910 makes it that directory's only writer while watched. A `repo` with
+  `branches` cannot set `branch` (`config/source.go:314-315`), so the clone always declares no branch.
+- Names: git `git-source-<SystemSlug(url)>` scoped by branch slug only (`internal/sourcespawn/components.go:148-158`);
+  ast, doc and config take the checkout's base name, the URL slug (`entityid/entityid.go:151-153`). Single-branch
+  entries have no branch slug (`config/source.go:164-166`). Measured at 5783621 (scratch test over
+  `ExpandRepoSources` and `instanceNames`): `repo url branch: main` and `repo url branch: feature/b` build the same
+  four instances, two `git` entries the same git instance, `ParentCloneEntry` the same git instance;
   `CheckSourceCollisions` returned nil for both pairs.
-- Why nil: `distinctSources`/`sameSource` drop a repeat of one instance over the same roots, and `instanceTakeovers`
-  calls an incoming component that rebuilds every held root the same source (`internal/sourcespawn/collisions.go:546-552,
-  587-620, 816-850`). A git component's root is its `repo_url`; `branch` is not compared. The later write wins in KV.
+- Why nil: `distinctSources`/`sameSource` and `instanceTakeovers` treat a repeat of one instance over the same roots
+  as one source (`internal/sourcespawn/collisions.go:546-552, 587-620, 816-850`); a git root is its `repo_url`, and
+  `branch` is not compared. The later write wins.
 - Entity IDs: git `SystemSlug(url, path, branchSlug)` (`handler/git/handler.go:700-707`); ast/doc/config systems are
-  the URL slug base name. Two branches of one URL therefore mint into one ID space.
-- At boot, `checkDiscoveryCollisions` leaves out of `retained` a name the previous discovery record owns
-  (`cmd/semsource/shared_system.go:57-63`), so on the second boot a declared `git-source-<slug>` that a clone owns is
-  not compared there. The check before NATS (`loadAndExpandConfig`, `cmd/semsource/run.go:316-324`) sees expanded
-  sources, which hold a multi-branch source's branch children but not its clone.
+  the URL slug. Two branches of one URL mint into the same entity ID space: shared commits get identical IDs, while
+  different SHAs and branch names get different ones.
+- Order at `semsource run`: `loadAndExpandConfig` runs `ExpandRepoSources` (`cmd/semsource/run.go:313`) before
+  `CheckSourceCollisions` (`:322`). With an existing checkout, multi-branch expansion lists the remote, fetches new
+  branches and refreshes admitted ones (`config/expand.go:239-256`). A refusal at `:322` comes after expansion has touched the
+  network and the worktrees.
+- Adds: `semsource add` validates only the entry, then appends it and writes the file (`cli/add.go:70-82`), so two
+  file entries coexist. Runtime `AddWithChecker` resolves an unset branch in `buildSpecs` (`sourcespawn.go:172`)
+  before `checkAddCollisions` (`:181`), and an add of an existing instance replaces it.
 
 ## Goals / Non-Goals
 
-Goals: a source set in which two git components of one instance would check out different branches in one directory
-is refused before anything is written or published, with an error naming both and the remedy. Non-goals: as in the
-proposal; no checkout path, instance name or entity ID changes.
+Goals: a declared set in which two git sources of one instance declare different branches is refused before any
+remote call, write or publication, naming both entries and branches. Non-goals: as in the proposal; the guard changes
+no checkout, instance name or entity ID, and migrates or re-clones nothing.
 
 ## Decisions
 
 ### D1. Refuse (A), not re-home (B) or re-scope (C)
 
-- **A (recommended):** refuse the pair. Smallest change; makes today's silent replacement visible; no identity or
-  path change. #303 (PR #908) gave remote multi-branch sources real branch discovery, so the documented route to
-  several branches is one source with `branches`, and the old one-`git`-source-per-branch workaround is the shape
-  refused here.
-- **B:** a per-branch checkout `<slug>@<branch>` for an explicit-branch source. Re-clones every explicit-branch
-  source (common: `branch: master` on pre-rename repositories), needs the ast/doc/config project pinned to the URL
-  slug to keep IDs, and still builds the same instance names, so one source still replaces the other; given distinct
-  names, both would write one ID space and each one's complete-set reconcile would remove the other's entities.
-- **C:** B plus a branch scope in the IDs of an explicit-branch source: identity-breaking for every such deployment
-  (clean storage break and reseed). That is #625's design question.
+- **A (recommended):** refuse the pair, as #349 refuses ambiguous writers. Makes today's silent replacement visible.
+  #303 (PR #908) gave remote multi-branch sources branch discovery, so one `repo` with `branches` is the route to
+  several heads.
+- **B:** a checkout per explicit branch. Re-clones every explicit-branch source (e.g. `branch: master`) and keeps the
+  git instance collision; with distinct names both would write the same entity ID space, each one's complete-set
+  reconcile removing the other's entities.
+- **C:** B plus branch-scoped IDs: identity-breaking (clean storage break and reseed); #625's question.
 
-### D2. The rule
+### D2. The rule, over declarations
 
-Two enabled `git-source` components of one instance (so one URL slug and one branch slug) whose configured
-`branch` values differ are refused, an unset branch differing from a set one. The comparison is offline: the git leaf
-is planned without default-branch resolution, as `CheckSourceCollisions` already does (#354). Equal branches stay one
-source listed twice, as now. Components with different roots are already refused by the instance-takeover rule;
-this adds the branch to what makes two listings one source. The error names both instances' sources, both branches
-and the remedy ("list both branches in one multi-branch source's `branches`, or remove one").
+`sourcespawn.CheckDeclaredBranches(sources []config.SourceEntry, opts)` takes declared entries. For each `git` or
+single-branch `repo` with a URL and no `path`, it takes the git leaf `{git, url, branch}`; for each `repo` with a URL
+and `branches`, `ParentCloneEntry` (no branch). It names each by `InstanceNames` (offline: no default-branch
+resolution) and refuses two of one git instance whose declared `branch` strings differ, unset differing from set.
+Equal branches pass (one source listed twice, as now). Entries with a `path` have their own checkout; a same-instance
+pair over different roots is already refused by the instance-takeover rule. The error names both entries (type, URL,
+branch or "multi-branch clone, default branch") and the remedy.
 
 ### D3. Where it runs
 
-- `sameSource` / `distinctSources` and `instanceTakeovers` compare `branch` for git components, so
-  `CheckSourceCollisions` (validate, run), `CheckDiscoveredCollisions` (boot) and `checkAddCollisions` share it.
-- `CheckSourceCollisions` plans `ParentCloneEntry` for each declared remote multi-branch source (it skips them today),
-  so `semsource validate` refuses the pair; `loadAndExpandConfig` passes the clones of `expand.Watchers` with a URL
-  alongside the expanded sources, so `semsource run` refuses it before NATS on every boot, not only the first.
-- At a runtime `add_source`, the branch rule applies only against a held name the discovery record owns (the clone);
-  over any other held source a re-add with a new branch remains an update of that source (proposal decision 3).
+- **`semsource run`:** `loadAndExpandConfig` calls it on `cfg.Sources` before `ExpandRepoSources`, on every boot.
+  `CheckSourceCollisions` over expanded sources and `checkDiscoveryCollisions` over retained and discovered ones stay
+  as they are.
+- **`semsource validate`:** called on the declared sources beside `CheckSourceCollisions`.
+- **`semsource add`:** called on `cfg.Sources` plus the new entry before `config.WriteSources`; a refusal leaves the
+  file and `config_revision` unchanged.
+- **Runtime `add_source`:** no blanket branch comparison. `discoveredTakeover` additionally refuses a pending git
+  component under a discovery-owned name held by a clone (empty `repo_path`) when the request (`src.Branch`, before
+  resolution) declares a branch, since the clone declares none. Over any other held entry an add with another branch
+  replaces it, as today.
 
 ## Risks / Trade-offs
 
-- **A deployment configured this way stops booting** after upgrade, with the error naming the fix. It was ingesting
-  one of its branches, chosen by write order. Release notes name the change.
-- **An explicit branch equal to the default** beside an unset one is refused (offline); the remedy is to drop one.
-- No new setting, no network call, no change to checkouts, names or IDs.
+- **A deployment configured this way stops booting**, every source included, until the operator drops a redundant
+  entry or moves the heads into one `repo` with `branches`. Docs and the release note say so before rollout, and that
+  moving to branch-scoped children can change those entities' IDs. Today it ingests one branch by write order.
+- **An explicit branch equal to the default** beside an unset one is refused (offline); drop one.
+- A runtime-added entry and a file entry of one instance on different branches are not compared at boot (the add
+  already replaced the component); unchanged from today.
 
 ## Open Questions
 
-- **Refuse at boot, or skip the later source and report it?** Recommended: refuse at boot, as #349's collisions do;
-  skipping would keep the "which branch is ingested" choice implicit. Alternative: boot, skip the second source, name
-  it in status.
+- **Refuse at boot, or skip the later source and report it?** Recommended: refuse, as #349 does. Skipping can reverse
+  which branch survives and needs a new priority rule between a discovery clone and a file entry.
 
 ## Tests
 

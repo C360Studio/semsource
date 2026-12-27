@@ -2,38 +2,50 @@
 
 ### Requirement: Two git sources of one remote repository on different branches are refused
 
-SemSource SHALL refuse, without contacting the remote, two enabled git-source components of one instance whose configured branches differ (unset differs from set), counting a remote multi-branch source's clone as a git source on its `branch`. It MUST refuse at `semsource validate`, at `semsource run` before NATS, at boot, and at an `add_source` against a discovery-owned name, naming both sources, both branches and the remedy. Checkout paths, instance names and entity IDs SHALL NOT change.
+SemSource SHALL refuse, offline over declarations, two path-less git sources that build one git instance and declare different branches (unset differs from set), a multi-branch source's clone declaring none. It MUST refuse at `semsource validate`, at `semsource run` before expansion, and at `semsource add` before writing, naming both entries; runtime `add_source` SHALL replace an ordinary entry and refuse only over a discovery-owned clone. The guard SHALL NOT change checkouts, names or IDs.
 
 #### Scenario: Two single-branch sources of one URL on different branches are refused
 - **GIVEN** a config with `repo` sources for one URL, one with `branch: main` and one with `branch: feature/b`
 - **WHEN** `semsource validate` runs
-- **THEN** it fails with an error naming both sources, `main` and `feature/b`
+- **THEN** it fails with an error naming both entries, `main` and `feature/b`
 - **AND** `semsource run` refuses to start with the same error
 
-#### Scenario: A single-branch source beside a remote multi-branch source of its URL is refused
-- **GIVEN** a config with a remote multi-branch source for a URL with `branches` `main` and `feature/*` and no `branch`
+#### Scenario: A single-branch source beside a remote multi-branch source of its URL is refused before any remote call
+- **GIVEN** a remote multi-branch source for a URL with `branches` `main` and `feature/*`, whose checkout exists from an earlier boot
 - **AND** a `git` source for the same URL with `branch: feature/b`
-- **WHEN** `semsource validate` runs, and when `semsource run` boots, on the first boot and on a later one
-- **THEN** each fails with an error naming the clone and the `git` source and their branches, before any component is written
+- **WHEN** `semsource run` boots
+- **THEN** it refuses with an error naming the clone and the `git` entry and their branches
+- **AND** the remote received no request and the checkout and its worktrees are unchanged
 
-#### Scenario: One source listed twice is still one source
-- **GIVEN** two `repo` sources for one URL with the same `branch`
+#### Scenario: An explicit default branch beside a multi-branch clone is refused
+- **GIVEN** a remote multi-branch source for a URL whose default branch is `main`
+- **AND** a `repo` source for the same URL with `branch: main`
 - **WHEN** the config is validated
-- **THEN** no collision is reported
+- **THEN** it fails naming the clone with no declared branch and the `repo` entry with `main`
 
-#### Scenario: A default-branch source beside a multi-branch source of its URL is admitted
-- **GIVEN** a remote multi-branch source for a URL with `branches` `feature/*` and no `branch`
-- **AND** a `repo` source for the same URL with no `branch`
+#### Scenario: Equal declared branches are one source
+- **GIVEN** two `repo` sources for one URL with the same `branch`, or a remote multi-branch source and a `repo` source for its URL, both with no `branch`
 - **WHEN** the config is validated and boots
 - **THEN** no collision is reported
 
-#### Scenario: A runtime add on another branch under a discovered clone's name is refused
-- **GIVEN** a running deployment whose remote multi-branch source's clone runs under the name boot discovery owns
+#### Scenario: semsource add refuses a second branch without writing the file
+- **GIVEN** a config file with a `repo` source for a URL with no `branch`
+- **WHEN** `semsource add` adds a `git` source for the same URL with `branch: feature/b`
+- **THEN** it fails naming both entries and branches
+- **AND** the file's bytes and `config_revision` are unchanged
+
+#### Scenario: A runtime add on a branch under a discovered clone's name is refused
+- **GIVEN** a running deployment whose remote multi-branch source's clone runs under a name boot discovery owns, stored with its resolved default branch
+- **WHEN** an `add_source` request adds a `git` source for the same URL with `branch: main` or `branch: feature/b`
+- **THEN** the reply carries error code `validation_failed` naming the clone, and the desired manifest is unchanged
+- **AND** the same request with no `branch` is admitted as today
+
+#### Scenario: A runtime add with another branch updates an ordinary source
+- **GIVEN** a running deployment with a `git` source for a URL on `main` that boot discovery does not own
 - **WHEN** an `add_source` request adds a `git` source for the same URL with `branch: feature/b`
-- **THEN** the reply carries error code `validation_failed` naming the clone and both branches
-- **AND** the desired manifest is unchanged
+- **THEN** it replaces that source's git component as today
 
 #### Scenario: An admitted single-branch source keeps its checkout and identity
 - **GIVEN** a deployment whose only source for a URL is a `repo` source with `branch: feature/b`, seeded before the upgrade
 - **WHEN** the upgraded SemSource boots
-- **THEN** no collision is reported, the source uses the same checkout without cloning, and its entity IDs are unchanged
+- **THEN** no collision is reported, the source uses the same checkout without cloning, and its instance names and entity IDs are unchanged

@@ -3,7 +3,7 @@
 Approved-by:
 
 Track: design (adds an `entity-identity-safety` Requirement and changes the boot path: boot refuses a source set it
-starts today).
+starts today, before expansion contacts any remote).
 
 ## Why
 
@@ -11,33 +11,33 @@ starts today).
 checkout `<workspace_dir>/<URLToSlug(url)>`, and each pull runs `git checkout <its branch>` there. Measured on git
 2.50.1: once a multi-branch source holds `feature/b` in a worktree, the checkout is refused, so seed and every poll fail.
 
-Reading the build (verified with a scratch test at 5783621) shows the sharing goes further than the checkout. Both
-sources build the **same component instances**: `git-source-<slug>`, `ast-source-<slug>`, `doc-source-<slug>`,
-`cfgfile-source-<slug>`, and a remote multi-branch source's clone is also `git-source-<slug>`. The collision checks
-treat the pair as one source listed twice (same instance, same root), so one silently replaces the other: only one
-branch is ingested, and which one is not chosen by anyone. Both also mint the **same entity IDs**: the system is the
-URL slug, with no branch in it. A per-branch checkout (the issue's suggestion) would re-clone every explicit-branch
-source, still leave one instance replacing the other, and, if both ran, two branches writing one ID space.
+The sharing goes further than the checkout (scratch test at 5783621). Single-branch entries have no branch slug, so
+both build the **same component instances** (`git-source-<slug>`; a remote multi-branch source's clone too; two
+`repo` entries also share their ast, doc and config names), and both mint into the **same entity ID space** (the
+system is the URL slug). The collision checks compare roots, not branches, so they call the pair one source listed
+twice and one declaration silently replaces the other: the operator never chose which branch is ingested. A separate
+directory per branch would re-clone every explicit-branch source and still leave the git instance collision.
 
 ## What Changes
 
-- **A source set with two git sources of one remote repository on different branches is refused**, with an error
-  naming both sources and their branches, and the remedy: list the branches in one multi-branch source's `branches`.
-  The check runs where #349's checks run: `semsource validate`, `semsource run` before NATS, boot over retained and
-  discovered components, and a runtime `add_source` over a name boot discovery owns.
-- "Different branches" compares the configured `branch` of the two git components; an unset branch differs from a
-  set one, since the check does not contact the remote.
-- A remote multi-branch source's clone counts as a git source of its URL on the multi-branch source's `branch`.
-- No checkout path, instance name or entity ID changes; nothing is re-cloned.
+- **A declared source set with two git sources of one remote repository on different declared branches is refused**,
+  naming both entries and their branches. A remote multi-branch source's clone counts as a git source of its URL with
+  no branch (such a source cannot set `branch`). The check is offline and reads declarations, before default-branch
+  resolution.
+- It runs on the declared entries **before `ExpandRepoSources`** at `semsource run` (so no listing, fetch or worktree
+  update happens for a refused set), at `semsource validate`, and at `semsource add` over the prospective file before
+  it is written. The existing checks over expanded and retained components stay.
+- Runtime `add_source` keeps replacing an ordinary entry of the same instance (an update); it is refused only when it
+  would replace a discovery-owned clone with an explicit branch.
+- The guard changes no checkout, instance name or entity ID; nothing is migrated or re-cloned.
+- Upgrade instructions are published before rollout: drop a redundant entry, or use one `repo` with `branches` for
+  several heads, noting that moving to branch-scoped children can change those entities' IDs.
 
 ## Non-goals
 
-- Ingesting two refs of one remote repository side by side (#625: own checkout per ref, distinct names, tags as
-  versions, and the ID-scope question). This change delivers the "refused at validation with a message naming the
-  conflict" outcome #625 names for a second source of one URL, for the git component; the rest of #625 stays open.
-- #503 (a same-name tag renames a listed branch): branch listing is untouched.
-- Sources with a local `path` (their own checkout), local multi-branch sources, a re-add over a source that is not
-  discovery-owned (an update of that one source, as today).
+- Two refs of one remote repository side by side, re-scoping IDs, tag snapshots (#625). This delivers only #625's
+  "refused at validation with a message naming the conflict" outcome for a second git source of one URL.
+- Branch listing and same-name tags (#503). Sources with a local `path`; local multi-branch sources.
 
 Consumers: operators of SemSource; no sem* product contract changes.
 
@@ -45,13 +45,10 @@ Consumers: operators of SemSource; no sem* product contract changes.
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Refuse, not re-home (design D1, option A).** A deployment configured this way fails `semsource validate` and
-  boot until one source is removed or the branches move into one multi-branch source. Today it boots and silently
-  ingests one of the branches. Re-homing each branch to its own checkout (B) re-clones every explicit-branch source
-  and still collides on names and IDs.
-- **Unset versus set branch differs (D2).** `repo url` beside `repo url branch: main` is refused even when `main` is
-  the default; the remedy is to drop one. The check stays offline, as #349's does.
-- **A runtime add only refuses over a discovery-owned clone (D3).** Re-adding a plain source with another branch
-  still updates that source, as today.
-- **The refusal fails boot (design Open Questions).** As #349's collisions do; the alternative, booting and skipping
-  the second source with a status error, keeps the choice of branch implicit.
+- **Refuse, failing boot (design D1, Open Questions).** A deployment configured this way (#303 used to recommend one
+  `git` entry per branch) stops booting, every source included, until the operator follows the upgrade note. Today it
+  boots and ingests one branch picked by write order.
+- **Declared branches compare offline (D2).** Unset differs from set: `repo url` beside `repo url branch: main`, or an
+  explicit `main` beside a multi-branch clone, is refused even when `main` is the default; drop one.
+- **`semsource add` refuses, runtime `add_source` updates (D3).** The CLI appends a second entry, so it is checked;
+  the API replaces an ordinary entry and is refused only over a discovery-owned clone.
