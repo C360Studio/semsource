@@ -1,6 +1,7 @@
 # Remote multi-branch sources discover the remote's branches
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:9bcb470e9ae8
 
 Track: design (adds two `source-discovery` Requirements and changes the boot path: boot now reaches the network to list
 and fetch branches).
