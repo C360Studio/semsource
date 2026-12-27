@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner approves `proposal.md`, `design.md` and the spec deltas.
+- [x] 0.1 Owner approves `proposal.md`, `design.md` and the spec deltas.
 
 ## 1. workspace (tests first; each cites the new or a modified Requirement)
 
