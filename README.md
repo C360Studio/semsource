@@ -529,7 +529,10 @@ entries of one URL whose `branch` values differ (an unset `branch` differs from
 a set one), or such an entry with a `branch` beside a multi-branch source of the
 same URL, are refused by `semsource validate`, `semsource add` and
 `semsource run`: they would share one checkout, one git component and one entity
-ID space, and only one branch would be ingested (#911). To fix a refused
+ID space, and only one branch would be ingested (#911). Spellings of one URL
+count as one repository: `git@host:acme/app.git` beside `https://host/acme/app`
+(or a host in another case) on different branches is refused too, since both
+use one checkout. To fix a refused
 configuration, remove the redundant entry, or keep the default branch's entry
 with no `branch` and list the other branches in a `repo` source with `branches`
 for the same URL. A branch moved from its own entry into `branches` is ingested

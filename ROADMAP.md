@@ -175,7 +175,8 @@ first entry below.
   `git`/`repo` entries of one URL whose `branch` differs (unset differs from
   set), or one with a `branch` beside a multi-branch source of the same URL,
   used to share one checkout, one git component and one entity ID space, so one
-  silently replaced the other and only one branch was ingested. `semsource
+  silently replaced the other and only one branch was ingested. SSH and HTTPS
+  (or host-case) spellings of one URL count as one repository. `semsource
   validate`, `semsource add` and `semsource run` now refuse them, naming both
   entries and branches, before any remote is contacted. To fix it, remove the
   redundant entry, or keep the default branch's entry with no `branch` and list

@@ -2,7 +2,7 @@
 
 ### Requirement: Two git sources of one remote repository on different branches are refused
 
-SemSource SHALL refuse, offline over declarations, two path-less git sources that build one git instance and declare different branches (unset differs from set), a multi-branch source's clone declaring none. It MUST refuse at `semsource validate`, at `semsource run` before expansion, and at `semsource add` before writing, naming both entries; runtime `add_source` SHALL replace an ordinary entry and refuse only over a discovery-owned clone. The guard SHALL NOT change checkouts, names or IDs.
+SemSource SHALL refuse, offline over declarations, two path-less git sources that share one checkout or one git instance and declare different branches (unset differs from set), a multi-branch clone declaring none. It MUST refuse at `semsource validate`, at `semsource run` before expansion, and at `semsource add` before writing, naming both entries; runtime `add_source` SHALL replace an ordinary entry and refuse only over a discovery-owned clone. It SHALL NOT change checkouts, names or IDs.
 
 #### Scenario: Two single-branch sources of one URL on different branches are refused
 - **GIVEN** a config with `repo` sources for one URL, one with `branch: main` and one with `branch: feature/b`
@@ -16,6 +16,12 @@ SemSource SHALL refuse, offline over declarations, two path-less git sources tha
 - **WHEN** `semsource run` boots
 - **THEN** it refuses with an error naming the clone and the `git` entry and their branches
 - **AND** the remote received no request and the checkout and its worktrees are unchanged
+
+#### Scenario: Two spellings of one repository on different branches are refused
+- **GIVEN** a `repo` source for `https://host/acme/app` with `branch: main`
+- **AND** a `git` source for `git@host:acme/app.git` with `branch: feature/b`, which builds another git instance but the same checkout
+- **WHEN** the config is validated
+- **THEN** it fails naming both entries, their branches and the shared checkout
 
 #### Scenario: An explicit default branch beside a multi-branch clone is refused
 - **GIVEN** a remote multi-branch source for a URL whose default branch is `main`

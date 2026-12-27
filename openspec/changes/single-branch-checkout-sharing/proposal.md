@@ -22,7 +22,8 @@ directory per branch would re-clone every explicit-branch source and still leave
 ## What Changes
 
 - **A declared source set with two git sources of one remote repository on different declared branches is refused**,
-  naming both entries and their branches. A remote multi-branch source's clone counts as a git source of its URL with
+  naming both entries and their branches. Two sources are of one repository when they share one checkout or one git
+  instance, so SSH and HTTPS (or host-case) spellings of one URL count (owner, PR #912 comment 8122591833). A remote multi-branch source's clone counts as a git source of its URL with
   no branch (such a source cannot set `branch`). The check is offline and reads declarations, before default-branch
   resolution.
 - It runs on the declared entries **before `ExpandRepoSources`** at `semsource run` (so no listing, fetch or worktree
@@ -49,7 +50,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **Refuse, failing boot (design D1, Open Questions).** A deployment configured this way (#303 used to recommend one
   `git` entry per branch) stops booting, every source included, until the operator follows the upgrade note. Today it
   boots and ingests one branch picked by write order.
-- **Declared branches compare offline (D2).** Unset differs from set: `repo url` beside `repo url branch: main`, or an
+- **Declared branches compare offline (D2), across spellings of one URL.** Unset differs from set: `repo url` beside `repo url branch: main`, or an
   explicit `main` beside a multi-branch clone, is refused even when `main` is the default; drop one.
 - **`semsource add` refuses, runtime `add_source` updates (D3).** The CLI appends a second entry, so it is checked;
   the API replaces an ordinary entry and is refused only over a discovery-owned clone.

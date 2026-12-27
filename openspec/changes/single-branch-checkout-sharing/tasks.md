@@ -2,14 +2,16 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
+- [ ] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. sourcespawn (tests first; each cites the new Requirement)
 
 - [x] 1.1 `CheckDeclaredBranches` (D2), unit tests: `repo` main + `repo` feature/b refused naming both; two `git`
   likewise; multi-branch clone (unset) + `git` feature/b refused; multi-branch clone + `repo` `branch: main` refused;
   same branch twice passes; clone + `repo` unset passes; entries with `path` and local multi-branch sources ignored;
-  no remote is contacted (an unreachable URL still yields the verdict).
+  no remote is contacted (an unreachable URL still yields the verdict); SSH and HTTPS or host-case spellings of one
+  URL on different branches refused naming the shared checkout, on one branch admitted.
 - [x] 1.2 `discoveredTakeover` clone exception (D3): add `git` `branch: main` and `branch: feature/b` under a
   discovery-owned clone stored with resolved `main` refused, `validation_failed`, nothing written; the same add with
   no branch admitted; a re-add with another branch over an ordinary (not discovery-owned) git source replaces it.

@@ -3,15 +3,17 @@ package sourcespawn
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/workspace"
 )
 
 // declaredBranchRemedy is what an operator does about two git sources of one
 // remote repository on different branches (#911).
-const declaredBranchRemedy = "they share one checkout, one git component and one entity ID space, so only one " +
+const declaredBranchRemedy = "they share one checkout and can share one git component and one entity ID space, so only one " +
 	"would be ingested; remove the redundant entry, or list every branch in one repo source's branches " +
 	"(moving to branch-scoped children can change those entities' IDs) (#911)"
 
@@ -23,8 +25,8 @@ type declaredGit struct {
 }
 
 // CheckDeclaredBranches refuses a declared source set in which two path-less
-// git sources of one remote repository build one git instance and declare
-// different branches (#911). Such a pair shares the checkout
+// git sources of one remote repository share one checkout or one git instance
+// and declare different branches (#911). Such a pair shares the checkout
 // <workspace_dir>/<URLToSlug(url)>, one git component, of which the later write
 // silently replaces the other, and one entity ID space.
 //
@@ -47,14 +49,24 @@ func CheckDeclaredBranches(sources []config.SourceEntry, opts Options) error {
 		if err != nil {
 			return err
 		}
+		// Two spellings of one repository (SSH and HTTPS, host case) build
+		// different git instances but share the checkout, so the checkout
+		// is a key too.
+		keys := make([]string, 0, len(names)+1)
 		for name := range names {
-			prev, dup := seen[name]
+			keys = append(keys, name)
+		}
+		sort.Strings(keys)
+		keys = append(keys, "checkout "+workspace.URLToSlug(d.leaf.URL))
+		for _, key := range keys {
+			prev, dup := seen[key]
 			if !dup {
-				seen[name] = d
+				seen[key] = d
 				continue
 			}
 			if prev.leaf.Branch != d.leaf.Branch {
-				msgs = append(msgs, fmt.Sprintf("%s and %s both build %s", prev.label, d.label, name))
+				msgs = append(msgs, fmt.Sprintf("%s and %s both use %s", prev.label, d.label, key))
+				break // one report per pair
 			}
 		}
 	}

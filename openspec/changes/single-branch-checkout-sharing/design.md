@@ -52,7 +52,10 @@ no checkout, instance name or entity ID, and migrates or re-clones nothing.
 `sourcespawn.CheckDeclaredBranches(sources []config.SourceEntry, opts)` takes declared entries. For each `git` or
 single-branch `repo` with a URL and no `path`, it takes the git leaf `{git, url, branch}`; for each `repo` with a URL
 and `branches`, `ParentCloneEntry` (no branch). It names each by `InstanceNames` (offline: no default-branch
-resolution) and refuses two of one git instance whose declared `branch` strings differ, unset differing from set.
+resolution) and by its checkout `URLToSlug(url)`, and refuses two of one git instance or one checkout whose declared
+`branch` strings differ, unset differing from set. The checkout key catches spellings of one repository: SSH and HTTPS
+(`git@host:o/r.git`, `https://host/o/r`) or host case give different `SystemSlug` instance names but one `URLToSlug`
+directory, the #911 failure (graph-event-reviewer on PR #912; owner chose the fix, comment 8122591833).
 Equal branches pass (one source listed twice, as now). Entries with a `path` have their own checkout; a same-instance
 pair over different roots is already refused by the instance-takeover rule. The error names both entries (type, URL,
 branch or "multi-branch clone, default branch") and the remedy.
