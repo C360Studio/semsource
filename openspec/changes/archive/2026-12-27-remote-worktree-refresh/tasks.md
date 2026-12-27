@@ -55,4 +55,4 @@
 
 - [x] 5.1 `task verify`, `go test -race -tags=integration ./workspace/ ./config/ ./handler/git/ ./cmd/semsource/`,
   `ateam mutate` on `RefreshBranch`, the boot refresh choice and the handler's shared-directory test.
-- [ ] 5.2 Archive the change after the approving review record.
+- [x] 5.2 Archive the change after the approving review record.

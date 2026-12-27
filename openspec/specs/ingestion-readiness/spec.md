@@ -348,7 +348,7 @@ saying those surfaces are failing or stale while they answer.
 
 ### Requirement: A git source reports the commit and fetch its graph rests on
 
-Every status surface SHALL report, for each git source, `head_commit`: the full SHA used to build the git states it last handed to publication. A URL-only git source SHALL report `last_fetch_at`, advanced by its seed's clone or pull and by each poll whose fetch and upstream-tip check succeed; a path source omits it. A failed poll SHALL set `last_error` with code `WATCH_FAILED` until a fully successful poll. A failing poll MUST NOT change the source's phase or the aggregate phase.
+Every status surface SHALL report, for each git source, `head_commit`: the full SHA used to build the git states it last handed to publication. A git source that fetches SHALL report `last_fetch_at`, set by its seed's clone or pull and by each poll whose fetch and tip check succeed; a source that never fetches omits it. A failed poll SHALL set `last_error` with code `WATCH_FAILED` until a fully successful poll, and MUST NOT change the source's phase or the aggregate phase.
 
 #### Scenario: A pushed commit advances both fields
 
@@ -404,8 +404,15 @@ Every status surface SHALL report, for each git source, `head_commit`: the full 
 
 #### Scenario: A path source does not report a fetch
 
-- **WHEN** a git source configured with a local path has seeded
+- **WHEN** a git source configured with a local path, other than a remote multi-branch source's branch, has seeded
 - **THEN** it reports `head_commit` for the commit its seed built from and no `last_fetch_at`
+
+#### Scenario: A remote branch's git source reports only its own fetches
+
+- **GIVEN** a watched remote multi-branch source matching `main` and `feature/*` whose boot admitted `main`, the default branch, and `feature/b`
+- **WHEN** both branch git sources have seeded and then feature/b's git source polls and fetches successfully
+- **THEN** feature/b's `last_fetch_at` is absent after its seed and is that poll's time after it
+- **AND** main's branch git source reports no `last_fetch_at`, and the clone's reports the clone's own fetches
 
 ### Requirement: Status reports whether doc-to-code links have landed
 
