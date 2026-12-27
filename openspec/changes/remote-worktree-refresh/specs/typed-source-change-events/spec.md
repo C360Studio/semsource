@@ -2,7 +2,7 @@
 
 ### Requirement: A remote git source follows its remote on every poll
 
-A watched git source with a URL and either no local path or a remote multi-branch source's branch worktree SHALL, on every poll, fetch from its remote and fast-forward its checkout before reading HEAD, so a pushed commit produces a change event within one poll interval. A failed fetch or fast-forward MUST add one to the source's error count and skip that poll, logging `Warn` when failures start and `Info` when they recover, not on every poll. Any other source with a local path MUST NOT fetch.
+A watched git source with a URL and either no local path or a remote multi-branch branch's linked worktree SHALL, on every poll, fetch from its remote and fast-forward its checkout before reading HEAD, so a pushed commit produces a change event within one poll interval. A failed fetch or fast-forward MUST add one to the source's error count and skip that poll, logging `Warn` when failures start and `Info` when they recover, not on every poll. Any other source with a local path MUST NOT fetch.
 
 #### Scenario: A commit pushed to the remote after startup is ingested
 

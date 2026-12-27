@@ -2,80 +2,92 @@
 
 ## Context
 
-- Boot admission (`workspace.BranchWatcher` admission, `workspace/branchwatcher.go`): for each listed match within the
-  cap, an existing worktree supplies the path; otherwise `EnsureRemoteBranch` (does nothing when `refs/heads/<b>`
-  exists, else `git fetch --depth 1 origin refs/heads/<b>`, `git branch <b> FETCH_HEAD`, upstream config) and
-  `EnsureWorktree`. Nothing moves an existing local branch.
-- The branch's `git` child is `{type: git, url, path: <worktree>, branch, branch_slug}`
-  (`config/expand.go` `expandBranchSources`; `internal/sourcespawn/components.go` maps all four to the git-source
-  config). Its handler treats any path as local: `resolveRepoPath` returns it after `RequireRepoRoot`, and `pollLoop`
-  follows the remote only when `cfg.GetPath() == ""`. `followRemote` checks HEAD against `@{upstream}`.
-- A git child with a URL, a path and a branch slug is produced only by multi-branch expansion of a source with a URL,
-  which boot treats as remote (`config/expand.go` `expandMultiBranch`: `remote` when `src.URL != ""`). A local
-  multi-branch source's children carry no URL; an operator's single `git` source with both `url` and `path` carries
-  no branch slug.
-- Measured on git 2.50.1 against a `file://` remote, with a `--depth 1` checkout, a feature branch made as
-  `EnsureRemoteBranch` makes it, and its linked worktree (scratch fixture, 2026-12-27):
-  - `git rev-parse @{upstream}` in the worktree fails (`upstream branch 'refs/heads/feature/b' not stored as a
-    remote-tracking branch`), so `followRemote`'s tip check cannot be reused.
-  - `FETCH_HEAD` is per worktree (`.git/worktrees/<id>/FETCH_HEAD`).
-  - `git pull --ff-only` in the worktree fetches the branch and also updates `refs/remotes/origin/main`. Run
-    alongside the checkout's own `git pull --ff-only` (the default branch's poll), the worktree's pull failed 15 of 15
-    rounds (`cannot lock ref 'refs/remotes/origin/main'`).
-  - `git fetch origin refs/heads/feature/b` then `git merge --ff-only FETCH_HEAD` updates no remote-tracking ref. With
-    two feature worktrees and the checkout's pull run concurrently, 0 of 30 rounds failed; each reached its remote
-    tip and the checkout stayed shallow.
+- Boot admission (`workspace.BranchWatcher`, `workspace/branchwatcher.go:138-152`): for each listed match within the
+  cap, an existing worktree (from `ListWorktrees`, which includes the primary checkout) supplies the path; otherwise
+  `EnsureRemoteBranch` (does nothing when `refs/heads/<b>` exists, else a depth-1 fetch, `git branch <b> FETCH_HEAD`,
+  upstream config) and `EnsureWorktree`. Nothing moves an existing local branch.
+- The branch's `git` child is `{type: git, url, path, branch, branch_slug}` (`config/expand.go:342-350`;
+  `internal/sourcespawn/components.go` maps all four). Its handler treats any path as local: `resolveRepoPath`
+  returns it, and `pollLoop` fetches only when `cfg.GetPath() == ""`.
+- For a remote source, `planDiscovery` also keeps the parent clone (`cmd/semsource/discovery.go:122-126`), a URL-only
+  git source on the primary checkout `<workspace>/<URLToSlug(url)>` that fetches and pulls it each poll
+  (`workspace/workspace.go:273-301`). With `branches: ["main", "scenario/*"]` (`config/source.go:147-151`) the
+  default branch `main` is admitted on that same primary checkout, so two git sources read one directory, and share
+  its HEAD, index and `FETCH_HEAD` (judge ruling on PR #910, round 1).
+- Measured on git 2.50.1 against a `file://` remote, with a `--depth 1` checkout and linked worktrees made as
+  `EnsureRemoteBranch` and `EnsureWorktree` make them (scratch fixture, 2026-12-27):
+  - `git rev-parse @{upstream}` in a feature worktree fails (`not stored as a remote-tracking branch`).
+  - `FETCH_HEAD` is per worktree (`.git/worktrees/<id>/FETCH_HEAD`); the primary checkout has its own.
+  - `git pull --ff-only` in a feature worktree also updates `refs/remotes/origin/main`; run alongside the primary
+    checkout's pull it failed 15 of 15 rounds (`cannot lock ref 'refs/remotes/origin/main'`).
+  - `git fetch origin refs/heads/main` in the primary checkout moves `origin/main` (git's opportunistic update through
+    the clone's configured mapping). With `--refmap=` it does not, and `FETCH_HEAD` is the remote tip.
+  - `git fetch --refmap= origin refs/heads/feature/b` then `git merge --ff-only FETCH_HEAD` in a feature worktree
+    reaches the tip and leaves every remote-tracking ref alone. Two feature worktrees and the primary checkout's
+    pull run concurrently: 0 of 30 rounds failed; the checkout stayed shallow.
+  - `git rev-parse --path-format=absolute --git-dir --git-common-dir` prints two different paths in a linked worktree
+    and the same path in the primary checkout, also when reached through a symlink.
 
 ## Goals / Non-Goals
 
-Goals: an admitted remote branch's checkout is at its remote tip after each boot and, when watched, within one poll
-of a push; a failure is visible in status. Non-goals: as in the proposal.
+Goals: every admitted remote branch is at its remote tip when its components seed; while watched, each checkout has
+one writer, and a feature branch reaches the graph within one poll of a push; failures are visible in status.
+Non-goals: as in the proposal.
 
 ## Decisions
 
-### D1. One refresh operation: `workspace.RefreshRemoteBranch(ctx, worktreePath, branch, Options)`
+### D1. One refresh operation: `workspace.RefreshBranch(ctx, checkoutPath, branch, Options)`
 
-After `validateBranchName`, in the worktree: `git fetch origin refs/heads/<b>` (with `applyAuth`), `git merge
---ff-only FETCH_HEAD`, then `git rev-parse HEAD` must equal `git rev-parse FETCH_HEAD`; otherwise an error naming
-both short SHAs and saying the remote rewound or diverged. The merge succeeds when HEAD is ahead of the fetched tip,
-so the equality check is what catches a rewind (#545 review round 1). No `--depth`: a plain fetch on a shallow
-checkout brings only the commits past the boundary, and `--depth 1` would cut the ancestry `--ff-only` needs. No
-refspec is added; no remote-tracking ref is written, so it never races the default branch's fetch (measured above).
-No lock: the measurement found none needed; git's own ref and shallow locks are not contended by this form.
+After `validateBranchName`, in the checkout: `git fetch --refmap= origin refs/heads/<b>` (with `applyAuth`), `git
+merge --ff-only FETCH_HEAD`, then `git rev-parse HEAD` must equal `git rev-parse FETCH_HEAD`; otherwise an error
+naming both short SHAs and saying the remote rewound or diverged. The merge succeeds when HEAD is ahead of the tip,
+so the equality check is what catches a rewind (#545 review round 1). `--refmap=` keeps git from updating
+`origin/<b>` through a configured mapping, so the operation writes no remote-tracking ref in either kind of checkout.
+No `--depth`: a plain fetch on a shallow checkout brings only commits past the boundary, and `--depth 1` would cut
+the ancestry `--ff-only` needs. No refspec is added, and no lock: measured above, none is needed.
 
-### D2. When it runs
+### D2. Who writes which checkout, and when
 
-- **A (recommended): at boot and on every poll.** Boot: `BranchWatcher` admission, for a remote, calls
-  `RefreshRemoteBranch` on each admitted branch whose local branch existed before this boot (an existing worktree, or
-  `EnsureRemoteBranch` found the branch), after `EnsureWorktree`. A branch fetched this boot is already the tip.
-  Poll: the git handler follows its remote when the source has a URL and a path and its config has a branch slug
-  (`followBranch`): each tick runs `RefreshRemoteBranch` on the path instead of `followRemote`, with the same error
-  counting, `Warn`/`Info` transitions and `FetchedAt`. The seed and watch start do not fetch (boot already did;
-  watch start must not contact the remote).
-- **B: boot only.** Smaller (no handler change), but a watched feature branch stays at the last restart's commit
-  while its default branch follows every poll.
+- **Boot, before any component seeds:** `BranchWatcher` admission, for a remote, calls `RefreshBranch` on each
+  admitted branch whose local branch existed before this boot (an existing worktree, the primary checkout's branch
+  included, or one `EnsureRemoteBranch` found), in that branch's checkout path, after `EnsureWorktree`. A branch
+  fetched this boot is already the tip. Boot runs before the parent clone starts, so nothing else writes then.
+- **Watch, primary checkout:** the parent clone stays its only writer. A branch child whose path is the primary
+  checkout (see "The test") keeps today's path poll: it reads HEAD, fetches nothing, and publishes a change once the
+  parent's pull moves HEAD. No second default-branch fetch loop.
+- **Watch, linked worktree:** a branch child whose path is a linked worktree is its only writer: each tick runs
+  `RefreshBranch` in place of `followRemote`, with the same error counting, `Warn`/`Info` transitions and
+  `FetchedAt`. Seed and watch start do not fetch (boot already did; watch start must not contact the remote).
+- **The test.** The handler follows only when the source has a URL, a path and a branch slug, and the path is a
+  linked worktree: `--git-dir` and `--git-common-dir` differ, read once when the watch starts. The judge asked to
+  compare actual checkout paths; this asks git the same question instead, so a relative workspace, a symlink or a
+  trailing slash cannot make the comparison wrong, and it needs no workspace path in the git child's config. The
+  parent clone is always the primary checkout (`EnsureRepo` clones into `<workspace>/<slug>`).
+- An operator's own `git` source with `url` and `path` has no branch slug and never fetches, linked worktree or not.
 
-### D3. Refresh failure
+### D3. Refresh failure at boot
 
-- **A (recommended): keep it admitted.** Boot logs `Warn`, keeps the branch in `Admitted` at its checked-out commit,
-  and appends `could not be refreshed: <b>, ...` to the discovery `Error` (joined with `could not be checked out`
-  when both apply). It is not in `Skipped`, so `planDiscovery` does not mark the parent failed and the runtime check
-  does not report it pending. A poll failure is a failed poll (`WATCH_FAILED`, error count, no event).
-- **B: skip it** (as a failed `EnsureRemoteBranch`). A force-pushed branch would then leave the graph at the next
-  boot until the operator removes the stale local branch.
+The branch stays in `Admitted` at its checked-out commit; boot logs `Warn` and appends `could not be refreshed: <b>,
+...` to the discovery `Error` (joined with `could not be checked out` when both apply). It is not in `Skipped`, so
+`planDiscovery` does not mark the parent failed and the runtime check does not report it pending. On a linked
+worktree, each later failing poll is a failed poll (`WATCH_FAILED`, error count, no event); on the primary checkout,
+the parent clone's polls report it, as today.
 
 ### D4. Status
 
-`Freshness.FetchedAt` advances on each successful `followBranch` poll, so the source reports `last_fetch_at`; its seed
-sets none. The `ingestion-readiness` Requirement's "URL-only" wording widens to "a git source that fetches".
+A linked-worktree branch source advances `Freshness.FetchedAt` on each successful poll, so it reports
+`last_fetch_at`; its seed sets none. A branch source on the primary checkout fetches nothing and omits it; the
+parent clone's `last_fetch_at` is that checkout's. The `ingestion-readiness` Requirement's "URL-only" wording widens
+to "a git source that fetches".
 
 ## Risks / Trade-offs
 
-- **Network.** One branch fetch per admitted existing branch per boot (bounded by the boot context, as the listing
-  is) and one per poll per watched branch: with the default 60 s poll and the default cap of 10 branches, about
-  14,400 fetches a day per source, the same rate as 10 single-branch sources. Operators raise `poll_interval`.
-- **Dirty worktree.** A local edit that conflicts makes `--ff-only` fail: a failed refresh, reported (D3).
-- **AST/doc/config children** see poll-time updates through fsnotify, as they do for a URL-only source.
+- **Network.** One branch fetch per pre-existing admitted branch per boot (bounded by the boot context, as the listing
+  is) and one per poll per watched linked-worktree branch: at the default 60 s poll and cap of 10, about 13,000
+  fetches a day per source, the rate of that many single-branch sources. Operators raise `poll_interval`.
+- **Main's child lags the parent by up to one poll** of its own, as any path source observing a checkout does.
+- **Dirty worktree.** A conflicting local edit makes `--ff-only` fail: a failed refresh, reported (D3).
+- AST/doc/config children see poll-time updates through fsnotify, as they do for a URL-only source.
 
 ## Tests
 

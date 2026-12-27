@@ -61,8 +61,9 @@ Every status surface SHALL report, for each git source, `head_commit`: the full 
 - **WHEN** a git source configured with a local path, other than a remote multi-branch source's branch, has seeded
 - **THEN** it reports `head_commit` for the commit its seed built from and no `last_fetch_at`
 
-#### Scenario: A remote branch's git source reports its polls' fetches
+#### Scenario: A remote branch's git source reports only its own fetches
 
-- **GIVEN** a watched remote multi-branch source whose boot admitted `feature/b`
-- **WHEN** feature/b's git source has seeded and then a poll fetches successfully
-- **THEN** its `last_fetch_at` is absent after the seed and is the poll's time after it
+- **GIVEN** a watched remote multi-branch source matching `main` and `feature/*` whose boot admitted `main`, the default branch, and `feature/b`
+- **WHEN** both branch git sources have seeded and then feature/b's git source polls and fetches successfully
+- **THEN** feature/b's `last_fetch_at` is absent after its seed and is that poll's time after it
+- **AND** main's branch git source reports no `last_fetch_at`, and the clone's reports the clone's own fetches
