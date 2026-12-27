@@ -1,7 +1,7 @@
 # Two git sources of one remote repository on different branches are refused
 
 Approved-by:
-Judged-by: codex (gpt-6.3-astra, medium) sha256:d7556a466b18
+Judged-by: codex (gpt-6.3-astra, medium) sha256:d23aaf6712c4
 
 Track: design (adds `entity-identity-safety` and `source-discovery` Requirements and changes the boot path: boot refuses a source set it
 starts today, before expansion contacts any remote).
