@@ -81,10 +81,13 @@ branch or "multi-branch clone, default branch") and the remedy.
 
 ### D4. Boot returns an existing checkout to the default branch (owner, comment 8126840059)
 
-In `expandMultiBranch`, for a remote source whose checkout exists, after `bootBranches` (root check, origin
-reconcile, listing) and before `DiscoverFrom`: `workspace.ResolveDefaultBranch` (`git ls-remote --symref`); when
-`git symbolic-ref --short HEAD` in the checkout differs (or HEAD is detached), `EnsureRemoteBranch` for the default
-(depth 1, as discovery fetches) and `git checkout <default>`. Any failure is `listing_failed` with the error, as an
+In `expandMultiBranch`, for a remote source with no `path` (the managed `<workspace_dir>/<URLToSlug>` checkout;
+an operator's clone given as `path` keeps its branch, review round 2) whose checkout exists, after `bootBranches` and
+before `DiscoverFrom`: `workspace.ResolveDefaultBranch` (`git ls-remote --symref`); when `git symbolic-ref --short
+HEAD` differs (or is detached), `EnsureRemoteBranch` for the default (depth 1) and `git checkout <default>`. Then, on
+every boot, a lone `+refs/heads/X:refs/remotes/origin/X` mapping (what `clone --depth 1 --branch X` writes) for
+another head is moved to the default, so deleting X on the remote cannot fail the clone's `git fetch origin`
+(round 2); any other mapping is the operator's and kept. Any failure is `listing_failed` with the error, as an
 unreachable remote is today: prior components kept, no worktree created, other sources boot. The equal-branch
 scenario promises only that this guard passes; a multi-branch source listing the default beside an unbranched entry
 still fails #349 (one root, two writers), so docs and the refusal text say to list only the non-default branches.

@@ -29,9 +29,9 @@ other. A directory per branch would re-clone every explicit-branch source and ke
 - Runtime `add_source` keeps replacing an ordinary entry of the same instance (an update); it is refused only when it
   would replace a discovery-owned clone with an explicit branch.
 - The guard changes no checkout, instance name or entity ID; nothing is migrated or re-cloned.
-- **Boot returns a remote multi-branch source's existing checkout to the remote default branch** before discovery
-  (one `git ls-remote --symref`), so a checkout left on `feature/b` by the refused layout no longer makes discovery
-  reuse it for `feature/b` (owner, PR #912 comment 8126840059: review round 1 blocker).
+- **Boot returns the managed checkout of a remote multi-branch source to the remote default branch** before
+  discovery (one `git ls-remote --symref`), moving its clone-time fetch mapping too, so a checkout left on `feature/b`
+  is not reused for it (owner, comment 8126840059). An operator's clone given as `path` is left as it is.
 - Upgrade instructions are published before rollout: drop a redundant entry, or keep the default branch's entry with
   no `branch` and list only the non-default branches in one `repo`'s `branches`, noting that moving to
   branch-scoped children can change those entities' IDs.
@@ -53,8 +53,7 @@ Approving accepts the recommended option of each decision unless you name anothe
   boots and ingests one branch picked by write order.
 - **Declared branches compare offline (D2), across spellings of one URL.** Unset differs from set: `repo url` beside `repo url branch: main`, or an
   explicit `main` beside a multi-branch clone, is refused even when `main` is the default; drop one.
-- **Boot switches an existing checkout to the default branch (D4).** A remote multi-branch source's checkout on
-  another branch is checked out to the default at boot; if that fails (a linked worktree holds the default), the source
-  is `listing_failed` and the others boot.
+- **Boot switches the managed checkout to the default branch (D4).** Not an operator's `path`. If that fails (a
+  linked worktree holds the default), the source is `listing_failed` and the others boot.
 - **`semsource add` refuses, runtime `add_source` updates (D3).** The CLI appends a second entry, so it is checked;
   the API replaces an ordinary entry and is refused only over a discovery-owned clone.
