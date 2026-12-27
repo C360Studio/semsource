@@ -564,7 +564,7 @@ func RefreshBranch(ctx context.Context, checkoutPath, branch string, opt Options
 		return err
 	}
 	if head != tip {
-		return fmt.Errorf("workspace: %s HEAD %.7s is not the remote tip %.7s: the remote rewound or diverged; remove the checkout to follow it again",
+		return fmt.Errorf("workspace: %s HEAD %.7s is not the remote tip %.7s: the remote rewound or diverged, or the checkout has commits the remote branch lacks; nothing was changed",
 			branch, head, tip)
 	}
 	return nil

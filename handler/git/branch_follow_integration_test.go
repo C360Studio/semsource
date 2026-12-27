@@ -255,3 +255,48 @@ func TestGitHandler_Watch_RemoteBranchUnreadableWorkspaceIsAFailedPoll(t *testin
 		t.Errorf("checkout moved to %s; want nothing fetched or merged", got)
 	}
 }
+
+// TestGitHandler_Watch_RemoteBranchSwitchedCheckoutIsAFailedPoll: when an
+// operator switches a following branch's checkout to another branch between
+// ticks, the poll fails and is counted, nothing is merged into the other
+// branch, and no event publishes the other branch under this branch's IDs.
+//
+// spec: source-discovery / A remote multi-branch source's branches follow their remote
+func TestGitHandler_Watch_RemoteBranchSwitchedCheckoutIsAFailedPoll(t *testing.T) {
+	upstream := initTempRepo(t)
+	path := filepath.Join(t.TempDir(), "widgets")
+	if out, err := exec.Command("git", "clone", "-q", upstream, path).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	branch := gitOut(t, path, "symbolic-ref", "--short", "HEAD")
+	base := gitOut(t, path, "rev-parse", "HEAD")
+	gitOut(t, path, "checkout", "-q", "-b", "scratch")
+	commitOnto(t, upstream, branch, base, "pushed while switched away")
+
+	h := githandler.New(branchWatchConfig(t, t.TempDir(), nil))
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ch, err := h.Watch(ctx, &srcCfg{typ: "git", path: path, url: upstream, branch: branch, watch: true})
+	if err != nil {
+		t.Fatalf("Watch() error = %v", err)
+	}
+	stopWatch(t, cancel, ch)
+
+	check := time.NewTicker(20 * time.Millisecond)
+	defer check.Stop()
+	for h.WatchErrorCount() < 2 {
+		select {
+		case ev := <-ch:
+			t.Fatalf("watch emitted an event (%d states) while its checkout was on another branch", len(ev.EntityStates))
+		case <-check.C:
+		case <-ctx.Done():
+			t.Fatalf("timed out: WatchErrorCount() = %d, want at least 2", h.WatchErrorCount())
+		}
+	}
+	if got := gitOut(t, path, "rev-parse", "HEAD"); got != base {
+		t.Errorf("scratch moved to %s; want nothing merged into it", got)
+	}
+	if got := gitOut(t, path, "rev-parse", "refs/heads/"+branch); got != base {
+		t.Errorf("%s moved to %s while switched away; want %s", branch, got, base)
+	}
+}
