@@ -613,11 +613,22 @@ func EnsureWorktree(ctx context.Context, repoPath, branch, worktreeDir string) (
 		}
 	}
 
-	dest := filepath.Join(worktreeDir, BranchSlug(branch))
+	// git runs in repoPath, so a relative destination would be created under
+	// the checkout while the caller reads it from the process's working
+	// directory: resolve it here and hand git and the caller the same path.
+	dest, err := filepath.Abs(filepath.Join(worktreeDir, BranchSlug(branch)))
+	if err != nil {
+		return "", fmt.Errorf("workspace: resolve worktree path: %w", err)
+	}
 	cmd := exec.CommandContext(ctx, "git", "worktree", "add", dest, branch)
 	cmd.Dir = repoPath
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("workspace: git worktree add: %w\n%s", err, string(out))
+	}
+	// git lists a worktree by its resolved path, which the next boot reuses
+	// (above); return that form now so both boots name the same checkout.
+	if resolved, err := filepath.EvalSymlinks(dest); err == nil {
+		dest = resolved
 	}
 	return dest, nil
 }

@@ -239,7 +239,7 @@ func TestE2E_RemoteBranchDiscoveredAcrossRestarts(t *testing.T) {
 	cfg := map[string]any{
 		"namespace":     "e2eremotedisc",
 		"http_port":     httpPort,
-		"workspace_dir": filepath.Join(workDir, "repos"),
+		"workspace_dir": "repos", // relative to the binary's working directory (workDir)
 		"metrics":       map[string]any{"port": freePort(t)},
 		"sources": []map[string]any{
 			{"type": "repo", "url": url, "branches": []string{"feature/*"}, "branch_poll_interval": "2s", "watch": false},

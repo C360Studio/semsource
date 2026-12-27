@@ -174,3 +174,42 @@ func TestExpandMultiBranch_RemoteNestedPlainDirectoryRefused(t *testing.T) {
 		t.Errorf("enclosing origin = %q; want it unchanged (%q)", got, old)
 	}
 }
+
+// TestExpandMultiBranch_RemoteRelativeWorkspace: with a relative workspace
+// ("workspace_dir": "repos", resolved from the service's working directory),
+// the first expansion's branch entries point at the feature checkout git
+// created, and the next expansion reuses that same checkout.
+//
+// spec: source-discovery / Boot discovers a remote multi-branch source's branches from the remote
+func TestExpandMultiBranch_RemoteRelativeWorkspace(t *testing.T) {
+	f := newRemoteFixture(t)
+	url, _ := f.repo(t, "widgets", "feature/a")
+	t.Chdir(t.TempDir())
+	f.workspace = "repos"
+	f.clone(t, url)
+
+	featurePath := func() string {
+		t.Helper()
+		entries, _, state := expandMultiBranch(context.Background(), remoteSource(url, "feature/*"), f.workspace)
+		if state.State != DiscoveryOK || len(state.Admitted) != 1 {
+			t.Fatalf("state = %+v; want ok with feature/a", state)
+		}
+		for _, e := range entries {
+			if e.Type == "git" {
+				return e.Path
+			}
+		}
+		t.Fatal("no git entry for feature/a")
+		return ""
+	}
+	first := featurePath()
+	if err := workspace.RequireRepoRoot(context.Background(), first); err != nil {
+		t.Fatalf("first admission points at %s, which is not the checkout: %v", first, err)
+	}
+	if got := testutil.Git(t, first, "rev-parse", "--abbrev-ref", "HEAD"); got != "feature/a" {
+		t.Errorf("checkout at %s is on %s; want feature/a", first, got)
+	}
+	if again := featurePath(); again != first {
+		t.Errorf("second expansion points at %s; want the same checkout %s", again, first)
+	}
+}
