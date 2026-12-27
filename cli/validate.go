@@ -21,6 +21,9 @@ func Validate(ctx context.Context, term *Term, configPath string) error {
 		return fmt.Errorf("validation failed: %w", err)
 	}
 	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
+	if err := sourcespawn.CheckDeclaredBranches(cfg.Sources, opts); err != nil {
+		return fmt.Errorf("validation failed: %w", err)
+	}
 	if err := sourcespawn.CheckSourceCollisions(ctx, cfg.Sources, opts); err != nil {
 		return fmt.Errorf("validation failed: %w", err)
 	}

@@ -523,6 +523,21 @@ reports `listing_failed` and keeps what it had. A source whose path is a
 subdirectory of another repository reports `refused`: the branches and
 submodules discovered for it alone stop starting at the next boot.
 
+To ingest several branches of one remote repository, use one `repo` source with
+`branches`, not one `git` or `repo` entry per branch. Two path-less `git`/`repo`
+entries of one URL whose `branch` values differ (an unset `branch` differs from
+a set one), or such an entry with a `branch` beside a multi-branch source of the
+same URL, are refused by `semsource validate`, `semsource add` and
+`semsource run`: they would share one checkout, one git component and one entity
+ID space, and only one branch would be ingested (#911). To fix a refused
+configuration, remove the redundant entry, or keep the default branch's entry
+with no `branch` and list the other branches in a `repo` source with `branches`
+for the same URL. A branch moved from its own entry into `branches` is ingested
+under branch-scoped entity IDs, so its entities get new IDs; the old ones stay
+until the store is reset. A runtime `add_source` with a `branch` under the name
+of a multi-branch source's clone is refused the same way; one over any other
+source of that URL replaces it, as before.
+
 ### Changing configuration on an existing deployment
 
 A deployment keeps the configuration it booted with in its config bucket

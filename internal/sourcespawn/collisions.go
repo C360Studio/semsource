@@ -639,7 +639,7 @@ func takeoverError(msgs []string, remedy string) error {
 // stays: the add would move that instance onto another root of one system,
 // which is a second writer, not an update. Collisions among registered sources
 // alone predate the request and are boot's to refuse.
-func checkAddCollisions(ctx context.Context, existing semconfig.ComponentConfigs, specs []componentSpec) error {
+func checkAddCollisions(ctx context.Context, existing semconfig.ComponentConfigs, specs []componentSpec, declaredBranch string) error {
 	pending := make([]PlannedComponent, 0, len(specs))
 	for _, spec := range specs {
 		pc, err := plannedFromSpec(spec, false)
@@ -678,7 +678,7 @@ func checkAddCollisions(ctx context.Context, existing semconfig.ComponentConfigs
 	if err := takeoverError(takeovers, addRemedy); err != nil {
 		return err
 	}
-	return discoveredTakeover(existing, pending)
+	return discoveredTakeover(existing, pending, declaredBranch)
 }
 
 // discoveredTakeover refuses a pending component whose instance the
@@ -689,11 +689,16 @@ func checkAddCollisions(ctx context.Context, existing semconfig.ComponentConfigs
 // boot. The record carries names, not roots: the discovered root is read from
 // the component kept under the name, enabled or disabled by a runtime removal.
 // A recorded name with no component kept cannot be shown to be the same
-// writer and is refused too.
-func discoveredTakeover(existing semconfig.ComponentConfigs, pending []PlannedComponent) error {
+// writer and is refused too. declaredBranch is the request's branch before
+// default-branch resolution: an explicit one is refused over a remote
+// multi-branch source's clone (cloneBranchTakeover, #911).
+func discoveredTakeover(existing semconfig.ComponentConfigs, pending []PlannedComponent, declaredBranch string) error {
 	owned, err := discoveredNames(existing)
 	if err != nil {
 		return &Error{Code: CodeValidationFailed, Message: "check entity-ID systems", Cause: err}
+	}
+	if err := cloneBranchTakeover(existing, pending, declaredBranch, owned); err != nil {
+		return err
 	}
 	var msgs []string
 	for _, pc := range pending {
