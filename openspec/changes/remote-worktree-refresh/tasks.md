@@ -3,7 +3,6 @@
 ## 0. Approval
 
 - [ ] 0.1 Owner approves `proposal.md`, `design.md` and the spec deltas.
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. workspace (tests first; each cites the new or a modified Requirement)
 

@@ -1,6 +1,7 @@
 # A remote multi-branch source's branches follow their remote
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:836542a004d3
 
 Track: design (adds a `source-discovery` Requirement, modifies one each in `typed-source-change-events` and
 `ingestion-readiness`, and changes the boot path: boot now fetches every admitted remote branch, not only new ones).
