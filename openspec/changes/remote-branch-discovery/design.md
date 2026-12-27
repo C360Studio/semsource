@@ -12,8 +12,11 @@
 - Boot expansion runs before the parent clone component's `EnsureRepo`, which is where `reconcileOrigin` runs today
   (`workspace/workspace.go:62`), so a checkout reused at boot has not had its origin checked yet.
 - Runtime: `processor/source-manifest` `restartBranches` lists the same local refs and diffs against `Admitted`. The
-  check loop runs every watch on one ticker at the shortest interval any watch sets, default 15 s
-  (`discoveryInterval`, `processor/source-manifest/discovery.go:37-49`).
+  check loop runs every watch on one ticker at the shortest interval any watch sets, ignoring unset ones, and 15 s
+  only when none sets one (`discoveryInterval`, `processor/source-manifest/discovery.go:37-49`).
+- `ListBranches` calls `workspace.RequireRepoRoot` first (`workspace/workspace.go:435-438`): a path that is a
+  confirmed subdirectory of another repository is `refused`; an inconclusive check is `listing_failed` (#507).
+  `ls-remote` against the URL never reads the path, so the new remote path must make that check itself.
 - Each branch's `git` source polls with `workspace` `pull`: `git fetch origin`, `git checkout <b>`,
   `git pull --ff-only`.
 - Measured on git 2.x against a local `file://` remote (scratch fixture, 2026-12-27):
@@ -43,7 +46,8 @@ is not admitted. Local sources keep `ListBranches`.
 
 The listing is taken once per source per boot. `BranchWatcher` gains an admission entry point that takes the listed
 names (matching and the cap applied by the caller's list), so matching, `NotAdmitted`/`Skipped` accounting and
-admission read the same list.
+admission read the same list. For a remote, an existing worktree may supply the path of a listed match only; it does
+not add a branch the remote list lacks (today `Discover` adds externally created worktrees that match).
 
 ### D2. Admission fetch: one branch, depth 1, no refspec
 
@@ -58,19 +62,26 @@ admission read the same list.
 ### D3. Runtime check
 
 - **A (recommended):** `restartBranches` calls `ListRemoteBranches` for a watch carrying a URL (new
-  `DiscoveryWatch.URL`). A failure is `listing_failed`. Read-only on disk; it never touches origin. Timing: a remote
-  watch's interval is its `branch_poll_interval`, five minutes when unset (`DefaultRemoteDiscoveryInterval`). The
-  existing loop keeps one ticker, at the shortest effective interval of all watches (local watches still default to
-  15 s, so local timing is unchanged); each remote watch keeps its next-due time and is skipped, carrying its last
-  result, until due. Another watch's shorter interval never makes a remote run early. No new setting. Load: 288
-  listings a day per remote source at the default, against 5,760 at 15 s.
+  `DiscoveryWatch.URL`), after `RequireRepoRoot` on the existing checkout path (D5's root check, without the
+  reconcile). A failure is `listing_failed`, a confirmed subdirectory `refused`. Read-only on disk; it never touches
+  origin. Timing: keep one loop. The local group (every watch without a URL) is scheduled at its existing
+  `discoveryInterval` over the local watches alone, so local timing is unchanged (a local-only pair of unset and
+  1 min stays 1 min). Each remote watch has its own deadline every `branch_poll_interval`, five minutes when unset
+  (`DefaultRemoteDiscoveryInterval`). The loop sleeps on a timer to the earliest deadline, checks only the groups and
+  remotes that are due, advances their deadlines, and keeps every other watch's last result in the served status. A
+  remote is never checked before its deadline. No new setting. Load: 288 listings a day per remote source at the
+  default, against 5,760 at 15 s.
 - **B:** keep reading local refs. Then the check never sees a remote branch change, so `restart_required` is false
   when a restart would change the set, which the Requirement forbids.
 
-### D5. Origin reconciled once at boot before the checkout is used
+### D5. Root check, then origin reconciled once at boot, before the checkout is used
 
-`workspace.ReconcileOrigin` (exported wrapper of `reconcileOrigin`, unchanged logic) runs once per remote
-multi-branch source at boot, after the checkout is found and before listing, fetching or creating worktrees. Same
+For an existing checkout path, boot first calls `workspace.RequireRepoRoot`: a confirmed subdirectory of another
+repository (a workspace directory whose own `.git` is gone, inside some enclosing checkout) is `refused`, as for a
+local source, and an inconclusive check is `listing_failed`; in either case origin is not read or rewritten, so the
+enclosing repository's origin is never touched. Only on a confirmed root does `workspace.ReconcileOrigin` (exported
+wrapper of `reconcileOrigin`, unchanged logic) run, once per remote multi-branch source at boot and never at
+runtime, before listing, fetching or creating worktrees. Same
 URL: nothing. Configured `https://` with saved `http://` of the same path: origin is rewritten to the configured URL
 (so a later fetch never goes over http). Anything else (e.g. `widgets_core` reusing the `widgets-core` checkout, same
 slug): an error naming the checkout path, never the saved URL. On error the state is `listing_failed` with that error,
@@ -94,16 +105,4 @@ The `Skipped`/`Error` text changes from "no worktree could be created" to "could
 
 ## Tests
 
-- `config`: a remote checkout whose origin is the configured URL over `http://` is rewritten to `https://` before
-  any fetch; a checkout cloned from `widgets_core` under `widgets-core`'s slug is `listing_failed`, keeps the prior
-  record, and no fetch or worktree happens (D5).
-- `processor/source-manifest`: with a local watch at 15 s and a remote watch unset (5 min) and another at an
-  explicit 1 min, a fake clock shows the local listed every tick and each remote only when due (D3).
-- `workspace`: `ListRemoteBranches` and `EnsureRemoteBranch` against a local bare remote and a `--depth 1` clone:
-  lists non-default branches; the created branch pulls a new upstream commit with `pull`; deleting another branch
-  upstream leaves the parent's `pull` working.
-- `config`: `expandMultiBranch` on a remote source whose shallow checkout exists admits `feature/*` from the remote,
-  not a local branch deleted upstream; a branch whose fetch fails is skipped and named in `Error`.
-- `processor/source-manifest`: the runtime check reports a branch created and one deleted on the remote as pending.
-- `test/e2e`: extend `TestE2E_DiscoveryAcrossRestarts`-style restart with a remote `file://` source: a remote
-  `feature/b` is ingested after a restart.
+Listed per task in `tasks.md` (each cites one of the two new Requirements).

@@ -17,15 +17,18 @@
 
 ## 2. Boot and runtime
 
-- [ ] 2.1 `config.expandMultiBranch`: remote source with an existing checkout reconciles origin first (http->https
+- [ ] 2.1 `config.expandMultiBranch`: remote source with an existing checkout runs `RequireRepoRoot` (nested plain
+  directory -> `refused`, enclosing origin unchanged; inconclusive -> `listing_failed`), then reconciles origin (http->https
   rewritten; `widgets_core`/`widgets-core` mismatch is `listing_failed`, prior record kept, no fetch or worktree),
   then lists the remote once; a local branch the
   remote lacks is not admitted; a failed fetch is in `Skipped` and `Error`; `Error` wording "could not be checked
   out" (D1, D4). Remove the "shallow clone lists no other branch" comment in `cmd/semsource/discovery.go`.
 - [ ] 2.2 `DiscoveryWatch.URL` set in `planDiscovery`; `restartBranches` lists the remote for it; tests: remote
   add and delete reported pending, nothing fetched; unreachable remote is `listing_failed` (D3).
-- [ ] 2.3 Remote timing: remote watch interval = `branch_poll_interval` or 5 min; one loop, remotes skipped until
-  due and keep their last result; fake-clock test with mixed local/remote intervals (D3).
+- [ ] 2.3 Remote timing: one loop; local group at its existing `discoveryInterval` over local watches; each remote
+  at its own deadline (`branch_poll_interval` or 5 min); timer to the earliest deadline; check only what is due,
+  keep the rest. Fake-clock tests: 2 min and 5 min remotes through minute 10; local-only unset + 1 min stays 1 min;
+  runtime `RequireRepoRoot` refusal for a remote (D3, D5).
 - [ ] 2.4 e2e restart test with a `file://` remote: `feature/b` created on the remote is ingested after a restart.
 
 ## 3. Docs and verify
