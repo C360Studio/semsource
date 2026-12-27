@@ -94,7 +94,8 @@ func TestLoadAndExpandConfigRefusesBranchPairBeforeAnyRemoteCall(t *testing.T) {
 // last) boots once the config follows the upgrade note: the repo source with
 // no branch, and a repo source listing only the non-default feature/b. Every
 // boot check passes through expansion, feature/b gets its own worktree and
-// the clone's pull of main succeeds. Listing the default branch too is still
+// the clone's pull of main succeeds, also after feature/b is deleted on the
+// remote, a restart and a new main commit. Listing the default branch too is still
 // refused for sharing the checkout's roots (#349), which is why the note says
 // to list only the non-default branches (#911).
 //
@@ -125,7 +126,8 @@ func TestLoadAndExpandConfigUpgradeLayoutBootsOverAFeatureCheckout(t *testing.T)
 		t.Fatal(err)
 	}
 
-	_, expanded, err := loadAndExpandConfig(context.Background(), write(t, unbranched+`,{"type":"repo","url":"`+url+`","branches":["feature/b"]}`))
+	layout := unbranched + `,{"type":"repo","url":"` + url + `","branches":["feature/b"]}`
+	_, expanded, err := loadAndExpandConfig(context.Background(), write(t, layout))
 	if err != nil {
 		t.Fatalf("the upgrade note's layout was refused: %v", err)
 	}
@@ -143,6 +145,21 @@ func TestLoadAndExpandConfigUpgradeLayoutBootsOverAFeatureCheckout(t *testing.T)
 	}
 	if _, err := workspace.EnsureRepo(context.Background(), url, "main", ws); err != nil {
 		t.Errorf("the clone's pull of main: %v", err)
+	}
+
+	// feature/b is deleted on the remote and main moves on: the restart boots
+	// and the clone, cloned on feature/b, still pulls main.
+	testutil.Git(t, upstream, "branch", "-D", "feature/b")
+	testutil.Git(t, upstream, "commit", "-q", "--allow-empty", "-m", "main after feature/b was deleted")
+	tip := testutil.Git(t, upstream, "rev-parse", "HEAD")
+	if _, _, err := loadAndExpandConfig(context.Background(), write(t, layout)); err != nil {
+		t.Fatalf("restart after feature/b was deleted: %v", err)
+	}
+	if _, err := workspace.EnsureRepo(context.Background(), url, "main", ws); err != nil {
+		t.Fatalf("the clone's pull of main after feature/b was deleted: %v", err)
+	}
+	if got := testutil.Git(t, checkout, "rev-parse", "HEAD"); got != tip {
+		t.Errorf("clone at %s; want the new main commit %s", got, tip)
 	}
 
 	_, _, err = loadAndExpandConfig(context.Background(), write(t, unbranched+`,{"type":"repo","url":"`+url+`","branches":["main","feature/b"]}`))

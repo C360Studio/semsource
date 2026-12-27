@@ -184,8 +184,9 @@ first entry below.
   the default there too is refused for sharing the checkout's folders, #349); a
   branch moved into `branches` is ingested under branch-scoped entity IDs, so its
   entities get new IDs. The check changes no instance name or entity ID; nothing
-  is re-cloned. Boot now puts a remote multi-branch source's existing checkout
-  back on the remote's default branch before branch discovery, so a checkout
+  is re-cloned. Boot now puts SemSource's own checkout of a remote multi-branch
+  source (not an operator's clone given as `path`) back on the remote's default
+  branch, and its fetch on that branch, before branch discovery, so a checkout
   left on another branch needs no manual step.
 - **A dependency removed from a manifest that still exists goes stale** (#421,
   OpenSpec `cfgfile-manifest-stale`). A dependency, Maven module or Dockerfile

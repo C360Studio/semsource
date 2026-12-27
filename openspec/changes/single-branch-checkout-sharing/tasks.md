@@ -32,7 +32,7 @@
 - [x] 2.6 Upgrade-path boot test: a checkout seeded on `feature/b`, config changed as the note says (unbranched `repo`
   + `repo` `branches: ["feature/b"]`), boot passes every check through expansion and the clone's pull.
 
-- [ ] 2.7 Review round 2: the switch only for the managed checkout (an operator's `path` clone on `feature/b` keeps
+- [x] 2.7 Review round 2: the switch only for the managed checkout (an operator's `path` clone on `feature/b` keeps
   it, also with `main` in a linked worktree); the clone-time fetch mapping follows the default on every boot (a
   lone generated mapping only; custom mappings kept); the expansion and upgrade-path tests continue through deleting
   `feature/b` on the remote, a restart and a new `main` commit that the clone's pull reaches.
@@ -42,7 +42,7 @@
   note in `ROADMAP.md` and the refusal text name the refusal and the remedies (drop a redundant entry; keep the
   default branch's entry with no `branch` and list only the non-default branches in one `repo`'s `branches`), say
   boot returns the checkout to the default branch, and say moving to branch-scoped children can change IDs.
-- [ ] 3.2 `task lint`, `go test ./...`, `go test -tags=integration ./internal/sourcespawn/ ./cmd/semsource/ ./cli/ ./config/ ./workspace/`,
+- [x] 3.2 `task lint`, `go test ./...`, `go test -tags=integration ./internal/sourcespawn/ ./cmd/semsource/ ./cli/ ./config/ ./workspace/`,
   `scripts/ateam test-spec`, `task spec:check`; `ateam mutate` on the branch comparison and the clone exception.
 
 ## 4. Archive

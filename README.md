@@ -537,9 +537,11 @@ use one checkout. To fix a refused
 configuration, remove the redundant entry, or keep the default branch's entry
 with no `branch` and list only the non-default branches in a `repo` source with
 `branches` for the same URL. Listing the default branch there too is refused for
-sharing the checkout's folders (#349). Boot first puts an existing checkout of a
-multi-branch source back on the remote's default branch, so a checkout left on
-another branch by the refused configuration needs no manual step; if another
+sharing the checkout's folders (#349). Boot first puts SemSource's own checkout of a
+multi-branch source (not a clone you give as `path`) back on the remote's
+default branch and points its fetch at that branch, so a checkout left on
+another branch by the refused configuration needs no manual step, even after
+that branch is deleted on the remote; if another
 worktree holds the default branch, that source reports `listing_failed` and the
 others start. A branch moved from its own entry into `branches` is ingested
 under branch-scoped entity IDs, so its entities get new IDs; the old ones stay
