@@ -521,6 +521,69 @@ func EnsureRemoteBranch(ctx context.Context, repoPath, branch string, opt Option
 	return nil
 }
 
+// RefreshBranch fast-forwards the checkout at checkoutPath, which must have
+// branch checked out, to the tip of origin's refs/heads/<branch>. It fetches
+// that one ref with --refmap= so no remote-tracking ref moves (a configured
+// mapping would otherwise update origin/<branch>, racing the parent clone's
+// own fetch), and never runs git pull, which fetches every mapped ref. The
+// branch is checked right before the merge, so an operator who switched the
+// checkout to another branch never has that branch fast-forwarded. After the
+// merge HEAD must be the fetched tip: --ff-only succeeds when HEAD is ahead,
+// which is a remote that rewound (#545 review round 1).
+func RefreshBranch(ctx context.Context, checkoutPath, branch string, opt Options) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
+	if err := RequireRepoRoot(ctx, checkoutPath); err != nil {
+		return err
+	}
+	fetch := exec.CommandContext(ctx, "git", "fetch", "--refmap=", "origin", "refs/heads/"+branch)
+	fetch.Dir = checkoutPath
+	applyAuth(fetch, opt)
+	if out, err := fetch.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: git fetch %s: %w\n%s", branch, err, string(out))
+	}
+	// The full ref, not --abbrev-ref, which prints heads/<b> when a tag of
+	// the same name exists (a maintenance branch v1 beside its tag v1). A
+	// detached HEAD has no symbolic ref and fails closed.
+	out, err := gitOutput(ctx, checkoutPath, "symbolic-ref", "-q", "HEAD")
+	if err != nil {
+		return fmt.Errorf("workspace: checkout %s is not on a branch (%v): nothing merged", checkoutPath, err)
+	}
+	if current := strings.TrimSuffix(out, "\n"); current != "refs/heads/"+branch {
+		return fmt.Errorf("workspace: checkout %s is on %q, not %q: nothing merged", checkoutPath, strings.TrimPrefix(current, "refs/heads/"), branch)
+	}
+	merge := exec.CommandContext(ctx, "git", "merge", "--ff-only", "FETCH_HEAD")
+	merge.Dir = checkoutPath
+	if out, err := merge.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: git merge --ff-only %s: %w\n%s", branch, err, string(out))
+	}
+	head, err := revParse(ctx, checkoutPath, "HEAD")
+	if err != nil {
+		return err
+	}
+	tip, err := revParse(ctx, checkoutPath, "FETCH_HEAD")
+	if err != nil {
+		return err
+	}
+	if head != tip {
+		return fmt.Errorf("workspace: %s HEAD %.7s is not the remote tip %.7s: the remote rewound or diverged, or the checkout has commits the remote branch lacks; nothing was changed",
+			branch, head, tip)
+	}
+	return nil
+}
+
+// revParse prints git rev-parse's answer for args in dir.
+func revParse(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"rev-parse"}, args...)...)
+	cmd.Dir = dir
+	out, err := gitStdout(cmd, "git rev-parse "+strings.Join(args, " "))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
 // ReconcileOrigin points the checkout's origin at repoURL, or refuses a
 // checkout cloned from a different repository (reconcileOrigin). Boot
 // discovery runs it once before it lists, fetches or adds worktrees for a

@@ -416,6 +416,9 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 	defer close(ch)
 	repoURL := cfg.GetURL()
 	remote := cfg.GetPath() == ""
+	// A remote multi-branch source's branch carries its URL, its checkout as
+	// the path and a branch slug; it may need to follow its branch (followBranch).
+	branchChild := !remote && repoURL != "" && h.cfg.BranchSlug != ""
 	fetchFailing := false // the seed's or Watch's pull succeeded before the loop started
 
 	ticker := time.NewTicker(h.cfg.PollInterval)
@@ -441,8 +444,16 @@ func (h *Handler) pollLoop(ctx context.Context, cfg handler.SourceConfig, repoPa
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if remote {
-				if err := h.followRemote(ctx, cfg, repoPath); err != nil {
+			fetched := remote
+			var err error
+			switch {
+			case remote:
+				err = h.followRemote(ctx, cfg, repoPath)
+			case branchChild:
+				fetched, err = h.followBranch(ctx, cfg, repoPath)
+			}
+			if fetched || err != nil {
+				if err != nil {
 					if ctx.Err() != nil {
 						return
 					}
@@ -563,6 +574,46 @@ func (h *Handler) followRemote(ctx context.Context, cfg handler.SourceConfig, re
 			shortSHA(head), shortSHA(tip))
 	}
 	return nil
+}
+
+// followBranch keeps a remote multi-branch source's branch checkout at its
+// remote tip, unless the checkout is the directory the source's parent clone
+// updates: that clone is its only writer, so the branch only reads HEAD.
+// fetched reports whether this tick fetched. The parent's directory is
+// derived as EnsureRepo derives it and compared by identity on each tick, so
+// a relative workspace, a symlink or another spelling of the same directory
+// is shared, and a parent not cloned yet is not. Any other Stat error fails
+// the poll rather than writing on a guess.
+func (h *Handler) followBranch(ctx context.Context, cfg handler.SourceConfig, repoPath string) (fetched bool, err error) {
+	shared, err := sharesParentCheckout(repoPath, h.cfg.WorkspaceDir, cfg.GetURL())
+	if err != nil || shared {
+		return false, err
+	}
+	opts := workspace.Options{Token: h.cfg.Token, TokenHosts: h.cfg.TokenHosts}
+	if err := workspace.RefreshBranch(ctx, repoPath, cfg.GetBranch(), opts); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// sharesParentCheckout reports whether repoPath is the directory a URL-only
+// git source for repoURL clones into under workspaceDir.
+func sharesParentCheckout(repoPath, workspaceDir, repoURL string) (bool, error) {
+	if workspaceDir == "" {
+		return false, nil // no parent clone can exist without a workspace
+	}
+	parent, err := os.Stat(filepath.Join(workspaceDir, workspace.URLToSlug(repoURL)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("git watch: cannot tell whether %s is the source's clone: %w", repoPath, err)
+	}
+	own, err := os.Stat(repoPath)
+	if err != nil {
+		return false, fmt.Errorf("git watch: %w", err)
+	}
+	return os.SameFile(own, parent), nil
 }
 
 // localCfg is a minimal SourceConfig used internally by pollLoop.

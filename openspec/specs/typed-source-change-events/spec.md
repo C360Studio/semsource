@@ -143,7 +143,7 @@ The shared file watcher SHALL emit a change for a path only once the path has ha
 
 ### Requirement: A remote git source follows its remote on every poll
 
-A watched git source configured with a URL and no local path SHALL, on every poll, fetch from its remote and fast-forward its checkout before reading HEAD, so a commit pushed to the remote produces a change event within one poll interval. A poll whose fetch or fast-forward fails MUST add one to the source's error count and skip that poll. A failing fetch SHALL log `Warn` when it starts failing and `Info` when it recovers, not on every poll. A source with a local path MUST NOT fetch.
+A watched git source with a URL and either no local path or a remote multi-branch branch's own checkout SHALL, on every poll, fetch from its remote and fast-forward its checkout before reading HEAD, so a pushed commit produces a change event within one poll interval. A failed fetch or fast-forward MUST add one to the source's error count and skip that poll, logging `Warn` when failures start and `Info` when they recover, not on every poll. Any other source with a local path MUST NOT fetch.
 
 #### Scenario: A commit pushed to the remote after startup is ingested
 
@@ -165,6 +165,12 @@ A watched git source configured with a URL and no local path SHALL, on every pol
 - **WHEN** the remote branch is moved back to an ancestor of that commit, or to a commit that does not descend from it
 - **THEN** each poll adds one to the error count and emits no change event, and the checkout keeps its HEAD
 - **AND** exactly one `Warn` names the failing fetch, and once the remote tip is that commit again one `Info` reports the recovery
+
+#### Scenario: A local git source with a URL does not fetch
+
+- **GIVEN** a watched git source configured with both a local path and a URL, outside any multi-branch source
+- **WHEN** a commit is added to the URL's repository
+- **THEN** the source fetches nothing and emits no change event for it
 
 ### Requirement: A repo source's poll interval governs its git child
 
