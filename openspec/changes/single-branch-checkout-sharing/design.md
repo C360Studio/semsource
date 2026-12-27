@@ -29,6 +29,12 @@
   file entries coexist. Runtime `AddWithChecker` resolves an unset branch in `buildSpecs` (`sourcespawn.go:172`)
   before `checkAddCollisions` (`:181`), and an add of an existing instance replaces it.
 
+- Existing checkout at boot: branch discovery maps each branch to the worktree `git worktree list` shows holding it,
+  the main checkout included (`workspace/branchwatcher.go:93-102, 176-198`), before the clone's pull checks out the
+  default (`workspace/workspace.go:286`). A checkout left on `feature/b` by the refused layout is reused for
+  `feature/b`: its children share the unbranched entry's roots (#349 refuses), or `main` lands in a linked worktree
+  and the clone's `git checkout main` fails (review round 1, reproduced over a TLS `GitHTTPBackend`).
+
 ## Goals / Non-Goals
 
 Goals: a declared set in which two git sources of one instance declare different branches is refused before any
@@ -73,12 +79,24 @@ branch or "multi-branch clone, default branch") and the remedy.
   resolution) declares a branch, since the clone declares none. Over any other held entry an add with another branch
   replaces it, as today.
 
+### D4. Boot returns an existing checkout to the default branch (owner, comment 8126840059)
+
+In `expandMultiBranch`, for a remote source whose checkout exists, after `bootBranches` (root check, origin
+reconcile, listing) and before `DiscoverFrom`: `workspace.ResolveDefaultBranch` (`git ls-remote --symref`); when
+`git symbolic-ref --short HEAD` in the checkout differs (or HEAD is detached), `EnsureRemoteBranch` for the default
+(depth 1, as discovery fetches) and `git checkout <default>`. Any failure is `listing_failed` with the error, as an
+unreachable remote is today: prior components kept, no worktree created, other sources boot. The equal-branch
+scenario promises only that this guard passes; a multi-branch source listing the default beside an unbranched entry
+still fails #349 (one root, two writers), so docs and the refusal text say to list only the non-default branches.
+
 ## Risks / Trade-offs
 
 - **A deployment configured this way stops booting**, every source included, until the operator drops a redundant
   entry or moves the heads into one `repo` with `branches`. Docs and the release note say so before rollout, and that
   moving to branch-scoped children can change those entities' IDs. Today it ingests one branch by write order.
 - **An explicit branch equal to the default** beside an unset one is refused (offline); drop one.
+- D4 adds one `ls-remote --symref` per boot per remote multi-branch source with a checkout; a server that hides
+  HEAD's symref makes that source `listing_failed` until fixed.
 - A runtime-added entry and a file entry of one instance on different branches are not compared at boot (the add
   already replaced the component); unchanged from today.
 

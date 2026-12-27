@@ -29,10 +29,17 @@ SemSource SHALL refuse, offline over declarations, two path-less git sources tha
 - **WHEN** the config is validated
 - **THEN** it fails naming the clone with no declared branch and the `repo` entry with `main`
 
-#### Scenario: Equal declared branches are one source
+#### Scenario: Equal declared branches pass the branch guard
 - **GIVEN** two `repo` sources for one URL with the same `branch`, or a remote multi-branch source and a `repo` source for its URL, both with no `branch`
-- **WHEN** the config is validated and boots
-- **THEN** no collision is reported
+- **WHEN** the config is validated
+- **THEN** the branch guard reports nothing
+- **AND** the other boot checks still apply: a multi-branch source listing the default branch beside an unbranched entry of its URL is refused for sharing the checkout's roots (#349)
+
+#### Scenario: The upgrade note's layout boots over the pre-upgrade checkout
+- **GIVEN** a checkout seeded before the upgrade that holds `feature/b`, from a `git` source on `feature/b` written after a `repo` source of its URL
+- **AND** the config is changed as the upgrade note says: the `repo` source with no `branch`, and a `repo` source for the URL listing only the non-default branch `feature/b` in `branches`
+- **WHEN** SemSource boots
+- **THEN** no collision is reported, the clone pulls the default branch in the checkout, and `feature/b` is ingested from its own worktree
 
 #### Scenario: semsource add refuses a second branch without writing the file
 - **GIVEN** a config file with a `repo` source for a URL with no `branch`
