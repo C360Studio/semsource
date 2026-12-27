@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/c360studio/semsource/internal/testutil"
 )
 
 // discoveryStatus is the slice of /source-manifest/status this test reads.
@@ -207,4 +209,81 @@ func TestE2E_DiscoveryAcrossRestarts(t *testing.T) {
 	if final.hasSource("feature-a") {
 		t.Fatalf("the deleted branch's components are still running: %+v", final.Sources)
 	}
+}
+
+// TestE2E_RemoteBranchDiscoveredAcrossRestarts drives the real binary against
+// an https remote (#303): the first boot clones the default branch alone; a
+// feature branch created on the remote is reported as restart_required
+// without being fetched; after a restart it is fetched, admitted and
+// ingested.
+//
+// spec: source-discovery / Boot discovers a remote multi-branch source's branches from the remote
+// spec: source-discovery / The runtime check lists a remote multi-branch source from the remote at its own interval
+func TestE2E_RemoteBranchDiscoveredAcrossRestarts(t *testing.T) {
+	natsURL, cleanup := startNATS(t)
+	defer cleanup()
+	binPath := buildBinary(t)
+	workDir := t.TempDir()
+	httpPort, wsPort := freePort(t), freePort(t)
+
+	served := t.TempDir()
+	upstream := filepath.Join(served, "acme", "widgets")
+	testutil.InitGitRepo(t, upstream, "main")
+	if err := os.WriteFile(filepath.Join(upstream, "README.md"), []byte("# Remote fixture\n\nThe main line.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, upstream, "add", ".")
+	testutil.Git(t, upstream, "commit", "-q", "-m", "readme")
+	url := testutil.ServeGitRepos(t, served) + "/acme/widgets" // sets GIT_SSL_CAINFO, which the binary inherits
+
+	cfg := map[string]any{
+		"namespace":     "e2eremotedisc",
+		"http_port":     httpPort,
+		"workspace_dir": "repos", // relative to the binary's working directory (workDir)
+		"metrics":       map[string]any{"port": freePort(t)},
+		"sources": []map[string]any{
+			{"type": "repo", "url": url, "branches": []string{"feature/*"}, "branch_poll_interval": "2s", "watch": false},
+		},
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(workDir, "semsource.json")
+	if err := os.WriteFile(configPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	boot := func() func() {
+		stop := upgradeStartWriter(t, binPath, configPath, workDir, natsURL, httpPort, wsPort)
+		upgradeWaitForReady(t, httpPort, 180*time.Second)
+		return stop
+	}
+
+	// Boot 1: the clone brings main; feature/b, created on the remote
+	// afterwards, is pending but never fetched or started.
+	stop := boot()
+	pollDiscovery(t, httpPort, 60*time.Second, "the default branch ingested with nothing pending", func(s discoveryStatus) bool {
+		return s.ingested("widgets") && s.Discovery != nil && !s.Discovery.RestartRequired
+	})
+	testutil.Git(t, upstream, "checkout", "-q", "-b", "feature/b")
+	if err := os.WriteFile(filepath.Join(upstream, "FEATURE.md"), []byte("# Feature B\n\nOnly on the branch.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, upstream, "add", ".")
+	testutil.Git(t, upstream, "commit", "-q", "-m", "feature b")
+	testutil.Git(t, upstream, "checkout", "-q", "main")
+	pollDiscovery(t, httpPort, 60*time.Second, "the remote branch pending", func(s discoveryStatus) bool {
+		return s.Discovery != nil && s.Discovery.RestartRequired && s.pending("branch", "feature/b", "added")
+	})
+	if s := pollDiscovery(t, httpPort, time.Second, "status", func(discoveryStatus) bool { return true }); s.hasSource("feature-b") {
+		t.Fatal("the remote branch's components started before a restart")
+	}
+	stop()
+
+	// Boot 2: feature/b is fetched, admitted and ingested; nothing pending.
+	stop = boot()
+	defer stop()
+	pollDiscovery(t, httpPort, 90*time.Second, "the remote branch ingested", func(s discoveryStatus) bool {
+		return s.ingested("feature-b") && s.Discovery != nil && !s.Discovery.RestartRequired
+	})
 }

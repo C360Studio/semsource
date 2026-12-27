@@ -509,6 +509,13 @@ uses your SSH agent, never the token.
 Submodules and the branches of a multi-branch source (`branches` patterns)
 are discovered **at boot**: each boot admits what exists now and retires what
 is gone. A remote source's submodules arrive at the boot after its first clone.
+A remote multi-branch source (`url` plus `branches`) lists its branches from the
+remote (`git ls-remote`), so branches its shallow clone does not hold are found
+too; each boot fetches the newly admitted ones at depth 1. Before that, boot
+points the checkout's origin at the configured URL (an `http://` clone moves to
+`https://`) and reports `listing_failed` for a checkout cloned from a different
+repository. The runtime check asks the remote every `branch_poll_interval`,
+five minutes when unset; local sources keep their 15 s default.
 While running, `discovery` on `/source-manifest/status` (`status.discovery` on
 `source_status`) reports `restart_required: true` and the pending branches or
 submodules when a restart would change them; a source whose listing fails

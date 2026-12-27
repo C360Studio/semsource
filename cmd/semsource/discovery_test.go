@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -20,6 +20,7 @@ import (
 
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/internal/sourcespawn"
+	"github.com/c360studio/semsource/internal/testutil"
 	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
 	"github.com/c360studio/semsource/workspace"
 )
@@ -168,21 +169,21 @@ func TestReconcileDiscovery(t *testing.T) {
 }
 
 // TestPlanDiscovery_RemoteCloneComponentStays: a remote multi-branch source
-// always admits its clone component, so a checkout whose shallow clone lists
-// only the default branch keeps ingesting it (owner ruling 2026-11-18).
+// always admits its clone component, so a checkout whose remote has no
+// matching branch keeps ingesting the default branch (owner ruling
+// 2026-11-18), and its runtime watch lists that remote (#303).
+//
+// spec: source-discovery / Discovery failures are typed status and never fail boot
+// spec: source-discovery / The runtime check lists a remote multi-branch source from the remote at its own interval
 func TestPlanDiscovery_RemoteCloneComponentStays(t *testing.T) {
-	src := config.SourceEntry{Type: "repo", URL: "https://example.com/acme/app.git", Branches: []string{"feature/*"}}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	served := t.TempDir()
+	testutil.InitGitRepo(t, filepath.Join(served, "acme", "app"), "main")
+	src := config.SourceEntry{Type: "repo", URL: testutil.ServeGitRepos(t, served) + "/acme/app", Branches: []string{"feature/*"}}
 	cfg := &config.Config{Namespace: "acme", WorkspaceDir: t.TempDir(), Sources: []config.SourceEntry{src}}
-	checkout := filepath.Join(cfg.WorkspaceDir, workspace.URLToSlug(src.URL))
-	if err := os.MkdirAll(checkout, 0o755); err != nil {
+	if _, err := workspace.EnsureRepo(context.Background(), src.URL, "", cfg.WorkspaceDir); err != nil {
 		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"init", "-b", "main"}, {"-c", "user.name=t", "-c", "user.email=t@e.com", "commit", "--allow-empty", "-m", "init"}} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = checkout
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
 	}
 	expand, err := config.ExpandRepoSources(context.Background(), cfg.Sources, cfg.WorkspaceDir)
 	if err != nil {
@@ -199,6 +200,75 @@ func TestPlanDiscovery_RemoteCloneComponentStays(t *testing.T) {
 		if _, ok := plan.desired[name]; !ok {
 			t.Errorf("clone component %s not admitted with the checkout present", name)
 		}
+	}
+	if len(plan.watches) == 0 || plan.watches[0].URL != src.URL {
+		t.Errorf("watches = %+v; want the branch watch to carry the remote URL", plan.watches)
+	}
+}
+
+// TestReconcileDiscovery_RemoteOriginMismatchKeepsBranches: a remote source
+// whose checkout was cloned from another repository under the same slug
+// (widgets-core for widgets_core) is listing_failed at boot; the branch
+// components an earlier boot admitted are kept and recorded again, and
+// nothing is fetched into the checkout.
+//
+// spec: source-discovery / Boot discovers a remote multi-branch source's branches from the remote
+func TestReconcileDiscovery_RemoteOriginMismatchKeepsBranches(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	served := t.TempDir()
+	for _, name := range []string{"widgets-core", "widgets_core"} {
+		upstream := filepath.Join(served, "acme", name)
+		testutil.InitGitRepo(t, upstream, "main")
+		testutil.Git(t, upstream, "branch", "feature/a")
+	}
+	base := testutil.ServeGitRepos(t, served)
+	src := config.SourceEntry{Type: "repo", URL: base + "/acme/widgets_core", Branches: []string{"feature/*"}}
+	cfg := &config.Config{Namespace: "acme", WorkspaceDir: t.TempDir(), Sources: []config.SourceEntry{src}}
+	checkout, err := workspace.EnsureRepo(context.Background(), base+"/acme/widgets-core", "", cfg.WorkspaceDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expand, err := config.ExpandRepoSources(context.Background(), cfg.Sources, cfg.WorkspaceDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expand.Discovery[0].State != config.DiscoveryListingFailed {
+		t.Fatalf("state = %+v; want listing_failed", expand.Discovery[0])
+	}
+
+	kept := semconfig.ComponentConfigs{}
+	for _, entry := range config.BranchEntries(src, workspace.BranchState{Branch: "feature/a", Slug: "feature-a",
+		WorktreePath: filepath.Join(expand.Watchers[0].WorktreeBase, "feature-a")}) {
+		built, err := sourcespawn.Build(entry, reconcileOpts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		maps.Copy(kept, built)
+	}
+	recorded := slices.Sorted(maps.Keys(kept))
+	kept["source-manifest"] = manifestWith(t, nil, []sourcemanifest.DiscoveredRecord{
+		{Parent: src.URL, Kind: "branch", Components: recorded},
+	})
+	store := &reconcileStore{components: maps.Clone(kept)}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := admitDiscovered(context.Background(), cfg, expand, semconfig.ComponentConfigs{}, store, logger); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.dels) != 0 {
+		t.Errorf("deleted %v; want the admitted branch kept", store.dels)
+	}
+	record := recordOf(t, store)
+	if len(record) != 1 {
+		t.Fatalf("record = %+v; want one parent", record)
+	}
+	for _, name := range recorded {
+		if !slices.Contains(record[0].Components, name) {
+			t.Errorf("record %v lacks %s; want the branch components recorded again", record[0].Components, name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(checkout, ".git", "FETCH_HEAD")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("FETCH_HEAD exists (err %v); want nothing fetched", err)
 	}
 }
 

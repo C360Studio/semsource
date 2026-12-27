@@ -141,7 +141,7 @@ func TestCheckDiscovery(t *testing.T) {
 	})
 	t.Run("a branch boot could not check out is not pending", func(t *testing.T) {
 		w := branchWatch(repo, "feature/b")
-		w.MaxBranches, w.Skipped, w.Error = 1, []string{"feature/a"}, "no worktree could be created for feature/a"
+		w.MaxBranches, w.Skipped, w.Error = 1, []string{"feature/a"}, "could not be checked out: feature/a"
 		got := checkDiscovery(ctx, []DiscoveryWatch{w})
 		src := got.Sources[0]
 		if got.RestartRequired || len(src.Pending) != 0 || src.State != config.DiscoveryOK || src.Error != w.Error {
@@ -263,7 +263,7 @@ func TestDiscoveryStatusBlock(t *testing.T) {
 		t.Fatalf("discovery present with no discovering source: %s", c.statusData)
 	}
 
-	cancel := c.startDiscoveryCheck(context.Background(), []DiscoveryWatch{branchWatch(repo)}, time.Hour)
+	cancel := c.startDiscoveryCheck(context.Background(), []DiscoveryWatch{branchWatch(repo)})
 	<-stored
 	cancel()
 	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
