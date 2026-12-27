@@ -11,17 +11,22 @@
 - [ ] 1.2 `EnsureRemoteBranch(ctx, repoPath, branch, Options)` on a `--depth 1` clone: creates the branch with its
   upstream and no refspec; `pull` brings a new upstream commit; deleting another branch upstream leaves the parent's
   `pull` working; an existing local branch is left alone (D2).
-- [ ] 1.3 `BranchWatcherConfig` takes the remote (URL + Options); `Discover` lists the remote and runs
-  `EnsureRemoteBranch` before `EnsureWorktree`; a failed fetch skips the branch (D2, D4).
+- [ ] 1.3 `BranchWatcher` admits from a caller-supplied listing (one listing per boot) and runs `EnsureRemoteBranch`
+  before `EnsureWorktree` for a remote; a failed fetch skips the branch (D1, D2, D4).
+- [ ] 1.4 Export `ReconcileOrigin` (no logic change) (D5).
 
 ## 2. Boot and runtime
 
-- [ ] 2.1 `config.expandMultiBranch`: remote source with an existing checkout lists the remote; a local branch the
+- [ ] 2.1 `config.expandMultiBranch`: remote source with an existing checkout reconciles origin first (http->https
+  rewritten; `widgets_core`/`widgets-core` mismatch is `listing_failed`, prior record kept, no fetch or worktree),
+  then lists the remote once; a local branch the
   remote lacks is not admitted; a failed fetch is in `Skipped` and `Error`; `Error` wording "could not be checked
   out" (D1, D4). Remove the "shallow clone lists no other branch" comment in `cmd/semsource/discovery.go`.
 - [ ] 2.2 `DiscoveryWatch.URL` set in `planDiscovery`; `restartBranches` lists the remote for it; tests: remote
   add and delete reported pending, nothing fetched; unreachable remote is `listing_failed` (D3).
-- [ ] 2.3 e2e restart test with a `file://` remote: `feature/b` created on the remote is ingested after a restart.
+- [ ] 2.3 Remote timing: remote watch interval = `branch_poll_interval` or 5 min; one loop, remotes skipped until
+  due and keep their last result; fake-clock test with mixed local/remote intervals (D3).
+- [ ] 2.4 e2e restart test with a `file://` remote: `feature/b` created on the remote is ingested after a restart.
 
 ## 3. Docs and verify
 

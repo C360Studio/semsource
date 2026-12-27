@@ -8,7 +8,12 @@
 - Boot: `config.expandMultiBranch` lists `workspace.ListBranches` (local `refs/heads`), matches patterns, and
   `workspace.BranchWatcher.Discover` runs `EnsureWorktree` (`git worktree add <dest> <branch>`) per match up to the
   cap. A failed worktree becomes `DiscoveryState.Skipped` and is named in `Error`.
-- Runtime: `processor/source-manifest` `restartBranches` lists the same local refs and diffs against `Admitted`.
+- Boot lists twice: `expandMultiBranch` for matching and cap accounting, then `BranchWatcher.Discover` for admission.
+- Boot expansion runs before the parent clone component's `EnsureRepo`, which is where `reconcileOrigin` runs today
+  (`workspace/workspace.go:62`), so a checkout reused at boot has not had its origin checked yet.
+- Runtime: `processor/source-manifest` `restartBranches` lists the same local refs and diffs against `Admitted`. The
+  check loop runs every watch on one ticker at the shortest interval any watch sets, default 15 s
+  (`discoveryInterval`, `processor/source-manifest/discovery.go:37-49`).
 - Each branch's `git` source polls with `workspace` `pull`: `git fetch origin`, `git checkout <b>`,
   `git pull --ff-only`.
 - Measured on git 2.x against a local `file://` remote (scratch fixture, 2026-12-27):
@@ -36,6 +41,10 @@ starting with `-` (`validateRepoURL`). Boot uses it for a source with `url` once
 (`awaiting_checkout` is unchanged). A local branch in the checkout that the remote no longer has is not listed, so it
 is not admitted. Local sources keep `ListBranches`.
 
+The listing is taken once per source per boot. `BranchWatcher` gains an admission entry point that takes the listed
+names (matching and the cap applied by the caller's list), so matching, `NotAdmitted`/`Skipped` accounting and
+admission read the same list.
+
 ### D2. Admission fetch: one branch, depth 1, no refspec
 
 - **A (recommended):** `workspace.EnsureRemoteBranch(ctx, repoPath, branch, Options)`: if `refs/heads/<b>` exists, do
@@ -49,10 +58,24 @@ is not admitted. Local sources keep `ListBranches`.
 ### D3. Runtime check
 
 - **A (recommended):** `restartBranches` calls `ListRemoteBranches` for a watch carrying a URL (new
-  `DiscoveryWatch.URL`), on the existing interval (15 s default, or the shortest `branch_poll_interval`). A failure is
-  `listing_failed`. Read-only on disk.
+  `DiscoveryWatch.URL`). A failure is `listing_failed`. Read-only on disk; it never touches origin. Timing: a remote
+  watch's interval is its `branch_poll_interval`, five minutes when unset (`DefaultRemoteDiscoveryInterval`). The
+  existing loop keeps one ticker, at the shortest effective interval of all watches (local watches still default to
+  15 s, so local timing is unchanged); each remote watch keeps its next-due time and is skipped, carrying its last
+  result, until due. Another watch's shorter interval never makes a remote run early. No new setting. Load: 288
+  listings a day per remote source at the default, against 5,760 at 15 s.
 - **B:** keep reading local refs. Then the check never sees a remote branch change, so `restart_required` is false
   when a restart would change the set, which the Requirement forbids.
+
+### D5. Origin reconciled once at boot before the checkout is used
+
+`workspace.ReconcileOrigin` (exported wrapper of `reconcileOrigin`, unchanged logic) runs once per remote
+multi-branch source at boot, after the checkout is found and before listing, fetching or creating worktrees. Same
+URL: nothing. Configured `https://` with saved `http://` of the same path: origin is rewritten to the configured URL
+(so a later fetch never goes over http). Anything else (e.g. `widgets_core` reusing the `widgets-core` checkout, same
+slug): an error naming the checkout path, never the saved URL. On error the state is `listing_failed` with that error,
+the parent keeps its prior record (`failed` in `planDiscovery`), and nothing is fetched or created. The listing uses
+the configured URL; the fetch uses `origin`, which after this step is the configured URL.
 
 ### D4. Failed fetch
 
@@ -71,6 +94,11 @@ The `Skipped`/`Error` text changes from "no worktree could be created" to "could
 
 ## Tests
 
+- `config`: a remote checkout whose origin is the configured URL over `http://` is rewritten to `https://` before
+  any fetch; a checkout cloned from `widgets_core` under `widgets-core`'s slug is `listing_failed`, keeps the prior
+  record, and no fetch or worktree happens (D5).
+- `processor/source-manifest`: with a local watch at 15 s and a remote watch unset (5 min) and another at an
+  explicit 1 min, a fake clock shows the local listed every tick and each remote only when due (D3).
 - `workspace`: `ListRemoteBranches` and `EnsureRemoteBranch` against a local bare remote and a `--depth 1` clone:
   lists non-default branches; the created branch pulls a new upstream commit with `pull`; deleting another branch
   upstream leaves the parent's `pull` working.

@@ -2,7 +2,7 @@
 
 Approved-by:
 
-Track: design (adds a `source-discovery` Requirement and changes the boot path: boot now reaches the network to list
+Track: design (adds two `source-discovery` Requirements and changes the boot path: boot now reaches the network to list
 and fetch branches).
 
 ## Why
@@ -16,16 +16,23 @@ this change reverses it for remote multi-branch sources only.
 
 ## What Changes
 
+- **Boot checks the checkout's origin first.** Before using an existing remote checkout, boot reconciles its origin
+  with the configured URL once (`workspace.reconcileOrigin`, as the clone component does): a move from `http://` to
+  `https://` rewrites it; a checkout cloned from another repository whose slug collides (`widgets_core` and
+  `widgets-core`) is refused. On failure the source is `listing_failed`, keeps its prior components, and nothing is
+  fetched and no worktree is created.
 - **Boot lists the remote's branches.** For a remote multi-branch source whose checkout exists, boot lists branch
   names with `git ls-remote --heads` against the configured URL (token sent only to the configured token hosts, as
-  the clone does). Patterns and `max_branches` apply to that list in its order, as they do to local branches today.
+  the clone does). Patterns and `max_branches` apply to that list in its order, as they do to local branches today. That one listing drives matching, the cap count and
+  admission (today boot lists twice, `config/expand.go:234` and `workspace/branchwatcher.go:67`).
 - **Boot fetches only what it admits.** For each admitted branch with no local branch yet, boot fetches that one
   branch at depth 1, creates the local branch with its upstream set to the remote branch, and adds its worktree as
   today. No fetch refspec is added to the checkout. A branch whose fetch fails is handled like a branch whose worktree
   could not be created today: it is named in the source's discovery `error`, is not admitted, and the others start.
-- **The runtime check lists the remote too.** For remote multi-branch sources it runs the same `ls-remote` on each
-  check, so a branch created or deleted on the remote is reported as pending. It still writes nothing: no fetch, no
-  worktree, no configuration.
+- **The runtime check lists the remote too, on its own interval.** For a remote multi-branch source it runs the same
+  `ls-remote` every `branch_poll_interval`, five minutes when unset, so a branch created or deleted on the remote is
+  reported as pending. Another source's shorter interval does not make it run sooner; local sources keep today's
+  timing. It still writes nothing: no fetch, no worktree, no configuration, no origin change. No new setting.
 - A listing that fails (network down, auth refused) is `listing_failed` and keeps the admitted branches, as now.
 - Local multi-branch sources (`path` + `branches`) are unchanged.
 
@@ -41,10 +48,13 @@ this change reverses it for remote multi-branch sources only.
 Approving accepts the recommended option of each decision unless you name another.
 
 - **Boot and the runtime check reach the remote (D1, D3 A).** A remote multi-branch source makes one `ls-remote` call
-  per boot and per runtime check (every 15 s by default, or its `branch_poll_interval`). Its feature branches start
-  ingesting at the next restart; status reports `restart_required` when the remote's branch set changes.
+  per boot and one per `branch_poll_interval` (five minutes when unset, 288 a day). Its feature branches start
+  ingesting at the next restart; status reports `restart_required` within one interval of a remote branch change.
+- **Boot fixes or refuses the checkout's origin (D5).** A checkout whose origin is the configured URL over `http://`
+  is moved to it; one cloned from a different repository makes the source `listing_failed` until the operator moves
+  that checkout, and its previously admitted branches keep running.
 - **Fetch one branch at a time, no refspec (D2 A).** Each admitted branch costs one shallow fetch at its first boot.
   A branch later deleted on the remote fails only its own `git` source until the next boot drops it; the default
   branch's polling keeps working.
 - **A failed branch fetch is reported as skipped (D4).** The operator sees the branch named in the discovery `error`;
-  the other branches start.
+  the other branches start. An origin mismatch (D5) affects the whole checkout instead.
