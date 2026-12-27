@@ -270,9 +270,17 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 	if state.State == DiscoveryCapped {
 		state.NotAdmitted -= len(state.Skipped)
 	}
+	var problems []string
 	if len(state.Skipped) > 0 {
-		state.Error = fmt.Sprintf("could not be checked out: %s", strings.Join(state.Skipped, ", "))
+		problems = append(problems, fmt.Sprintf("could not be checked out: %s", strings.Join(state.Skipped, ", ")))
 	}
+	// A branch that could not be fast-forwarded stays admitted at its
+	// checked-out commit; it is named, not skipped, so planDiscovery keeps
+	// the parent's components and the runtime check reports nothing pending.
+	if stale := bw.RefreshFailed(); len(stale) > 0 {
+		problems = append(problems, fmt.Sprintf("could not be refreshed: %s", strings.Join(stale, ", ")))
+	}
+	state.Error = strings.Join(problems, "; ")
 	return entries, ref, state
 }
 

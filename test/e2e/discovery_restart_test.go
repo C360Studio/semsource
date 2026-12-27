@@ -20,14 +20,17 @@ import (
 type discoveryStatus struct {
 	Phase   string `json:"phase"`
 	Sources []struct {
-		InstanceName string `json:"instance_name"`
-		EntityCount  int64  `json:"entity_count"`
+		InstanceName string     `json:"instance_name"`
+		EntityCount  int64      `json:"entity_count"`
+		HeadCommit   string     `json:"head_commit"`
+		LastFetchAt  *time.Time `json:"last_fetch_at"`
 	} `json:"sources"`
 	Discovery *struct {
 		RestartRequired bool `json:"restart_required"`
 		Sources         []struct {
 			Kind    string `json:"kind"`
 			State   string `json:"state"`
+			Error   string `json:"error"`
 			Pending []struct {
 				Kind   string `json:"kind"`
 				Name   string `json:"name"`

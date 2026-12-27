@@ -87,7 +87,12 @@ func branchWatch(repo string, admitted ...string) DiscoveryWatch {
 // or retire against the boot set, types each failure (D4), never sets
 // restart_required for a listing failure (Q2), and touches nothing on disk.
 //
+// A branch boot kept admitted but could not refresh stays named in the error
+// with nothing pending (#909), while a boot refusal's error is not carried
+// once the listing succeeds.
+//
 // spec: openspec/specs/source-discovery/spec.md#Requirement: Runtime discovery is read-only and reports what a restart would change
+// spec: source-discovery / A remote multi-branch source's branches follow their remote
 func TestCheckDiscovery(t *testing.T) {
 	repo := discoveryRepo(t)
 	discoveryGit(t, repo, "branch", "feature/a")
@@ -146,6 +151,19 @@ func TestCheckDiscovery(t *testing.T) {
 		src := got.Sources[0]
 		if got.RestartRequired || len(src.Pending) != 0 || src.State != config.DiscoveryOK || src.Error != w.Error {
 			t.Fatalf("got %+v; want feature/b still admitted, nothing pending, and the boot error shown", got)
+		}
+	})
+	t.Run("a branch boot could not refresh stays named", func(t *testing.T) {
+		w := branchWatch(repo, "feature/a", "feature/b")
+		w.Error = "could not be refreshed: feature/b"
+		got := checkDiscovery(ctx, []DiscoveryWatch{w})
+		src := got.Sources[0]
+		if got.RestartRequired || len(src.Pending) != 0 || src.State != config.DiscoveryOK || src.Error != w.Error {
+			t.Fatalf("got %+v; want both admitted, nothing pending, and the refresh error shown", got)
+		}
+		w.State, w.Error = config.DiscoveryRefused, "boot refused this path"
+		if got := checkDiscovery(ctx, []DiscoveryWatch{w}); got.Sources[0].Error != "" {
+			t.Fatalf("got %+v; want a boot refusal's error dropped once the listing succeeds", got)
 		}
 	})
 	t.Run("submodule parent whose checkout arrived with no pins", func(t *testing.T) {

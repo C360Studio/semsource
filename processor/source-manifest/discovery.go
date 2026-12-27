@@ -211,8 +211,11 @@ func checkWatch(ctx context.Context, w DiscoveryWatch) DiscoverySourceStatus {
 		src.State, src.Error, src.NotAdmitted, now = config.DiscoveryRefused, err.Error(), 0, nil
 	}
 	src.Pending = diffAdmitted(w.Kind, w.Admitted, now)
-	if len(w.Skipped) > 0 {
-		src.Error = w.Error // boot could not create these worktrees
+	// Boot admitted this parent but named branches it could not check out
+	// or could not refresh to their remote tip; keep saying so until a
+	// restart. Only an ok or capped boot's error is that kind.
+	if src.Error == "" && (w.State == config.DiscoveryOK || w.State == config.DiscoveryCapped) {
+		src.Error = w.Error
 	}
 	return src
 }

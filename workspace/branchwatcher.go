@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"log/slog"
+	"os/exec"
 	"sync"
 	"time"
 )
@@ -27,6 +28,9 @@ type BranchWatcher struct {
 
 	mu    sync.Mutex
 	known map[string]BranchState // branch name → state
+	// refreshFailed are admitted branches the last DiscoverFrom could not
+	// fast-forward to the remote tip; they stay admitted at their commit.
+	refreshFailed []string
 }
 
 // BranchWatcherConfig configures a BranchWatcher.
@@ -37,7 +41,9 @@ type BranchWatcherConfig struct {
 	MaxBranches  int      // safety cap (0 = default 50)
 	// Remote is set for a remote source's checkout: each admitted branch
 	// with no local branch is fetched from origin first (EnsureRemoteBranch),
-	// and a worktree only supplies the path of a listed branch.
+	// each one that already had a local branch is fast-forwarded to the
+	// remote tip (RefreshBranch), and a worktree only supplies the path of a
+	// listed branch.
 	Remote *Options
 	Logger *slog.Logger
 }
@@ -118,6 +124,7 @@ func (bw *BranchWatcher) DiscoverFrom(ctx context.Context, branches []string) (a
 
 	bw.mu.Lock()
 	defer bw.mu.Unlock()
+	bw.refreshFailed = nil
 
 	// Detect added branches.
 	current := make(map[string]bool, len(matched))
@@ -133,25 +140,9 @@ func (bw *BranchWatcher) DiscoverFrom(ctx context.Context, branches []string) (a
 			continue
 		}
 
-		// Use existing worktree if available, otherwise create one.
-		var wtPath string
-		if existing, ok := wtByBranch[branch]; ok {
-			wtPath = existing
-		} else {
-			var err error
-			if bw.remote != nil {
-				if err = EnsureRemoteBranch(ctx, bw.repoPath, branch, *bw.remote); err != nil {
-					bw.logger.Warn("failed to fetch branch", "branch", branch, "error", err)
-					continue
-				}
-			}
-			wtPath, err = EnsureWorktree(ctx, bw.repoPath, branch, bw.worktreeBase)
-			if err != nil {
-				bw.logger.Warn("failed to ensure worktree",
-					"branch", branch,
-					"error", err)
-				continue
-			}
+		wtPath, ok := bw.checkout(ctx, branch, wtByBranch)
+		if !ok {
+			continue
 		}
 
 		state := BranchState{
@@ -174,6 +165,53 @@ func (bw *BranchWatcher) DiscoverFrom(ctx context.Context, branches []string) (a
 	}
 
 	return added, removed
+}
+
+// checkout returns the path of branch's checkout: an existing worktree's,
+// or one it creates, first fetching a remote branch with no local branch.
+// For a remote, a branch that already had a local branch is fast-forwarded
+// to the remote tip; one that cannot be stays at its commit and is recorded
+// in refreshFailed. ok is false when the branch cannot be checked out.
+// The caller holds bw.mu.
+func (bw *BranchWatcher) checkout(ctx context.Context, branch string, wtByBranch map[string]string) (string, bool) {
+	wtPath, existed := wtByBranch[branch]
+	if !existed {
+		var err error
+		if bw.remote != nil {
+			existed = localBranchExists(ctx, bw.repoPath, branch) // fetched this boot: already the tip
+			if err = EnsureRemoteBranch(ctx, bw.repoPath, branch, *bw.remote); err != nil {
+				bw.logger.Warn("failed to fetch branch", "branch", branch, "error", err)
+				return "", false
+			}
+		}
+		if wtPath, err = EnsureWorktree(ctx, bw.repoPath, branch, bw.worktreeBase); err != nil {
+			bw.logger.Warn("failed to ensure worktree", "branch", branch, "error", err)
+			return "", false
+		}
+	}
+	if bw.remote != nil && existed {
+		if err := RefreshBranch(ctx, wtPath, branch, *bw.remote); err != nil {
+			bw.logger.Warn("failed to refresh branch; keeping its checked-out commit",
+				"branch", branch, "error", err)
+			bw.refreshFailed = append(bw.refreshFailed, branch)
+		}
+	}
+	return wtPath, true
+}
+
+// RefreshFailed returns the admitted branches the last DiscoverFrom could
+// not fast-forward to their remote tip, in admission order.
+func (bw *BranchWatcher) RefreshFailed() []string {
+	bw.mu.Lock()
+	defer bw.mu.Unlock()
+	return append([]string(nil), bw.refreshFailed...)
+}
+
+// localBranchExists reports whether refs/heads/<branch> exists in repoPath.
+func localBranchExists(ctx context.Context, repoPath, branch string) bool {
+	cmd := exec.CommandContext(ctx, "git", "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	cmd.Dir = repoPath
+	return cmd.Run() == nil
 }
 
 // Known returns a snapshot of all currently known branches.
