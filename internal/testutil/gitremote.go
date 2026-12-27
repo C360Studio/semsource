@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -82,4 +83,34 @@ func StubGit(t *testing.T) string {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return record
+}
+
+// Git runs git with args in dir under a throwaway identity and no user or
+// system configuration, failing the test on error, and returns its standard
+// output with one trailing newline removed.
+func Git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, stderr.String())
+	}
+	return strings.TrimSuffix(string(out), "\n")
+}
+
+// ServeGitRepos serves every repository under root over https on the
+// loopback interface (TLSGitServer, GitHTTPBackend) and returns the base
+// URL: root/acme/widgets is at <base>/acme/widgets. It uses t.Setenv, so the
+// calling test must not be parallel.
+func ServeGitRepos(t *testing.T, root string) string {
+	t.Helper()
+	return TLSGitServer(t, GitHTTPBackend(t, root)).URL
 }

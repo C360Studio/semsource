@@ -150,8 +150,10 @@ type SourceEntry struct {
 	// Only applicable to "repo" and "git" source types.
 	Branches []string `json:"branches,omitempty"`
 
-	// BranchPollInterval is how often to check for new branches.
-	// Must be parseable as a Go time.Duration (e.g., "15s"). Default: "15s".
+	// BranchPollInterval is how often the runtime check looks for branch
+	// changes. Must be parseable as a Go time.Duration (e.g., "15s").
+	// Default: "15s" for a local source; "5m" for a remote (url) source, whose
+	// check reaches the remote.
 	// Only used when Branches is set.
 	BranchPollInterval string `json:"branch_poll_interval,omitempty"`
 

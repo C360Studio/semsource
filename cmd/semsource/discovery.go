@@ -121,8 +121,8 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 		entries := ref.Entries
 		if ref.Source.URL != "" {
 			// The clone keeps the checkout current and ingests the default
-			// branch; a shallow clone lists no other branch (owner ruling
-			// 2026-11-18, remote branch listing is a follow-up).
+			// branch (owner ruling 2026-11-18); the remote's other branches
+			// were listed and fetched by expansion (#303).
 			entries = append([]config.SourceEntry{config.ParentCloneEntry(ref.Source)}, entries...)
 		}
 		for _, entry := range entries {
@@ -133,7 +133,7 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 		interval, _ := time.ParseDuration(ref.BranchPollInterval) // invalid or unset: the default
 		plan.watches = append(plan.watches, sourcemanifest.DiscoveryWatch{
 			DiscoveryState: state, RepoPath: ref.RepoPath, Patterns: ref.Patterns, MaxBranches: ref.MaxBranches,
-			Interval: interval,
+			Interval: interval, URL: ref.Source.URL,
 		})
 	}
 

@@ -57,8 +57,9 @@ type DiscoveryState struct {
 	// submodule path to pin fingerprint (gitlink SHA and project) for
 	// submodules.
 	Admitted map[string]string
-	// Skipped are matching branches within the cap whose worktree could not
-	// be created at boot; no restart admits them until the cause is fixed.
+	// Skipped are matching branches within the cap that could not be
+	// checked out at boot (a remote branch's fetch or the worktree failed);
+	// no restart admits them until the cause is fixed.
 	Skipped []string
 }
 
@@ -231,7 +232,11 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 		state.State = DiscoveryAwaitingCheckout
 		return []SourceEntry{ParentCloneEntry(src)}, ref, state
 	}
-	branches, err := workspace.ListBranches(ctx, repoPath)
+	var remote *workspace.Options
+	if src.URL != "" {
+		remote = &workspace.Options{Token: GitToken(), TokenHosts: GitTokenHosts()}
+	}
+	branches, err := bootBranches(ctx, repoPath, src.URL, remote)
 	if err != nil {
 		state.State, state.Error = listingState(err), err.Error()
 		return nil, ref, state
@@ -244,12 +249,9 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 		Patterns:     src.Branches,
 		WorktreeBase: worktreeBase,
 		MaxBranches:  src.MaxBranches,
+		Remote:       remote,
 	})
-	added, _, err := bw.Discover(ctx)
-	if err != nil {
-		state.State, state.Error = listingState(err), err.Error()
-		return nil, ref, state
-	}
+	added, _ := bw.DiscoverFrom(ctx, branches)
 	limit := src.MaxBranches
 	if limit <= 0 {
 		limit = workspace.DefaultMaxBranches
@@ -269,9 +271,29 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 		state.NotAdmitted -= len(state.Skipped)
 	}
 	if len(state.Skipped) > 0 {
-		state.Error = fmt.Sprintf("no worktree could be created for %s", strings.Join(state.Skipped, ", "))
+		state.Error = fmt.Sprintf("could not be checked out: %s", strings.Join(state.Skipped, ", "))
 	}
 	return entries, ref, state
+}
+
+// bootBranches is the one branch listing boot uses for a multi-branch
+// source: the checkout's local branches for a local source; for a remote
+// source, the branches the remote lists, once the checkout is confirmed to
+// be a repository's top level and its origin is the configured URL
+// (workspace.ReconcileOrigin, run here once per boot and never by the
+// runtime check). A failed root check or origin reconciliation lists
+// nothing, so nothing is fetched and no worktree is added.
+func bootBranches(ctx context.Context, repoPath, repoURL string, remote *workspace.Options) ([]string, error) {
+	if remote == nil {
+		return workspace.ListBranches(ctx, repoPath)
+	}
+	if err := workspace.RequireRepoRoot(ctx, repoPath); err != nil {
+		return nil, err
+	}
+	if err := workspace.ReconcileOrigin(ctx, repoPath, repoURL); err != nil {
+		return nil, err
+	}
+	return workspace.ListRemoteBranches(ctx, repoURL, *remote)
 }
 
 // listingState is the state a failed listing reports: refused for a
@@ -284,8 +306,8 @@ func listingState(err error) string {
 }
 
 // skippedBranches replays the cap the branch watcher applied over matched
-// local branches: a branch reached before the cap filled that was not
-// admitted failed its worktree.
+// branches: a branch reached before the cap filled that was not admitted
+// failed its fetch or its worktree.
 func skippedBranches(matched []string, admitted map[string]string, limit int) []string {
 	var skipped []string
 	count := 0

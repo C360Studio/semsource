@@ -453,6 +453,82 @@ func ListBranches(ctx context.Context, repoPath string) ([]string, error) {
 	return branches, nil
 }
 
+// ListRemoteBranches returns the branch names the remote at repoURL
+// advertises (git ls-remote --heads), in git's order, which sorts them by
+// name as for-each-ref does. It reads nothing on disk, so a caller that
+// works on a checkout checks that checkout separately (RequireRepoRoot).
+// Only standard output is parsed; a URL beginning with a hyphen is refused,
+// and the token goes only to opt.TokenHosts (applyAuth).
+func ListRemoteBranches(ctx context.Context, repoURL string, opt Options) ([]string, error) {
+	if repoURL == "" {
+		return nil, fmt.Errorf("workspace: repo URL is required")
+	}
+	if err := validateRepoURL(repoURL); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "git", "ls-remote", "--heads", "--", repoURL)
+	applyAuth(cmd, opt)
+	out, err := gitStdout(cmd, "git ls-remote --heads")
+	if err != nil {
+		return nil, err
+	}
+	// Each line is "<object id>\trefs/heads/<name>"; a ref name holds no tab
+	// or newline, and any other whitespace belongs to the name.
+	var branches []string
+	for _, line := range strings.Split(strings.TrimSuffix(string(out), "\n"), "\n") {
+		_, ref, ok := strings.Cut(line, "\t")
+		if name, isHead := strings.CutPrefix(ref, "refs/heads/"); ok && isHead && name != "" {
+			branches = append(branches, name)
+		}
+	}
+	return branches, nil
+}
+
+// EnsureRemoteBranch makes branch a local branch of the checkout at
+// repoPath that tracks origin's branch of the same name, so a worktree can
+// be added for it and a later git pull --ff-only in that worktree fetches
+// it. A branch that already exists locally is left alone. Otherwise only
+// that branch is fetched, at depth 1 as the clone is, and the local branch
+// is created from FETCH_HEAD with branch.<name>.remote and .merge set by
+// hand: no fetch refspec is added, because a refspec naming a branch later
+// deleted upstream makes every git fetch origin in the checkout fail (#303).
+func EnsureRemoteBranch(ctx context.Context, repoPath, branch string, opt Options) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
+	exists := exec.CommandContext(ctx, "git", "show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	exists.Dir = repoPath
+	if exists.Run() == nil {
+		return nil
+	}
+	fetch := exec.CommandContext(ctx, "git", "fetch", "--depth", "1", "origin", "refs/heads/"+branch)
+	fetch.Dir = repoPath
+	applyAuth(fetch, opt)
+	if out, err := fetch.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: git fetch %s: %w\n%s", branch, err, string(out))
+	}
+	for _, args := range [][]string{
+		{"branch", branch, "FETCH_HEAD"},
+		{"config", "branch." + branch + ".remote", "origin"},
+		{"config", "branch." + branch + ".merge", "refs/heads/" + branch},
+	} {
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = repoPath
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("workspace: git %s: %w\n%s", args[0], err, string(out))
+		}
+	}
+	return nil
+}
+
+// ReconcileOrigin points the checkout's origin at repoURL, or refuses a
+// checkout cloned from a different repository (reconcileOrigin). Boot
+// discovery runs it once before it lists, fetches or adds worktrees for a
+// remote multi-branch source's checkout.
+func ReconcileOrigin(ctx context.Context, repoPath, repoURL string) error {
+	return reconcileOrigin(ctx, repoPath, repoURL)
+}
+
 // gitStdout runs cmd and returns its standard output alone. Standard error
 // joins only the error, so a warning git prints is never parsed as data.
 func gitStdout(cmd *exec.Cmd, what string) ([]byte, error) {

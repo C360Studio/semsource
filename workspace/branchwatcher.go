@@ -22,6 +22,7 @@ type BranchWatcher struct {
 	patterns     []string
 	worktreeBase string
 	maxBranches  int
+	remote       *Options
 	logger       *slog.Logger
 
 	mu    sync.Mutex
@@ -34,7 +35,11 @@ type BranchWatcherConfig struct {
 	Patterns     []string // branch name glob patterns
 	WorktreeBase string   // base directory for managed worktrees
 	MaxBranches  int      // safety cap (0 = default 50)
-	Logger       *slog.Logger
+	// Remote is set for a remote source's checkout: each admitted branch
+	// with no local branch is fetched from origin first (EnsureRemoteBranch),
+	// and a worktree only supplies the path of a listed branch.
+	Remote *Options
+	Logger *slog.Logger
 }
 
 // DefaultMaxBranches is the branch cap when a source sets none.
@@ -55,20 +60,27 @@ func NewBranchWatcher(cfg BranchWatcherConfig) *BranchWatcher {
 		patterns:     cfg.Patterns,
 		worktreeBase: cfg.WorktreeBase,
 		maxBranches:  limit,
+		remote:       cfg.Remote,
 		logger:       logger,
 		known:        make(map[string]BranchState),
 	}
 }
 
-// Discover checks for branches matching the configured patterns and ensures
-// each has a worktree. Returns branches that were added or removed since
-// the last call.
+// Discover checks for local branches matching the configured patterns and
+// ensures each has a worktree. Returns branches that were added or removed
+// since the last call.
 func (bw *BranchWatcher) Discover(ctx context.Context) (added []BranchState, removed []string, err error) {
 	branches, err := ListBranches(ctx, bw.repoPath)
 	if err != nil {
 		return nil, nil, err
 	}
+	added, removed = bw.DiscoverFrom(ctx, branches)
+	return added, removed, nil
+}
 
+// DiscoverFrom is Discover over branch names the caller already listed, so
+// one listing serves matching, cap accounting and admission.
+func (bw *BranchWatcher) DiscoverFrom(ctx context.Context, branches []string) (added []BranchState, removed []string) {
 	matched := MatchBranches(branches, bw.patterns)
 
 	// Also discover existing worktrees that match patterns (created externally).
@@ -84,8 +96,12 @@ func (bw *BranchWatcher) Discover(ctx context.Context) (added []BranchState, rem
 	}
 
 	// Add any branches that have external worktrees but weren't in the
-	// local branch list (e.g. detached worktrees).
+	// local branch list (e.g. detached worktrees). A remote source admits
+	// only what the remote lists: a worktree supplies a listed branch's path.
 	for branch := range wtByBranch {
+		if bw.remote != nil {
+			break
+		}
 		if len(MatchBranches([]string{branch}, bw.patterns)) > 0 {
 			found := false
 			for _, m := range matched {
@@ -122,6 +138,13 @@ func (bw *BranchWatcher) Discover(ctx context.Context) (added []BranchState, rem
 		if existing, ok := wtByBranch[branch]; ok {
 			wtPath = existing
 		} else {
+			var err error
+			if bw.remote != nil {
+				if err = EnsureRemoteBranch(ctx, bw.repoPath, branch, *bw.remote); err != nil {
+					bw.logger.Warn("failed to fetch branch", "branch", branch, "error", err)
+					continue
+				}
+			}
 			wtPath, err = EnsureWorktree(ctx, bw.repoPath, branch, bw.worktreeBase)
 			if err != nil {
 				bw.logger.Warn("failed to ensure worktree",
@@ -150,7 +173,7 @@ func (bw *BranchWatcher) Discover(ctx context.Context) (added []BranchState, rem
 		delete(bw.known, branch)
 	}
 
-	return added, removed, nil
+	return added, removed
 }
 
 // Known returns a snapshot of all currently known branches.
