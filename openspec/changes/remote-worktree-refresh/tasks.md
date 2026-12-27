@@ -8,8 +8,9 @@
 ## 1. workspace (tests first; each cites the new or a modified Requirement)
 
 - [ ] 1.1 `RefreshBranch(ctx, checkoutPath, branch, Options)` on a `--depth 1` checkout: in a linked worktree made as
-  `EnsureRemoteBranch` makes it, and in the primary checkout for the default branch, it brings a new remote commit
-  and leaves every `refs/remotes/origin/*` unchanged; a rewound and a diverged remote are errors with HEAD unchanged;
+  `EnsureRemoteBranch` makes it, and in the primary checkout for its mapped default branch, it brings a new remote
+  commit and leaves every `refs/remotes/origin/*` as it was before the call (the tracking-ref assertion lives here,
+  not end to end, since the clone's own seed may move `origin/main`); a rewound and a diverged remote are errors with HEAD unchanged;
   refuses a branch starting with `-` (D1).
 - [ ] 1.2 `BranchWatcher` admission for a remote refreshes each branch whose local branch already existed (the
   primary checkout's included) and not one fetched this boot; a refresh failure keeps the branch admitted and is
@@ -22,24 +23,29 @@
 
 ## 3. git handler
 
-- [ ] 3.1 A git source with URL, path and branch slug whose path is a linked worktree follows its branch each poll via
-  `RefreshBranch`: a pushed commit produces a change event; a rewind is a failed poll (one `Warn`, `Info` on
-  recovery); `FetchedAt` advances on success (D2, D4).
-- [ ] 3.2 The same source whose path is the primary checkout fetches nothing and reports no `FetchedAt`; it emits a
-  change event once another writer moves HEAD. A source with a path and no branch slug never fetches (D2).
+- [ ] 3.1 A git source with URL, path and branch slug whose path is not the directory
+  `filepath.Join(workspace_dir, URLToSlug(url))` follows its branch each poll via `RefreshBranch`, for a linked
+  worktree and for a separate existing clone: a commit pushed after start produces a change event; a rewind is a
+  failed poll (one `Warn`, `Info` on recovery); `FetchedAt` advances on success; a parent directory not yet cloned
+  is not shared (D2, D4).
+- [ ] 3.2 The same source whose path is that directory, reached through a symlinked and through a relative
+  `workspace_dir`, fetches nothing and reports no `FetchedAt`; it emits a change event once another writer moves HEAD.
+  A `Stat` error other than not-exist is a failed poll. A source with a path and no branch slug never fetches (D2).
 
 ## 4. End to end
 
 - [ ] 4.1 Remote source matching `main` and `feature/*`, both advancing upstream: after a restart both checkouts are at
-  the new tips at ready, the changed file's entities carry the new content, and `origin/main` was not moved by boot's
-  refresh; while running, a commit to each branch reaches its own branch's entity IDs, feature/b reports
+  the new tips at ready and the changed file's entities carry the new content; while running, a commit to each branch reaches its own branch's entity IDs, feature/b reports
   `last_fetch_at`, main's branch source reports none (extends `TestE2E_RemoteBranchDiscoveredAcrossRestarts` or a
   sibling).
-- [ ] 4.2 A force-pushed feature branch stays admitted at its commit with `could not be refreshed` in the discovery
+- [ ] 4.2 A source with `path` to an existing clone on `main`, its URL, `branches` `main` and `feature/*` and a
+  separate workspace directory: a commit pushed to `main` after start reaches main's branch entities and its
+  `last_fetch_at`.
+- [ ] 4.3 A force-pushed feature branch stays admitted at its commit with `could not be refreshed` in the discovery
   `error` after a restart.
 
 ## 5. Verification and archive
 
 - [ ] 5.1 `task verify`, `go test -race -tags=integration ./workspace/ ./config/ ./handler/git/ ./cmd/semsource/`,
-  `ateam mutate` on `RefreshBranch`, the boot refresh choice and the handler's linked-worktree test.
+  `ateam mutate` on `RefreshBranch`, the boot refresh choice and the handler's shared-directory test.
 - [ ] 5.2 Archive the change after the approving review record.

@@ -18,14 +18,15 @@ ready with nothing pending, the feature worktree was at `bcbccb7` while the remo
 
 - **Boot brings each admitted remote branch that already existed to its remote tip before any component seeds**,
   in that branch's checkout: `git fetch --refmap= origin refs/heads/<b>`, `git merge --ff-only FETCH_HEAD`, then HEAD
-  must equal `FETCH_HEAD`. This covers the default branch on the primary checkout and feature branches in linked
-  worktrees, and writes no remote-tracking ref (`--refmap=`).
-- **While watched, each checkout has one writer.** The primary checkout keeps the parent clone as its only writer; a
-  branch admitted there (e.g. `main` with `branches: ["main", "scenario/*"]`) reads HEAD as today and fetches nothing.
-  A branch in its own linked worktree fetches, fast-forwards and checks its tip every poll, and reports
-  `last_fetch_at` and `WATCH_FAILED` as a URL-only source does.
+  must equal `FETCH_HEAD`. This covers a branch on the clone's checkout and every other admitted branch checkout,
+  and writes no remote-tracking ref (`--refmap=`).
+- **While watched, each checkout has one writer.** The checkout the parent clone updates keeps the clone as its only
+  writer; a branch admitted there (e.g. `main` with `branches: ["main", "scenario/*"]`) reads HEAD as today and
+  fetches nothing. Every other admitted branch checkout (a linked worktree, or the operator's own clone given as
+  `path`) fetches, fast-forwards and checks its tip every poll, and reports `last_fetch_at` and `WATCH_FAILED` as a
+  URL-only source does.
 - **A refresh failure keeps the branch admitted at its checked-out commit**, named in the discovery `error`
-  (`could not be refreshed: <b>`); later polls of a linked worktree count it as a failed poll.
+  (`could not be refreshed: <b>`); later polls of a following branch count it as a failed poll.
 - No new setting, no lock, no change to the generated component configuration or the composition generation.
 
 ## Non-goals
@@ -38,12 +39,12 @@ ready with nothing pending, the feature worktree was at `bcbccb7` while the remo
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Feature branches follow the remote while running, not only at boot (D2).** Each watched feature branch costs one
-  `git fetch` of that branch per `poll_interval`, like the default branch. The default branch's child adds no fetch.
-- **Which checkout a branch is in is asked of git, not worked out from paths (D2).** The judge asked for a path
-  comparison; `--git-dir` against `--git-common-dir` gives the same answer without being misled by a relative
-  workspace, a symlink or a trailing slash (measured, design Context).
+- **Branches follow the remote while running, not only at boot (D2).** Each watched branch off the clone's checkout
+  costs one `git fetch` of that branch per `poll_interval`; a branch on the clone's checkout adds none.
+- **"Shared with the clone" means the same directory (D2).** The clone's directory is derived from the source's
+  `workspace_dir` and URL and compared with `os.SameFile`, so aliases compare equal and a clone not yet made is not
+  shared. Round 1's git-dir test is dropped: it would freeze an operator's own clone given as `path`.
 - **A branch that cannot be refreshed stays admitted (D3).** Its graph stays at the last good commit, and the
-  operator sees it named in the discovery `error` and, for a watched feature branch, `WATCH_FAILED`.
-- **Fetch status follows the writer (D4).** A feature branch's git source reports `last_fetch_at` from its first
-  successful poll; a branch on the primary checkout omits it, and the parent clone's is that checkout's.
+  operator sees it named in the discovery `error` and, for a watched following branch, `WATCH_FAILED`.
+- **Fetch status follows the writer (D4).** A following branch's git source reports `last_fetch_at` from its first
+  successful poll; a branch on the clone's checkout omits it, and the parent clone's is that checkout's.

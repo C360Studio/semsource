@@ -14,6 +14,11 @@
   (`workspace/workspace.go:273-301`). With `branches: ["main", "scenario/*"]` (`config/source.go:147-151`) the
   default branch `main` is admitted on that same primary checkout, so two git sources read one directory, and share
   its HEAD, index and `FETCH_HEAD` (judge ruling on PR #910, round 1).
+- A source with both `path` and `url` (accepted, `config/source.go:307-320`) lists and admits from `path`
+  (`config/expand.go:204-211,235-239`), so `main` gets `/projects/widgets`, while its parent clone drops the path
+  (`config/expand.go:326-328`) and pulls `<workspace_dir>/<URLToSlug(url)>` (`handler/git/handler.go:585-605`,
+  `workspace/workspace.go:41-69`). Both are primary checkouts of different clones (round 2 ruling). Every branch git
+  child already carries `repo_url` and `workspace_dir` (`internal/sourcespawn/components.go:190-196`).
 - Measured on git 2.50.1 against a `file://` remote, with a `--depth 1` checkout and linked worktrees made as
   `EnsureRemoteBranch` and `EnsureWorktree` make them (scratch fixture, 2026-12-27):
   - `git rev-parse @{upstream}` in a feature worktree fails (`not stored as a remote-tracking branch`).
@@ -25,8 +30,6 @@
   - `git fetch --refmap= origin refs/heads/feature/b` then `git merge --ff-only FETCH_HEAD` in a feature worktree
     reaches the tip and leaves every remote-tracking ref alone. Two feature worktrees and the primary checkout's
     pull run concurrently: 0 of 30 rounds failed; the checkout stayed shallow.
-  - `git rev-parse --path-format=absolute --git-dir --git-common-dir` prints two different paths in a linked worktree
-    and the same path in the primary checkout, also when reached through a symlink.
 
 ## Goals / Non-Goals
 
@@ -52,31 +55,33 @@ the ancestry `--ff-only` needs. No refspec is added, and no lock: measured above
   admitted branch whose local branch existed before this boot (an existing worktree, the primary checkout's branch
   included, or one `EnsureRemoteBranch` found), in that branch's checkout path, after `EnsureWorktree`. A branch
   fetched this boot is already the tip. Boot runs before the parent clone starts, so nothing else writes then.
-- **Watch, primary checkout:** the parent clone stays its only writer. A branch child whose path is the primary
-  checkout (see "The test") keeps today's path poll: it reads HEAD, fetches nothing, and publishes a change once the
-  parent's pull moves HEAD. No second default-branch fetch loop.
-- **Watch, linked worktree:** a branch child whose path is a linked worktree is its only writer: each tick runs
-  `RefreshBranch` in place of `followRemote`, with the same error counting, `Warn`/`Info` transitions and
-  `FetchedAt`. Seed and watch start do not fetch (boot already did; watch start must not contact the remote).
-- **The test.** The handler follows only when the source has a URL, a path and a branch slug, and the path is a
-  linked worktree: `--git-dir` and `--git-common-dir` differ, read once when the watch starts. The judge asked to
-  compare actual checkout paths; this asks git the same question instead, so a relative workspace, a symlink or a
-  trailing slash cannot make the comparison wrong, and it needs no workspace path in the git child's config. The
-  parent clone is always the primary checkout (`EnsureRepo` clones into `<workspace>/<slug>`).
-- An operator's own `git` source with `url` and `path` has no branch slug and never fetches, linked worktree or not.
+- **Watch, the clone's checkout:** the parent clone stays its only writer. A branch child whose path is the
+  directory the parent clone updates (see "The test") keeps today's path poll: it reads HEAD, fetches nothing, and
+  publishes a change once the parent's pull moves HEAD. No second default-branch fetch loop.
+- **Watch, every other checkout** (a linked worktree, or an operator's own clone given as `path`): the branch child
+  is its only writer: each tick runs `RefreshBranch` in place of `followRemote`, with the same error counting,
+  `Warn`/`Info` transitions and `FetchedAt`. Seed and watch start do not fetch (boot already did; watch start must
+  not contact the remote).
+- **The test, on each tick.** Only a source with a URL, a path and a branch slug is a candidate. Its parent clone's
+  directory is `filepath.Join(workspace_dir, URLToSlug(url))`, as `EnsureRepo` derives it. The child shares it when
+  `os.Stat` of both succeeds and `os.SameFile` holds, so a relative `workspace_dir`, a symlink, a trailing slash or a
+  differently spelled path to the same directory compares equal. A parent directory that does not exist (not yet
+  cloned) is not shared. Any other `Stat` error is a failed poll (counted, `WATCH_FAILED`), so no tick writes on a
+  guess. Round 1 used `--git-dir` against `--git-common-dir`; round 2 showed it calls an operator's own clone shared.
+- An operator's own `git` source with `url` and `path` has no branch slug and never fetches.
 
 ### D3. Refresh failure at boot
 
 The branch stays in `Admitted` at its checked-out commit; boot logs `Warn` and appends `could not be refreshed: <b>,
 ...` to the discovery `Error` (joined with `could not be checked out` when both apply). It is not in `Skipped`, so
-`planDiscovery` does not mark the parent failed and the runtime check does not report it pending. On a linked
-worktree, each later failing poll is a failed poll (`WATCH_FAILED`, error count, no event); on the primary checkout,
+`planDiscovery` does not mark the parent failed and the runtime check does not report it pending. On a following
+branch, each later failing poll is a failed poll (`WATCH_FAILED`, error count, no event); on the clone's checkout,
 the parent clone's polls report it, as today.
 
 ### D4. Status
 
-A linked-worktree branch source advances `Freshness.FetchedAt` on each successful poll, so it reports
-`last_fetch_at`; its seed sets none. A branch source on the primary checkout fetches nothing and omits it; the
+A branch source that follows (D2) advances `Freshness.FetchedAt` on each successful poll, so it reports
+`last_fetch_at`; its seed sets none. A branch source on the clone's checkout fetches nothing and omits it; the
 parent clone's `last_fetch_at` is that checkout's. The `ingestion-readiness` Requirement's "URL-only" wording widens
 to "a git source that fetches".
 
@@ -85,6 +90,8 @@ to "a git source that fetches".
 - **Network.** One branch fetch per pre-existing admitted branch per boot (bounded by the boot context, as the listing
   is) and one per poll per watched linked-worktree branch: at the default 60 s poll and cap of 10, about 13,000
   fetches a day per source, the rate of that many single-branch sources. Operators raise `poll_interval`.
+- **An operator's own clone given as `path`** is fetched and fast-forwarded on its admitted branch, as boot already
+  fetches new branches into it (#303); a local edit that conflicts fails the refresh, reported (D3).
 - **Main's child lags the parent by up to one poll** of its own, as any path source observing a checkout does.
 - **Dirty worktree.** A conflicting local edit makes `--ff-only` fail: a failed refresh, reported (D3).
 - AST/doc/config children see poll-time updates through fsnotify, as they do for a URL-only source.
