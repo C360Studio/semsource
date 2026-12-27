@@ -165,6 +165,29 @@ ideas (#638, #639).
 already stored are cleared only by a fresh store, and nothing refuses a kept
 one. No entity ID changes.
 
+**A deployment with two git sources of one remote repository on different
+branches stops booting** (#911, OpenSpec `single-branch-checkout-sharing`).
+Before upgrading, check `semsource validate` against the new release. See the
+first entry below.
+
+- **Two git sources of one remote repository on different branches are
+  refused** (#911, OpenSpec `single-branch-checkout-sharing`). Two path-less
+  `git`/`repo` entries of one URL whose `branch` differs (unset differs from
+  set), or one with a `branch` beside a multi-branch source of the same URL,
+  used to share one checkout, one git component and one entity ID space, so one
+  silently replaced the other and only one branch was ingested. SSH and HTTPS
+  (or host-case) spellings of one URL count as one repository. `semsource
+  validate`, `semsource add` and `semsource run` now refuse them, naming both
+  entries and branches, before any remote is contacted. To fix it, remove the
+  redundant entry, or keep the default branch's entry with no `branch` and list
+  only the non-default branches in one `repo` source with `branches` (listing
+  the default there too is refused for sharing the checkout's folders, #349); a
+  branch moved into `branches` is ingested under branch-scoped entity IDs, so its
+  entities get new IDs. The check changes no instance name or entity ID; nothing
+  is re-cloned. Boot now puts SemSource's own checkout of a remote multi-branch
+  source (not an operator's clone given as `path`) back on the remote's default
+  branch, and its fetch on that branch, before branch discovery, so a checkout
+  left on another branch needs no manual step.
 - **A dependency removed from a manifest that still exists goes stale** (#421,
   OpenSpec `cfgfile-manifest-stale`). A dependency, Maven module or Dockerfile
   base image that a `go.mod`, `package.json`, `pom.xml`, `build.gradle` or

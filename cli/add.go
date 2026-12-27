@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/internal/sourcespawn"
 	"github.com/c360studio/semsource/storage/s3store"
 )
 
@@ -74,7 +75,16 @@ func Add(term *Term, configPath string, args []string) error {
 		return err
 	}
 
-	cfg.Sources = append(cfg.Sources, *entry)
+	// The file keeps both entries, so a second git source of one remote
+	// repository on another branch is refused before anything is written
+	// (#911).
+	prospective := append(append([]config.SourceEntry{}, cfg.Sources...), *entry)
+	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
+	if err := sourcespawn.CheckDeclaredBranches(prospective, opts); err != nil {
+		return err
+	}
+
+	cfg.Sources = prospective
 	// A deployment that has booted keeps its retained configuration until the
 	// file's revision is higher, so the added source applies on the next boot.
 	cfg.ConfigRevision++

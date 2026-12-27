@@ -521,6 +521,70 @@ func EnsureRemoteBranch(ctx context.Context, repoPath, branch string, opt Option
 	return nil
 }
 
+// CheckoutBranch puts the checkout at repoPath on branch, fetching it as
+// EnsureRemoteBranch does when it has no local branch. A checkout already on branch is left alone. Boot uses it to
+// return a remote multi-branch source's checkout to the remote default before
+// discovery, which would otherwise reuse the checkout for whichever branch it
+// holds (#911). It fails when another worktree holds branch.
+func CheckoutBranch(ctx context.Context, repoPath, branch string, opt Options) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
+	head := exec.CommandContext(ctx, "git", "symbolic-ref", "--quiet", "--short", "HEAD")
+	head.Dir = repoPath
+	if out, err := head.Output(); err == nil && strings.TrimSpace(string(out)) == branch {
+		return nil
+	} // a detached HEAD is switched too
+	if err := EnsureRemoteBranch(ctx, repoPath, branch, opt); err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "git", "checkout", branch)
+	cmd.Dir = repoPath
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: git checkout %s: %w\n%s", branch, err, string(out))
+	}
+	slog.Info("workspace: checkout switched to branch", "path", repoPath, "branch", branch)
+	return nil
+}
+
+// FollowBranchFetch points a single-branch clone's fetch mapping at branch. A
+// clone made with --depth 1 (--branch X) fetches only
+// +refs/heads/X:refs/remotes/origin/X; once the checkout is moved to another
+// branch, deleting X on the remote makes every git fetch origin fail. Only
+// that one generated mapping is replaced: any other configuration (several
+// mappings, a wildcard, other names) is the operator's and is kept.
+func FollowBranchFetch(ctx context.Context, repoPath, branch string) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
+	get := exec.CommandContext(ctx, "git", "config", "--get-all", "remote.origin.fetch")
+	get.Dir = repoPath
+	out, err := get.Output()
+	if err != nil {
+		return nil // no mapping configured: nothing pinned
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 1 {
+		return nil
+	}
+	old, ok := strings.CutPrefix(lines[0], "+refs/heads/")
+	if !ok {
+		return nil
+	}
+	head, tracking, ok := strings.Cut(old, ":refs/remotes/origin/")
+	if !ok || head != tracking || strings.Contains(head, "*") || head == branch {
+		return nil
+	}
+	set := exec.CommandContext(ctx, "git", "config", "--replace-all", "remote.origin.fetch",
+		"+refs/heads/"+branch+":refs/remotes/origin/"+branch)
+	set.Dir = repoPath
+	if out, err := set.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: git config remote.origin.fetch: %w\n%s", err, string(out))
+	}
+	slog.Info("workspace: clone's fetch mapping follows the checked-out branch", "path", repoPath, "from", head, "branch", branch)
+	return nil
+}
+
 // RefreshBranch fast-forwards the checkout at checkoutPath, which must have
 // branch checked out, to the tip of origin's refs/heads/<branch>. It fetches
 // that one ref with --refmap= so no remote-tracking ref moves (a configured

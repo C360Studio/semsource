@@ -178,7 +178,7 @@ func AddWithChecker(
 	existing := cfg.Components
 
 	// Refused before any write: a colliding add persists nothing (#349).
-	if err := checkAddCollisions(ctx, existing, specs); err != nil {
+	if err := checkAddCollisions(ctx, existing, specs, src.Branch); err != nil {
 		return nil, err
 	}
 

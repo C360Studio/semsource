@@ -310,6 +310,13 @@ func loadAndExpandConfig(ctx context.Context, path string) (*config.Config, *con
 	if err != nil {
 		return nil, nil, fmt.Errorf("load config %q: %w", path, err)
 	}
+	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
+	// Before expansion, which can list a remote, fetch branches and update
+	// worktrees: two git sources of one remote repository on different
+	// branches are refused from their declarations alone (#911).
+	if err := sourcespawn.CheckDeclaredBranches(cfg.Sources, opts); err != nil {
+		return nil, nil, fmt.Errorf("config %q: %w", path, err)
+	}
 	result, err := config.ExpandRepoSources(ctx, cfg.Sources, cfg.WorkspaceDir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("expand repo sources: %w", err)
@@ -318,7 +325,6 @@ func loadAndExpandConfig(ctx context.Context, path string) (*config.Config, *con
 	// Before NATS: two file sources that build one instance over different
 	// roots collapse into one component in sourceComponents, so the boot check
 	// over the component snapshot cannot see them (#349).
-	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
 	if err := sourcespawn.CheckSourceCollisions(ctx, cfg.Sources, opts); err != nil {
 		return nil, nil, fmt.Errorf("config %q: %w", path, err)
 	}
