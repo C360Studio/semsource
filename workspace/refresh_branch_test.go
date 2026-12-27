@@ -91,3 +91,40 @@ func assertRefreshFails(t *testing.T, checkout, branch, head, want string) {
 		t.Errorf("HEAD moved to %s; want it kept at %s", got, head)
 	}
 }
+
+// TestRefreshBranch_SameNameTagAndDetachedHead: a maintenance branch v1
+// whose release tag is also v1 (git abbreviates its HEAD to heads/v1) is
+// refreshed to the new remote tip like any branch; a detached HEAD is
+// refused with nothing merged.
+//
+// spec: source-discovery / A remote multi-branch source's branches follow their remote
+func TestRefreshBranch_SameNameTagAndDetachedHead(t *testing.T) {
+	url, upstream := remoteWithBranches(t, "v1")
+	ctx := context.Background()
+	checkout, err := workspace.EnsureRepo(ctx, url, "", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := workspace.EnsureRemoteBranch(ctx, checkout, "v1", workspace.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	wt, err := workspace.EnsureWorktree(ctx, checkout, "v1", filepath.Join(t.TempDir(), "wt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, checkout, "tag", "v1", "refs/heads/v1")
+	if got := testutil.Git(t, wt, "rev-parse", "--abbrev-ref", "HEAD"); got != "heads/v1" {
+		t.Fatalf("fixture: abbreviated HEAD = %q; want heads/v1 (branch and tag both named v1)", got)
+	}
+	tip := commitOn(t, upstream, "v1")
+	if err := workspace.RefreshBranch(ctx, wt, "v1", workspace.Options{}); err != nil {
+		t.Fatalf("refresh v1 beside tag v1: %v", err)
+	}
+	if got := testutil.Git(t, wt, "rev-parse", "HEAD"); got != tip {
+		t.Errorf("v1 at %s; want the remote tip %s", got, tip)
+	}
+
+	testutil.Git(t, wt, "checkout", "-q", "--detach")
+	commitOn(t, upstream, "v1")
+	assertRefreshFails(t, wt, "v1", tip, "is not on a branch")
+}

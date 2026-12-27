@@ -543,12 +543,15 @@ func RefreshBranch(ctx context.Context, checkoutPath, branch string, opt Options
 	if out, err := fetch.CombinedOutput(); err != nil {
 		return fmt.Errorf("workspace: git fetch %s: %w\n%s", branch, err, string(out))
 	}
-	current, err := revParse(ctx, checkoutPath, "--abbrev-ref", "HEAD")
+	// The full ref, not --abbrev-ref, which prints heads/<b> when a tag of
+	// the same name exists (a maintenance branch v1 beside its tag v1). A
+	// detached HEAD has no symbolic ref and fails closed.
+	out, err := gitOutput(ctx, checkoutPath, "symbolic-ref", "-q", "HEAD")
 	if err != nil {
-		return err
+		return fmt.Errorf("workspace: checkout %s is not on a branch (%v): nothing merged", checkoutPath, err)
 	}
-	if current != branch {
-		return fmt.Errorf("workspace: checkout %s is on %q, not %q: nothing merged", checkoutPath, current, branch)
+	if current := strings.TrimSuffix(out, "\n"); current != "refs/heads/"+branch {
+		return fmt.Errorf("workspace: checkout %s is on %q, not %q: nothing merged", checkoutPath, strings.TrimPrefix(current, "refs/heads/"), branch)
 	}
 	merge := exec.CommandContext(ctx, "git", "merge", "--ff-only", "FETCH_HEAD")
 	merge.Dir = checkoutPath

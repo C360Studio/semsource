@@ -300,3 +300,41 @@ func TestGitHandler_Watch_RemoteBranchSwitchedCheckoutIsAFailedPoll(t *testing.T
 		t.Errorf("%s moved to %s while switched away; want %s", branch, got, base)
 	}
 }
+
+// TestGitHandler_Watch_RemoteBranchBesideSameNameTagFollows: an operator's
+// own clone on maintenance branch v1, which also has a release tag v1, is
+// followed like any branch: a commit pushed to v1 after the watch started
+// reaches a change event and the clone's HEAD.
+//
+// spec: source-discovery / A remote multi-branch source's branches follow their remote
+func TestGitHandler_Watch_RemoteBranchBesideSameNameTagFollows(t *testing.T) {
+	upstream := initTempRepo(t)
+	gitOut(t, upstream, "branch", "v1")
+	gitOut(t, upstream, "tag", "v1", "refs/heads/v1")
+	path := filepath.Join(t.TempDir(), "widgets")
+	if out, err := exec.Command("git", "clone", "-q", "--branch", "v1", upstream, path).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	if got := gitOut(t, path, "rev-parse", "--abbrev-ref", "HEAD"); got != "heads/v1" {
+		t.Fatalf("fixture: abbreviated HEAD = %q; want heads/v1", got)
+	}
+	base := gitOut(t, path, "rev-parse", "HEAD")
+
+	h := githandler.New(branchWatchConfig(t, t.TempDir(), nil))
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ch, err := h.Watch(ctx, &srcCfg{typ: "git", path: path, url: upstream, branch: "v1", watch: true})
+	if err != nil {
+		t.Fatalf("Watch() error = %v", err)
+	}
+	stopWatch(t, cancel, ch)
+
+	pushed := commitOnto(t, upstream, "v1", base, "v1 fix")
+	waitForCommit(ctx, t, ch, pushed)
+	if got := gitOut(t, path, "rev-parse", "HEAD"); got != pushed {
+		t.Errorf("clone HEAD = %s; want the pushed commit %s", got, pushed)
+	}
+	if n := h.WatchErrorCount(); n != 0 {
+		t.Errorf("WatchErrorCount() = %d; want 0 for a branch beside a same-name tag", n)
+	}
+}

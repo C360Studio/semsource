@@ -45,6 +45,12 @@
 - [x] 4.3 A force-pushed feature branch stays admitted at its commit with `could not be refreshed` in the discovery
   `error` after a restart.
 
+## 6. Review round 1 (REQUEST CHANGES at 643a4f3)
+
+- [x] 6.1 `RefreshBranch`'s branch guard compares `git symbolic-ref -q HEAD` with `refs/heads/<b>` (not `--abbrev-ref`,
+  which prints `heads/<b>` beside a same-name tag) and fails closed on a detached HEAD; tests: maintenance branch `v1`
+  with tag `v1` at the workspace, boot and watch levels, detached HEAD refused.
+
 ## 5. Verification and archive
 
 - [x] 5.1 `task verify`, `go test -race -tags=integration ./workspace/ ./config/ ./handler/git/ ./cmd/semsource/`,

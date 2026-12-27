@@ -279,3 +279,34 @@ func TestExpandMultiBranch_RemoteRefreshesAdmittedBranches(t *testing.T) {
 		t.Errorf("feature/b at %s; want kept at %s", got, tips["feature/b"])
 	}
 }
+
+// TestExpandMultiBranch_RemoteBranchBesideSameNameTag: a maintenance branch
+// v1 admitted beside a release tag named v1 is fast-forwarded to the commit
+// added on the remote since the last boot, with no refresh error.
+//
+// spec: source-discovery / A remote multi-branch source's branches follow their remote
+func TestExpandMultiBranch_RemoteBranchBesideSameNameTag(t *testing.T) {
+	f := newRemoteFixture(t)
+	url, upstream := f.repo(t, "widgets", "v1")
+	checkout := f.clone(t, url)
+	src := remoteSource(url, "v1")
+	ctx := context.Background()
+
+	entries, _, state := expandMultiBranch(ctx, src, f.workspace)
+	if state.Error != "" || len(entries) == 0 {
+		t.Fatalf("first boot state = %+v; want v1 admitted", state)
+	}
+	testutil.Git(t, checkout, "tag", "v1", "refs/heads/v1")
+	testutil.Git(t, upstream, "checkout", "-q", "v1")
+	testutil.Git(t, upstream, "commit", "-q", "--allow-empty", "-m", "v1 fix")
+	tip := testutil.Git(t, upstream, "rev-parse", "HEAD")
+	testutil.Git(t, upstream, "checkout", "-q", "main")
+
+	_, _, state = expandMultiBranch(ctx, src, f.workspace)
+	if state.Error != "" {
+		t.Fatalf("second boot error = %q; want v1 refreshed beside its tag", state.Error)
+	}
+	if got := testutil.Git(t, entries[0].Path, "rev-parse", "HEAD"); got != tip {
+		t.Errorf("v1 checkout at %s after boot; want the remote tip %s", got, tip)
+	}
+}
