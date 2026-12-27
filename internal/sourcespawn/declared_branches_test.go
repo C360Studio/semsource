@@ -77,7 +77,7 @@ func TestCheckDeclaredBranches(t *testing.T) {
 			if CodeOf(err) != CodeValidationFailed {
 				t.Fatalf("err = %v, want %s", err, CodeValidationFailed)
 			}
-			for _, w := range append(tc.want, "list every branch in one repo source's branches") {
+			for _, w := range append(tc.want, "list only the non-default branches in one repo source's branches") {
 				if !strings.Contains(err.Error(), w) {
 					t.Errorf("refusal %q does not name %q", err, w)
 				}

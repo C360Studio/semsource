@@ -521,6 +521,32 @@ func EnsureRemoteBranch(ctx context.Context, repoPath, branch string, opt Option
 	return nil
 }
 
+// CheckoutBranch puts the checkout at repoPath on branch, fetching it as
+// EnsureRemoteBranch does when it has no local branch. A checkout already on branch is left alone. Boot uses it to
+// return a remote multi-branch source's checkout to the remote default before
+// discovery, which would otherwise reuse the checkout for whichever branch it
+// holds (#911). It fails when another worktree holds branch.
+func CheckoutBranch(ctx context.Context, repoPath, branch string, opt Options) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
+	head := exec.CommandContext(ctx, "git", "symbolic-ref", "--quiet", "--short", "HEAD")
+	head.Dir = repoPath
+	if out, err := head.Output(); err == nil && strings.TrimSpace(string(out)) == branch {
+		return nil
+	} // a detached HEAD is switched too
+	if err := EnsureRemoteBranch(ctx, repoPath, branch, opt); err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "git", "checkout", branch)
+	cmd.Dir = repoPath
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("workspace: git checkout %s: %w\n%s", branch, err, string(out))
+	}
+	slog.Info("workspace: checkout switched to branch", "path", repoPath, "branch", branch)
+	return nil
+}
+
 // RefreshBranch fast-forwards the checkout at checkoutPath, which must have
 // branch checked out, to the tip of origin's refs/heads/<branch>. It fetches
 // that one ref with --refmap= so no remote-tracking ref moves (a configured

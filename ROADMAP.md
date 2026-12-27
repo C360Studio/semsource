@@ -180,10 +180,13 @@ first entry below.
   validate`, `semsource add` and `semsource run` now refuse them, naming both
   entries and branches, before any remote is contacted. To fix it, remove the
   redundant entry, or keep the default branch's entry with no `branch` and list
-  the other branches in one `repo` source with `branches`; a branch moved into
-  `branches` is ingested under branch-scoped entity IDs, so its entities get new
-  IDs. The check moves no checkout and changes no instance name or entity ID;
-  nothing is re-cloned.
+  only the non-default branches in one `repo` source with `branches` (listing
+  the default there too is refused for sharing the checkout's folders, #349); a
+  branch moved into `branches` is ingested under branch-scoped entity IDs, so its
+  entities get new IDs. The check changes no instance name or entity ID; nothing
+  is re-cloned. Boot now puts a remote multi-branch source's existing checkout
+  back on the remote's default branch before branch discovery, so a checkout
+  left on another branch needs no manual step.
 - **A dependency removed from a manifest that still exists goes stale** (#421,
   OpenSpec `cfgfile-manifest-stale`). A dependency, Maven module or Dockerfile
   base image that a `go.mod`, `package.json`, `pom.xml`, `build.gradle` or

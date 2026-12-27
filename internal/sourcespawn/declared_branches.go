@@ -14,7 +14,8 @@ import (
 // declaredBranchRemedy is what an operator does about two git sources of one
 // remote repository on different branches (#911).
 const declaredBranchRemedy = "they share one checkout and can share one git component and one entity ID space, so only one " +
-	"would be ingested; remove the redundant entry, or list every branch in one repo source's branches " +
+	"would be ingested; remove the redundant entry, or keep the default branch's entry with no branch and list only " +
+	"the non-default branches in one repo source's branches " +
 	"(moving to branch-scoped children can change those entities' IDs) (#911)"
 
 // declaredGit is one declared git source of a remote repository: the git leaf

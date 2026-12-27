@@ -88,3 +88,65 @@ func TestLoadAndExpandConfigRefusesBranchPairBeforeAnyRemoteCall(t *testing.T) {
 		t.Errorf("worktrees changed by a refused boot:\nbefore:\n%s\nafter:\n%s", worktrees, got)
 	}
 }
+
+// TestLoadAndExpandConfigUpgradeLayoutBootsOverAFeatureCheckout: a checkout
+// seeded on feature/b before the upgrade (the git source on feature/b pulled
+// last) boots once the config follows the upgrade note: the repo source with
+// no branch, and a repo source listing only the non-default feature/b. Every
+// boot check passes through expansion, feature/b gets its own worktree and
+// the clone's pull of main succeeds. Listing the default branch too is still
+// refused for sharing the checkout's roots (#349), which is why the note says
+// to list only the non-default branches (#911).
+//
+// spec: entity-identity-safety / Two git sources of one remote repository on different branches are refused
+func TestLoadAndExpandConfigUpgradeLayoutBootsOverAFeatureCheckout(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	served := t.TempDir()
+	upstream := filepath.Join(served, "acme", "app")
+	testutil.InitGitRepo(t, upstream, "main")
+	testutil.Git(t, upstream, "branch", "feature/b")
+	url := testutil.ServeGitRepos(t, served) + "/acme/app"
+	ws := t.TempDir()
+	dir := t.TempDir()
+	write := func(t *testing.T, sources string) string {
+		t.Helper()
+		path := filepath.Join(dir, "semsource.json")
+		body := `{"namespace":"acme","workspace_dir":"` + ws + `","sources":[` + sources + `]}`
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	unbranched := `{"type":"repo","url":"` + url + `"}`
+
+	checkout, err := workspace.EnsureRepo(context.Background(), url, "feature/b", ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, expanded, err := loadAndExpandConfig(context.Background(), write(t, unbranched+`,{"type":"repo","url":"`+url+`","branches":["feature/b"]}`))
+	if err != nil {
+		t.Fatalf("the upgrade note's layout was refused: %v", err)
+	}
+	featureWorktree := ""
+	for _, e := range expanded.Sources {
+		if e.Type == "git" && e.Branch == "feature/b" {
+			featureWorktree = e.Path
+		}
+	}
+	if featureWorktree == "" {
+		t.Fatal("feature/b was not admitted")
+	}
+	if got := testutil.Git(t, featureWorktree, "rev-parse", "--show-toplevel"); got == testutil.Git(t, checkout, "rev-parse", "--show-toplevel") {
+		t.Errorf("feature/b admitted at the main checkout %s; want its own worktree", got)
+	}
+	if _, err := workspace.EnsureRepo(context.Background(), url, "main", ws); err != nil {
+		t.Errorf("the clone's pull of main: %v", err)
+	}
+
+	_, _, err = loadAndExpandConfig(context.Background(), write(t, unbranched+`,{"type":"repo","url":"`+url+`","branches":["main","feature/b"]}`))
+	if err == nil {
+		t.Error("listing the default branch beside the unbranched entry was admitted; want the shared-roots refusal")
+	}
+}

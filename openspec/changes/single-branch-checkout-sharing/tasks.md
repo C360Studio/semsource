@@ -26,19 +26,19 @@
 - [x] 2.4 A lone explicit-branch `repo` source plans the same checkout path, instance names and git/ast system slugs
   as before (regression test over `ExpandRepoSources` + `Build`).
 
-- [ ] 2.5 D4 in `expandMultiBranch`: tests over a real checkout and a TLS git server: a checkout on `feature/b`
+- [x] 2.5 D4 in `expandMultiBranch`: tests over a real checkout and a TLS git server: a checkout on `feature/b`
   returns to `main` before admission, `feature/b` gets its own worktree, the clone's pull succeeds; a checkout on
   `main` is not switched; a linked worktree holding `main` gives `listing_failed`, no worktree, prior kept.
-- [ ] 2.6 Upgrade-path boot test: a checkout seeded on `feature/b`, config changed as the note says (unbranched `repo`
+- [x] 2.6 Upgrade-path boot test: a checkout seeded on `feature/b`, config changed as the note says (unbranched `repo`
   + `repo` `branches: ["feature/b"]`), boot passes every check through expansion and the clone's pull.
 
 ## 3. Docs and verify
 
-- [ ] 3.1 Upgrade note, before rollout: docs describing several branches of one remote repository, the release
+- [x] 3.1 Upgrade note, before rollout: docs describing several branches of one remote repository, the release
   note in `ROADMAP.md` and the refusal text name the refusal and the remedies (drop a redundant entry; keep the
   default branch's entry with no `branch` and list only the non-default branches in one `repo`'s `branches`), say
   boot returns the checkout to the default branch, and say moving to branch-scoped children can change IDs.
-- [ ] 3.2 `task lint`, `go test ./...`, `go test -tags=integration ./internal/sourcespawn/ ./cmd/semsource/ ./cli/ ./config/ ./workspace/`,
+- [x] 3.2 `task lint`, `go test ./...`, `go test -tags=integration ./internal/sourcespawn/ ./cmd/semsource/ ./cli/ ./config/ ./workspace/`,
   `scripts/ateam test-spec`, `task spec:check`; `ateam mutate` on the branch comparison and the clone exception.
 
 ## 4. Archive

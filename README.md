@@ -523,8 +523,9 @@ reports `listing_failed` and keeps what it had. A source whose path is a
 subdirectory of another repository reports `refused`: the branches and
 submodules discovered for it alone stop starting at the next boot.
 
-To ingest several branches of one remote repository, use one `repo` source with
-`branches`, not one `git` or `repo` entry per branch. Two path-less `git`/`repo`
+To ingest several branches of one remote repository, keep one entry for the
+default branch with no `branch` and list only the other branches in one `repo`
+source's `branches`, not one `git` or `repo` entry per branch. Two path-less `git`/`repo`
 entries of one URL whose `branch` values differ (an unset `branch` differs from
 a set one), or such an entry with a `branch` beside a multi-branch source of the
 same URL, are refused by `semsource validate`, `semsource add` and
@@ -534,8 +535,13 @@ count as one repository: `git@host:acme/app.git` beside `https://host/acme/app`
 (or a host in another case) on different branches is refused too, since both
 use one checkout. To fix a refused
 configuration, remove the redundant entry, or keep the default branch's entry
-with no `branch` and list the other branches in a `repo` source with `branches`
-for the same URL. A branch moved from its own entry into `branches` is ingested
+with no `branch` and list only the non-default branches in a `repo` source with
+`branches` for the same URL. Listing the default branch there too is refused for
+sharing the checkout's folders (#349). Boot first puts an existing checkout of a
+multi-branch source back on the remote's default branch, so a checkout left on
+another branch by the refused configuration needs no manual step; if another
+worktree holds the default branch, that source reports `listing_failed` and the
+others start. A branch moved from its own entry into `branches` is ingested
 under branch-scoped entity IDs, so its entities get new IDs; the old ones stay
 until the store is reset. A runtime `add_source` with a `branch` under the name
 of a multi-branch source's clone is refused the same way; one over any other

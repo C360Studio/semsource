@@ -237,6 +237,9 @@ func expandMultiBranch(ctx context.Context, src SourceEntry, workspaceDir string
 		remote = &workspace.Options{Token: GitToken(), TokenHosts: GitTokenHosts()}
 	}
 	branches, err := bootBranches(ctx, repoPath, src.URL, remote)
+	if err == nil && remote != nil {
+		err = returnToDefaultBranch(ctx, repoPath, src.URL, *remote)
+	}
 	if err != nil {
 		state.State, state.Error = listingState(err), err.Error()
 		return nil, ref, state
@@ -302,6 +305,20 @@ func bootBranches(ctx context.Context, repoPath, repoURL string, remote *workspa
 		return nil, err
 	}
 	return workspace.ListRemoteBranches(ctx, repoURL, *remote)
+}
+
+// returnToDefaultBranch puts a remote multi-branch source's existing checkout
+// on the remote's default branch before discovery admits branches (#911). A
+// checkout left on feature/b, by a single-branch source of its URL that
+// pulled last, would otherwise be reused as feature/b's worktree: its
+// children would share the default branch's roots, or the default would land
+// in a linked worktree and the clone's checkout of it would fail.
+func returnToDefaultBranch(ctx context.Context, repoPath, repoURL string, remote workspace.Options) error {
+	def, err := workspace.ResolveDefaultBranch(ctx, repoURL, remote.Token, remote.TokenHosts...)
+	if err != nil {
+		return err
+	}
+	return workspace.CheckoutBranch(ctx, repoPath, def, remote)
 }
 
 // listingState is the state a failed listing reports: refused for a
