@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
+- [x] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
 
 ## 1. sourcespawn (tests first; each cites the new Requirement)
 
