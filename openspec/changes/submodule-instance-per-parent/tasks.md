@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Hold: OPEN-Q proposal awaits owner approval
+- [ ] 0.1 
 
 ## 1. Unique parent slug (D1; tests first, each citing the new Requirement)
 

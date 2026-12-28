@@ -1,6 +1,7 @@
 # Each parent source owns its submodule instance names
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:5598802ac5fa
 
 Track: design (adds and removes `source-discovery` Requirements and changes the boot reconcile path in
 `cmd/semsource/discovery.go`).
