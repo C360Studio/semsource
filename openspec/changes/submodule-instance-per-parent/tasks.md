@@ -6,18 +6,18 @@
 
 ## 1. Unique parent slug (D1; tests first, each citing the new Requirement)
 
-- [ ] 1.1 `planDiscovery` builds `parentSlug` as `SystemSlug(project or repoPath) + "-" + 8 hex of sha256(url+path)`.
+- [x] 1.1 `planDiscovery` builds `parentSlug` as `SystemSlug(project or repoPath) + "-" + 8 hex of sha256(url+path)`.
   Tests: two same-folder `git` parents with distinct URLs build disjoint names and identical ast project/version;
   two `git` parents declaring one `project` in different folders build disjoint names; the slug is a literal for a fixed key (independent
   oracle: `printf '%s' <key> | shasum -a 256`); a second boot of the same declaration builds the same names.
-- [ ] 1.2 Update the `internal/subwatch` package doc and the `followRemovals` warning text (D4).
+- [x] 1.2 Update the `internal/subwatch` package doc and the `followRemovals` warning text (D4).
 
 ## 2. Removals across the rename and the #913 edges (D2, D3)
 
-- [ ] 2.1 Steady state over the two-clone fixture (both orders): fork's removal leaves upstream enabled with nothing
+- [x] 2.1 Steady state over the two-clone fixture (both orders): fork's removal leaves upstream enabled with nothing
   removed; edge 1 (upstream checkout missing, and upstream source dropped) while the fork moves its pin → carried;
   edge 2 (fork tree emptied, then initialized while running) → `Removed` names `lib`, no pending `added`.
-- [ ] 2.2 D3 in `localRoots` (step 1 folder name; step 2 unique whole-segment tail of the stored root, a listed
+- [x] 2.2 D3 in `localRoots` (step 1 folder name; step 2 unique whole-segment tail of the stored root, a listed
   link or beneath a listed empty link, whose full legacy suffix from an extracted `subwatch.Suffix` ends the old
   name), and `notePath` reads held names' roots through it. Upgrade-boot tests from a hand-written old-slug record and
   config, for both pairs (one folder name; `git` sources `/work/app` and `/work/app-fork` declaring project `app`),
@@ -31,7 +31,7 @@
 
 ## 3. Docs and close
 
-- [ ] 3.1 README "Branch and submodule discovery": remove the #913 shared-name limits; add an upgrade note (one-time
+- [x] 3.1 README "Branch and submodule discovery": remove the #913 shared-name limits; add an upgrade note (one-time
   rename of submodule components, one re-index of enabled ones under the same IDs, new names in status and
   `remove_source`). ADR-0012 stays as written (its `via-<parent>-<path>` form is unchanged).
 - [ ] 3.2 `task verify` green; archive the change after the approving review record.
