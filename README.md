@@ -523,6 +523,31 @@ reports `listing_failed` and keeps what it had. A source whose path is a
 subdirectory of another repository reports `refused`: the branches and
 submodules discovered for it alone stop starting at the next boot.
 
+A discovered submodule component you remove at run time stays removed when the
+parent moves the submodule's pin: the next boot puts the new pin's component of
+that kind (code, docs or config) in disabled and deletes the old pin's. While the
+submodule's tree is empty (a clone without `--recurse-submodules`, before
+`git submodule update --init --recursive`), boot keeps those removals, nested
+submodules included. A submodule whose components are all removed never shows
+as pending in `discovery`.
+
+Two local `path` sources with the same folder name (for example
+`/work/upstream/app` and `/work/fork/app`) share one component per submodule
+once both pin the same commit. A removal is kept for that shared component only
+when every parent removed it, removing the shared component stops it for both,
+and boot logs a warning naming the parents. Two more limits apply to such a
+shared component that you removed:
+
+- If the other parent is absent at the boot that moves this parent's pin (its
+  checkout is missing, or you dropped that source), the removal can be lost and
+  the new pin's components come back enabled.
+- If this parent's submodule tree is emptied (`git submodule deinit`, or a clone
+  without `--recurse-submodules`), the removal is kept, but initializing the
+  submodule while SemSource runs can show it as a pending `added` in
+  `discovery` and set `restart_required`.
+
+Issue #914 gives each parent its own names, which removes all of these limits.
+
 To ingest several branches of one remote repository, keep one entry for the
 default branch with no `branch` and list only the other branches in one `repo`
 source's `branches`, not one `git` or `repo` entry per branch. Two path-less `git`/`repo`

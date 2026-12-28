@@ -70,6 +70,9 @@ func checkDiscoveryCollisions(ctx context.Context, effective semconfig.Component
 		if have, ok := effective[c.Instance]; ok && !have.Enabled {
 			continue // reconcile leaves a runtime removal in place
 		}
+		if !plan.desired[c.Instance].Enabled {
+			continue // a runtime removal carried to a moved pin
+		}
 		c.Pin = pins[c.Instance]
 		discovered = append(discovered, c)
 	}

@@ -248,6 +248,56 @@ func TestCheckDiscovery_Submodules(t *testing.T) {
 	}
 }
 
+// TestCheckDiscovery_FullyRemovedSubmodule: a submodule path boot marked
+// fully removed (every kind disabled by runtime removals) is reported
+// pending for no change, since a restart starts and stops nothing for it,
+// while each other path keeps its report.
+//
+// spec: source-discovery / Runtime discovery is read-only and reports what a restart would change
+func TestCheckDiscovery_FullyRemovedSubmodule(t *testing.T) {
+	sub := discoveryRepo(t)
+	parent := discoveryRepo(t)
+	discoveryGit(t, parent, "-c", "protocol.file.allow=always", "submodule", "add", sub, "libs/sub")
+	discoveryGit(t, parent, "-c", "protocol.file.allow=always", "submodule", "add", sub, "libs/kept")
+	discoveryGit(t, parent, "commit", "-m", "add submodules")
+	boot, err := subwatch.Pins(context.Background(), parent)
+	if err != nil || len(boot) != 2 {
+		t.Fatalf("boot pins = %v, %v", boot, err)
+	}
+	moved := "0000000000000000 other"
+	for _, tc := range []struct {
+		name     string
+		admitted map[string]string
+		removed  map[string]bool
+		want     []DiscoveryChange
+	}{
+		{"moved pin of a fully removed path", map[string]string{"libs/sub": moved, "libs/kept": boot["libs/kept"]},
+			map[string]bool{"libs/sub": true}, nil},
+		{"populated while running", map[string]string{"libs/kept": boot["libs/kept"]},
+			map[string]bool{"libs/sub": true}, nil},
+		{"link gone", map[string]string{"libs/sub": boot["libs/sub"], "libs/kept": boot["libs/kept"], "libs/gone": moved},
+			map[string]bool{"libs/gone": true}, nil},
+		{"each path judged alone", map[string]string{"libs/sub": moved, "libs/kept": moved},
+			map[string]bool{"libs/sub": true}, []DiscoveryChange{{Kind: "submodule", Name: "libs/kept", Change: "changed"}}},
+		{"a partly removed path still reports", map[string]string{"libs/sub": moved, "libs/kept": boot["libs/kept"]},
+			nil, []DiscoveryChange{{Kind: "submodule", Name: "libs/sub", Change: "changed"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := DiscoveryWatch{RepoPath: parent, Removed: tc.removed, DiscoveryState: config.DiscoveryState{
+				Source: parent, Kind: "submodule", State: config.DiscoveryOK, Admitted: tc.admitted,
+			}}
+			got := checkDiscovery(context.Background(), []DiscoveryWatch{w})
+			pending := got.Sources[0].Pending
+			if len(pending) == 0 {
+				pending = nil
+			}
+			if got.RestartRequired != (tc.want != nil) || !reflect.DeepEqual(pending, tc.want) {
+				t.Fatalf("got restart=%v pending=%+v; want %+v", got.RestartRequired, got.Sources[0].Pending, tc.want)
+			}
+		})
+	}
+}
+
 // TestDiscoveryStatusBlock pins task 4.2: the running check's result is the
 // discovery block on the served status (which /source-manifest/status and
 // source_status both return), and the block is absent when no source
