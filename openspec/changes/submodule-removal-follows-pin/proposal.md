@@ -1,7 +1,7 @@
 # A runtime removal of a discovered submodule follows it across pin moves
 
 Approved-by:
-Judged-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:b55917ff412c
 
 Track: design (adds `source-discovery` Requirements, changes another, and changes the boot reconcile path in `cmd/semsource/discovery.go`).
 
