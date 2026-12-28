@@ -65,11 +65,11 @@ the config's requested model is not proof of the served model. The same real pro
 Neural runs record provider request counters before ingestion and after cold/warm queries to prove actual use, and
 exercise a paraphrase whose expected answer is the north-depot document passage.
 `TestProviderFailureAndRecovery` adds a separate run through an owned HTTP proxy that counts document and query
-texts by `input_type`. It asserts SemEngine alpha.7's behaviour: an outage answers from words and says so
+texts by `input_type`. It asserts SemEngine's behaviour: an outage answers from words and says so
 (`merge.honoured: false` on `searchGraph`, `provenance: lexical` on fusion) rather than failing; an embedding that
 failed during the outage degrades the semantic index; a stalled provider is bounded by `mergedSearch`'s 4 s wait;
-recovery merges again; the failed embedding is not retried until a restart (semengine#724); and a restart embeds
-stored entities again, not only the failed ones (semengine#722). It records evidence under `provider-faults/`.
+recovery merges again; the failed embedding is retried after recovery with no restart (semengine#724); and a restart
+keeps the stored vectors instead of embedding the passages again (semengine#722). It records evidence under `provider-faults/`.
 The 0.2.1 provider identity and the run reports are in `docs/testing/setup-03a/tier1-*.json`.
 The proxy never modifies the shared provider container or its served model.
 
