@@ -43,6 +43,13 @@ Boot discovery SHALL build a submodule's instance names from a parent slug uniqu
 - **THEN** after the first boot the shared name is held, the fork's status lists `lib` as removed, and the runtime check reports nothing pending for it
 - **AND** after the restart the fork's `lib` components under its new names are disabled and the shared name is gone
 
+#### Scenario: The upgrade keeps a removal of a nested link beneath an empty link
+
+- **GIVEN** a configuration written before this change for `git` sources `/work/app` and `/work/app-fork` both declaring `project` `app`, whose submodule `a` links `sub-b`, with the shared `a/sub-b` name disabled by a runtime removal and its stored root under `/work/app`
+- **WHEN** upstream is dropped, the fork is re-cloned without submodules, SemSource boots with this change, the submodules are then initialized recursively while SemSource runs, and SemSource restarts
+- **THEN** after the first boot the shared `a/sub-b` name is held, the fork's status lists `a/sub-b` as removed, and the runtime check reports no pending `added` for `a/sub-b`
+- **AND** after the restart all three of the fork's `a/sub-b` components under its new names are disabled and the shared name is gone
+
 #### Scenario: The upgrade re-indexes an enabled submodule once under the same IDs
 
 - **GIVEN** a configuration written before this change with a parent's `lib` components enabled under the old names

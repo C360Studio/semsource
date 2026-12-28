@@ -69,16 +69,17 @@ through the same mapping, so `Removed` names the local path:
    rest is read as a path beneath `o.root`; the first that matches a name this boot builds, or lies beneath an empty
    link, wins. This also places a nested link beneath an empty one, whose path the inventory cannot list.
 2. **Legacy link suffix** (any shared name): the old name was built by this parent before upgrade, so it ends in
-   `-` + the slug of `subwatch.Suffix(legacySlug, link)`, where `legacySlug` is today's slug
-   (`SystemSlug(project or repoPath)`) and `link` one of this parent's listed links, materialized or empty.
-   `subwatch.Suffix` is today's suffix construction, extracted so both callers share it. When exactly one link's
-   legacy suffix ends the old name, the root maps to `o.root/<link>`; with none or several, it stays unmapped. No
-   mapping is persisted: the old name and this boot's inventory are enough.
+   `-` + the slug of `subwatch.Suffix(legacySlug, rel)`, where `legacySlug` is today's slug
+   (`SystemSlug(project or repoPath)`) and `rel` the link's path. `subwatch.Suffix` is today's suffix construction,
+   extracted so both callers share it. The candidates are the whole-segment tails of the stored root that are one
+   of this parent's listed links (materialized or empty) or lie beneath a listed empty link (a hidden descendant,
+   which the inventory cannot list: judge round 2). A tail whose full legacy suffix ends the old name is accepted
+   when it is the only one; the root then maps to `o.root/<tail>`. With none or several, it stays unmapped. No
+   hyphen is decoded and no mapping is persisted: the stored root, the old name and this boot's inventory suffice.
 
-Limit: a nested link beneath an **empty** link, in checkouts of different folder names, with the other parent
-absent, is not listed, so step 2 cannot place it. Such a name is held while its suffix begins with an empty link's
-legacy suffix, keeping its removal recorded until the tree is populated (then step 2 carries it); while held,
-`Removed` cannot name its path (a `// shortcut:` in code).
+Both steps feed holding (`beneathAny(o.empty)`), matching and `Removed` alike, so a removed nested link beneath an
+empty one is held at its own path, listed in `Removed`, reported as nothing pending after a recursive init, and
+carried at the next boot. An enabled ancestor may still be reported pending; that is correct.
 
 ### D4. The shared-name branch stays as a guard
 
@@ -111,5 +112,7 @@ warning drops its `#914` reference. The #913 requirement on shared names is remo
   `/work/app` and `/work/app-fork`), fork first, upstream listed last so its root is stored: shared name disabled with
   upstream present, with upstream dropped and the pin moved, with upstream's checkout missing → all three kinds
   disabled under the fork's new names, old names gone; the fork's tree empty (deinit) → held, `Removed` names `lib`,
-  a runtime init reports nothing pending, restart carries; shared name enabled → new names enabled. Each is followed
-  by a second boot that writes nothing. Ambiguous legacy suffixes (links `a-b` and `a/b`) map nothing.
+  a runtime init reports nothing pending, restart carries; shared name enabled → new names enabled. Nested, over the
+  `a`/`sub-b` fixture with the `/work/app` + `/work/app-fork` pair, `a/sub-b` removed, upstream dropped, plain clone
+  of the fork → held, `Removed` has `a/sub-b`, recursive init reports no `added` for it, restart carries all three
+  kinds. Each is followed by a second boot that writes nothing. Ambiguous tails (links `a-b` and `a/b`) map nothing.

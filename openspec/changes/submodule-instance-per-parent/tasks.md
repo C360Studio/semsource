@@ -17,15 +17,17 @@
 - [ ] 2.1 Steady state over the two-clone fixture (both orders): fork's removal leaves upstream enabled with nothing
   removed; edge 1 (upstream checkout missing, and upstream source dropped) while the fork moves its pin → carried;
   edge 2 (fork tree emptied, then initialized while running) → `Removed` names `lib`, no pending `added`.
-- [ ] 2.2 D3 in `localRoots` (step 1 folder name, step 2 unique legacy link suffix via an extracted
-  `subwatch.Suffix`), and `notePath` reads held names' roots through it; a nested link beneath an empty link is held
-  by its legacy-suffix prefix (`// shortcut:`). Upgrade-boot tests from a hand-written old-slug record and config, for
-  both pairs (one folder name; `git` sources `/work/app` and `/work/app-fork` declaring project `app`), fork first
-  and upstream listed last: upstream present; upstream dropped with the pin moved; upstream's checkout missing →
-  all three kinds disabled under the fork's new names and old names gone; fork tree deinit'd with upstream dropped →
-  held, `Removed` names `lib`, a runtime init reports nothing pending, restart carries; shared name enabled → new
-  names enabled. Each followed by a second boot that writes nothing. Two links whose legacy suffixes are equal map
-  nothing.
+- [ ] 2.2 D3 in `localRoots` (step 1 folder name; step 2 unique whole-segment tail of the stored root, a listed
+  link or beneath a listed empty link, whose full legacy suffix from an extracted `subwatch.Suffix` ends the old
+  name), and `notePath` reads held names' roots through it. Upgrade-boot tests from a hand-written old-slug record and
+  config, for both pairs (one folder name; `git` sources `/work/app` and `/work/app-fork` declaring project `app`),
+  fork first and upstream listed last: upstream present; upstream dropped with the pin moved; upstream's checkout
+  missing → all three kinds disabled under the fork's new names and old names gone; fork tree deinit'd with upstream
+  dropped → held, `Removed` names `lib`, a runtime init reports nothing pending, restart carries; shared name enabled
+  → new names enabled. Nested, over the `TestSubmoduleRemovalHeldBeneathEmptyAncestor` layout with the project pair:
+  `a/sub-b` removed (all three kinds), upstream dropped, plain clone of the fork → `Removed` contains `a/sub-b`, a
+  recursive init reports no `added` for `a/sub-b` (an enabled `a` may be pending), restart carries all three kinds.
+  Each followed by a second boot that writes nothing. Two candidate tails whose legacy suffixes are equal map nothing.
 
 ## 3. Docs and close
 
