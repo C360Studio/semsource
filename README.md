@@ -546,7 +546,7 @@ shared component that you removed:
   submodule while SemSource runs can show it as a pending `added` in
   `discovery` and set `restart_required`.
 
-#914 gives each parent its own names, which removes all of these limits.
+Issue #914 gives each parent its own names, which removes all of these limits.
 
 To ingest several branches of one remote repository, keep one entry for the
 default branch with no `branch` and list only the other branches in one `repo`
