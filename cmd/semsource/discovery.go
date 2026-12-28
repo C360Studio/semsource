@@ -531,8 +531,12 @@ func (o *discoveryOwner) byLegacySuffix(name, r string) string {
 		return ""
 	}
 	segs := strings.Split(filepath.ToSlash(r), "/")
+	first := 1 // an absolute root's first segment is empty
+	if !filepath.IsAbs(r) {
+		first = 0 // a root of a parent declared as "." is the link path itself (review round 1)
+	}
 	var found string
-	for i := 1; i < len(segs); i++ {
+	for i := first; i < len(segs); i++ {
 		tail := strings.Join(segs[i:], "/")
 		local := filepath.Join(o.root, filepath.FromSlash(tail))
 		if !slices.Contains(o.links, tail) && !beneathAny([]string{local}, o.empty) {
@@ -605,8 +609,13 @@ func (o *discoveryOwner) match(factory string, roots []string) string {
 	return ""
 }
 
-// within reports whether path is dir or inside it, by whole segments.
+// within reports whether path is dir or inside it, by whole segments. Paths
+// are cleaned, so beneath "." (a parent declared as the working directory)
+// is every relative path that does not climb out of it.
 func within(path, dir string) bool {
+	if dir == "." {
+		return !filepath.IsAbs(path) && path != ".." && !strings.HasPrefix(path, ".."+string(filepath.Separator))
+	}
 	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 

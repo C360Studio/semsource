@@ -28,9 +28,16 @@ import (
 const (
 	pairFolder  = "one folder name"
 	pairProject = "one project"
+	// pairRelative is pairProject run from upstream's checkout, declared as
+	// path "." beside "../app-fork": stored roots carry no checkout prefix
+	// (review round 1).
+	pairRelative = "one project, upstream at ."
 )
 
-var pairs = []string{pairFolder, pairProject}
+var (
+	pairs        = []string{pairFolder, pairProject}
+	upgradePairs = []string{pairFolder, pairProject, pairRelative}
+)
 
 // sharedFixture is two clones of the pin fixture's parent declared as git
 // sources of one pair.
@@ -51,18 +58,26 @@ func newSharedFixture(t *testing.T, pair string, forkFirst bool) *sharedFixture 
 	root := t.TempDir()
 	s := &sharedFixture{pinFixture: newPinFixture(t), pair: pair, forkFirst: forkFirst,
 		upstream: filepath.Join(root, "upstream", "app"), fork: filepath.Join(root, "fork", "app")}
-	if pair == pairProject {
+	if pair != pairFolder {
 		s.upstream, s.fork = filepath.Join(root, "app"), filepath.Join(root, "app-fork")
 	}
 	s.clone(t, s.fork, true)
 	s.moveLib(t, s.v2)
 	s.clone(t, s.upstream, true)
+	if pair == pairRelative {
+		t.Chdir(s.upstream)
+		s.upstream, s.fork = ".", filepath.Join("..", "app-fork")
+	}
 	return s
 }
 
 // clone replaces dir with a fresh clone of p, recursive or plain.
 func (s *sharedFixture) clone(t *testing.T, dir string, recursive bool) {
 	t.Helper()
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +96,12 @@ func (s *sharedFixture) clone(t *testing.T, dir string, recursive bool) {
 func (s *sharedFixture) declared() []config.SourceEntry {
 	entry := func(dir, url string) config.SourceEntry {
 		e := config.SourceEntry{Type: "git", Path: dir, Languages: []string{"go"}}
-		if s.pair == pairProject {
+		switch s.pair {
+		case pairProject:
 			e.Project = "app"
-		} else {
+		case pairRelative:
+			e.Project, e.URL = "app", url
+		default:
 			e.URL = url
 		}
 		return e
@@ -472,7 +490,7 @@ func wantGone(t *testing.T, step string, store *reconcileStore, ls linkState) {
 //
 // spec: source-discovery / Each parent source owns its submodule instance names
 func TestSubmoduleUpgradeKeepsRemovals(t *testing.T) {
-	for _, pair := range pairs {
+	for _, pair := range upgradePairs {
 		t.Run(pair+"/upstream present", func(t *testing.T) {
 			s, store, shared := upgraded(t, pair, "lib", allKinds...)
 			ws := s.boot(t, store)
@@ -520,6 +538,9 @@ func TestSubmoduleUpgradeKeepsRemovals(t *testing.T) {
 			})
 		}
 		t.Run(pair+"/upstream checkout missing", func(t *testing.T) {
+			if pair == pairRelative {
+				t.Skip("upstream's checkout is the working directory")
+			}
 			s, store, shared := upgraded(t, pair, "lib", allKinds...)
 			if err := os.RemoveAll(s.upstream); err != nil {
 				t.Fatal(err)
@@ -557,7 +578,7 @@ func TestSubmoduleUpgradeKeepsRemovals(t *testing.T) {
 // spec: source-discovery / Each parent source owns its submodule instance names
 // spec: source-discovery / Runtime discovery is read-only and reports what a restart would change
 func TestSubmoduleUpgradeKeepsRemovalOfEmptiedLink(t *testing.T) {
-	for _, pair := range pairs {
+	for _, pair := range upgradePairs {
 		for _, rel := range []string{"lib", "a/sub-b"} {
 			t.Run(pair+"/"+rel, func(t *testing.T) {
 				s, store, shared := upgraded(t, pair, rel, allKinds...)
@@ -622,5 +643,29 @@ func TestLegacySuffixMapping(t *testing.T) {
 	amb := &discoveryOwner{root: fp("/w/app-fork"), legacy: "app", links: []string{"lib", "via-app/lib"}}
 	if got := amb.byLegacySuffix("ast-source-p-via-app-via-app-lib", fp("/w/app/via-app/lib")); got != "" {
 		t.Errorf("ambiguous tails mapped to %q; want none", got)
+	}
+}
+
+// TestWithinWorkingDirectory pins the segment rule for a parent declared as
+// ".", whose cleaned roots carry no checkout prefix (review round 1).
+//
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestWithinWorkingDirectory(t *testing.T) {
+	fp := filepath.FromSlash
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"lib", true},
+		{"a/sub-b", true},
+		{".", true},
+		{"..", false},
+		{"../app-fork/lib", false},
+		{"/w/app/lib", false},
+		{"..lib", true}, // a folder named "..lib", not a climb
+	} {
+		if got := within(fp(tc.path), "."); got != tc.want {
+			t.Errorf("within(%q, \".\") = %v; want %v", tc.path, got, tc.want)
+		}
 	}
 }

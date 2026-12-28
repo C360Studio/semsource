@@ -34,4 +34,16 @@
 - [x] 3.1 README "Branch and submodule discovery": remove the #913 shared-name limits; add an upgrade note (one-time
   rename of submodule components, one re-index of enabled ones under the same IDs, new names in status and
   `remove_source`). ADR-0012 stays as written (its `via-<parent>-<path>` form is unchanged).
-- [ ] 3.2 `task verify` green; archive the change after the approving review record.
+
+## 4. Review round 1 (REQUEST CHANGES at cbcb42a)
+
+- [x] 4.1 A parent declared as path `.` stores roots with no checkout prefix (`lib`): `byLegacySuffix` takes the
+  whole relative root as a candidate tail (segment zero), and `within` treats every relative path that does not
+  climb out as beneath `.`, so the listed-parent mapping applies too. `TestSubmoduleUpgradeKeepsRemovals` and
+  `TestSubmoduleUpgradeKeepsRemovalOfEmptiedLink` run the relative pair (`.` and `../app-fork`, one project) for
+  upstream present, dropped plus pin move, enabled, deinit and nested recursive init; `TestWithinWorkingDirectory`
+  pins the rule over literals.
+
+## 5. Close
+
+- [ ] 5.1 `task verify` green; archive the change after the approving review record.
