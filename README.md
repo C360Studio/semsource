@@ -535,8 +535,18 @@ Two local `path` sources with the same folder name (for example
 `/work/upstream/app` and `/work/fork/app`) share one component per submodule
 once both pin the same commit. A removal is kept for that shared component only
 when every parent removed it, removing the shared component stops it for both,
-and boot logs a warning naming the parents (#914 tracks giving each parent its
-own names).
+and boot logs a warning naming the parents. Two more limits apply to such a
+shared component that you removed:
+
+- If the other parent is absent at the boot that moves this parent's pin (its
+  checkout is missing, or you dropped that source), the removal can be lost and
+  the new pin's components come back enabled.
+- If this parent's submodule tree is emptied (`git submodule deinit`, or a clone
+  without `--recurse-submodules`), the removal is kept, but initializing the
+  submodule while SemSource runs can show it as a pending `added` in
+  `discovery` and set `restart_required`.
+
+#914 gives each parent its own names, which removes all of these limits.
 
 To ingest several branches of one remote repository, keep one entry for the
 default branch with no `branch` and list only the other branches in one `repo`
