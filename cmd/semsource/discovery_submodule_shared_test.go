@@ -3,46 +3,88 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	semconfig "github.com/c360studio/semengine/config"
+	"github.com/c360studio/semengine/types"
 
 	"github.com/c360studio/semsource/config"
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/sourcespawn"
 	sourcemanifest "github.com/c360studio/semsource/processor/source-manifest"
 )
 
-// sharedFixture is two clones of the pin fixture's parent with one folder
-// name, upstream/app and fork/app, declared as path sources: their links
-// build one submodule instance name whenever they reach one pin (#914).
+// The two parent pairs that built one submodule instance name before #914
+// and that `semsource validate` admits: a fork and its upstream cloned side
+// by side under one folder name, each a git source with its own url; and two
+// git sources of different folders declaring one project.
+const (
+	pairFolder  = "one folder name"
+	pairProject = "one project"
+	// pairRelative is pairProject run from upstream's checkout, declared as
+	// path "." beside "../app-fork": stored roots carry no checkout prefix
+	// (review round 1).
+	pairRelative = "one project, upstream at ."
+	// pairWorktree runs from the fork's checkout, declared as path ".",
+	// with upstream a linked worktree of it at ".worktrees/review", one
+	// project: the stored roots lie inside the receiving checkout (review
+	// round 2).
+	pairWorktree = "one project, upstream a linked worktree"
+	// pairWorktreeAbs is pairWorktree declared by absolute paths.
+	pairWorktreeAbs = "one project, upstream a linked worktree, absolute"
+)
+
+var (
+	pairs        = []string{pairFolder, pairProject}
+	upgradePairs = []string{pairFolder, pairProject, pairRelative, pairWorktree, pairWorktreeAbs}
+)
+
+// sharedFixture is two clones of the pin fixture's parent declared as git
+// sources of one pair.
 type sharedFixture struct {
 	*pinFixture
+	pair           string
 	upstream, fork string
 	forkFirst      bool
+	dropUpstream   bool
+	forkProject    string // set: the fork declares this project
 	log            bytes.Buffer
 }
 
 // newSharedFixture clones the fork with lib at v1 and upstream with lib at
-// v2, so the two start with distinct names.
-func newSharedFixture(t *testing.T, forkFirst bool) *sharedFixture {
+// v2.
+func newSharedFixture(t *testing.T, pair string, forkFirst bool) *sharedFixture {
 	t.Helper()
 	root := t.TempDir()
-	s := &sharedFixture{pinFixture: newPinFixture(t), forkFirst: forkFirst,
+	s := &sharedFixture{pinFixture: newPinFixture(t), pair: pair, forkFirst: forkFirst,
 		upstream: filepath.Join(root, "upstream", "app"), fork: filepath.Join(root, "fork", "app")}
+	if pair != pairFolder {
+		s.upstream, s.fork = filepath.Join(root, "app"), filepath.Join(root, "app-fork")
+	}
 	s.clone(t, s.fork, true)
 	s.moveLib(t, s.v2)
 	s.clone(t, s.upstream, true)
+	if pair == pairRelative {
+		t.Chdir(s.upstream)
+		s.upstream, s.fork = ".", filepath.Join("..", "app-fork")
+	}
 	return s
 }
 
 // clone replaces dir with a fresh clone of p, recursive or plain.
 func (s *sharedFixture) clone(t *testing.T, dir string, recursive bool) {
 	t.Helper()
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -56,21 +98,44 @@ func (s *sharedFixture) clone(t *testing.T, dir string, recursive bool) {
 	subGit(t, filepath.Dir(dir), append(args, s.p, dir)...)
 }
 
-// boot runs boot-time discovery over both sources in the fixture's order and
-// returns each one's submodule watch by checkout.
+// declared is the two sources in the fixture's order, without upstream once
+// it is dropped.
+func (s *sharedFixture) declared() []config.SourceEntry {
+	entry := func(dir, url string) config.SourceEntry {
+		e := config.SourceEntry{Type: "git", Path: dir, Languages: []string{"go"}}
+		switch s.pair {
+		case pairProject:
+			e.Project = "app"
+		case pairRelative:
+			e.Project, e.URL = "app", url
+		case pairWorktree, pairWorktreeAbs:
+			e.Project = "app"
+		default:
+			e.URL = url
+		}
+		return e
+	}
+	up, fork := entry(s.upstream, "https://example.com/acme/app"), entry(s.fork, "https://example.com/fork/app")
+	if s.forkProject != "" {
+		fork.Project = s.forkProject
+	}
+	out := []config.SourceEntry{up, fork}
+	if s.forkFirst {
+		out = []config.SourceEntry{fork, up}
+	}
+	if s.dropUpstream {
+		out = []config.SourceEntry{fork}
+	}
+	return out
+}
+
+// boot runs boot-time discovery over the declared sources and returns each
+// one's submodule watch by checkout.
 func (s *sharedFixture) boot(t *testing.T, store *reconcileStore) map[string]sourcemanifest.DiscoveryWatch {
 	t.Helper()
-	paths := []string{s.upstream, s.fork}
-	if s.forkFirst {
-		paths = []string{s.fork, s.upstream}
-	}
-	var declared []config.SourceEntry
-	for _, p := range paths {
-		declared = append(declared, config.SourceEntry{Type: "repo", Path: p, Languages: []string{"go"}})
-	}
 	s.log.Reset()
 	watches, err := admitDiscovered(context.Background(), &config.Config{Namespace: "acme"},
-		&config.ExpandResult{Declared: declared}, semconfig.ComponentConfigs{}, store,
+		&config.ExpandResult{Declared: s.declared()}, semconfig.ComponentConfigs{}, store,
 		slog.New(slog.NewTextHandler(&s.log, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -82,15 +147,15 @@ func (s *sharedFixture) boot(t *testing.T, store *reconcileStore) map[string]sou
 	return out
 }
 
-// lib is the lib components configured for sha whose stored root is either
-// clone's lib: a shared name stores the root of one of them.
-func (s *sharedFixture) lib(t *testing.T, store *reconcileStore, sha string) linkState {
+// linkAt is the components configured for sha whose stored root is dir's
+// link rel.
+func linkAt(t *testing.T, store *reconcileStore, dir, rel, sha string) linkState {
 	t.Helper()
+	root := filepath.Join(dir, filepath.FromSlash(rel))
 	out := linkState{}
 	for name, cc := range store.components {
 		roots, err := sourcespawn.ComponentRoots(name, cc)
-		if err != nil || len(roots) != 1 ||
-			(roots[0] != filepath.Join(s.upstream, "lib") && roots[0] != filepath.Join(s.fork, "lib")) {
+		if err != nil || len(roots) != 1 || roots[0] != root {
 			continue
 		}
 		c := string(cc.Config)
@@ -98,7 +163,7 @@ func (s *sharedFixture) lib(t *testing.T, store *reconcileStore, sha string) lin
 			continue
 		}
 		if prev, dup := out[cc.Name]; dup {
-			t.Fatalf("two %s components at %s: %s and %s", cc.Name, sha[:12], prev.name, name)
+			t.Fatalf("%s: two %s components at %s: %s and %s", root, cc.Name, sha[:12], prev.name, name)
 		}
 		out[cc.Name] = linkComponent{name, cc.Enabled, c}
 	}
@@ -115,192 +180,282 @@ func removeKinds(t *testing.T, store *reconcileStore, ls linkState, kinds ...str
 	}
 }
 
-// wantWarned checks the boot logged the shared-name warning naming both
-// parents and the names of ls of each kind given.
-func (s *sharedFixture) wantWarned(t *testing.T, step string, ls linkState, kinds ...string) {
+// wantQuietRestart checks a boot writes nothing.
+func (s *sharedFixture) wantQuietRestart(t *testing.T, step string, store *reconcileStore) {
 	t.Helper()
-	log := s.log.String()
-	for _, want := range []string{"level=WARN", "shared by several parent sources", s.upstream, s.fork} {
-		if !strings.Contains(log, want) {
-			t.Errorf("%s: log lacks %q:\n%s", step, want, log)
-		}
+	store.puts, store.dels = nil, nil
+	s.boot(t, store)
+	if len(store.puts)+len(store.dels) != 0 {
+		t.Errorf("%s: a second boot wrote puts=%v deletes=%v; want none", step, store.puts, store.dels)
 	}
-	for _, k := range kinds {
-		if !strings.Contains(log, "component="+nameOf(ls, k)) {
-			t.Errorf("%s: no warning names %s:\n%s", step, nameOf(ls, k), log)
+}
+
+// legacyize rewrites the store to what a boot before #914 left: every
+// submodule name built from the parent slug of today (readable part, hash)
+// renamed to the readable part alone, so the two parents' names collapse
+// into one, stored with upstream's config (upstream listed last wrote last),
+// in the components, the record and the manifest's sources.
+func (s *sharedFixture) legacyize(t *testing.T, store *reconcileStore) {
+	t.Helper()
+	slugs := map[string]string{} // today's suffix prefix -> the legacy one
+	for _, src := range s.declared() {
+		readable := entityid.SystemSlug(src.Path)
+		if src.Project != "" {
+			readable = entityid.SystemSlug(src.Project)
+		}
+		slugs["via-"+uniqueParentSlug(readable, src.URL+src.Path)+"-"] = "via-" + readable + "-"
+	}
+	rename := func(n string) string {
+		for now, legacy := range slugs {
+			if strings.Contains(n, now) {
+				return strings.Replace(n, now, legacy, 1)
+			}
+		}
+		return n
+	}
+	underUpstream := func(name string, cc types.ComponentConfig) bool {
+		roots, err := sourcespawn.ComponentRoots(name, cc)
+		return err == nil && len(roots) == 1 && within(roots[0], s.upstream)
+	}
+	out := semconfig.ComponentConfigs{}
+	for name, cc := range store.components {
+		legacy := rename(name)
+		if have, dup := out[legacy]; dup && underUpstream(legacy, have) {
+			continue
+		}
+		out[legacy] = cc
+	}
+	m := manifestOf(t, store)
+	for i, r := range m.Discovered {
+		var names []string
+		for _, n := range r.Components {
+			names = append(names, rename(n))
+		}
+		slices.Sort(names)
+		m.Discovered[i].Components = slices.Compact(names)
+	}
+	var sources []sourcemanifest.ManifestSource
+	seen := map[string]int{}
+	for _, src := range m.Sources {
+		src.InstanceSuffix = rename(src.InstanceSuffix)
+		k := src.Type + " " + src.InstanceSuffix
+		if i, dup := seen[k]; dup && src.InstanceSuffix != "" {
+			if within(src.Path+strings.Join(src.Paths, ""), s.upstream) {
+				sources[i] = src
+			}
+			continue
+		}
+		seen[k] = len(sources)
+		sources = append(sources, src)
+	}
+	m.Sources = sources
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := out["source-manifest"]
+	manifest.Config = raw
+	out["source-manifest"] = manifest
+	store.components = out
+}
+
+// TestSubmoduleNamesPerParent: two parents that built one submodule instance
+// name before #914 each build their own now, the same entity-ID inputs
+// (project and version) under both, and the names hold across restarts.
+//
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestSubmoduleNamesPerParent(t *testing.T) {
+	for _, pair := range pairs {
+		t.Run(pair, func(t *testing.T) {
+			s := newSharedFixture(t, pair, false)
+			s.clone(t, s.fork, true) // both at v2
+			store := newPinStore(t)
+			s.boot(t, store)
+			up, fork := linkAt(t, store, s.upstream, "lib", s.v2), linkAt(t, store, s.fork, "lib", s.v2)
+			wantLink(t, "upstream", up, s.v2)
+			wantLink(t, "fork", fork, s.v2)
+			for _, k := range allKinds {
+				if up[k].name == fork[k].name {
+					t.Errorf("%s: both parents build %s", k, up[k].name)
+				}
+			}
+			var upAST, forkAST struct{ Project, Version string }
+			for _, c := range []struct {
+				raw string
+				to  *struct{ Project, Version string }
+			}{{up["ast-source"].config, &upAST}, {fork["ast-source"].config, &forkAST}} {
+				var cfg struct {
+					WatchPaths []struct {
+						Project string `json:"project"`
+						Version string `json:"version"`
+					} `json:"watch_paths"`
+				}
+				if err := json.Unmarshal([]byte(c.raw), &cfg); err != nil || len(cfg.WatchPaths) != 1 {
+					t.Fatalf("ast config %s: %v", c.raw, err)
+				}
+				c.to.Project, c.to.Version = cfg.WatchPaths[0].Project, cfg.WatchPaths[0].Version
+			}
+			if upAST != forkAST || upAST.Version != s.v2[:12] {
+				t.Errorf("ast identity inputs upstream %+v, fork %+v; want equal at version %s", upAST, forkAST, s.v2[:12])
+			}
+			s.wantQuietRestart(t, "names", store)
+		})
+	}
+}
+
+// TestUniqueParentSlug pins the slug over literals: the readable part, then
+// the first 8 hex of the SHA-256 of the source key, from
+// `printf '%s' <key> | shasum -a 256`.
+//
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestUniqueParentSlug(t *testing.T) {
+	for _, tc := range []struct{ readable, key, want string }{
+		{"app", "https://example.com/acme/app/work/upstream/app", "app-d825be24"},
+		{"app", "https://example.com/fork/app/work/fork/app", "app-657db31b"},
+		{"app", "/work/app", "app-70467eff"},
+		{"app", "/work/app-fork", "app-26d8e7bb"},
+	} {
+		if got := uniqueParentSlug(tc.readable, tc.key); got != tc.want {
+			t.Errorf("uniqueParentSlug(%q, %q) = %q; want %q", tc.readable, tc.key, got, tc.want)
 		}
 	}
 }
 
-// wantRemoved checks no watch names a removed path outside its own
-// checkout, and that upstream's names lib exactly when want.
-func wantRemoved(t *testing.T, step string, ws map[string]sourcemanifest.DiscoveryWatch, upstream string, want bool) {
-	t.Helper()
-	for repo, w := range ws {
-		for rel := range w.Removed {
-			if strings.HasPrefix(rel, "..") {
-				t.Errorf("%s: %s Removed names %q, outside its checkout", step, repo, rel)
+// TestSubmoduleRemovalPerParent: a fork's runtime removal stays the fork's
+// across its move to upstream's pin, in either order, while upstream keeps
+// its components enabled and reports nothing removed; and the two #913
+// edges (#914 comment) hold in the steady state: the removal is carried when
+// upstream is absent at the move (checkout missing, or source dropped), and
+// an emptied fork tree reports lib removed, so the runtime check, which
+// drops a removed path's changes, reports no pending added for it.
+//
+// spec: source-discovery / Each parent source owns its submodule instance names
+// spec: source-discovery / A runtime removal of a submodule follows its link across pin moves
+func TestSubmoduleRemovalPerParent(t *testing.T) {
+	for _, pair := range pairs {
+		for _, forkFirst := range []bool{false, true} {
+			for _, tc := range []struct {
+				name string
+				off  []string
+			}{{"one kind", []string{"ast-source"}}, {"all kinds", allKinds}} {
+				t.Run(fmt.Sprintf("%s/forkFirst=%v/%s", pair, forkFirst, tc.name), func(t *testing.T) {
+					s := newSharedFixture(t, pair, forkFirst)
+					store := newPinStore(t)
+					s.boot(t, store)
+					old := linkAt(t, store, s.fork, "lib", s.v1)
+					removeKinds(t, store, old, tc.off...)
+
+					s.clone(t, s.fork, true) // the fork catches up to v2
+					ws := s.boot(t, store)
+					wantLink(t, "fork", linkAt(t, store, s.fork, "lib", s.v2), s.v2, tc.off...)
+					wantLink(t, "upstream", linkAt(t, store, s.upstream, "lib", s.v2), s.v2)
+					for _, k := range tc.off {
+						if _, ok := store.components[nameOf(old, k)]; ok {
+							t.Errorf("the fork's old %s %s is still in the configuration", k, nameOf(old, k))
+						}
+					}
+					if len(ws[s.upstream].Removed) != 0 {
+						t.Errorf("upstream Removed = %v; want none", ws[s.upstream].Removed)
+					}
+					if ws[s.fork].Removed["lib"] != (len(tc.off) == len(allKinds)) {
+						t.Errorf("fork Removed = %v", ws[s.fork].Removed)
+					}
+					if strings.Contains(s.log.String(), "shared by several parent sources") {
+						t.Errorf("a boot warned of a shared name:\n%s", s.log.String())
+					}
+					s.wantQuietRestart(t, "after the move", store)
+				})
 			}
 		}
 	}
-	if ws[upstream].Removed["lib"] != want {
-		t.Errorf("%s: upstream Removed = %v; want lib=%v", step, ws[upstream].Removed, want)
-	}
 }
 
-// TestSubmoduleRemovalSharedNameEnabledWins: a fork whose removed lib moves
-// to upstream's pin builds upstream's names; enabled wins, the fork's old
-// disabled envelopes are left, upstream's status is untouched, the boot
-// warns naming both parents, and a restart writes nothing. A runtime removal
-// of the shared name then keeps it off for both, with the same warning.
+// TestSubmoduleRemovalOtherParentAbsent is #913 edge 1 in the steady state.
 //
-// spec: source-discovery / A submodule instance name several parents build stays enabled unless every parent removed it
-func TestSubmoduleRemovalSharedNameEnabledWins(t *testing.T) {
-	for _, order := range []struct {
-		name      string
-		forkFirst bool
-	}{{"upstream first", false}, {"fork first", true}} {
-		for _, tc := range []struct {
-			name string
-			off  []string
-		}{{"one kind removed", []string{"ast-source"}}, {"all kinds removed", allKinds}} {
-			t.Run(order.name+"/"+tc.name, func(t *testing.T) {
-				s := newSharedFixture(t, order.forkFirst)
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestSubmoduleRemovalOtherParentAbsent(t *testing.T) {
+	for _, pair := range pairs {
+		for _, absent := range []string{"checkout missing", "source dropped"} {
+			t.Run(pair+"/"+absent, func(t *testing.T) {
+				s := newSharedFixture(t, pair, true)
+				s.clone(t, s.fork, true) // both at v2
 				store := newPinStore(t)
 				s.boot(t, store)
-				upstream := s.lib(t, store, s.v2)
-				wantLink(t, "first boot, upstream", upstream, s.v2)
-				forkOld := s.lib(t, store, s.v1)
-				wantLink(t, "first boot, fork", forkOld, s.v1)
-				removeKinds(t, store, forkOld, tc.off...)
-
-				s.clone(t, s.fork, true) // the fork catches up to v2
+				old := linkAt(t, store, s.fork, "lib", s.v2)
+				removeKinds(t, store, old, allKinds...)
+				if absent == "checkout missing" {
+					if err := os.RemoveAll(s.upstream); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					s.dropUpstream = true
+				}
+				v3 := s.addPin(t, "v3")
+				s.moveLib(t, v3)
+				s.clone(t, s.fork, true)
 				ws := s.boot(t, store)
-				shared := s.lib(t, store, s.v2)
-				wantLink(t, "after the move", shared, s.v2)
+				wantLink(t, "moved", linkAt(t, store, s.fork, "lib", v3), v3, allKinds...)
 				for _, k := range allKinds {
-					if shared[k].name != upstream[k].name {
-						t.Fatalf("fixture: fork and upstream %s names differ: %s, %s", k, shared[k].name, upstream[k].name)
+					if _, ok := store.components[nameOf(old, k)]; ok {
+						t.Errorf("the fork's old %s is still in the configuration", k)
 					}
 				}
-				for _, k := range tc.off {
-					if c, ok := store.components[nameOf(forkOld, k)]; !ok || c.Enabled {
-						t.Errorf("after the move: the fork's old disabled %s %s was not left in place", k, nameOf(forkOld, k))
-					}
+				if !ws[s.fork].Removed["lib"] {
+					t.Errorf("fork Removed = %v; want lib", ws[s.fork].Removed)
 				}
-				wantRemoved(t, "after the move", ws, s.upstream, false)
-				s.wantWarned(t, "after the move", shared, tc.off...)
-
-				store.puts, store.dels = nil, nil
-				s.boot(t, store)
-				if len(store.puts)+len(store.dels) != 0 {
-					t.Errorf("restart wrote puts=%v deletes=%v; want none", store.puts, store.dels)
-				}
-				wantLink(t, "after the restart", s.lib(t, store, s.v2), s.v2)
-
-				// A runtime removal of the shared name stops both parents; Q1
-				// keeps it off, and boot says so.
-				removeKinds(t, store, shared, allKinds...)
-				ws = s.boot(t, store)
-				wantLink(t, "already disabled", s.lib(t, store, s.v2), s.v2, allKinds...)
-				wantRemoved(t, "already disabled", ws, s.upstream, true)
-				s.wantWarned(t, "already disabled", shared, allKinds...)
+				s.wantQuietRestart(t, "moved", store)
 			})
 		}
 	}
 }
 
-// TestSubmoduleRemovalSharedNameEveryParentRemoved: when every parent that
-// builds the shared name carries a removal to it, it is disabled and every
-// old disabled envelope is deleted.
+// TestSubmoduleRemovalEmptiedTreePerParent is #913 edge 2 in the steady
+// state: deinit, a boot, init, a restart.
 //
-// spec: source-discovery / A submodule instance name several parents build stays enabled unless every parent removed it
-func TestSubmoduleRemovalSharedNameEveryParentRemoved(t *testing.T) {
-	for _, forkFirst := range []bool{false, true} {
-		s := newSharedFixture(t, forkFirst)
-		store := newPinStore(t)
-		s.boot(t, store)
-		removeKinds(t, store, s.lib(t, store, s.v2), "ast-source")
-		removeKinds(t, store, s.lib(t, store, s.v1), "ast-source")
-		oldUp, oldFork := s.lib(t, store, s.v2), s.lib(t, store, s.v1)
+// spec: source-discovery / Each parent source owns its submodule instance names
+// spec: source-discovery / Runtime discovery is read-only and reports what a restart would change
+func TestSubmoduleRemovalEmptiedTreePerParent(t *testing.T) {
+	for _, pair := range pairs {
+		t.Run(pair, func(t *testing.T) {
+			s := newSharedFixture(t, pair, true)
+			s.clone(t, s.fork, true)
+			store := newPinStore(t)
+			s.boot(t, store)
+			old := linkAt(t, store, s.fork, "lib", s.v2)
+			removeKinds(t, store, old, allKinds...)
 
-		// Both move to a third pin.
-		subWrite(t, filepath.Join(s.sub, "v3.md"), "v3\n")
-		subGit(t, s.sub, "add", ".")
-		subGit(t, s.sub, "commit", "-q", "-m", "v3")
-		v3 := subGit(t, s.sub, "rev-parse", "HEAD")
-		subGit(t, filepath.Join(s.p, "lib"), "fetch", "-q", "origin")
-		s.moveLib(t, v3)
-		s.clone(t, s.upstream, true)
-		s.clone(t, s.fork, true)
-		ws := s.boot(t, store)
-		wantLink(t, "after both moved", s.lib(t, store, v3), v3, "ast-source")
-		for _, old := range []string{nameOf(oldUp, "ast-source"), nameOf(oldFork, "ast-source")} {
-			if _, ok := store.components[old]; ok {
-				t.Errorf("forkFirst=%v: the old disabled %s is still in the configuration", forkFirst, old)
+			subGit(t, s.fork, "submodule", "deinit", "-q", "--all", "-f")
+			ws := s.boot(t, store)
+			if !ws[s.fork].Removed["lib"] {
+				t.Errorf("deinit: fork Removed = %v; want lib", ws[s.fork].Removed)
 			}
-		}
-		wantRemoved(t, "after both moved", ws, s.upstream, false)
+			if !recordHolds(t, store, nameOf(old, "ast-source")) {
+				t.Error("deinit: the fork's held names left the record")
+			}
+			wantLink(t, "deinit, upstream", linkAt(t, store, s.upstream, "lib", s.v2), s.v2)
+
+			subGit(t, s.fork, "submodule", "update", "-q", "--init", "--recursive")
+			ws = s.boot(t, store)
+			wantLink(t, "after init", linkAt(t, store, s.fork, "lib", s.v2), s.v2, allKinds...)
+			if !ws[s.fork].Removed["lib"] {
+				t.Errorf("after init: fork Removed = %v; want lib", ws[s.fork].Removed)
+			}
+			s.wantQuietRestart(t, "after init", store)
+		})
 	}
 }
 
-// TestSubmoduleRemovalSharedNameHeld: a fork whose removed lib is held by a
-// plain clone leaves upstream's names enabled and unwarned; once the fork is
-// initialized at upstream's pin, enabled wins with the warning.
-//
-// spec: source-discovery / A submodule instance name several parents build stays enabled unless every parent removed it
-// spec: source-discovery / A runtime removal of a submodule follows its link across pin moves
-func TestSubmoduleRemovalSharedNameHeld(t *testing.T) {
-	for _, forkFirst := range []bool{false, true} {
-		s := newSharedFixture(t, forkFirst)
-		store := newPinStore(t)
-		s.boot(t, store)
-		upstream := s.lib(t, store, s.v2)
-		forkOld := s.lib(t, store, s.v1)
-		removeKinds(t, store, forkOld, allKinds...)
-
-		s.clone(t, s.fork, false)
-		ws := s.boot(t, store)
-		wantLink(t, "held, upstream", s.lib(t, store, s.v2), s.v2)
-		wantLink(t, "held, fork", s.lib(t, store, s.v1), s.v1, allKinds...)
-		if !recordHolds(t, store, nameOf(forkOld, "ast-source")) {
-			t.Errorf("forkFirst=%v: the fork's held names left the record", forkFirst)
-		}
-		if !ws[s.fork].Removed["lib"] {
-			t.Errorf("forkFirst=%v: fork Removed = %v; want lib", forkFirst, ws[s.fork].Removed)
-		}
-		wantRemoved(t, "held", ws, s.upstream, false)
-		if strings.Contains(s.log.String(), "shared by several parent sources") {
-			t.Errorf("forkFirst=%v: a held fork warned:\n%s", forkFirst, s.log.String())
-		}
-
-		subGit(t, s.fork, "submodule", "update", "-q", "--init", "--recursive")
-		ws = s.boot(t, store)
-		wantLink(t, "after init", s.lib(t, store, s.v2), s.v2)
-		wantRemoved(t, "after init", ws, s.upstream, false)
-		s.wantWarned(t, "after init", upstream, allKinds...)
+// refresh brings dir to p's head with its submodules initialized: a fresh
+// recursive clone, or for the worktree pair, whose fork holds the linked
+// worktree, a pull.
+func (s *sharedFixture) refresh(t *testing.T, dir string) {
+	t.Helper()
+	if !worktreePair(s.pair) {
+		s.clone(t, dir, true)
+		return
 	}
-}
-
-// TestSubmoduleRemovalSharedNameHeldByOneBuiltByOther: a shared name the
-// operator removed stays off while the fork holds it (plain clone) and
-// upstream builds it; upstream's lib is off because of the shared removal,
-// so boot warns naming both parents.
-//
-// spec: source-discovery / A submodule instance name several parents build stays enabled unless every parent removed it
-func TestSubmoduleRemovalSharedNameHeldByOneBuiltByOther(t *testing.T) {
-	s := newSharedFixture(t, false)
-	s.moveLib(t, s.v1)
-	s.clone(t, s.upstream, true) // both at v1: one set of names
-	store := newPinStore(t)
-	s.boot(t, store)
-	shared := s.lib(t, store, s.v1)
-	removeKinds(t, store, shared, allKinds...)
-
-	s.clone(t, s.fork, false)
-	s.boot(t, store)
-	wantLink(t, "held by the fork", s.lib(t, store, s.v1), s.v1, allKinds...)
-	s.wantWarned(t, "held by the fork", shared, allKinds...)
+	subGit(t, dir, "pull", "-q", "--ff-only")
+	subGit(t, dir, "submodule", "update", "-q", "--init", "--recursive")
 }
 
 // addPin commits a new version of sub and returns its SHA, fetched into p's
@@ -314,136 +469,243 @@ func (s *sharedFixture) addPin(t *testing.T, name string) string {
 	return subGit(t, s.sub, "rev-parse", "HEAD")
 }
 
-// wantRootedAt checks each named component is stored with its root at
-// dir's lib.
-func wantRootedAt(t *testing.T, step string, store *reconcileStore, ls linkState, dir string, kinds ...string) {
+// upgraded is a fixture whose store holds what a boot before #914 left for
+// both parents at one pin: one shared name per kind for lib and a/sub-b,
+// stored with upstream's roots, the given link's kinds removed.
+func upgraded(t *testing.T, pair, rel string, off ...string) (*sharedFixture, *reconcileStore, linkState) {
 	t.Helper()
-	for _, k := range kinds {
-		name := nameOf(ls, k)
-		roots, err := sourcespawn.ComponentRoots(name, store.components[name])
-		if err != nil || len(roots) != 1 || roots[0] != filepath.Join(dir, "lib") {
-			t.Errorf("%s: %s is rooted at %v; want %s", step, name, roots, filepath.Join(dir, "lib"))
+	s := newSharedFixture(t, pair, true) // fork first, upstream last
+	s.clone(t, s.fork, true)             // both at v2
+	if worktreePair(pair) {
+		if pair == pairWorktree {
+			t.Chdir(s.fork)
+			s.fork = "."
+		}
+		s.upstream = filepath.Join(s.fork, ".worktrees", "review")
+		subGit(t, s.fork, "worktree", "add", "-q", "--detach", s.upstream, "HEAD")
+		subGit(t, s.upstream, "submodule", "update", "-q", "--init", "--recursive")
+	}
+	store := newPinStore(t)
+	s.boot(t, store)
+	s.legacyize(t, store)
+	sha := s.v2
+	if rel == "a/sub-b" {
+		sha = s.v1
+	}
+	shared := linkAt(t, store, s.upstream, rel, sha)
+	if len(shared) != len(allKinds) {
+		t.Fatalf("legacy fixture: %s = %+v; want one shared name per kind rooted at upstream", rel, shared)
+	}
+	if len(linkAt(t, store, s.fork, rel, sha)) != 0 {
+		t.Fatalf("legacy fixture: the fork still has its own %s names", rel)
+	}
+	removeKinds(t, store, shared, off...)
+	return s, store, shared
+}
+
+// wantGone checks no name of ls is in the configuration.
+func wantGone(t *testing.T, step string, store *reconcileStore, ls linkState) {
+	t.Helper()
+	for _, k := range allKinds {
+		if _, ok := store.components[nameOf(ls, k)]; ok {
+			t.Errorf("%s: the shared %s %s is still in the configuration", step, k, nameOf(ls, k))
 		}
 	}
 }
 
-// TestSubmoduleRemovalSharedNameSplit: a shared name the operator removed
-// stays removed for the parent that keeps its pin when the other moves on,
-// rooted at the parent that still builds it, across restarts; the moved
-// parent's new pin is disabled; and when the second parent follows, or both
-// move together, the removal reaches the new shared names and the old ones
-// are deleted.
+// TestSubmoduleUpgradeKeepsRemovals: the first boot after #914 renames a
+// shared name per parent and keeps its state, for both pairs, with upstream
+// present, with upstream dropped and the fork's pin moved, and with
+// upstream's checkout missing; a shared name that was enabled is renamed
+// enabled. Each is followed by a boot that writes nothing.
 //
-// spec: source-discovery / A submodule instance name several parents build stays enabled unless every parent removed it
-// spec: source-discovery / A runtime removal of a submodule follows its link across pin moves
-func TestSubmoduleRemovalSharedNameSplit(t *testing.T) {
-	for _, forkFirst := range []bool{false, true} {
-		for _, moveFork := range []bool{false, true} {
-			for _, tc := range []struct {
-				name string
-				off  []string
-			}{{"one kind", []string{"ast-source"}}, {"all kinds", allKinds}} {
-				t.Run(fmt.Sprintf("forkFirst=%v/moveFork=%v/%s", forkFirst, moveFork, tc.name), func(t *testing.T) {
-					s := newSharedFixture(t, forkFirst)
-					s.clone(t, s.fork, true) // both at v2
-					store := newPinStore(t)
-					s.boot(t, store)
-					shared := s.lib(t, store, s.v2)
-					removeKinds(t, store, shared, tc.off...)
-					s.boot(t, store)
-					wantLink(t, "removed", s.lib(t, store, s.v2), s.v2, tc.off...)
-
-					moved, stays := s.upstream, s.fork
-					if moveFork {
-						moved, stays = s.fork, s.upstream
-					}
-					v3 := s.addPin(t, "v3")
-					s.moveLib(t, v3)
-					s.clone(t, moved, true)
-					ws := s.boot(t, store)
-					kept := s.lib(t, store, s.v2)
-					wantLink(t, "split", kept, s.v2, tc.off...)
-					wantRootedAt(t, "split", store, kept, stays, tc.off...)
-					wantLink(t, "split, moved", s.lib(t, store, v3), v3, tc.off...)
-					if ws[stays].Removed["lib"] != (len(tc.off) == len(allKinds)) {
-						t.Errorf("split: Removed of the parent that stayed = %v", ws[stays].Removed)
-					}
-
-					for restart := range 2 {
-						store.puts, store.dels = nil, nil
-						s.boot(t, store)
-						if len(store.puts)+len(store.dels) != 0 {
-							t.Errorf("restart %d after the split wrote puts=%v deletes=%v", restart+1, store.puts, store.dels)
-						}
-						wantLink(t, "restart after the split", s.lib(t, store, s.v2), s.v2, tc.off...)
-						wantLink(t, "restart after the split, moved", s.lib(t, store, v3), v3, tc.off...)
-					}
-
-					s.clone(t, stays, true) // the other follows to v3
-					s.boot(t, store)
-					wantLink(t, "rejoined", s.lib(t, store, v3), v3, tc.off...)
-					for _, k := range tc.off {
-						if _, ok := store.components[nameOf(kept, k)]; ok {
-							t.Errorf("rejoined: the v2 %s %s is still in the configuration", k, nameOf(kept, k))
-						}
-					}
-				})
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestSubmoduleUpgradeKeepsRemovals(t *testing.T) {
+	for _, pair := range upgradePairs {
+		t.Run(pair+"/upstream present", func(t *testing.T) {
+			s, store, shared := upgraded(t, pair, "lib", allKinds...)
+			ws := s.boot(t, store)
+			wantLink(t, "fork", linkAt(t, store, s.fork, "lib", s.v2), s.v2, allKinds...)
+			wantLink(t, "upstream", linkAt(t, store, s.upstream, "lib", s.v2), s.v2, allKinds...)
+			wantGone(t, "upgrade", store, shared)
+			if !ws[s.fork].Removed["lib"] || !ws[s.upstream].Removed["lib"] {
+				t.Errorf("Removed fork=%v upstream=%v; want lib in both", ws[s.fork].Removed, ws[s.upstream].Removed)
 			}
+			s.wantQuietRestart(t, "upgrade", store)
+		})
+		for _, tc := range []struct {
+			name string
+			off  []string
+		}{{"one kind", []string{"ast-source"}}, {"all kinds", allKinds}} {
+			t.Run(pair+"/upstream dropped, pin moved/"+tc.name, func(t *testing.T) {
+				s, store, shared := upgraded(t, pair, "lib", tc.off...)
+				s.dropUpstream = true
+				v3 := s.addPin(t, "v3")
+				s.moveLib(t, v3)
+				s.refresh(t, s.fork)
+				ws := s.boot(t, store)
+				wantLink(t, "fork", linkAt(t, store, s.fork, "lib", v3), v3, tc.off...)
+				wantGone(t, "upgrade", store, shared)
+				if ws[s.fork].Removed["lib"] != (len(tc.off) == len(allKinds)) {
+					t.Errorf("fork Removed = %v", ws[s.fork].Removed)
+				}
+				s.wantQuietRestart(t, "upgrade", store)
+			})
 		}
-	}
-	// Both move together from a removed shared name: each parent matches the
-	// stored config by its own path, whichever parent's root it holds.
-	for _, forkFirst := range []bool{false, true} {
-		s := newSharedFixture(t, forkFirst)
-		s.clone(t, s.fork, true)
-		store := newPinStore(t)
-		s.boot(t, store)
-		shared := s.lib(t, store, s.v2)
-		removeKinds(t, store, shared, allKinds...)
-		v3 := s.addPin(t, "v3")
-		s.moveLib(t, v3)
-		s.clone(t, s.upstream, true)
-		s.clone(t, s.fork, true)
-		ws := s.boot(t, store)
-		wantLink(t, fmt.Sprintf("forkFirst=%v: both moved", forkFirst), s.lib(t, store, v3), v3, allKinds...)
-		for _, k := range allKinds {
-			if _, ok := store.components[nameOf(shared, k)]; ok {
-				t.Errorf("forkFirst=%v: both moved: the v2 %s is still in the configuration", forkFirst, k)
+		if pair == pairFolder {
+			// The fork's project changes at the upgrade: its old names carry no
+			// suffix of its slug now, so only the shared folder name maps the
+			// stored upstream root onto the fork (design D3 step 1).
+			t.Run(pair+"/upstream dropped, fork project renamed", func(t *testing.T) {
+				s, store, shared := upgraded(t, pair, "lib", allKinds...)
+				s.dropUpstream, s.forkProject = true, "renamed"
+				ws := s.boot(t, store)
+				wantLink(t, "fork", linkAt(t, store, s.fork, "lib", s.v2), s.v2, allKinds...)
+				wantGone(t, "upgrade", store, shared)
+				if !ws[s.fork].Removed["lib"] {
+					t.Errorf("fork Removed = %v; want lib", ws[s.fork].Removed)
+				}
+				s.wantQuietRestart(t, "upgrade", store)
+			})
+		}
+		t.Run(pair+"/upstream checkout missing", func(t *testing.T) {
+			if pair == pairRelative {
+				t.Skip("upstream's checkout is the working directory")
 			}
-		}
-		wantRemoved(t, "both moved", ws, s.upstream, true)
+			if worktreePair(pair) {
+				t.Skip("a missing linked worktree is the dropped case")
+			}
+			s, store, shared := upgraded(t, pair, "lib", allKinds...)
+			if err := os.RemoveAll(s.upstream); err != nil {
+				t.Fatal(err)
+			}
+			ws := s.boot(t, store)
+			wantLink(t, "fork", linkAt(t, store, s.fork, "lib", s.v2), s.v2, allKinds...)
+			if !ws[s.fork].Removed["lib"] {
+				t.Errorf("fork Removed = %v; want lib", ws[s.fork].Removed)
+			}
+			// Upstream awaits its checkout and keeps what it recorded.
+			for _, k := range allKinds {
+				if c, ok := store.components[nameOf(shared, k)]; !ok || c.Enabled || !recordHolds(t, store, nameOf(shared, k)) {
+					t.Errorf("the shared %s was not kept disabled and recorded for upstream", k)
+				}
+			}
+			s.wantQuietRestart(t, "upgrade", store)
+		})
+		t.Run(pair+"/enabled", func(t *testing.T) {
+			s, store, shared := upgraded(t, pair, "lib")
+			s.boot(t, store)
+			wantLink(t, "fork", linkAt(t, store, s.fork, "lib", s.v2), s.v2)
+			wantLink(t, "upstream", linkAt(t, store, s.upstream, "lib", s.v2), s.v2)
+			wantGone(t, "upgrade", store, shared)
+			s.wantQuietRestart(t, "upgrade", store)
+		})
 	}
 }
 
-// TestSubmoduleRemovalSharedNameSplitWhileHeld: when the parent that keeps
-// the old pin only holds it (plain clone), the other's move to a new pin
-// does not delete it, and it is carried once that parent is initialized.
+// TestSubmoduleUpgradeKeepsRemovalOfEmptiedLink: a shared removed name whose
+// fork tree is empty at the upgrade boot, upstream dropped, is held at the
+// fork's own path, reported removed (so a runtime init shows nothing pending
+// for it), and carried at the restart after init; for a direct link (deinit)
+// and for a nested link beneath an empty one (plain clone, recursive init).
 //
-// spec: source-discovery / A submodule instance name several parents build stays enabled unless every parent removed it
-// spec: source-discovery / A runtime removal of a submodule follows its link across pin moves
-func TestSubmoduleRemovalSharedNameSplitWhileHeld(t *testing.T) {
-	for _, forkFirst := range []bool{false, true} {
-		s := newSharedFixture(t, forkFirst)
-		s.clone(t, s.fork, true) // both at v2
-		store := newPinStore(t)
-		s.boot(t, store)
-		shared := s.lib(t, store, s.v2)
-		removeKinds(t, store, shared, allKinds...)
+// spec: source-discovery / Each parent source owns its submodule instance names
+// spec: source-discovery / Runtime discovery is read-only and reports what a restart would change
+func TestSubmoduleUpgradeKeepsRemovalOfEmptiedLink(t *testing.T) {
+	for _, pair := range upgradePairs {
+		for _, rel := range []string{"lib", "a/sub-b"} {
+			t.Run(pair+"/"+rel, func(t *testing.T) {
+				s, store, shared := upgraded(t, pair, rel, allKinds...)
+				s.dropUpstream = true
+				switch {
+				case rel == "lib", worktreePair(pair):
+					// deinit empties a too, which hides a/sub-b.
+					subGit(t, s.fork, "submodule", "deinit", "-q", "--all", "-f")
+				default:
+					s.clone(t, s.fork, false)
+				}
+				ws := s.boot(t, store)
+				for _, k := range allKinds {
+					if c, ok := store.components[nameOf(shared, k)]; !ok || c.Enabled || !recordHolds(t, store, nameOf(shared, k)) {
+						t.Errorf("empty: the shared %s was not held disabled and recorded", k)
+					}
+				}
+				if !ws[s.fork].Removed[rel] || (rel == "a/sub-b" && ws[s.fork].Removed["a"]) {
+					t.Errorf("empty: fork Removed = %v; want %s (and never a)", ws[s.fork].Removed, rel)
+				}
 
-		s.clone(t, s.upstream, false) // upstream holds v2
-		v3 := s.addPin(t, "v3")
-		s.moveLib(t, v3)
-		s.clone(t, s.fork, true)
-		s.boot(t, store)
-		step := fmt.Sprintf("forkFirst=%v: split while held", forkFirst)
-		wantLink(t, step, s.lib(t, store, s.v2), s.v2, allKinds...)
-		wantLink(t, step+", moved", s.lib(t, store, v3), v3, allKinds...)
-		if !recordHolds(t, store, nameOf(shared, "ast-source")) {
-			t.Errorf("%s: the held v2 names left the record", step)
+				subGit(t, s.fork, "submodule", "update", "-q", "--init", "--recursive")
+				sha := s.v2
+				if rel == "a/sub-b" {
+					sha = s.v1
+				}
+				ws = s.boot(t, store)
+				wantLink(t, "after init", linkAt(t, store, s.fork, rel, sha), sha, allKinds...)
+				wantGone(t, "after init", store, shared)
+				if !ws[s.fork].Removed[rel] {
+					t.Errorf("after init: fork Removed = %v; want %s", ws[s.fork].Removed, rel)
+				}
+				s.wantQuietRestart(t, "after init", store)
+			})
 		}
-
-		subGit(t, s.upstream, "submodule", "update", "-q", "--init", "--recursive") // upstream's gitlink is v2
-		s.boot(t, store)
-		wantLink(t, step+", upstream initialized", s.lib(t, store, s.v2), s.v2, allKinds...)
 	}
 }
+
+// TestLegacySuffixMapping pins D3 step 2 over literals: a stored root's
+// whole-segment tail that is a listed link, or lies beneath a listed empty
+// link, maps when its full legacy suffix ends the name and it is the only
+// such tail.
+//
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestLegacySuffixMapping(t *testing.T) {
+	fp := filepath.FromSlash
+	o := &discoveryOwner{root: fp("/w/app-fork"), legacy: "app", links: []string{"lib", "a", "x/lib"},
+		empty: []string{fp("/w/app-fork/a")}}
+	for _, tc := range []struct{ name, root, want string }{
+		{"ast-source-p-0123-via-app-lib", "/w/app/lib", "/w/app-fork/lib"},
+		{"ast-source-p-0123-via-app-x-lib", "/w/app/x/lib", "/w/app-fork/x/lib"},
+		// A descendant of the empty link a, which the inventory cannot list.
+		{"doc-source-p-0123-via-app-a-sub-b", "/w/app/a/sub-b", "/w/app-fork/a/sub-b"},
+		// No tail is a listed link or beneath an empty one.
+		{"ast-source-p-0123-via-app-other", "/w/app/other", ""},
+		// A listed tail whose suffix the name does not carry.
+		{"ast-source-p-0123-via-zzz-lib", "/w/app/lib", ""},
+	} {
+		if got := o.byLegacySuffix(tc.name, fp(tc.root)); got != fp(tc.want) {
+			t.Errorf("byLegacySuffix(%s, %s) = %q; want %q", tc.name, tc.root, got, tc.want)
+		}
+	}
+	// Two tails of one root whose legacy suffixes both end the name.
+	amb := &discoveryOwner{root: fp("/w/app-fork"), legacy: "app", links: []string{"lib", "via-app/lib"}}
+	if got := amb.byLegacySuffix("ast-source-p-via-app-via-app-lib", fp("/w/app/via-app/lib")); got != "" {
+		t.Errorf("ambiguous tails mapped to %q; want none", got)
+	}
+}
+
+// TestWithinWorkingDirectory pins the segment rule for a parent declared as
+// ".", whose cleaned roots carry no checkout prefix (review round 1).
+//
+// spec: source-discovery / Each parent source owns its submodule instance names
+func TestWithinWorkingDirectory(t *testing.T) {
+	fp := filepath.FromSlash
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"lib", true},
+		{"a/sub-b", true},
+		{".", true},
+		{"..", false},
+		{"../app-fork/lib", false},
+		{"/w/app/lib", false},
+		{"..lib", true}, // a folder named "..lib", not a climb
+	} {
+		if got := within(fp(tc.path), "."); got != tc.want {
+			t.Errorf("within(%q, \".\") = %v; want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
+// worktreePair reports whether pair's upstream is a linked worktree nested in
+// the fork's checkout.
+func worktreePair(pair string) bool { return pair == pairWorktree || pair == pairWorktreeAbs }

@@ -409,9 +409,9 @@ func TestDiscoveryRefusesPinsOfOneInstanceFromDifferentParents(t *testing.T) {
 		astPins            int // ast pin components persisted when admitted
 	}{
 		{"one project, go and python", "same-parent", "same-parent", `["go"]`, `["python"]`, true, 0},
-		// One instance from two parents at one SHA and parse scope: the D2
-		// dedup, one component.
-		{"one project, the same languages", "same-parent", "same-parent", `["go"]`, `["go"]`, false, 1},
+		// One SHA and parse scope from two parents: one entity-ID space, but
+		// each parent builds its own instance name (#914), so two components.
+		{"one project, the same languages", "same-parent", "same-parent", `["go"]`, `["go"]`, false, 2},
 		{"two projects, the same languages", "parent-a", "parent-b", `["go"]`, `["go"]`, false, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,6 +49,12 @@ type discoveryOwner struct {
 	// gitlink exists but whose tree is empty.
 	root  string
 	empty []string
+	// legacy and links are for mapping a name built before #914, when the
+	// parent slug was only legacy: the parent's slug then, and the paths of
+	// its listed links (materialized or empty), slash-separated relative to
+	// root (design D3).
+	legacy string
+	links  []string
 	// held is the recorded disabled names kept because their link is at or
 	// beneath an empty one; removed is the fully removed submodule paths,
 	// relative to root (design D2, D3).
@@ -123,6 +131,15 @@ func admitDiscovered(ctx context.Context, cfg *config.Config, expand *config.Exp
 	return plan.watches, nil
 }
 
+// uniqueParentSlug is a submodule parent's instance-name slug: the readable
+// part (its project or checkout folder slug) and 8 hex of the SHA-256 of its
+// declared source key (url + path), which discovery owns parents by, so no
+// two declared parents build one submodule instance name (#914, design D1).
+func uniqueParentSlug(readable, sourceKey string) string {
+	sum := sha256.Sum256([]byte(sourceKey))
+	return readable + "-" + hex.EncodeToString(sum[:])[:8]
+}
+
 // planDiscovery collects the branch components expansion found, the clone
 // component of every remote multi-branch source, and the materialized
 // submodules of every single-branch repo or git source. It fails only when a
@@ -173,13 +190,14 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 		if repoPath == "" {
 			continue
 		}
-		parentSlug := entityid.SystemSlug(repoPath)
+		legacySlug := entityid.SystemSlug(repoPath)
 		if src.Project != "" {
-			parentSlug = entityid.SystemSlug(src.Project)
+			legacySlug = entityid.SystemSlug(src.Project)
 		}
+		parentSlug := uniqueParentSlug(legacySlug, src.URL+src.Path)
 		state := config.DiscoveryState{Source: src.URL + src.Path, Kind: "submodule", State: config.DiscoveryOK}
 		var entries []config.SourceEntry
-		var empty []string
+		var empty, links []string
 		listed := false
 		if _, err := os.Stat(repoPath); errors.Is(err, fs.ErrNotExist) {
 			state.State = config.DiscoveryAwaitingCheckout
@@ -192,6 +210,7 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 			}
 		} else {
 			state.Admitted, entries, listed = pins, expanded, true
+			links = append(slices.Sorted(maps.Keys(pins)), unpopulated...)
 			for _, rel := range unpopulated {
 				empty = append(empty, filepath.Join(filepath.Clean(repoPath), filepath.FromSlash(rel)))
 			}
@@ -200,7 +219,7 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 		o := plan.owner(state.Source, "submodule",
 			state.State == config.DiscoveryListingFailed || state.State == config.DiscoveryAwaitingCheckout)
 		if listed {
-			o.root, o.empty = filepath.Clean(repoPath), empty
+			o.root, o.empty, o.legacy, o.links = filepath.Clean(repoPath), empty, legacySlug, links
 		}
 		for _, entry := range entries {
 			if err := plan.add(o, entry, opts); err != nil {
@@ -393,7 +412,7 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 				if err != nil || len(roots) == 0 {
 					continue // not a source envelope: nothing to follow
 				}
-				roots = p.localRoots(o, roots)
+				roots = p.localRoots(o, old, roots)
 				if name := o.match(have.Name, roots); name != "" {
 					if carries[name] == nil {
 						carries[name] = map[*discoveryOwner][]string{}
@@ -430,8 +449,10 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 	}
 	for _, name := range slices.Sorted(maps.Keys(shared)) {
 		have, exists := effective[name]
+		// A guard: each declared parent builds its own names (#914, design
+		// D4), so only two parents of one source key reach here.
 		logger.Warn("submodule component is shared by several parent sources: a runtime removal is kept "+
-			"only when every one of them removed it, and a removal of the shared name stops all of them (#914)",
+			"only when every one of them removed it, and a removal of the shared name stops all of them",
 			"component", name, "parents", p.builders(name),
 			"enabled", p.desired[name].Enabled && (!exists || have.Enabled))
 	}
@@ -440,26 +461,100 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 }
 
 // localRoots maps roots that another parent's build of a shared name left
-// in the stored config onto o's checkout, by their path beneath that
-// parent's checkout (the deepest one holding them), so each parent matches
-// its own link (design D4).
-func (p *discoveryPlan) localRoots(o *discoveryOwner, roots []string) []string {
+// in the stored config of name onto o's checkout, so each parent matches its
+// own link. A root that is not a link o builds or holds and lies beneath
+// another listed parent's checkout maps by its path beneath that checkout
+// (the deepest one holding it; design D4 of #913).
+// Otherwise, as a name built before #914 can hold a root of a parent that is
+// absent now (design D3): by the folder name the two checkouts share, then by
+// the one link whose pre-#914 suffix name carries.
+func (p *discoveryPlan) localRoots(o *discoveryOwner, name string, roots []string) []string {
 	out := slices.Clone(roots)
 	for i, r := range roots {
-		if within(r, o.root) {
+		// Own only when it is a link o builds or holds: a checkout nested in
+		// o's (a linked worktree declared as another source) stores roots
+		// inside o.root that are not o's links (review round 2).
+		if within(r, o.root) && (o.buildsRoot(r) || beneathAny([]string{r}, o.empty)) {
 			continue
 		}
 		var from string
 		for _, q := range p.owners {
-			if q.kind == "submodule" && q.root != "" && len(q.root) > len(from) && within(r, q.root) {
+			if q != o && q.kind == "submodule" && q.root != "" && len(q.root) > len(from) && within(r, q.root) {
 				from = q.root
 			}
 		}
 		if rel, err := filepath.Rel(from, r); from != "" && err == nil {
 			out[i] = filepath.Join(o.root, rel)
+		} else if local := o.byFolderName(r); local != "" {
+			out[i] = local
+		} else if local := o.byLegacySuffix(name, r); local != "" {
+			out[i] = local
 		}
 	}
 	return out
+}
+
+// byFolderName reads r as a root beneath a checkout of o's folder name: for
+// each occurrence of that name as a whole segment of r, outermost first, the
+// rest of r beneath o.root; the first that is a root o builds this boot or
+// lies at or beneath an empty link (design D3 step 1). "" when none is.
+func (o *discoveryOwner) byFolderName(r string) string {
+	sep := string(filepath.Separator)
+	marker := sep + filepath.Base(o.root) + sep
+	for at := 0; ; {
+		i := strings.Index(r[at:], marker)
+		if i < 0 {
+			return ""
+		}
+		at += i + len(marker) - 1 // keep the separator before the rest
+		local := filepath.Join(o.root, r[at:])
+		if o.buildsRoot(local) || beneathAny([]string{local}, o.empty) {
+			return local
+		}
+	}
+}
+
+// buildsRoot reports whether some component o builds this boot is rooted at
+// root.
+func (o *discoveryOwner) buildsRoot(root string) bool {
+	for n, cc := range o.built {
+		if roots, err := sourcespawn.ComponentRoots(n, cc); err == nil && slices.Contains(roots, root) {
+			return true
+		}
+	}
+	return false
+}
+
+// byLegacySuffix maps r through name's pre-#914 suffix (design D3 step 2):
+// the whole-segment tails of r that are a link o lists or lie beneath one of
+// its empty links (a descendant the inventory cannot list) are candidates,
+// and the one whose full legacy suffix ends name maps to that tail beneath
+// o.root. "" when none or several do.
+func (o *discoveryOwner) byLegacySuffix(name, r string) string {
+	if o.legacy == "" {
+		return ""
+	}
+	segs := strings.Split(filepath.ToSlash(r), "/")
+	first := 1 // an absolute root's first segment is empty
+	if !filepath.IsAbs(r) {
+		first = 0 // a root of a parent declared as "." is the link path itself (review round 1)
+	}
+	var found string
+	for i := first; i < len(segs); i++ {
+		tail := strings.Join(segs[i:], "/")
+		local := filepath.Join(o.root, filepath.FromSlash(tail))
+		if !slices.Contains(o.links, tail) && !beneathAny([]string{local}, o.empty) {
+			continue
+		}
+		if !strings.HasSuffix(name, "-"+entityid.SystemSlug(subwatch.Suffix(o.legacy, tail))) {
+			continue
+		}
+		if found != "" && found != local {
+			return "" // ambiguous
+		}
+		found = local
+	}
+	return found
 }
 
 // keepNeeded drops from carried the old names another parent still builds,
@@ -518,8 +613,13 @@ func (o *discoveryOwner) match(factory string, roots []string) string {
 	return ""
 }
 
-// within reports whether path is dir or inside it, by whole segments.
+// within reports whether path is dir or inside it, by whole segments. Paths
+// are cleaned, so beneath "." (a parent declared as the working directory)
+// is every relative path that does not climb out of it.
 func within(path, dir string) bool {
+	if dir == "." {
+		return !filepath.IsAbs(path) && path != ".." && !strings.HasPrefix(path, ".."+string(filepath.Separator))
+	}
 	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
 }
 
@@ -547,11 +647,18 @@ func (p *discoveryPlan) markRemoved(now semconfig.ComponentConfigs) {
 		for name := range o.names {
 			// This owner's roots, the enabled flag in effect.
 			cc := o.built[name]
-			cc.Enabled = now[name].Enabled
-			o.notePath(name, cc, off, on)
+			roots, err := sourcespawn.ComponentRoots(name, cc)
+			if err == nil {
+				o.notePath(roots, cc.Name, now[name].Enabled, off, on)
+			}
 		}
 		for name := range o.held {
-			o.notePath(name, now[name], off, on)
+			// The stored roots, read as this owner's own path (design D3).
+			cc := now[name]
+			roots, err := sourcespawn.ComponentRoots(name, cc)
+			if err == nil {
+				o.notePath(p.localRoots(o, name, roots), cc.Name, cc.Enabled, off, on)
+			}
 		}
 		for rel, kinds := range off {
 			if on[rel] || slices.ContainsFunc(submoduleKinds, func(k string) bool { return !kinds[k] }) {
@@ -565,11 +672,10 @@ func (p *discoveryPlan) markRemoved(now semconfig.ComponentConfigs) {
 	}
 }
 
-// notePath files one component under its submodule path relative to o.root:
-// as an enabled path, or as a disabled kind of it.
-func (o *discoveryOwner) notePath(name string, cc types.ComponentConfig, off map[string]map[string]bool, on map[string]bool) {
-	roots, err := sourcespawn.ComponentRoots(name, cc)
-	if err != nil || len(roots) == 0 {
+// notePath files one component of factory over roots under its submodule
+// path relative to o.root: as an enabled path, or as a disabled kind of it.
+func (o *discoveryOwner) notePath(roots []string, factory string, enabled bool, off map[string]map[string]bool, on map[string]bool) {
+	if len(roots) == 0 {
 		return
 	}
 	rel, err := filepath.Rel(o.root, roots[0])
@@ -577,14 +683,14 @@ func (o *discoveryOwner) notePath(name string, cc types.ComponentConfig, off map
 		return // not beneath this parent's checkout
 	}
 	rel = filepath.ToSlash(rel)
-	if cc.Enabled {
+	if enabled {
 		on[rel] = true
 		return
 	}
 	if off[rel] == nil {
 		off[rel] = map[string]bool{}
 	}
-	off[rel][cc.Name] = true
+	off[rel][factory] = true
 }
 
 // retires reports whether reconcile deletes the component in effect under

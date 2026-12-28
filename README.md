@@ -531,22 +531,20 @@ submodule's tree is empty (a clone without `--recurse-submodules`, before
 submodules included. A submodule whose components are all removed never shows
 as pending in `discovery`.
 
-Two local `path` sources with the same folder name (for example
-`/work/upstream/app` and `/work/fork/app`) share one component per submodule
-once both pin the same commit. A removal is kept for that shared component only
-when every parent removed it, removing the shared component stops it for both,
-and boot logs a warning naming the parents. Two more limits apply to such a
-shared component that you removed:
+Each parent source builds its own submodule components, named after its
+`project` (or checkout folder) and a short hash of its `url` and `path`, so
+two parents that link one submodule, such as a fork and its upstream cloned
+side by side, never share one, and removing it in one leaves the other alone.
+Editing a source's `url` or `path` text makes it a new parent: its submodule
+components get new names and come back enabled, even ones you removed.
 
-- If the other parent is absent at the boot that moves this parent's pin (its
-  checkout is missing, or you dropped that source), the removal can be lost and
-  the new pin's components come back enabled.
-- If this parent's submodule tree is emptied (`git submodule deinit`, or a clone
-  without `--recurse-submodules`), the removal is kept, but initializing the
-  submodule while SemSource runs can show it as a pending `added` in
-  `discovery` and set `restart_required`.
-
-Issue #914 gives each parent its own names, which removes all of these limits.
+**Upgrading from a release before #914:** the first boot renames every
+discovered submodule component. Enabled ones are retired and admitted again
+under their new names, which re-indexes their content once under the same
+entity IDs; status and `remove_source` show the new names. Components you
+removed stay removed under their new names, including a component two
+parents shared, even when the other parent is gone at that boot or the
+submodule tree is empty.
 
 To ingest several branches of one remote repository, keep one entry for the
 default branch with no `branch` and list only the other branches in one `repo`

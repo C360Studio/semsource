@@ -8,7 +8,8 @@
 // entries carry project = URLToSlug(resolved submodule URL) and version = the
 // 12-hex gitlink SHA prefix, so the same (URL, SHA) linked from any parent
 // yields byte-identical entity IDs, while instance names carry a per-parent
-// suffix so two parents' registrations never overwrite each other.
+// suffix so two parents' registrations never overwrite each other: the
+// caller's ParentSlug is unique to the declaring source (#914).
 package subwatch
 
 import (
@@ -30,8 +31,8 @@ type Config struct {
 	// RepoPath is the parent repo's local checkout path.
 	RepoPath string
 
-	// ParentSlug is the instance-name discriminator for this parent (its
-	// project or path slug). Entity identity never includes it.
+	// ParentSlug is the instance-name discriminator for this parent, unique
+	// to the declaring source. Entity identity never includes it.
 	ParentSlug string
 
 	// Languages are the parent's declared languages, inherited by the
@@ -101,17 +102,23 @@ func pinSHAs(inv *workspace.SubmoduleInventory) map[string]string {
 	return out
 }
 
+// Suffix is the instance suffix of the components a parent with parentSlug
+// builds for its link at path (slash-separated, relative to the parent's
+// checkout). It is parent+link scoped, not merely parent scoped: one parent
+// can link the same submodule at the same SHA under two paths, and a name
+// shared between those links would make removing one link tear down the
+// other's instance. Entity identity is untouched either way.
+func Suffix(parentSlug, path string) string {
+	return "via-" + parentSlug + "-" + strings.ReplaceAll(path, "/", "-")
+}
+
 // pinEntries are the ast/docs/config source entries for one materialized
 // submodule pin.
 func pinEntries(cfg Config, s workspace.SubmoduleInfo) []config.SourceEntry {
 	project := workspace.URLToSlug(s.ResolvedURL)
 	sha12 := s.SHA[:shaPrefixLen]
 	abs := filepath.Join(cfg.RepoPath, filepath.FromSlash(s.Path))
-	// The suffix is parent+link scoped, not merely parent scoped: one parent
-	// can link the same submodule at the same SHA under two paths, and a
-	// name shared between those links would make removing one link tear
-	// down the other's instance. Entity identity is untouched either way.
-	suffix := "via-" + cfg.ParentSlug + "-" + strings.ReplaceAll(s.Path, "/", "-")
+	suffix := Suffix(cfg.ParentSlug, s.Path)
 
 	return []config.SourceEntry{
 		{
