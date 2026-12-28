@@ -52,7 +52,7 @@ Approving accepts the recommended option of each decision unless you name anothe
   once, URL-cloned parents included; editing a source's `path` or `url` text renames its submodule components.
 - **No storage break (D2).** Only instance names change, never entity IDs, so rule 1's clean break and reseed does not
   apply. Triggers: one re-index of enabled submodule content at the upgrade boot; operators see new names.
-- **Fix the two #913 edges at the upgrade boot rather than disclose them (D3, Open Question 1).** Triggers: a removal
+- **Fix the two #913 edges at the upgrade boot rather than disclose them (D3; owner answer A).** Triggers: a removal
   of a formerly shared name survives the upgrade even with the other parent absent or this tree empty.
 - **A removed shared name stays off in both parents after upgrade (D2).** A pre-upgrade runtime removal of the shared
   name stopped it for both; each parent's new name is put disabled (nothing re-enables a removed discovered

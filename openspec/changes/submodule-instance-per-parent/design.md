@@ -82,9 +82,8 @@ warning drops its `#914` reference. The #913 requirement on shared names is remo
 
 ## Open Questions
 
-1. Fix or disclose the two #913 edges at the upgrade boot? **Recommended: fix (D3)**, about 20 lines plus tests. The
-   alternative discloses them in README as one-time upgrade limits; they need two same-folder parents sharing a
-   removed submodule and, at the upgrade boot, the other parent absent or this tree empty.
+1. Fix or disclose the two #913 edges at the upgrade boot? **Resolved: A, fix (D3)** (owner answer typed in t167,
+   relayed by the coordinator 2026-12-28 and recorded on PR #915). The disclose alternative is not taken.
 
 ## Tests
 
