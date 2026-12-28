@@ -19,6 +19,11 @@
   boot with the tree populated → `bbb…` names put disabled, `aaa…` names deleted. Same with only ast disabled: the
   held boot keeps ast `aaa…` recorded and retires the enabled docs/config `aaa…` names; the populated boot puts ast
   `bbb…` disabled and docs/config `bbb…` enabled. A `.gitmodules` entry with no gitlink holds nothing.
+- [ ] 1.4 Nested hold (judge round 2), over the two-level fixture (`a` linking `sub-b`): all three kinds of
+  `a/sub-b` disabled at `bbb1…`; `a` bumped so `sub-b` moves to `bbb2…`; plain clone, boot → the `a/sub-b` `bbb1…`
+  names stay recorded and in place while `a`'s own kinds are retired or held by their own state; non-recursive init
+  of `a`, boot → still held at `a/sub-b`; recursive init, boot → `bbb2…` names put disabled, `bbb1…` deleted. Same
+  with only ast of `a/sub-b` disabled. A sibling path `ab` with enabled components is not held by an empty `a`.
 
 ## 2. Runtime check (D3)
 
@@ -26,7 +31,9 @@
   components and held names alike); `checkWatch` drops `added`, `changed` and `removed` for them. Tests: fully
   removed link with a moved pin → no pending entry and `restart_required: false`; partly removed link with a moved
   pin → `changed`; a fully removed link that is gone → no pending entry; a fully removed held link whose tree is
-  populated while running → no pending entry; a held link with only ast disabled, populated → `added`.
+  populated while running → no pending entry; a held link with only ast disabled, populated → `added`; nested:
+  populating `a` and `a/sub-b` while running, with `a/sub-b` fully removed and `a` enabled → `a` `added` only;
+  with only ast of `a/sub-b` disabled → `a` and `a/sub-b` `added`.
 
 ## 3. Docs and close
 

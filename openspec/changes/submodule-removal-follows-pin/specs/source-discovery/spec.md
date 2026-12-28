@@ -2,7 +2,7 @@
 
 ### Requirement: A runtime removal of a submodule follows its link across pin moves
 
-When boot discovery builds a submodule's components for a new pin, each component kind that a runtime removal disabled under the recorded pin of the same parent source and checkout path SHALL be put disabled under the new pin, and the recorded pin's disabled component SHALL be deleted in the same reconcile. While the link's gitlink exists without a populated tree, its recorded disabled components SHALL stay recorded and in place.
+When boot discovery builds a submodule's components for a new pin, each component kind that a runtime removal disabled under the recorded pin of the same parent source and checkout path SHALL be put disabled under the new pin, and the recorded pin's disabled component SHALL be deleted in the same reconcile. Recorded disabled components rooted at or beneath a gitlink that exists without a populated tree SHALL stay recorded and in place.
 
 #### Scenario: A runtime removal of a submodule survives a moved pin
 
@@ -18,6 +18,13 @@ When boot discovery builds a submodule's components for a new pin, each componen
 - **WHEN** the parent is re-cloned without submodules at the same path with `lib` pinned to `bbb…`, SemSource boots, `lib` is then initialized and SemSource restarts
 - **THEN** after the first boot the `aaa…` components are still in the configuration disabled, and status reports no pending entry for `lib` once it is initialized
 - **AND** after the restart the components built for `bbb…` are disabled and the `aaa…` components are gone
+
+#### Scenario: A nested submodule's removal survives a boot before recursive init
+
+- **GIVEN** a repo source whose submodule `a` links submodule `sub-b`, and runtime removals disabled all three components of `a/sub-b`
+- **WHEN** `a` is bumped to a commit that moves the `sub-b` pin, the parent is re-cloned without submodules at the same path, SemSource boots, the submodules are then initialized recursively and SemSource restarts
+- **THEN** after the first boot the `a/sub-b` components are still in the configuration disabled, and status reports no pending entry for `a/sub-b` once it is initialized
+- **AND** after the restart the components built for the new `sub-b` pin are disabled and the old ones are gone
 
 #### Scenario: Another link to the same submodule keeps its own components
 

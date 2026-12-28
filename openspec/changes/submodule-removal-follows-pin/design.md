@@ -52,10 +52,16 @@ checkout) keeps its record and carries nothing.
 checkout before `git submodule update --init`, keeps the gitlink but leaves the tree empty: the inventory lists the
 path with a SHA and `Materialized: false` (`workspace/submodules.go:118-125`), and `subwatch.Expand` builds nothing
 for it. Without a rule the parent succeeds, the record drops the old names, and when the tree is populated the
-removal is lost. So a `stale` name with no match whose roots are `<parent checkout>/<path>` for an inventory entry
-with a SHA and no tree is **held**: recorded again for this owner, left in place, never retired. When the link is
-populated at a later boot, the same carry and delete apply, since the name is still recorded. `subwatch.Expand`
-also returns those unpopulated paths, from the inventory it already reads.
+removal is lost. A nested link is hidden the same way: the inventory recurses only into a populated tree
+(`workspace/submodules.go:127-130`), so after a plain clone `a/sub-b` is not listed at all under an empty `a`
+(fixture `workspace/submodules_test.go:51-65, 123-146`; judge round 2, comment 8149931693).
+
+So a `stale` name with no match is **held** when its root is at or beneath `<parent checkout>/<path>` of an
+inventory entry with a SHA and no tree, comparing whole path segments (`a` covers `a` and `a/sub-b`, not `ab`).
+A held name is recorded again for this owner, left in place, never retired. Once the subtree is visible at a later
+boot (a nested link listed with its own entry), the usual rules apply to it at its own path: carry and delete when
+populated, held again when empty, nothing when its gitlink is gone. `subwatch.Expand` also returns the unpopulated
+paths, from the inventory it already reads.
 
 No match and not held (the link's path changed, or the gitlink is gone): nothing is carried and `old` stays in the
 configuration while the record drops it, as today. Only disabled names are held: an enabled recorded name for an
@@ -65,10 +71,12 @@ unpopulated link still retires.
 
 After the writes, reconcile computes, per submodule owner, the **fully removed** submodule paths: those whose
 three kinds (ast, docs, config) are each disabled in effect, counting this boot's disabled components and its held
-names alike. It passes them on that owner's `DiscoveryWatch` as `Removed` (paths relative to the parent checkout,
+names alike, each at its own path (a held name's root relative to the parent checkout, so `a/sub-b`, not `a`). It passes them on that owner's `DiscoveryWatch` as `Removed` (paths relative to the parent checkout,
 the keys `Admitted` uses). `checkWatch` drops every pending entry (`added`, `changed`, `removed`) for those paths:
 a restart starts and stops nothing for them. `added` arises for a held link whose tree is populated while running.
-A link with any kind enabled, or with no recorded removal, keeps today's report.
+A link with any kind enabled, or with no recorded removal, keeps today's report, judged per path: populating `a`
+while running still reports `a` `added` when `a` has an enabled kind, while a fully removed `a/sub-b` reports
+nothing.
 
 ## Risks / Trade-offs
 
@@ -87,6 +95,6 @@ recommended options the approval accepts.
 
 ## Tests
 
-Unit tests over the fake config store in `cmd/semsource` (tasks 1.1-1.3, including the boot between a plain clone
-and submodule init, with all kinds and with one kind disabled) and over `checkWatch` with a real
+Unit tests over the fake config store in `cmd/semsource` (tasks 1.1-1.4, including the boot between a plain clone
+and submodule init, direct and nested, with all kinds and with one kind disabled) and over `checkWatch` with a real
 two-commit submodule fixture in `processor/source-manifest` (task 2.1); each cites the new or the changed Requirement.

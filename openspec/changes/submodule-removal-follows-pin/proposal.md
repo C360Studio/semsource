@@ -24,9 +24,10 @@ same pass, and a moved pin whose kinds are all disabled must not show as `restar
   the previous boot's record names a disabled component of one kind (ast, docs or config) that this boot no longer
   builds, and this boot builds a component of the same kind over the same checkout path, the new component is put
   disabled and the old disabled envelope is deleted in the same pass.
-- **An unpopulated link keeps its removals.** While the gitlink exists but its tree is empty (a plain clone before
-  `git submodule update --init`), boot keeps the recorded disabled components in place and recorded; when the tree
-  is populated, the carry above applies (judge round 1, comment 8149868466).
+- **An unpopulated link keeps its removals, nested links included.** While a gitlink exists but its tree is empty
+  (a plain clone before `git submodule update --init --recursive`), boot keeps the recorded disabled components
+  rooted at or beneath it in place and recorded, so a nested submodule the empty tree hides keeps its removals too;
+  once the tree is populated, the carry above applies at each link's own path (judge rounds 1 and 2).
 - **The runtime check stays quiet for a fully removed link.** A submodule whose three kinds are all disabled after
   boot reconcile is not reported pending when its pin moves, its tree is populated, or the link goes away, so it
   never sets `restart_required`. A link with some kinds still enabled reports as today.
