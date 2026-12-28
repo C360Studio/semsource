@@ -83,7 +83,7 @@ var expandOpts = sourcespawn.Options{Org: "acme", WorkspaceDir: "/tmp/ws"}
 // into its component configs, as boot reconcile does.
 func expandBuilt(t *testing.T, clone string) (map[string]types.ComponentConfig, map[string]string) {
 	t.Helper()
-	entries, pins, err := subwatch.Expand(context.Background(), subwatch.Config{
+	entries, pins, _, err := subwatch.Expand(context.Background(), subwatch.Config{
 		RepoPath: clone, ParentSlug: "parentproj", Languages: []string{"go"},
 	})
 	if err != nil {
@@ -185,8 +185,10 @@ func TestExpand_MovedGitlinkIsAVersionTransition(t *testing.T) {
 
 // TestExpand_MissingCheckoutExpandsNothing: a checkout that does not exist
 // yet has no submodules (boot reports it as awaiting_checkout).
+//
+// spec: source-discovery / Discovery failures are typed status and never fail boot
 func TestExpand_MissingCheckoutExpandsNothing(t *testing.T) {
-	entries, pins, err := subwatch.Expand(context.Background(), subwatch.Config{
+	entries, pins, _, err := subwatch.Expand(context.Background(), subwatch.Config{
 		RepoPath: filepath.Join(t.TempDir(), "not-cloned-yet"),
 	})
 	if err != nil || len(entries) != 0 || len(pins) != 0 {

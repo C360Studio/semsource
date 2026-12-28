@@ -38,6 +38,16 @@ type discoveryOwner struct {
 	failed       bool
 	names        map[string]bool
 	keptPrior    bool
+	// root and empty are set for a submodule parent whose inventory was
+	// listed: its checkout and the absolute paths of its links whose
+	// gitlink exists but whose tree is empty.
+	root  string
+	empty []string
+	// held is the recorded disabled names kept because their link is at or
+	// beneath an empty one; removed is the fully removed submodule paths,
+	// relative to root (design D2, D3).
+	held    map[string]bool
+	removed map[string]bool
 }
 
 // discoveryPlan is what boot-time discovery found: the components it admits
@@ -99,6 +109,7 @@ func admitDiscovered(ctx context.Context, cfg *config.Config, expand *config.Exp
 	// Owners and watches are appended together, one each per parent.
 	for i, o := range plan.owners {
 		plan.watches[i].Partial = o.keptPrior
+		plan.watches[i].Removed = o.removed
 	}
 	return plan.watches, nil
 }
@@ -159,9 +170,11 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 		}
 		state := config.DiscoveryState{Source: src.URL + src.Path, Kind: "submodule", State: config.DiscoveryOK}
 		var entries []config.SourceEntry
+		var empty []string
+		listed := false
 		if _, err := os.Stat(repoPath); errors.Is(err, fs.ErrNotExist) {
 			state.State = config.DiscoveryAwaitingCheckout
-		} else if expanded, pins, err := subwatch.Expand(ctx, subwatch.Config{
+		} else if expanded, pins, unpopulated, err := subwatch.Expand(ctx, subwatch.Config{
 			RepoPath: repoPath, ParentSlug: parentSlug, Languages: src.EffectiveLanguages(), Watch: src.Watch,
 		}); err != nil {
 			state.State, state.Error = config.DiscoveryListingFailed, err.Error()
@@ -169,11 +182,17 @@ func planDiscovery(ctx context.Context, cfg *config.Config, expand *config.Expan
 				state.State = config.DiscoveryRefused
 			}
 		} else {
-			state.Admitted, entries = pins, expanded
+			state.Admitted, entries, listed = pins, expanded, true
+			for _, rel := range unpopulated {
+				empty = append(empty, filepath.Join(filepath.Clean(repoPath), filepath.FromSlash(rel)))
+			}
 		}
 		// A refused parent keeps nothing it recorded: its children retire.
 		o := plan.owner(state.Source, "submodule",
 			state.State == config.DiscoveryListingFailed || state.State == config.DiscoveryAwaitingCheckout)
+		if listed {
+			o.root, o.empty = filepath.Clean(repoPath), empty
+		}
 		for _, entry := range entries {
 			if err := plan.add(o, entry, opts); err != nil {
 				return nil, fmt.Errorf("submodule source %s: %w", entry.Path, err)
@@ -199,6 +218,9 @@ func (p *discoveryPlan) record(prev []sourcemanifest.DiscoveredRecord) (next []s
 	}
 	for _, o := range p.owners {
 		names := maps.Clone(o.names)
+		for name := range o.held {
+			names[name] = true
+		}
 		if o.failed {
 			for _, name := range prevBy[o.kind+" "+o.parent] {
 				// A recorded name this boot admits anyway (the clone) is
@@ -268,6 +290,7 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 	if err != nil {
 		return err
 	}
+	carried := plan.followRemovals(effective, prev)
 	next, owned, protected := plan.record(prev)
 	// Refused before any write, over the retained and discovered sets apart:
 	// a put would replace a retained component of the same name (#349).
@@ -293,6 +316,14 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 		admitted++
 	}
 	var removed []string
+	// After the puts: a stop between them leaves the removal held by the
+	// carried name, and the next boot finds the old one still recorded.
+	for _, name := range carried {
+		if err := store.DeleteComponentFromKV(ctx, name); err != nil {
+			return fmt.Errorf("delete superseded submodule removal %s: %w", name, err)
+		}
+		removed = append(removed, name)
+	}
 	for name, have := range effective {
 		if !plan.retires(name, have, file, owned, protected) {
 			continue
@@ -305,12 +336,139 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 	if admitted > 0 || len(removed) > 0 {
 		logger.Info("discovery reconciled", "admitted", admitted, "retired", removed)
 	}
-	sources, gone := manifestDelta(store.GetConfig().Get().Components, plan, owned)
+	now := store.GetConfig().Get().Components
+	plan.markRemoved(now)
+	sources, gone := manifestDelta(now, plan, owned)
 	added := make([]sourcemanifest.ManifestSource, 0, len(sources))
 	for _, src := range sources {
 		added = append(added, sourcemanifest.ManifestSourceFromEntry(src))
 	}
 	return sourcemanifest.RewriteDesiredManifest(ctx, store, opts, added, gone, &next)
+}
+
+// submoduleKinds are the factories one submodule pin builds (subwatch's
+// ast, docs and config entries): a link is fully removed when each is off.
+var submoduleKinds = []string{"ast-source", "doc-source", "cfgfile-source"}
+
+// followRemovals makes a runtime removal of a submodule component follow its
+// link and kind (design D2). For each name a listed submodule parent recorded
+// that this boot does not build and that a runtime removal disabled: when
+// this boot builds the same factory over the same roots (a moved pin), that
+// component is planned disabled and the old name is returned for deletion
+// after the puts; otherwise, when its roots are at or beneath a link whose
+// gitlink exists but whose tree is empty (a plain clone before init, nested
+// links included), the name is held: recorded again and left in place.
+func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, prev []sourcemanifest.DiscoveredRecord) (carried []string) {
+	for _, o := range p.owners {
+		if o.kind != "submodule" || o.failed || o.root == "" {
+			continue
+		}
+		for _, r := range prev {
+			if r.Kind != o.kind || r.Parent != o.parent {
+				continue
+			}
+			for _, old := range r.Components {
+				have, ok := effective[old]
+				if !ok || have.Enabled || o.names[old] {
+					continue
+				}
+				roots, err := sourcespawn.ComponentRoots(old, have)
+				if err != nil || len(roots) == 0 {
+					continue // not a source envelope: nothing to follow
+				}
+				if p.carry(o, have.Name, roots) {
+					carried = append(carried, old)
+				} else if beneathAny(roots, o.empty) {
+					if o.held == nil {
+						o.held = map[string]bool{}
+					}
+					o.held[old] = true
+				}
+			}
+		}
+	}
+	slices.Sort(carried)
+	return slices.Compact(carried)
+}
+
+// carry plans disabled the component o builds this boot from factory over
+// roots, and reports whether there is one.
+func (p *discoveryPlan) carry(o *discoveryOwner, factory string, roots []string) bool {
+	for _, name := range slices.Sorted(maps.Keys(o.names)) {
+		want := p.desired[name]
+		if want.Name != factory {
+			continue
+		}
+		if r, err := sourcespawn.ComponentRoots(name, want); err == nil && slices.Equal(r, roots) {
+			want.Enabled = false
+			p.desired[name] = want
+			return true
+		}
+	}
+	return false
+}
+
+// beneathAny reports whether every root is one of dirs or inside one,
+// comparing whole path segments.
+func beneathAny(roots, dirs []string) bool {
+	for _, root := range roots {
+		if !slices.ContainsFunc(dirs, func(dir string) bool {
+			return root == dir || strings.HasPrefix(root, dir+string(filepath.Separator))
+		}) {
+			return false
+		}
+	}
+	return len(roots) > 0
+}
+
+// markRemoved records, per listed submodule parent, the submodule paths
+// whose every kind is disabled in now, counting the components built this
+// boot and the held names each at its own path (design D3): the runtime
+// check reports nothing pending for them.
+func (p *discoveryPlan) markRemoved(now semconfig.ComponentConfigs) {
+	for _, o := range p.owners {
+		if o.kind != "submodule" || o.root == "" {
+			continue
+		}
+		off, on := map[string]map[string]bool{}, map[string]bool{}
+		for name := range o.names {
+			o.notePath(name, now[name], off, on)
+		}
+		for name := range o.held {
+			o.notePath(name, now[name], off, on)
+		}
+		for rel, kinds := range off {
+			if on[rel] || slices.ContainsFunc(submoduleKinds, func(k string) bool { return !kinds[k] }) {
+				continue
+			}
+			if o.removed == nil {
+				o.removed = map[string]bool{}
+			}
+			o.removed[rel] = true
+		}
+	}
+}
+
+// notePath files one component under its submodule path relative to o.root:
+// as an enabled path, or as a disabled kind of it.
+func (o *discoveryOwner) notePath(name string, cc types.ComponentConfig, off map[string]map[string]bool, on map[string]bool) {
+	roots, err := sourcespawn.ComponentRoots(name, cc)
+	if err != nil || len(roots) == 0 {
+		return
+	}
+	rel, err := filepath.Rel(o.root, roots[0])
+	if err != nil {
+		return
+	}
+	rel = filepath.ToSlash(rel)
+	if cc.Enabled {
+		on[rel] = true
+		return
+	}
+	if off[rel] == nil {
+		off[rel] = map[string]bool{}
+	}
+	off[rel][cc.Name] = true
 }
 
 // retires reports whether reconcile deletes the component in effect under

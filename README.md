@@ -523,6 +523,14 @@ reports `listing_failed` and keeps what it had. A source whose path is a
 subdirectory of another repository reports `refused`: the branches and
 submodules discovered for it alone stop starting at the next boot.
 
+A discovered submodule component you remove at run time stays removed when the
+parent moves the submodule's pin: the next boot puts the new pin's component of
+that kind (code, docs or config) in disabled and deletes the old pin's. While the
+submodule's tree is empty (a clone without `--recurse-submodules`, before
+`git submodule update --init --recursive`), boot keeps those removals, nested
+submodules included. A submodule whose components are all removed never shows
+as pending in `discovery`.
+
 To ingest several branches of one remote repository, keep one entry for the
 default branch with no `branch` and list only the other branches in one `repo`
 source's `branches`, not one `git` or `repo` entry per branch. Two path-less `git`/`repo`

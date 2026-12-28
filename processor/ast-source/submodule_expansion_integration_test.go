@@ -81,7 +81,7 @@ func TestIntegration_SubmoduleExpansionSeedsScopedEntities(t *testing.T) {
 	gitRun(t, filepath.Dir(clone), "clone", "--recurse-submodules", parent, clone)
 
 	// Expansion, built as boot reconcile builds it.
-	entries, _, err := subwatch.Expand(context.Background(), subwatch.Config{
+	entries, _, _, err := subwatch.Expand(context.Background(), subwatch.Config{
 		RepoPath:   clone,
 		ParentSlug: "parentproj",
 		Languages:  []string{"go"},

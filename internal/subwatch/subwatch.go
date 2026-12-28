@@ -43,19 +43,28 @@ type Config struct {
 }
 
 // Expand returns the source entries of every materialized submodule of the
-// parent checkout at cfg.RepoPath, for boot-time discovery, and the pins they
-// were built from (path to gitlink SHA). A checkout that cannot be listed
-// returns the inventory error.
-func Expand(ctx context.Context, cfg Config) ([]config.SourceEntry, map[string]string, error) {
+// parent checkout at cfg.RepoPath, for boot-time discovery, the pins they
+// were built from (path to gitlink SHA), and the paths of the links whose
+// gitlink exists but whose tree is empty (a plain clone before submodule
+// init). The inventory does not look inside an empty tree, so a nested link
+// beneath one is not listed at all. A checkout that cannot be listed returns
+// the inventory error.
+func Expand(ctx context.Context, cfg Config) ([]config.SourceEntry, map[string]string, []string, error) {
 	inv, err := workspace.ListSubmodules(ctx, cfg.RepoPath)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var out []config.SourceEntry
 	for _, s := range materialized(inv) {
 		out = append(out, pinEntries(cfg, s)...)
 	}
-	return out, pinSHAs(inv), nil
+	var empty []string
+	for _, s := range inv.Submodules {
+		if !s.Materialized && s.SHA != "" {
+			empty = append(empty, s.Path)
+		}
+	}
+	return out, pinSHAs(inv), empty, nil
 }
 
 // Pins lists the materialized submodule pins of the checkout at repoPath

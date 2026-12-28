@@ -40,6 +40,11 @@ type DiscoveryWatch struct {
 	// nothing exact to compare and nothing is reported pending, unless the
 	// path is confirmed refused: the known admissions are then removals.
 	Partial bool
+	// Removed is the submodule paths (Admitted's keys) whose every
+	// component kind a runtime removal disabled, held ones included: a
+	// restart starts and stops nothing for them, so nothing is reported
+	// pending for them (design D3 of submodule-removal-follows-pin).
+	Removed map[string]bool
 }
 
 // discoveryInterval is how often the runtime check lists local watches: the
@@ -210,7 +215,7 @@ func checkWatch(ctx context.Context, w DiscoveryWatch) DiscoverySourceStatus {
 		// admitted for this parent, so each is a pending removal.
 		src.State, src.Error, src.NotAdmitted, now = config.DiscoveryRefused, err.Error(), 0, nil
 	}
-	src.Pending = diffAdmitted(w.Kind, w.Admitted, now)
+	src.Pending = slices.DeleteFunc(diffAdmitted(w.Kind, w.Admitted, now), func(c DiscoveryChange) bool { return w.Removed[c.Name] })
 	// Boot admitted this parent but named branches it could not check out
 	// or could not refresh to their remote tip; keep saying so until a
 	// restart. Only an ok or capped boot's error is that kind.
