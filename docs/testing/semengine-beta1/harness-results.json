@@ -1172,11 +1172,11 @@
     "run": "tier1-provider-faults",
     "profile": "neural-provider-faults",
     "corpus_sha256": "9724050f1ebdc0623460557bd4bb5c73c9b2591b4032737b79f9e7db821b0258",
-    "binary_sha256": "96c2481b8dd1ace0e0915a92fb4e241f8e5b2029eb02a8c426f4ba9b4991a3c7",
+    "binary_sha256": "754a642f969a4bd9991493dced73ddd87ce2c688e8d390bb5c17c8356a19a06a",
     "semengine_slices": [
       2
     ],
-    "started": "2026-12-28T20:06:20.055131Z",
+    "started": "2026-12-28T22:15:16.51716Z",
     "nats_image": "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523",
     "passed": 15,
     "failed": 0,

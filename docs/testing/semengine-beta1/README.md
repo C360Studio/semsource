@@ -8,7 +8,7 @@ its own containers, with the dogfood stack down.
 | Input | Value |
 | --- | --- |
 | SemEngine | `ff6fcb44041d69a8eab8e61c7a14fe397949b987` (`v0.1.0-alpha.24.0.20261228182922-ff6fcb44041d`) |
-| SemSource | `3dc6b87d` (native binary, SHA-256 `96c2481b…91a3c7`); images built from `7d118d1a`, which adds only a test change |
+| SemSource | `3dc6b87d` (native binary, SHA-256 `96c2481b…91a3c7`) for the corpus runs; `e3ca00aa` (SHA-256 `754a642f…a19a06a`) for the provider-fault rerun and the tier 0 compose rerun; the tier 1 compose image from `7d118d1a`. Commits after `3dc6b87d` change only tests, docs and the qualification scripts |
 | Go | 1.27.5 (`golang:1.27.5-alpine` in the image) |
 | NATS | `nats:2.15.4-alpine@sha256:fa092d22…a523` |
 | Embedding provider | `ghcr.io/c360studio/semembed:0.2.1@sha256:22ea57c6…292e`, `Snowflake/snowflake-arctic-embed-s`, 384 dimensions |
@@ -20,11 +20,11 @@ the versioned known-answer corpus, and SemEngine's own repository as the second 
 
 | Point of #932 | Tier 0 | Tier 1 |
 | --- | --- | --- |
-| 1. Ingestion, bounded completion | corpus: pass; SemEngine repo: 26,180 entities, 0 lost, ready in 338 s | corpus: pass; SemEngine repo: ready with the embedding index in 2,191 s |
+| 1. Ingestion, bounded completion | corpus: pass; SemEngine repo: 26,180 entities, 0 lost, ready with the word index in 311 s | corpus: pass; SemEngine repo: ready with the embedding index in 2,191 s |
 | 2. Answers, provenance, content bytes | pass (exact bodies, path and authority, absence, doc passage bytes) | pass, plus answers by meaning (`provenance: embedding`) |
 | 3. A source edit replaces the answer | pass; no obsolete callee kept | pass |
 | 4. Deletion and recreation | pass: retained with `entity.lifecycle.stale`, cleared under the same ID | pass |
-| 5. Application restart; broker restart with persistent storage | pass; after the broker restart a new edit lands | pass |
+| 5. Application restart; broker restart with persistent storage | pass: word index ready again 86 s after the application restart, 2 s after the broker restart; a new edit lands after it | pass: embedding index ready again 119 s and 1 s after them |
 
 | Run | Checks |
 | --- | --- |
@@ -41,6 +41,16 @@ Files: [harness-results.json](harness-results.json) (every corpus check by name,
 [compose-tier0-results.jsonl](compose-tier0-results.jsonl), [compose-tier1-results.jsonl](compose-tier1-results.jsonl)
 (each check with its detail and wait), their configurations, and [upgrade-results.jsonl](upgrade-results.jsonl). The
 full harness reports, application and broker logs stayed on the mini.
+
+## Review round 1 rerun
+
+The first compose script required the word index only at tier 1, so the tier 0 run passed both restarts while
+`embedding` (graph-lexical, at tier 0) read `degraded` with its revision caught up. In that run's log, body reads
+timed out (`nats: timeout`) during the rebuild after the application restart; graph-lexical reads them again every
+30 s. The script now requires `embedding.ready` at both tiers and records the last status when a wait times out. The
+rerun above saw the word index ready within the bounds, so the earlier sample was the 30 s repair window, not a
+SemEngine failure. The tier 1 restarts already required it and are unchanged. The script also pins `NATS_URL` to the
+project's broker. The first runs logged only `nats://nats:4222`, so they used it.
 
 ## One SemSource defect found and fixed here
 
@@ -90,7 +100,7 @@ checkout and answers every check through HTTP fusion, GraphQL and `/source-manif
 - Compose's default semembed limit of 2 CPUs embedded about 590 entities a minute here, which would have missed
   the 45-minute ingestion bound. 9 minutes into the tier 1 run it was raised to 6 CPUs with
   `docker update --cpus=6` (the lever in `configs/tiers/README.md`), and ran at about 780 a minute after that.
-- A watched Go edit took 107 to 125 s to reach the answers in the SemEngine repository; deletion was seen in 40 to
+- A watched Go edit took 107 to 131 s to reach the answers in the SemEngine repository; deletion was seen in 40 to
   46 s. In the small corpus an edit is seen at once. The cause was not traced. A likely one is the type check of the
   edited package, which a watched edit repeats for the whole package. Docker Desktop passes file creation and
   writes into the container, but not deletions (checked with `inotifyd`), so a deletion waits for the periodic pass.
