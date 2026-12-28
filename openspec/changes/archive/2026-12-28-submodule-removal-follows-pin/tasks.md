@@ -37,7 +37,7 @@
 ## 3. Docs and close
 
 - [x] 3.1 README "Branch and submodule discovery": a removed submodule stays removed across pin moves.
-- [ ] 3.2 `task verify` green; archive the change after the approving review record.
+- [x] 3.2 `task verify` green; archive the change after the approving review record.
 
 ## 4. Review round 1 (REQUEST CHANGES at d32828cd; owner answer A, PR #913 comment 8153080708)
 
