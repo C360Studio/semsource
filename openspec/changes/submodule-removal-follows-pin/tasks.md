@@ -2,7 +2,8 @@
 
 ## 0. Approval
 
-- [x] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
+- [ ] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 1. Boot reconcile (tests first; each cites the new Requirement)
 
@@ -38,3 +39,12 @@
 
 - [x] 3.1 README "Branch and submodule discovery": a removed submodule stays removed across pin moves.
 - [ ] 3.2 `task verify` green; archive the change after the approving review record.
+
+## 4. Review round 1 (REQUEST CHANGES at d32828cd; owner answer A, PR #913 comment 8153080708)
+
+- [ ] 4.1 Shared names (D4): `discoveryPlan.add` keeps each owner's own config; carry matches and `markRemoved`
+  files paths from it. Tests over two recursive clones with one folder name: upstream at v2, fork at v1 with one
+  kind and with all kinds removed; fork moved to v2; both declaration orders → shared names enabled, upstream's
+  `Removed` empty and naming no outside path, the warning logged; a restart writes nothing and keeps them enabled;
+  both parents removed and both moved → disabled and old names deleted; a shared name already disabled stays
+  disabled with the warning; a fork whose `lib` is held (plain clone) leaves upstream's names unchanged.

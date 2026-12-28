@@ -32,6 +32,22 @@ When boot discovery builds a submodule's components for a new pin, each componen
 - **WHEN** both parents move the pin and SemSource restarts
 - **THEN** only the first parent's ast component is disabled under the new pin
 
+### Requirement: A submodule instance name several parents build stays enabled unless every parent removed it
+
+When more than one parent source builds the same submodule instance name, a runtime removal SHALL be carried to that name only when every parent building it carries one; otherwise the name SHALL stay enabled, no other parent's component SHALL change, and boot SHALL log a warning naming each parent and the name.
+
+#### Scenario: A fork's removal does not turn off upstream
+
+- **GIVEN** two `path` sources `/work/upstream/app` and `/work/fork/app` whose `lib` links reach one pin and so build one instance name, and a runtime removal disabled the fork's `lib` components at an older pin
+- **WHEN** the fork moves its `lib` pin to upstream's and SemSource restarts, in either declaration order
+- **THEN** the shared `lib` components are enabled, upstream's status reports nothing removed for `lib`, and boot logs a warning naming both parents and the shared name
+
+#### Scenario: Removals carried by every parent disable the shared name
+
+- **GIVEN** the same two sources, with runtime removals disabling `lib` in both at older pins
+- **WHEN** both move the `lib` pin to one commit and SemSource restarts
+- **THEN** the shared `lib` components are disabled and the older disabled components are gone
+
 ## MODIFIED Requirements
 
 ### Requirement: Runtime discovery is read-only and reports what a restart would change

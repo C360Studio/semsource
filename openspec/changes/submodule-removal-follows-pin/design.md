@@ -35,11 +35,12 @@ In `reconcileDiscovery`, before the put loop, for each submodule owner that did 
 
 - `stale` = names in the previous record for this owner (`kind submodule`, same parent) that this boot does not
   build, whose envelope in effect exists and is disabled.
-- For each `old` in `stale`, find this owner's desired name `new` with the same factory (`have.Name`, e.g.
-  `ast-source`) and the same roots (`sourcespawn.ComponentRoots` over both configs: the cleaned checkout path).
-  Roots, not name text: the stored config names the path exactly, while slugs can collide.
-- On a match: `want := plan.desired[new]; want.Enabled = false`, put it unless the envelope in effect already is
-  that, then delete `old`. Put before delete, so a stop between them leaves the removal held by the new name; the
+- For each `old` in `stale`, find a name `new` this owner builds with the same factory (`have.Name`, e.g.
+  `ast-source`) and the same roots (`sourcespawn.ComponentRoots` over `old`'s stored config and over the config
+  *this owner* built for `new`, kept per owner in `discoveryPlan.add`, never `plan.desired`, which holds the last
+  builder's). Roots, not name text: the stored config names the path exactly, while slugs can collide (D4).
+- On a match, and once D4 allows it: `want := plan.desired[new]; want.Enabled = false`, put it unless the envelope
+  in effect already is that, then delete `old`. Put before delete, so a stop between them leaves the removal held by the new name; the
   pending record already names `new`, and `old` stays recorded until the next record drops it, so a later boot
   finds `old` still disabled and deletes it (idempotent).
 - The existing put loop then skips `new` (disabled); `retires` is unchanged; `manifestDelta` already lists `old`
@@ -71,14 +72,31 @@ unpopulated link still retires.
 
 After the writes, reconcile computes, per submodule owner, the **fully removed** submodule paths: those whose
 three kinds (ast, docs, config) are each disabled in effect, counting this boot's disabled components and its held
-names alike, each at its own path (a held name's root relative to the parent checkout, so `a/sub-b`, not `a`). It passes them on that owner's `DiscoveryWatch` as `Removed` (paths relative to the parent checkout,
+names alike, each at its own path (a held name's root relative to the parent checkout, so `a/sub-b`, not `a`;
+a built name's root comes from this owner's own config, and a root outside the checkout counts for no path). It passes them on that owner's `DiscoveryWatch` as `Removed` (paths relative to the parent checkout,
 the keys `Admitted` uses). `checkWatch` drops every pending entry (`added`, `changed`, `removed`) for those paths:
 a restart starts and stops nothing for them. `added` arises for a held link whose tree is populated while running.
 A link with any kind enabled, or with no recorded removal, keeps today's report, judged per path: populating `a`
 while running still reports `a` `added` when `a` has an enabled kind, while a fully removed `a/sub-b` reports
 nothing.
 
+### D4. A name several parents build stays enabled unless every one carries a removal to it
+
+`entityid.SystemSlug` of an absolute path is its folder name, so two `path` sources such as `/work/upstream/app`
+and `/work/fork/app` build identical submodule instance names once their `lib` links reach one pin (review round
+1; the defect itself is #914). One name has one enabled flag. Carries are collected per name first; then a name
+is disabled, and the `old` names carried to it deleted, only when every owner whose `names` holds it carried a
+removal to it. Otherwise nothing is carried to it: it stays enabled, the carrying owner's `old` names stay in the
+configuration and leave its record (as a link with no match does), and boot logs a warning naming every parent
+that builds the name and the name. Owner answer A, PR #913 comment 8153080708. A name in effect already disabled
+and built by several owners stays disabled (Q1: reconcile never re-enables) and boot logs the same warning, since
+a runtime removal of one shared envelope cannot say which parent it meant. Held names are per owner and unchanged.
+
 ## Risks / Trade-offs
+
+- Same-folder-name parents (D4): a fork's removal of a shared submodule is not kept while upstream builds the same
+  name, and a runtime removal of the shared name stops both. Both build identical entity IDs from one URL and SHA;
+  the boot warning names the parents; #914 ends the sharing.
 
 - No re-enable path for a removed discovered component, before or after this change; the accidental one (a pin
   bump) goes away. Recorded as a non-goal; a follow-up issue if an operator asks.
@@ -90,11 +108,13 @@ nothing.
 
 ## Open Questions
 
-None open: the owner chose option A and the `restart_required` rule (PR #913, comment 8149771467). D1–D3 carry
-recommended options the approval accepts.
+None open: the owner chose option A and the `restart_required` rule (PR #913, comment 8149771467), and A for
+shared names (comment 8153080708). D1–D4 carry recommended options the approval accepts.
 
 ## Tests
 
 Unit tests over the fake config store in `cmd/semsource` (tasks 1.1-1.4, including the boot between a plain clone
 and submodule init, direct and nested, with all kinds and with one kind disabled) and over `checkWatch` with a real
-two-commit submodule fixture in `processor/source-manifest` (task 2.1); each cites the new or the changed Requirement.
+two-commit submodule fixture in `processor/source-manifest` (task 2.1); two same-folder-name parents over one
+fixture, both declaration orders, one and all kinds, a restart, already-disabled and held names (task 4.1); each
+cites the new or the changed Requirement.
