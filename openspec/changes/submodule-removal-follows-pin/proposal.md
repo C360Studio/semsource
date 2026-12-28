@@ -24,9 +24,12 @@ same pass, and a moved pin whose kinds are all disabled must not show as `restar
   the previous boot's record names a disabled component of one kind (ast, docs or config) that this boot no longer
   builds, and this boot builds a component of the same kind over the same checkout path, the new component is put
   disabled and the old disabled envelope is deleted in the same pass.
-- **The runtime check stays quiet for a fully removed link.** A submodule whose every kind is disabled after boot
-  reconcile is not reported pending when its pin moves or the link goes away, so it never sets `restart_required`.
-  A link with some kinds still enabled reports a moved pin as today.
+- **An unpopulated link keeps its removals.** While the gitlink exists but its tree is empty (a plain clone before
+  `git submodule update --init`), boot keeps the recorded disabled components in place and recorded; when the tree
+  is populated, the carry above applies (judge round 1, comment 8149868466).
+- **The runtime check stays quiet for a fully removed link.** A submodule whose three kinds are all disabled after
+  boot reconcile is not reported pending when its pin moves, its tree is populated, or the link goes away, so it
+  never sets `restart_required`. A link with some kinds still enabled reports as today.
 - Entity IDs, instance names, the manifest record format and the branch path are unchanged.
 
 ## Non-goals
@@ -47,5 +50,7 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **The link is matched by the component's checkout path from its stored config, not by name text (D2).** Two
   parents linking one submodule at different paths keep separate removals. A link whose path changes is new and is
   admitted enabled.
-- **A fully removed link reports nothing pending (D3).** Neither a moved pin nor a removed link appears under
-  `discovery.pending`, since a restart starts nothing for it. A partly removed link still reports a moved pin.
+- **A fully removed link reports nothing pending (D3).** Neither a moved pin, a newly populated tree nor a removed
+  link appears under `discovery.pending`, since a restart starts nothing for it. A partly removed link still reports.
+- **Only disabled names are held while a link is unpopulated (D2).** An enabled component of an emptied link still
+  retires at that boot, as today, and comes back enabled once the tree is populated.

@@ -14,13 +14,19 @@
   linking the same submodule at another path keeps its own enabled components; a boot that stopped after the put and
   before the delete (record holding both names) finishes the delete on the next boot.
 - [ ] 1.2 A failed submodule parent (listing failed, awaiting checkout) carries nothing and deletes nothing.
+- [ ] 1.3 Unpopulated link holds (judge round 1): all three kinds disabled at pin `aaa…`; boot with the gitlink
+  moved to `bbb…` and the tree empty → the `aaa…` names stay recorded and in place, nothing is put for `lib`; next
+  boot with the tree populated → `bbb…` names put disabled, `aaa…` names deleted. Same with only ast disabled: the
+  held boot keeps ast `aaa…` recorded and retires the enabled docs/config `aaa…` names; the populated boot puts ast
+  `bbb…` disabled and docs/config `bbb…` enabled. A `.gitmodules` entry with no gitlink holds nothing.
 
 ## 2. Runtime check (D3)
 
-- [ ] 2.1 `DiscoveryWatch` names the submodule paths whose every kind is disabled after reconcile; `checkWatch`
-  drops `changed` and `removed` for them. Tests: fully removed link with a moved pin → no pending entry and
-  `restart_required: false`; partly removed link with a moved pin → `changed`; a fully removed link that is gone →
-  no pending entry.
+- [ ] 2.1 `DiscoveryWatch` names the submodule paths whose three kinds are disabled after reconcile (disabled
+  components and held names alike); `checkWatch` drops `added`, `changed` and `removed` for them. Tests: fully
+  removed link with a moved pin → no pending entry and `restart_required: false`; partly removed link with a moved
+  pin → `changed`; a fully removed link that is gone → no pending entry; a fully removed held link whose tree is
+  populated while running → no pending entry; a held link with only ast disabled, populated → `added`.
 
 ## 3. Docs and close
 

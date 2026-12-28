@@ -45,17 +45,30 @@ In `reconcileDiscovery`, before the put loop, for each submodule owner that did 
 - The existing put loop then skips `new` (disabled); `retires` is unchanged; `manifestDelta` already lists `old`
   as gone once deleted, and leaves `new` out of the manifest sources because it is disabled.
 
-At most one match per `old`: one link has one component per factory. No match (the link's path changed, or the
-link is gone): nothing is carried and `old` stays, as today. A failed owner (listing failed, awaiting checkout)
-keeps its record and carries nothing.
+At most one match per `old`: one link has one component per factory. A failed owner (listing failed, awaiting
+checkout) keeps its record and carries nothing.
+
+**An unpopulated link holds its removals (judge round 1, comment 8149868466).** A plain clone of the parent, or a
+checkout before `git submodule update --init`, keeps the gitlink but leaves the tree empty: the inventory lists the
+path with a SHA and `Materialized: false` (`workspace/submodules.go:118-125`), and `subwatch.Expand` builds nothing
+for it. Without a rule the parent succeeds, the record drops the old names, and when the tree is populated the
+removal is lost. So a `stale` name with no match whose roots are `<parent checkout>/<path>` for an inventory entry
+with a SHA and no tree is **held**: recorded again for this owner, left in place, never retired. When the link is
+populated at a later boot, the same carry and delete apply, since the name is still recorded. `subwatch.Expand`
+also returns those unpopulated paths, from the inventory it already reads.
+
+No match and not held (the link's path changed, or the gitlink is gone): nothing is carried and `old` stays in the
+configuration while the record drops it, as today. Only disabled names are held: an enabled recorded name for an
+unpopulated link still retires.
 
 ### D3. The runtime check ignores a fully removed link
 
-After the writes, reconcile computes, per submodule owner, the submodule paths whose every desired component is
-disabled in effect, and passes them on that owner's `DiscoveryWatch` as `Removed` (a set of paths relative to the
-parent checkout, the keys `Admitted` uses). `checkWatch` drops `changed` and `removed` entries for those paths:
-a restart starts and stops nothing for them. An `added` entry cannot name such a path (it is admitted). A link with
-any kind enabled keeps today's report.
+After the writes, reconcile computes, per submodule owner, the **fully removed** submodule paths: those whose
+three kinds (ast, docs, config) are each disabled in effect, counting this boot's disabled components and its held
+names alike. It passes them on that owner's `DiscoveryWatch` as `Removed` (paths relative to the parent checkout,
+the keys `Admitted` uses). `checkWatch` drops every pending entry (`added`, `changed`, `removed`) for those paths:
+a restart starts and stops nothing for them. `added` arises for a held link whose tree is populated while running.
+A link with any kind enabled, or with no recorded removal, keeps today's report.
 
 ## Risks / Trade-offs
 
@@ -63,8 +76,9 @@ any kind enabled keeps today's report.
   bump) goes away. Recorded as a non-goal; a follow-up issue if an operator asks.
 - A rename of the submodule path is a new link and is admitted enabled. Realistic but rare; the operator removes
   it again.
-- The fully removed link's status stays silent if its pin moves to a commit that fails to materialize: a restart
-  would change nothing running, so this is correct.
+- A held link that is later deleted from the parent drops its names from the record and leaves its disabled
+  envelopes, as a gone link does today (non-goal).
+- Holding needs the inventory's SHA: a `.gitmodules` entry with no gitlink is not a link, and holds nothing.
 
 ## Open Questions
 
@@ -73,5 +87,6 @@ recommended options the approval accepts.
 
 ## Tests
 
-Unit tests over the fake config store in `cmd/semsource` (tasks 1.1, 1.2) and over `checkWatch` with a real
+Unit tests over the fake config store in `cmd/semsource` (tasks 1.1-1.3, including the boot between a plain clone
+and submodule init, with all kinds and with one kind disabled) and over `checkWatch` with a real
 two-commit submodule fixture in `processor/source-manifest` (task 2.1); each cites the new or the changed Requirement.
