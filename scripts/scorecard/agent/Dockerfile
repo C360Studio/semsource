@@ -1,6 +1,6 @@
 # The baseline arm's shell (#818): grep, git and one language server, no product.
 # baseline.sh builds a target, prepares it with a network and then takes the network away.
-FROM golang:1.26.12-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS go
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go
 RUN apt-get update && apt-get install -y --no-install-recommends ripgrep jq && rm -rf /var/lib/apt/lists/*
 RUN GOBIN=/usr/local/libexec go install golang.org/x/tools/gopls@v0.20.0 && rm -rf /root/.cache /go/pkg
 RUN git config --system safe.directory '*'

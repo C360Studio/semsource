@@ -44,7 +44,7 @@ services:
 
   nats:
     # Same server and digest as the root docker-compose.yml.
-    image: nats:2.14.10-alpine@sha256:311da47e2f31c26e99c623cd78d486a1e8ab039c49b32652770bb91a4f70512e
+    image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
     command: ["-c", "/etc/nats/nats.conf", "-js", "-sd", "/data", "-m", "8222", "--name", "${COMPOSE_PROJECT_NAME}-nats"]
     volumes:
       - nats-data:/data

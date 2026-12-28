@@ -50,8 +50,9 @@ consumer contracts; raw KV reads must not silently replace a failed public query
   is not a literal prefix. Use complete admitted scopes, not broad search followed by post-limit filtering.
 - Code/doc fusion and `graph.query.searchGraph` (`localSearch`/`globalSearch` in SemEngine) are distinct
   paths; qualify both when a consumer needs both. Fusion's `nl` resolve asks `graph.query.mergedSearch`
-  (ranked IDs only, same merge as `searchGraph`; waits at most 4 s for the embedding search, then answers
-  from words), so at tier 1 fusion seeds can come from meaning; read the response's `provenance`.
+  (ranked IDs only, same merge as `searchGraph`; both wait at most 4 s, or `query_timeout_ms` when shorter, for
+  the embedding search, then answer from words with `merge` not honoured), so at tier 1 fusion seeds can come
+  from meaning; read the response's `provenance`.
 - MCP does not automatically wrap GraphQL, provide durable audit, or admit generation. SemSource's
   neural retrieval (semembed) returns with 04C (#234); optional generation has a separate qualification
   contract.

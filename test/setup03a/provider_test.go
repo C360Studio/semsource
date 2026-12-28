@@ -144,17 +144,18 @@ func (h *harness) embeddingStatus() (map[string]any, error) {
 }
 
 // TestProviderFailureAndRecovery injects transport faults through an owned
-// proxy and asserts what SemEngine alpha.7 does with them. Successful calls
-// still go to exactly the frozen, real embedding provider.
+// proxy and asserts what SemEngine does with them. Successful calls still go
+// to exactly the frozen, real embedding provider.
 //
 // A provider outage is not a failed answer: graph-query merges the word list
 // with whatever the embedding search returns, so the answer is the word list
 // and says so (merge.honoured false on searchGraph, provenance lexical on
 // fusion). Readiness is index coverage, not provider liveness (#234 ruling).
-// Two upstream limits are asserted as they stand, so a fix upstream fails
-// this test and gets the assertion updated: an entity whose embedding failed
-// is not retried until a restart (semengine#724), and a restart embeds stored
-// entities again, not only the failed ones (semengine#722).
+// An entity whose embedding failed is retried once the provider recovers,
+// with no restart (semengine#724, fixed in alpha.8), and a restart keeps the
+// stored vectors instead of embedding them again (semengine#722, fixed in
+// alpha.8 once the endpoint declares its dimensions). This test pinned both
+// defects until beta.1 qualification (#917) found them fixed.
 // spec: openspec/specs/tier1-consumer-qualification/spec.md#Requirement: Tier 1 acceptance needs a reachable, identified provider
 func TestProviderFailureAndRecovery(t *testing.T) {
 	if os.Getenv("SETUP03A_PROFILE") != "neural" {
@@ -297,6 +298,9 @@ func TestProviderFailureAndRecovery(t *testing.T) {
 		return detail, nil
 	})
 
+	// The window for the retry check below opens before forwarding resumes,
+	// so a repair pass during the recovery queries is not missed.
+	beforeWindow := len(proxy.documentTextsFrom(0))
 	proxy.mode.Store(0)
 	h.check("recovery_merges_again", 30*time.Second, func() (any, error) {
 		reply, raw, err := h.searchGraph(paraphrase)
@@ -312,34 +316,30 @@ func TestProviderFailureAndRecovery(t *testing.T) {
 		}
 		return f, nil
 	})
-	// semengine#724: the Worker does not retry a failed embedding. The repair
-	// lane runs every 30 s, so the failure is observed across two passes.
-	// The count alone cannot prove it: other entities may be embedded in the
-	// window, so the outage document's own text must not reach the provider.
-	beforeWindow := len(proxy.documentTextsFrom(0))
-	window := time.Now()
-	h.check("failed_embedding_not_retried_after_recovery", 75*time.Second, func() (any, error) {
+	// semengine#724: the Worker retries a failed embedding once the provider
+	// answers again. The repair lane runs every 30 s, so 75 s covers two
+	// passes. The failed count alone cannot prove it, so the outage
+	// document's own text must reach the provider again.
+	h.check("failed_embedding_retried_after_recovery", 75*time.Second, func() (any, error) {
 		status, err := h.embeddingStatus()
 		sent := proxy.documentTextsFrom(beforeWindow)
 		detail := map[string]any{"graph_embedding": status, "documents_since_recovery": len(sent),
-			"document_texts_since_recovery": sent,
-			// Traced in the application log: the AST source's 60 s lifecycle
-			// pass re-publishes the repo and folder entities, and
-			// graph-embedding embeds the merged ones again.
-			"expected_texts": "repo and folder labels re-published by the AST lifecycle pass; never the outage document"}
+			"document_texts_since_recovery": sent}
 		if err != nil {
 			return detail, err
 		}
+		resent := false
 		for _, text := range sent {
-			if strings.Contains(text, outageMarker) {
-				return detail, errors.New("the outage document was sent again; semengine#724 is fixed — update this assertion")
-			}
+			resent = resent || strings.Contains(text, outageMarker)
 		}
-		if failed, _ := status["failed_count"].(float64); failed == 0 {
-			return detail, errors.New("the failed embedding was retried; semengine#724 is fixed — update this assertion")
+		if !resent {
+			return detail, errors.New("the outage document has not been sent again since recovery")
 		}
-		if time.Since(window) < 65*time.Second {
-			return detail, errors.New("observation window still open")
+		if failed, _ := status["failed_count"].(float64); failed != 0 {
+			return detail, errors.New("graph-embedding still counts failed entities after recovery")
+		}
+		if ready, _ := status["ready"].(bool); !ready {
+			return detail, errors.New("graph-embedding is not ready after recovery")
 		}
 		return detail, nil
 	})
@@ -349,12 +349,12 @@ func TestProviderFailureAndRecovery(t *testing.T) {
 		failedBeforeRestart, _ = status["failed_count"].(float64)
 	}
 	h.checkedStop("restart_checked_exit", false)
-	beforeRestart := proxy.documents.Load()
+	beforeRestart := len(proxy.documentTextsFrom(0))
 	h.start()
 	if !h.semanticReady("restart_semantic_index_ready", 180*time.Second) {
 		return
 	}
-	h.check("restart_embeds_failed_entity", 30*time.Second, func() (any, error) {
+	h.check("restart_keeps_recovered_entity_embedded", 30*time.Second, func() (any, error) {
 		status, err := h.embeddingStatus()
 		if err != nil {
 			return status, err
@@ -375,17 +375,19 @@ func TestProviderFailureAndRecovery(t *testing.T) {
 		}
 		return raw, errors.New("the outage document is not in the embedding list after restart")
 	})
-	reembedded := proxy.documents.Load() - beforeRestart
-	h.check("restart_reembeds_stored_entities", time.Second, func() (any, error) {
-		detail := map[string]any{"seed_texts": seeded, "texts_after_restart": reembedded,
+	h.check("restart_keeps_stored_vectors", time.Second, func() (any, error) {
+		sent := proxy.documentTextsFrom(beforeRestart)
+		detail := map[string]any{"seed_texts": seeded, "texts_after_restart": sent,
 			"failed_entities_before_restart": failedBeforeRestart}
-		// semengine#722: the embedder reports width 0 until its first reply,
-		// so graph-embedding embeds the entities it replays before that reply
-		// again, not only the failed ones. How many it replays first varies:
-		// measured on the fixture, 6 to 9 texts after a restart against a
-		// 10- or 11-text seed, with two failed entities each time.
-		if float64(reembedded) <= failedBeforeRestart {
-			return detail, errors.New("a restart embedded only the failed entities; semengine#722 may be fixed — update this assertion")
+		// semengine#722: with the endpoint's dimensions declared, graph-embedding
+		// vouches for the stored vectors it replays, so a restart sends none of
+		// the stored passages again. Only the AST source's 60 s lifecycle pass
+		// may re-publish repo and folder labels in the window, so the check
+		// names the passage bodies rather than counting texts.
+		for _, text := range sent {
+			if strings.Contains(text, outageMarker) || strings.Contains(text, "cobalt lantern routing protocol") {
+				return detail, errors.New("a restart embedded a stored passage again")
+			}
 		}
 		return detail, nil
 	})

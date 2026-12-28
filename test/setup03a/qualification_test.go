@@ -344,7 +344,7 @@ func (h *harness) broker() {
 	h.t.Helper()
 	image := os.Getenv("SETUP03A_NATS_IMAGE")
 	if image == "" {
-		image = "nats:2.14.4-alpine"
+		image = "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
 	}
 	name := fmt.Sprintf("semsource-setup03a-%d-%d", os.Getpid(), time.Now().UnixNano())
 	// Retain the unique owned name even if docker returns an uncertain outcome.

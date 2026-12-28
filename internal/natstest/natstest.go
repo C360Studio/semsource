@@ -31,7 +31,7 @@ import (
 // Image is the NATS server integration tests run against. It is the image the
 // SETUP 03A lane pins (2.14.4, the frozen pin's server line); SemEngine pins
 // nats:2.15.3-alpine, so this moves with the port.
-const Image = "nats:2.14.4-alpine@sha256:f2123f533c2b0cada0a5c5ec434fb2b8cfe1cf220215ef9d7517e1372917ad66"
+const Image = "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
 
 const (
 	clientPort     = "4222/tcp"
