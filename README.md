@@ -531,6 +531,13 @@ submodule's tree is empty (a clone without `--recurse-submodules`, before
 submodules included. A submodule whose components are all removed never shows
 as pending in `discovery`.
 
+Two local `path` sources with the same folder name (for example
+`/work/upstream/app` and `/work/fork/app`) share one component per submodule
+once both pin the same commit. A removal is kept for that shared component only
+when every parent removed it, removing the shared component stops it for both,
+and boot logs a warning naming the parents (#914 tracks giving each parent its
+own names).
+
 To ingest several branches of one remote repository, keep one entry for the
 default branch with no `branch` and list only the other branches in one `repo`
 source's `branches`, not one `git` or `repo` entry per branch. Two path-less `git`/`repo`

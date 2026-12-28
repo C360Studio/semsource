@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
+- [x] 0.1 Owner approves `proposal.md`, `design.md` and the spec delta.
 
 ## 1. Boot reconcile (tests first; each cites the new Requirement)
 
@@ -41,7 +41,7 @@
 
 ## 4. Review round 1 (REQUEST CHANGES at d32828cd; owner answer A, PR #913 comment 8153080708)
 
-- [ ] 4.1 Shared names (D4): `discoveryPlan.add` keeps each owner's own config; carry matches and `markRemoved`
+- [x] 4.1 Shared names (D4): `discoveryPlan.add` keeps each owner's own config; carry matches and `markRemoved`
   files paths from it. Tests over two recursive clones with one folder name: upstream at v2, fork at v1 with one
   kind and with all kinds removed; fork moved to v2; both declaration orders → shared names enabled, upstream's
   `Removed` empty and naming no outside path, the warning logged; a restart writes nothing and keeps them enabled;

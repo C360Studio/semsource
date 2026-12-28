@@ -37,7 +37,11 @@ type discoveryOwner struct {
 	parent, kind string
 	failed       bool
 	names        map[string]bool
-	keptPrior    bool
+	// built is the config this owner built for each of its names: another
+	// owner can build the same name from other roots, and desired keeps
+	// only the last one (design D4).
+	built     map[string]types.ComponentConfig
+	keptPrior bool
 	// root and empty are set for a submodule parent whose inventory was
 	// listed: its checkout and the absolute paths of its links whose
 	// gitlink exists but whose tree is empty.
@@ -67,7 +71,8 @@ type discoveryPlan struct {
 }
 
 func (p *discoveryPlan) owner(parent, kind string, failed bool) *discoveryOwner {
-	o := &discoveryOwner{parent: parent, kind: kind, failed: failed, names: map[string]bool{}}
+	o := &discoveryOwner{parent: parent, kind: kind, failed: failed, names: map[string]bool{},
+		built: map[string]types.ComponentConfig{}}
 	p.owners = append(p.owners, o)
 	return o
 }
@@ -82,6 +87,7 @@ func (p *discoveryPlan) add(o *discoveryOwner, entry config.SourceEntry, opts so
 		p.desired[name] = cc
 		p.entries[name] = entry
 		o.names[name] = true
+		o.built[name] = cc
 	}
 	return nil
 }
@@ -290,7 +296,7 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 	if err != nil {
 		return err
 	}
-	carried := plan.followRemovals(effective, prev)
+	carried := plan.followRemovals(effective, prev, logger)
 	next, owned, protected := plan.record(prev)
 	// Refused before any write, over the retained and discovered sets apart:
 	// a put would replace a retained component of the same name (#349).
@@ -358,7 +364,12 @@ var submoduleKinds = []string{"ast-source", "doc-source", "cfgfile-source"}
 // after the puts; otherwise, when its roots are at or beneath a link whose
 // gitlink exists but whose tree is empty (a plain clone before init, nested
 // links included), the name is held: recorded again and left in place.
-func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, prev []sourcemanifest.DiscoveredRecord) (carried []string) {
+//
+// A name several owners build is planned disabled only when every one of
+// them carries a removal to it; otherwise it stays enabled, the old names
+// are left, and a warning names the parents (design D4, owner answer A).
+func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, prev []sourcemanifest.DiscoveredRecord, logger *slog.Logger) (carried []string) {
+	carries := map[string]map[*discoveryOwner][]string{} // new name -> carrying owner -> old names
 	for _, o := range p.owners {
 		if o.kind != "submodule" || o.failed || o.root == "" {
 			continue
@@ -376,8 +387,11 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 				if err != nil || len(roots) == 0 {
 					continue // not a source envelope: nothing to follow
 				}
-				if p.carry(o, have.Name, roots) {
-					carried = append(carried, old)
+				if name := o.match(have.Name, roots); name != "" {
+					if carries[name] == nil {
+						carries[name] = map[*discoveryOwner][]string{}
+					}
+					carries[name][o] = append(carries[name][o], old)
 				} else if beneathAny(roots, o.empty) {
 					if o.held == nil {
 						o.held = map[string]bool{}
@@ -387,25 +401,60 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 			}
 		}
 	}
+	shared := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(carries)) {
+		by := carries[name]
+		if len(by) < len(p.builders(name)) {
+			shared[name] = true // enabled wins: nothing is carried to it
+			continue
+		}
+		want := p.desired[name]
+		want.Enabled = false
+		p.desired[name] = want
+		for _, olds := range by {
+			carried = append(carried, olds...)
+		}
+	}
+	for name := range p.desired {
+		if have, ok := effective[name]; ok && !have.Enabled && len(p.builders(name)) > 1 {
+			shared[name] = true // Q1 keeps it off for every builder
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(shared)) {
+		have, exists := effective[name]
+		logger.Warn("submodule component is shared by several parent sources: a runtime removal is kept "+
+			"only when every one of them removed it, and a removal of the shared name stops all of them (#914)",
+			"component", name, "parents", p.builders(name),
+			"enabled", p.desired[name].Enabled && (!exists || have.Enabled))
+	}
 	slices.Sort(carried)
 	return slices.Compact(carried)
 }
 
-// carry plans disabled the component o builds this boot from factory over
-// roots, and reports whether there is one.
-func (p *discoveryPlan) carry(o *discoveryOwner, factory string, roots []string) bool {
-	for _, name := range slices.Sorted(maps.Keys(o.names)) {
-		want := p.desired[name]
-		if want.Name != factory {
-			continue
-		}
-		if r, err := sourcespawn.ComponentRoots(name, want); err == nil && slices.Equal(r, roots) {
-			want.Enabled = false
-			p.desired[name] = want
-			return true
+// builders is the parents whose discovery builds or holds name this boot.
+func (p *discoveryPlan) builders(name string) []string {
+	var parents []string
+	for _, o := range p.owners {
+		if o.names[name] || o.held[name] {
+			parents = append(parents, o.parent)
 		}
 	}
-	return false
+	return parents
+}
+
+// match is the name o builds this boot from factory over roots, judged by
+// o's own config, or "" when it builds none.
+func (o *discoveryOwner) match(factory string, roots []string) string {
+	for _, name := range slices.Sorted(maps.Keys(o.names)) {
+		cc := o.built[name]
+		if cc.Name != factory {
+			continue
+		}
+		if r, err := sourcespawn.ComponentRoots(name, cc); err == nil && slices.Equal(r, roots) {
+			return name
+		}
+	}
+	return ""
 }
 
 // beneathAny reports whether every root is one of dirs or inside one,
@@ -432,7 +481,10 @@ func (p *discoveryPlan) markRemoved(now semconfig.ComponentConfigs) {
 		}
 		off, on := map[string]map[string]bool{}, map[string]bool{}
 		for name := range o.names {
-			o.notePath(name, now[name], off, on)
+			// This owner's roots, the enabled flag in effect.
+			cc := o.built[name]
+			cc.Enabled = now[name].Enabled
+			o.notePath(name, cc, off, on)
 		}
 		for name := range o.held {
 			o.notePath(name, now[name], off, on)
@@ -457,8 +509,8 @@ func (o *discoveryOwner) notePath(name string, cc types.ComponentConfig, off map
 		return
 	}
 	rel, err := filepath.Rel(o.root, roots[0])
-	if err != nil {
-		return
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return // not beneath this parent's checkout
 	}
 	rel = filepath.ToSlash(rel)
 	if cc.Enabled {
