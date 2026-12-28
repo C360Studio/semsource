@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 
+- [x] 0.1 Proposal, design and spec delta approved by the judge (Judged-by, round 3).
 
 ## 1. Unique parent slug (D1; tests first, each citing the new Requirement)
 
