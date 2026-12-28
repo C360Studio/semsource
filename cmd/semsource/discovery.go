@@ -68,6 +68,9 @@ type discoveryPlan struct {
 	// desired keeps one per instance name: two parents can build one name
 	// from different roots, and the collision check must see both (#349).
 	found []sourcespawn.PlannedComponent
+	// rehome is the disabled names put again, still disabled, with the
+	// config of the parent that still builds them after another moved on.
+	rehome map[string]bool
 }
 
 func (p *discoveryPlan) owner(parent, kind string, failed bool) *discoveryOwner {
@@ -298,6 +301,7 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 	}
 	carried := plan.followRemovals(effective, prev, logger)
 	next, owned, protected := plan.record(prev)
+	carried = plan.keepNeeded(effective, carried, next, file)
 	// Refused before any write, over the retained and discovered sets apart:
 	// a put would replace a retained component of the same name (#349).
 	if err := checkDiscoveryCollisions(ctx, effective, plan, file, owned, protected); err != nil {
@@ -313,7 +317,7 @@ func reconcileDiscovery(ctx context.Context, store sourcespawn.ConfigStore, plan
 	admitted := 0
 	for name, want := range plan.desired {
 		have, exists := effective[name]
-		if exists && (!have.Enabled || reflect.DeepEqual(have, want)) {
+		if exists && ((!have.Enabled && !plan.rehome[name]) || reflect.DeepEqual(have, want)) {
 			continue
 		}
 		if err := store.PutComponentToKV(ctx, name, want); err != nil {
@@ -366,8 +370,10 @@ var submoduleKinds = []string{"ast-source", "doc-source", "cfgfile-source"}
 // links included), the name is held: recorded again and left in place.
 //
 // A name several owners build is planned disabled only when every one of
-// them carries a removal to it; otherwise it stays enabled, the old names
-// are left, and a warning names the parents (design D4, owner answer A).
+// them carries a removal to it, or it is disabled in effect already;
+// otherwise it stays enabled, the old names are left, and a warning names
+// the parents (design D4, owner answer A). keepNeeded then spares any old
+// name another parent still needs.
 func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, prev []sourcemanifest.DiscoveredRecord, logger *slog.Logger) (carried []string) {
 	carries := map[string]map[*discoveryOwner][]string{} // new name -> carrying owner -> old names
 	for _, o := range p.owners {
@@ -387,6 +393,7 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 				if err != nil || len(roots) == 0 {
 					continue // not a source envelope: nothing to follow
 				}
+				roots = p.localRoots(o, roots)
 				if name := o.match(have.Name, roots); name != "" {
 					if carries[name] == nil {
 						carries[name] = map[*discoveryOwner][]string{}
@@ -404,7 +411,8 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 	shared := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(carries)) {
 		by := carries[name]
-		if len(by) < len(p.builders(name)) {
+		// Disabled in effect already: carrying turns no parent off.
+		if have, ok := effective[name]; (!ok || have.Enabled) && len(by) < len(p.builders(name)) {
 			shared[name] = true // enabled wins: nothing is carried to it
 			continue
 		}
@@ -429,6 +437,59 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 	}
 	slices.Sort(carried)
 	return slices.Compact(carried)
+}
+
+// localRoots maps roots that another parent's build of a shared name left
+// in the stored config onto o's checkout, by their path beneath that
+// parent's checkout (the deepest one holding them), so each parent matches
+// its own link (design D4).
+func (p *discoveryPlan) localRoots(o *discoveryOwner, roots []string) []string {
+	out := slices.Clone(roots)
+	for i, r := range roots {
+		if within(r, o.root) {
+			continue
+		}
+		var from string
+		for _, q := range p.owners {
+			if q.kind == "submodule" && q.root != "" && len(q.root) > len(from) && within(r, q.root) {
+				from = q.root
+			}
+		}
+		if rel, err := filepath.Rel(from, r); from != "" && err == nil {
+			out[i] = filepath.Join(o.root, rel)
+		}
+	}
+	return out
+}
+
+// keepNeeded drops from carried the old names another parent still builds,
+// holds or keeps (the next record) or the file generates: a carry deletes
+// only what no one needs. A kept name another parent builds is put disabled
+// with that parent's config, so its own later move matches it (design D4).
+func (p *discoveryPlan) keepNeeded(effective semconfig.ComponentConfigs, carried []string, next []sourcemanifest.DiscoveredRecord, file semconfig.ComponentConfigs) []string {
+	needed := map[string]bool{}
+	for _, r := range next {
+		for _, name := range r.Components {
+			needed[name] = true
+		}
+	}
+	return slices.DeleteFunc(carried, func(name string) bool {
+		_, generated := file[name]
+		if !needed[name] && !generated {
+			return false
+		}
+		if want, ok := p.desired[name]; ok {
+			want.Enabled = false
+			p.desired[name] = want
+			if !reflect.DeepEqual(effective[name], want) {
+				if p.rehome == nil {
+					p.rehome = map[string]bool{}
+				}
+				p.rehome[name] = true
+			}
+		}
+		return true
+	})
 }
 
 // builders is the parents whose discovery builds or holds name this boot.
@@ -457,13 +518,16 @@ func (o *discoveryOwner) match(factory string, roots []string) string {
 	return ""
 }
 
+// within reports whether path is dir or inside it, by whole segments.
+func within(path, dir string) bool {
+	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
+}
+
 // beneathAny reports whether every root is one of dirs or inside one,
 // comparing whole path segments.
 func beneathAny(roots, dirs []string) bool {
 	for _, root := range roots {
-		if !slices.ContainsFunc(dirs, func(dir string) bool {
-			return root == dir || strings.HasPrefix(root, dir+string(filepath.Separator))
-		}) {
+		if !slices.ContainsFunc(dirs, func(dir string) bool { return within(root, dir) }) {
 			return false
 		}
 	}

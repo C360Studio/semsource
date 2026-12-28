@@ -47,3 +47,11 @@
   `Removed` empty and naming no outside path, the warning logged; a restart writes nothing and keeps them enabled;
   both parents removed and both moved → disabled and old names deleted; a shared name already disabled stays
   disabled with the warning; a fork whose `lib` is held (plain clone) leaves upstream's names unchanged.
+
+## 5. Review round 2 (REQUEST CHANGES at 873eddb2)
+
+- [x] 5.1 A shared pin that splits (D4): a carried old name another parent still builds, holds or keeps (the next
+  record) or the file generates is not deleted; one still built is put again disabled with that parent's config.
+  Each parent matches a stored root by its own path beneath its checkout; a carry onto a name disabled in effect
+  turns no parent off and goes ahead. Tests: both orders, either parent moving, one and all kinds, two restarts,
+  the other parent following, both moving together, and the parent that stays holding the old pin.
