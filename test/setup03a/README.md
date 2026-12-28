@@ -45,7 +45,7 @@ same fixture and checks the only variable segment against ADR-104's persisted `p
 `semstreams_config_setup03a_semsource`. Every application/broker restart reuses those exact expected IDs and authority.
 A fresh store per revision is intentional: this does not claim an in-place legacy graph conversion.
 
-`SETUP03A_NATS_IMAGE` defaults to `nats:2.14.4-alpine`. Use the same immutable digest for paired runs. The harness
+`SETUP03A_NATS_IMAGE` defaults to `nats:2.15.4-alpine` (digest-pinned). Use the same immutable digest for paired runs. The harness
 records the actual Docker image/container inspection, final config, binary SHA-256, corpus SHA-256, raw application
 logs, broker logs, and a machine-readable `report.json`. Failed semantic assertions remain failures in that report and
 the process exit code. The report is flushed after every check, including before later failures.
