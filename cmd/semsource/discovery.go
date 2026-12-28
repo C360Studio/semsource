@@ -462,20 +462,24 @@ func (p *discoveryPlan) followRemovals(effective semconfig.ComponentConfigs, pre
 
 // localRoots maps roots that another parent's build of a shared name left
 // in the stored config of name onto o's checkout, so each parent matches its
-// own link. A root beneath another listed parent's checkout maps by its path
-// beneath that checkout (the deepest one holding it; design D4 of #913).
+// own link. A root that is not a link o builds or holds and lies beneath
+// another listed parent's checkout maps by its path beneath that checkout
+// (the deepest one holding it; design D4 of #913).
 // Otherwise, as a name built before #914 can hold a root of a parent that is
 // absent now (design D3): by the folder name the two checkouts share, then by
 // the one link whose pre-#914 suffix name carries.
 func (p *discoveryPlan) localRoots(o *discoveryOwner, name string, roots []string) []string {
 	out := slices.Clone(roots)
 	for i, r := range roots {
-		if within(r, o.root) {
+		// Own only when it is a link o builds or holds: a checkout nested in
+		// o's (a linked worktree declared as another source) stores roots
+		// inside o.root that are not o's links (review round 2).
+		if within(r, o.root) && (o.buildsRoot(r) || beneathAny([]string{r}, o.empty)) {
 			continue
 		}
 		var from string
 		for _, q := range p.owners {
-			if q.kind == "submodule" && q.root != "" && len(q.root) > len(from) && within(r, q.root) {
+			if q != o && q.kind == "submodule" && q.root != "" && len(q.root) > len(from) && within(r, q.root) {
 				from = q.root
 			}
 		}

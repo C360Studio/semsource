@@ -32,11 +32,18 @@ const (
 	// path "." beside "../app-fork": stored roots carry no checkout prefix
 	// (review round 1).
 	pairRelative = "one project, upstream at ."
+	// pairWorktree runs from the fork's checkout, declared as path ".",
+	// with upstream a linked worktree of it at ".worktrees/review", one
+	// project: the stored roots lie inside the receiving checkout (review
+	// round 2).
+	pairWorktree = "one project, upstream a linked worktree"
+	// pairWorktreeAbs is pairWorktree declared by absolute paths.
+	pairWorktreeAbs = "one project, upstream a linked worktree, absolute"
 )
 
 var (
 	pairs        = []string{pairFolder, pairProject}
-	upgradePairs = []string{pairFolder, pairProject, pairRelative}
+	upgradePairs = []string{pairFolder, pairProject, pairRelative, pairWorktree, pairWorktreeAbs}
 )
 
 // sharedFixture is two clones of the pin fixture's parent declared as git
@@ -101,6 +108,8 @@ func (s *sharedFixture) declared() []config.SourceEntry {
 			e.Project = "app"
 		case pairRelative:
 			e.Project, e.URL = "app", url
+		case pairWorktree, pairWorktreeAbs:
+			e.Project = "app"
 		default:
 			e.URL = url
 		}
@@ -436,6 +445,19 @@ func TestSubmoduleRemovalEmptiedTreePerParent(t *testing.T) {
 	}
 }
 
+// refresh brings dir to p's head with its submodules initialized: a fresh
+// recursive clone, or for the worktree pair, whose fork holds the linked
+// worktree, a pull.
+func (s *sharedFixture) refresh(t *testing.T, dir string) {
+	t.Helper()
+	if !worktreePair(s.pair) {
+		s.clone(t, dir, true)
+		return
+	}
+	subGit(t, dir, "pull", "-q", "--ff-only")
+	subGit(t, dir, "submodule", "update", "-q", "--init", "--recursive")
+}
+
 // addPin commits a new version of sub and returns its SHA, fetched into p's
 // lib checkout so moveLib can reach it.
 func (s *sharedFixture) addPin(t *testing.T, name string) string {
@@ -454,6 +476,15 @@ func upgraded(t *testing.T, pair, rel string, off ...string) (*sharedFixture, *r
 	t.Helper()
 	s := newSharedFixture(t, pair, true) // fork first, upstream last
 	s.clone(t, s.fork, true)             // both at v2
+	if worktreePair(pair) {
+		if pair == pairWorktree {
+			t.Chdir(s.fork)
+			s.fork = "."
+		}
+		s.upstream = filepath.Join(s.fork, ".worktrees", "review")
+		subGit(t, s.fork, "worktree", "add", "-q", "--detach", s.upstream, "HEAD")
+		subGit(t, s.upstream, "submodule", "update", "-q", "--init", "--recursive")
+	}
 	store := newPinStore(t)
 	s.boot(t, store)
 	s.legacyize(t, store)
@@ -511,7 +542,7 @@ func TestSubmoduleUpgradeKeepsRemovals(t *testing.T) {
 				s.dropUpstream = true
 				v3 := s.addPin(t, "v3")
 				s.moveLib(t, v3)
-				s.clone(t, s.fork, true)
+				s.refresh(t, s.fork)
 				ws := s.boot(t, store)
 				wantLink(t, "fork", linkAt(t, store, s.fork, "lib", v3), v3, tc.off...)
 				wantGone(t, "upgrade", store, shared)
@@ -540,6 +571,9 @@ func TestSubmoduleUpgradeKeepsRemovals(t *testing.T) {
 		t.Run(pair+"/upstream checkout missing", func(t *testing.T) {
 			if pair == pairRelative {
 				t.Skip("upstream's checkout is the working directory")
+			}
+			if worktreePair(pair) {
+				t.Skip("a missing linked worktree is the dropped case")
 			}
 			s, store, shared := upgraded(t, pair, "lib", allKinds...)
 			if err := os.RemoveAll(s.upstream); err != nil {
@@ -583,9 +617,11 @@ func TestSubmoduleUpgradeKeepsRemovalOfEmptiedLink(t *testing.T) {
 			t.Run(pair+"/"+rel, func(t *testing.T) {
 				s, store, shared := upgraded(t, pair, rel, allKinds...)
 				s.dropUpstream = true
-				if rel == "lib" {
+				switch {
+				case rel == "lib", worktreePair(pair):
+					// deinit empties a too, which hides a/sub-b.
 					subGit(t, s.fork, "submodule", "deinit", "-q", "--all", "-f")
-				} else {
+				default:
 					s.clone(t, s.fork, false)
 				}
 				ws := s.boot(t, store)
@@ -669,3 +705,7 @@ func TestWithinWorkingDirectory(t *testing.T) {
 		}
 	}
 }
+
+// worktreePair reports whether pair's upstream is a linked worktree nested in
+// the fork's checkout.
+func worktreePair(pair string) bool { return pair == pairWorktree || pair == pairWorktreeAbs }

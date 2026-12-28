@@ -44,6 +44,14 @@
   upstream present, dropped plus pin move, enabled, deinit and nested recursive init; `TestWithinWorkingDirectory`
   pins the rule over literals.
 
-## 5. Close
+## 5. Review round 2 (REQUEST CHANGES at 18cf768)
 
-- [ ] 5.1 `task verify` green; archive the change after the approving review record.
+- [x] 5.1 A root inside the receiving checkout is its own only when it is a link the parent builds or holds; otherwise
+  the deepest other listed checkout, then the folder name, then the legacy suffix map it (a linked worktree nested in
+  the receiving checkout and declared as another source). The upgrade tests run the worktree pair (`.` with
+  `.worktrees/review`, and the same by absolute paths, one project) for upstream present, dropped plus pin move,
+  enabled, deinit and nested recursive init.
+
+## 6. Close
+
+- [ ] 6.1 `task verify` green; archive the change after the approving review record.
