@@ -54,4 +54,4 @@
 
 ## 6. Close
 
-- [ ] 6.1 `task verify` green; archive the change after the approving review record.
+- [x] 6.1 `task verify` green; archive the change after the approving review record.
