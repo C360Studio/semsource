@@ -103,5 +103,7 @@ checkout and answers every check through HTTP fusion, GraphQL and `/source-manif
   come from the embedding search; it does not grade the hits. The corpus paraphrase check does have a known answer.
 - The OSH corpus, scale and latency baselines, and the laptop.
 - Physical purge, clustering, generation (tier 2), TLS, NATS permissions and the integration suite locally (CI runs it).
-- The broker restart in compose did not stop the application, so it does not show recovery of work accepted while
-  the broker was down; the corpus run does (`pending_broker_restart_*`, `broker_restart_reingested_*`).
+- The broker restart in compose did not stop the application, so it shows only that the running application
+  reconnects and keeps working. The corpus run covers a narrower durability promise: with the application stopped,
+  an ingestion write acknowledged before the broker restart keeps its sequence after it, and a file edited while the
+  application was down is re-ingested from source (`pending_broker_restart_*`, `broker_restart_reingested_*`).

@@ -20,6 +20,9 @@ mkdir -p "$OUT/config"
 
 export SEMSOURCE_HTTP_PORT=18080 NATS_HOST_PORT=14222 NATS_MONITOR_HOST_PORT=18222
 export SEMSOURCE_TARGET="$WORKLOAD" SEMSOURCE_CONFIG=semsource.json
+# The project's own broker, whatever the shell or an .env says: the broker
+# restart below restarts this one.
+export NATS_URL=nats://nats:4222
 base="http://127.0.0.1:$SEMSOURCE_HTTP_PORT"
 target_file="service/max_delivery_observer.go"
 doc_file="docs/upgrade-to-beta.1.md"
@@ -103,13 +106,17 @@ func_slice() {
 	awk -v f="$2" '$0 ~ "^func "f"\\(" {p=1; print; if ($0 ~ /}$/) exit; next} p {print} p && /^}$/ {exit}' "$WORKLOAD/$1"
 }
 
+# Ready: every source seeded with nothing lost, the structural index caught
+# up, and the search index too. `embedding` is the word index (graph-lexical)
+# at tier 0 and the merged word and embedding index at tier 1. The summary is
+# printed either way, so a timed-out wait records the last state it saw.
 ready() {
 	local s
 	s=$(status) || return 1
-	jq -e --argjson t "$TIER" '.phase == "ready" and ([.sources[].lost_total] | add) == 0
-		and .index.ready == true and ($t == 0 or .embedding.ready == true)' <<<"$s" >/dev/null || return 1
 	jq -c '{phase, total_entities, index, embedding,
 		sources: [.sources[] | {instance_name, phase, entity_count, delivered_total, lost_total, error_count}]}' <<<"$s"
+	jq -e '.phase == "ready" and ([.sources[].lost_total] | add) == 0
+		and .index.ready == true and .embedding.ready == true' <<<"$s" >/dev/null
 }
 
 known_function() { # the function's body is byte-exact; provenance is its path

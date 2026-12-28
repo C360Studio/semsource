@@ -298,6 +298,9 @@ func TestProviderFailureAndRecovery(t *testing.T) {
 		return detail, nil
 	})
 
+	// The window for the retry check below opens before forwarding resumes,
+	// so a repair pass during the recovery queries is not missed.
+	beforeWindow := len(proxy.documentTextsFrom(0))
 	proxy.mode.Store(0)
 	h.check("recovery_merges_again", 30*time.Second, func() (any, error) {
 		reply, raw, err := h.searchGraph(paraphrase)
@@ -317,7 +320,6 @@ func TestProviderFailureAndRecovery(t *testing.T) {
 	// answers again. The repair lane runs every 30 s, so 75 s covers two
 	// passes. The failed count alone cannot prove it, so the outage
 	// document's own text must reach the provider again.
-	beforeWindow := len(proxy.documentTextsFrom(0))
 	h.check("failed_embedding_retried_after_recovery", 75*time.Second, func() (any, error) {
 		status, err := h.embeddingStatus()
 		sent := proxy.documentTextsFrom(beforeWindow)
