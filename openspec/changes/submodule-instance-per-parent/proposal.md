@@ -28,8 +28,9 @@ folder name (a fork and its upstream cloned side by side), or two `git` sources 
   name. Enabled ones are retired and put again under the new name, which re-indexes submodule content once under the
   **same entity IDs**. Disabled ones (runtime removals) are carried to the new name by #913's root matching.
 - **The upgrade carries removals of a formerly shared name too,** including when the other parent is absent at that
-  boot or this parent's submodule tree is empty: a stored root under another checkout of the same folder name is read
-  as this parent's own path.
+  boot or this parent's submodule tree is empty: a stored root under the other checkout is mapped to this parent's
+  own link, by the folder name both checkouts share or, failing that, by the unique link whose pre-upgrade name suffix
+  the old name carries (judge round 1: one `project`, different folders).
 - The shared-name requirement from #913 is removed; README's shared-name limits are replaced by an upgrade note.
 - Entity IDs, the record format, the manifest format and branch discovery are unchanged.
 

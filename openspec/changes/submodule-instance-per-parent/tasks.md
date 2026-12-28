@@ -8,7 +8,7 @@
 
 - [ ] 1.1 `planDiscovery` builds `parentSlug` as `SystemSlug(project or repoPath) + "-" + 8 hex of sha256(url+path)`.
   Tests: two same-folder `git` parents with distinct URLs build disjoint names and identical ast project/version;
-  two `git` parents declaring one `project` build disjoint names; the slug is a literal for a fixed key (independent
+  two `git` parents declaring one `project` in different folders build disjoint names; the slug is a literal for a fixed key (independent
   oracle: `printf '%s' <key> | shasum -a 256`); a second boot of the same declaration builds the same names.
 - [ ] 1.2 Update the `internal/subwatch` package doc and the `followRemovals` warning text (D4).
 
@@ -17,12 +17,15 @@
 - [ ] 2.1 Steady state over the two-clone fixture (both orders): fork's removal leaves upstream enabled with nothing
   removed; edge 1 (upstream checkout missing, and upstream source dropped) while the fork moves its pin → carried;
   edge 2 (fork tree emptied, then initialized while running) → `Removed` names `lib`, no pending `added`.
-- [ ] 2.2 `localRoots` maps a root no listed parent holds through the shared folder name (outermost occurrence first,
-  first match wins); `notePath` reads held names' roots through it. Upgrade-boot tests from a hand-written old-slug
-  record and config: shared name disabled with upstream present, with upstream missing, with the fork's tree empty
-  (held, `Removed` names `lib`; after init and restart carried); shared name enabled → both new names enabled, old
-  gone; each followed by a second boot that writes nothing. A root with no occurrence of the folder name stays
-  unmapped.
+- [ ] 2.2 D3 in `localRoots` (step 1 folder name, step 2 unique legacy link suffix via an extracted
+  `subwatch.Suffix`), and `notePath` reads held names' roots through it; a nested link beneath an empty link is held
+  by its legacy-suffix prefix (`// shortcut:`). Upgrade-boot tests from a hand-written old-slug record and config, for
+  both pairs (one folder name; `git` sources `/work/app` and `/work/app-fork` declaring project `app`), fork first
+  and upstream listed last: upstream present; upstream dropped with the pin moved; upstream's checkout missing →
+  all three kinds disabled under the fork's new names and old names gone; fork tree deinit'd with upstream dropped →
+  held, `Removed` names `lib`, a runtime init reports nothing pending, restart carries; shared name enabled → new
+  names enabled. Each followed by a second boot that writes nothing. Two links whose legacy suffixes are equal map
+  nothing.
 
 ## 3. Docs and close
 

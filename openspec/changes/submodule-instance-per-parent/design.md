@@ -60,10 +60,25 @@ name. `localRoots` maps a foreign root only through another **listed** parent's 
 2. this parent's tree empty: the name is held, but `markRemoved` files it by its stored root, so `Removed` lacks the
    path and a runtime init reports a pending `added`.
 
-Fix: when no listed parent's root holds a root, `localRoots` maps it through the folder name the two checkouts share,
-the only way such a root got there: for each occurrence of `/<base(o.root)>/` in it, outermost first, the rest is
-read as a path beneath `o.root`; the first that matches a name this boot builds, or lies beneath an empty link, wins.
-`notePath` reads a held name's roots through `localRoots`. Roots with no such occurrence stay unmapped, as today.
+A legacy shared name arises two ways: one folder name (`/work/upstream/app`, `/work/fork/app`), or one `project`
+with different folders (`/work/app`, `/work/app-fork`, both `"project": "app"`; judge round 1). Fix, in
+`localRoots`, for a root no listed parent's root holds, two steps in order; `notePath` reads a held name's roots
+through the same mapping, so `Removed` names the local path:
+
+1. **Folder name** (matching checkouts): for each occurrence of `/<base(o.root)>/` in the root, outermost first, the
+   rest is read as a path beneath `o.root`; the first that matches a name this boot builds, or lies beneath an empty
+   link, wins. This also places a nested link beneath an empty one, whose path the inventory cannot list.
+2. **Legacy link suffix** (any shared name): the old name was built by this parent before upgrade, so it ends in
+   `-` + the slug of `subwatch.Suffix(legacySlug, link)`, where `legacySlug` is today's slug
+   (`SystemSlug(project or repoPath)`) and `link` one of this parent's listed links, materialized or empty.
+   `subwatch.Suffix` is today's suffix construction, extracted so both callers share it. When exactly one link's
+   legacy suffix ends the old name, the root maps to `o.root/<link>`; with none or several, it stays unmapped. No
+   mapping is persisted: the old name and this boot's inventory are enough.
+
+Limit: a nested link beneath an **empty** link, in checkouts of different folder names, with the other parent
+absent, is not listed, so step 2 cannot place it. Such a name is held while its suffix begins with an empty link's
+legacy suffix, keeping its removal recorded until the tree is populated (then step 2 carries it); while held,
+`Removed` cannot name its path (a `// shortcut:` in code).
 
 ### D4. The shared-name branch stays as a guard
 
@@ -77,8 +92,9 @@ warning drops its `#914` reference. The #913 requirement on shared names is remo
   submodules. Status, `remove_source` and the next-boot manifest show new names.
 - **A `path` or `url` text edit renames.** `./app` to `app` builds new names (carried like a move: removals survive,
   enabled content re-indexes once). Today a `project` edit already does this.
-- **D3's folder-name mapping is a heuristic** bounded to roots no listed parent holds, recorded under this parent,
-  and matched against what this boot builds; a wrong mapping matches nothing and changes nothing.
+- **D3 runs only on upgrade-boot foreign roots** (no listed parent holds them, recorded under this parent). Step 1
+  is a heuristic checked against what this boot builds; step 2 needs a unique link. A wrong or ambiguous mapping
+  matches nothing and changes nothing.
 
 ## Open Questions
 
@@ -91,6 +107,9 @@ warning drops its `#914` reference. The #913 requirement on shared names is remo
   stable across restarts and differs by key; `project` parents with one project build distinct names.
 - Reconcile over the #913 two-clone fixture: a removal in the fork leaves upstream enabled; edge 1 and edge 2 in the
   steady state (#914 comment) carry and report `Removed` with the path.
-- Upgrade boot: a previous record and config written with old shared names (enabled; disabled in both; disabled with
-  the other parent absent; disabled with this tree empty) → new names enabled/disabled as D2 and D3 say, old names
-  gone or held, `Removed` naming the path, and a second boot writes nothing.
+- Upgrade boot from a hand-written old-slug record and config, for both pairs (one folder name; one project with
+  `/work/app` and `/work/app-fork`), fork first, upstream listed last so its root is stored: shared name disabled with
+  upstream present, with upstream dropped and the pin moved, with upstream's checkout missing → all three kinds
+  disabled under the fork's new names, old names gone; the fork's tree empty (deinit) → held, `Removed` names `lib`,
+  a runtime init reports nothing pending, restart carries; shared name enabled → new names enabled. Each is followed
+  by a second boot that writes nothing. Ambiguous legacy suffixes (links `a-b` and `a/b`) map nothing.
