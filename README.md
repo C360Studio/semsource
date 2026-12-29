@@ -529,7 +529,10 @@ that kind (code, docs or config) in disabled and deletes the old pin's. While th
 submodule's tree is empty (a clone without `--recurse-submodules`, before
 `git submodule update --init --recursive`), boot keeps those removals, nested
 submodules included. A submodule whose components are all removed never shows
-as pending in `discovery`.
+as pending in `discovery`. These removals, and those of discovered
+branch components, last only while the retained configuration wins: a higher
+`config_revision` or an upgrade that bumps the composition generation puts the
+components back enabled, so remove them again after either.
 
 Each parent source builds its own submodule components, named after its
 `project` (or checkout folder) and a short hash of its `url` and `path`, so
@@ -612,6 +615,9 @@ are retained the same way.
 - A newer file also re-enables every source it defines, including one removed
   at runtime with `remove_source`. Remove that source from the file before you
   raise the revision to keep it off.
+  A discovered branch or submodule component removed at runtime comes back
+  enabled too, and an upgrade that bumps the composition generation does the
+  same; remove it again after the boot.
 - A boot that stops after applying a newer file but before deleting the
   components it dropped leaves them behind. They run again on the next restart
   and the warning names them as `retained_only`; raising the revision once more

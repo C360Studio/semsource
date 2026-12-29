@@ -31,8 +31,9 @@ At boot, before the service manager is built, SemSource SHALL reconcile the conf
 #### Scenario: A runtime removal survives rediscovery
 
 - **GIVEN** a discovery-owned branch component that a runtime removal disabled
-- **WHEN** SemSource restarts and the branch still exists
+- **WHEN** SemSource restarts with the retained configuration winning and the branch still exists
 - **THEN** the component stays disabled
+- **AND** a boot where a newer file wins (a higher `config_revision` or a bumped composition generation) admits the component enabled again, and the operator re-applies the removal
 
 ### Requirement: Runtime discovery is read-only and reports what a restart would change
 
