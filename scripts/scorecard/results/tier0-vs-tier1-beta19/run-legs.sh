@@ -11,13 +11,17 @@
 # tier0-vs-tier1-beta19/evidence/<leg>/. The full service log stays in <workdir>.
 # LEG_HOOK, when set, names a script run with the evidence directory once the leg
 # is measured and before its stack is removed; LEG_CONFIG replaces the leg's
-# config file (#679).
+# config file (#679). LEG_OUT, LEG_OVERLAY, LEG_PROJECT, LEG_PREFIX and
+# LEG_FLOOR_KB replace the evidence directory, Compose overlay, project, result-file
+# prefix and disk floor, so a later release runs the same steps (#922).
 set -uo pipefail
 W=$(cd "${1:?usage: run-legs.sh <workdir> <leg>...}" && pwd); shift
 R=scripts/scorecard/results
-O=$R/tier0-vs-tier1-beta19
-P=tvt19
-FLOOR_KB=$((11 * 1024 * 1024))   # stop a leg before free disk reaches 10 GiB
+O=${LEG_OUT:-$R/tier0-vs-tier1-beta19}
+OVERLAY=${LEG_OVERLAY:-$R/tier0-vs-tier1-beta19/compose.tvt19.yml}
+P=${LEG_PROJECT:-tvt19}
+export LEG_PREFIX=${LEG_PREFIX:-beta19}
+FLOOR_KB=${LEG_FLOOR_KB:-$((11 * 1024 * 1024))}   # stop a leg before free disk reaches 10 GiB
 export SEMSOURCE_HOST=127.0.0.1 SEMSOURCE_HTTP_PORT=48080 SCORECARD_READY_TIMEOUT=10800
 status() { curl -s --max-time 5 127.0.0.1:48080/source-manifest/status; }
 metric() { curl -sf 127.0.0.1:48081/metrics | awk -v m="$1" '$1 == m {print $2}'; }
@@ -73,7 +77,7 @@ leg() {
 	mkdir -p "$W/configs" && cp "$cfg" "$W/configs/leg.json" || return 1
 	rm -rf "$E" && mkdir -p "$E" || return 1
 	export TVT_CONFIGS=$W/configs TVT_CORPUS=$W/$corpus SEMSOURCE_CONFIG=leg.json
-	dc() { docker compose -p $P -f docker-compose.yml -f "$O/compose.tvt19.yml" --profile semantic "$@"; }
+	dc() { docker compose -p $P -f docker-compose.yml -f "$OVERLAY" --profile semantic "$@"; }
 	dc down -v >/dev/null 2>&1
 	if [ "$tier" = 1 ]; then
 		dc up -d --wait semembed || return 1
@@ -82,7 +86,7 @@ leg() {
 	t0=$(date +%s); echo "$(now) up" | tee "$E/timeline.txt"
 	dc up -d nats semsource || return 1
 	sample & local sampler=$!
-	SCORECARD_QUESTIONS=$q scripts/scorecard/run.sh "beta19-$name-B" 2>&1 | ts >"$W/$name-run.txt" || rc=1
+	SCORECARD_QUESTIONS=$q scripts/scorecard/run.sh "$LEG_PREFIX-$name-B" 2>&1 | ts >"$W/$name-run.txt" || rc=1
 	# The gate is the moment run.sh printed "ready": the last line before the questions.
 	t1=$(awk '/ ready — total_entities=/{print $1}' "$W/$name-run.txt")
 	echo "$t1 gate" >>"$E/timeline.txt"
@@ -90,7 +94,7 @@ leg() {
 	[ "$tier" = 0 ] || echo "$(now) semembed requests=$(($(metric semembed_requests_total) - ${r0:-0})) tokens=$(($(metric semembed_tokens_processed_total) - ${k0:-0}))" >>"$E/timeline.txt"
 	echo "$(now) band done rc=$rc" | tee -a "$E/timeline.txt"
 	if [ $rc -eq 0 ] && [ "$corpus" = rel ]; then
-		scripts/scorecard/inventory.sh "$W/rel" "beta19-$name-inventory" 2>&1 | ts >"$W/$name-inventory.txt" || rc=1
+		scripts/scorecard/inventory.sh "$W/rel" "$LEG_PREFIX-$name-inventory" 2>&1 | ts >"$W/$name-inventory.txt" || rc=1
 		echo "$(now) inventory done rc=$rc" | tee -a "$E/timeline.txt"
 	fi
 	status >"$E/status-final.json"
