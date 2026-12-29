@@ -301,8 +301,8 @@ from beta.20 to beta.19 on one store was not checked.
 **Rust, Python, TypeScript and Svelte**
 
 - **Rust is a code language** (#681, OpenSpec `rust-parser`). Name `rust` in a
-  source's `languages`; it is never added by itself. A call links only where its
-  path names the function, such as `f()`, `module::f()` or `Type::f()`, or is
+  source's `languages`; an existing config never gains it by itself. A call links
+  only where its path names the function, such as `f()`, `module::f()` or `Type::f()`, or is
   `self.m()` on the type's own method, across the crates of one workspace. Links
   into another repository are not made.
 - **Cargo's output folder is skipped** by every code source: a `target`
