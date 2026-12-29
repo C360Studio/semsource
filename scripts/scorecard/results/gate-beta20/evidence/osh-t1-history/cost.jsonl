@@ -1,0 +1,9 @@
+{"t":"19:06:40","event":"after-band","service":"nats","cpu_s":2172,"mem":2642763776,"mem_peak":2656579584,"anon":925323264}
+{"t":"19:06:40","event":"after-band","service":"semembed","cpu_s":2301,"mem":602599424,"mem_peak":610639872,"anon":460742656}
+{"t":"19:06:40","event":"after-band","service":"semsource","cpu_s":963,"mem":1839173632,"mem_peak":2089635840,"anon":1419337728}
+{"t":"19:07:10","event":"idle-start","service":"nats","cpu_s":2172,"mem":2642034688,"mem_peak":2656579584,"anon":931610624}
+{"t":"19:07:10","event":"idle-start","service":"semembed","cpu_s":2301,"mem":602685440,"mem_peak":610639872,"anon":460742656}
+{"t":"19:07:10","event":"idle-start","service":"semsource","cpu_s":967,"mem":1824960512,"mem_peak":2089635840,"anon":1419333632}
+{"t":"19:09:10","event":"idle-end","service":"nats","cpu_s":2175,"mem":2630774784,"mem_peak":2656579584,"anon":904556544}
+{"t":"19:09:11","event":"idle-end","service":"semembed","cpu_s":2302,"mem":602587136,"mem_peak":611344384,"anon":460738560}
+{"t":"19:09:11","event":"idle-end","service":"semsource","cpu_s":987,"mem":1692504064,"mem_peak":2089635840,"anon":1093410816}

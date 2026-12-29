@@ -64,39 +64,40 @@ the tag at which this sentence holds, measured on the released image:
 > several, for less context than it would spend with `grep` and a language
 > server, and never gets a confidently wrong one.
 
-| # | Criterion | Measured on beta.19 |
+| # | Criterion | Measured on beta.20 |
 | --- | --- | --- |
-| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | 59 of 74 entries over eight questions at Tier 0 (79.7%, one entry short of the mark) and 58 at Tier 1; on the first, 11 of 11 and 10. `grep` plus `gopls` finds 63 and 11. Without the two questions that cross Go and TypeScript (#679) it is 42 of 52 at both tiers |
-| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 208,914 B at Tier 0 and 201,639 B at Tier 1 against 75,017 B over the eight questions; the `grep` figure is a floor, since the files an agent would still read are not charged |
-| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers with the fixed queries. An agent writing its own queries (#818) makes a wrong claim in 7 of the 8 SemSource sets, and the baseline in 3 of 4 |
-| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH, with its git history: 3 of 6 relationship questions at Tier 0 and 4 at Tier 1, and 10 of 13 inventory entries at both, against 6 and 12 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand ([`SUMMARY-osh-rel-beta19.md`](scripts/scorecard/results/SUMMARY-osh-rel-beta19.md)) |
-| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. The OSH relationship and inventory questions (#680) also ran at both; row 4 has the scores |
-| 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, Rust, TS/JS, Svelte and Python; Rust links a call only where its path names the function (#681). Calls link across repositories for Go (#587) and, since beta.20, Java (#682) |
-| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36, as on beta.18; OSH 13/13, as on beta.15 (Tier 0) |
+| 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | **Met at Tier 1 on sem\*, one entry short at Tier 0.** 60 of 74 entries over eight questions at Tier 1 (81.1%) and 59 at Tier 0 (79.7%), against 63 for `grep` plus `gopls`. On the first question alone, 10 of 11 at both tiers against 11. OSH misses the mark: see row 4 |
+| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 215,162 B at Tier 0 and 207,339 B at Tier 1 against 75,017 B over the eight questions (#923); the `grep` figure is a floor, since the files an agent would still read are not charged |
+| 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | **Met with the fixed queries:** 0 at both tiers, on every set. An agent writing its own queries (#818, on beta.19) makes a wrong claim in 7 of the 8 SemSource sets, and the baseline in 3 of 4 |
+| 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | **Not met.** sem\*: relationship band 4/7 at both tiers (R03, R05 and R06 miss), one short; inventory as in row 1. OSH, with its git history: 10 of 13 inventory entries at both tiers (76.9%), one short, and 4 of 6 relationship questions at Tier 0 and 5 at Tier 1, against 12 and 6 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand |
+| 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | **Met.** Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood (the extra point is a grader coincidence), 13/13 on OSH, 4/7 on relationship, and 59 and 60 of 74 on the inventory; row 4 has OSH's other scores. Tier 1 takes 2.2 to 3.6 times the CPU and 2.5 to 4.9 times the wait on first ingest |
+| 6 | **Languages.** Parsers and in-repository call edges for Go, Java, Rust and JS/TS/Svelte; calls across repositories for Go and Java (restated by the owner, 2026-12-29). Python is not a v1 commitment. | **Met as restated.** All of these ship in beta.20: Rust (#681) links a call only where its path names the function, and calls link across repositories for Go (#587) and Java (#682), not for TypeScript (#803). The proving corpora ask about Go, TypeScript with Svelte, and Java; no question covers Rust |
+| 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | **Met:** dogfood 33/36 and OSH 13/13 at Tier 0, 34/36 and 13/13 at Tier 1, all as on beta.19 with the same misses |
 
-The beta.19 figures are in
-[`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)
-and, for the sem* inventory,
-[`SUMMARY-rel-set2006-beta19.md`](scripts/scorecard/results/SUMMARY-rel-set2006-beta19.md),
-the beta.18 ones in
-[`SUMMARY-beta18-regrade.md`](scripts/scorecard/results/SUMMARY-beta18-regrade.md),
+The beta.20 figures, every missed entry and what would close it are in
+[`SUMMARY-gate-beta20.md`](scripts/scorecard/results/SUMMARY-gate-beta20.md)
+(#922). The beta.19 ones are in
+[`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md),
+[`SUMMARY-rel-set2006-beta19.md`](scripts/scorecard/results/SUMMARY-rel-set2006-beta19.md)
+and [`SUMMARY-osh-rel-beta19.md`](scripts/scorecard/results/SUMMARY-osh-rel-beta19.md),
 and the inventory's method and key in
 [`SUMMARY-rel-v1.md`](scripts/scorecard/results/SUMMARY-rel-v1.md).
 
 **Stricter scores, for comparison (#814).** Some steps behind the inventory and
 OSH figures above use a symbol name that neither the question nor an earlier
 answer gives. The table keeps the published scores. Without those steps, for both
-ways and by one rule
-([`SUMMARY-supplied-names-beta19.md`](scripts/scorecard/results/SUMMARY-supplied-names-beta19.md)):
+ways and by one rule, explained in
+[`SUMMARY-supplied-names-beta19.md`](scripts/scorecard/results/SUMMARY-supplied-names-beta19.md),
+the beta.20 scores are:
 
 | | Baseline | SemSource Tier 0 | SemSource Tier 1 |
 | --- | --- | --- | --- |
-| sem* inventory, 74 entries | 63 → 55 | 59 → 44 | 58 → 43 |
+| sem* inventory, 74 entries | 63 → 55 | 59 → 44 | 60 → 45 |
 | sem* relationship band, 7 questions | never run | 4 → 4 | 4 → 4 |
 | OSH inventory, 13 entries | 12 → 5 | 10 → 3 | 10 → 3 |
-| OSH relationship, 6 questions | 6 → 5 | 3 → 2 | 4 → 3 |
+| OSH relationship, 6 questions | 6 → 5 | 4 → 2 | 5 → 3 |
 
-**Asked by an agent (#818).** The same questions, asked once each by a headless
+**Asked by an agent (#818), on beta.19.** The same questions, asked once each by a headless
 Claude Code agent (`claude-opus-5-5`, effort medium) that gets only the question
 and one tool server: SemSource's read tools, or a shell with `grep`, `git` and a
 language server. False items are those outside the key that judges found untrue
@@ -125,7 +126,8 @@ calls this, what implements this). Relating code to the docs, specs, config
 and commits of the same repository is in scope: no language server answers
 it, and `grep` answers it only by returning every file that shares a word. Six
 of the inventory question's eleven entries are of this kind (which ADRs and
-specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
+specs govern a payload). Beta.20 finds five at both tiers;
+ADR-0001 is the one missed (#847).
 
 **Work toward the gate.**
 
@@ -137,8 +139,7 @@ specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
   [beta.19](#v100-beta19-stale-answers-and-first-run): the issues that met the
   blocking test below, stale and missing answers first (M), then an agent's
   first run (N), with four the owner pulled in ahead of v1 although they do not
-  meet the test (#505, #506, #444, #469). The table above is measured on
-  beta.19 (#678).
+  meet the test (#505, #506, #444, #469).
 - [Milestone O: v1 reach](https://github.com/C360Studio/semsource/milestone/28)
   measured beta.19 at Tier 0 and Tier 1 (#678), with sem* questions that cross
   Go and TypeScript (#679) and questions over OSH (#680). Its Rust parser with
@@ -146,9 +147,11 @@ specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
   [beta.20](#v100-beta20-java-rust-and-remote-branches). The same links for
   TypeScript are in the backlog (#803).
 - [Milestone beta.20](https://github.com/C360Studio/semsource/milestone/29)
-  regrades every row of the table on the released image (#922). The
-  [v1 gate milestone](https://github.com/C360Studio/semsource/milestone/30) then
-  closes the gaps it measures.
+  regraded every row of the table on the released image (#922). The
+  [v1 gate milestone](https://github.com/C360Studio/semsource/milestone/30)
+  holds three of the gaps it measured: two lost ADR passages (#847), the
+  dependency-version question (#638) and the size of replies (#923). OSH's
+  inventory, one entry short, has no issue there yet.
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
 a normal setup, it makes an answer wrong, stale or silently missing, or breaks
@@ -160,8 +163,8 @@ ordered after milestone O and are not part of the gate.
 question finds at least 80% of its key entries on each corpus (9 of 11 on
 sem* when the mark was set with one question, 60 of 74 on today's eight) with zero wrong claims, and the relationship band scores at least 5 of 7
 with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
-tracked in #683 until it is reached; two of the band's misses are parked as
-ideas (#638, #639).
+tracked in #683 until it is reached; of the band's three misses, #638 is in
+the v1 gate milestone, #639 is parked as an idea, and R03 has no issue of its own.
 
 ## v1.0.0-beta.20: Java, Rust and Remote Branches
 
@@ -364,11 +367,11 @@ from beta.20 to beta.19 on one store was not checked.
 
 **Known limits** (states checked 2026-12-29, all open)
 
-- No scorecard has run on this release. The gate table above still shows beta.19;
-  #922 regrades it on the released image.
-- On a build before the tag, `doc_context` missed two decision records in the
-  sem* inventory that beta.19 found, most likely because passages are now
-  divided differently (#847). The total stayed at 59 of 74.
+- The released image does not pass the v1 gate; the table above has its scores
+  (#922).
+- At Tier 0, `doc_context` misses two decision records in the sem* inventory that
+  beta.19 found, most likely because passages are now divided differently (#847).
+  Tier 1 missed both on beta.19 already.
 - On SemEngine's repository, a watched Go edit took about 2 minutes to reach the
   answers. In a small corpus it shows at once.
 - TypeScript calls do not link across repositories (#803).
