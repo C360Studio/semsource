@@ -1,16 +1,16 @@
 # SemSource Roadmap
 
-SemSource is in **public beta**. The current public tag is `v1.0.0-beta.19`,
-the tenth SemEngine release and the first on SemEngine `v0.1.0-alpha.18`.
-**Reset the graph storage and re-ingest when you move to it.** Methods of
-generic Go types have new entity IDs, and a kept store serves the old ones
-beside the new. Use the
+SemSource is in **public beta**. The current public tag is `v1.0.0-beta.20`,
+the eleventh SemEngine release and the first on SemEngine `v0.1.0-beta.1`.
+**Reset the graph storage and re-ingest when you move to it.** A kept store
+keeps wrong Java and Python links. Use the
 [beta.13 reset](docs/integration/beta13-adoption-note.md), adapted as
 described in
-[v1.0.0-beta.19](#v100-beta19-stale-answers-and-first-run). One reset covers
-every earlier beta too.
+[v1.0.0-beta.20](#v100-beta20-java-rust-and-remote-branches). One reset covers
+every earlier beta too. **A config with two git sources of one remote repository
+on different branches no longer starts**; the same section says how to fix it.
 
-The previous tags, `v1.0.0-beta.18`, `v1.0.0-beta.17`, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
+The previous tags, `v1.0.0-beta.19`, `v1.0.0-beta.18`, `v1.0.0-beta.17`, `v1.0.0-beta.16`, `v1.0.0-beta.15`, `v1.0.0-beta.14`, `v1.0.0-beta.13`, `v1.0.0-beta.12`, `v1.0.0-beta.11`, `v1.0.0-beta.10` and `v1.0.0-beta.9`, are described below for reference.
 
 `v1.0.0-beta.9` is the onboarding release — and the **first non-breaking
 release in the beta line**: no substrate cutover, no fresh storage, no
@@ -71,7 +71,7 @@ the tag at which this sentence holds, measured on the released image:
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | 0 at both tiers with the fixed queries. An agent writing its own queries (#818) makes a wrong claim in 7 of the 8 SemSource sets, and the baseline in 3 of 4 |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | sem*: three repositories, Go with TypeScript and Svelte, relationship band 4/7, inventory as above. OSH, with its git history: 3 of 6 relationship questions at Tier 0 and 4 at Tier 1, and 10 of 13 inventory entries at both, against 6 and 12 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand ([`SUMMARY-osh-rel-beta19.md`](scripts/scorecard/results/SUMMARY-osh-rel-beta19.md)) |
 | 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | Both tiers, every band that exists ([`SUMMARY-tier0-vs-tier1-beta19.md`](scripts/scorecard/results/SUMMARY-tier0-vs-tier1-beta19.md)). Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood, 13/13 on OSH, 4/7 on relationship, and 59 and 58 of 74 on the inventory; the one extra dogfood point is a grader coincidence. Tier 1 takes 2.6 to 3.5 times the CPU and 3 to 4.5 times the wait on first ingest. The OSH relationship and inventory questions (#680) also ran at both; row 4 has the scores |
-| 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, Rust, TS/JS, Svelte and Python; Rust links a call only where its path names the function (#681). Calls link across repositories for Go only (#587) |
+| 6 | **Languages.** The criteria hold for Go, Java, Rust and JS/TS/Svelte. Python is not a v1 commitment. | Parsers and in-repository call edges exist for Go, Java, Rust, TS/JS, Svelte and Python; Rust links a call only where its path names the function (#681). Calls link across repositories for Go (#587) and, since beta.20, Java (#682) |
 | 7 | **Single-repository search does not regress.** The dogfood and OSH sets are regression checks, not the grade. | Dogfood 33/36, as on beta.18; OSH 13/13, as on beta.15 (Tier 0) |
 
 The beta.19 figures are in
@@ -140,11 +140,15 @@ specs govern a payload). Beta.19 finds all six at Tier 0 and five at Tier 1.
   meet the test (#505, #506, #444, #469). The table above is measured on
   beta.19 (#678).
 - [Milestone O: v1 reach](https://github.com/C360Studio/semsource/milestone/28)
-  carries the rest of the gate: the Tier 0 against Tier 1 comparison on a
-  current image (#678, measured on beta.19), sem* questions that cross Go
-  and TypeScript (#679, measured on beta.19), relationship and inventory
-  questions over OSH (#680, measured on beta.19), a Rust parser with call edges (#681), and
-  cross-repository call linking for Java and TS (#682).
+  measured beta.19 at Tier 0 and Tier 1 (#678), with sem* questions that cross
+  Go and TypeScript (#679) and questions over OSH (#680). Its Rust parser with
+  call edges (#681) and cross-repository call links for Java (#682) ship in
+  [beta.20](#v100-beta20-java-rust-and-remote-branches). The same links for
+  TypeScript are in the backlog (#803).
+- [Milestone beta.20](https://github.com/C360Studio/semsource/milestone/29)
+  regrades every row of the table on the released image (#922). The
+  [v1 gate milestone](https://github.com/C360Studio/semsource/milestone/30) then
+  closes the gaps it measures.
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
 a normal setup, it makes an answer wrong, stale or silently missing, or breaks
@@ -159,147 +163,219 @@ with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; two of the band's misses are parked as
 ideas (#638, #639).
 
-## Next release
+## v1.0.0-beta.20: Java, Rust and Remote Branches
+
+The eleventh SemEngine release, and the first on a SemEngine beta. It carries
+milestone O (the rest of the v1 gate's features) and the staleness and discovery
+work of milestones F, F2 and G. The tag and its image digests are recorded on
+#921. The SemEngine pin moves from `v0.1.0-alpha.18` to `v0.1.0-beta.1` (#862,
+#917, #920), Go from 1.26.12 to 1.27.5, and the bundled NATS server from 2.14.10
+to 2.15.4.
 
 **Move to it with a clean reseed, not in place.** Wrong Java and Python links
-already stored are cleared only by a fresh store, and nothing refuses a kept
-one. No entity ID changes.
+already stored are cleared only by a fresh store (#804), and nothing refuses a
+kept one.
 
 **A deployment with two git sources of one remote repository on different
-branches stops booting** (#911, OpenSpec `single-branch-checkout-sharing`).
-Before upgrading, check `semsource validate` against the new release. See the
-first entry below.
+branches stops booting** (#911, OpenSpec `single-branch-checkout-sharing`). Run
+the new release's `semsource validate` on your config before you upgrade. The
+reset recipe below does so before it stops or removes anything.
 
-- **Two git sources of one remote repository on different branches are
-  refused** (#911, OpenSpec `single-branch-checkout-sharing`). Two path-less
-  `git`/`repo` entries of one URL whose `branch` differs (unset differs from
-  set), or one with a `branch` beside a multi-branch source of the same URL,
-  used to share one checkout, one git component and one entity ID space, so one
-  silently replaced the other and only one branch was ingested. SSH and HTTPS
-  (or host-case) spellings of one URL count as one repository. `semsource
-  validate`, `semsource add` and `semsource run` now refuse them, naming both
-  entries and branches, before any remote is contacted. To fix it, remove the
-  redundant entry, or keep the default branch's entry with no `branch` and list
-  only the non-default branches in one `repo` source with `branches` (listing
-  the default there too is refused for sharing the checkout's folders, #349); a
-  branch moved into `branches` is ingested under branch-scoped entity IDs, so its
-  entities get new IDs. The check changes no instance name or entity ID; nothing
-  is re-cloned. Boot now puts SemSource's own checkout of a remote multi-branch
-  source (not an operator's clone given as `path`) back on the remote's default
-  branch, and its fetch on that branch, before branch discovery, so a checkout
-  left on another branch needs no manual step.
+- **What is refused.** Two `git` or `repo` entries of one URL, without a `path`,
+  whose `branch` differs (unset differs from set), or one with a `branch` beside
+  a multi-branch source of the same URL. SSH and HTTPS spellings of one URL, or a
+  different host case, count as one repository. Such a pair used to share one
+  checkout and one ID space, and only one branch was ingested. `semsource
+  validate`, `semsource add` and `semsource run` name both entries and branches.
+- **How to fix it.** Remove the redundant entry. Or keep the default branch's
+  entry with no `branch`, and list only the other branches in one `repo` source's
+  `branches`; listing the default there too is refused (#349). Branches in
+  `branches` get branch-scoped entity IDs. No manual git step is needed: boot
+  puts SemSource's own checkout back on the default branch.
+- **How to reset.** Follow items 1 to 3 of the
+  [beta.13 adoption note](docs/integration/beta13-adoption-note.md), reading
+  beta.20 for every `beta.13` in its recipe: the checkout, the image check and
+  the image you name. First put every source you want to keep in the mounted
+  config file. Then remove only the project's `nats-data` volume, start again,
+  and wait for `/source-manifest/status` to report `phase: "ready"` and
+  `index.ready: true`.
+- **Re-resolve every saved entity handle.** The fresh store mints a new platform
+  identity, the second segment of every entity ID.
+- **Coming from beta.18 or earlier,** the same single reset is enough. Read the
+  sections of the releases you skipped for their client changes.
+
+**If you start it on a kept store anyway,** it boots, and the stored
+configuration still applies: the composition generation stays 11. Besides the
+wrong links that stay, the first boot renames every discovered submodule
+component and indexes its content once more under the same entity IDs (#914).
+Dockerfile image entities that were never images are marked stale. Going back
+from beta.20 to beta.19 on one store was not checked.
+
+**What an operator must know**
+
+- **A NATS server with restricted users needs new grants.** SemSource must be
+  able to publish to `$JS.API.DIRECT.GET.KV_INCOMING_INDEX`, or `code_impact` and
+  other incoming-link reads fail after 5 seconds. On NATS 2.15.4 a user who may
+  subscribe to `x.*` can no longer subscribe to `x.>`. The bundled NATS restricts
+  nobody. The rest of SemEngine's changes are in its
+  [upgrade guide](https://github.com/C360Studio/semengine/blob/v0.1.0-beta.1/docs/upgrade-to-beta.1.md):
+  skip the entries up to alpha.18.
+- **GraphQL requests have limits:** 1 MiB for a body, 250 tokens for a query and
+  16 MiB for an answer. A number sent for a `String` argument, or `null` for a
+  required one, is now refused with HTTP 400.
+- **At Tier 1, `graph_search` waits at most 4 seconds for the embedding
+  service.** After that it answers from the word search alone.
+- **One metric has a new name:** `semengine_datamanager_entities_updated_total`
+  is now `semengine_graph_ingest_entities_updated_total`.
+- **Example alert rules** tell slow, stalled and data-losing ingest apart, per
+  source (#578):
+  [`ingest-progress.yml`](configs/prometheus/rules/ingest-progress.yml). They
+  only report, and no Prometheus server has evaluated them in a test.
+- **A restart with an unchanged file no longer warns** that `source-manifest`
+  differs (#601).
+- **An entity that failed for good after NATS accepted it is not sent again** by
+  an unchanged source. Restart SemSource once NATS is reachable (#746).
+
+**Git branches and submodules**
+
+- **A remote source with `branches` finds its branches** (#303, OpenSpec
+  `remote-branch-discovery`). Its shallow clone holds only the default branch,
+  and discovery used to look no further. It now asks the remote, at boot and then
+  every `branch_poll_interval` (5 minutes when unset). A branch that appears
+  while SemSource runs is reported as pending and ingested at the next restart.
+- **Those branches follow the remote** (#909, OpenSpec
+  `remote-worktree-refresh`). Each is brought up to date at boot and at every
+  poll. Before, it stayed at the commit first fetched.
+- **A submodule removed at runtime stays removed when its pin moves** (#305), and
+  two parents that link one submodule no longer share a component (#914). A
+  higher `config_revision`, or an upgrade that changes the composition
+  generation, still brings a removed branch or submodule back (#307).
+
+**Fewer stale answers**
+
 - **A dependency removed from a manifest that still exists goes stale** (#421,
   OpenSpec `cfgfile-manifest-stale`). A dependency, Maven module or Dockerfile
-  base image that a `go.mod`, `package.json`, `pom.xml`, `build.gradle` or
-  `Dockerfile` no longer declares is kept and marked
-  `entity.lifecycle.stale` with reason `declaration_removed` once the save is
-  picked up, and is cleared if it is declared again; so is a module, package or
-  project entity the file was renamed away from. Each manifest file is now one
-  `config.manifest` entity, titled with its relative path, that lists with
-  `source.config.declares` what its latest successful parse declared; a file
-  that fails to parse changes nothing. A watching config source reconciles each
-  manifest's own entities once at start, so something removed while SemSource
-  was stopped is marked by the start's sweep. An entity orphaned before the
-  upgrade is marked at its manifest's next parse, if that manifest still
-  exists. No entity ID changes.
-- **Java and Python types link to the nearest definition** (#804, OpenSpec
-  `nearest-scope-type-binding`). A Java field, parameter or return type now
-  links to a type nested in its own class, an enclosing class or an ancestor
-  before a top-level type of the same file. When an ancestor's source is not
-  indexed and no nearer type matches, there is no link, so some links to a
-  class from its own methods go away. A Python annotation links only when its
-  module binds the name once.
-- **Java and Python types list their methods and signature users.**
-  `code_impact` on such a type now has `receiver_of`, `parameter_of` and
-  `returned_by` entries, as Go has had since beta.18. Expect longer lists.
+  base image that its file no longer declares is kept and marked
+  `entity.lifecycle.stale` with reason `declaration_removed`. It clears if
+  declared again. So does a module, package or project the file was renamed away
+  from. Each manifest is now one `config.manifest` entity that lists what its
+  last successful parse declared; a file that fails to parse changes nothing. A
+  watching source also catches what was removed while SemSource was stopped.
+- **Deleted S3 objects stay marked** (#449, #496, #891). A later request used to
+  clear the marker of an earlier deletion. Deletions made while SemSource was
+  down are now caught too, and a request the staleness pass missed is sent again.
+  A bucket with more than 200,000 documents is not covered.
+- **A replaced checkout is followed** (#751, #881). When a deploy swaps the whole
+  directory, docs, config and media sources watch the new one within about a
+  minute (docs roots at their own check). A file missing after a swap by renames
+  can stay current until the next restart.
+- **C++ members that leave a file go stale** (#595), and so do code files deleted
+  inside a nested repository that appeared later (#445).
+
+**Java**
+
+- **Calls into another indexed repository link** (#682, OpenSpec
+  `java-cross-repository-calls`), as Go's have since beta.16. The imported type
+  must be declared by exactly one other source, and the argument count must pick
+  one method. A call through a parent class from another repository is not linked
+  (#838). In four unusual cases a link can still be wrong; they are listed on
+  [PR #837](https://github.com/C360Studio/semsource/pull/837).
+- **More is indexed:** nested records, types nested in an interface and
+  annotation types (#812), and what records, enums, interfaces and annotations
+  declare (#819). Enum constants are not. What Java supplies without a
+  declaration, such as a record's accessors or `values()`, gives no link.
+- **Parents resolve as Java reads them.** An interface links to the interfaces it
+  extends (#813). A parent links when it is written `Outer.Inner` (#825), imported
+  as a nested type (#826) or named in full (#828).
+- **Calls follow overrides.** A call links to an override of a generic parent's
+  method (#824), and a superclass's method wins over an interface's.
+- **A test links to the code it tests** in the same package of its module (#808).
+  On osh-core this adds 361 test calls. A source set other than `test`,
+  `testFixtures` and `main` gives no such link.
+- **A type named like a `java.lang` one is its own type** (#834): a package's own
+  `Error` or `String` is no longer read as Java's.
+- **When a nearer meaning is possible, there is no link.** A type or parent that
+  could come from code outside the index gives none, so some links beta.19 had
+  are gone.
+
+**Rust, Python, TypeScript and Svelte**
+
 - **Rust is a code language** (#681, OpenSpec `rust-parser`). Name `rust` in a
-  source's `languages`; it is never added by itself. A call links only where its
-  path names the function, such as `f()`, `module::f()` or `Type::f()`, or is
-  `self.m()` on the type's own method. A call on any other value is not linked,
-  and every Rust answer says so (#800).
-- **Cargo's output folder is skipped.** Every code source leaves out a `target`
+  source's `languages`; an existing config never gains it by itself. A call links
+  only where its path names the function, such as `f()`, `module::f()` or `Type::f()`, or is
+  `self.m()` on the type's own method, across the crates of one workspace. Links
+  into another repository are not made.
+- **Cargo's output folder is skipped** by every code source: a `target`
   directory that holds Cargo's `CACHEDIR.TAG`.
-- **Nested Java records and types nested in an interface are indexed** (#812,
-  OpenSpec `java-nested-types`). Annotation types are indexed too, as
-  interfaces, top-level ones included. A field, parameter or return type naming
-  one links to it. A call now reads a nested type's bare name only where Java
-  does: inside the type that declares or inherits it.
-- **A Java interface links to the interfaces it extends** (#813, OpenSpec
-  `java-interface-extends`), and a call reaches a method a parent interface
-  declares. A superclass's method wins over an interface's, as in Java, which
-  corrects calls that linked to an interface method a superclass implements. An
-  `extends` or `implements` naming a nested type by its bare name, or any type by
-  its full name, links to it. One limit: a bare parent imported as a nested
-  type, `import lib.Events.Listener`, has none (#826). A call gives no link when the
-  override's parameter types cannot be shown to match, such as a name imported
-  with a wildcard in two packages. A store gains the links when its sources are
-  next parsed. No entity ID changes.
-- **What a Java record or enum declares is indexed** (#819, OpenSpec
-  `java-type-members`): its methods, constructors, fields and nested types, and
-  so are interface constants and annotation elements. A call on a record or enum
-  links to its own method or to an interface method it inherits. What Java
-  supplies without a declaration (a record's accessors, `values()`, `Enum.name()`
-  and the like) gives no link, and an implicit canonical constructor gives none
-  either; a compact constructor is the canonical one. A call through an
-  interface constant goes through its declared type, not a type imported under
-  that name. A call on an array, or on an enum constant, gives no link. Enum
-  constants themselves are not indexed. No existing entity ID changes.
-- **A Java call through an override of a generic parent's method links to the
-  override** (#824, OpenSpec `java-generic-overrides`): a call through
-  `interface Users extends Repo<User> { void save(User u); }` links to
-  `Users.save`, also through superclass chains and several generic levels. Equal
-  erasures alone are not an override, so a same-arity overload such as
-  `save(List<Integer>)` beside `Repo<List<String>>` still gives no link, and so
-  does a raw supertype's namesake. Only proof hides the parent's method, so a
-  call whose types are written in two files with no shown binding gives no link:
-  on osh-core one call `main` links is given up this way. A store gains the
-  links when its sources are next parsed. No entity ID changes.
-- **A Java type written `Outer.Inner` links to the nested type** (#825, OpenSpec
-  `java-nested-parent`): as a parent in `extends` or `implements`, and as the
-  type of a variable, field or `new` a call goes through. `Outer` binds only
-  where no nearer meaning is possible: inside a subclass of a type outside the
-  index, which could supply its own `Outer`, or where a type variable is named
-  `Outer`, it gives no link. Signature types written that way still give none.
-  A store gains the links when its sources are next parsed. No entity ID changes.
-- **A bare Java type imported as a nested type links to it** (#826, OpenSpec
-  `java-imported-member-type`): `import lib.Events.Listener;` then `extends
-  Listener` links to the `Listener` that `lib/Events.java` declares, and calls
-  through it reach its methods, also when the name is a `java.lang` one such as
-  `Error`. The name binds as the outer of `Outer.Inner` does: inside a subclass
-  of a type outside the index, or where a local type or type variable has the
-  name, it gives no link. A store gains the links when its sources are next
-  parsed. No entity ID changes.
-- **A Java nested type written by its full name links to it** (#828, OpenSpec
-  `java-nested-full-name`): `lib.Bus.Event` is the `Event` that `lib/Bus.java`
-  declares, as a parent, as the type of a variable or `new`, and in an
-  override's parameters, so `put(lib.Bus.Event)` overrides `put(Event)` and a
-  call through it links. It binds only where no type named `lib` could be in
-  scope: inside a subclass of a type outside the index it gives no link. A type
-  imported under a `java.lang` name (`import api.Error`) is that type, not
-  `java.lang.Error`, as a parent and in an override's parameters. A store
-  gains the links when its sources are next parsed. No entity ID changes.
-- **A Java test links to the same-package code it tests** (#808, OpenSpec
-  `java-cross-root-package`): `src/test/java/a` and `src/main/java/a` are one
-  package, so a test's unimported `ModuleUtils` is main's, and `code_impact`
-  lists the test among its callers. A test sees its module's `main` and
-  `testFixtures`, `testFixtures` sees `main`, and a test's own class of the same
-  name wins. No link where the name is in both `main` and `testFixtures`, comes
-  from another source set such as `integrationTest`, or could be a nested type
-  inherited from outside the index. On osh-core this adds 361 test calls and 10
-  `extends`. A store gains the links when its sources are next parsed. No entity
-  ID changes.
-- **A Java type named like a `java.lang` one binds to its package's type**
-  (#834, OpenSpec `java-builtin-package-shadow`): where a package declares its
-  own `Boolean`, `Error` or `String`, an unimported use of the name is that
-  type, as a parent, a receiver, a `new` and in an override's parameters, so a
-  subclass's `put(Boolean)` no longer hides an inherited `put(model.Boolean)`.
-  Only an explicit import or a qualified name proves `java.lang`: a bare
-  `String` that resolves nowhere matches only the same spelling in the same
-  package, so on osh-core 152 override links whose parameters are bare built-in
-  names across packages are given up, 1 is gained and none moves. Inside a
-  subclass of a type outside the index, or where a type variable or local type
-  has the name, it gives no link. A store changes when its sources are next
-  parsed. No entity ID changes.
+- **Python annotations link to the right class** (#804): only when the module
+  binds the name once.
+- **A Svelte component lists the components that render it** (#851), when they
+  import it by default from a path ending in `.svelte`.
+- **TypeScript calls stop linking past a local name** (#341): a value in a
+  namespace or module no longer lets the call reach a function or import of the
+  same name outside it.
+- **TypeScript parameter and return types link to an imported type** (#850). The
+  links are in the graph, but `code_impact` and `code_context` do not show them
+  yet.
+
+**Answers an agent reads**
+
+- **`code_impact` is faster** (#730). Two questions that took about 5 and 7
+  seconds on beta.18 took 0.5 and 0.7 on SemEngine alpha.21, with the same
+  answers.
+- **`code_impact` on a Java or Python type lists its methods and signature
+  users** as `receiver_of`, `parameter_of` and `returned_by`, as Go's has since
+  beta.18 (#804). A Java signature counts only when it names a type of the same
+  file or a nested type in scope. Lists are longer, and a type's own methods come
+  after its outside dependents (#848).
+- **`code_impact` says what it cannot see** for Java, Python, TypeScript,
+  JavaScript, Svelte and Rust too (#805, #681). C and C++ have no such note.
+- **`code_search` finds TypeScript, JavaScript and Svelte symbols by an exact
+  string** (#796), as it does Go's. Text in Svelte markup is not covered.
+- **`graph_search` no longer fills its list with commits** (#809). It ranks up to
+  100 matches and shows 25, at first at most 12 of one kind.
+- **Document passages are shorter** (#787): prose is divided at 1,500 bytes, not
+  2,000, so about 1% of passages exceed what the default embedding model reads,
+  down from 5%. Most of those are long tables.
+- **Doc passages record more file names** they mention: paths with a space (#626)
+  and names such as `Dockerfile-dev` (#627).
+
+**Config files**
+
+- **Gradle dependencies are read under any configuration name** (#807), when each
+  is on its own line in a `dependencies` block. Kotlin build files (#844) and
+  applied scripts (#845) are not read.
+- **Dockerfiles are read as Docker reads them** (#890): `FROM` flags, build
+  stages and continued lines no longer produce images that do not exist. `FROM
+  ${BASE}`, where the whole image is a variable, gives none.
+
+**Checked before the tag**
+
+- *SemEngine beta.1* (#917, on the mini, 2026-12-28). A local build passed the
+  known-answer corpus at both tiers, an outage of the embedding service, and
+  ingest, edits, deletes and restarts over SemEngine's own repository through
+  Compose. A store written on SemEngine alpha.21 started twice on beta.1 in
+  place. The commits since then change documents and the name of the pin, not the
+  code. [Record](docs/testing/semengine-beta1/README.md).
+- *OSH at Tier 0* (2026-12-25, a build of `fb8903dc`). 13 of 13 checks, as on
+  beta.19; the relationship questions found 19 of 24 entries, up from 17, and the
+  inventory 10 of 13, unchanged.
+  [Record](scripts/scorecard/results/SUMMARY-osh-t0-main-fb8903dc.md).
+
+**Known limits** (states checked 2026-12-29, all open)
+
+- No scorecard has run on this release. The gate table above still shows beta.19;
+  #922 regrades it on the released image.
+- On a build before the tag, `doc_context` missed two decision records in the
+  sem* inventory that beta.19 found, most likely because passages are now
+  divided differently (#847). The total stayed at 59 of 74.
+- On SemEngine's repository, a watched Go edit took about 2 minutes to reach the
+  answers. In a small corpus it shows at once.
+- TypeScript calls do not link across repositories (#803).
+- An image built from a checkout with Compose can report a version ending in
+  `-dirty` (#470).
+- Two `url` sources that differ only in scheme, query or fragment replace each
+  other (#500).
 
 ## v1.0.0-beta.19: Stale Answers and First Run
 
@@ -1518,6 +1594,15 @@ cannot be upgraded in place. Consumers should read the
 
 ## Recently Shipped
 
+- `v1.0.0-beta.20` (**reset and re-ingest**; a config with two git sources of one
+  remote repository on different branches no longer starts, #911): the eleventh
+  SemEngine release, on SemEngine `v0.1.0-beta.1`. Rust is a code language
+  (#681), Java calls link across repositories (#682) and Java types, parents and
+  overrides resolve as Java reads them (#804 to #834), remote branches are found
+  and followed (#303, #909), dependencies a manifest drops go stale (#421),
+  deleted S3 objects stay marked (#449), `code_impact` is faster (#730) and names
+  what it cannot see in more languages (#805), and `code_search` finds TypeScript
+  and Svelte string literals (#796).
 - `v1.0.0-beta.19` (**reset and re-ingest**; an upgraded store cannot go back to
   beta.18): the tenth SemEngine release, on SemEngine `v0.1.0-alpha.18`.
   Milestones M and N: methods of generic Go types carry their type in the entity
@@ -1831,9 +1916,27 @@ is how we prioritize.
 Moved verbatim from `CLAUDE.md` when the repository adopted ateam (#238); the
 narrative above is the public summary, this list keeps the per-tag mechanics.
 
-The list below is the shape up to the latest public tag, beta.19:
+The list below is the shape up to the latest public tag, beta.20:
 
-1. `v1.0.0-beta.19` is the tenth SemEngine release — **clean reseed, not in
+1. `v1.0.0-beta.20` is the eleventh SemEngine release — **clean reseed, not in
+   place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
+   handles). SemEngine `v0.1.0-beta.1`, Go 1.27.5, nats-server 2.15.4,
+   composition generation still 11, so a kept store boots on its retained
+   configuration but keeps #804's wrong Java and Python edges. #911:
+   `CheckDeclaredBranches` refuses two path-less git sources of one checkout with
+   different declared branches in `validate`, `add` and `run`. #914: submodule
+   instance names gain a per-parent slug, renamed once at boot. #303, #909: remote
+   `branches` are listed with `ls-remote` and fast-forwarded at boot and per poll.
+   #421: `config.manifest` entities, `source.config.declares`, stale reason
+   `declaration_removed`. #891: lifecycle requests gain optional `changes_only`
+   and `present`. #335: `source.meta.status` and `source.meta.error`, never
+   written, are gone from the vocabulary. #787: passage target 2,000 to 1,500
+   bytes, hard max still 3,500. #850: TypeScript signature edges are stored but
+   filtered from the code lens. New entity types `trait`, `impl` and `module`
+   (Rust). A restricted NATS user needs
+   `$JS.API.DIRECT.GET.KV_INCOMING_INDEX`. No scorecard on this tag (#922). Open:
+   #847, #803, #838, #844, #845, #470, #500.
+2. `v1.0.0-beta.19` is the tenth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). SemEngine `v0.1.0-alpha.18`, Go 1.26.12, composition generation 7 to
    11 (8: graph-ingest without `ports.outputs`, #772; 9: source-manifest without
@@ -1849,7 +1952,7 @@ The list below is the shape up to the latest public tag, beta.19:
    6,000 to 3,500 bytes. #444: own predicate IRIs under
    `https://w3id.org/c360/semsource/`. No scorecard on this tag. Open: #787, #788,
    #729, #730, #767, #751, #740, #757.
-2. `v1.0.0-beta.18` is the ninth SemEngine release — **clean reseed, not in
+3. `v1.0.0-beta.18` is the ninth SemEngine release — **clean reseed, not in
    place**: the beta.13 reset (remove only `nats-data`, re-ingest, re-resolve
    handles). Same SemEngine pin, composition generation still 7, no existing ID
    changes form, and a kept store boots, but #718's wrong type-parameter,
@@ -1874,7 +1977,7 @@ The list below is the shape up to the latest public tag, beta.19:
    Inventory on the released image (set 2005): 42/52, 0 wrong; relationship 4/7,
    dogfood 33/36. Open: #729 (a module needing Go above 1.26.11 gets no type
    check), #717, #682, #683, #715, #708, C360Studio/semengine#1001.
-3. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
+4. `v1.0.0-beta.17` is the eighth SemEngine release — **in place from
    beta.16**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `go.mod`, `config/`, `cmd/` or `entityid/` change,
    no reseed (from beta.12 or earlier, the beta.13 reset first). It fixes #660
@@ -1910,7 +2013,7 @@ The list below is the shape up to the latest public tag, beta.19:
    also links watched passages. Open: #662 (Backlog, replayed against D5 for
    the owner's closure decision). Acceptance is PR #661's tests and live run;
    the regrade is #663.
-4. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
+5. `v1.0.0-beta.16` is the seventh SemEngine release — **in place from
    beta.15**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no `config/` change, no reseed (from beta.12 or
    earlier, the beta.13 reset first). `go.mod` adds only `goldmark` and
@@ -1946,7 +2049,7 @@ The list below is the shape up to the latest public tag, beta.19:
    accepted watched create or edit directly (even unchanged bytes, first time
    after startup). Open: #655, #611, #625 (Backlog).
    Acceptance is the PR-level proofs; the regrade is #657.
-5. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
+6. `v1.0.0-beta.15` is the sixth SemEngine release — **in place from
    beta.14**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). The staleness pass follows a code symbol's `belongs` chain to its
@@ -1964,7 +2067,7 @@ The list below is the shape up to the latest public tag, beta.19:
    symbol seeds exclude `symbol_removed`; other reasons keep their visibility.
    SemEngine-computed relations and impact counts can still count a removed
    caller (semengine#899). Acceptance is PR #594's tests (#458).
-6. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
+7. `v1.0.0-beta.14` is the fifth SemEngine release — **in place from
    beta.13**: the beta.12 SemEngine pin, no entity ID change, composition
    generation still 7, no reseed (from beta.12 or earlier, the beta.13 reset
    first). New Go `calls` (#577) and `implements` (#588) facts reach a kept
@@ -1986,7 +2089,7 @@ The list below is the shape up to the latest public tag, beta.19:
    Acceptance is the PR-level proofs plus the semengine runs on #586 and #589;
    the mini followed `main` in 4 m 38 s (#544 DoD 3). Cross-repository
    linking (#576, #581) is deferred to F.
-7. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
+8. `v1.0.0-beta.13` is the fourth SemEngine release — **breaking**: the
    beta.12 SemEngine pin (`v0.1.0-alpha.8` plus untagged `b4def72`), fresh
    storage and a reseed of the owned NATS volume only. The fresh store
    re-mints the platform identity (second ID segment), so every saved handle
@@ -2009,7 +2112,7 @@ The list below is the shape up to the latest public tag, beta.19:
    returns its body (#539; contract #542).
    Acceptance is the PR-level proofs; the mini moves to the tag in #544. See
    `docs/integration/beta13-adoption-note.md`.
-8. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
+9. `v1.0.0-beta.12` is the third SemEngine release — **breaking**:
    semengine `v0.1.0-alpha.8` plus untagged `b4def72`, version-free config
    dependency and image IDs, injective commit, document and media IDs, the
    `streams` config key replaced by `graph_stream` (file-backed GRAPH by
@@ -2018,13 +2121,13 @@ The list below is the shape up to the latest public tag, beta.19:
    #399–#402, #406, #419, #424, #377); the scorecard regrade (#387) and the mini
    dogfood measurement (#407) follow the tag. See
    `docs/integration/beta12-adoption-note.md`.
-9. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
+10. `v1.0.0-beta.11` is the second SemEngine release — **breaking**: semengine
    `v0.1.0-alpha.8`, one entity ID per declaration across code and config files,
    refusals for sources that would share an entity-ID system, and GRAPH workqueue
    retention (a beta.10 GRAPH stream refuses boot). Acceptance was the OSH
    warm-restart proof on alpha.8 (#388); the scorecard regrade moved to the
    beta.12 image (#387). See `docs/integration/beta11-adoption-note.md`.
-10. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
+11. `v1.0.0-beta.10` is the first SemEngine release — **breaking**: Tier 0 on
    semengine `v0.1.0-alpha.6` (embeddings off; `graph-lexical` word search on
    by default), a substrate cutover with zero SemStreams imports, and a clean
    storage break (reordered entity IDs, `semengine_config_<org>_<stem>`, boot
@@ -2032,7 +2135,7 @@ The list below is the shape up to the latest public tag, beta.19:
    alpha.6 (dogfood 32/36, OSH 12/13, R1 36/36). Neural search (04C, #234)
    qualifies after the tag. See ADR-0013 and
    `docs/integration/semengine-adoption-note.md`.
-11. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
+12. `v1.0.0-beta.9` is the onboarding release — the first **non-breaking**
    tag in the beta line (still SemStreams `v1.0.0-beta.161`; no fresh
    storage, no reseed). It closes v1-blocker #184: `docs/QUICKSTART.md` is
    executable truth — CI extracts its `quickstart:single|multi`-marked
@@ -2046,7 +2149,7 @@ The list below is the shape up to the latest public tag, beta.19:
    `semsource add ast|repo --project/--version` (#189). New capability
    `onboarding-quickstart`; modified `ingestion-readiness` and
    `cli-onboarding`.
-12. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
+13. `v1.0.0-beta.8` is the git-submodule release (#185, ADR-0012), still on
    SemStreams `v1.0.0-beta.161` (no substrate cutover). Repos with submodules
    ingest completely (clone/pull materialize declared trees at their gitlink
    pins, shallow-first with full-fetch fallback; `submodules: false` opts out),
@@ -2062,7 +2165,7 @@ The list below is the shape up to the latest public tag, beta.19:
    ingested submodule code under parent identity (fresh reseed). Known
    upstream dependency: semstreams#986 (config-watcher burst race; SemSource
    defends with a confirm re-put).
-13. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
+14. `v1.0.0-beta.7` targeted SemStreams `v1.0.0-beta.161` — the post-beta.160 reliability and
    lifecycle-control slice on top of
    the intentionally breaking graph/foundation refactor checkpoint (no
    upstream shims; fresh NATS storage mandated on adoption, so deployments upgrade via
