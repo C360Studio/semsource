@@ -1,13 +1,13 @@
-# SemEngine v0.1.0-beta.1 candidate on SemSource (#917)
+# SemEngine v0.1.0-beta.1 on SemSource (#917)
 
 The SemSource side of [semengine#932](https://github.com/C360Studio/semengine/issues/932): the five points of its
-Definition of Done, at tier 0 and at tier 1 with semembed, on a SemSource built wholly on the candidate. Run on
+Definition of Done, at tier 0 and at tier 1 with semembed, on a SemSource built wholly on `v0.1.0-beta.1`. Run on
 2026-12-28 on the mini (EvilLabMini, Intel Macmini8,1, Docker Desktop 29.9.3 with 10 CPUs, Compose 5.7.1), each run in
 its own containers, with the dogfood stack down.
 
 | Input | Value |
 | --- | --- |
-| SemEngine | `ff6fcb44041d69a8eab8e61c7a14fe397949b987` (`v0.1.0-alpha.24.0.20261228182922-ff6fcb44041d`) |
+| SemEngine | `ff6fcb44041d69a8eab8e61c7a14fe397949b987` (`v0.1.0-beta.1`; the tag was made on this commit on 2026-12-29, so the binaries below name it `v0.1.0-alpha.24.0.20261228182922-ff6fcb44041d`) |
 | SemSource | `3dc6b87d` (native binary, SHA-256 `96c2481b…91a3c7`) for the corpus runs; `e3ca00aa` (SHA-256 `754a642f…a19a06a`) for the provider-fault rerun and the tier 0 compose rerun; the tier 1 compose image from `7d118d1a`. Commits after `3dc6b87d` change only tests, docs and the qualification scripts |
 | Go | 1.27.5 (`golang:1.27.5-alpine` in the image) |
 | NATS | `nats:2.15.4-alpine@sha256:fa092d22…a523` |
