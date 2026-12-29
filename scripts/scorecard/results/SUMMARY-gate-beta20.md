@@ -90,7 +90,7 @@ The full list, between releases and between tiers, is in [`verdicts.txt`](gate-b
 
 | Entry | What it is | Why it is missed | What would close it | Tracked |
 | --- | --- | --- | --- | --- |
-| I01 D2 | ADR-0001, consequences | The passage is stored and its heading would be credited. It is not among the 40 passages returned. Asked for as "ADR-0001 Consequences" it is at rank 1 at Tier 0 and 29 at Tier 1 | Ranking, or more than 40 candidates: `limit` 50 returned at most 40 | #847 |
+| I01 D2 | ADR-0001, consequences | The passage is stored and its heading would be credited. Neither of I01's two `doc_context` calls returns it (40 and 40 passages at Tier 0, 35 and 40 at Tier 1). Asked for as "ADR-0001 Consequences" it is at rank 1 at Tier 0 and 29 at Tier 1 | Ranking, or more than 40 candidates: `limit` 50 returned at most 40 | #847 |
 | I08 D1 | ADR-029's addendum, decision section | The same. The answer holds the addendum's opening passage (rank 11 at Tier 0, 20 at Tier 1), not the decision section. Asked for by its own words, that is at rank 2 and 23 | As above, or returning a passage's sibling sections | #847 |
 | I02 D2 (Tier 0 only) | the specification's "5.2 Handler Interface" | Its neighbours come back at ranks 1, 5 and 37, and it does not. Tier 1 has it at rank 5 | As above | none |
 | I04 E2 E3 E4 E5 E6 | semengine's subscribers and resolvers for `graph.query.entity` | They reach the subject through the `QueryVerbs` table. The answer names the table (E1); no step follows it. The baseline misses them too | A step asking for `QueryVerbs`' dependents could reach E2 and E5. E3, E4 and E6 need a link through a table row | #715, closed as a non-goal |
