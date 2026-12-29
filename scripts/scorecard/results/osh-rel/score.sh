@@ -5,5 +5,5 @@ set -euo pipefail
 name=$(basename "${1:?usage: score.sh <evidence-dir>}")
 export JDTLS_ANSWERS=scripts/scorecard/results/osh-rel/jdtls-answers.json
 for set in relationship inventory; do
-	scripts/scorecard/inventory.sh "$TVT_CORPUS" "beta19-$name-$set" "scripts/scorecard/$set-osh.json" | grep -v ' files outside'
+	scripts/scorecard/inventory.sh "$TVT_CORPUS" "${LEG_PREFIX:-beta19}-$name-$set" "scripts/scorecard/$set-osh.json" | grep -v ' files outside'
 done

@@ -1,0 +1,56 @@
+##### beta19-dogfood-t0-B.json vs beta20-dogfood-t0-B.json
+0 of 36 rows change
+##### beta19-dogfood-t1-B.json vs beta20-dogfood-t1-B.json
+0 of 36 rows change
+##### beta19-osh-t0-B.json vs beta20-osh-t0-B.json
+0 of 13 rows change
+##### beta19-osh-t1-B.json vs beta20-osh-t1-B.json
+0 of 13 rows change
+##### beta19-osh-t0-history-B.json vs beta20-osh-t0-history-B.json
+0 of 13 rows change
+##### beta19-osh-t1-history-B.json vs beta20-osh-t1-history-B.json
+0 of 13 rows change
+##### beta19-osh-t0-history-relationship.json vs beta20-osh-t0-history-relationship.json
+2 of 60 rows change
+OR03/semsource/B1: missed -> found  
+OR04/semsource/B1: missed -> found  
+##### beta19-osh-t1-history-relationship.json vs beta20-osh-t1-history-relationship.json
+1 of 60 rows change
+OR04/semsource/B1: missed -> found  
+##### beta19-osh-t0-history-inventory.json vs beta20-osh-t0-history-inventory.json
+0 of 28 rows change
+##### beta19-osh-t1-history-inventory.json vs beta20-osh-t1-history-inventory.json
+0 of 28 rows change
+##### beta19-rel-t0-set2006-B.json vs beta20-rel-t0-B.json
+0 of 7 rows change
+##### beta19-rel-t0-set2006-inventory.json vs beta20-rel-t0-inventory.json
+4 of 164 rows change
+I01/semsource/D2: found -> missed  
+I08/semsource/U1: missed -> found  
+I08/semsource/U2: missed -> found  
+I08/semsource/D1: found -> missed  
+##### beta19-rel-t1-set2006-B.json vs beta20-rel-t1-B.json
+0 of 7 rows change
+##### beta19-rel-t1-set2006-inventory.json vs beta20-rel-t1-inventory.json
+2 of 164 rows change
+I08/semsource/U1: missed -> found  
+I08/semsource/U2: missed -> found  
+######## T0 vs T1 beta20
+##### beta20-dogfood-t0-B.json vs beta20-dogfood-t1-B.json
+1 of 36 rows change
+L07: miss -> correct  [none of expect_any present] -> []
+##### beta20-osh-t0-B.json vs beta20-osh-t1-B.json
+0 of 13 rows change
+##### beta20-osh-t0-history-B.json vs beta20-osh-t1-history-B.json
+1 of 13 rows change
+C03: miss -> correct  [none of expect_any present] -> []
+##### beta20-osh-t0-history-relationship.json vs beta20-osh-t1-history-relationship.json
+1 of 60 rows change
+OR05/semsource/C1: missed -> found  
+##### beta20-osh-t0-history-inventory.json vs beta20-osh-t1-history-inventory.json
+0 of 28 rows change
+##### beta20-rel-t0-B.json vs beta20-rel-t1-B.json
+0 of 7 rows change
+##### beta20-rel-t0-inventory.json vs beta20-rel-t1-inventory.json
+1 of 164 rows change
+I02/semsource/D2: missed -> found  

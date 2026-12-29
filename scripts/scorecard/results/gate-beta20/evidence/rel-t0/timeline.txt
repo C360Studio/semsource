@@ -1,0 +1,4 @@
+17:40:43 up
+17:58:05 gate
+17:58:16 band done rc=0
+18:00:33 inventory done rc=0

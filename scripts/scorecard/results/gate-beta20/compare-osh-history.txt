@@ -1,0 +1,96 @@
+questions_version: 1004
+
+band         beta19-osh-t0-history-B (B)   beta20-osh-t0-history-B (B)
+code         2/3  90071 B                  2/3  93565 B
+composition  2/2  4635 B                   2/2  5907 B
+config       3/3  25647 B                  3/3  26317 B
+doc          2/2  45177 B                  2/2  41211 B
+impact       1/1  4163 B                   1/1  4799 B
+negative     2/2  27343 B                  2/2  26920 B
+TOTAL        12/13  197036 B (~49259 tok)  12/13  198719 B (~49679 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band         beta19-osh-t0-history-B (B)  beta20-osh-t0-history-B (B)
+code         119 / 171 ms                 100 / 186 ms
+composition  225 / 225 ms                 58 / 58 ms
+config       38 / 38 ms                   47 / 59 ms
+doc          450 / 450 ms                 178 / 178 ms
+impact       211 / 211 ms                 59 / 59 ms
+negative     176 / 176 ms                 158 / 158 ms
+ALL          119 / 450 ms                 59 / 186 ms
+  beta19-osh-t0-history-B: measured on x86_64/Darwin
+  beta20-osh-t0-history-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-osh-t0-history-B: 10615 B (~2653 tok), 9 tools
+  beta20-osh-t0-history-B: 11027 B (~2756 tok), 9 tools
+
+latency against beta19-osh-t0-history-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-osh-t0-history-B: 13 judged, 0 materially slower
+
+questions_version: 1004
+
+band         beta19-osh-t1-history-B (B)   beta20-osh-t1-history-B (B)
+code         3/3  118761 B                 3/3  122030 B
+composition  2/2  4635 B                   2/2  5907 B
+config       3/3  27058 B                  3/3  28561 B
+doc          2/2  47692 B                  2/2  39772 B
+impact       1/1  4163 B                   1/1  4799 B
+negative     2/2  31330 B                  2/2  29891 B
+TOTAL        13/13  233639 B (~58409 tok)  13/13  230960 B (~57740 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band         beta19-osh-t1-history-B (B)  beta20-osh-t1-history-B (B)
+code         162 / 253 ms                 213 / 256 ms
+composition  210 / 210 ms                 57 / 57 ms
+config       102 / 103 ms                 110 / 112 ms
+doc          470 / 470 ms                 367 / 367 ms
+impact       227 / 227 ms                 69 / 69 ms
+negative     339 / 339 ms                 311 / 311 ms
+ALL          162 / 470 ms                 110 / 367 ms
+  beta19-osh-t1-history-B: measured on x86_64/Darwin
+  beta20-osh-t1-history-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-osh-t1-history-B: 10615 B (~2653 tok), 9 tools
+  beta20-osh-t1-history-B: 11027 B (~2756 tok), 9 tools
+
+latency against beta19-osh-t1-history-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-osh-t1-history-B: 13 judged, 0 materially slower
+
+questions_version: 3001
+
+way         beta19-osh-t0-history-relationship  beta20-osh-t0-history-relationship
+grep-gopls  24/24  0 wrong  20134 B             24/24  0 wrong  20134 B
+semsource   17/24  0 wrong  124959 B            19/24  0 wrong  158096 B
+
+latency against beta19-osh-t0-history-relationship: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-osh-t0-history-relationship: 12 judged, 0 materially slower
+
+questions_version: 3001
+
+way         beta19-osh-t1-history-relationship  beta20-osh-t1-history-relationship
+grep-gopls  24/24  0 wrong  20134 B             24/24  0 wrong  20134 B
+semsource   19/24  0 wrong  128402 B            20/24  0 wrong  161295 B
+
+latency against beta19-osh-t1-history-relationship: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-osh-t1-history-relationship: 12 judged, 0 materially slower
+
+questions_version: 3001
+
+way         beta19-osh-t0-history-inventory  beta20-osh-t0-history-inventory
+grep-gopls  12/13  0 wrong  6033 B           12/13  0 wrong  6033 B
+semsource   10/13  0 wrong  25165 B          10/13  0 wrong  27683 B
+
+latency against beta19-osh-t0-history-inventory: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-osh-t0-history-inventory: 2 judged, 0 materially slower
+
+questions_version: 3001
+
+way         beta19-osh-t1-history-inventory  beta20-osh-t1-history-inventory
+grep-gopls  12/13  0 wrong  6033 B           12/13  0 wrong  6033 B
+semsource   10/13  0 wrong  32399 B          10/13  0 wrong  34811 B
+
+latency against beta19-osh-t1-history-inventory: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-osh-t1-history-inventory: 2 judged, 0 materially slower
+

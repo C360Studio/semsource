@@ -1,0 +1,58 @@
+questions_version: 2001
+
+band          beta19-rel-t0-set2006-B (B)  beta20-rel-t0-B (B)
+relationship  4/7  95727 B                 4/7  91021 B
+TOTAL         4/7  95727 B (~23931 tok)    4/7  91021 B (~22755 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band          beta19-rel-t0-set2006-B (B)  beta20-rel-t0-B (B)
+relationship  269 / 6433 ms                130 / 881 ms
+ALL           269 / 6433 ms                130 / 881 ms
+  beta19-rel-t0-set2006-B: measured on x86_64/Darwin
+  beta20-rel-t0-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-rel-t0-set2006-B: 10615 B (~2653 tok), 9 tools
+  beta20-rel-t0-B: 11027 B (~2756 tok), 9 tools
+
+latency against beta19-rel-t0-set2006-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-rel-t0-B: 7 judged, 0 materially slower
+
+questions_version: 2001
+
+band          beta19-rel-t1-set2006-B (B)  beta20-rel-t1-B (B)
+relationship  4/7  96888 B                 4/7  91106 B
+TOTAL         4/7  96888 B (~24222 tok)    4/7  91106 B (~22776 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band          beta19-rel-t1-set2006-B (B)  beta20-rel-t1-B (B)
+relationship  238 / 7547 ms                151 / 1466 ms
+ALL           238 / 7547 ms                151 / 1466 ms
+  beta19-rel-t1-set2006-B: measured on x86_64/Darwin
+  beta20-rel-t1-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta19-rel-t1-set2006-B: 10615 B (~2653 tok), 9 tools
+  beta20-rel-t1-B: 11027 B (~2756 tok), 9 tools
+
+latency against beta19-rel-t1-set2006-B: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-rel-t1-B: 7 judged, 0 materially slower
+
+questions_version: 2006
+
+way         beta19-rel-t0-set2006-inventory  beta20-rel-t0-inventory
+grep-gopls  63/74  0 wrong  75017 B          63/74  0 wrong  75017 B
+semsource   59/74  0 wrong  208914 B         59/74  0 wrong  215162 B
+
+latency against beta19-rel-t0-set2006-inventory: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-rel-t0-inventory: 16 judged, 0 materially slower
+
+questions_version: 2006
+
+way         beta19-rel-t1-set2006-inventory  beta20-rel-t1-inventory
+grep-gopls  63/74  0 wrong  75017 B          63/74  0 wrong  75017 B
+semsource   58/74  0 wrong  201639 B         60/74  0 wrong  207339 B
+
+latency against beta19-rel-t1-set2006-inventory: fails at 1.5 times the median and 500 ms slower, both together:
+  beta20-rel-t1-inventory: 16 judged, 0 materially slower
+

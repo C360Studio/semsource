@@ -1,0 +1,25 @@
+# #922: the v1 gate at both tiers on the RELEASED v1.0.0-beta.20 core image, by its
+# index digest (publish run 52564904638, tag on 3ee1c5ce). Used by
+# ../tier0-vs-tier1-beta19/run-legs.sh, as LEG_OVERLAY. Otherwise the beta.19 overlay.
+services:
+  semsource:
+    image: ghcr.io/c360studio/semsource@sha256:f7bd0db7228d4b32e9a727e5359a4e05d730e29bfb5c5d55fc436b9421b420a9
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:48080:8080"
+    volumes: !override
+      - ${TVT_CONFIGS:?set TVT_CONFIGS}:/etc/semsource:ro
+      - ${TVT_CORPUS:?set TVT_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:45222:4222"
+      - "127.0.0.1:49222:8222"
+    restart: "no"
+  semembed:
+    ports: !override
+      - "127.0.0.1:48081:8081"
+    restart: "no"
