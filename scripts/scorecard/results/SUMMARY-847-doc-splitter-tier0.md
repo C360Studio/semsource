@@ -39,9 +39,10 @@ Read from the code, not run on a kept store.
 
 - **It starts without a reseed.** Every document is published again at boot, and a passage's ID is its path and number, so
   passages with the same number are overwritten.
-- **A document that now has fewer passages leaves its last ones behind.** For a watched source, the sweep after the seed
-  marks them stale. That lowers their rank but keeps them in the word index, where they can still take some of the 40
-  places. With `watch: false` there is no sweep, so they stay current and repeat text.
+- **A document that now has fewer passages leaves its last ones behind.** The sweep after the seed marks them stale. That
+  lowers their rank but keeps them in the word index, where they can still take some of the 40 places. A filesystem doc
+  source with `watch: false` sends no sweep, so there they stay current and repeat text. Object-store Markdown is swept
+  whether it watches or not.
 - **So reseed from an empty store** a store written at 1,500 bytes (beta.20, or `main` since #839). The scores here are
   from empty stores. beta.19 and earlier already need a clean reseed for beta.20.
 
