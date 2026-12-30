@@ -93,6 +93,7 @@ shell with `grep`, `git` and a language server. It has its own results and never
 | `agent/relationship-rel.json` | The sem\* relationship questions as sentences, with keys that name files, so the baseline can earn them too |
 | `agent/grade.py` | Scores the lists with `inventory-grade.jq`, applies the marks, says which scores are close enough to repeat, and lists items outside every key for a person to judge, without naming the arm |
 | `agent/judge.py` | Checks the "what calls X?" extras by script and writes the rest, with what the corpus holds there, to a page for a person |
+| `agent/noname.py`, `agent/noname.json` | 12 questions that name a behaviour and no identifier (#936), over the same runner and graders. Rules and marks: [`results/noname-936/PLAN.md`](results/noname-936/PLAN.md). Result: [`results/SUMMARY-936-no-name-questions.md`](results/SUMMARY-936-no-name-questions.md). Tests: `agent/test_noname.py` |
 | `agent/test.py` | Tests of all of it, against `agent/stub.py` in place of the API. No session, stack or container |
 
 Results on beta.19: [`results/SUMMARY-agent-beta19.md`](results/SUMMARY-agent-beta19.md), with every record, verdict and

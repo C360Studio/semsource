@@ -1,0 +1,189 @@
+{
+ "id": "N09",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "line": 63,
+    "symbol": "registerWebSocketFactory",
+    "why": "With SEMSOURCE_API_TOKEN set, wraps every websocket output in a held component instead of the real one; shortcut comment points to semengine#822."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "line": 91,
+    "symbol": "heldWebSocket",
+    "why": "Start only logs a Warn and binds nothing; Health reports 'disabled: SEMSOURCE_API_TOKEN is set'."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "line": 54,
+    "symbol": "heldWebSocketMessage",
+    "why": "Boot-log message saying the export is off because the WebSocket output cannot check the token."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 334,
+    "symbol": "registerComponentFactories",
+    "why": "Passes the API token into the websocket factory registration (line 345)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "line": 31,
+    "symbol": "apiTokenGuard",
+    "why": "The bearer check for the other routes; it is HTTP middleware on the shared server (installed at run.go:439), so it never sees the WebSocket's separate listener."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/service_manager_http.go",
+    "line": 44,
+    "symbol": "UseHTTPMiddleware",
+    "why": "The framework's only middleware hook; it wraps only the main listener's routes."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/middleware.go",
+    "line": 20,
+    "symbol": "HTTPMiddleware",
+    "why": "The middleware type; the framework wraps only its own HTTP mux with it."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/websocket.go",
+    "symbol": "start",
+    "why": "The websocket output binds its own listener and its own http.ServeMux/http.Server, outside the shared server's middleware."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/websocket.go",
+    "line": 118,
+    "symbol": "Upgrader",
+    "why": "The factory accepts every Origin and the output has no authentication."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/doc.go",
+    "line": 13,
+    "section": "Package websocket",
+    "why": "States every Origin is accepted and the output has no authentication, so it belongs behind the network boundary."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/README.md",
+    "line": 135,
+    "section": "Origins and authentication",
+    "why": "semengine README says the output has no authentication."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/README.md",
+    "line": 180,
+    "section": "Known limits",
+    "why": "Lists 'No authentication, any origin' as a known limit."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/mcp-quickstart.md",
+    "line": 52,
+    "section": "3. (Optional) Enable the bearer token",
+    "why": "Says the ENTITY_STATES /ws export on 7890 cannot check the token and does not start while it is set."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta12-adoption-note.md",
+    "line": 82,
+    "section": "What you must do",
+    "why": "Item 5: while the token is set the /ws export does not start and the ui profile does not work."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "line": 603,
+    "section": "Requirement: The entity WebSocket export does not run unguarded",
+    "why": "Spec requires that nothing listens on the WebSocket bind address while the token is set."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/changes/archive/2026-11-30-api-token-guards-every-route/design.md",
+    "line": 64,
+    "section": "D2 — The WebSocket export does not start while the token is set, enforced at the factory",
+    "why": "Design decision and reasoning (own listener, no auth in semengine output)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/changes/archive/2026-11-30-api-token-guards-every-route/proposal.md",
+    "line": 25,
+    "section": "What Changes",
+    "why": "Marks it BREAKING (token set only): the WebSocket export does not start while the token is set."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "25029aaf2ff3b72ffe57caa230835964754552fb",
+    "why": "fix(auth): SEMSOURCE_API_TOKEN covers the read routes and the WebSocket (#504) (#511) introduced the off switch."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 5,
+ "tools": {
+  "shell": 5
+ },
+ "bytes": 36566,
+ "cost_usd": 0.2287824,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 16599,
+  "cache_read_input_tokens": 42112,
+  "output_tokens": 4376,
+  "output_tokens_details": {
+   "thinking_tokens": 78
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 16599,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 7,
+ "seconds": 44,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

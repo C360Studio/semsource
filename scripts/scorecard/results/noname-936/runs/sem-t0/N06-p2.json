@@ -1,0 +1,288 @@
+{
+ "id": "N06",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/mutation_responses.go",
+    "line": 111,
+    "symbol": "ErrorCodeNotEnabled",
+    "why": "The shared `not_enabled` code that both semengine and semsource use for a capability switched off for good."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "line": 174,
+    "symbol": "notEnabled",
+    "why": "Produces semengine's refusal: class invalid, code not_enabled, naming the verb and its key; nothing is sent downstream."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "line": 26,
+    "symbol": "queryHandlers",
+    "why": "Wires semantic/similar to notEnabled instead of forward when embedding_enabled is false."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "line": 158,
+    "symbol": "enableKey",
+    "why": "Maps the graph-embedding responder to the embedding_enabled key that decides the refusal."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "natsclient/errors.go",
+    "line": 157,
+    "symbol": "RespondError",
+    "why": "Writes the error class and code into NATS reply headers, so not_enabled reaches callers unchanged instead of looking transient."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "gateway/graph-gateway/component.go",
+    "line": 190,
+    "symbol": "classify",
+    "why": "HTTP/GraphQL surface: copies a classified refusal's class and code into the GraphQL error extensions."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/nl_disabled.go",
+    "line": 32,
+    "symbol": "errNLNotEnabled",
+    "why": "semsource's refusal of prose (natural-language) questions: class invalid, code not_enabled."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/nl_disabled.go",
+    "line": 46,
+    "symbol": "Resolve",
+    "why": "nlDisabledClient.Resolve returns errNLNotEnabled for natural-language resolves; symbol and prefix lookups pass through."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/nl_disabled.go",
+    "line": 18,
+    "symbol": "retrievalClient",
+    "why": "Wraps the graph client in nlDisabledClient when semantic search is disabled."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "line": 323,
+    "symbol": "fuse",
+    "why": "Refuses the search verb with invalid/not_enabled up front, so a missing lexical responder is not reported as a transient outage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/http_error.go",
+    "line": 45,
+    "symbol": "classifyFusionHTTPError",
+    "why": "Turns invalid + not_enabled into HTTP 501 not_enabled, class invalid, non-retryable; transient errors get 503/504 with retryable true."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/http_error.go",
+    "line": 168,
+    "symbol": "writeFusionHTTPError",
+    "why": "Writes the public HTTP error envelope, including the retryable flag (false for not_enabled)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "line": 504,
+    "symbol": "handleHTTP",
+    "why": "HTTP route handler that sends fuse errors through classifyFusionHTTPError to the public error."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/query_tools.go",
+    "line": 319,
+    "symbol": "fusionRequest",
+    "why": "Agent surface: puts the classified code (not_enabled) into the MCP tool error so an agent can tell a permanent refusal from an outage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/component.go",
+    "line": 192,
+    "symbol": "request",
+    "why": "MCP gateway calls RequestClassified so the handler's class and code survive the NATS round trip."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/readiness.go",
+    "line": 120,
+    "symbol": "disabledIndexReadiness",
+    "why": "Status signal: semantic index reported as state disabled, reason not_enabled, retryable false, not as still building."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/readiness.go",
+    "line": 135,
+    "symbol": "DisabledIndexReadinessJSON",
+    "why": "JSON form of the disabled/not_enabled/non-retryable readiness used by the MCP source_status tool."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/tools.go",
+    "line": 133,
+    "symbol": "sourceStatus",
+    "why": "MCP source_status reports the embedding index as disabled (not_enabled) when semantic search is off."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "line": 278,
+    "symbol": "collectIndexReadiness",
+    "why": "Workbench capabilities report the semantic index as disabled without querying embedding status when semantic search is off."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-query/spec.md",
+    "section": "Requirement: Derived-index verbs can be turned off",
+    "why": "semengine spec: a turned-off verb refuses every request with invalid/not_enabled, without sending any request."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-query/spec.md",
+    "section": "Scenario: Not the same as a missing responder · Scenario: Turned off beside a running responder",
+    "why": "Spec separates permanent not_enabled from a transient internal refusal when the responder is missing."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-query/spec.md",
+    "section": "Requirement: Refusals that are not errors § Scenario: A verb turned off",
+    "why": "A not_enabled refusal counts as an input, not a health error."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/README.md",
+    "section": "Verbs",
+    "why": "Documents that the refusal is the same for every request and retrying does not help."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/README.md",
+    "section": "Configuration",
+    "why": "Documents embedding_enabled and the invalid not_enabled refusal."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/README.md",
+    "section": "graph-query · Overview",
+    "why": "States semantic/similar are refused not_enabled unless embedding_enabled is true (the tier 0 case)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "README.md",
+    "section": "Fusion HTTP errors",
+    "why": "Documents 501 not_enabled with retryable false: search is off in this composition, no retry."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "configs/tiers/README.md",
+    "section": "Tier 0 — Structural (`tier0-foundation.json`) — works today",
+    "why": "Documents search routes answering 501 not_enabled, retryable false, and status reporting disabled."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/semengine-adoption-note.md",
+    "section": "Readiness and status",
+    "why": "A disabled capability answers not_enabled, HTTP 501, retryable false on every surface; do not retry."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta11-adoption-note.md",
+    "section": "Behavior you can observe",
+    "why": "Natural-language resolves without a search index answer not_enabled/501, and MCP fusion tools name the code in the tool error."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/QUICKSTART.md",
+    "section": "Troubleshooting",
+    "why": "Troubleshooting table: lexical_search false gives 501 not_enabled, which is different from a retryable 503."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/upstream/semengine-port-ledger.md",
+    "section": "Tier 0 Qualification Evidence ([#221](https://github.com/C360Studio/semsource/issues/221))",
+    "why": "Records the semengine embedding_enabled refusal and semsource's mapping of not_enabled to HTTP 501, retryable false."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 32,
+ "tools": {
+  "code_context": 22,
+  "code_impact": 1,
+  "code_search": 5,
+  "doc_context": 3,
+  "graph_search": 1
+ },
+ "bytes": 223204,
+ "cost_usd": 1.2050258,
+ "usage": {
+  "input_tokens": 34,
+  "cache_creation_input_tokens": 104253,
+  "cache_read_input_tokens": 931129,
+  "output_tokens": 9232,
+  "output_tokens_details": {
+   "thinking_tokens": 1656
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 104253,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 34,
+ "seconds": 100,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

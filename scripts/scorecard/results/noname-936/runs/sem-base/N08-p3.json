@@ -1,0 +1,296 @@
+{
+ "id": "N08",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "0a7a91409d0e4b9567ec126df4a11d6ecf820053",
+    "why": "Introduced the source-group reconcile after republish (#336/#346): the repro of a dropped call, entitypub reconcile, ast-source opt-in, spec and ADR-0008 §6."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "34dc2680092d30f8344e3a9af5f81f2a10443f7f",
+    "why": "Follow-up opting cfgfile into the #336 reconcile; notes that reconcile removes edges but never retracts entities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/entitypub/reconcile.go",
+    "symbol": "WithReconcile",
+    "line": 38,
+    "why": "Opt-in: follows every non-SkipReconcile stream publish with a reconcile of group source so dropped predicates are removed."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/entitypub/reconcile.go",
+    "symbol": "desiredGroup",
+    "line": 96,
+    "why": "Builds the desired set from group-source statements only, excluding statements another source owns."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/entitypub/reconcile.go",
+    "symbol": "noteDelivery",
+    "line": 135,
+    "why": "Decides whether a publish queues a reconcile; SkipReconcile publishes withdraw or keep a pending intent."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/entitypub/reconcile.go",
+    "symbol": "reconcile",
+    "line": 235,
+    "why": "Waits for the stream write to apply, then sends the conditional replace of group source checked against the stored revision (Source=semsource)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "graph/contract.go",
+    "symbol": "SourceEntityContract",
+    "line": 68,
+    "why": "Defines reconcile-mode groups 'source' (OwnedPredicates: source.* and code.*) and 'lifecycle' (stale marker), which sets the reconcile's scope."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "graph/contract.go",
+    "symbol": "OwnedPredicates",
+    "line": 35,
+    "why": "The predicate set reconciled, which includes code.relationship.calls."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "graph/event_payload.go",
+    "symbol": "SkipReconcile",
+    "line": 65,
+    "why": "Flag that keeps a publish from reconciling (partial, shared-ID, faulted, or content not known to have changed)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/component.go",
+    "symbol": "publishParseResult",
+    "line": 1147,
+    "why": "Sets SkipReconcile = !reconcile || body.faulted; only watch edits and reindexes with a changed hash reconcile, which leaves the edited-while-down gap."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/component.go",
+    "symbol": "NewComponent",
+    "line": 306,
+    "why": "ast-source wires NewSourceReconciler and WithReconcile into its publisher."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "graph/keyframes.go",
+    "symbol": "KeyframeListing",
+    "line": 19,
+    "why": "Documents the semengine rule semsource relies on: a stream write replaces only the predicates it carries; omitted ones stay."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/stale_predicate_integration_test.go",
+    "symbol": "TestIntegration_ReingestDropsRemovedPredicates",
+    "line": 39,
+    "why": "End-to-end proof that a dropped call and doc comment are removed from ENTITY_STATES."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/governance/stale_predicate_integration_test.go",
+    "symbol": "TestIntegration_ReingestKeepsOtherSourcesStatements",
+    "line": 206,
+    "why": "Proves supersession lineage, the lifecycle stale marker and the ontology class survive the reconcile."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/entity-publish-integrity/spec.md",
+    "section": "Requirement: A republish leaves exactly the statements the source last emitted",
+    "why": "Spec: a dropped call is removed, other sources and non-group predicates survive, and edits made while semsource was down are the known gap."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/entity-publish-integrity/spec.md",
+    "section": "Requirement: Reconcile is enabled only for handlers proven to publish complete sets",
+    "why": "Opt-in per handler; the supersession publisher and shared or faulted publishes are never reconciled."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0008-versioned-source-retention-supersession.md",
+    "section": "6. Retention applies to entities and versions; within one entity ID, a source's statements are a complete set",
+    "why": "Decision record: a dropped call is a false fact and is removed; scoped by source; single-writer assumption; semengine#730 gap."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/changes/archive/2026-11-23-reconcile-source-group-on-republish/design.md",
+    "section": "D4. Reconcile only content the producer knows changed (owner ruling, task 5.2)",
+    "why": "Design decision and the known gap: an edit made while down keeps dropped predicates until the next edit; semengine#730 would close it."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta11-adoption-note.md",
+    "section": "Behavior you can observe",
+    "why": "Consumer note: which handlers opt in (not git), the gap, untouched statements, and that entities are not retracted."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ROADMAP.md",
+    "section": "v1.0.0-beta.14: Dogfood Fixes",
+    "why": "States that a predicate a payload omits keeps its old values until a reconciled publish; the first boot does not reconcile."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/canonical_mutations.go",
+    "symbol": "handleCanonicalReconcile",
+    "line": 233,
+    "why": "semengine mutation-lane handler for the reconcile: validates, checks the revision, applies reconcileCandidate."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/canonical_mutations.go",
+    "symbol": "requireReconcileSource",
+    "line": 537,
+    "why": "A reconcile must name one source and carry only that source's statements."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/canonical_mutations.go",
+    "symbol": "reconciledBy",
+    "line": 565,
+    "why": "The deciding predicate: only statements of a reconciled predicate AND from the reconcile's source are replaced."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/canonical_mutations.go",
+    "symbol": "reconcileSelectedPredicates",
+    "line": 649,
+    "why": "Keeps every other stored statement (other sources, other predicates) and appends the desired set."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/entity_writes.go",
+    "symbol": "reconcileCandidate",
+    "line": 410,
+    "why": "Conditional-replace rule: desired replaces the source's statements whole, an empty set clears them, other sources stay."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-ingest/entity_writes.go",
+    "symbol": "replaceEntity",
+    "line": 165,
+    "why": "Stream-lane merge: each arriving set replaces its own key; predicates the arrival omits stay, so without a reconcile an omitted calls predicate would linger."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/helpers.go",
+    "symbol": "ReplaceBySource",
+    "line": 37,
+    "why": "Replace keyed on (subject, predicate, source), ordered by timestamp; keeps stored keys the arrival does not carry."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/projection/mutation_client.go",
+    "symbol": "Reconcile",
+    "line": 168,
+    "why": "The client semsource's NewSourceReconciler uses to send the reconcile of one complete reconcile-mode group."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-entity-writes/spec.md",
+    "section": "Requirement: Each write mode has one identity rule",
+    "why": "semengine spec: replace and conditional replace swap one (subject, predicate, source) set whole and keep other sources' statements."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-entity-writes/spec.md",
+    "section": "Requirement: A conditional replace names one source",
+    "why": "An empty set clears only that source's statements of the named predicates; requests with another source are refused."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-entity-writes/spec.md",
+    "section": "Requirement: Timestamp orders a replace",
+    "why": "Stream-lane replace ordered by Timestamp; a conditional replace is fenced by expected revision instead."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/110-write-seam.md",
+    "section": "Decision 4. One identity rule per write mode, the same on every lane",
+    "why": "Decision record: stream replace and mutation reconcile are keyed per (subject, predicate, source); a reconcile names one source."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "d77c597",
+    "why": "Initial graph-ingest port where reconcileCandidate, reconcileSelectedPredicates and ReplaceBySource first appear in semengine."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 28,
+ "tools": {
+  "shell": 28
+ },
+ "bytes": 167470,
+ "cost_usd": 1.0466191999999999,
+ "usage": {
+  "input_tokens": 56,
+  "cache_creation_input_tokens": 73530,
+  "cache_read_input_tokens": 1156676,
+  "output_tokens": 11341,
+  "output_tokens_details": {
+   "thinking_tokens": 2007
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 73530,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 30,
+ "seconds": 144,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

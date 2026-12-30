@@ -1,0 +1,243 @@
+{
+ "id": "N01",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep.go",
+    "symbol": "prepareDocker",
+    "line": 35,
+    "why": "Runs once per test process before the first container starts. It turns Ryuk off and then sweeps leftover containers that carry the label."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep.go",
+    "symbol": "sweep",
+    "line": 56,
+    "why": "Lists containers by the label filter only and force-removes those Docker created more than the given age ago, whether running or not."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep.go",
+    "symbol": "testLabel",
+    "line": 20,
+    "why": "The label org.c360studio.semengine.test, specific to this repository. It limits removal to containers natsfixture started itself."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep.go",
+    "symbol": "sweepAge",
+    "line": 25,
+    "why": "30 minutes, three times the default go test timeout. Only older containers are removed, so a run still going under the default timeout is left alone."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep.go",
+    "symbol": "removeContainer",
+    "line": 77,
+    "why": "Force-removes one container, ignores 'not found' and logs any other error instead of failing the test."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep.go",
+    "symbol": "labelValue",
+    "line": 46,
+    "why": "Sets the label's value to the test package plus the process ID."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "attempt",
+    "line": 236,
+    "why": "Puts the label on each NATS container it starts and calls prepareDocker, which triggers the sweep."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep_integration_test.go",
+    "symbol": "TestOnlyOldLabelledContainersAreSwept",
+    "line": 78,
+    "why": "Tests that only old labelled containers are removed and that an unlabelled container survives."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/sweep_integration_test.go",
+    "symbol": "TestSweepRemovalErrorsGoToTheLog",
+    "line": 103,
+    "why": "Tests that a failed removal is logged and does not fail the test."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/nats-fixture/spec.md",
+    "section": "Requirement: Sweep of old labelled containers",
+    "line": 341,
+    "why": "Spec rule: force-remove containers carrying the label that are older than 30 minutes, chosen by label and creation time only, never by name or by whether a process is alive."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/nats-fixture/spec.md",
+    "section": "Requirement: Containers carry a label",
+    "why": "Spec rule: every container natsfixture starts carries org.c360studio.semengine.test, valued with the package and process ID."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/nats-fixture/spec.md",
+    "section": "Requirement: Ryuk off, labelled containers and the sweep",
+    "line": 318,
+    "why": "Spec rule: set TESTCONTAINERS_RYUK_DISABLED=true once per process, in the same step that runs the sweep."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/nats-fixture/spec.md",
+    "section": "Requirement: Sweep errors do not fail the test",
+    "line": 354,
+    "why": "Spec rule: a failed removal never fails the test."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/test-infrastructure.md",
+    "section": "How cleanup works",
+    "line": 195,
+    "why": "Guide: a killed run leaves its containers behind. The next test process removes labelled containers older than 30 minutes, judged by age alone, and runs with a longer timeout are not protected."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/test-infrastructure.md",
+    "section": "Sharing with other runs and other repositories",
+    "line": 146,
+    "why": "Guide: our code removes only containers carrying our label, and never runs docker prune or removes anything by name."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/testing.md",
+    "section": "Integration tests",
+    "line": 78,
+    "why": "Guide: states the label, the 30-minute sweep by age alone and Ryuk being off, and gives the docker ps command to list leftovers."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "25d47d2",
+    "why": "Commit that added Ryuk off, the label and the sweep to natsfixture."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/sweep.go",
+    "symbol": "prepareDocker",
+    "line": 31,
+    "why": "Runs once per process. It turns Ryuk off and runs the sweep under a 15-second time limit (sweepBudget)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/sweep.go",
+    "symbol": "sweepStaleContainers",
+    "line": 50,
+    "why": "Lists containers by the semteams label only and force-removes those older than maxAge. 'Not found' is ignored and other errors are only logged."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/sweep.go",
+    "symbol": "testLabel",
+    "line": 22,
+    "why": "The label org.c360studio.semteams.test. Its comment says the sweep stays narrow so it never touches any other repository's containers."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/sweep.go",
+    "symbol": "sweepAge",
+    "line": 25,
+    "why": "30 minutes, the same as SemEngine's sweepAge, so a recent container from a run still going is not removed."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/sweep.go",
+    "symbol": "labelValue",
+    "line": 42,
+    "why": "Sets the label's value to the package plus the process ID."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/natstest.go",
+    "symbol": "startBroker",
+    "line": 157,
+    "why": "Calls prepareDocker, which runs the sweep, before starting the broker."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/natstest/natstest.go",
+    "symbol": "startContainerWithRetry",
+    "line": 215,
+    "why": "Puts the testLabel/labelValue label on each NATS container it starts."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semteams",
+    "commit": "8b18f67b",
+    "why": "Commit that added internal/natstest with sweep.go. Its openspec change (natstest-fixture) does not cover the sweep rules."
+   }
+  ],
+  "complete": true
+ },
+ "cut": 0,
+ "calls": 11,
+ "tools": {
+  "shell": 11
+ },
+ "bytes": 50006,
+ "cost_usd": 0.33384060000000004,
+ "usage": {
+  "input_tokens": 20,
+  "cache_creation_input_tokens": 24559,
+  "cache_read_input_tokens": 136643,
+  "output_tokens": 5498,
+  "output_tokens_details": {
+   "thinking_tokens": 408
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 24559,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 13,
+ "seconds": 58,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

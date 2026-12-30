@@ -1,0 +1,286 @@
+{
+ "id": "N11",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "establishPlatformIdentity",
+    "line": 1277,
+    "why": "Start's single read of the bucket keys: adopt the record if present, mint if the bucket is empty, refuse if config keys exist without a record."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "mintPlatformIdentity",
+    "line": 1336,
+    "why": "First boot: appends a random suffix to the declared stem and stores {org,stem,id} once with an atomic Create; if another process won the race, adopts its record."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "mintIdentitySuffix",
+    "line": 1455,
+    "why": "Makes the crypto/rand hex suffix that gives copies of one file different identities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "adoptPlatformIdentity",
+    "line": 1466,
+    "why": "Later boots and co-processes: read the stored record and adopt its id after checking org and stem against the file."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "applyEffectivePlatformID",
+    "line": 1540,
+    "why": "Puts the minted or adopted id into the manager's effective configuration, so GetConfig().Get() returns it instead of the stem."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "platformIdentityRecord",
+    "line": 109,
+    "why": "The stored identity record with exactly the fields org, stem and id."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "platformIdentityKVKey",
+    "line": 103,
+    "why": "The bucket key (platform_identity) under which the identity is stored."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "refuseDeclaredMintedIdentifier",
+    "line": 1400,
+    "why": "Refuses a file that declares the minted id instead of the stem, with guidance, so the file can only hold the stem."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "Start",
+    "line": 378,
+    "why": "config.Manager.Start, the entry point that settles the platform identity before version arbitration."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "symbol": "checkPlatform",
+    "line": 259,
+    "why": "Framework check: refuses a deps.Platform that is not the configuration manager's effective pair (for example the stem typed in the file)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "startConfigManager",
+    "line": 28,
+    "why": "semsource starts the config manager, which mints or adopts the identity, before anything else is built."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "createServiceManager",
+    "line": 422,
+    "why": "Builds deps.Platform from configMgr.GetConfig().Get(), the effective configuration, not from the file."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "runCmd",
+    "line": 104,
+    "why": "Boot order: startConfigManager runs before the component registry and service manager are built."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/sourceauthority/authority.go",
+    "symbol": "Resolve",
+    "line": 11,
+    "why": "Every semsource source component takes its entity-ID authority from the injected deps.Platform (the effective identity)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/git-source/component.go",
+    "symbol": "NewComponent",
+    "line": 110,
+    "why": "Example component: calls sourceauthority.Resolve(deps.Platform, ...) and mints entities under that authority."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "setupRemainingInfrastructure",
+    "line": 655,
+    "why": "Starts the config manager, then builds the platform from configManager.GetConfig().Get(), commented 'Config.Start mints the durable platform suffix; all writers use that identity'."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "extractPlatformMeta",
+    "line": 695,
+    "why": "Turns the effective configuration's Platform into the PlatformMeta that semteams uses."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "createServiceDependencies",
+    "line": 776,
+    "why": "Passes that effective platform on as deps.Platform for the service manager."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/104-unique-platform-authority.md",
+    "section": "Decision",
+    "why": "Records the decision: mint a crypto/rand suffix on first boot, store it once, adopt it later; the opt-out is the record, never a config key."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/104-unique-platform-authority.md",
+    "section": "Context",
+    "why": "States the problem: deployments provisioned from one configuration template mint under the same authority."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/104-unique-platform-authority.md",
+    "section": "Cross-repo contract",
+    "why": "Tells sister programs to pass deps.Platform unchanged and to read the effective pair from platform_identity rather than predict it from the file."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/104-unique-platform-authority.md",
+    "section": "Alternatives rejected",
+    "why": "Explains why a config knob, an env override, rewriting the file or using the hostname were rejected (each fails for cloned files)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Start establishes the platform identity before arbitration",
+    "why": "Specifies: first boot mints <stem>-<hex>, and later boots and co-processes adopt the one record."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Start adopts a recorded platform identity",
+    "why": "Specifies adoption of the stored id and refusal when its org or stem don't match the file."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: The platform identity record is a read contract",
+    "why": "Specifies the record's shape and that programs not running config.Manager read it to learn their platform id."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/service-lifecycle/spec.md",
+    "section": "Requirement: A platform the configuration manager did not set is refused",
+    "why": "Specifies refusing a deps.Platform that isn't the established identity, or one supplied before Start."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "3. Start the configuration manager",
+    "why": "Tells programs built on semengine that the effective platform id exists only after Start, and that a deps.Platform built earlier would write under the stem."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "4. Read the effective configuration",
+    "why": "Tells programs to use mgr.GetConfig().Get(), since cfg.Platform.ID still holds the stem, or to read the platform_identity key."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "8. Compose, with the effective copies",
+    "why": "Tells programs that deps.Platform must come from the effective configuration and is refused otherwise."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/README.md",
+    "section": "Platform identity",
+    "why": "Package docs: the first Start mints and records the identity, and every later Start in any process with the same document adopts it."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/concepts/16-federation.md",
+    "section": "Entity ID Namespacing",
+    "why": "Says two deployments started from copies of one configuration file mint under different pairs because of the stored suffix."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 23,
+ "tools": {
+  "code_context": 14,
+  "code_search": 4,
+  "doc_context": 4,
+  "graph_search": 1
+ },
+ "bytes": 176282,
+ "cost_usd": 0.9279564,
+ "usage": {
+  "input_tokens": 32,
+  "cache_creation_input_tokens": 80866,
+  "cache_read_input_tokens": 639702,
+  "output_tokens": 7648,
+  "output_tokens_details": {
+   "thinking_tokens": 912
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 80866,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 25,
+ "seconds": 83,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

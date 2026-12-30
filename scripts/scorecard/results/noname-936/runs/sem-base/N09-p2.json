@@ -1,0 +1,184 @@
+{
+ "id": "N09",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "registerWebSocketFactory",
+    "why": "With SEMSOURCE_API_TOKEN set, replaces the websocket factory with one that wraps every output in heldWebSocket; comment calls it a shortcut pending semengine#822."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "heldWebSocket",
+    "why": "Start only logs a Warn and binds no listener, so nothing listens on the WebSocket port; Health reports 'disabled: SEMSOURCE_API_TOKEN is set'."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "heldWebSocketMessage",
+    "why": "The startup warning text: the WebSocket output cannot check the token."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "apiTokenGuard",
+    "why": "The bearer-token check for the other routes; it is HTTP middleware on the shared server only, with /health, /healthz and /readyz exempt."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "registerComponentFactories",
+    "why": "Wires the token into the websocket factory registration (APIToken field: 'holds every WebSocket output from starting')."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "createServiceManager",
+    "line": 439,
+    "why": "Installs apiTokenGuard via manager.UseHTTPMiddleware, which reaches only the ServiceManager's main listener."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/service_manager_http.go",
+    "symbol": "UseHTTPMiddleware",
+    "line": 44,
+    "why": "Documented as the framework's only middleware seam, wrapping routes on the main listener only."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/websocket.go",
+    "symbol": "start",
+    "why": "The WebSocket output binds its own net listener and http.Server, outside the middleware chain, and accepts every origin with no auth."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/doc.go",
+    "section": "Package websocket",
+    "why": "States every Origin is accepted and the output has no authentication; it belongs behind the network boundary."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/README.md",
+    "section": "Origins and authentication",
+    "why": "No authentication; anything that reaches the port can read the stream; use a trusted bind or a credential-checking proxy."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/README.md",
+    "section": "Known limits",
+    "why": "Lists 'No authentication, any origin' as a known limit."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/README.md",
+    "section": "Middleware",
+    "why": "UseHTTPMiddleware wraps only routes the main listener serves; auth is product policy."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: The entity WebSocket export does not run unguarded",
+    "line": 603,
+    "why": "Requires that, with the token set, no WebSocket listener is bound because the output cannot check the token, and that this is logged at Warn."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: The API token guards every route on the shared HTTP server",
+    "line": 568,
+    "why": "The token check covers only the shared HTTP server, before routing."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/changes/archive/2026-11-30-api-token-guards-every-route/design.md",
+    "section": "Context",
+    "why": "States the WebSocket output 'runs its own listener, which the middleware seam does not reach'."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/changes/archive/2026-11-30-api-token-guards-every-route/design.md",
+    "section": "Decisions",
+    "why": "D2: the WebSocket export does not start while the token is set, enforced at the factory; leaving it open was rejected."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/changes/archive/2026-11-30-api-token-guards-every-route/design.md",
+    "section": "Open Questions",
+    "why": "Q2 records the ruling that /ws is off while the token is set, pending upstream authenticated WebSocket support."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ROADMAP.md",
+    "line": 471,
+    "why": "Release note: the /ws export does not start while SEMSOURCE_API_TOKEN is set, including from retained configuration."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "25029aaf2ff3b72ffe57caa230835964754552fb",
+    "why": "fix(auth): SEMSOURCE_API_TOKEN covers the read routes and the WebSocket (#504) (#511) introduced the guard and turned the WebSocket export off."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 10,
+ "tools": {
+  "shell": 10
+ },
+ "bytes": 42213,
+ "cost_usd": 0.2859834,
+ "usage": {
+  "input_tokens": 20,
+  "cache_creation_input_tokens": 19629,
+  "cache_read_input_tokens": 122857,
+  "output_tokens": 5215,
+  "output_tokens_details": {
+   "thinking_tokens": 123
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 19629,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 12,
+ "seconds": 57,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

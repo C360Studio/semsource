@@ -1,0 +1,185 @@
+{
+ "id": "N12",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/action_id.go",
+    "line": 15,
+    "symbol": "defaultActionMaxIterations",
+    "why": "An action with no max_iterations has a firing cap of 3; 0 means no cap."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/fire.go",
+    "line": 209,
+    "symbol": "fireAction",
+    "why": "Checks the cap (default 3 unless the action sets one), skips the action once the count is reached, and raises the count before the action runs."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/fire.go",
+    "line": 296,
+    "symbol": "reportCap",
+    "why": "What a skip at the cap produces: a capped metric, a warning log, and a one-time rule.action.capped statement on the entity. Nothing fails."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/fire.go",
+    "line": 121,
+    "symbol": "gatesFor",
+    "why": "The cap applies to entry, while_true, recovery, exit and deadline firings, and not to cron."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/state_tracker.go",
+    "line": 70,
+    "symbol": "FireState",
+    "why": "ActionIterations counts attempts per action, rule and entity, is saved across restarts, and never resets."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/action.go",
+    "line": 93,
+    "symbol": "MaxIterations",
+    "why": "The action-level max_iterations: absent means 3, 0 means no cap, negative values are refused at load."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/docs/state-tracking.md",
+    "section": "The firing cap",
+    "why": "Explains that the count never resets on exit, re-entry or restart, how to start it over, and the three ways a skip is reported."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/MIGRATION.md",
+    "section": "The firing cap",
+    "why": "Migration guide: set max_iterations 0 on the action itself (rule-level max_iterations is not a limit)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semengine-port-ledger.md",
+    "line": 198,
+    "section": "First-read list from `#437`: verified or refuted",
+    "why": "Row 2a confirms the never-reset default cap of 3 and records it as a behavior change from the frozen pin's per-match-cycle cap."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semengine-port-ledger.md",
+    "line": 215,
+    "section": "Live rule corpus against alpha.11",
+    "why": "Firing-cap exposure note: agent-run/09, 11, 12 and 13 on the run entity are exposed, and a fourth approval round would be skipped silently, leaving the run in executing."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semengine-port-ledger.md",
+    "line": 308,
+    "section": "Open, and what the port does about each",
+    "why": "semengine#704/#702: the cap stops silently and does not fail the run, so #405 adds the opt-out audit and #408 is to add a capped-action alert."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/rule-family-consumer/README.md",
+    "section": "Retry ownership and exact readers",
+    "why": "Records today's semstreams behavior: Action.MaxIterations limits firings per rule/entity match cycle (default 3, zero unlimited)."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semteams",
+    "commit": "1bd83343",
+    "why": "The alpha.11 checkpoint commit that refreshed the ledger, which records this exposure."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/13-resume-awaiting-to-executing-on-approval.json",
+    "why": "Approval-resume rule on the run entity; its lifecycle_transition action sets no max_iterations, so it is capped at 3."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/11-resume-awaiting-to-executing.json",
+    "why": "Clarification-resume rule on the run entity; its actions set no max_iterations."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/12-executing-to-awaiting-on-approval.json",
+    "why": "Approval-pause rule named as exposed; it sets no max_iterations."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/09-executing-to-awaiting-on-clarification.json",
+    "why": "Clarification-pause rule named as exposed; it sets no max_iterations."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/autoresearch/05-iteration-dispatch.json",
+    "line": 38,
+    "why": "Existing example of the fix: repeating actions set max_iterations 0 so the run cap is the real limit."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semstreams-8b99efe/autoresearch-terminal-blocker.md",
+    "section": "Qualified origin-return contract",
+    "why": "Earlier case: the default-three per-action limit stalled the autoresearch loop at iteration four and was fixed with max_iterations 0."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 12,
+ "tools": {
+  "shell": 12
+ },
+ "bytes": 88548,
+ "cost_usd": 0.5190532,
+ "usage": {
+  "input_tokens": 24,
+  "cache_creation_input_tokens": 42918,
+  "cache_read_input_tokens": 238966,
+  "output_tokens": 6391,
+  "output_tokens_details": {
+   "thinking_tokens": 933
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 42918,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 14,
+ "seconds": 72,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

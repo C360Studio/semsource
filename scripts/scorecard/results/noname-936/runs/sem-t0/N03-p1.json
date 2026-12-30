@@ -1,0 +1,168 @@
+{
+ "id": "N03",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "symbol": "initialize",
+    "line": 275,
+    "why": "Builds every enabled component; any that cannot be built (e.g. unregistered factory) is collected and the joined error refuses boot."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "component/registry.go",
+    "symbol": "prepareComponent",
+    "line": 192,
+    "why": "Looks up config.Name in the registered factories and returns \"unknown component factory\" when it is absent."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "component/registry.go",
+    "symbol": "CreateComponent",
+    "line": 162,
+    "why": "Registry entry point the component manager calls for each enabled component; propagates the factory-lookup failure."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "symbol": "createComponent",
+    "line": 429,
+    "why": "Component manager wrapper that calls Registry.CreateComponent and returns its error to initialize."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "Booting SemEngine from your own main § The steps § 6. Register components, vocabulary and payload types",
+    "why": "Engine docs: an enabled component whose factory you did not register makes the boot fail, naming every such component."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/service-lifecycle/spec.md",
+    "section": "Requirement: A component that cannot be built refuses construction § Scenario: A component cannot be built",
+    "why": "Spec: NewComponentManager returns an error naming each configured component that failed to build."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/desired_config.go",
+    "symbol": "requireRegisteredFactories",
+    "line": 48,
+    "why": "semsource's check: an enabled component naming an unregistered factory returns an error, refusing startup."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/desired_config.go",
+    "symbol": "prepareComponentRegistry",
+    "line": 19,
+    "why": "Boot path: registers factories then calls requireRegisteredFactories, returning its error to runCmd."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "registerComponentFactories",
+    "line": 329,
+    "why": "semsource's list of engine components compiled in (graph-*, objectstore, websocket)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "registerSemsourceFactories",
+    "line": 385,
+    "why": "semsource's list of its own components compiled in (sources, filestore, source-manifest, code-context, mcp-gateway, supersession)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/runtimecatalog/components.go",
+    "symbol": "RegisterComponents",
+    "line": 26,
+    "why": "semteams' explicit list of the nine component factories it contains."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "setupRegistriesAndManager",
+    "line": 705,
+    "why": "semteams boot registers the catalog via RegisterComponents and aborts on registration error."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Requirement: Product-owned registration boundary",
+    "why": "Specifies the exact 9-factory list semteams registers and that registration errors fail startup."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Requirement: Product-owned registration boundary § Scenario: Supported bootstrap admission",
+    "why": "Requires every configured factory to be registered in the 9-factory catalog."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Requirement: Product-owned registration boundary § Scenario: Registration fails · Scenario: Generated interfaces match the product",
+    "why": "Startup does not continue with a partial catalog; the catalog is the exact 9 registered factories."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 44,
+ "tools": {
+  "code_changes": 1,
+  "code_context": 12,
+  "code_search": 3,
+  "doc_context": 6,
+  "graph_search": 21,
+  "source_status": 1
+ },
+ "bytes": 261702,
+ "cost_usd": 1.4567884,
+ "usage": {
+  "input_tokens": 50,
+  "cache_creation_input_tokens": 117415,
+  "cache_read_input_tokens": 1671342,
+  "output_tokens": 9150,
+  "output_tokens_details": {
+   "thinking_tokens": 1904
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 117415,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 46,
+ "seconds": 111,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

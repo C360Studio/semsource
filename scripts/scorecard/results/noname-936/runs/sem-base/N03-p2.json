@@ -1,0 +1,158 @@
+{
+ "id": "N03",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "line": 275,
+    "symbol": "initialize",
+    "why": "Builds each enabled component, collects every failure (including unknown factory) and returns an error so construction and boot are refused."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "component/registry.go",
+    "line": 192,
+    "symbol": "prepareComponent",
+    "why": "Factory lookup returns 'unknown component factory' error when the configured factory was never registered."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/doc.go",
+    "line": 215,
+    "section": "package service (NewComponentManager)",
+    "why": "States NewComponentManager returns an error and no service when any enabled component cannot be built."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/README.md",
+    "line": 252,
+    "section": "Composing it",
+    "why": "Documents that boot is refused when any enabled component cannot be built, because a quietly reduced boot would report ready while doing less."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/service-lifecycle/spec.md",
+    "line": 459,
+    "section": "Requirement: A component that cannot be built refuses construction",
+    "why": "Spec requirement that construction is refused naming every component that failed."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "line": 125,
+    "section": "6. Register components, vocabulary and payload types",
+    "why": "Tells products that an enabled component whose factory was not registered makes the boot fail, naming each."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/desired_config.go",
+    "line": 47,
+    "symbol": "requireRegisteredFactories",
+    "why": "Fails semsource boot when an enabled component names an unregistered factory."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/desired_config.go",
+    "line": 19,
+    "symbol": "prepareComponentRegistry",
+    "why": "Registers factories, then calls requireRegisteredFactories and returns its error, aborting startup."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 329,
+    "symbol": "registerComponentFactories",
+    "why": "The list of engine components semsource is built with (graph-*, objectstore, websocket) plus its own factories."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 385,
+    "symbol": "registerSemsourceFactories",
+    "why": "Registers the semsource-specific component factories that complete its list."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "9c3d2e02e3b298ed224fe48bc1c168ac131c277e",
+    "why": "Introduced requireRegisteredFactories so boot fails instead of the pinned manager logging and skipping an unknown factory (#247, closes #225)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/runtimecatalog/components.go",
+    "line": 26,
+    "symbol": "RegisterComponents",
+    "why": "semteams' explicit list of the 9 component factories it contains."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "line": 705,
+    "symbol": "setupRegistriesAndManager",
+    "why": "Builds semteams' component registry from runtimecatalog.RegisterComponents and aborts on registration error."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "line": 6,
+    "section": "Requirement: Product-owned registration boundary",
+    "why": "Specifies the 9-factory catalog shared by bootstrap and generated interfaces, and that registration errors fail startup."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 17,
+ "tools": {
+  "shell": 17
+ },
+ "bytes": 52243,
+ "cost_usd": 0.37081600000000003,
+ "usage": {
+  "input_tokens": 34,
+  "cache_creation_input_tokens": 25281,
+  "cache_read_input_tokens": 258360,
+  "output_tokens": 5838,
+  "output_tokens_details": {
+   "thinking_tokens": 850
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 25281,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 19,
+ "seconds": 85,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

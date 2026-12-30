@@ -1,0 +1,227 @@
+{
+ "id": "N10",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "rankEntities",
+    "line": 577,
+    "why": "Ranking adds ontologyScale × signals.ClassSpecificity(classOf(ent)) to each hit's score, so a deeper (more specific) class ranks first."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "ontologyScale",
+    "line": 46,
+    "why": "Weight given to the class-specificity term in the ranking score."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "classOf",
+    "line": 559,
+    "why": "The engine only reads the item's class (the entity.ontology.class value); it does not assign one."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/rank_signals.go",
+    "symbol": "RankSignals",
+    "line": 12,
+    "why": "Interface the engine ranks through: ClassSpecificity (deeper class scores higher) and PredicateSalience."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/metrics.go",
+    "symbol": "WithSignals",
+    "line": 22,
+    "why": "Engine option the consumer uses to attach the RankSignals implementation."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionvocab/signals.go",
+    "symbol": "New",
+    "line": 33,
+    "why": "New(parents func(iri string) []string) takes the ancestor function from the caller, so semengine contains no hierarchy."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionvocab/signals.go",
+    "symbol": "ClassSpecificity",
+    "line": 41,
+    "why": "Score is the number of ancestors the supplied function returns; 0 for an empty class or a nil function."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "symbol": "buildEngines",
+    "line": 219,
+    "why": "semsource attaches fusion.WithSignals(fusionvocab.New(cco.Parents)), passing semvocab's hierarchy into the engine."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/stamp.go",
+    "symbol": "StampClass",
+    "line": 17,
+    "why": "semsource adds one entity.ontology.class value per item (an existing override is kept)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/ontology.go",
+    "symbol": "ClassFor",
+    "line": 84,
+    "why": "semsource's lookup from domain and entity type to a BFO/CCO class IRI."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/ontology.go",
+    "symbol": "codeTypeClasses",
+    "line": 63,
+    "why": "semsource's map from code symbol kinds to CCO classes (e.g. functions and methods to Algorithm)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/ontology.go",
+    "symbol": "sourceClasses",
+    "line": 35,
+    "why": "semsource's map from (domain, type) to classes for files, docs, commits and other non-code items."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/ontology_test.go",
+    "symbol": "TestAllMappedClassesResolveCCOParents",
+    "line": 65,
+    "why": "Checks that every mapped class's cco.Parents chain ends at bfo.Entity and that Algorithm sits deeper than PrescriptiveInformationContentEntity."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semsource",
+    "path": "go.mod",
+    "name": "github.com/c360studio/semvocab",
+    "version": "v0.2.2",
+    "why": "External module that provides the class hierarchy (catalog/cco CCO v2.2, catalog/bfo BFO 2020) and cco.Parents."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/README.md",
+    "section": "pkg/fusion § Packages",
+    "why": "States the hierarchy lives in semvocab, which depends on semengine, so the caller passes cco.Parents and pkg/fusion imports no ontology package."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/MIGRATION.md",
+    "section": "Consumer migration: `pkg/fusion` § Changes that stop your build (loud)",
+    "why": "Records that fusionvocab.New now takes the ancestor function because semengine cannot import semvocab; consumers call fusionvocab.New(cco.Parents)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/fusion/spec.md",
+    "section": "Requirement: fusionvocab ranks by the parents it is given",
+    "why": "Spec requirement: ClassSpecificity is the count of the given parents, and pkg/fusion and fusionvocab shall import no ontology package."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/062-deterministic-graph-fusion.md",
+    "section": "ADR-062: Deterministic graph fusion — extract & unify the engine",
+    "why": "Notes that ClassSpecificity counts the ancestors of a function passed to fusionvocab.New because BFO/CCO lives in semvocab."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/tier1-cross-check.md",
+    "section": "Tier-1 cross-check of the tier-0 port set § Result",
+    "why": "vocabulary/bfo and vocabulary/cco are not ported into semengine; they live in the external semvocab repository."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0005-bfo-cco-ontology-alignment.md",
+    "section": "ADR-0005: BFO/CCO Ontology Alignment for Ranking",
+    "why": "Status notes: semsource stamps entity.ontology.class, ranking moved to the shared fusion engine, the local hierarchy table was removed, and ontologies moved to semvocab v0.2.2."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0005-bfo-cco-ontology-alignment.md",
+    "section": "Decision § Alignment layer (`source/ontology/`)",
+    "why": "semsource owns the entity-to-class mapping and emits one class value per entity."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/upstream/semengine-port-ledger.md",
+    "section": "SemEngine port: import crosswalk ledger § Crosswalk",
+    "why": "Row for pkg/fusion/fusionvocab: semsource calls fusionvocab.New(cco.Parents) with cco.Parents from semvocab/catalog/cco."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/upstream/semengine-port-ledger.md",
+    "section": "Tier 0 Qualification Evidence ([#221](https://github.com/C360Studio/semsource/issues/221))",
+    "why": "semsource uses semvocab's catalog/bfo and catalog/cco so that cco.Parents returns the full BFO 2020 + CCO v2.2 ancestor chain for fusionvocab.New."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 17,
+ "tools": {
+  "code_context": 9,
+  "code_impact": 1,
+  "code_search": 2,
+  "doc_context": 3,
+  "graph_search": 2
+ },
+ "bytes": 154221,
+ "cost_usd": 0.7682171999999999,
+ "usage": {
+  "input_tokens": 16,
+  "cache_creation_input_tokens": 72869,
+  "cache_read_input_tokens": 290906,
+  "output_tokens": 6351,
+  "output_tokens_details": {
+   "thinking_tokens": 476
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 72869,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 19,
+ "seconds": 62,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

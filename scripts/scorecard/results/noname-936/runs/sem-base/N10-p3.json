@@ -1,0 +1,215 @@
+{
+ "id": "N10",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/rank_signals.go",
+    "symbol": "RankSignals",
+    "why": "Interface through which the engine gets ClassSpecificity; keeps pkg/fusion free of bfo/cco imports."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionvocab/signals.go",
+    "symbol": "New",
+    "why": "Takes the ancestor function (semvocab's cco.Parents) as an argument because semengine imports no ontology."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/fusionvocab/signals.go",
+    "line": 41,
+    "symbol": "ClassSpecificity",
+    "why": "Scores a class IRI by its ancestor count from the injected function; deeper means higher, nil means 0."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "rankEntities",
+    "why": "Adds ontologyScale (1.5) × ClassSpecificity(classOf(ent)) to the score when signals are attached."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "classOf",
+    "why": "Engine only reads the stamped entity.ontology.class triple and derives no class itself."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "line": 54,
+    "symbol": "ontologyClassPredicate",
+    "why": "Engine-side copy of semsource's ClassPredicate; the comment says to keep the two in sync."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/metrics.go",
+    "line": 22,
+    "symbol": "WithSignals",
+    "why": "Option the caller uses to attach RankSignals to the engine."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/stamp.go",
+    "line": 17,
+    "symbol": "StampClass",
+    "why": "semsource attaches the entity.ontology.class triple to each entity and keeps any value already present."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/ontology.go",
+    "line": 84,
+    "symbol": "ClassFor",
+    "why": "semsource's mapping from (domain, type) to a CCO v2.2 class IRI."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "source/ontology/ontology.go",
+    "line": 25,
+    "symbol": "ClassPredicate",
+    "why": "The predicate semsource stamps; its package doc says the hierarchy lives in semvocab and ranking goes through fusionvocab.New(cco.Parents)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "line": 226,
+    "symbol": "buildEngines",
+    "why": "Where semsource wires fusion.WithSignals(fusionvocab.New(cco.Parents)) using semvocab/catalog/cco."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/component.go",
+    "line": 1192,
+    "why": "Emission point where StampClass runs on published entities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "internal/entitypub/entity_state.go",
+    "line": 25,
+    "why": "Second emission point that calls ontology.StampClass."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semsource",
+    "path": "go.mod",
+    "name": "github.com/c360studio/semvocab",
+    "version": "v0.2.2",
+    "why": "External module that supplies the BFO 2020 / CCO v2.2 hierarchy and cco.Parents."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/062-deterministic-graph-fusion.md",
+    "section": "ADR-062: Deterministic graph fusion — extract & unify the engine",
+    "why": "Port note: ClassSpecificity counts ancestors of a function passed to fusionvocab.New because BFO/CCO lives in semvocab."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/README.md",
+    "section": "Packages",
+    "why": "States fusionvocab.New(parents) takes semvocab's cco.Parents because semvocab depends on SemEngine."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/admission-ledger.yaml",
+    "section": "vocabulary/cco",
+    "why": "Ledger row marks cco defer-exclude: moved to semvocab, importing it back is a module cycle, ancestor function passed to fusionvocab.New."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/admission-ledger.yaml",
+    "section": "vocabulary/bfo",
+    "why": "Ledger row marks BFO 2020 defer-exclude and homed in semvocab (owner ruling #234)."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "7901bfd",
+    "why": "Introduced pkg/fusion lens path with fusionvocab.New(parents) taking the ancestor function."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0005-bfo-cco-ontology-alignment.md",
+    "section": "ADR-0005: BFO/CCO Ontology Alignment for Ranking",
+    "why": "Update (2026-11-10, #257): ontologies moved to semvocab v0.2.2; semsource stamps the class; specificity via fusionvocab.New(cco.Parents)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/upstream/semengine-port-ledger.md",
+    "section": "Crosswalk",
+    "why": "Rows for vocabulary/cco (consumer-side, now semvocab/catalog/cco) and pkg/fusion/fusionvocab (calls fusionvocab.New(cco.Parents))."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/upstream/semengine-port-ledger.md",
+    "section": "Tier 0 Qualification Evidence ([#221](https://github.com/C360Studio/semsource/issues/221))",
+    "why": "Records the semvocab v0.2.2 pin and CCO v2.2 reconciliation so cco.Parents returns the full chain for fusionvocab."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "4ca2072",
+    "why": "Cut semsource over to SemEngine and added the semvocab dependency (#257)."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 14,
+ "tools": {
+  "shell": 14
+ },
+ "bytes": 57071,
+ "cost_usd": 0.4045866000000001,
+ "usage": {
+  "input_tokens": 28,
+  "cache_creation_input_tokens": 29079,
+  "cache_read_input_tokens": 215313,
+  "output_tokens": 6439,
+  "output_tokens_details": {
+   "thinking_tokens": 397
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 29079,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 16,
+ "seconds": 72,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

@@ -1,0 +1,85 @@
+== pass 1, block 1, t0
+N01: answered, 58 s, $0.51 list price; $1.06 of $82 so far
+N02: answered, 73 s, $0.77 list price; $1.83 of $82 so far
+N04: answered, 48 s, $0.59 list price; $2.42 of $82 so far
+N03: answered, 111 s, $1.46 list price; $3.87 of $82 so far
+N05: answered, 80 s, $1.08 list price; $4.96 of $82 so far
+N06: answered, 119 s, $1.41 list price; $6.37 of $82 so far
+== pass 1, block 1, base
+N02: answered, 57 s, $0.29 list price; $6.67 of $82 so far
+N01: answered, 67 s, $0.39 list price; $7.05 of $82 so far
+N03: answered, 74 s, $0.38 list price; $7.43 of $82 so far
+N04: answered, 67 s, $0.42 list price; $7.85 of $82 so far
+N05: answered, 70 s, $0.39 list price; $8.24 of $82 so far
+N06: answered, 75 s, $0.50 list price; $8.74 of $82 so far
+== pass 1, block 2, base
+N08: answered, 110 s, $0.64 list price; $9.38 of $82 so far
+N07: answered, 132 s, $0.84 list price; $10.22 of $82 so far
+N09: answered, 44 s, $0.23 list price; $10.45 of $82 so far
+N10: answered, 48 s, $0.27 list price; $10.73 of $82 so far
+N12: answered, 63 s, $0.46 list price; $11.18 of $82 so far
+N11: answered, 105 s, $0.59 list price; $11.78 of $82 so far
+== pass 1, block 2, t0
+N08: answered, 82 s, $0.82 list price; $12.60 of $82 so far
+N07: answered, 108 s, $1.36 list price; $13.95 of $82 so far
+N09: answered, 53 s, $0.52 list price; $14.47 of $82 so far
+N10: answered, 62 s, $0.77 list price; $15.24 of $82 so far
+N11: answered, 83 s, $0.93 list price; $16.17 of $82 so far
+N12: answered, 54 s, $0.56 list price; $16.73 of $82 so far
+== pass 2, block 1, base
+N02: answered, 56 s, $0.28 list price; $17.01 of $82 so far
+N01: answered, 58 s, $0.33 list price; $17.34 of $82 so far
+N04: answered, 64 s, $0.34 list price; $17.68 of $82 so far
+N03: answered, 85 s, $0.37 list price; $18.05 of $82 so far
+N05: answered, 62 s, $0.33 list price; $18.38 of $82 so far
+N06: answered, 97 s, $0.54 list price; $18.91 of $82 so far
+== pass 2, block 1, t0
+N01: answered, 54 s, $0.63 list price; $19.54 of $82 so far
+N02: answered, 70 s, $0.93 list price; $20.47 of $82 so far
+N04: answered, 60 s, $0.59 list price; $21.06 of $82 so far
+N03: answered, 92 s, $1.16 list price; $22.22 of $82 so far
+N05: answered, 71 s, $0.83 list price; $23.05 of $82 so far
+N06: answered, 100 s, $1.21 list price; $24.25 of $82 so far
+== pass 2, block 2, t0
+N08: answered, 72 s, $0.74 list price; $24.99 of $82 so far
+N07: answered, 91 s, $1.14 list price; $26.13 of $82 so far
+N09: answered, 57 s, $0.55 list price; $26.68 of $82 so far
+N10: answered, 63 s, $0.62 list price; $27.29 of $82 so far
+N11: answered, 68 s, $0.60 list price; $27.89 of $82 so far
+N12: answered, 43 s, $0.45 list price; $28.34 of $82 so far
+== pass 2, block 2, base
+N08: answered, 120 s, $0.82 list price; $29.15 of $82 so far
+N07: answered, 128 s, $0.77 list price; $29.92 of $82 so far
+N09: answered, 57 s, $0.29 list price; $30.21 of $82 so far
+N10: answered, 54 s, $0.32 list price; $30.53 of $82 so far
+N12: answered, 72 s, $0.52 list price; $31.05 of $82 so far
+N11: answered, 99 s, $0.68 list price; $31.73 of $82 so far
+== pass 3, block 1, t0
+N02: answered, 58 s, $0.62 list price; $32.34 of $82 so far
+N01: answered, 61 s, $0.78 list price; $33.12 of $82 so far
+N04: answered, 63 s, $0.65 list price; $33.78 of $82 so far
+N03: answered, 93 s, $1.21 list price; $34.99 of $82 so far
+N05: answered, 94 s, $1.38 list price; $36.37 of $82 so far
+N06: answered, 117 s, $1.40 list price; $37.77 of $82 so far
+== pass 3, block 1, base
+N02: answered, 48 s, $0.32 list price; $38.08 of $82 so far
+N01: answered, 75 s, $0.35 list price; $38.44 of $82 so far
+N03: answered, 66 s, $0.39 list price; $38.83 of $82 so far
+N04: answered, 68 s, $0.43 list price; $39.26 of $82 so far
+N05: answered, 63 s, $0.44 list price; $39.70 of $82 so far
+N06: answered, 119 s, $0.75 list price; $40.45 of $82 so far
+== pass 3, block 2, base
+N08: answered, 144 s, $1.05 list price; $41.50 of $82 so far
+N07: answered, 145 s, $1.04 list price; $42.54 of $82 so far
+N09: answered, 58 s, $0.31 list price; $42.85 of $82 so far
+N10: answered, 72 s, $0.40 list price; $43.25 of $82 so far
+N12: answered, 62 s, $0.45 list price; $43.71 of $82 so far
+N11: answered, 124 s, $0.76 list price; $44.47 of $82 so far
+== pass 3, block 2, t0
+N07: answered, 102 s, $1.11 list price; $45.58 of $82 so far
+N08: answered, 104 s, $1.21 list price; $46.79 of $82 so far
+N09: answered, 44 s, $0.41 list price; $47.20 of $82 so far
+N10: answered, 58 s, $0.59 list price; $47.79 of $82 so far
+N12: answered, 49 s, $0.42 list price; $48.21 of $82 so far
+N11: answered, 90 s, $0.98 list price; $49.19 of $82 so far
+ALL ENDED rc 0

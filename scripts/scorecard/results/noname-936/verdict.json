@@ -1,0 +1,74 @@
+{
+ "verdict": "stop",
+ "pass_marks": {
+  "found at least 95%": true,
+  "no more false items": false,
+  "bytes at most 0.7": false,
+  "price at most 0.7": false
+ },
+ "stop_marks": {
+  "price at least B's": true,
+  "found under 90%": false,
+  "over 1.5 times the false items": true
+ },
+ "sums_of_medians": {
+  "t0": {
+   "found": 95,
+   "false": 6,
+   "bytes": 1942029,
+   "price": "10.1514152000000005"
+  },
+  "base": {
+   "found": 94,
+   "false": 3,
+   "bytes": 908623,
+   "price": "5.77978479999999975"
+  }
+ },
+ "pass_totals": {
+  "t0": {
+   "found": [
+    95,
+    93,
+    95
+   ],
+   "false": [
+    5,
+    7,
+    3
+   ],
+   "bytes": [
+    2023485,
+    1797625,
+    2049680
+   ],
+   "price": [
+    "10.7669946000000000",
+    "9.4207030000000002",
+    "10.75553059999999939"
+   ]
+  },
+  "base": {
+   "found": [
+    96,
+    93,
+    93
+   ],
+   "false": [
+    3,
+    2,
+    6
+   ],
+   "bytes": [
+    837190,
+    859981,
+    1052332
+   ],
+   "price": [
+    "5.40477340000000014",
+    "5.58034399999999997",
+    "6.7024063999999996"
+   ]
+  }
+ }
+}

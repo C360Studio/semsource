@@ -1,0 +1,204 @@
+{
+ "id": "N03",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/desired_config.go",
+    "line": 48,
+    "symbol": "requireRegisteredFactories",
+    "why": "semsource's check: for each enabled component whose factory is not in the registry it returns \"component %q names unregistered factory %q\", so the boot stops."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/desired_config.go",
+    "line": 19,
+    "symbol": "prepareComponentRegistry",
+    "why": "Called from runCmd at boot: registers the compiled-in factories, then calls requireRegisteredFactories and returns its error instead of a registry."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/migration_contract_test.go",
+    "line": 23,
+    "symbol": "TestComposedComponentsDeclare",
+    "why": "Test showing that an enabled component named \"rule\", which semsource does not compile in, fails with `unregistered factory \"rule\"`."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 329,
+    "symbol": "registerComponentFactories",
+    "why": "semsource's list of engine blocks it contains: graph-embedding, graph-ingest, graph-index, graph-lexical, graph-query, graph-gateway, graph-clustering, objectstore, websocket."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 385,
+    "symbol": "registerSemsourceFactories",
+    "why": "The rest of semsource's list, its own blocks: ast-, git-, doc-, cfgfile-, url-, objectstore-, image-, video- and audio-source, filestore, source-manifest, code-context, mcp-gateway, supersession."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "line": 275,
+    "symbol": "initialize",
+    "why": "semengine's check: every enabled component it cannot build is collected, and errors.Join of all failures is returned, so the boot is refused and every failure is named."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "line": 429,
+    "symbol": "createComponent",
+    "why": "Called by initialize for each enabled component; builds it through Registry.CreateComponent and passes back any error."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "component/registry.go",
+    "line": 192,
+    "symbol": "prepareComponent",
+    "why": "The factory lookup: if config.Name is not registered it returns the invalid-class error \"unknown component factory '%s'\"."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "component/registry.go",
+    "line": 162,
+    "symbol": "CreateComponent",
+    "why": "Registry entry point that calls prepareComponent and returns its error to the component manager."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager_rulepack_init_test.go",
+    "line": 168,
+    "symbol": "TestComponentManagerRefusesBootWhenAComponentCannotBeBuilt",
+    "why": "Engine test proving the boot is refused when a configured component cannot be built."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "Booting SemEngine from your own main § The steps § 6. Register components, vocabulary and payload types",
+    "why": "Engine documentation: an enabled component whose factory you did not register makes the boot fail, and the error names every such component (initialize in service/component_manager.go)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/service-lifecycle/spec.md",
+    "section": "Requirement: A component that cannot be built refuses construction",
+    "why": "Engine spec: if any configured component cannot be built, construction is refused and every failed component is named."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/service-lifecycle/spec.md",
+    "section": "Scenario: A component cannot be built",
+    "why": "Spec scenario: NewComponentManager returns an error naming the failed component and every other one, checked by TestComponentManagerRefusesBootWhenAComponentCannotBeBuilt."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/README.md",
+    "section": "The component manager",
+    "why": "Explains that the binary provides factories through a component.Registry and that ComponentManager builds every enabled component from the configuration."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "component/README.md",
+    "section": "Registration",
+    "why": "The host builds the registry from explicit Register calls, and the manager calls CreateComponent for each enabled instance, so a package missing from the host's list is not compiled in."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "internal/runtimecatalog/components.go",
+    "line": 26,
+    "symbol": "RegisterComponents",
+    "why": "semteams' list of blocks it contains: graph-ingest, graph-query, rule-processor, objectstore, agentic-loop, agentic-model, agentic-tools, agentic-dispatch, graph-gateway. setupRegistriesAndManager in cmd/semteams/main.go calls it."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Requirement: Product-owned registration boundary",
+    "why": "semteams spec for the list: register exactly these 9 composed factories, use the same catalog for bootstrap and generated interfaces, and fail startup on registration errors."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Scenario: Supported bootstrap admission",
+    "why": "Requires every factory configured in the production or mock bootstrap to be registered in the 9-factory catalog."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "openspec/specs/runtime-composition/spec.md",
+    "section": "Scenario: Registration fails",
+    "why": "Startup does not continue with a partial catalog when a registration fails."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/adr/029-product-shell-wiring.md",
+    "section": "Decision § Wirings deferred · Verification",
+    "why": "ADR on wiring the product shell: framework example components stay out of the binary, and the registered-factory count must match the configs the binary supports."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 34,
+ "tools": {
+  "code_changes": 1,
+  "code_context": 10,
+  "code_search": 4,
+  "doc_context": 3,
+  "graph_search": 15,
+  "source_status": 1
+ },
+ "bytes": 232451,
+ "cost_usd": 1.2140850000000003,
+ "usage": {
+  "input_tokens": 42,
+  "cache_creation_input_tokens": 103828,
+  "cache_read_input_tokens": 1177865,
+  "output_tokens": 7386,
+  "output_tokens_details": {
+   "thinking_tokens": 1875
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 103828,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 36,
+ "seconds": 93,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}
