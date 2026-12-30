@@ -1,0 +1,3816 @@
+{
+ "note": "Questions that name a behaviour and no identifier (#936), written from the files at the pins. entries: what a complete answer must list, in the form inventory-grade.jq reads. also_true: accepted when listed, not required. Rules: results/noname-936/PLAN.md.",
+ "pins": {
+  "github-com-c360studio-semsource": "6698e9a071a91b4b95452cf492c02488b18a1e70",
+  "github-com-c360studio-semengine": "08a477cdd89179ad062a78f034299edac041e153",
+  "github-com-c360studio-semteams": "508a215872c5f17881b9339e10c1ff07a3175b19"
+ },
+ "questions": [
+  {
+   "id": "N01",
+   "question": "When an integration run in semengine or semteams is killed before its clean-up code runs, the message broker it launched is left behind. What gets rid of it later, how does that code avoid deleting someone else's broker, and where are those rules written down? Cover both repositories: the code that does it, and the document or spec that states it.",
+   "why_asked": "A developer whose laptop fills with abandoned Docker containers after interrupting test runs, or whose long debugging run lost its broker.",
+   "scope": "Counts: in semengine and semteams, the code that later removes abandoned test brokers, the marker and age it goes by, the switching-off of the test library's own reaper, and the spec/page that states the rules. Does not count: ordinary clean-up at the end of a test, start-up retries, image pinning, how one server is shared between tests, semsource's fixture (it has no such mechanism), archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 24 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"code runs\" 3, \"rules written\" 3, \"killed before\" 4, \"cover both\" 7, \"both repositories\" 7, \"someone else's\" 9, \"message broker\" 10, \"written down\" 13, \"those rules\" 16, \"are those\" 33. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "internal/harness/natsfixture/sweep.go",
+     "symbol": "prepareDocker",
+     "lines": [
+      [
+       35,
+       42
+      ]
+     ],
+     "what": "Runs once per test process before the first container call: turns the test library's own reaper off (line 37) and runs the removal pass (line 40)."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "internal/harness/natsfixture/sweep.go",
+     "symbols": [
+      "testLabel",
+      "sweepAge"
+     ],
+     "lines": [
+      [
+       20,
+       20
+      ],
+      [
+       25,
+       25
+      ]
+     ],
+     "what": "What marks a container as ours (line 20) and how old it must be, 30 minutes (line 25). Either constant names this evidence."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "internal/harness/natsfixture/sweep.go",
+     "symbol": "sweep",
+     "lines": [
+      [
+       56,
+       73
+      ]
+     ],
+     "what": "Lists only containers carrying the label and force-removes those older than the age, running or not."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "internal/natstest/sweep.go",
+     "symbol": "prepareDocker",
+     "lines": [
+      [
+       31,
+       40
+      ]
+     ],
+     "what": "semteams' equivalent once-per-process step: reaper off (line 33), then the removal pass (line 38)."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "internal/natstest/sweep.go",
+     "symbols": [
+      "testLabel",
+      "sweepAge"
+     ],
+     "lines": [
+      [
+       22,
+       22
+      ],
+      [
+       25,
+       25
+      ]
+     ],
+     "what": "semteams' own marker (line 22), different from semengine's so neither repository touches the other's, and the 30-minute age (line 25)."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "internal/natstest/sweep.go",
+     "symbol": "sweepStaleContainers",
+     "lines": [
+      [
+       50,
+       79
+      ]
+     ],
+     "what": "Filters by the label and force-removes containers older than the age."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/test-infrastructure.md",
+     "sections": [
+      "How cleanup works"
+     ],
+     "lines": [
+      [
+       199,
+       204
+      ]
+     ],
+     "what": "Says a killed process runs no cleanup and the next test process removes labelled containers older than 30 minutes, by age alone."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/nats-fixture/spec.md",
+     "sections": [
+      "Requirement: Sweep of old labelled containers",
+      "Requirement: Ryuk off, labelled containers and the sweep",
+      "Requirement: Containers carry a label"
+     ],
+     "lines": [
+      [
+       341,
+       345
+      ],
+      [
+       318,
+       323
+      ],
+      [
+       330,
+       333
+      ]
+     ],
+     "what": "Spec: removal by label and Docker creation time only, never by name or liveness; reaper off; every container labelled."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/testing.md",
+     "sections": [
+      "Integration tests"
+     ],
+     "lines": [
+      [
+       78,
+       84
+      ]
+     ],
+     "what": "Repeats the same rule for test authors; a second statement of the rule."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "internal/harness/natsfixture/fixture.go",
+     "symbol": "attempt",
+     "lines": [
+      [
+       189,
+       342
+      ]
+     ],
+     "what": "Where the label is put on the container (line 236); supporting detail of the marker."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "internal/natstest/natstest.go",
+     "symbol": "startContainerWithRetry",
+     "lines": [
+      [
+       200,
+       248
+      ]
+     ],
+     "what": "Where semteams puts the label on the container (line 215)."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "internal/harness/natsfixture/sweep.go",
+     "symbols": [
+      "labelValue",
+      "removeContainer"
+     ],
+     "lines": [
+      [
+       46,
+       52
+      ],
+      [
+       77,
+       81
+      ]
+     ],
+     "what": "Label value (package and pid) and the single removal; helpers of the sweep."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "internal/natstest/sweep.go",
+     "symbol": "labelValue",
+     "lines": [
+      [
+       42,
+       48
+      ]
+     ],
+     "what": "Label value helper."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/test-infrastructure.md",
+     "sections": [
+      "Words used on this page"
+     ],
+     "lines": [
+      [
+       11,
+       24
+      ]
+     ],
+     "what": "Defines the reaper and the sweep in the glossary."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/nats-fixture/spec.md",
+     "sections": [
+      "Requirement: Sweep errors do not fail the test"
+     ],
+     "lines": [
+      [
+       354,
+       357
+      ]
+     ],
+     "what": "A removal error does not fail the test."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "AGENTS.md",
+     "sections": [
+      "3. Testing and verification"
+     ],
+     "lines": [
+      [
+       118,
+       118
+      ]
+     ],
+     "what": "One-row summary of the rule for agents."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": ".agents/rules-index.md",
+     "sections": [
+      "3. Testing and verification"
+     ],
+     "lines": [
+      [
+       65,
+       65
+      ]
+     ],
+     "what": "One-row summary of the rule in the matrix."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "25d47d2a3d0b03906a3d988fe99ca1c271ae03b1",
+     "what": "\"test(harness): plain go test, Ryuk off, label and sweep (test-infra-audit PR 1 of 3, #205) (#206)\": introduced reaper-off, label and sweep in semengine's fixture."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semteams",
+     "sha": "8b18f67b26761ac3fc6296d64ec4ee31d2e82d5b",
+     "what": "\"test(natstest): replace natsclient.NewTestClient with digest-pinned internal/natstest (#400) (#417)\": introduced semteams' own fixture, sweep.go included."
+    }
+   ]
+  },
+  {
+   "id": "N02",
+   "question": "A service on this stack was stopped and started again on top of a graph that had grown to hundreds of megabytes, and it never came up: everything stored was replayed at once and the broker hung up on it. What did semengine change so this works, what must the broker be set to, and where do semengine and semsource each ship, require or tell operators that setting? Include the commits that made the changes.",
+   "why_asked": "An operator or on-call developer whose restart fails only on the big deployment, deciding what to set and which versions carry the fixes.",
+   "scope": "Counts: the broker setting where it is required, shipped or documented for operators in semengine and semsource; the code that made the start-up replay lighter; the commits that made those changes. Does not count: test helpers and tests, general slow-reader handling at run time, how long a restart takes once it works, benchmark results, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 25 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"everything stored\" 1, \"tell operators\" 1, \"had grown\" 2, \"semengine and semsource\" 2, \"stack was\" 4, \"never came\" 4, \"stopped and started\" 8, \"was replayed\" 10, \"came up\" 11, \"semengine change\" 14. Multi-word phrases in 25 or fewer files that touch a key file: \"started again\" 21 files (openspec/specs/composed-stack/spec.md) (common wording, not a heading or term of the answer). Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "graph/follower/follower.go",
+     "symbols": [
+      "Config",
+      "follow"
+     ],
+     "lines": [
+      [
+       82,
+       116
+      ],
+      [
+       289,
+       329
+      ]
+     ],
+     "what": "Config.KeysOnly (line 115) and the watch option it turns on (line 292): the replay carries keys without values. Either symbol names this evidence."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-index/component.go",
+     "symbol": "start",
+     "lines": [
+      [
+       230,
+       288
+      ]
+     ],
+     "what": "The structural index opts in (line 241, KeysOnly: true), so its boot replay no longer carries every stored value."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "configs/nats.conf",
+     "symbol": "max_pending",
+     "lines": [
+      [
+       4,
+       10
+      ]
+     ],
+     "what": "The setting semsource ships for its bundled broker, 512 MiB (line 10), with the reason above it."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/boot.md",
+     "sections": [
+      "2. Connect, and wait for the connection"
+     ],
+     "lines": [
+      [
+       61,
+       73
+      ]
+     ],
+     "what": "The engine's requirement on the operator: value, default, why the replay overruns it and what the failure looks like."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/composed-stack/spec.md",
+     "sections": [
+      "Requirement: A warm restart over a large store starts with the documented max_pending"
+     ],
+     "lines": [
+      [
+       112,
+       124
+      ]
+     ],
+     "what": "The promise: a restart over a large store starts, with that setting, and no connection is dropped."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/QUICKSTART.md",
+     "sections": [
+      "Prerequisites"
+     ],
+     "lines": [
+      [
+       32,
+       34
+      ]
+     ],
+     "what": "Tells an operator with their own broker they need the shipped settings or a restart over a large graph fails."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "8c34a4a6e36dab7159a613ed77631f60cf525070",
+     "what": "\"fix(compose): raise NATS max_pending so a warm restart over a large store starts (#351) (#357)\": adds configs/nats.conf with the 512 MiB setting, mounts it in docker-compose.yml, documents it."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "755486aeed8f1715d1e91e7312d293f345ebd935",
+     "what": "\"fix(graph): a warm restart over a large store survives the boot-time replay (#740) (#747)\": docs/boot.md states the required setting and the spec and smoke test prove a restart over a large store with it."
+    },
+    {
+     "id": "H3",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "3d823c823ed79cb7d63de7f97c73e04fd6821ec4",
+     "what": "\"fix(graph-index): its follower watch carries keys only, so a boot replay stays under the buffer limit (#765) (#772)\": follower gains the keys-only watch and graph-index uses it, so the boot replay stays under the buffer limit."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/beta11-adoption-note.md",
+     "sections": [
+      "Substrate"
+     ],
+     "lines": [
+      [
+       94,
+       97
+      ]
+     ],
+     "what": "Upgrade note repeating the required setting for people who run their own broker."
+    },
+    {
+     "id": "H4",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "e81f1ca4632b83f3756b13965e541d621599887a",
+     "what": "\"chore(deps): pin semengine 3d823c8 for the graph-index stop and boot-replay fixes (#406) (#428)\": semsource's dependency bump that picks the keys-only replay up."
+    },
+    {
+     "id": "H5",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "b4def727267afa000fe57c8d27a17d1a51a47de4",
+     "what": "\"feat(graph-index): a warm restart skips unchanged entities through a per-entity row record (#765) (#774)\": later change that lets a restart skip unchanged entities; shortens the restart, does not address the dropped connection."
+    },
+    {
+     "id": "H6",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "ced1abf3918ad933ac09006ea4a846e98df6dbb6",
+     "what": "\"chore(deps): pin semengine b4def72 so a warm restart skips the per-entity owner listing (#437) (#440)\": dependency bump picking up the skip-unchanged change."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/beta12-adoption-note.md",
+     "sections": [
+      "Fixes that need no action"
+     ],
+     "lines": [
+      [
+       296,
+       299
+      ]
+     ],
+     "what": "Measured effect of the engine changes on a warm restart."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/entity-state-follower/spec.md",
+     "sections": [
+      "Requirement: A keys-only follower delivers no values"
+     ],
+     "lines": [
+      [
+       232,
+       241
+      ]
+     ],
+     "what": "Spec of the keys-only follower."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/graph-index/spec.md",
+     "sections": [
+      "Requirement: DataFlow counts entity reads"
+     ],
+     "lines": [
+      [
+       88,
+       89
+      ]
+     ],
+     "what": "Spec: graph-index watches keys only."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-index/README.md",
+     "sections": [
+      "Health and readiness"
+     ],
+     "lines": [
+      [
+       231,
+       231
+      ]
+     ],
+     "what": "Says the watch carries keys only."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/entity_input.go",
+     "symbol": "KeysOnly",
+     "lines": [
+      [
+       175,
+       175
+      ]
+     ],
+     "what": "The rule processor opts in too (line 175); a later reader, added keys-only from the start."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docker-compose.yml",
+     "symbol": "nats.conf",
+     "lines": [
+      [
+       179,
+       183
+      ]
+     ],
+     "what": "The bundled stack starts its broker with the shipped file (lines 179-183)."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "ROADMAP.md",
+     "sections": [
+      "v1.0.0-beta.11: Identity Hardening"
+     ],
+     "lines": [
+      [
+       516,
+       517
+      ]
+     ],
+     "what": "Release detail naming the requirement."
+    },
+    {
+     "id": "D10",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "docs/migrations/semengine-port-ledger.md",
+     "sections": [
+      "Open, and what the port does about each"
+     ],
+     "lines": [
+      [
+       314,
+       314
+      ]
+     ],
+     "what": "semteams notes the engine asks for the setting, for its later move."
+    }
+   ]
+  },
+  {
+   "id": "N03",
+   "question": "A deployment's configuration switches on a building block that the program was never compiled to provide. Does the program refuse to start or come up without it? Show what decides that in semengine and in semsource, where the engine documents it, and where semsource and semteams each keep the list of blocks their program does contain. Include the commit that brought the check into semsource.",
+   "why_asked": "A developer who dropped or renamed a processor and wants to know whether a stale configuration fails loudly, or a reviewer checking a new composition root.",
+   "scope": "Counts: the start-up check in semengine and the one in semsource; the engine page and spec that state the outcome; the place each product lists what it contains (code, and semteams' spec for that list); the semsource commit that brought the check in. Does not count: unknown settings inside a block, message/payload type registration, port or type mismatches, semteams' own start-up behaviour (its framework is not one of the three repositories), tests.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 18 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"come up without\" 1, \"keep the list\" 1, \"come up\" 2, \"program was\" 3, \"each keep\" 4, \"semsource and semteams\" 4, \"refuse to start\" 5, \"deployment's configuration\" 7, \"up without\" 8. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/component_manager.go",
+     "symbol": "initialize",
+     "lines": [
+      [
+       275,
+       362
+      ]
+     ],
+     "what": "Builds every enabled component and, when any cannot be built, refuses boot naming each one (lines 292-332)."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/desired_config.go",
+     "symbol": "requireRegisteredFactories",
+     "lines": [
+      [
+       48,
+       59
+      ]
+     ],
+     "what": "semsource's own earlier check: an enabled entry naming an unregistered factory fails boot (line 55)."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/run.go",
+     "symbols": [
+      "registerComponentFactories",
+      "registerSemsourceFactories"
+     ],
+     "lines": [
+      [
+       329,
+       356
+      ],
+      [
+       385,
+       419
+      ]
+     ],
+     "what": "semsource's list: engine-provided blocks, then its own. Either function names this evidence."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "internal/runtimecatalog/components.go",
+     "symbol": "RegisterComponents",
+     "lines": [
+      [
+       26,
+       50
+      ]
+     ],
+     "what": "semteams' list: the nine component factories its program contains."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/boot.md",
+     "sections": [
+      "6. Register components, vocabulary and payload types",
+      "What each skipped step looks like"
+     ],
+     "lines": [
+      [
+       129,
+       130
+      ],
+      [
+       315,
+       315
+      ]
+     ],
+     "what": "States that an unregistered factory makes the boot fail and the error names every such component; repeated in the table of skipped steps."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/service-lifecycle/spec.md",
+     "sections": [
+      "Requirement: A component that cannot be built refuses construction"
+     ],
+     "lines": [
+      [
+       459,
+       470
+      ]
+     ],
+     "what": "Requirement: a component that cannot be built refuses construction, naming all that failed."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "openspec/specs/runtime-composition/spec.md",
+     "sections": [
+      "Requirement: Product-owned registration boundary"
+     ],
+     "lines": [
+      [
+       7,
+       24
+      ]
+     ],
+     "what": "semteams' requirement for one explicit nine-factory list, and that registration errors fail start-up."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "9c3d2e02e3b298ed224fe48bc1c168ac131c277e",
+     "what": "\"refactor(run): explicit per-package registration replaces componentregistry + payloadbuiltins (#247)\": replaces the aggregate registry with the explicit list and adds requireRegisteredFactories (cmd/semsource/desired_config.go, run.go)."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "component/registry.go",
+     "symbols": [
+      "prepareComponent",
+      "Declare"
+     ],
+     "lines": [
+      [
+       192,
+       271
+      ],
+      [
+       277,
+       307
+      ]
+     ],
+     "what": "The factory lookup that produces the \"unknown component factory\" error the manager then collects."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "composition/validate.go",
+     "symbol": "declareInstance",
+     "lines": [
+      [
+       79,
+       137
+      ]
+     ],
+     "what": "The offline check reports the same condition as a finding without starting anything."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/composition-validation/spec.md",
+     "sections": [
+      "Requirements"
+     ],
+     "lines": [
+      [
+       12,
+       25
+      ]
+     ],
+     "what": "Spec of the offline check."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/README.md",
+     "sections": [
+      "Composing it"
+     ],
+     "lines": [
+      [
+       252,
+       253
+      ]
+     ],
+     "what": "Same rule in the service README, with the reason."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/desired_config.go",
+     "symbol": "prepareComponentRegistry",
+     "lines": [
+      [
+       19,
+       42
+      ]
+     ],
+     "what": "Caller that builds the list and runs the check."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/main.go",
+     "symbol": "setupRegistriesAndManager",
+     "lines": [
+      [
+       705,
+       725
+      ]
+     ],
+     "what": "Where semteams' program uses its list; an error stops start-up."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/component-registration/spec.md",
+     "sections": [
+      "Requirement: Each component package registers itself"
+     ],
+     "lines": [
+      [
+       18,
+       22
+      ]
+     ],
+     "what": "Why there is no built-in complete list: each package registers itself and the product calls it."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "component/README.md",
+     "sections": [
+      "Component Package § Registration"
+     ],
+     "lines": [
+      [
+       35,
+       42
+      ]
+     ],
+     "what": "Explains explicit registration."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semteams",
+     "sha": "271d496ad4d295d4329be27cf9bd6f091fe089c0",
+     "what": "\"refactor(runtimecatalog): trim catalog to 9 composed factories and 5 payload owners (#399) (#416)\": trimmed semteams' list to the nine composed factories."
+    },
+    {
+     "id": "H3",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semteams",
+     "sha": "9134df20fa0090735aa05e0db0c7c37fa763b3dc",
+     "what": "\"refactor(runtime): establish agent-runtime ownership and explicit composition (#283)\": introduced semteams' product-owned list."
+    },
+    {
+     "id": "H4",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "ad9fda0dec5db0df03dd11560457b37d08ce5634",
+     "what": "\"feat(service): port the component manager from the SemStreams pin (change 3, service PR 3 of 7) (#359)\": ported the component manager with the refuse-boot behaviour."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "AGENTS.md",
+     "sections": [
+      "1. Go, composition root, and runtime ownership"
+     ],
+     "lines": [
+      [
+       116,
+       116
+      ]
+     ],
+     "what": "One-row rule naming the list."
+    }
+   ]
+  },
+  {
+   "id": "N04",
+   "question": "I edited the settings file of a semsource install that had already been running, restarted it, and the old settings stayed in force. How does it choose between my file and what it remembers, what has to be different about the file for a change to count, and does anything tell me that my change was passed over? I want the deciding code and the written rules in both semengine and semsource, and the change that made this workable.",
+   "why_asked": "An operator or developer debugging a configuration change that has no effect.",
+   "scope": "Counts: the start-up choice between the file and the stored copy in semengine; how semsource makes its file count as newer; semsource's warning when the edit is ignored; the pages/specs stating these; the semsource commit that added them. Does not count: sources added or removed through a running service, live rule edits, removal of leftover components after a newer file is applied, credentials, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 21 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"settings file\" 1, \"was passed\" 1, \"was passed over\" 1, \"been running\" 2, \"old settings\" 2, \"about the file\" 2, \"semengine and semsource\" 2, \"choose between\" 6, \"tell me\" 6, \"passed over\" 9. Multi-word phrases in 25 or fewer files that touch a key file: \"already been\" 18 files (config/manager.go) (common wording, not a heading or term of the answer). Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/manager.go",
+     "symbol": "arbitrate",
+     "lines": [
+      [
+       460,
+       507
+      ]
+     ],
+     "what": "First boot writes the file to the bucket; later the file wins only when its version is strictly newer (lines 477-498); equal, older or incomparable means the stored copy is used, and an older file gets its own warning."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/run.go",
+     "symbols": [
+      "buildSemstreamsConfig",
+      "compositionGeneration"
+     ],
+     "lines": [
+      [
+       577,
+       666
+      ],
+      [
+       572,
+       572
+      ]
+     ],
+     "what": "Forms the version compared by the engine from a binary constant and the operator's revision number (line 645). Either symbol names this evidence."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/config_drift.go",
+     "symbols": [
+      "warnRetainedConfigDrift",
+      "retainedConfigDrift",
+      "startConfigManager"
+     ],
+     "lines": [
+      [
+       135,
+       156
+      ],
+      [
+       196,
+       217
+      ],
+      [
+       28,
+       49
+      ]
+     ],
+     "what": "Compares the file's result with what is in effect after start and logs a warning naming the differing entries. Any of the three names this evidence."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/README.md",
+     "sections": [
+      "Which copy wins"
+     ],
+     "lines": [
+      [
+       229,
+       248
+      ]
+     ],
+     "what": "The table of which copy wins and how versions compare."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/config-manager/spec.md",
+     "sections": [
+      "Requirement: Version arbitration selects one source for services and components",
+      "Requirement: Versions compare as semantic versions"
+     ],
+     "lines": [
+      [
+       136,
+       140
+      ],
+      [
+       160,
+       164
+      ]
+     ],
+     "what": "Requirement: version arbitration selects one source."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "README.md",
+     "sections": [
+      "Changing configuration on an existing deployment"
+     ],
+     "lines": [
+      [
+       488,
+       527
+      ]
+     ],
+     "what": "Operator instructions: raise the revision, what the warning looks like, what a newer file does."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: The composition version orders the binary and the operator"
+     ],
+     "lines": [
+      [
+       315,
+       319
+      ]
+     ],
+     "what": "Requirement: the version is <generation>.<revision>.0."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: A retained configuration that differs from the file is reported"
+     ],
+     "lines": [
+      [
+       389,
+       399
+      ]
+     ],
+     "what": "Requirement: a retained configuration that differs from the file is reported."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "e25d61a3038bd86183d924b3d02640750ca48c00",
+     "what": "\"fix(config): operator config_revision so semsource.json edits apply on a retained store (#266) (#271)\": adds the operator revision, the bump in add/remove, and the start-up warning (cmd/semsource/config_drift.go, run.go)."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/boot.md",
+     "sections": [
+      "3. Start the configuration manager"
+     ],
+     "lines": [
+      [
+       81,
+       86
+      ]
+     ],
+     "what": "Same rule for people embedding the engine, including that an equal version is ignored silently at default log level."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/config.go",
+     "symbol": "CompareVersions",
+     "lines": [
+      [
+       782,
+       821
+      ]
+     ],
+     "what": "The comparison itself."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cli/add.go",
+     "symbol": "Add",
+     "lines": [
+      [
+       19,
+       88
+      ]
+     ],
+     "what": "Command that raises the revision for you."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cli/remove.go",
+     "symbol": "Remove",
+     "lines": [
+      [
+       13,
+       59
+      ]
+     ],
+     "what": "Command that raises the revision for you."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cli/wizard.go",
+     "symbol": "writeAndSummarize",
+     "lines": [
+      [
+       302,
+       334
+      ]
+     ],
+     "what": "The setup wizard writes one above the existing file's revision."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "config/config.go",
+     "symbol": "ConfigRevision",
+     "lines": [
+      [
+       102,
+       106
+      ]
+     ],
+     "what": "The field the operator sets."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "config/loader.go",
+     "symbol": "WriteSources",
+     "lines": [
+      [
+       57,
+       87
+      ]
+     ],
+     "what": "Writes the raised revision into the file."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: Source commands that write the configuration file advance its revision"
+     ],
+     "lines": [
+      [
+       338,
+       342
+      ]
+     ],
+     "what": "Requirement: the commands that write the file advance the revision."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: A newer file replaces the retained components"
+     ],
+     "lines": [
+      [
+       363,
+       368
+      ]
+     ],
+     "what": "Requirement: a newer file replaces the retained components."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/config_drift.go",
+     "symbol": "pruneRetainedComponents",
+     "lines": [
+      [
+       65,
+       99
+      ]
+     ],
+     "what": "Removes stored components the newer file no longer defines."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "deploy/dogfood/README.md",
+     "sections": [
+      "Changing an instance config"
+     ],
+     "lines": [
+      [
+       131,
+       137
+      ]
+     ],
+     "what": "Same instruction for the dogfood host."
+    },
+    {
+     "id": "D10",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "configs/tiers/README.md",
+     "sections": [
+      "Tier 1 — Semantic (semembed) — opt-in"
+     ],
+     "lines": [
+      [
+       85,
+       88
+      ],
+      [
+       113,
+       115
+      ]
+     ],
+     "what": "Same instruction when switching tier configs."
+    },
+    {
+     "id": "D11",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/README.md",
+     "sections": [
+      "Platform identity"
+     ],
+     "lines": [
+      [
+       220,
+       227
+      ]
+     ],
+     "what": "Platform identity is decided before the arbitration; background."
+    }
+   ]
+  },
+  {
+   "id": "N05",
+   "question": "An agent in semteams asks a live semsource to take on another repository and gets a success reply. Can it start querying that repository straight away? Compare what semteams tells its agent with what semsource really does with the request, what has to happen before the content shows up, and which design decision in semengine makes it so. Include the commit that changed this in semsource.",
+   "why_asked": "A developer debugging an agent that adds a repository and then finds nothing in it, or reviewing that tool's wording.",
+   "scope": "Counts: what semteams' tool and reply type promise the agent; what semsource's request handler does and says in its reply; the semsource spec, decision record and user guide that state when an added source becomes active; the semengine decision behind it; the semsource commit that switched it. Does not count: approval and allow-list checks before the request, validation errors, removing sources, discovery of new branches, readiness of already running sources, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 20 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"content shows\" 1, \"content shows up\" 1, \"live semsource\" 2, \"straight away\" 2, \"semengine makes\" 4, \"success reply\" 8, \"happen before\" 9, \"design decision\" 15, \"shows up\" 20, \"another repository\" 25. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/tools/addsource/executor.go",
+     "symbol": "ListTools",
+     "lines": [
+      [
+       110,
+       133
+      ]
+     ],
+     "what": "The description given to the agent claims the call returns once the source is queryable (line 113), which is not what happens."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/tools/addsource/payloads.go",
+     "symbol": "AddReply",
+     "lines": [
+      [
+       127,
+       133
+      ]
+     ],
+     "what": "semteams' copy of the reply has the poll condition but no field for semsource's restart flag, so that part of the answer is dropped."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/source-manifest/ingest.go",
+     "symbol": "addSource",
+     "lines": [
+      [
+       140,
+       200
+      ]
+     ],
+     "what": "Stores the new source as desired configuration for the next boot, sets RestartRequired, leaves live status alone (lines 165-197)."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/source-manifest/ingest.go",
+     "symbol": "ingestReadyWhen",
+     "lines": [
+      [
+       29,
+       29
+      ]
+     ],
+     "what": "The condition put in the reply: after application restart, then watching or idle (line 29)."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: Component configuration changes explicitly require restart"
+     ],
+     "lines": [
+      [
+       250,
+       258
+      ]
+     ],
+     "what": "Requirement: such changes are next-boot state and success must not claim the source is ingesting."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0003-programmatic-source-add-api.md",
+     "sections": [
+      "ADR-0003: Programmatic Source-Add API"
+     ],
+     "lines": [
+      [
+       5,
+       7
+      ]
+     ],
+     "what": "Amendment at the top of the decision record: applied after the next restart, no longer started live."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/mcp-quickstart.md",
+     "sections": [
+      "Readiness is honest — gate on it"
+     ],
+     "lines": [
+      [
+       117,
+       121
+      ]
+     ],
+     "what": "User guide: a restart is required, then poll status before querying."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/094-boot-only-composition-and-observable-rule-activation.md",
+     "sections": [
+      "Boot seals service and component composition"
+     ],
+     "lines": [
+      [
+       73,
+       78
+      ]
+     ],
+     "what": "The engine decision: the set of running components is fixed at boot; later writes are desired state for the next boot."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "3604a9ce8d5aec717253d7a905389f7910efd25d",
+     "what": "\"feat(setup03a): migrate to the frozen SemStreams lifecycle baseline (#213)\": changes the reply to \"after application restart\", sets the restart flag and stops starting the source live (processor/source-manifest/ingest.go)."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/source-manifest/payload_ingest.go",
+     "symbol": "AddReply",
+     "lines": [
+      [
+       96,
+       106
+      ]
+     ],
+     "what": "The reply type with restart_required, desired_changed and runtime_changed."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/source-manifest/ingest.go",
+     "symbol": "persistDesiredManifest",
+     "lines": [
+      [
+       419,
+       428
+      ]
+     ],
+     "what": "Second stored write for the next boot."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/source-manifest/ingest.go",
+     "symbol": "handleAddRequest",
+     "lines": [
+      [
+       122,
+       134
+      ]
+     ],
+     "what": "Entry point that calls addSource."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/tools/addsource/executor.go",
+     "symbol": "Execute",
+     "lines": [
+      [
+       138,
+       248
+      ]
+     ],
+     "what": "Sends the request and passes the poll condition through to the agent (line 226)."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0013-substrate-cutover-to-semengine.md",
+     "sections": [
+      "Consumer contracts: v1.0.0-beta.9 → the first SemEngine tag",
+      "Consequences"
+     ],
+     "lines": [
+      [
+       69,
+       69
+      ],
+      [
+       80,
+       82
+      ]
+     ],
+     "what": "Cutover record listing the before and after of adding a source."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0006-external-service-source-registration.md",
+     "sections": [
+      "ADR-0006: External-Service Source Registration"
+     ],
+     "lines": [
+      [
+       6,
+       9
+      ]
+     ],
+     "what": "Same amendment on the sibling decision record."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0003-programmatic-source-add-api.md",
+     "sections": [
+      "What is out of scope for v1"
+     ],
+     "lines": [
+      [
+       236,
+       247
+      ]
+     ],
+     "what": "Later amendment: the source appears in the manifest only after the restart."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "README.md",
+     "sections": [
+      "Git submodules"
+     ],
+     "lines": [
+      [
+       429,
+       432
+      ]
+     ],
+     "what": "Says an added source starts after the next restart."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "ROADMAP.md",
+     "sections": [
+      "Known Limits"
+     ],
+     "lines": [
+      [
+       810,
+       812
+      ]
+     ],
+     "what": "Release detail stating the change."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/component_manager.go",
+     "symbol": "initialize",
+     "lines": [
+      [
+       275,
+       362
+      ]
+     ],
+     "what": "Seals the set of components at boot (line 360)."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "component/registry.go",
+     "symbol": "SealComposition",
+     "lines": [
+      [
+       437,
+       441
+      ]
+     ],
+     "what": "Closes admission of components for the process."
+    },
+    {
+     "id": "D10",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/README.md",
+     "sections": [
+      "Composing it"
+     ],
+     "lines": [
+      [
+       245,
+       247
+      ]
+     ],
+     "what": "Later configuration writes change nothing in the running set."
+    },
+    {
+     "id": "C11",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/mcp-gateway/tools.go",
+     "symbol": "addSource",
+     "lines": [
+      [
+       71,
+       98
+      ]
+     ],
+     "what": "semsource's own tool for agents forwards the same request."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "5334716b588f6960ed54c8cafdc7033b01088e8e",
+     "what": "\"refactor(source): retire private lifecycle recovery authority\": later refactor of the same handler; keeps the restart behaviour."
+    }
+   ]
+  },
+  {
+   "id": "N06",
+   "question": "semsource can be deployed with plain-language search switched off for good. When somebody asks a prose question anyway, how do semengine and semsource make sure the caller hears \"this will never work here\" instead of \"try again shortly\"? List each place in production code where that answer is produced, translated or passed on, for HTTP callers and for agents, and where semengine and semsource document it.",
+   "why_asked": "A client developer deciding whether to retry a failed search, or a reviewer checking a new query path treats a disabled feature properly.",
+   "scope": "Counts: the engine's permanent refusal and its code; the engine spec for it; each semsource step that refuses, maps to an HTTP answer, or names the code to an agent; semsource's user documentation of the answer. Does not count: status/readiness pages that report the feature as disabled, how the search is switched on, spatial/temporal search, results being weak or still warming up, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 26 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"can be deployed\" 1, \"make sure\" 2, \"semengine and semsource\" 2, \"work here\" 2, \"http callers\" 3, \"semsource document\" 4, \"semsource can\" 5, \"will never\" 7, \"switched off\" 10, \"each place\" 10. Multi-word phrases in 25 or fewer files that touch a key file: \"list each\" 16 files (openspec/specs/graph-query/spec.md) (common wording, not a heading or term of the answer). Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "graph/mutation_responses.go",
+     "symbol": "ErrorCodeNotEnabled",
+     "lines": [
+      [
+       111,
+       111
+      ]
+     ],
+     "what": "The stable code for a feature the deployment turned off; its comment says retrying does not help."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/query.go",
+     "symbol": "notEnabled",
+     "lines": [
+      [
+       174,
+       180
+      ]
+     ],
+     "what": "The engine's refusal, class invalid, sent before anything is forwarded."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/graph-query/spec.md",
+     "sections": [
+      "Requirement: Derived-index verbs can be turned off"
+     ],
+     "lines": [
+      [
+       580,
+       586
+      ]
+     ],
+     "what": "Requirement: a verb that is turned off refuses every request permanently, unlike a missing responder, which is transient."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/nl_disabled.go",
+     "symbols": [
+      "Resolve",
+      "errNLNotEnabled",
+      "nlDisabledClient"
+     ],
+     "lines": [
+      [
+       46,
+       51
+      ],
+      [
+       32,
+       32
+      ],
+      [
+       41,
+       43
+      ]
+     ],
+     "what": "Refuses every prose lookup before it reaches the engine, which would otherwise report a temporary outage. Any of the three names this evidence."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/component.go",
+     "symbol": "fuse",
+     "lines": [
+      [
+       323,
+       368
+      ]
+     ],
+     "what": "The search verb itself refuses with the same code when search is off (lines 326-333)."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/http_error.go",
+     "symbol": "classifyFusionHTTPError",
+     "lines": [
+      [
+       45,
+       111
+      ]
+     ],
+     "what": "Turns the code into HTTP 501, not retryable (lines 80-87); transient failures become 503 with retry."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/mcp-gateway/query_tools.go",
+     "symbol": "fusionRequest",
+     "lines": [
+      [
+       319,
+       331
+      ]
+     ],
+     "what": "Puts the code in the tool error so an agent can tell a permanent refusal from an outage (lines 322-327)."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "README.md",
+     "sections": [
+      "Fusion HTTP errors"
+     ],
+     "lines": [
+      [
+       648,
+       654
+      ]
+     ],
+     "what": "The error table and note: 501, search is off, no retry."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "configs/tiers/README.md",
+     "sections": [
+      "Tier 0 — Structural (`tier0-foundation.json`) — works today"
+     ],
+     "lines": [
+      [
+       46,
+       50
+      ]
+     ],
+     "what": "Describes the answer for the shipped configuration without search."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/semengine-adoption-note.md",
+     "sections": [
+      "Readiness and status"
+     ],
+     "lines": [
+      [
+       62,
+       62
+      ]
+     ],
+     "what": "Says a disabled capability answers 501 on every surface; do not retry."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/beta11-adoption-note.md",
+     "sections": [
+      "Behavior you can observe"
+     ],
+     "lines": [
+      [
+       127,
+       129
+      ]
+     ],
+     "what": "Release note for the prose-lookup refusal."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0013-substrate-cutover-to-semengine.md",
+     "sections": [
+      "Consumer contracts: v1.0.0-beta.9 → the first SemEngine tag"
+     ],
+     "lines": [
+      [
+       66,
+       66
+      ]
+     ],
+     "what": "Contract table row for a disabled capability."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/README.md",
+     "sections": [
+      "Verbs"
+     ],
+     "lines": [
+      [
+       50,
+       54
+      ]
+     ],
+     "what": "README statement of the refusal."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/MIGRATION.md",
+     "sections": [
+      "SemConnect"
+     ],
+     "lines": [
+      [
+       148,
+       151
+      ]
+     ],
+     "what": "Tells consumers which key avoids the refusal."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/query.go",
+     "symbol": "enableKey",
+     "lines": [
+      [
+       158,
+       168
+      ]
+     ],
+     "what": "Maps a verb's index to its switch."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/config.go",
+     "symbols": [
+      "EmbeddingEnabled",
+      "Config"
+     ],
+     "lines": [
+      [
+       33,
+       33
+      ],
+      [
+       22,
+       42
+      ]
+     ],
+     "what": "The engine's switch."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/config.go",
+     "symbol": "semanticEnabled",
+     "lines": [
+      [
+       20,
+       22
+      ]
+     ],
+     "what": "semsource's switch."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/mcp-gateway/tools.go",
+     "symbol": "sourceStatus",
+     "lines": [
+      [
+       133,
+       166
+      ]
+     ],
+     "what": "Status reports the feature as disabled; related, but a status page."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "d366536567b5af239d00ff5a0a2fa9c24ee8dc16",
+     "what": "\"fix(fusion): refuse nl resolves as not_enabled when no search index runs (#291) (#326)\": added the prose-lookup refusal."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "7bf638643b98b4346101fabb39a1d016a7a15e7b",
+     "what": "\"feat(graph-query): embedding_enabled, refuse embedding verbs with not_enabled when off (#579) (#603)\": added the engine's switch and refusal."
+    }
+   ]
+  },
+  {
+   "id": "N07",
+   "question": "Full source bodies and document passages are kept in a separate store and the graph only points at them. Suppose that store is missing, unreachable or has lost an object. On the semsource side, how is reading in a document handled differently from reading in code? On the semengine side, what happens to word search, to meaning-based search, and to an answer that should quote the text? Name the code that decides each case and the specs that promise it.",
+   "why_asked": "An on-call developer looking at empty bodies and missing hits after a storage problem, or someone changing the ingest failure policy.",
+   "scope": "Counts: semsource's reaction at start-up/ingest for documents and for code; semengine's reaction in the word index, in the embedding worker and when an answer is assembled; the specs that state the document rule, the word-index rule and the embedding worker's rule. Does not count: how bodies are addressed or cut to length, media files, losing the graph store itself, removal of stale facts, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 21 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"source bodies\" 1, \"separate store\" 1, \"only points\" 1, \"store is missing\" 1, \"should quote\" 1, \"decides each\" 1, \"name the code\" 1, \"code that decides\" 1, \"semsource side\" 2, \"graph only\" 6. Multi-word phrases in 25 or fewer files that touch a key file: \"passages are\" 18 files (openspec/specs/doc-passage-chunking/spec.md, processor/doc-source/component.go) (common wording, not a heading or term of the answer). Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/doc-source/component.go",
+     "symbol": "Start",
+     "lines": [
+      [
+       201,
+       262
+      ]
+     ],
+     "what": "Documents: start-up fails when the store cannot be opened (lines 223-231)."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "handler/doc/entities.go",
+     "symbols": [
+      "putBody",
+      "ErrBodyStoreRequired"
+     ],
+     "lines": [
+      [
+       473,
+       495
+      ],
+      [
+       467,
+       467
+      ]
+     ],
+     "what": "Documents: a failed write is a deployment-level error that aborts the walk rather than skipping one file. Either symbol names this evidence."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/bodystore.go",
+     "symbol": "initBodyStore",
+     "lines": [
+      [
+       52,
+       66
+      ]
+     ],
+     "what": "Code: an unavailable store only logs a warning and ingest goes on without bodies (lines 60-63)."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/doc-passage-chunking/spec.md",
+     "sections": [
+      "Requirement: A document body is never silently unindexed"
+     ],
+     "lines": [
+      [
+       52,
+       62
+      ]
+     ],
+     "what": "Requirement: the store is mandatory for documents; start-up must fail loudly."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-lexical/apply.go",
+     "symbols": [
+      "readState",
+      "applier"
+     ],
+     "lines": [
+      [
+       49,
+       60
+      ],
+      [
+       71,
+       87
+      ]
+     ],
+     "what": "Word search: sorts a failed read into missing, no store or unread; the entity stays findable by its inline text. Either symbol names this evidence."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "graph/embedding/worker.go",
+     "symbol": "fetchTextFromStorage",
+     "lines": [
+      [
+       747,
+       780
+      ]
+     ],
+     "what": "Meaning-based search: no store is counted, warned once and returned as its own error; other read failures are counted and returned."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/engine_lens.go",
+     "symbol": "nodeFor",
+     "lines": [
+      [
+       352,
+       418
+      ]
+     ],
+     "what": "Answers: the node is still returned, with an empty body and a reason of not_found or error (lines 368-407)."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/graph-lexical/spec.md",
+     "sections": [
+      "Requirement: Each body state is retried and reported by its cause",
+      "Requirement: An offloaded body is read on one path with a bound"
+     ],
+     "lines": [
+      [
+       140,
+       145
+      ],
+      [
+       127,
+       131
+      ]
+     ],
+     "what": "Requirement: each body state is retried and reported by its cause."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/graph-embedding/spec.md",
+     "sections": [
+      "Requirement: A body store that hangs frees the Worker's lane"
+     ],
+     "lines": [
+      [
+       186,
+       193
+      ]
+     ],
+     "what": "Meaning-based search: any body read failure is recorded as a content error for that one record and the worker goes on; a hung store is cut off after 10 seconds."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "graph/entitytext/body.go",
+     "symbols": [
+      "ReadBody",
+      "ErrNoStore"
+     ],
+     "lines": [
+      [
+       38,
+       63
+      ],
+      [
+       21,
+       21
+      ]
+     ],
+     "what": "Shared bounded read with a 10-second deadline used by both searches."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/mcp-gateway-contract/spec.md",
+     "sections": [
+      "Scenario: A limit and bodies are honoured"
+     ],
+     "lines": [
+      [
+       150,
+       153
+      ]
+     ],
+     "what": "semsource's agent tools pass on the reason for a missing body."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/graph-lexical/spec.md",
+     "sections": [
+      "Requirement: A store that stalls is skipped until the next repair pass"
+     ],
+     "lines": [
+      [
+       163,
+       169
+      ]
+     ],
+     "what": "A store that stalls is skipped until the next repair pass."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/entity-text/spec.md",
+     "sections": [
+      "Requirement: An offloaded body is read with a deadline",
+      "Requirement: A body read's failures are told apart"
+     ],
+     "lines": [
+      [
+       60,
+       64
+      ],
+      [
+       85,
+       87
+      ]
+     ],
+     "what": "Deadline for the body read; failures told apart."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-lexical/README.md",
+     "sections": [
+      "Entity text and offloaded bodies"
+     ],
+     "lines": [
+      [
+       92,
+       92
+      ]
+     ],
+     "what": "README table of the body states."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/hydrate.go",
+     "symbol": "ResolveBody",
+     "lines": [
+      [
+       87,
+       112
+      ]
+     ],
+     "what": "Resolves the pointer to the store for an answer; errors when no store is registered."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/retrieval.go",
+     "symbols": [
+      "BodyNotFound",
+      "BodyError"
+     ],
+     "lines": [
+      [
+       168,
+       168
+      ],
+      [
+       172,
+       172
+      ]
+     ],
+     "what": "The two reasons an answer can carry."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/bodystore.go",
+     "symbol": "bodiesForResult",
+     "lines": [
+      [
+       87,
+       162
+      ]
+     ],
+     "what": "Code: a per-body failure degrades that symbol to no body."
+    },
+    {
+     "id": "C11",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "handler/objectstore/handler.go",
+     "symbol": "ErrBodyStoreRequired",
+     "lines": [
+      [
+       229,
+       236
+      ]
+     ],
+     "what": "Bucket documents: the same error aborts the pass (line 234)."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/migration/doc-passage-chunking.md",
+     "sections": [
+      "Operational requirement"
+     ],
+     "lines": [
+      [
+       59,
+       62
+      ]
+     ],
+     "what": "Migration note on the store becoming required for documents."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/063-store-substrate-and-resolver.md",
+     "sections": [
+      "Status"
+     ],
+     "lines": [
+      [
+       51,
+       58
+      ]
+     ],
+     "what": "Decision on what a missing store means for embedding."
+    },
+    {
+     "id": "D10",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/fusion-gateway/spec.md",
+     "sections": [
+      "Requirement: Code-lens fusion hydrates verbatim bodies from the content store"
+     ],
+     "lines": [
+      [
+       320,
+       325
+      ]
+     ],
+     "what": "Normal case: answers read bodies through the pointers."
+    }
+   ]
+  },
+  {
+   "id": "N08",
+   "question": "A developer edits a function so it no longer calls another one, and semsource re-reads the file. Does the old link stay in the graph beside the new facts? Trace what removes it, from semsource's side to semengine's side, whose facts are never touched by that, and what is known not to be cleaned up. Give the deciding code, the specs and decision records in both repositories, and the commit that introduced it.",
+   "why_asked": "A reviewer who sees an outdated relationship in an answer and needs to know if that is a bug or a documented gap.",
+   "scope": "Counts: how facts a source stopped stating about an entity that still exists get removed: the semsource publisher and the code-source decision to ask for it, the semengine operation that applies it, the rule limiting it to one source's facts, the specs/decision records, the introducing commit. Does not count: entities whose file or declaration vanished (they are marked stale, another mechanism), version-to-version lineage, name-index clean-up, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 14 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"graph beside\" 1, \"new facts\" 1, \"semengine's side\" 1, \"are never touched\" 1, \"specs and decision\" 1, \"re-reads the file\" 2, \"semsource's side\" 2, \"calls another\" 4, \"beside the new\" 4, \"whose facts are\" 5. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "internal/entitypub/reconcile.go",
+     "symbols": [
+      "reconcile",
+      "WithReconcile"
+     ],
+     "lines": [
+      [
+       235,
+       292
+      ],
+      [
+       38,
+       40
+      ]
+     ],
+     "what": "After the normal publish has been applied, replaces semsource's own set of facts on the entity so dropped ones disappear. Either symbol names this evidence."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/component.go",
+     "symbol": "publishParseResult",
+     "lines": [
+      [
+       1147,
+       1182
+      ]
+     ],
+     "what": "Asks for the removal only when the content is known to have changed and the body write did not fail (line 1171)."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-ingest/canonical_mutations.go",
+     "symbol": "handleCanonicalReconcile",
+     "lines": [
+      [
+       233,
+       314
+      ]
+     ],
+     "what": "The engine operation that replaces one source's statements of the named predicates at the revision the caller read."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/entity-publish-integrity/spec.md",
+     "sections": [
+      "Requirement: A republish leaves exactly the statements the source last emitted"
+     ],
+     "lines": [
+      [
+       248,
+       270
+      ]
+     ],
+     "what": "Requirement and scenarios: what is removed, what stays (lineage, stale marks, class), and that an edit made while the service was down keeps the old fact until the next edit."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0008-versioned-source-retention-supersession.md",
+     "sections": [
+      "6. Retention applies to entities and versions; within one entity ID, a source's statements are a complete set"
+     ],
+     "lines": [
+      [
+       139,
+       153
+      ]
+     ],
+     "what": "Decision: within one entity a source's statements are a complete set, scoped by source, with the known gap."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/110-write-seam.md",
+     "sections": [
+      "Decision 4. One identity rule per write mode, the same on every lane"
+     ],
+     "lines": [
+      [
+       116,
+       125
+      ]
+     ],
+     "what": "Decision table: a normal publish replaces per predicate and source; the conditional replace names one source."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/graph-entity-writes/spec.md",
+     "sections": [
+      "Requirement: A conditional replace names one source",
+      "Requirement: Each write mode has one identity rule"
+     ],
+     "lines": [
+      [
+       59,
+       64
+      ],
+      [
+       25,
+       31
+      ]
+     ],
+     "what": "Requirement: a conditional replace names one source and an empty set clears only that source's statements."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "0a7a91409d0e4b9567ec126df4a11d6ecf820053",
+     "what": "\"fix(graph): re-ingest removes predicates a source stops emitting (#336) (#346)\": adds the follow-up removal after a publish and turns it on for code (internal/entitypub/reconcile.go, processor/ast-source)."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/entity-publish-integrity/spec.md",
+     "sections": [
+      "Requirement: Reconcile is enabled only for handlers proven to publish complete sets"
+     ],
+     "lines": [
+      [
+       296,
+       297
+      ]
+     ],
+     "what": "Only handlers proven to publish complete sets may ask for it."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/beta11-adoption-note.md",
+     "sections": [
+      "Behavior you can observe"
+     ],
+     "lines": [
+      [
+       118,
+       124
+      ]
+     ],
+     "what": "Release note: which sources do it, and the gap after downtime."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "34dc2680092d30f8344e3a9af5f81f2a10443f7f",
+     "what": "\"fix(cfgfile): opt into the #336 source-group reconcile (#384) (#392)\": turned it on for config files."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "graph/event_payload.go",
+     "symbols": [
+      "SkipReconcile",
+      "EntityPayload"
+     ],
+     "lines": [
+      [
+       58,
+       65
+      ],
+      [
+       50,
+       85
+      ]
+     ],
+     "what": "Marker that keeps a publish from triggering the removal."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "internal/entitypub/reconcile.go",
+     "symbols": [
+      "NewSourceReconciler",
+      "noteDelivery",
+      "desiredGroup",
+      "reconcileWorker"
+     ],
+     "lines": [
+      [
+       59,
+       65
+      ],
+      [
+       135,
+       164
+      ],
+      [
+       96,
+       111
+      ],
+      [
+       195,
+       205
+      ]
+     ],
+     "what": "Client construction and queueing around the same step."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/component.go",
+     "symbol": "NewComponent",
+     "lines": [
+      [
+       268,
+       331
+      ]
+     ],
+     "what": "Where the code source opts in (line 310)."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "internal/graphmutation/client.go",
+     "symbol": "Reconcile",
+     "lines": [
+      [
+       102,
+       115
+      ]
+     ],
+     "what": "Engine's client for the operation."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-ingest/ingest.go",
+     "symbol": "mergeEntityOnLane",
+     "lines": [
+      [
+       441,
+       526
+      ]
+     ],
+     "what": "The ordinary publish path, which keeps predicates the new payload omits."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/contract.md",
+     "sections": [
+      "Writes and their outcomes"
+     ],
+     "lines": [
+      [
+       68,
+       72
+      ]
+     ],
+     "what": "Contract page describing the operation."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-ingest/README.md",
+     "sections": [
+      "Features"
+     ],
+     "lines": [
+      [
+       24,
+       26
+      ]
+     ],
+     "what": "README list of the operations."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-ingest/README.md",
+     "sections": [
+      "Inputs applied late"
+     ],
+     "lines": [
+      [
+       73,
+       74
+      ]
+     ],
+     "what": "Known case where a cleared fact can return from a late message."
+    }
+   ]
+  },
+  {
+   "id": "N09",
+   "question": "We protected a semsource install with a shared access secret, and since then dashboards that follow changes live cannot connect at all: nothing is even listening on that port. Is this deliberate? Show what switches the live feed off, why the check that covers the other routes cannot cover it, where semengine and semsource say so, and which commit did it.",
+   "why_asked": "An operator or UI developer whose live view stopped after a security setting was turned on.",
+   "scope": "Counts: the semsource code that keeps the feed from starting and the code that checks the secret elsewhere; the semengine statement that the feed has no authentication; semsource's spec and user guide for this; the commit. Does not count: the wire format of the feed, slow clients, TLS set-up, git credentials, the metrics port, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 27 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"shared access\" 1, \"follow changes\" 1, \"semengine and semsource\" 2, \"other routes\" 3, \"cannot cover\" 4, \"since then\" 5, \"cannot connect\" 6, \"covers the other\" 9. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/apitoken.go",
+     "symbol": "registerWebSocketFactory",
+     "lines": [
+      [
+       63,
+       87
+      ]
+     ],
+     "what": "With the secret set, wraps the feed's factory so everything it builds is held (lines 65-88), because the output has no place to check it."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/apitoken.go",
+     "symbol": "heldWebSocket",
+     "lines": [
+      [
+       90,
+       107
+      ]
+     ],
+     "what": "The stand-in whose Start only logs a warning and opens nothing (lines 98-101)."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/apitoken.go",
+     "symbol": "apiTokenGuard",
+     "lines": [
+      [
+       31,
+       45
+      ]
+     ],
+     "what": "The one check for the secret, on the shared HTTP server; the feed runs its own server, so it is not covered."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "output/websocket/README.md",
+     "sections": [
+      "Origins and authentication"
+     ],
+     "lines": [
+      [
+       137,
+       139
+      ]
+     ],
+     "what": "The engine says the feed accepts any origin and has no authentication."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: The entity WebSocket export does not run unguarded"
+     ],
+     "lines": [
+      [
+       603,
+       605
+      ]
+     ],
+     "what": "Requirement: the feed does not run unguarded."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/mcp-quickstart.md",
+     "sections": [
+      "3. (Optional) Enable the bearer token"
+     ],
+     "lines": [
+      [
+       80,
+       83
+      ]
+     ],
+     "what": "User guide: it does not start while the secret is set, and what live consumers can do instead."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "25029aaf2ff3b72ffe57caa230835964754552fb",
+     "what": "\"fix(auth): SEMSOURCE_API_TOKEN covers the read routes and the WebSocket (#504) (#511)\": adds the guard and holds the feed (cmd/semsource/apitoken.go)."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/integration/beta12-adoption-note.md",
+     "sections": [
+      "What you must do"
+     ],
+     "lines": [
+      [
+       82,
+       90
+      ]
+     ],
+     "what": "Upgrade note stating the same."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "output/websocket/README.md",
+     "sections": [
+      "Known limits"
+     ],
+     "lines": [
+      [
+       183,
+       190
+      ]
+     ],
+     "what": "Known limits list repeats: no authentication, any origin."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: The API token guards every route on the shared HTTP server"
+     ],
+     "lines": [
+      [
+       570,
+       572
+      ]
+     ],
+     "what": "Requirement for the check on the shared HTTP server."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/service_manager_http.go",
+     "symbol": "UseHTTPMiddleware",
+     "lines": [
+      [
+       44,
+       56
+      ]
+     ],
+     "what": "The engine's only hook for such a check; it wraps the main listener only."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/middleware.go",
+     "symbol": "HTTPMiddleware",
+     "lines": [
+      [
+       20,
+       20
+      ]
+     ],
+     "what": "Type of that hook."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "service/README.md",
+     "sections": [
+      "Middleware"
+     ],
+     "lines": [
+      [
+       167,
+       174
+      ]
+     ],
+     "what": "README for the hook; the engine ships no authentication."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/030-http-middleware-and-identity-pattern.md",
+     "sections": [
+      "Phase 1 — Framework HTTP middleware contract (beta.23, shipped)"
+     ],
+     "lines": [
+      [
+       106,
+       112
+      ]
+     ],
+     "what": "Decision that authentication is the product's, through that hook."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/run.go",
+     "symbols": [
+      "createServiceManager",
+      "registerComponentFactories"
+     ],
+     "lines": [
+      [
+       422,
+       459
+      ],
+      [
+       329,
+       356
+      ]
+     ],
+     "what": "Where the guard (line 439) and the wrapped factory (line 345) are installed."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/apitoken.go",
+     "symbol": "heldWebSocketMessage",
+     "lines": [
+      [
+       54,
+       54
+      ]
+     ],
+     "what": "The logged explanation."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "ROADMAP.md",
+     "sections": [
+      "v1.0.0-beta.12: Dogfood Hardening"
+     ],
+     "lines": [
+      [
+       471,
+       478
+      ]
+     ],
+     "what": "Release detail."
+    }
+   ]
+  },
+  {
+   "id": "N10",
+   "question": "When several code or document hits look equally good, one whose kind is narrowly defined is ranked above one of a vaguer kind, using a published class hierarchy from outside. semengine refuses to contain that hierarchy itself. How does the ranking get it, which side attaches a class to each item, which external module and version supplies it, and where do semengine and semsource record this split?",
+   "why_asked": "A developer tuning search order, or upgrading the vocabulary module, who needs to know where a class change would take effect.",
+   "scope": "Counts: the engine code that turns a class into a score and applies it; the engine page and spec that keep the hierarchy out; the semsource code that supplies the hierarchy and that stamps classes; the module dependency; semsource's decision record. Does not count: ranking by name match or predicate weight, semantic-web export formats, semteams' future vocabulary plans, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 28 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"code or document\" 2, \"semengine and semsource\" 2, \"class hierarchy\" 3, \"external module\" 3, \"whose kind\" 4, \"ranked above\" 5, \"semengine refuses\" 9, \"when several\" 25, \"each item\" 37. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/fusionvocab/signals.go",
+     "symbols": [
+      "ClassSpecificity",
+      "New"
+     ],
+     "lines": [
+      [
+       41,
+       46
+      ],
+      [
+       33,
+       35
+      ]
+     ],
+     "what": "Scores a class by how many ancestors a caller-supplied function returns; imports no hierarchy. Either symbol names this evidence."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/engine_lens.go",
+     "symbol": "rankEntities",
+     "lines": [
+      [
+       577,
+       605
+      ]
+     ],
+     "what": "Adds the class score to each candidate's rank (line 589)."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/README.md",
+     "sections": [
+      "Packages"
+     ],
+     "lines": [
+      [
+       168,
+       172
+      ]
+     ],
+     "what": "Says the hierarchy lives in another module and the caller passes the function in."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/fusion/spec.md",
+     "sections": [
+      "Requirement: fusionvocab ranks by the parents it is given"
+     ],
+     "lines": [
+      [
+       205,
+       214
+      ]
+     ],
+     "what": "Requirement: score is the ancestor count and the package imports no such module."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/component.go",
+     "symbol": "buildEngines",
+     "lines": [
+      [
+       219,
+       245
+      ]
+     ],
+     "what": "semsource plugs the external hierarchy into the engine (line 226)."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "source/ontology/stamp.go",
+     "symbol": "StampClass",
+     "lines": [
+      [
+       17,
+       38
+      ]
+     ],
+     "what": "semsource attaches the class to each item it emits."
+    },
+    {
+     "id": "B1",
+     "kind": "config",
+     "repo": "github-com-c360studio-semsource",
+     "path": "go.mod",
+     "name": "github.com/c360studio/semvocab",
+     "version": "v0.2.2",
+     "lines": [
+      [
+       8,
+       8
+      ]
+     ],
+     "what": "The external module that holds the hierarchy, pinned at this version."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/adr/0005-bfo-cco-ontology-alignment.md",
+     "sections": [
+      "ADR-0005: BFO/CCO Ontology Alignment for Ranking"
+     ],
+     "lines": [
+      [
+       3,
+       41
+      ]
+     ],
+     "what": "Decision record and its updates: ranking moved to the engine, the hierarchy moved to the external module, stamping stays here."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/MIGRATION.md",
+     "sections": [
+      "Changes that stop your build (loud)"
+     ],
+     "lines": [
+      [
+       66,
+       71
+      ]
+     ],
+     "what": "Tells consumers to import the hierarchy themselves."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/107-semantic-web-vocabulary-lives-at-the-export-edge.md",
+     "sections": [
+      "ADR-107: Semantic-Web Vocabulary Lives at the Export Edge"
+     ],
+     "lines": [
+      [
+       12,
+       13
+      ]
+     ],
+     "what": "Note that upper and domain vocabularies live in the sister repository."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/062-deterministic-graph-fusion.md",
+     "sections": [
+      "ADR-062: Deterministic graph fusion — extract & unify the engine"
+     ],
+     "lines": [
+      [
+       40,
+       42
+      ]
+     ],
+     "what": "Port note giving the same reason."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/vocabulary-packs/spec.md",
+     "sections": [
+      "Purpose"
+     ],
+     "lines": [
+      [
+       3,
+       9
+      ]
+     ],
+     "what": "Keeps such vocabularies outside the engine."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/tier1-cross-check.md",
+     "sections": [
+      "Result"
+     ],
+     "lines": [
+      [
+       83,
+       83
+      ]
+     ],
+     "what": "Row recording they were not ported."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "pkg/fusion/rank_signals.go",
+     "symbol": "ClassSpecificity",
+     "lines": [
+      [
+       13,
+       18
+      ]
+     ],
+     "what": "The interface method the scorer implements."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "source/ontology/ontology.go",
+     "symbol": "ast.TypeFunction",
+     "lines": [
+      [
+       34,
+       78
+      ]
+     ],
+     "what": "The mapping from kinds of item to classes."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/upstream/semengine-port-ledger.md",
+     "sections": [
+      "Crosswalk"
+     ],
+     "lines": [
+      [
+       56,
+       57
+      ]
+     ],
+     "what": "Ledger rows for the move."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semsource",
+     "sha": "4ca2072c5d9d6bf4ec5ad76dc33b92d61c1614c1",
+     "what": "\"feat(setup04a): qualify SemEngine Tier 0 consumer and cut over substrate (#221) (#222)\": the cutover that switched semsource to the external module."
+    },
+    {
+     "id": "H2",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "7901bfda7c5893e69b70845e22131e54737a37f9",
+     "what": "\"feat(fusion): pkg/fusion lens path with fusionvocab (change 5, PR C) (#565)\": engine port in which the hierarchy became a caller-supplied function."
+    },
+    {
+     "id": "D10",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "docs/migrations/semengine-port-ledger.md",
+     "sections": [
+      "Transitive and non-direct packages relevant to Milestone 2"
+     ],
+     "lines": [
+      [
+       150,
+       150
+      ]
+     ],
+     "what": "semteams notes it does not use the module yet."
+    }
+   ]
+  },
+  {
+   "id": "N11",
+   "question": "We start several installations from copies of one settings file. What keeps the things they record from ending up with the same identity, how does one installation get the same identity back on its next start, and how do semsource and semteams make sure they use that real identity and not the value typed in the file? Give the code in all three repositories, plus where semengine records the decision, specifies it and instructs programs built on it.",
+   "why_asked": "Someone rolling out a templated deployment, or debugging records that carry an unexpected middle part in their identifiers.",
+   "scope": "Counts: semengine's creation, storage and re-use of the per-installation identity; its decision record, spec and guide for programs that embed it; the place in semsource and in semteams where the effective value is read. Does not count: how the rest of an identifier is built, importing another installation's records, refusal of stores from before the framework switch, storage expiry protection, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 25 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"start several\" 1, \"settings file\" 1, \"semengine records\" 1, \"make sure\" 2, \"real identity\" 3, \"they record\" 4, \"semsource and semteams\" 4, \"records the decision\" 4, \"they use\" 16, \"next start\" 37. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/manager.go",
+     "symbol": "establishPlatformIdentity",
+     "lines": [
+      [
+       1277,
+       1316
+      ]
+     ],
+     "what": "Decides at start: adopt the stored record, create one on an empty bucket, or refuse a bucket with settings but no record."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/manager.go",
+     "symbol": "mintPlatformIdentity",
+     "lines": [
+      [
+       1336,
+       1381
+      ]
+     ],
+     "what": "First start: appends a random suffix and records it once with an atomic create, so concurrent starts agree."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/manager.go",
+     "symbol": "adoptPlatformIdentity",
+     "lines": [
+      [
+       1466,
+       1529
+      ]
+     ],
+     "what": "Later starts: takes the recorded value, refusing one that belongs to another declared pair."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/adr/104-unique-platform-authority.md",
+     "sections": [
+      "Decision"
+     ],
+     "lines": [
+      [
+       49,
+       64
+      ]
+     ],
+     "what": "The decision: unique by default, recorded once, established before anything else."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/config-manager/spec.md",
+     "sections": [
+      "Requirement: Start establishes the platform identity before arbitration",
+      "Requirement: Start adopts a recorded platform identity",
+      "Requirement: Start mints the platform identity on an empty bucket"
+     ],
+     "lines": [
+      [
+       75,
+       88
+      ],
+      [
+       90,
+       94
+      ],
+      [
+       101,
+       105
+      ]
+     ],
+     "what": "Requirements for establishing, adopting and minting the identity."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/boot.md",
+     "sections": [
+      "4. Read the effective configuration",
+      "3. Start the configuration manager"
+     ],
+     "lines": [
+      [
+       107,
+       114
+      ],
+      [
+       93,
+       98
+      ]
+     ],
+     "what": "Guide: read the effective configuration only after start; the file's value would write under the wrong identity."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "cmd/semsource/run.go",
+     "symbol": "createServiceManager",
+     "lines": [
+      [
+       422,
+       459
+      ]
+     ],
+     "what": "semsource takes the pair from the started configuration manager (line 431)."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: Owned entities use the effective deployment authority"
+     ],
+     "lines": [
+      [
+       284,
+       296
+      ]
+     ],
+     "what": "semsource's requirement: owned entities use the effective authority, passed to constructors explicitly."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/main.go",
+     "symbol": "setupRemainingInfrastructure",
+     "lines": [
+      [
+       655,
+       678
+      ]
+     ],
+     "what": "semteams reads the pair back after the configuration manager has started (line 676)."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/concepts/16-federation.md",
+     "sections": [
+      "Entity ID Namespacing"
+     ],
+     "lines": [
+      [
+       69,
+       76
+      ]
+     ],
+     "what": "Concept page: copies of one file get different pairs."
+    },
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/README.md",
+     "sections": [
+      "Platform identity"
+     ],
+     "lines": [
+      [
+       220,
+       227
+      ]
+     ],
+     "what": "README statement of the same behaviour."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "docs/contract.md",
+     "sections": [
+      "Identity and authority"
+     ],
+     "lines": [
+      [
+       61,
+       64
+      ]
+     ],
+     "what": "Contract page; gives the collision odds."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/config-manager/spec.md",
+     "sections": [
+      "Requirement: Start refuses a bucket that has keys but no identity record",
+      "Requirement: The platform identity record is a read contract"
+     ],
+     "lines": [
+      [
+       113,
+       115
+      ],
+      [
+       361,
+       366
+      ]
+     ],
+     "what": "Refusal of a bucket without the record; the record as a read contract."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "config/manager.go",
+     "symbols": [
+      "mintIdentitySuffix",
+      "refuseDeclaredMintedIdentifier",
+      "applyEffectivePlatformID",
+      "platformIdentityRecord"
+     ],
+     "lines": [
+      [
+       1455,
+       1461
+      ],
+      [
+       1400,
+       1423
+      ],
+      [
+       1540,
+       1548
+      ],
+      [
+       109,
+       117
+      ]
+     ],
+     "what": "Helpers: the random part, refusing the generated value typed into the file, applying the result, the record."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/main.go",
+     "symbol": "extractPlatformMeta",
+     "lines": [
+      [
+       695,
+       701
+      ]
+     ],
+     "what": "Helper that copies the pair out of the effective configuration."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "AGENTS.md",
+     "sections": [
+      "1. Go, composition root, and runtime ownership"
+     ],
+     "lines": [
+      [
+       115,
+       115
+      ]
+     ],
+     "what": "semteams' rule: never rebuild the value from the configured base."
+    },
+    {
+     "id": "D10",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "docs/QUICKSTART.md",
+     "sections": [
+      "Several repositories, explicit identity"
+     ],
+     "lines": [
+      [
+       164,
+       169
+      ]
+     ],
+     "what": "Quickstart explanation for users."
+    },
+    {
+     "id": "D11",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "AGENTS.md",
+     "sections": [
+      "Architecture"
+     ],
+     "lines": [
+      [
+       74,
+       82
+      ]
+     ],
+     "what": "semsource's description of the stem and the effective value."
+    },
+    {
+     "id": "D12",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "README.md",
+     "sections": [
+      "Changing configuration on an existing deployment"
+     ],
+     "lines": [
+      [
+       491,
+       494
+      ]
+     ],
+     "what": "Names the bucket the value is kept in."
+    }
+   ]
+  },
+  {
+   "id": "N12",
+   "question": "In semteams one long run can be paused for a person's decision and resumed many times, always by the same automation rule. Once semteams runs on semengine instead of its present framework, does that keep working the fourth time around? Explain the limit that applies, whether it differs from what semteams has today, what a person would notice when it is reached, how to lift it, and where semteams has recorded that it is exposed.",
+   "why_asked": "The developer doing the engine switch, or someone debugging a run stuck after several approvals.",
+   "scope": "Counts: the engine code that sets, enforces and reports the limit; the engine docs, migration page and spec for it; semteams' migration notes that compare it with today's behaviour and name the rules at risk. Does not count: agent step or token budgets, cooldowns, research fan-out limits, failed-action retries, approval screens, tests, archived change proposals.",
+   "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 23 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"person would\" 1, \"fourth time\" 2, \"would notice\" 3, \"long run\" 4, \"runs on semengine\" 4, \"semteams runs\" 10, \"run can\" 15, \"keep working\" 17. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
+   "entries": [
+    {
+     "id": "C1",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/action_id.go",
+     "symbol": "defaultActionMaxIterations",
+     "lines": [
+      [
+       15,
+       15
+      ]
+     ],
+     "what": "The default limit, three (line 15), for an action that sets none."
+    },
+    {
+     "id": "C2",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/fire.go",
+     "symbol": "fireAction",
+     "lines": [
+      [
+       208,
+       254
+      ]
+     ],
+     "what": "Counts each attempt and skips the action once the limit is reached; 0 means none (lines 221-234)."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/fire.go",
+     "symbols": [
+      "reportCap",
+      "writeCapFact"
+     ],
+     "lines": [
+      [
+       296,
+       310
+      ],
+      [
+       316,
+       340
+      ]
+     ],
+     "what": "What is noticed: a counter, a warning, and one statement on the entity at the first skip. Either symbol names this evidence."
+    },
+    {
+     "id": "D1",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/docs/state-tracking.md",
+     "sections": [
+      "The firing cap"
+     ],
+     "lines": [
+      [
+       152,
+       178
+      ]
+     ],
+     "what": "The limit, that it never resets, and the three ways a skip is reported."
+    },
+    {
+     "id": "D2",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/MIGRATION.md",
+     "sections": [
+      "The firing cap"
+     ],
+     "lines": [
+      [
+       35,
+       59
+      ]
+     ],
+     "what": "For rule authors moving over: the default, that re-entry and restart do not reset it, and how to lift it on the action."
+    },
+    {
+     "id": "D3",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "openspec/specs/rule-firing/spec.md",
+     "sections": [
+      "Requirement: No action runs more than its cap",
+      "Requirement: A capped action is reported"
+     ],
+     "lines": [
+      [
+       136,
+       141
+      ],
+      [
+       155,
+       160
+      ]
+     ],
+     "what": "Requirements: no action runs more than its limit; a skipped action is reported."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "docs/migrations/semengine-port-ledger.md",
+     "sections": [
+      "First-read list from `#437`: verified or refuted"
+     ],
+     "lines": [
+      [
+       198,
+       199
+      ]
+     ],
+     "what": "semteams' check of the claim: a behaviour change from the version it runs today."
+    },
+    {
+     "id": "D5",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "docs/migrations/semengine-port-ledger.md",
+     "sections": [
+      "Live rule corpus against alpha.11"
+     ],
+     "lines": [
+      [
+       215,
+       215
+      ]
+     ],
+     "what": "Names the rules at risk, says a fourth approval round would be skipped and leave the run executing with an approval outstanding."
+    }
+   ],
+   "also_true": [
+    {
+     "id": "D6",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "docs/migrations/rule-family-consumer/README.md",
+     "sections": [
+      "Retry ownership and exact readers"
+     ],
+     "lines": [
+      [
+       129,
+       130
+      ]
+     ],
+     "what": "Today's behaviour: the limit counts per match cycle, so leaving and re-entering starts again. The ledger row (required) quotes it."
+    },
+    {
+     "id": "C4",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/action.go",
+     "symbols": [
+      "MaxIterations",
+      "Action"
+     ],
+     "lines": [
+      [
+       88,
+       92
+      ],
+      [
+       68,
+       96
+      ]
+     ],
+     "what": "The setting on an action."
+    },
+    {
+     "id": "C5",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "vocabulary/rule.go",
+     "symbol": "RuleActionCapped",
+     "lines": [
+      [
+       6,
+       6
+      ]
+     ],
+     "what": "Name of the statement written on the entity."
+    },
+    {
+     "id": "C6",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/action_id.go",
+     "symbol": "capKey",
+     "lines": [
+      [
+       27,
+       42
+      ]
+     ],
+     "what": "What the count is kept under; editing an action without an id starts a new count."
+    },
+    {
+     "id": "D7",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/docs/operations.md",
+     "sections": [
+      "Metrics",
+      "Logs"
+     ],
+     "lines": [
+      [
+       129,
+       129
+      ],
+      [
+       239,
+       240
+      ]
+     ],
+     "what": "Metric and log lines for operators."
+    },
+    {
+     "id": "D8",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/rule/docs/syntax.md",
+     "sections": [
+      "Actions"
+     ],
+     "lines": [
+      [
+       201,
+       202
+      ]
+     ],
+     "what": "Rule syntax reference for the setting."
+    },
+    {
+     "id": "H1",
+     "kind": "commit",
+     "repo": "github-com-c360studio-semengine",
+     "sha": "828ba23729f14fec65c684f533f3e0b36ee8541d",
+     "what": "\"feat(rule): stateful evaluator, cooldown and firing cap (rule-core PR 7) (#810)\": introduced the limit in the engine's evaluator."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "configs/rules/autoresearch/05-iteration-dispatch.json",
+     "symbol": "max_iterations",
+     "lines": [
+      [
+       38,
+       38
+      ],
+      [
+       80,
+       80
+      ]
+     ],
+     "what": "A semteams rule that already lifts the limit on both actions."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "configs/rules/agent-run/12-executing-to-awaiting-on-approval.json",
+     "symbol": "id",
+     "lines": [
+      [
+       1,
+       6
+      ]
+     ],
+     "what": "One of the pause/resume rules at risk; it sets no limit of its own."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "configs/rules/agent-run/13-resume-awaiting-to-executing-on-approval.json",
+     "symbol": "id",
+     "lines": [
+      [
+       1,
+       6
+      ]
+     ],
+     "what": "The matching resume rule; sets no limit of its own."
+    },
+    {
+     "id": "D9",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semteams",
+     "path": "configs/rules/agent-run/README.md",
+     "sections": [
+      "Rules"
+     ],
+     "lines": [
+      [
+       30,
+       40
+      ]
+     ],
+     "what": "Describes the pause and resume rules."
+    }
+   ]
+  }
+ ]
+}
