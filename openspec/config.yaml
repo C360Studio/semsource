@@ -37,8 +37,9 @@ context: |
   - SemEngine provides the governed graph to the sem* products. SemSource is
     for answering questions, mostly for agents. The sem* repositories and OSH
     are the proving corpora.
-  - The bar is an agent with `grep` plus a language server: as right, for
-    fewer context bytes, with zero wrong assertions.
+  - The bar is an agent with `grep` plus a language server: as right, with
+    zero wrong assertions. Context bytes against it are published, not gated
+    (owner, 2026-12-30, #923); SemSource costs more today.
   - In scope inside one repository too: relating code to its docs, specs,
     config and commits. The non-goal is code structure a language server
     already answers, nothing wider.

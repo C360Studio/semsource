@@ -780,6 +780,12 @@ an earlier answer in the same question returned it.** Its header defines the ter
 - **It does not cover the one-call sets** (`questions*.json`). There the call is the question.
 - **It does not judge plain words.** `--steps` lists those the question lacks, for a reader to judge.
 
+### What the reply bytes are
+
+`reply-bytes.py <result.json>...` splits every saved SemSource reply into parts (IDs, bodies, notes, field names and so
+on) that add up to the bytes charged, and says what a change to the replies would save and which entries it would lose
+(#923). Its options are models of a reply, not shapes the server returns.
+
 ## The OSH relationship corpus — the same questions on Java
 
 `corpus-osh-rel.sh <target-dir>` clones osh-core **with its history** at the pin `corpus-osh.sh` archives, so a question
