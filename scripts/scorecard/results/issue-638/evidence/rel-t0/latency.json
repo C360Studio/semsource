@@ -1,0 +1,1 @@
+{"with":"which version of the sem framework module does each repository's go.mod require","without":"which release of the sem framework module does each repository's go.mod need","with_ms":[150,98,103,98,99,100,99,99,98,100],"without_ms":[75,69,70,69,69,68,71,68,69,69],"median_with":99,"median_without":69,"added_ms":30}

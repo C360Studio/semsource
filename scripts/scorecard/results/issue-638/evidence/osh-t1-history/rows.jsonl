@@ -1,0 +1,7 @@
+{"q":"which version of the lucene library does each module require","bytes":8618,"dependency_matches":{"words":["lucene"],"matched":1,"shown":0},"added":[]}
+{"q":"which release of the lucene library does each module need","bytes":8499,"dependency_matches":null,"added":[]}
+{"q":"which modules depend on lucene and at what version","bytes":8842,"dependency_matches":{"words":["lucene"],"matched":1,"shown":0},"added":[]}
+{"q":"what version of gson is used","bytes":9586,"dependency_matches":{"words":["gson"],"matched":1,"shown":0},"added":[]}
+{"q":"which version of jetty does osh-core require","bytes":12225,"dependency_matches":{"words":["jetty","osh","core"],"matched":8,"shown":5},"added":["github-com-opensensorhub-osh-core net.sf.trove4j:core 3.1.0","github-com-opensensorhub-osh-core com.fasterxml.woodstox:woodstox-core 6.4.0","github-com-opensensorhub-osh-core org.osgi:org.osgi.core 5.0.0","github-com-opensensorhub-osh-core org.locationtech.jts:jts-core 1.19.0","github-com-opensensorhub-osh-core org.eclipse.jetty.websocket:websocket-server 9.4.57.v20241219"]}
+{"q":"what version of h2 do we depend on","bytes":8684,"dependency_matches":null,"added":[]}
+{"q":"which version of the cloning library is required","bytes":8612,"dependency_matches":{"words":["cloning"],"matched":1,"shown":0},"added":[]}

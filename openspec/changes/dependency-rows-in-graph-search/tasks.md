@@ -26,8 +26,8 @@
 
 One stack at a time on the mini, stopping under 11 GiB free; remove only what the run created; dogfood stack left down.
 
-- [ ] 3.1 Relationship band at Tier 0 and Tier 1 on the mini: 5 of 7, 0 wrong claims, no other verdict changed.
-- [ ] 3.2 Bytes and wall time of R05, and of OSH G01-G03, OR03 and OR04, before and after. Results in a
+- [x] 3.1 Relationship band at Tier 0 and Tier 1 on the mini: 5 of 7, 0 wrong claims, no other verdict changed.
+- [x] 3.2 Bytes and wall time of R05, and of OSH G01-G03, OR03 and OR04, before and after. Results in a
   `scripts/scorecard/results/SUMMARY-638-*.md`.
 
 ## 4. Close
