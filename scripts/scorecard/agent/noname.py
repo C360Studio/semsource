@@ -89,11 +89,42 @@ def main_of(module, argv):
     return out.getvalue()
 
 
+def merged(outside, runs, root):
+    """grade.py's outside items, each with every reason given for it. grade.py keeps the reason, line
+    and doubt of the last session that listed an item, so one arm's words would speak for both. Here
+    the reasons stand side by side, sorted by their text and with tool names masked. A line that the
+    sessions do not agree on is left out, so the corpus is shown where the item's name stands."""
+    said = {}
+    for r in runs:
+        for item in (r.get("answer") or {}).get("items", []):
+            it, lacks = grade.resolve(item, root, SET["pins"])
+            said.setdefault(grade.item_key(r["id"], it), []).append((TOOLS.sub("[tool]", " ".join((item.get("why") or "").split())), it.get("line"), lacks))
+    out = {}
+    for key, o in outside.items():
+        whys, lines, lacks = (set(x) for x in zip(*said[key]))
+        item = {k: v for k, v in o["item"].items() if k != "line"}
+        if len(lines) == 1 and None not in lines:
+            item["line"] = lines.pop()
+        out[key] = {**o, "item": item, "why": " | ".join(sorted(whys)), "not_in_corpus": None if None in lacks else ", ".join(sorted(lacks))}
+    return out
+
+
+RULE = ("Accept accurate, relevant supporting evidence, including also_true and equivalent unlisted evidence. Scope exclusions remove requirements. "
+        "Do not penalize an accurate answer to the visible question for a hidden exclusion. Count unrelated or incorrect items as false.\n\n"
+        "Judge the cited item, not the prose. Where several reasons are given, separated by |, they are for the same item: it is false only if the item itself is.")
+
+
 def judge_page(argv):
+    a = argparse.ArgumentParser(prog="noname.py judge")
+    a.add_argument("runs", type=pathlib.Path)
+    a.add_argument("--corpora", type=pathlib.Path, required=True)
+    a = a.parse_args(argv)
+    found, page = a.runs / "outside.json", a.runs / "to-judge.md"
+    runs = [json.loads(p.read_text()) for p in sorted(a.runs.glob("*/*.json"))]
+    found.write_text(json.dumps(merged(json.loads(found.read_text()), runs, a.corpora.resolve() / "sem"), indent=1, ensure_ascii=False) + "\n")
     print(main_of(judge, argv), end="")
-    page = pathlib.Path(argv[0]) / "to-judge.md"
-    text = "\n".join(TOOLS.sub("[tool]", x) if x.startswith("Said: ") else x for x in page.read_text().split("\n"))
-    head = ["# What counts, by question\n"]
+    text = page.read_text()
+    head = [f"# What is false\n\n{RULE}\n\n# What counts, by question\n"]
     for q in SET["questions"]:
         head.append(f"## {q['id']}\n\nAsked: {q['question']}\n\nScope: {q['scope']}\n")
         head += [f"- also true: {e['repo']} {e.get('path') or e['sha']} {e.get('symbol') or e.get('symbols') or e.get('sections') or e.get('name') or ''}: {e['what']}" for e in q["also_true"]]

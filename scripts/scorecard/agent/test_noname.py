@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests of noname.py (#936): the session order and the marks. Every expected value is by hand."""
-import json, pathlib, sys, tempfile, unittest
+import contextlib, io, json, pathlib, sys, tempfile, unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import noname  # noqa: E402
@@ -83,6 +83,36 @@ class Marks(unittest.TestCase):
             log.with_suffix(".json").write_text("{}")
             noname.settle(d)
             self.assertTrue(log.exists(), "a finished session's transcript stays")
+
+    def test_one_arms_words_do_not_speak_for_both(self):
+        repo = next(iter(noname.SET["pins"]))
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d) / "corpora/sem"
+            (root / repo / "pkg").mkdir(parents=True)
+            (root / repo / "pkg/a.go").write_text("package a\n\nfunc Load() {}\n\nfunc Save() {}\n")
+
+            def page(order):
+                runs = pathlib.Path(d) / "".join(order)
+                for name, arm in zip("ab", order):   # grade.py reads the folders by name, so the last one's words would win
+                    why, line = {"t0": ("found by code_search", 3), "base": ("gopls shows it", 40)}[arm]
+                    items = [{"kind": "code", "repository": repo, "path": "pkg/a.go", "symbol": "Load", "line": line, "why": why},
+                             {"kind": "code", "repository": repo, "path": "pkg/a.go", "symbol": "Save", "line": 5, "why": "same"}]
+                    (runs / name).mkdir(parents=True)
+                    (runs / name / "N01-p1.json").write_text(json.dumps({"id": "N01", "corpus": "sem", "arm": arm, "pass": 1, "status": "answered",
+                                                                        "answer": {"complete": False, "items": items}, "bytes": 1, "calls": 1, "cost_usd": 1}))
+                argv = [str(runs), "--corpora", str(root.parent)]
+                noname.main_of(noname.grade, argv)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    noname.judge_page(argv)
+                return json.loads((runs / "outside.json").read_text()), (runs / "to-judge.md").read_text()
+
+            got, text = page(("t0", "base"))
+            self.assertEqual((got, text), page(("base", "t0")), "the page is the same whichever arm comes last")
+            load, save = got[f"N01|code|{repo}|pkg/a.go|Load|"], got[f"N01|code|{repo}|pkg/a.go|Save|"]
+            self.assertEqual((load["why"], load["not_in_corpus"], "line" in load["item"]), ("[tool] shows it | found by [tool]", None, False))
+            self.assertEqual((save["why"], save["item"]["line"]), ("same", 5))
+            self.assertIn("Said: [tool] shows it | found by [tool]\n", text)
+            self.assertIn("3: func Load() {}", text)
 
 
 if __name__ == "__main__":

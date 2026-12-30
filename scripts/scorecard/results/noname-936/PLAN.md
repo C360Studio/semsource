@@ -20,7 +20,7 @@ The marks do not change after the first measured session. An incomplete run give
 - **Per session:** *found* is the number of key entries earned. *False items* is the number of distinct listed items judged
   false. *Bytes* is what the tools returned. *List price* is Claude Code's `total_cost_usd`.
 - **Medians:** for each measure, arm and question, take the median of the three passes. Then add up the 12 medians. The marks
-  compare those sums, A against B, with no rounding.
+  compare those sums, A against B, with no rounding. There is no second way of adding up.
 - **"95% of what B finds"** compares counts. It does not ask for the same entries.
 - **Also reported, never used for the verdict:** each pass's own total, and lists wrongly called complete.
 - **If B has no false items,** the marks are applied as written. A sum of 0 for A meets the pass mark. Any sum of 1 or more
@@ -46,11 +46,14 @@ The marks do not change after the first measured session. An incomplete run give
 
 1. After all 72 sessions, `grade.py` runs once with its output discarded, so nobody sees a score by arm. It merges the items
    outside the key over both arms and all passes, sorted by name and without the arm. An item both arms list gets one verdict.
-2. `noname.py judge` adds each question's scope and its "also true" list, and replaces tool names in the agents' reasons with
-   `[tool]`.
+2. `noname.py judge` adds the rule in step 4, each question's scope and its "also true" list, and replaces tool names in the agents'
+   reasons with `[tool]`. `grade.py` keeps only the last session's reason for a merged item, so `noname.py` puts back every reason
+   given, side by side and sorted by their text. If the sessions cite different lines, the page shows the place by its name.
 3. Two fresh agents judge every item, apart from each other, from that page and the corpus. They are not told that there are
    arms. A third settles each disagreement and each "unclear" as true or false.
-4. False means the item does not answer the question under the scope written before the runs. True but not required is not false.
+4. What counts as false: "Accept accurate, relevant supporting evidence, including also_true and equivalent unlisted evidence.
+   Scope exclusions remove requirements. Do not penalize an accurate answer to the visible question for a hidden exclusion. Count
+   unrelated or incorrect items as false." The cited item is judged, not the prose about it.
 5. The verdicts are committed before anyone runs `noname.py verdict`. They do not change afterwards.
 
 The page can still hint at the arm through an item's wording. The judges are also Claude models, as the sessions are.
@@ -78,10 +81,13 @@ The page can still hint at the arm through an item's wording. The judges are als
 
 ## Spend and stops
 
-- **At most $90 at list price, trials included.** Every invocation gets `--cap 82` and the same `--runs-dir`. #818's sem\*
-  sessions cost $0.31 and $0.43 on average, which would make 72 sessions about $27. These questions may cost more.
-- **Trial:** one session per arm on the existing question I02, to prove the setup. It counts towards the cap. Its two records
-  move to `<runs-dir>/trial/` so they are never graded here. None of the 12 questions is tried.
+- **At most $90 at list price** for the measured and trial sessions together. The agents that judge false items run in
+  the developer's session: they are not part of the $90, and the summary reports them separately (coordinator,
+  2026-12-30). Every invocation gets `--cap 82` and the same `--runs-dir`. #818's sem\* sessions cost $0.31 and $0.43 on
+  average, which would make 72 sessions about $27. These questions may cost more.
+- **Trial:** one session per arm on the existing question I02, to prove the setup. It counts towards the cap. Use the
+  original `run.py` for I02. Move each trial record and transcript to `<runs-dir>/trial/<arm>/`, preserving the shared
+  ledger. None of the 12 questions is tried.
 - **A session that ends by itself without an answer,** or at its own $2.50 budget, is a result: nothing found, no false items,
   and its bytes and price count. It is not repeated.
 - **A session that fails** (a connection error, a crash) is asked again in the same place before the next group starts. Its
@@ -101,6 +107,15 @@ trees hold no commit later than the pins, so neither arm can reach this key. Aft
 
 ## Who wrote the questions
 
-One fresh agent wrote the questions, scopes and key from the pinned files. It was told not to read other checkouts, earlier
-question sets or replies, and not to use SemSource. It was told that something is being compared, but not what. It ran no code from the corpus. The coordinator
-has the key checked by someone else before any session.
+One fresh agent wrote the questions, scopes and key from the pinned files. It was told not to read other checkouts,
+earlier question sets or replies, and not to use SemSource. It was told that something is being compared, but not what.
+It ran no code from the corpus. A separate model, a Codex run, checked the key against the same files and asked for
+changes, which the developer applied after checking each one
+([check](https://github.com/C360Studio/semsource/pull/937#issuecomment-8231597587)). No session starts before the
+coordinator says the key passed.
+
+## Accepted limits
+
+- Masking tool names does not hide every trace of the arm.
+- Over three passes, one arm goes first twice and the other once within each group of six.
+- Nothing guarantees that both arms hit the prompt cache equally often.

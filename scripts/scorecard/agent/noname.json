@@ -8,9 +8,9 @@
  "questions": [
   {
    "id": "N01",
-   "question": "When an integration run in semengine or semteams is killed before its clean-up code runs, the message broker it launched is left behind. What gets rid of it later, how does that code avoid deleting someone else's broker, and where are those rules written down? Cover both repositories: the code that does it, and the document or spec that states it.",
+   "question": "When an integration run in semengine or semteams is killed before its clean-up code runs, the message broker it launched is left behind. What gets rid of it later, how does that code avoid deleting someone else's broker, and where are those rules written down? Cover both repositories: the code that does it, and both the guide and the specification that state the cleanup rules where available.",
    "why_asked": "A developer whose laptop fills with abandoned Docker containers after interrupting test runs, or whose long debugging run lost its broker.",
-   "scope": "Counts: in semengine and semteams, the code that later removes abandoned test brokers, the marker and age it goes by, the switching-off of the test library's own reaper, and the spec/page that states the rules. Does not count: ordinary clean-up at the end of a test, start-up retries, image pinning, how one server is shared between tests, semsource's fixture (it has no such mechanism), archived change proposals.",
+   "scope": "Counts: in semengine and semteams, the code that later removes abandoned test brokers, the marker and age it goes by, the switching-off of the test library's own reaper, and the spec/page that states the rules. Does not count: ordinary clean-up at the end of a test, start-up retries, image pinning, how one server is shared between tests, semsource's fixture (it has no such mechanism), archived change proposals. semteams has no such page. The rules go by label and age alone, so an old run that is still alive is not protected.",
    "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 24 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"code runs\" 3, \"rules written\" 3, \"killed before\" 4, \"cover both\" 7, \"both repositories\" 7, \"someone else's\" 9, \"message broker\" 10, \"written down\" 13, \"those rules\" 16, \"are those\" 33. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
    "entries": [
     {
@@ -357,20 +357,6 @@
      "what": "The structural index opts in (line 241, KeysOnly: true), so its boot replay no longer carries every stored value."
     },
     {
-     "id": "C3",
-     "kind": "code",
-     "repo": "github-com-c360studio-semsource",
-     "path": "configs/nats.conf",
-     "symbol": "max_pending",
-     "lines": [
-      [
-       4,
-       10
-      ]
-     ],
-     "what": "The setting semsource ships for its bundled broker, 512 MiB (line 10), with the reason above it."
-    },
-    {
      "id": "D1",
      "kind": "doc",
      "repo": "github-com-c360studio-semengine",
@@ -601,12 +587,26 @@
       ]
      ],
      "what": "semteams notes the engine asks for the setting, for its later move."
+    },
+    {
+     "id": "C3",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "configs/nats.conf",
+     "symbol": "max_pending",
+     "lines": [
+      [
+       4,
+       10
+      ]
+     ],
+     "what": "The setting semsource ships for its bundled broker, 512 MiB (line 10), with the reason above it. Accept it listed as code or as config: neither kind describes a server's settings file."
     }
    ]
   },
   {
    "id": "N03",
-   "question": "A deployment's configuration switches on a building block that the program was never compiled to provide. Does the program refuse to start or come up without it? Show what decides that in semengine and in semsource, where the engine documents it, and where semsource and semteams each keep the list of blocks their program does contain. Include the commit that brought the check into semsource.",
+   "question": "A deployment's configuration switches on a building block that the program was never compiled to provide. Does the program refuse to start or come up without it? Show what decides that in semengine and in semsource, where the engine documents it, and where each program lists the blocks it contains and where semteams specifies that list. Include the commit that brought the check into semsource.",
    "why_asked": "A developer who dropped or renamed a processor and wants to know whether a stale configuration fails loudly, or a reviewer checking a new composition root.",
    "scope": "Counts: the start-up check in semengine and the one in semsource; the engine page and spec that state the outcome; the place each product lists what it contains (code, and semteams' spec for that list); the semsource commit that brought the check in. Does not count: unknown settings inside a block, message/payload type registration, port or type mismatches, semteams' own start-up behaviour (its framework is not one of the three repositories), tests.",
    "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 18 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"come up without\" 1, \"keep the list\" 1, \"come up\" 2, \"program was\" 3, \"each keep\" 4, \"semsource and semteams\" 4, \"refuse to start\" 5, \"deployment's configuration\" 7, \"up without\" 8. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
@@ -1297,7 +1297,7 @@
        133
       ]
      ],
-     "what": "semteams' copy of the reply has the poll condition but no field for semsource's restart flag, so that part of the answer is dropped."
+     "what": "semteams' copy of the reply has the poll condition but no field for semsource's separate restart flag, so the flag is dropped. The restart is still named in ready_when."
     },
     {
      "id": "C3",
@@ -1397,6 +1397,20 @@
      "repo": "github-com-c360studio-semsource",
      "sha": "3604a9ce8d5aec717253d7a905389f7910efd25d",
      "what": "\"feat(setup03a): migrate to the frozen SemStreams lifecycle baseline (#213)\": changes the reply to \"after application restart\", sets the restart flag and stops starting the source live (processor/source-manifest/ingest.go)."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semteams",
+     "path": "cmd/semteams/tools/addsource/executor.go",
+     "symbol": "Execute",
+     "lines": [
+      [
+       138,
+       248
+      ]
+     ],
+     "what": "What the agent is really given on success: Execute passes semsource's ready_when condition through (line 226), which names the restart."
     }
    ],
    "also_true": [
@@ -1441,20 +1455,6 @@
       ]
      ],
      "what": "Entry point that calls addSource."
-    },
-    {
-     "id": "C8",
-     "kind": "code",
-     "repo": "github-com-c360studio-semteams",
-     "path": "cmd/semteams/tools/addsource/executor.go",
-     "symbol": "Execute",
-     "lines": [
-      [
-       138,
-       248
-      ]
-     ],
-     "what": "Sends the request and passes the poll condition through to the agent (line 226)."
     },
     {
      "id": "D5",
@@ -1610,9 +1610,9 @@
   },
   {
    "id": "N06",
-   "question": "semsource can be deployed with plain-language search switched off for good. When somebody asks a prose question anyway, how do semengine and semsource make sure the caller hears \"this will never work here\" instead of \"try again shortly\"? List each place in production code where that answer is produced, translated or passed on, for HTTP callers and for agents, and where semengine and semsource document it.",
+   "question": "semsource can be deployed with plain-language search switched off for good. Compare semengine's own disabled meaning-based queries with semsource's refusal of prose questions. How does each make sure its caller hears \"this will never work here\" instead of \"try again shortly\"? List each place in production code where that answer is produced or translated into a public error, for HTTP callers and for agents, and where semengine and semsource document it.",
    "why_asked": "A client developer deciding whether to retry a failed search, or a reviewer checking a new query path treats a disabled feature properly.",
-   "scope": "Counts: the engine's permanent refusal and its code; the engine spec for it; each semsource step that refuses, maps to an HTTP answer, or names the code to an agent; semsource's user documentation of the answer. Does not count: status/readiness pages that report the feature as disabled, how the search is switched on, spatial/temporal search, results being weak or still warming up, tests, archived change proposals.",
+   "scope": "Counts: the engine's permanent refusal and its code; the engine spec for it; each semsource step that refuses, maps to an HTTP answer, or names the code to an agent; semsource's user documentation of the answer. Does not count: status/readiness pages that report the feature as disabled, how the search is switched on, spatial/temporal search, results being weak or still warming up, tests, archived change proposals. The two refusals are separate: semsource stops a prose question before it is forwarded, and the engine's own merged search can still answer from the word search alone. No single call chain is required.",
    "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 26 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"can be deployed\" 1, \"make sure\" 2, \"semengine and semsource\" 2, \"work here\" 2, \"http callers\" 3, \"semsource document\" 4, \"semsource can\" 5, \"will never\" 7, \"switched off\" 10, \"each place\" 10. Multi-word phrases in 25 or fewer files that touch a key file: \"list each\" 16 files (openspec/specs/graph-query/spec.md) (common wording, not a heading or term of the answer). Single words were checked the same way.",
    "entries": [
     {
@@ -1917,6 +1917,90 @@
      "repo": "github-com-c360studio-semengine",
      "sha": "7bf638643b98b4346101fabb39a1d016a7a15e7b",
      "what": "\"feat(graph-query): embedding_enabled, refuse embedding verbs with not_enabled when off (#579) (#603)\": added the engine's switch and refusal."
+    },
+    {
+     "id": "C11",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/nl_disabled.go",
+     "symbol": "retrievalClient",
+     "lines": [
+      [
+       18,
+       28
+      ]
+     ],
+     "what": "Wiring: puts the refusing client in place when search is off."
+    },
+    {
+     "id": "C12",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/component.go",
+     "symbol": "handleHTTP",
+     "lines": [
+      [
+       504,
+       583
+      ]
+     ],
+     "what": "Propagation: classifies the error and writes it for HTTP callers."
+    },
+    {
+     "id": "C13",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/code-context/http_error.go",
+     "symbol": "writeFusionHTTPError",
+     "lines": [
+      [
+       168,
+       178
+      ]
+     ],
+     "what": "Propagation: writes the public error envelope."
+    },
+    {
+     "id": "C14",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/mcp-gateway/query_tools.go",
+     "symbol": "searchQuery",
+     "lines": [
+      [
+       161,
+       194
+      ]
+     ],
+     "what": "Propagation: returns the error of fusionRequest to the agent."
+    },
+    {
+     "id": "C15",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/mergedsearch.go",
+     "symbol": "mergedSearch",
+     "lines": [
+      [
+       33,
+       45
+      ]
+     ],
+     "what": "The engine falls back to the word search when no embedding runs, so it does not refuse here."
+    },
+    {
+     "id": "C16",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-query/mergedsearch.go",
+     "symbol": "wordsAlone",
+     "lines": [
+      [
+       74,
+       86
+      ]
+     ],
+     "what": "The fallback itself: the word search asked alone."
     }
    ]
   },
@@ -1948,7 +2032,8 @@
      "path": "handler/doc/entities.go",
      "symbols": [
       "putBody",
-      "ErrBodyStoreRequired"
+      "ErrBodyStoreRequired",
+      "IngestEntityStates"
      ],
      "lines": [
       [
@@ -1958,9 +2043,13 @@
       [
        467,
        467
+      ],
+      [
+       274,
+       341
       ]
      ],
-     "what": "Documents: a failed write is a deployment-level error that aborts the walk rather than skipping one file. Either symbol names this evidence."
+     "what": "Documents: a failed write is a deployment-level error that aborts the walk (IngestEntityStates, lines 326-327) rather than skipping one file. Any of the three names this evidence."
     },
     {
      "id": "C3",
@@ -1999,7 +2088,8 @@
      "path": "processor/graph-lexical/apply.go",
      "symbols": [
       "readState",
-      "applier"
+      "applier",
+      "bodyDone"
      ],
      "lines": [
       [
@@ -2009,9 +2099,13 @@
       [
        71,
        87
+      ],
+      [
+       217,
+       243
       ]
      ],
-     "what": "Word search: sorts a failed read into missing, no store or unread; the entity stays findable by its inline text. Either symbol names this evidence."
+     "what": "Word search: sorts a failed read into missing, no store or unread, and leaves the inline text indexed (bodyDone). Any of the three names this evidence."
     },
     {
      "id": "C5",
@@ -2053,7 +2147,7 @@
      "lines": [
       [
        140,
-       145
+       146
       ],
       [
        127,
@@ -2076,7 +2170,35 @@
        193
       ]
      ],
-     "what": "Meaning-based search: any body read failure is recorded as a content error for that one record and the worker goes on; a hung store is cut off after 10 seconds."
+     "what": "Spec: a failed body read fails that record with content_error and the lane continues; the read context expires after 10 seconds, and a store ignoring cancellation can still block. The code (C5, C12) treats an unregistered store differently: it is counted, warned about once, and the worker drops that body and can embed identity text alone, skipping an empty result. An answer giving that fallback is correct."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/bodystore.go",
+     "symbol": "bodiesForResult",
+     "lines": [
+      [
+       87,
+       162
+      ]
+     ],
+     "what": "Code, after a successful start: a failed read or write of one body is logged and leaves that symbol without a body; ingest goes on. A different case from C3."
+    },
+    {
+     "id": "C12",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "graph/embedding/worker.go",
+     "symbol": "getSourceText",
+     "lines": [
+      [
+       703,
+       733
+      ]
+     ],
+     "what": "Meaning-based search: with no store it drops the body and goes on with the identity text alone; any other read error is returned and fails the record."
     }
    ],
    "also_true": [
@@ -2206,20 +2328,6 @@
      "what": "The two reasons an answer can carry."
     },
     {
-     "id": "C10",
-     "kind": "code",
-     "repo": "github-com-c360studio-semsource",
-     "path": "processor/ast-source/bodystore.go",
-     "symbol": "bodiesForResult",
-     "lines": [
-      [
-       87,
-       162
-      ]
-     ],
-     "what": "Code: a per-body failure degrades that symbol to no body."
-    },
-    {
      "id": "C11",
      "kind": "code",
      "repo": "github-com-c360studio-semsource",
@@ -2280,6 +2388,20 @@
       ]
      ],
      "what": "Normal case: answers read bodies through the pointers."
+    },
+    {
+     "id": "C13",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "graph/embedding/worker.go",
+     "symbol": "handleKVEntry",
+     "lines": [
+      [
+       401,
+       477
+      ]
+     ],
+     "what": "Marks a record failed with content_error on a read error, and removes a pending record that has no text to embed."
     }
    ]
   },
@@ -2316,28 +2438,52 @@
      "kind": "code",
      "repo": "github-com-c360studio-semsource",
      "path": "processor/ast-source/component.go",
-     "symbol": "publishParseResult",
+     "symbols": [
+      "publishParseResult",
+      "handleWatchEvent",
+      "reindexPath"
+     ],
      "lines": [
       [
        1147,
        1182
+      ],
+      [
+       675,
+       728
+      ],
+      [
+       810,
+       885
       ]
      ],
-     "what": "Asks for the removal only when the content is known to have changed and the body write did not fail (line 1171)."
+     "what": "A watch create or modify requests the removal (handleWatchEvent). A sweep requests it when a known fingerprint changed (reindexPath). The start-up seed and a sweep's first sight of a file skip it, and a body fault defers it (publishParseResult, line 1171). Any of the three names this evidence."
     },
     {
      "id": "C3",
      "kind": "code",
      "repo": "github-com-c360studio-semengine",
      "path": "processor/graph-ingest/canonical_mutations.go",
-     "symbol": "handleCanonicalReconcile",
+     "symbols": [
+      "handleCanonicalReconcile",
+      "reconciledBy",
+      "reconcileSelectedPredicates"
+     ],
      "lines": [
       [
        233,
        314
+      ],
+      [
+       565,
+       568
+      ],
+      [
+       649,
+       657
       ]
      ],
-     "what": "The engine operation that replaces one source's statements of the named predicates at the revision the caller read."
+     "what": "The engine operation that replaces one source's statements of the named predicates at the revision the caller read; reconciledBy and reconcileSelectedPredicates are its source and predicate filter. Any of the three names this evidence."
     },
     {
      "id": "D1",
@@ -2597,6 +2743,34 @@
       ]
      ],
      "what": "Known case where a cleared fact can return from a late message."
+    },
+    {
+     "id": "C9",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "processor/graph-ingest/entity_writes.go",
+     "symbol": "reconcileCandidate",
+     "lines": [
+      [
+       410,
+       419
+      ]
+     ],
+     "what": "Builds the replaced set of statements by calling the filter."
+    },
+    {
+     "id": "C10",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/resolution.go",
+     "symbol": "publishAndRecord",
+     "lines": [
+      [
+       124,
+       139
+      ]
+     ],
+     "what": "Passes the request on and keeps a deferred removal owed until a later sweep."
     }
    ]
   },
@@ -2864,6 +3038,20 @@
       ]
      ],
      "what": "Release detail."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semengine",
+     "path": "output/websocket/websocket.go",
+     "symbol": "start",
+     "lines": [
+      [
+       181,
+       238
+      ]
+     ],
+     "what": "The feed binds its own listener and builds its own HTTP server, so the guard on the shared server cannot cover it."
     }
    ]
   },
@@ -2967,7 +3155,7 @@
        38
       ]
      ],
-     "what": "semsource attaches the class to each item it emits."
+     "what": "semsource adds a class for mapped kinds and preserves an existing class."
     },
     {
      "id": "B1",
@@ -3155,6 +3343,34 @@
       ]
      ],
      "what": "semteams notes it does not use the module yet."
+    },
+    {
+     "id": "C7",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "internal/entitypub/entity_state.go",
+     "symbol": "PayloadFromState",
+     "lines": [
+      [
+       18,
+       34
+      ]
+     ],
+     "what": "Calls the stamping for document, config and other handler entities."
+    },
+    {
+     "id": "C8",
+     "kind": "code",
+     "repo": "github-com-c360studio-semsource",
+     "path": "processor/ast-source/component.go",
+     "symbol": "payloadFromASTState",
+     "lines": [
+      [
+       1189,
+       1201
+      ]
+     ],
+     "what": "Calls the stamping for code entities (line 1192)."
     }
    ]
   },
@@ -3162,7 +3378,7 @@
    "id": "N11",
    "question": "We start several installations from copies of one settings file. What keeps the things they record from ending up with the same identity, how does one installation get the same identity back on its next start, and how do semsource and semteams make sure they use that real identity and not the value typed in the file? Give the code in all three repositories, plus where semengine records the decision, specifies it and instructs programs built on it.",
    "why_asked": "Someone rolling out a templated deployment, or debugging records that carry an unexpected middle part in their identifiers.",
-   "scope": "Counts: semengine's creation, storage and re-use of the per-installation identity; its decision record, spec and guide for programs that embed it; the place in semsource and in semteams where the effective value is read. Does not count: how the rest of an identifier is built, importing another installation's records, refusal of stores from before the framework switch, storage expiry protection, tests, archived change proposals.",
+   "scope": "Counts: semengine's creation, storage and re-use of the per-installation identity; its decision record, spec and guide for programs that embed it; the place in semsource and in semteams where the effective value is read. Does not count: how the rest of an identifier is built, importing another installation's records, refusal of stores from before the framework switch, storage expiry protection, tests, archived change proposals. Installations that share one store also share its recorded identity; an answer may say so.",
    "grep_check": "Every 1-3 word phrase of the question, case-insensitive, over all tracked text files up to 1.5 MB in the three repositories (tests and archived changes included, scorecard files left out). 25 multi-word phrases occur nowhere. Rarest that do occur, with file counts, none in a key file: \"start several\" 1, \"settings file\" 1, \"semengine records\" 1, \"make sure\" 2, \"real identity\" 3, \"they record\" 4, \"semsource and semteams\" 4, \"records the decision\" 4, \"they use\" 16, \"next start\" 37. No multi-word phrase found in 25 or fewer files touches a key file. Single words were checked the same way.",
    "entries": [
     {
@@ -3283,22 +3499,6 @@
       ]
      ],
      "what": "semsource takes the pair from the started configuration manager (line 431)."
-    },
-    {
-     "id": "D4",
-     "kind": "doc",
-     "repo": "github-com-c360studio-semsource",
-     "path": "openspec/specs/runtime-configuration/spec.md",
-     "sections": [
-      "Requirement: Owned entities use the effective deployment authority"
-     ],
-     "lines": [
-      [
-       284,
-       296
-      ]
-     ],
-     "what": "semsource's requirement: owned entities use the effective authority, passed to constructors explicitly."
     },
     {
      "id": "C5",
@@ -3493,6 +3693,22 @@
       ]
      ],
      "what": "Names the bucket the value is kept in."
+    },
+    {
+     "id": "D4",
+     "kind": "doc",
+     "repo": "github-com-c360studio-semsource",
+     "path": "openspec/specs/runtime-configuration/spec.md",
+     "sections": [
+      "Requirement: Owned entities use the effective deployment authority"
+     ],
+     "lines": [
+      [
+       284,
+       296
+      ]
+     ],
+     "what": "semsource's requirement: owned entities use the effective authority, passed to constructors explicitly."
     }
    ]
   },
