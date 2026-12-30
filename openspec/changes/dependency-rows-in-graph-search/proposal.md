@@ -1,6 +1,6 @@
 # graph_search: a question about dependency versions also lists the dependencies it names
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-30) sha256:07c5d13f2f4c
 
 Track: design (adds a Requirement to `graphrag-access` and modifies one). No new tool, parameter, setting, stored
 fact or entity ID.
