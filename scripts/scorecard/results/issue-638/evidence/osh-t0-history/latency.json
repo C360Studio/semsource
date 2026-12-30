@@ -1,0 +1,1 @@
+{"with":"which version of the lucene library does each module require","without":"which release of the lucene library does each module need","with_ms":[59,55,54,64,54,53,53,54,54,54],"without_ms":[48,45,46,49,46,47,46,48,46,45],"median_with":54,"median_without":46,"added_ms":8}

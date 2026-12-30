@@ -187,6 +187,9 @@ func TestGraphSearchRetriesAtTwentyFiveOnlyWhenOneHundredIsTooLarge(t *testing.T
 			c := newTestComponent(nil)
 			var limits []int
 			c.requestFn = func(_ context.Context, subject string, data []byte) ([]byte, error) {
+				if subject == "graph.query.prefix" { // the query asks about a version (#638)
+					return []byte(`{"entities":[]}`), nil
+				}
 				var req gtypes.GlobalSearchRequest
 				if err := json.Unmarshal(data, &req); err != nil || subject != "graph.query.searchGraph" || req.Query != "release version" {
 					t.Fatalf("request %s %s", subject, data)
