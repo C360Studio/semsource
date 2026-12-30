@@ -1,0 +1,22 @@
+# #936: the one Tier 0 sem* stack of the no-name run, from the image built at main 4c366d42:
+#   git archive 4c366d42 | tar -x -C <src> && docker build --build-arg VERSION=issue936-4c366d42 -t semsource-936:4c366d42 <src>
+#   docker compose -p noname936 -f docker-compose.yml -f scripts/scorecard/results/noname-936/compose.yml up -d nats semsource
+# TVT_CONFIGS holds rel-v1/rel.json as leg.json; TVT_CORPUS is the sem/ that agent/corpus.sh built.
+services:
+  semsource:
+    image: semsource-936:4c366d42
+    build: !reset null
+    ports: !override
+      - "127.0.0.1:48080:8080"
+    volumes: !override
+      - ${TVT_CONFIGS:?set TVT_CONFIGS}:/etc/semsource:ro
+      - ${TVT_CORPUS:?set TVT_CORPUS}:/workspace:ro
+    restart: "no"
+    environment:
+      - NATS_URL=nats://nats:4222
+      - SEMSOURCE_API_TOKEN=
+  nats:
+    ports: !override
+      - "127.0.0.1:45222:4222"
+      - "127.0.0.1:49222:8222"
+    restart: "no"
