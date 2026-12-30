@@ -857,6 +857,23 @@ rm -rf "$td"
 echo "19. the agent measurement: grading, limits, resuming and the cap (#818)"
 if out=$(python3 "$here/agent/test.py" 2>&1); then ok "agent/test.py: $(tail -1 <<<"$out")"; else fail "agent/test.py"; printf '%s\n' "$out"; fi
 
+echo "20. what the reply bytes are, and what an option saves (#923)"
+td=$(mktemp -d)
+# One doc_context reply, counted by hand. {"nodes":[{"handle":"...","path":"f"}]} is 61 bytes with its newline:
+# 24 of ID, 1 of path, 36 of field names, quotes and brackets. "#2" for the ID saves 22.
+rb() {
+	jq -n --argjson b "$1" '{questions: [{id: "Q1", key: "results/rel-v1/inventory-key-I02.json", steps: [
+		{way: "grep-gopls", command: "grep", bytes: 10, output: ""},
+		{way: "semsource", command: "doc_context {}", bytes: $b, output: "{\"nodes\":[{\"handle\":\"o.p.s.web.chunk.f_230002\",\"path\":\"f\"}]}"}]}]}' >"$td/r.json"
+	"$here/reply-bytes.py" "$td/r.json" 2>/dev/null
+}
+is "a reply is split into its parts" "$(rb 61 | grep -c '^| Q1 `doc_context` | 24 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 36 | 61 |$')" 1
+is "short IDs save the repeated text" "$(rb 61 | sed -n 's/^| 5 short IDs | \([^|]*\) | \([^|]*\) |.*/\1 \2/p')" "39 22"
+rb 62 >/dev/null; is "bytes that differ from those charged are refused" "$?" 1
+# Cutting doc_context to 20 rows loses a scored entry, and the table says which.
+is "a lost entry is named" "$("$here/reply-bytes.py" "$here/results/beta20-rel-t0-inventory.json" | sed -n 's/^| 7 .*| \([0-9]*\) | \(I[^|]*\) | \([0-9]*\) |$/\1 \2 \3/p')" "58 I01 D3 0"
+rm -rf "$td"
+
 echo
 if [ "$fails" -eq 0 ]; then
 	echo "matcher tests passed"
