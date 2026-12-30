@@ -191,8 +191,10 @@ func TestSelectDependencies(t *testing.T) {
 		},
 		{
 			name: "the limit does not hide the package spelled out", question: "what version of svelte does the ui use",
-			deps: append(ui("alpha"), ui("beta")...),
-			want: []string{"alpha:svelte@5", "beta:svelte@5", "alpha:@sveltejs/adapter-node@1"}, shown: 12, matched: 16,
+			deps: append(append(ui("alpha"), ui("beta")...),
+				declaredDependency("beta", "h", "@sveltejs/adapter-auto", "1"), declaredDependency("beta", "i", "@sveltejs/adapter-static", "1"),
+				declaredDependency("beta", "j", "@testing-library/user-svelte", "1")),
+			want: []string{"alpha:svelte@5", "beta:svelte@5", "alpha:@sveltejs/adapter-node@1"}, shown: 12, matched: 19,
 		},
 		{
 			name: "nor one spelled by its full path", question: "what version of golang.org/x/sync does each repository require",
