@@ -15,6 +15,19 @@ removed or repeated. The result SHALL state how many dependencies matched and ho
 - **THEN** at every tier the matches include both dependencies, each with its repository and version, and the result
   names the words it looked for
 
+#### Scenario: Two packages asked together are both listed
+
+- **GIVEN** a manifest declaring `react` and `react-dom`
+- **WHEN** an agent asks which versions of react and react-dom are required
+- **THEN** the matches include both, each with its version
+
+#### Scenario: The limit does not hide a package the question spells out
+
+- **GIVEN** two repositories declaring `svelte`, and more than 12 dependencies whose names hold a word starting "svelte"
+- **WHEN** an agent asks what version of svelte is used
+- **THEN** both `svelte` dependencies are listed ahead of those the question does not spell out, and the result says
+  more matched than are shown
+
 #### Scenario: Another question is unchanged
 
 - **WHEN** a question asks about neither versions nor dependencies, or names no word to look for
@@ -28,7 +41,7 @@ removed or repeated. The result SHALL state how many dependencies matched and ho
 
 #### Scenario: The dependency list cannot be read
 
-- **WHEN** the listing fails or is cut short
+- **WHEN** the listing fails, runs out of the call's remaining time, or is cut short
 - **THEN** the ranked matches are still returned, and the result says the dependency list is missing or partial
 
 ## MODIFIED Requirements

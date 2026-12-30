@@ -25,15 +25,31 @@ The real config, doc and code handlers over the three pinned trees, `entitytext`
 | --- | --- | --- | --- | --- |
 | R05 | none | none | none | 4, both answers |
 | version of semengine each repository uses | none | 1 manifest, not the answer | semengine at rank 37 | 1, the answer |
-| version of nats.go semteams depends on | none | semteams' manifest | nats.go first, 12 rows | 11, nats.go first |
+| version of nats.go semteams depends on | none | semteams' manifest | nats.go first, 12 rows | 11, the 3 nats.go rows first |
 | who depends on testify | 3 | the same 3 | the same 3 | the same 3 |
-| version of svelte the ui uses | none | 2 manifests | svelte first, 12 rows | 12 of 19, svelte first |
+| version of svelte the ui uses | none | 2 manifests | svelte first, 12 rows | 12 of 19, both svelte rows in the first 4 |
 | who still depends on semstreams | none | none | none | 1, the answer |
-| is prometheus client_golang the same everywhere | 3, and 3 others | plus 2 manifests | 3, and 6 others | the same 3 |
+| is prometheus client_golang the same everywhere | 3, and 3 others | plus 2 manifests | 3, and 6 others | the same 3, and up to 12 others |
 | which dependency versions semsource requires | none | 2 manifests | 25, npm mostly | none |
 | how readiness gating works; R06 | none | none | none | none, not a dependency question |
 
-The last column was computed from the manifests by a prototype of D2 and D3, not by the gateway.
+The last column comes from a prototype of D2 and D3 over the config handler's real entities and IDs, not from the
+gateway. In the client_golang question, "golang" also matches every `golang.org` module: 42 dependencies in all.
+
+**Does the 12-row cap hide a named package?** Each of the corpus's 179 dependency names was asked for as "what version
+of X does each repository require", X being its last path segment, then its full name. A name counts as hidden when any
+repository's row for it falls past row 12:
+
+| Order of the matching rows | Hidden, asked by last segment | Hidden, asked by full name |
+| --- | --- | --- |
+| entity ID only | 11 | 37 |
+| whole-word matches first | 6 | 32 |
+| full name in the question first | 7 | 0 |
+| last path segment in the question first (D3) | 0 | 0 |
+
+Under ID order alone, semteams' `svelte` row is 17th of 19, and `golang.org/x/sync` asked by full path loses two of its
+three repositories. The nats.go questions fit today with 11 rows, one under the cap. Six names never match by last
+segment (`d3`, `@eslint/js`, `x/mod` and three like them): too short, or a word D2 sets aside.
 
 ## Goals / Non-Goals
 
@@ -64,16 +80,25 @@ of three letters or more are the names to look for, minus a short fixed list of 
 
 ### D3. Which rows, in what order
 
-A dependency matches a word when a token of its name starts with it. For each word, only the dependencies matching
-the most of the question's words are kept; a dependency kept for any word stays. Order: most words matched, most
-whole-word matches, direct before indirect, shorter name, repository, ID. The first 12 are shown. Entities carrying
-the stale marker are dropped before matching.
+Entities carrying the stale marker are dropped. Every other dependency whose name has a token starting with any name
+word is kept; no match competes with another. `matched` counts these distinct entities. IDs already among the ranked
+rows are then skipped, up to 12 of the rest are appended, and `shown` counts those.
+
+Order: dependencies the question spells out, then the others, each group in entity ID order. A dependency is spelled out
+when the words of its name's last segment (after the last `/` or `:`, ignoring a major-version suffix such as `/v2`)
+stand together in the question. This is the only ordering rule beyond the ID, and the table above is why it is needed:
+the two simpler rules still hide named packages. It reads the question's text only and gives no score.
+
+Asked for react and react-dom together, both are listed. A name declared in more than 12 repositories is still cut at
+12; `matched` and `shown` say so.
 
 ### D4. The read
 
-`graph.query.prefix` with pattern `*.*.*.config.dependency.*`, capped at 5,000 entities. It runs alongside the search,
-under the gateway's request timeout. A failure or the cap never fails the call: the ranked list is returned and
-`dependency_matches.error` says the list is missing or partial.
+`graph.query.prefix` with pattern `*.*.*.config.dependency.*`, capped at 5,000 entities. It runs only after the ranked
+search succeeds, on what remains of one `request_timeout_ms` measured from the start of the call, so the call's limit
+does not grow. A timeout, another failure or the cap never fails the call: the ranked rows are returned and
+`dependency_matches.error` says the list is missing or partial. Running both at once is revisited only if the latency
+measured in task 3 calls for it.
 
 ## Risks / Trade-offs
 
@@ -81,7 +106,8 @@ under the gateway's request timeout. A failure or the cap never fails the call: 
   inventory has no graph_search step. Measured in task 3.
 - **Latency.** The listing reads every dependency entity: 333 here, more on Maven or Gradle repositories. Not measured
   yet. If it adds over 500 ms, the scorecard's own limit, the change returns to the owner.
-- **Noise.** "where is the version string set at build time" gains `golang.org/x/time`. The row is true and labelled.
+- **Noise.** "where is the version string set at build time" gains `golang.org/x/time`, and a common word such as
+  "golang" fills the 12 rows. The rows are true, labelled and after the ranked ones.
 - **Tool-list budget.** 11,027 of 11,264 bytes are used, so the description grows by under 237.
 
 ## Migration Plan
