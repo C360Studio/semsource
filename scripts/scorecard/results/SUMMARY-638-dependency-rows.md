@@ -2,7 +2,8 @@
 
 **The sem\* relationship band goes from 4 to 5 of 7 at both tiers, which is the v1 gate's mark.** R05, "which version of the
 sem framework module does each repository's go.mod require", is now answered. No other verdict in the band or in the OSH
-sets changed, no answer is confidently wrong, and the listing adds 4 to 30 ms to a question that starts it.
+sets changed, and no answer is confidently wrong. A question that starts the listing took 4 to 30 ms longer, at the median,
+than a similarly worded one that does not.
 
 Tier 0 is word search only, the default. Tier 1 adds vector search through semembed.
 
@@ -40,16 +41,19 @@ Each cell is beta.20 → this branch.
 | OSH OR03 | 8,650 → 8,718 | 9,740 → 9,805 | 76 → 83 ms | 139 → 144 ms |
 | OSH OR04 | 23,198 → 23,260 | 23,901 → 23,965 | 270 → 273 ms | 333 → 350 ms |
 
-The listing alone, timed on one stack by asking the same question with and without the words that start it, ten times each:
+Two wordings of one question were asked in turn on one stack, ten times each: "which version … require", which starts the
+listing, and "which release … need", which does not. **This is not the listing's time alone**, because the changed words
+change the ranked search too; the listing was not timed by itself.
 
-| Median | With | Without | Added |
+| Median | Starts the listing | Does not | Difference |
 | --- | --- | --- | --- |
 | sem\*, Tier 0 | 99 ms | 69 ms | **30 ms** |
 | sem\*, Tier 1 | 166.5 ms | 139.5 ms | **27 ms** |
 | OSH, Tier 0 | 54 ms | 46 ms | **8 ms** |
 | OSH, Tier 1 | 109 ms | 105 ms | **4 ms** |
 
-- The limit was 500 ms. `compare.sh` finds no question materially slower in any of the ten result files.
+- The limit was 500 ms. R05's first call, the same words before and after, took 53 ms longer at Tier 0 and 91 ms at
+  Tier 1. `compare.sh` finds no question materially slower in any of the ten result files.
 - The band as a whole grew by 6,812 B at Tier 0 and 7,788 B at Tier 1. Most of that is R04 (4,757 and 5,986 B), a
   `doc_context` call, which this change does not touch.
 - The tool list grew from 11,027 to 11,206 B, of a budget of 11,264.
@@ -81,8 +85,9 @@ dependency already among the ranked matches is not repeated. The figures are the
   because the probe kept only the added rows.
 - **A repository's name counts as a name.** "osh-core" brought in four unrelated `core` libraries.
 - **Wording matters.** "Which release … need" starts nothing where "which version … require" does.
-- **The 12 rows are counted per manifest, not per repository.** One repository with many modules could fill them. `matched`
-  above `shown` is what tells the reader. No question here ran into it.
+- **The 12 rows are counted per manifest, not per repository.** One repository with many modules could fill them ahead of a
+  second one. The reply does not say outright that rows were left out: `matched` also counts dependencies already among the
+  ranked matches, so `matched` above `shown` does not show it (testify: 3 matched, 0 added, all 3 already ranked).
 - **One run per leg**, so small time differences are noise.
 
 ## Reproduce

@@ -33,4 +33,4 @@ One stack at a time on the mini, stopping under 11 GiB free; remove only what th
 ## 4. Close
 
 - [x] 4.1 `task lint`, unit and integration tests, `scripts/ateam test-spec --base origin/main`, specialist review.
-- [ ] 4.2 Archive this change after the approving review record.
+- [x] 4.2 Archive this change after the approving review record.
