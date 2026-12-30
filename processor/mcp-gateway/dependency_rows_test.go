@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -290,6 +291,44 @@ func TestGraphSearchKeepsTheRankedRowsWhenTheDependencyListFails(t *testing.T) {
 				t.Errorf("dependency_matches = %+v, want %d shown and the error %q", d, tc.added, tc.wantErr)
 			}
 		})
+	}
+}
+
+// The listing gets what the search left of one request timeout, not a second one.
+// spec: graphrag-access / A dependency question lists the dependencies it names
+func TestGraphSearchSharesOneTimeoutWithTheDependencyList(t *testing.T) {
+	c := newTestComponent(nil)
+	var searched, limit time.Time
+	askGraphSearch(t, c, r05, func(ctx context.Context, subject string) ([]byte, error) {
+		if subject == searchSubject {
+			searched = time.Now()
+			<-time.After(20 * time.Millisecond) // the part of the budget the search uses
+			return []byte(oneRankedMatch), nil
+		}
+		limit, _ = ctx.Deadline()
+		return prefixReply(t, ""), nil
+	})
+	if limit.IsZero() || limit.After(searched.Add(c.timeout())) {
+		t.Errorf("the listing may run until %v, want no later than one timeout after the search began (%v)", limit, searched.Add(c.timeout()))
+	}
+}
+
+// While the tier 1 word index is not ready the ranked rows are IDs alone; one
+// the question names still answers with its version, in its own place.
+// spec: graphrag-access / A dependency question lists the dependencies it names
+func TestGraphSearchFillsARankedDependencySentWithoutItsValues(t *testing.T) {
+	react := declaredDependency("ui", "1", "react", "19.0")
+	_, out, _ := askGraphSearch(t, newTestComponent(nil), "what version of react is required", func(_ context.Context, subject string) ([]byte, error) {
+		if subject == searchSubject {
+			return []byte(`{"data":{"merge":{"hint":"merge","honoured":true,"detail":"index_not_ready"},"semantic":{"results":[{"entity_id":"` + react.ID + `","similarity":0.9}]}}}`), nil
+		}
+		return prefixReply(t, "", react), nil
+	})
+	if got := rowNames(out.Matches); !slices.Equal(got, []string{"ui:react@19.0"}) || out.Matches[0].VectorRank != 1 || out.Matches[0].Label != "react" {
+		t.Errorf("matches = %+v, want react once, at its vector rank, with its version", out.Matches)
+	}
+	if d := out.DependencyMatches; d == nil || d.Matched != 1 || d.Shown != 0 {
+		t.Errorf("dependency_matches = %+v, want 1 matched, none added", d)
 	}
 }
 

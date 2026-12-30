@@ -38,9 +38,9 @@ var dependencyTriggers = wordSet("version versions dependency dependencies depen
 // dependency: question words, and words for packaging in general.
 var notDependencyNames = wordSet(`
 	which what where when does each every the and for are how same use uses used using still with that this from into its all
-	any our has have was were can should
+	who any our has have was were can should declare declares declared
 	repo repos repository repositories file files module modules package packages library libraries framework frameworks
-	mod pom gradle json npm maven github com org`)
+	mod pom xml gradle json npm maven github com org`)
 
 func wordSet(s string) map[string]bool {
 	set := make(map[string]bool)
@@ -110,10 +110,12 @@ func isMajorVersion(s string) bool {
 // whose name has a word starting with one of names, less those in ranked, those
 // the question spells out first so the row limit cannot hide them, each group in
 // ID order. matched counts the matching dependencies before ranked and the limit.
+// A matching row of ranked that came without its entity (the embedding-only
+// answer sends IDs alone) gets its label and values.
 func selectDependencies(question string, names []string, deps []gtypes.EntityState, ranked []graphMatch) (rows []graphMatch, matched int) {
-	shown := make(map[string]bool, len(ranked))
-	for _, m := range ranked {
-		shown[m.ID] = true
+	shown := make(map[string]*graphMatch, len(ranked))
+	for i := range ranked {
+		shown[ranked[i].ID] = &ranked[i]
 	}
 	words := lowerWords(question)
 	var spelled, others []graphMatch
@@ -123,7 +125,10 @@ func selectDependencies(question string, names []string, deps []gtypes.EntitySta
 			continue
 		}
 		matched++
-		if shown[d.ID] {
+		if m := shown[d.ID]; m != nil {
+			if m.Properties == nil {
+				m.Label, m.Properties = entityTitle(d), entityProperties(d)
+			}
 			continue
 		}
 		row := graphMatch{
