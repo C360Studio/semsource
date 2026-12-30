@@ -8,9 +8,14 @@ on `main` and drop the score below its mark of 60.
 **Charging the baseline for files it would read does not settle it either.** Charged to both ways, SemSource still costs
 more. An agent that did its own reading on beta.19 also spent less with `grep` and a language server.
 
-**Nothing has been changed.** The owner rules between the options below; no reply shape, ROADMAP row or baseline charge
-moved. Date: 2026-12-30. Everything here is computed from committed answers by [`reply-bytes.py`](../reply-bytes.py); no
-stack ran. All tables, both tiers and OSH: [`tables.md`](reply-bytes-923/tables.md).
+**Ruled (owner, 2026-12-30): publish the cost, stop claiming it is lower, and do cut B.** Asked whether to drop the
+"cheaper" and "for less context" claims in favour of published cost, correct the sponsor page and file cut B ahead of
+#931, the owner answered: "i am okay with option 1 for mvp." ROADMAP.md row 2 and the gate's sentence say so now, and cut B
+is #935, not started. The owner also had [an independent consult](https://github.com/C360Studio/semsource/pull/934#issuecomment-8229275834), which
+finds that this fixed-query measure compares two lists of places and not what an agent spends.
+
+No reply shape or baseline charge moved. Date: 2026-12-30. Everything here is computed from committed answers by
+[`reply-bytes.py`](../reply-bytes.py); no stack ran. All tables, both tiers and OSH: [`tables.md`](reply-bytes-923/tables.md).
 
 ## Where the bytes go
 
@@ -162,7 +167,7 @@ these cuts mostly leave alone.
 Publish the cost and stop claiming it is lower. The gate's sentence ("for less context than it would spend with `grep` and
 a language server") would change with the row. Saves 0 B and loses nothing; the ratio stays 2.85 and 2.76.
 
-## Recommendation
+## Recommendation, as put to the owner
 
 **Do B, then restate row 2; do not charge the baseline.**
 
@@ -173,7 +178,8 @@ a language server") would change with the row. Saves 0 B and loses nothing; the 
   already said." The gate's sentence would lose its "for less context" clause.
 - **C** is the next step if about 2.0 is still too much: 1.6 and 1.5, at the price of a grader change.
 
-If the owner picks this, B is a change to the MCP contract, so it needs its own OpenSpec proposal.
+B is a change to the MCP contract, so it needs its own OpenSpec proposal (#935). The clause "no reply repeats what it has
+already said" was left out of the row: it becomes true only when B ships.
 
 ## Not covered
 

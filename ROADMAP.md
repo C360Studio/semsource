@@ -61,13 +61,12 @@ the tag at which this sentence holds, measured on the released image:
 
 > An agent gets a right answer to a question that crosses kinds of thing
 > (code, docs, specs, config, commits), inside one repository or across
-> several, for less context than it would spend with `grep` and a language
-> server, and never gets a confidently wrong one.
+> several, and never gets a confidently wrong one.
 
 | # | Criterion | Measured on beta.20 |
 | --- | --- | --- |
 | 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | **Met at Tier 1 on sem\*, one entry short at Tier 0.** 60 of 74 entries over eight questions at Tier 1 (81.1%) and 59 at Tier 0 (79.7%), against 63 for `grep` plus `gopls`. On the first question alone, 10 of 11 at both tiers against 11. OSH misses the mark: see row 4 |
-| 2 | **Cheaper.** Fewer context bytes than the `grep` plus `gopls` way on the same questions. | **Not met:** 215,162 B at Tier 0 and 207,339 B at Tier 1 against 75,017 B over the eight questions (#923); the `grep` figure is a floor, since the files an agent would still read are not charged |
+| 2 | **Cost published.** Context bytes against `grep` plus `gopls` are published at both tiers (restated by the owner, 2026-12-30, #923; until then the row asked for fewer bytes than the baseline). | **Met as restated. SemSource costs more than the baseline:** 215,162 B at Tier 0 and 207,339 B at Tier 1 against 75,017 B over the eight sem\* questions, 2.8 to 2.9 times. On OSH, against `grep` plus a Java language server, the inventory costs 27,683 and 34,811 B against 6,033 B, and the relationship set 158,096 and 161,295 B against 20,134 B. Files an agent would open afterwards are charged to neither way. Where the bytes go: [`SUMMARY-923-reply-bytes.md`](scripts/scorecard/results/SUMMARY-923-reply-bytes.md); #935 is modelled to cut them by about 30% on sem\*, still above the baseline |
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | **Met with the fixed queries:** 0 at both tiers, on every set. An agent writing its own queries (#818, on beta.19) makes a wrong claim in 7 of the 8 SemSource sets, and the baseline in 3 of 4 |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | **Not met.** sem\*: relationship band 4/7 at both tiers (R03, R05 and R06 miss), one short; inventory as in row 1. OSH, with its git history: 10 of 13 inventory entries at both tiers (76.9%), one short, and 4 of 6 relationship questions at Tier 0 and 5 at Tier 1, against 12 and 6 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand |
 | 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | **Met.** Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood (the extra point is a grader coincidence), 13/13 on OSH, 4/7 on relationship, and 59 and 60 of 74 on the inventory; row 4 has OSH's other scores. Tier 1 takes 2.2 to 3.6 times the CPU and 2.5 to 4.9 times the wait on first ingest |
@@ -149,9 +148,10 @@ ADR-0001 is the one missed (#847).
 - [Milestone beta.20](https://github.com/C360Studio/semsource/milestone/29)
   regraded every row of the table on the released image (#922). The
   [v1 gate milestone](https://github.com/C360Studio/semsource/milestone/30)
-  holds three of the gaps it measured: two lost ADR passages (#847), the
-  dependency-version question (#638) and the size of replies (#923). OSH's
-  inventory, one entry short, has no issue there yet.
+  holds the gaps it measured: two lost ADR passages (#847) and the
+  dependency-version question (#638), both merged since beta.20; the size of
+  replies (#923, and the cut it led to, #935); and OSH's inventory, one entry
+  short (#931).
 
 **Which open issues block v1 (owner, 2026-12-10).** An issue blocks when, in
 a normal setup, it makes an answer wrong, stale or silently missing, or breaks
