@@ -1,0 +1,193 @@
+{
+ "id": "N05",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/tools/addsource/executor.go",
+    "line": 110,
+    "symbol": "ListTools",
+    "why": "semteams tells its agent the add_source_repo tool 'Returns once the source is graph-queryable' and that SemSource clones, indexes and exposes the repo, which is not true."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/tools/addsource/executor.go",
+    "line": 138,
+    "symbol": "Execute",
+    "why": "Sends graph.ingest.add.<ns> and passes the reply on as success (namespace, components, status_subject, ready_when, timestamp), with no restart flag and no wait for readiness."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/tools/addsource/payloads.go",
+    "line": 127,
+    "symbol": "AddReply",
+    "why": "semteams' copy of the reply has no desired_changed, runtime_changed, restart_required or projection_status fields, so the restart signal is dropped when the reply is decoded."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/ingest.go",
+    "line": 140,
+    "symbol": "addSource",
+    "why": "What semsource really does: saves the source in the desired manifest for the next boot and replies DesiredChanged and RestartRequired true, RuntimeChanged false, projection unavailable. Its comment cites ADRs 094/100: the running component set is immutable."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/ingest.go",
+    "line": 419,
+    "symbol": "persistDesiredManifest",
+    "why": "The add only rewrites the desired manifest that the next boot reads; it starts no component."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/ingest.go",
+    "line": 29,
+    "symbol": "ingestReadyWhen",
+    "why": "The ready_when string semsource sends back is \"after application restart: source_status.phase in ['watching', 'idle']\", so content appears only after a restart and seeding."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/payload_ingest.go",
+    "line": 96,
+    "symbol": "AddReply",
+    "why": "semsource's real reply has desired_changed, runtime_changed, restart_required and projection_status, which semteams' struct leaves out."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/component.go",
+    "line": 76,
+    "symbol": "buildServer",
+    "why": "semsource's own add_source description says it 'Persists desired configuration and returns handles; ingestion activates after application restart', the opposite of what semteams tells its agent."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/e2e/e2e_test.go",
+    "line": 1543,
+    "symbol": "runRuntimeSourceAddTest",
+    "why": "End-to-end proof: after the add, the live status and manifest still hold only the baseline source; the added source is admitted and its content found only after the binary restarts and reaches ready."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/desired_state_test.go",
+    "line": 45,
+    "symbol": "TestSourceChangesPersistNextBootManifestWithoutChangingRuntime",
+    "why": "Unit test: the add must report restart_required and must not change the running source manifest ('dishonest activation receipt' otherwise)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/desired_description_test.go",
+    "line": 8,
+    "symbol": "TestSourceToolDescriptionsAreDesiredOnly",
+    "why": "Requires semsource's add_source and remove_source descriptions to mention restart and unavailability, not activation."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: Component configuration changes explicitly require restart",
+    "why": "Spec: after boot, component additions are next-boot desired state, the reply must say restart_required: true, and semsource must not claim a new source is ingesting."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Scenario: A source is added after boot",
+    "why": "A successful add does not mean the source is running or indexed."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/source-lifecycle/spec.md",
+    "section": "Scenario: Add/remove sequence activates on restart",
+    "why": "The set of running sources stays unchanged until a controlled restart, after which the admitted set matches the saved configuration."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/testing/private-recovery-retirement/README.md",
+    "section": "Approved behavior",
+    "why": "Approved contract: a successful desired add persists the change, leaves the current composition unchanged, requires a restart, and replies projection_status 'unavailable'."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "5334716b588f6960ed54c8cafdc7033b01088e8e",
+    "why": "'refactor(source): retire private lifecycle recovery authority': the implementation commit (corrective PR #223) that made add/remove replies and MCP descriptions desired-only with restart required."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "0221635b7cb42cfc6d443fd492a7941cb58b6397",
+    "why": "'docs(source): define removal of private recovery authority': the approved design contract that 5334716b implements."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/094-boot-only-composition-and-observable-rule-activation.md",
+    "section": "Decision · Boot seals service and component composition",
+    "why": "The semengine design decision: a successful boot fixes the component set; later changes to components.* are desired state for the next boot and start nothing; replies say desired changed, runtime did not, restart required; the engine does not restart itself."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/README.md",
+    "section": "Composing it",
+    "why": "NewComponentManager reads the boot configuration once, builds the fixed component set and seals the registry (ADR-100); later writes change nothing in the running set."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 28,
+ "tools": {
+  "code_context": 7,
+  "code_search": 3,
+  "doc_context": 5,
+  "graph_search": 13
+ },
+ "bytes": 204474,
+ "cost_usd": 1.084506,
+ "usage": {
+  "input_tokens": 36,
+  "cache_creation_input_tokens": 93464,
+  "cache_read_input_tokens": 1030050,
+  "output_tokens": 6532,
+  "output_tokens_details": {
+   "thinking_tokens": 1209
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 93464,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 30,
+ "seconds": 80,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

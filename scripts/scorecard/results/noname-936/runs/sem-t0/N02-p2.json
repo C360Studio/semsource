@@ -1,0 +1,192 @@
+{
+ "id": "N02",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "755486aeed8f1715d1e91e7312d293f345ebd935",
+    "why": "semengine's fix, 'a warm restart over a large store survives the boot-time replay' (#740/#747): adds the max_pending requirement, a test fixture option for it and the warm-restart smoke test."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "8c34a4a6e36dab7159a613ed77631f60cf525070",
+    "why": "semsource's fix, 'raise NATS max_pending so a warm restart over a large store starts' (#351/#357): the bundled Compose NATS gets max_pending 512 MiB through configs/nats.conf."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "Booting SemEngine from your own main § The steps § 2. Connect, and wait for the connection",
+    "why": "semengine requires max_pending: 536870912 (512 MiB, against nats-server's 64 MiB default). It explains that every whole-bucket reader replays at once over one connection and that NATS then closes it as a slow consumer."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/composed-stack/spec.md",
+    "section": "Requirement: A warm restart over a large store starts with the documented max_pending",
+    "why": "Spec requirement: a restarted stack must start, with no slow-consumer closes, on a NATS server set to the max_pending docs/boot.md requires (536870912)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/composed-stack/spec.md",
+    "section": "Scenario: Restart over 132 MB of entity state",
+    "why": "Scenario: restart over 132 MB of ENTITY_STATES on a server with max_pending: 536870912; the slow-consumer count must be unchanged, checked by TestSmoke_WarmRestartOverALargeStore."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/warm_restart_integration_test.go",
+    "symbol": "TestSmoke_WarmRestartOverALargeStore",
+    "line": 167,
+    "why": "Seeds more than 64 MiB, restarts the stack on a broker started with WithMaxPending(requiredMaxPending), and fails if any connection is closed as a slow consumer."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/warm_restart_integration_test.go",
+    "symbol": "requiredMaxPending",
+    "line": 39,
+    "why": "The required value, 512<<20 (536870912)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/warm_restart_integration_test.go",
+    "symbol": "defaultMaxPending",
+    "line": 35,
+    "why": "nats-server's default, 64<<20; the test checks that the stored graph is larger than this."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/warm_restart_integration_test.go",
+    "symbol": "slowConsumers",
+    "line": 102,
+    "why": "Reads the account's slow-consumer count, so the test can show the server closed no connection during the restart."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "WithMaxPending",
+    "line": 112,
+    "why": "Fixture option that lets a test start its own NATS server with a chosen max_pending."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "brokerConfigFile",
+    "line": 117,
+    "why": "Writes the 'max_pending: N' line into the fixture broker's config file."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "attempt",
+    "line": 189,
+    "why": "Copies that config into the container and passes --config, because nats-server has no command-line flag for max_pending."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "brokerConfig",
+    "line": 44,
+    "why": "Path of the broker config file inside the container (/etc/nats/semengine-fixture.conf)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture_test.go",
+    "symbol": "TestBrokerConfigFileHoldsEachOptionsLine",
+    "line": 230,
+    "why": "Checks that the generated broker config holds the max_pending line."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture_test.go",
+    "symbol": "TestNonPositiveMaxPendingIsRefused",
+    "line": 215,
+    "why": "Checks that the fixture refuses a max_pending of zero or less."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta11-adoption-note.md",
+    "section": "SemSource beta.11 — consumer adoption note § Substrate",
+    "why": "Tells operators running their own NATS to set max_pending: 536870912 (configs/nats.conf, #351/#357), because SemEngine alpha.8 requires it. It quotes the slow-consumer log line and says Compose mounts the file."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/QUICKSTART.md",
+    "section": "SemSource Quickstart § Prerequisites",
+    "why": "Says a self-run NATS needs the settings in configs/nats.conf; with the 64 MB default max_pending, a restart over a large graph fails to start."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ROADMAP.md",
+    "section": "SemSource Roadmap § v1.0.0-beta.11: Identity Hardening",
+    "why": "Records that alpha.8 requires NATS max_pending 512 MiB: the bundled Compose NATS sets it (#357), and operators running their own NATS must too (configs/nats.conf)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "deploy/dogfood/README.md",
+    "section": "Dogfood host runbook (#391)",
+    "why": "The dogfood deployment gives each instance its own NATS server and volume, citing #351 and semengine#740."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 24,
+ "tools": {
+  "code_context": 8,
+  "code_search": 2,
+  "doc_context": 9,
+  "graph_search": 5
+ },
+ "bytes": 182965,
+ "cost_usd": 0.9284898000000001,
+ "usage": {
+  "input_tokens": 26,
+  "cache_creation_input_tokens": 85964,
+  "cache_read_input_tokens": 577769,
+  "output_tokens": 6256,
+  "output_tokens_details": {
+   "thinking_tokens": 1232
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 85964,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 26,
+ "seconds": 70,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

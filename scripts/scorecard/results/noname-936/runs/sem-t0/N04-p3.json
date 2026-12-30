@@ -1,0 +1,223 @@
+{
+ "id": "N04",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "arbitrate",
+    "line": 460,
+    "why": "Deciding code: first boot pushes file; newer file version pushes to KV; older warns and uses KV; equal silently (debug) uses KV; uncomparable uses KV."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "getKVVersion",
+    "line": 1553,
+    "why": "Reads the stored version; a missing or undecodable one counts as 0.0.0."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/config.go",
+    "symbol": "CompareVersions",
+    "line": 782,
+    "why": "Semantic-version comparison (major.minor.patch) that arbitrate uses; an error makes the bucket win."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "syncFromKV",
+    "line": 1577,
+    "why": "When the bucket wins, the stored services/components replace the file's."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/README.md",
+    "section": "Which copy wins",
+    "why": "Written rule table: only a newer file version is written; equal/older/non-semver means the bucket wins."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Version arbitration selects one source for services and components",
+    "why": "Spec: file pushed only when its version is newer; otherwise the bucket's services/components are effective."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Versions compare as semantic versions",
+    "why": "Spec rule for missing/invalid versions selecting the bucket."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "3. Start the configuration manager",
+    "why": "States an equal-version edit is ignored with only a debug log, an older one with a warning."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "buildSemstreamsConfig",
+    "line": 577,
+    "why": "Sets the composition Version to <compositionGeneration>.<config_revision>.0, which is what semengine compares."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "compositionGeneration",
+    "line": 572,
+    "why": "Binary-owned generation constant (7); an upgrade bumping it also makes the file newest."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "config/config.go",
+    "symbol": "ConfigRevision",
+    "line": 106,
+    "why": "The operator's config_revision field in semsource.json that must be raised for an edit to count."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "startConfigManager",
+    "line": 28,
+    "why": "Clones the file's config, starts the semengine manager, prunes dropped components, then calls the drift warning."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "warnRetainedConfigDrift",
+    "line": 135,
+    "why": "Logs the warning naming differing, retained_only and retained_disabled entries when the file was passed over."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "retainedConfigDrift",
+    "line": 196,
+    "why": "Computes the diff between the file's composition and the effective config (services, components, model_registry, nats)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "retainedConfigDriftMessage",
+    "line": 113,
+    "why": "The warning text: the retained configuration is in effect and the file's values were not applied."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "pruneComponents",
+    "line": 103,
+    "why": "When a newer file wins, deletes retained components the file lacks; a failure only logs pruneFailedMessage."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "README.md",
+    "section": "Changing configuration on an existing deployment",
+    "why": "Operator rules: raise config_revision after hand edits; the warning explained; what a newer file drops or re-enables."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: The composition version orders the binary and the operator",
+    "why": "Spec: version is <generation>.<config_revision>.0; a bumped revision makes the file newest."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: Source commands that write the configuration file advance its revision",
+    "why": "add/remove/init raise config_revision automatically."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: A newer file replaces the retained components",
+    "why": "Spec: a newer file deletes retained components it lacks; a deletion failure doesn't fail boot."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: A retained configuration that differs from the file is reported",
+    "why": "Spec requiring the warning that names differing entries, and no warning when nothing differs."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "deploy/dogfood/README.md",
+    "section": "Changing an instance config",
+    "why": "Runbook: hand edits apply only when config_revision is raised; otherwise WARN and the edit is ignored."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "e25d61a3038bd86183d924b3d02640750ca48c00",
+    "why": "fix(config): operator config_revision so semsource.json edits apply on a retained store (#266) (#271), the change that made edits workable."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 21,
+ "tools": {
+  "code_context": 11,
+  "code_search": 3,
+  "doc_context": 3,
+  "graph_search": 4
+ },
+ "bytes": 131609,
+ "cost_usd": 0.6522426,
+ "usage": {
+  "input_tokens": 20,
+  "cache_creation_input_tokens": 58074,
+  "cache_read_input_tokens": 313253,
+  "output_tokens": 6246,
+  "output_tokens_details": {
+   "thinking_tokens": 537
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 58074,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 23,
+ "seconds": 63,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

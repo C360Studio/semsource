@@ -1,0 +1,248 @@
+{
+ "id": "N06",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 1,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "symbol": "notEnabled",
+    "line": 174,
+    "why": "Refuses semantic and similar (and spatial and temporal) with errs.ErrorInvalid plus graph.ErrorCodeNotEnabled, naming the verb and key, before sending anything; counts it as an input, not an error."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/query.go",
+    "line": 46,
+    "symbol": "handlers",
+    "why": "When the handlers are built, a verb whose enable key is false gets notEnabled instead of the forwarder, so no request reaches a missing responder."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/mutation_responses.go",
+    "symbol": "ErrorCodeNotEnabled",
+    "line": 111,
+    "why": "Defines the stable code not_enabled (class invalid) and documents it as 'Retrying does not help', unlike embedding_unavailable and index_not_ready."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/config.go",
+    "symbol": "EmbeddingEnabled",
+    "line": 33,
+    "why": "The config key (false when left out); when false, semantic and similar are refused not_enabled."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/README.md",
+    "section": "Verbs",
+    "why": "Documents that each request is refused invalid not_enabled before anything is sent, is the same for every request, and that retrying does not help."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/doc.go",
+    "section": "package graph-query doc comment",
+    "why": "Package doc says the verb refuses invalid not_enabled before anything is sent, and the refusal counts as an input, not an error."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-query/MIGRATION.md",
+    "section": "semantic",
+    "why": "Migration note: semantic and similar are refused invalid not_enabled instead of the transient internal refusal a caller would retry without success."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-query/spec.md",
+    "line": 583,
+    "section": "graph-query spec (derived index verbs can be turned off)",
+    "why": "Spec requirement: invalid not_enabled when the key is off, transient internal when the key is on but nothing responds, and not counted as an error in Health."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/nl_disabled.go",
+    "symbol": "nlDisabledClient",
+    "line": 46,
+    "why": "Resolve refuses every natural-language lookup with errNLNotEnabled when no search index runs, covering every verb and doc_context, instead of the transient outage the substrate would report."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/nl_disabled.go",
+    "symbol": "errNLNotEnabled",
+    "line": 32,
+    "why": "The permanent refusal: errs.ClassifiedCode(errs.ErrorInvalid, semgraph.ErrorCodeNotEnabled, 'natural-language search is not enabled in this composition')."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/nl_disabled.go",
+    "symbol": "retrievalClient",
+    "line": 18,
+    "why": "Wraps the substrate client in nlDisabledClient when config.semanticEnabled() is false."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "symbol": "fuse",
+    "line": 327,
+    "why": "Refuses the search verb with invalid not_enabled when searchDisabled, because otherwise the substrate would report a transient outage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/http_error.go",
+    "symbol": "classifyFusionHTTPError",
+    "line": 80,
+    "why": "Turns classified invalid + not_enabled into HTTP 501, code not_enabled, class invalid, retryable false; transient errors become 503 retryable."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/component.go",
+    "symbol": "handleHTTP",
+    "line": 550,
+    "why": "HTTP handler that passes fuse errors to classifyFusionHTTPError and writes the public error envelope with writeFusionHTTPError."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/code-context/http_error.go",
+    "symbol": "writeFusionHTTPError",
+    "why": "Writes the public JSON error envelope (code, class, message, retryable) with the 501 status."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/query_tools.go",
+    "symbol": "fusionRequest",
+    "line": 319,
+    "why": "For agents: puts the handler's error code into the MCP tool error ('fusion query failed: not_enabled: ...') so an agent can tell a permanent refusal from a retryable outage."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/query_tools.go",
+    "symbol": "fusionQuery",
+    "line": 296,
+    "why": "Path the code_search and doc_context MCP tools use (through fusionSend) to reach fusionRequest's code-naming error."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/mcp-gateway/tools.go",
+    "line": 153,
+    "symbol": "DisabledIndexReadinessJSON",
+    "why": "The agent source_status tool reports the semantic index as disabled (not_enabled, retryable false) when semantic_enabled is false."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/readiness.go",
+    "symbol": "disabledIndexReadiness",
+    "line": 120,
+    "why": "Builds the canonical readiness object: state disabled, reason not_enabled, retryable false."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/source-manifest/workbench_capabilities.go",
+    "line": 157,
+    "symbol": "unsupportedCapability",
+    "why": "Capabilities report shows code_search as unsupported not_enabled and doc_context as partial not_enabled (retryable false) when search is off."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "line": 841,
+    "symbol": "graphQueryConfig",
+    "why": "Sets semengine graph-query embedding_enabled only when semantic search is on, so at tier 0 graph-query refuses semantic and similar as not_enabled."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "README.md",
+    "section": "Fusion HTTP errors",
+    "why": "Documents 501 not_enabled as 'Search is off in this composition; no retry' with retryable false on /code-context/search and /doc-context/search."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "configs/tiers/README.md",
+    "section": "Tier 0 — Structural (`tier0-foundation.json`) — works today",
+    "why": "Documents that the search endpoints answer 501 not_enabled with retryable false, not a transient outage, and that status reports the index as disabled."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/semengine-adoption-note.md",
+    "section": "Readiness and status",
+    "why": "Says a disabled capability answers not_enabled, HTTP 501, retryable false on every surface; do not retry; never wait for the disabled embedding block."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/adr/0013-substrate-cutover-to-semengine.md",
+    "section": "Disabled capability",
+    "why": "ADR table records the decision: a disabled capability is not_enabled, HTTP 501, retryable false."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta11-adoption-note.md",
+    "line": 128,
+    "section": "beta11 adoption note",
+    "why": "States that natural-language lookups (code_search, doc_context) answer not_enabled, HTTP 501, when no search index runs."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 12,
+ "tools": {
+  "shell": 12
+ },
+ "bytes": 83344,
+ "cost_usd": 0.49999220000000005,
+ "usage": {
+  "input_tokens": 20,
+  "cache_creation_input_tokens": 39949,
+  "cache_read_input_tokens": 209401,
+  "output_tokens": 6922,
+  "output_tokens_details": {
+   "thinking_tokens": 771
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 39949,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 14,
+ "seconds": 75,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

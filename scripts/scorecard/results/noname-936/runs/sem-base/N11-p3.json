@@ -1,0 +1,331 @@
+{
+ "id": "N11",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "Start",
+    "line": 378,
+    "why": "Config manager Start establishes the platform identity before arbitration, watchers or writes."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "establishPlatformIdentity",
+    "line": 1277,
+    "why": "One read of the bucket picks a branch: adopt the record, mint on an empty bucket, or refuse a bucket with keys but no record."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "mintPlatformIdentity",
+    "line": 1336,
+    "why": "On first boot appends a random suffix to the declared stem and records {org,stem,id} once with an atomic Create; the loser of a race adopts the winner's record."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "mintIdentitySuffix",
+    "line": 1455,
+    "why": "Produces the six hex characters from crypto/rand, so copies of one file get different identities."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "platformIdentityRecord",
+    "line": 109,
+    "why": "Durable per-installation record (org, stem, id) stored under the platform_identity key (platformIdentityKVKey), which is not configuration."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "adoptPlatformIdentity",
+    "line": 1466,
+    "why": "On later starts reads the stored record, checks org and stem against the file, and adopts the stored id."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "applyEffectivePlatformID",
+    "line": 1540,
+    "why": "Replaces Platform.ID in the manager's configuration with the minted or adopted id, so GetConfig returns the real identity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "refuseDeclaredMintedIdentifier",
+    "line": 1400,
+    "why": "Refuses to mint when the file declares an identifier another bucket already minted, which would otherwise create a second identity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager.go",
+    "symbol": "Started",
+    "line": 260,
+    "why": "Reports whether Start succeeded; before that GetConfig still holds the file's stem."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/bucket_name.go",
+    "symbol": "BucketName",
+    "line": 30,
+    "why": "Names the config bucket from the declared org and stem, so each restart finds its own identity record again."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/config.go",
+    "symbol": "mintedSuffixBytes",
+    "line": 619,
+    "why": "Length of the suffix ('-' plus 6 hex), reserved when the configuration is loaded."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "symbol": "NewComponentManager",
+    "line": 182,
+    "why": "Refuses a deps.Platform set before the config manager has started, so components cannot stamp the file's stem."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/component_manager.go",
+    "symbol": "checkPlatform",
+    "line": 259,
+    "why": "Refuses a deps.Platform that differs from the effective pair the config manager holds."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/manager_identity_integration_test.go",
+    "symbol": "TestFirstBootMintsDistinctSuffixesPerDeployment",
+    "line": 277,
+    "why": "Tests that two installations from one template mint different identities, each stable across its own restarts."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "startConfigManager",
+    "line": 28,
+    "why": "Starts the semengine config manager, which mints or adopts the identity; the file copy (fromFile) is used only for bucket naming and drift warnings."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "createServiceManager",
+    "line": 422,
+    "why": "Builds deps.Platform from configMgr.GetConfig().Get().Platform after Start, so the real identity is used, not the file value."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/config_drift.go",
+    "symbol": "pruneRetainedComponents",
+    "line": 65,
+    "why": "Names the bucket from the declared pair and notes that the effective platform id is the minted one."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "setupRemainingInfrastructure",
+    "line": 655,
+    "why": "Runs configManager.Start (which mints the durable suffix), then takes the platform from GetConfig().Get(), not from cfg."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/main.go",
+    "symbol": "extractPlatformMeta",
+    "line": 695,
+    "why": "Builds PlatformMeta from the effective configuration passed in after Start."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semteams",
+    "path": "cmd/semteams/platform_identity_integration_test.go",
+    "symbol": "TestInfrastructureUsesMintedPlatformForRunAndLoopIDs",
+    "line": 28,
+    "why": "Tests that semteams writers use the minted '<stem>-' platform, equal to the config manager's effective id."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "go.mod",
+    "name": "github.com/c360studio/semstreams",
+    "version": "v1.0.0-beta.162.0.20260930150212-8b99efe9c66a",
+    "line": 6,
+    "why": "semteams gets config.Manager, and so the identity mint, from the frozen semstreams framework, not from semengine."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semsource",
+    "path": "go.mod",
+    "name": "github.com/c360studio/semengine",
+    "version": "v0.1.0-alpha.8.0.20261127190819-b4def727267a",
+    "line": 39,
+    "why": "semsource uses semengine's config.Manager for the mint and adopt behaviour."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/104-unique-platform-authority.md",
+    "section": "Decision",
+    "why": "Records the decision: platform.id is unique by default through a minted suffix, recorded once and adopted later; the opt-out is the record, never a key in the file."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/104-unique-platform-authority.md",
+    "section": "Cross-repo contract",
+    "why": "Sets the platform_identity record shape as a contract other repositories read."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Start establishes the platform identity before arbitration",
+    "line": 75,
+    "why": "Specifies that the identity is established at Start."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Start adopts a recorded platform identity",
+    "line": 90,
+    "why": "Specifies how a restart gets its identity back."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Start mints the platform identity on an empty bucket",
+    "line": 101,
+    "why": "Specifies minting on first boot."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: Start refuses a bucket that has keys but no identity record",
+    "line": 113,
+    "why": "Specifies the refusal branch."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/config-manager/spec.md",
+    "section": "Requirement: The platform identity record is a read contract",
+    "line": 361,
+    "why": "Specifies the record that programs outside config.Manager read."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/specs/entity-id-contract.md",
+    "section": "Requirement: A deployment provisioned from a cloned template does not share its authority pair",
+    "line": 658,
+    "why": "Specifies that installations from copied files mint distinct identities, stable across restarts, and that nothing in the file can disable this."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/service-lifecycle/spec.md",
+    "section": "Requirement: A platform the configuration manager did not set is refused",
+    "line": 1449,
+    "why": "Specifies refusing a platform not taken from the started config manager."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "4. Read the effective configuration",
+    "line": 107,
+    "why": "Tells product authors to use mgr.GetConfig().Get() after Start, because cfg.Platform.ID still holds the stem; programs without the manager read platform_identity."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "config/README.md",
+    "section": "Platform identity",
+    "line": 220,
+    "why": "Package docs: first Start mints and records the identity, later Starts adopt it, and Start refuses a mismatched record."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "AGENTS.md",
+    "line": 72,
+    "why": "Guidance rule: deployment identity is spelled once, from config.Manager.Start to deps.Platform to entity IDs."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "d97ab16",
+    "why": "Added the refusal of a platform set before the config manager starts."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "6b53db9",
+    "why": "Documented what a product's own main must know to boot SemEngine, including the effective identity (#570)."
+   }
+  ],
+  "complete": false
+ },
+ "cut": 0,
+ "calls": 24,
+ "tools": {
+  "shell": 24
+ },
+ "bytes": 113790,
+ "cost_usd": 0.7609943999999998,
+ "usage": {
+  "input_tokens": 38,
+  "cache_creation_input_tokens": 53456,
+  "cache_read_input_tokens": 618972,
+  "output_tokens": 10470,
+  "output_tokens_details": {
+   "thinking_tokens": 1484
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 53456,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 26,
+ "seconds": 124,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

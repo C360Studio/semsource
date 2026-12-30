@@ -1,0 +1,182 @@
+{
+ "id": "N02",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "755486a",
+    "why": "Semengine's warm-restart fix (#740): measured that the boot replay overruns the broker, reverted a per-connection approach, requires max_pending 512 MiB, documents it in docs/boot.md and adds the test."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/boot.md",
+    "section": "2. Connect, and wait for the connection",
+    "line": 61,
+    "why": "Tells operators to set `max_pending: 536870912` (512 MiB) and explains the slow-consumer disconnect during the boot-time replay."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/composed-stack/spec.md",
+    "section": "Requirement: A warm restart over a large store starts with the documented max_pending",
+    "line": 112,
+    "why": "Spec requirement that a warm restart works on a broker with max_pending 536870912 and no connection is dropped as a slow consumer."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "WithMaxPending",
+    "line": 112,
+    "why": "Test broker option added to start NATS with max_pending, written into the broker config file by brokerConfigFile."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/harness/natsfixture/fixture.go",
+    "symbol": "brokerConfigFile",
+    "why": "Writes the `max_pending: N` line into the test broker's config file."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/warm_restart_integration_test.go",
+    "symbol": "TestSmoke_WarmRestartOverALargeStore",
+    "line": 167,
+    "why": "Restarts the stack over about 142 MB on a broker with requiredMaxPending (512 MiB) and checks no new slow consumers."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "internal/smoke/warm_restart_integration_test.go",
+    "symbol": "requiredMaxPending",
+    "line": 39,
+    "why": "Constant 512<<20: the max_pending value docs/boot.md requires."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semengine",
+    "commit": "3d823c8",
+    "why": "Related fix (#765): the graph-index follower watches keys only, so its boot replay stays under nats.go's 64 MiB client-side subscription buffer."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "8c34a4a",
+    "why": "Ships max_pending 512 MiB in configs/nats.conf, mounts it in compose and documents it in QUICKSTART (#351/#357)."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semsource",
+    "path": "configs/nats.conf",
+    "name": "max_pending",
+    "version": "536870912",
+    "line": 10,
+    "why": "The NATS server setting semsource ships for warm restarts over a large store."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docker-compose.yml",
+    "line": 179,
+    "why": "The bundled NATS service mounts configs/nats.conf and starts with -c so max_pending applies."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/QUICKSTART.md",
+    "section": "Prerequisites",
+    "line": 31,
+    "why": "Tells operators running their own NATS to use the configs/nats.conf settings, because the 64 MB default max_pending fails a restart over a large graph."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/beta11-adoption-note.md",
+    "section": "Substrate",
+    "line": 94,
+    "why": "Says alpha.8 requires NATS max_pending 536870912 for operator-run NATS, and names the slow-consumer log line."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ROADMAP.md",
+    "section": "v1.0.0-beta.11: Identity Hardening",
+    "line": 516,
+    "why": "Release notes: alpha.8 requires NATS max_pending 512 MiB; compose sets it, own NATS must too."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "ROADMAP.md",
+    "section": "Recently Shipped",
+    "line": 706,
+    "why": "States the NATS max_pending 512 MiB setting is required (#357)."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "775ba13",
+    "why": "Added the beta.11 ROADMAP and adoption-note text telling operators max_pending is required."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "e81f1ca",
+    "why": "Pins semengine at 3d823c8 to pick up the graph-index boot-replay fix."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semsource",
+    "path": "go.mod",
+    "name": "github.com/c360studio/semengine",
+    "version": "v0.1.0-alpha.8.0.20261127190819-b4def727267a",
+    "line": 39,
+    "why": "The semengine version semsource builds against, which comes after both fixes."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 6,
+ "tools": {
+  "shell": 6
+ },
+ "bytes": 57361,
+ "cost_usd": 0.315481,
+ "usage": {
+  "input_tokens": 12,
+  "cache_creation_input_tokens": 26439,
+  "cache_read_input_tokens": 67705,
+  "output_tokens": 4519,
+  "output_tokens_details": {
+   "thinking_tokens": 472
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 26439,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 8,
+ "seconds": 48,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

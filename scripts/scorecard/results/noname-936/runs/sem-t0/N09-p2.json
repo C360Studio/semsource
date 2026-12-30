@@ -1,0 +1,201 @@
+{
+ "id": "N09",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "registerWebSocketFactory",
+    "line": 63,
+    "why": "With a token set, it swaps the WebSocket factory for one that wraps every output in heldWebSocket."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "heldWebSocket",
+    "line": 91,
+    "why": "The wrapper whose lifecycle stops the real WebSocket output from running."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "Start",
+    "line": 98,
+    "why": "heldWebSocket.Start only logs a Warn and returns, so no port is bound and no subscription is opened."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "heldWebSocketMessage",
+    "line": 54,
+    "why": "The startup log text saying the export is off because the output cannot check SEMSOURCE_API_TOKEN."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "Health",
+    "line": 105,
+    "why": "Reports the held output as healthy with the status 'disabled: SEMSOURCE_API_TOKEN is set'."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "registerComponentFactories",
+    "line": 329,
+    "why": "Passes the API token into registerWebSocketFactory for the 'websocket' factory."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken.go",
+    "symbol": "apiTokenGuard",
+    "line": 31,
+    "why": "The bearer-token middleware that guards the other routes; it is an HTTP middleware for the shared server only."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/run.go",
+    "symbol": "createServiceManager",
+    "line": 422,
+    "why": "Installs apiTokenGuard with manager.UseHTTPMiddleware, so it wraps only the service manager's shared listener."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/websocket.go",
+    "symbol": "start",
+    "line": 181,
+    "why": "The WebSocket output binds its own listener and http.Server, outside the service manager's middleware."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "output/websocket/README.md",
+    "section": "Origins and authentication",
+    "why": "semengine says the WebSocket output has no authentication; anything that can reach the port can read the stream."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "service/README.md",
+    "section": "Middleware",
+    "why": "UseHTTPMiddleware wraps only the routes the main listener serves."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/115-http-surfaces.md",
+    "section": "Decision",
+    "why": "Output components stream on their own port, separate from the front-door server where authentication attaches."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: The API token guards every route on the shared HTTP server",
+    "why": "The token check runs before routing, but only on the shared HTTP server."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Requirement: The entity WebSocket export does not run unguarded",
+    "why": "With the token set, SemSource SHALL NOT bind the WebSocket output, because it cannot check the token, and must log a Warn."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Scenario: Token set on a fresh deployment",
+    "why": "Nothing listens on the WebSocket bind address when the token is set."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/runtime-configuration/spec.md",
+    "section": "Scenario: Token unset again",
+    "why": "Unsetting the token brings the export back on the next boot."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/integration/mcp-quickstart.md",
+    "section": "3. (Optional) Enable the bearer token",
+    "why": "Operator doc: the /ws export cannot check the token so it does not start; consumers should query instead and the ui profile does not work with the token set."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "test/e2e/api_token_test.go",
+    "symbol": "TestE2E_APITokenTurnsOffTheRetainedWebSocketExport",
+    "line": 57,
+    "why": "End-to-end test that the WebSocket port refuses connections with the token set and listens again once it is unset."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "cmd/semsource/apitoken_websocket_integration_test.go",
+    "symbol": "TestIntegrationWebSocketFactoryHoldsOutputsWhileTheTokenIsSet",
+    "line": 31,
+    "why": "Integration test that a held output binds no port, opens no subscription, warns once and reports healthy."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semsource",
+    "commit": "25029aaf2ff3b72ffe57caa230835964754552fb",
+    "why": "fix(auth): SEMSOURCE_API_TOKEN covers the read routes and the WebSocket (#504) (#511); matched by its title, diff not inspected."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 16,
+ "tools": {
+  "code_context": 4,
+  "code_search": 5,
+  "doc_context": 3,
+  "graph_search": 4
+ },
+ "bytes": 102448,
+ "cost_usd": 0.5465684,
+ "usage": {
+  "input_tokens": 18,
+  "cache_creation_input_tokens": 49051,
+  "cache_read_input_tokens": 209142,
+  "output_tokens": 5613,
+  "output_tokens_details": {
+   "thinking_tokens": 545
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 49051,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 18,
+ "seconds": 57,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

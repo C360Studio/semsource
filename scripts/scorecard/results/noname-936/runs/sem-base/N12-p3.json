@@ -1,0 +1,198 @@
+{
+ "id": "N12",
+ "corpus": "sem",
+ "arm": "base",
+ "pass": 3,
+ "status": "answered",
+ "answer": {
+  "complete": true,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/action_id.go",
+    "line": 15,
+    "symbol": "defaultActionMaxIterations",
+    "why": "semengine's default firing cap: an action without max_iterations fires at most 3 times per rule and entity; 0 means no cap."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/fire.go",
+    "line": 207,
+    "symbol": "fireAction",
+    "why": "Enforces the cap from the stored ActionIterations count, incremented before the run, and skips the action at the limit."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/fire.go",
+    "line": 297,
+    "symbol": "reportCap",
+    "why": "What a skip produces: the action_capped_total metric, a Warn log 'rule action skipped at its firing cap', and the capped statement."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/fire.go",
+    "line": 316,
+    "symbol": "writeCapFact",
+    "why": "At the first skip, writes rule.action.capped with object <rule ID>:<cap key> onto the entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "vocabulary/rule.go",
+    "line": 6,
+    "symbol": "RuleActionCapped",
+    "why": "The predicate 'rule.action.capped' that records an action reached its firing cap on the entity."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/action.go",
+    "line": 92,
+    "symbol": "MaxIterations",
+    "why": "The per-action max_iterations key: absent means the default 3, 0 means no cap. This is the way to lift the limit."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/action_id.go",
+    "line": 27,
+    "symbol": "capKey",
+    "why": "The count is kept under the action's id or a hash of its body, so the count never resets unless the key changes."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "message/rule_readable.go",
+    "symbol": "RuleKeyed",
+    "why": "States that firing caps never reset: an action with no max_iterations runs at most three times for one key."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/MIGRATION.md",
+    "section": "The firing cap",
+    "why": "Migration guide: the count never resets on exit, re-entry or restart; set max_iterations 0 on the action; the rule-level max_iterations is not a limit; how skips are reported."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/rule/docs/state-tracking.md",
+    "section": "The firing cap",
+    "why": "Author guide to the never-reset per-action cap, failed attempts counting, and the three ways a skip is reported."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semengine-port-ledger.md",
+    "line": 198,
+    "section": "First-read list from `#437`: verified or refuted",
+    "why": "Row 2a verifies the default cap of 3 that never resets and records it as a behavior change from the frozen pin's per-match-cycle cap."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semengine-port-ledger.md",
+    "line": 215,
+    "section": "Live rule corpus against alpha.11",
+    "why": "'Firing-cap exposure' bullet: agent-run/09, 11, 12, 13 on the run entity; the fourth approval round is skipped silently and the run is left executing; fix with max_iterations 0; #405 owns the fix."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/semengine-port-ledger.md",
+    "line": 87,
+    "section": "2. SemEngine processor/rule (alpha.9)",
+    "why": "Consumer action for processor/rule: set max_iterations on every action that must fire more than 3 times."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semteams",
+    "path": "docs/migrations/rule-family-consumer/README.md",
+    "line": 129,
+    "section": "Retry ownership and exact readers",
+    "why": "Today's framework: Action.MaxIterations limits firings per rule/entity match cycle (default 3, zero unlimited), so repeated rounds work."
+   },
+   {
+    "kind": "commit",
+    "repository": "github-com-c360studio-semteams",
+    "commit": "1bd83343",
+    "why": "The alpha.11 checkpoint commit (#439) that added the firing-cap exposure analysis to the port ledger."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/12-executing-to-awaiting-on-approval.json",
+    "line": 27,
+    "why": "Approval pause rule: its lifecycle_transition action has no max_iterations, so it is capped at 3 on the run entity."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/13-resume-awaiting-to-executing-on-approval.json",
+    "line": 51,
+    "why": "Approval resume rule: its lifecycle_transition has no max_iterations, so the fourth resume is skipped."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/09-executing-to-awaiting-on-clarification.json",
+    "line": 33,
+    "why": "Clarification pause rule on the run entity: its action has no max_iterations, so it is exposed to the cap of 3."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/agent-run/11-resume-awaiting-to-executing.json",
+    "line": 27,
+    "why": "Clarification resume rule: lifecycle_transition and two remove_triple actions with no max_iterations, so they are exposed."
+   },
+   {
+    "kind": "config",
+    "repository": "github-com-c360studio-semteams",
+    "path": "configs/rules/autoresearch/05-iteration-dispatch.json",
+    "line": 38,
+    "why": "Existing example of the fix: max_iterations 0 on repeating actions opts out of the default cap of 3."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 9,
+ "tools": {
+  "shell": 9
+ },
+ "bytes": 86998,
+ "cost_usd": 0.4538482,
+ "usage": {
+  "input_tokens": 20,
+  "cache_creation_input_tokens": 37771,
+  "cache_read_input_tokens": 191501,
+  "output_tokens": 5665,
+  "output_tokens_details": {
+   "thinking_tokens": 580
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 37771,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 11,
+ "seconds": 62,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}

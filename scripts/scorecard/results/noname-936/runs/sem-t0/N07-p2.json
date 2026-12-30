@@ -1,0 +1,336 @@
+{
+ "id": "N07",
+ "corpus": "sem",
+ "arm": "t0",
+ "pass": 2,
+ "status": "answered",
+ "answer": {
+  "complete": false,
+  "items": [
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/doc-source/component.go",
+    "symbol": "Start",
+    "line": 201,
+    "why": "doc-source fails startup with an explicit error if the verbatim body store (CONTENT bucket) cannot be created."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/doc/entities.go",
+    "symbol": "putBody",
+    "line": 473,
+    "why": "A missing store or a failed passage-body Put returns ErrBodyStoreRequired, treated as a deployment fault that stops the ingest instead of skipping the document."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/doc/entities.go",
+    "symbol": "ErrBodyStoreRequired",
+    "line": 467,
+    "why": "Sentinel error doc-source and the object-store handler use to stop an ingest pass when the body store is missing."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "handler/doc/entities.go",
+    "symbol": "offloadPassageBody",
+    "line": 450,
+    "why": "Passage bodies are only ever offloaded by handle; an error propagates, with no inline fallback."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/bodystore.go",
+    "symbol": "initBodyStore",
+    "line": 52,
+    "why": "For code, an unavailable store only logs a warning and sets bodyStoreDown; ast-source keeps running without offloading bodies."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/bodystore.go",
+    "symbol": "bodiesForResult",
+    "line": 87,
+    "why": "With no store it falls back to storelessBodies; an unreadable source file or a failed Put degrades that entity to no body (faulted) while the rest are offloaded."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/bodystore.go",
+    "symbol": "storelessBodies",
+    "line": 166,
+    "why": "When the store is down, every non-container entity is marked faulted rather than given body handles."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/bodystore.go",
+    "symbol": "faultedBodies",
+    "line": 175,
+    "why": "Marks entities faulted so they publish without body handles."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semsource",
+    "path": "processor/ast-source/bodystore.go",
+    "symbol": "codeBody",
+    "line": 72,
+    "why": "The faulted flag keeps an entity whose body offload failed off reconcile, so its still-valid stored handles are not deleted."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/doc-passage-chunking/spec.md",
+    "section": "Requirement: A document body is never silently unindexed",
+    "why": "Spec promise: the body store is mandatory for documents, startup fails loudly, and there is no inline fallback."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/doc-passage-chunking/spec.md",
+    "section": "Scenario: A passage body is offloaded, never inlined",
+    "why": "Spec promise that no triple carries a passage body inline."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "docs/migration/doc-passage-chunking.md",
+    "section": "Operational requirement",
+    "why": "States that the body store is now required for doc-source, where it used to warn and carry on."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/entity-publish-integrity/spec.md",
+    "section": "Scenario: A shared or faulted publish is not reconciled",
+    "why": "Spec promise that a publish whose store write failed sends no reconcile request (the code-side fault path)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/entitytext/body.go",
+    "symbol": "ReadBody",
+    "line": 38,
+    "why": "The one body read shared by all three paths: returns ErrNoStore, wraps ErrObjectNotFound or another failure, under a 10-second deadline."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/entitytext/body.go",
+    "symbol": "ErrNoStore",
+    "line": 21,
+    "why": "Sentinel for 'no store registered for this storage instance'."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/entity-text/spec.md",
+    "section": "Requirement: A body read's failures are told apart",
+    "why": "Spec promise that missing object, unregistered store and other failures are told apart."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-lexical/apply.go",
+    "symbol": "readState",
+    "line": 49,
+    "why": "Word search: sorts a failed body read into bodyMissing, bodyNoStore or bodyUnread, which sets retry and readiness."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-lexical/apply.go",
+    "symbol": "bodyMissing",
+    "line": 31,
+    "why": "The 'missing' body state: not a failure, retried only when the reference or text changes, or on restart."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-lexical/apply.go",
+    "symbol": "bodyUnread",
+    "line": 30,
+    "why": "The 'unread' body state: retried every repair pass and reported as degraded body_unread."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-lexical/bodies.go",
+    "symbol": "bodyPath",
+    "line": 19,
+    "why": "The single body-read path the follower never waits for; entities are indexed by inline text first."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-lexical/spec.md",
+    "section": "Requirement: An offloaded body is read on one path with a bound",
+    "why": "Spec promise of four not-indexed states counted in bodies_not_indexed, none withholding search."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-lexical/spec.md",
+    "section": "Requirement: Each body state is retried and reported by its cause",
+    "why": "Spec promise: unread is retried and degraded, missing and no store are not failures; includes the store-fails-then-recovers scenarios."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-lexical/README.md",
+    "section": "Entity text and offloaded bodies",
+    "why": "Table of queued, unread, missing and no_store states with their 30-second retry and 10-second deadline behaviour."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/embedding/worker.go",
+    "symbol": "getSourceText",
+    "line": 703,
+    "why": "Meaning search: ErrNoStore falls back to embedding the inline identity text only; any other read error goes up and fails the record."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "graph/embedding/worker.go",
+    "symbol": "fetchTextFromStorage",
+    "line": 747,
+    "why": "Counts content_unresolved (warns once) for an unregistered store, or content_resolve_error for a registered store that fails."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/graph-embedding/spec.md",
+    "section": "Requirement: A body store that hangs frees the Worker's lane",
+    "why": "Spec promise: a failed body read fails the record with content_error without withholding search, and the lane moves on."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/063-store-substrate-and-resolver.md",
+    "section": "Status",
+    "why": "Binding ruling: an unregistered store excludes only the body and is not a failure; an Open or Read error on a resolved store is a real content failure."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "docs/adr/063-store-substrate-and-resolver.md",
+    "section": "Read contract (raw body, not envelope)",
+    "why": "Keeps content_unresolved (store not registered) separate from content_resolve_error (store failed)."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "processor/graph-embedding/README.md",
+    "section": "Text",
+    "why": "States that with no store registered only the inline text is embedded and content_unresolved_total counts it."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "nodeFor",
+    "line": 352,
+    "why": "Quoting answer: the node ships with an empty body and body_reason not_found (missing object) or error (other fault, or no body reader wired in)."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/engine_lens.go",
+    "symbol": "reportBodyFailure",
+    "why": "Sets the node's body_reason, logs a warning and counts body_hydration_failures_total."
+   },
+   {
+    "kind": "code",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/contract.go",
+    "symbol": "Node",
+    "line": 99,
+    "why": "BodyReason field contract: a missing body is a partial-result signal that never holds back the answer or creates a miss."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/README.md",
+    "section": "The response says what it left out",
+    "why": "States that body_reason (not_found or error) is set and the node still ships, and that bodies_not_indexed reports bodies the word index lacked."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "pkg/fusion/README.md",
+    "section": "Logs and counters",
+    "why": "A body that cannot be loaded logs a warning and adds to semengine_fusion_body_hydration_failures_total{reason}."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/fusion/spec.md",
+    "section": "Requirement: An answer that read nothing is deferred, never a miss",
+    "why": "Spec promise: only when no seed can be read is the answer held back as all_seeds_unhydrated."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/fusion/spec.md",
+    "section": "Requirement: An NL answer reports what the word index left out",
+    "why": "Spec promise that answers carry bodies_not_indexed for entities found only by their inline text."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semengine",
+    "path": "openspec/specs/fusion/spec.md",
+    "section": "Scenario: No registry",
+    "why": "Spec scenario: a failed body load still carries body_reason even without a metrics registry."
+   },
+   {
+    "kind": "doc",
+    "repository": "github-com-c360studio-semsource",
+    "path": "openspec/specs/mcp-gateway-contract/spec.md",
+    "section": "Requirement: A handle answers its one node with its body",
+    "why": "Semsource consumer spec: a handle returns its body when it loads and its body_reason otherwise (the 'keeps its reason' scenario was seen by title only)."
+   }
+  ]
+ },
+ "cut": 0,
+ "calls": 20,
+ "tools": {
+  "code_context": 4,
+  "code_search": 6,
+  "doc_context": 8,
+  "graph_search": 2
+ },
+ "bytes": 225152,
+ "cost_usd": 1.139837,
+ "usage": {
+  "input_tokens": 24,
+  "cache_creation_input_tokens": 105413,
+  "cache_read_input_tokens": 591685,
+  "output_tokens": 8905,
+  "output_tokens_details": {
+   "thinking_tokens": 703
+  },
+  "server_tool_use": {
+   "web_search_requests": 0,
+   "web_fetch_requests": 0
+  },
+  "service_tier": "standard",
+  "cache_creation": {
+   "ephemeral_1h_input_tokens": 105413,
+   "ephemeral_5m_input_tokens": 0
+  },
+  "inference_geo": "global",
+  "iterations": [],
+  "speed": "standard",
+  "fallback_credit": null
+ },
+ "turns": 22,
+ "seconds": 91,
+ "ended": "completed",
+ "model": "claude-opus-5-5",
+ "effort": "medium",
+ "claude_code": "2.1.358",
+ "stub": false
+}
