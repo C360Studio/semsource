@@ -56,7 +56,7 @@ const (
 // splitter bounds, matching defaultBounds. Held here so a bounds change is a
 // visible edit to the harness rather than a silent change of what it measures.
 const (
-	boundCeiling = 1500
+	boundCeiling = 2000
 	boundFloor   = 400
 	boundHardMax = 3500
 )
