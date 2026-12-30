@@ -94,13 +94,14 @@ The Tier 0 against Tier 1 comparison on a current release image is
 [#678](https://github.com/C360Studio/semsource/issues/678).
 
 **Document passages and the model's window.** The default model reads 512 tokens, about 2,000 characters of prose,
-and embeds only the start of a longer text. The doc source divides prose at 1,500 bytes, so about 1% of Markdown
-passages run past the window: 26 of 2,577 in this repository and 55 of 4,531 in SemEngine alpha.18's docs. Most are
-long Markdown tables, which are not divided until 3,500 bytes
-([#840](https://github.com/C360Studio/semsource/issues/840)), and prose dense with identifiers; one passage here holds
-a code fence. The end of such a passage can be missed by semantic search, not by Tier 0 word search. Dividing at
-1,500 instead of 2,000 bytes changed no verdict at Tier 1
-([record](../../scripts/scorecard/results/SUMMARY-ab787-passage-target.md), #787).
+and embeds only the start of a longer text. The doc source divides prose at 2,000 bytes, so 5% to 7% of Markdown
+passages run past the window: 113 of 2,389 in this repository, 216 of 4,147 in SemEngine alpha.18's docs
+([record](../../scripts/scorecard/results/SUMMARY-ab787-passage-target.md), #787), and 599 of 8,534 (7.0%) in the sem\*
+scorecard corpus, where the model never reads 3.3% of the tokens. The end of such a passage can be missed by semantic
+search, not by Tier 0 word search. Long Markdown tables are not divided until 3,500 bytes
+([#840](https://github.com/C360Studio/semsource/issues/840)). Dividing at 1,500 bytes leaves 1% to 2% past the window,
+but it lost two answers at Tier 0 on the sem\* corpus and gained none
+([record](../../scripts/scorecard/results/SUMMARY-847-doc-splitter-tier0.md), #847).
 
 ### Enabling Tier 1
 

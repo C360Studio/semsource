@@ -12,7 +12,7 @@ import (
 // fact a query asked for scored 0.6569 inside it against 0.8133 alone — losing to
 // a workaround value in a different section entirely.
 //
-// The block is UNDER the 1,500-byte ceiling, so no size-based path could ever reach it.
+// The block is UNDER the 2,000-byte ceiling, so no size-based path could ever reach it.
 // These tests pin the trigger that does.
 //
 // spec: doc-passage-chunking / Splitting is deterministic and respects document structure

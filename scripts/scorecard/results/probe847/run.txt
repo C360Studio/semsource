@@ -1,0 +1,23 @@
+23:48:47 waiting for phase=ready + index.ready + embedding (ready or disabled) + doc_links ...
+00:05:33 ready — total_entities=50849
+00:05:35 R01   relationship code_impact   correct    nodes=1   body=90      top=90      
+00:05:38 R02   relationship code_impact   correct    nodes=1   body=145     top=145     
+00:05:38 R03   relationship code_context  miss       nodes=2   body=340     top=170     missing required: programmatic source-add api § consequences § what is out of scope for v1
+00:05:42 R04   relationship doc_context   correct    nodes=20  body=21872   top=801     
+00:05:43 R05   relationship graph_search  miss       nodes=0   body=0       top=0       missing required: v0.1.0-alpha.8.0.20261127190819-b4def727267a
+00:05:43 R06   relationship graph_search  miss       nodes=0   body=0       top=0       none of expect_any present
+00:05:44 R07   relationship code_context  correct    nodes=2   body=1102    top=741     
+00:05:44 
+00:05:44 === probe847-c2000-rel-t0-B: 4/7  (repeats=3) ===
+00:05:44 relationship: 4/7
+00:05:44 
+00:05:44 --- evidence precision (doc bands) ---
+00:05:44 no doc-band questions in this set
+00:05:44 
+00:05:44 --- latency (first call per question; same-machine comparisons only) ---
+00:05:44 relationship: median 140 ms, p95 1223 ms (n=7)
+00:05:44 
+00:05:44 --- context cost (first call per question; tokens ~ bytes/4, estimate) ---
+00:05:44 relationship: total 95728 B (~23932 tok), mean 13675 B
+00:05:44 all bands: total 95728 B (~23932 tok)
+00:05:44 schema overhead (tools/list): 11027 B (~2756 tok), 9 tools — session-fixed, excluded from the figures above
