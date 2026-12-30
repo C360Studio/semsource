@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -268,10 +269,14 @@ func withoutBodies(raw []byte) []byte {
 // fits the reply, so 100 large entities (a multi-module release history) can
 // be refused as response_too_large where 25 fit. That refusal alone is retried
 // once at 25, the limit before #809; a second failure is returned as it came.
+//
+// A question about versions or dependencies then gets the dependencies it names
+// (addDependencyRows), read in what is left of one request timeout.
 func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in GraphSearchInput) (*mcp.CallToolResult, any, error) {
 	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
+	deadline := time.Now().Add(c.timeout())
 	resp, err := c.searchGraph(ctx, in.Query, gtypes.MaxSimilarityLimit)
 	if prefixlist.IsResponseTooLarge(err) {
 		resp, err = c.searchGraph(ctx, in.Query, maxGraphMatches)
@@ -287,6 +292,7 @@ func (c *Component) graphSearch(ctx context.Context, _ *mcp.CallToolRequest, in 
 	}
 	// An unreadable payload reports the unknown rung rather than failing the
 	// call, and says nothing about matches we cannot see.
+	c.addDependencyRows(ctx, deadline, in.Query, &result)
 	out, err := json.Marshal(result)
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal graph search result: %w", err)

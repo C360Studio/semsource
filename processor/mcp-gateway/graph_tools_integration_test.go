@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,7 +29,9 @@ import (
 	graphquery "github.com/c360studio/semengine/processor/graph-query"
 	"github.com/c360studio/semengine/types"
 
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/graph/prefixlist"
+	"github.com/c360studio/semsource/handler/cfgfile"
 	"github.com/c360studio/semsource/internal/natstest"
 	"github.com/c360studio/semsource/internal/testutil"
 	source "github.com/c360studio/semsource/source/vocabulary"
@@ -298,3 +302,71 @@ func startLifecycle(t *testing.T, name string, create func() (component.Discover
 		}
 	})
 }
+
+// TestIntegration_GraphSearchListsOnlyDeclaredDependencies runs the added
+// dependency rows through the real listing: go.mod dependencies as the config
+// handler records them, read back by pattern from a real graph-ingest. The one
+// marked stale is left out.
+// spec: graphrag-access / A dependency question lists the dependencies it names
+func TestIntegration_GraphSearchListsOnlyDeclaredDependencies(t *testing.T) {
+	tc, put := realGraphQuery(t)
+	dir := t.TempDir()
+	mod := "module example.com/app\n\ngo 1.27\n\nrequire (\n\tgithub.com/c360studio/semengine v0.1.0\n\tgithub.com/c360studio/semstreams v1.0.0\n\tgithub.com/google/uuid v1.6.0\n)\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	states, err := cfgfile.New(nil).IngestEntityStates(t.Context(), configDir{dir}, entityid.Authority{Org: "acme", Platform: "semsource"})
+	if err != nil {
+		t.Fatalf("ingest go.mod: %v", err)
+	}
+	written := 0
+	for _, s := range states {
+		e := gtypes.EntityState{ID: s.ID, Triples: s.Triples}
+		if entityTypeSegment(e.ID) == "dependency" {
+			written++
+			if dependencyName(e) == "github.com/c360studio/semstreams" {
+				e = markedStale(e)
+			}
+		}
+		for i := range e.Triples { // the publisher stamps what the handler records
+			e.Triples[i].Source, e.Triples[i].Timestamp = "test", time.Now().UTC()
+		}
+		put(e)
+	}
+	if written != 3 {
+		t.Fatalf("the handler recorded %d dependencies, want 3", written)
+	}
+
+	cs := connect(t, graphToolComponent(t, tc.Client))
+	var out graphSearchResult
+	var last string
+	if !testutil.WaitFor(t, 15*time.Second, func() bool {
+		res := callTool(t, cs, "graph_search", map[string]any{"query": r05})
+		last = res.Content[0].(*mcp.TextContent).Text
+		out = graphSearchResult{}
+		return !res.IsError && json.Unmarshal([]byte(last), &out) == nil && out.DependencyMatches != nil && out.DependencyMatches.Matched > 0
+	}) {
+		t.Fatalf("graph_search never listed a dependency; last result: %s", last)
+	}
+	d := out.DependencyMatches
+	if d.Matched != 1 || d.Shown != 1 || d.Error != "" {
+		t.Fatalf("dependency_matches = %+v, want the one declared dependency: %s", d, last)
+	}
+	row := out.Matches[len(out.Matches)-1]
+	if row.Properties[source.ConfigDepName] != "github.com/c360studio/semengine" || row.Properties[source.ConfigDepVersion] != "v0.1.0" || row.Repository == "" {
+		t.Errorf("added row = %+v, want semengine v0.1.0 with its repository", row)
+	}
+}
+
+// configDir is a config source rooted at one directory.
+type configDir struct{ path string }
+
+func (c configDir) GetType() string             { return "config" }
+func (c configDir) GetPath() string             { return c.path }
+func (c configDir) GetPaths() []string          { return nil }
+func (c configDir) GetURL() string              { return "" }
+func (c configDir) GetBranch() string           { return "" }
+func (c configDir) IsWatchEnabled() bool        { return false }
+func (c configDir) GetKeyframeMode() string     { return "" }
+func (c configDir) GetKeyframeInterval() string { return "" }
+func (c configDir) GetSceneThreshold() float64  { return 0 }

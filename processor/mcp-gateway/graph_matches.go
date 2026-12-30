@@ -364,6 +364,8 @@ func truncateValue(v string) string {
 // (a time range, an area, a count) and whether it was applied. Merge is the
 // substrate's tier 1 merge step, verbatim: honoured false means the matches
 // are the word list alone, and it is never dropped. Tier 0 sends none.
+// DependencyMatches is set when the question was one addDependencyRows answers;
+// its rows end the match list, and TotalMatches and Truncated do not count them.
 type graphSearchResult struct {
 	Retrieval          retrievalDisclosure       `json:"retrieval"`
 	Merge              *gtypes.GlobalSearchHint  `json:"merge,omitempty"`
@@ -371,6 +373,7 @@ type graphSearchResult struct {
 	Matches            []graphMatch              `json:"matches"`
 	TotalMatches       int                       `json:"total_matches"`
 	Truncated          bool                      `json:"truncated"`
+	DependencyMatches  *dependencyMatches        `json:"dependency_matches,omitempty"`
 	CommunitySummaries []communitySummary        `json:"community_summaries,omitempty"`
 	Entity             *graphMatch               `json:"entity,omitempty"`
 	Path               *gtypes.PathSearchData    `json:"path,omitempty"`
