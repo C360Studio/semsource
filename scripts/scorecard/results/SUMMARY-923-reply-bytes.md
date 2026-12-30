@@ -2,8 +2,8 @@
 
 **No option that keeps every found entry makes SemSource cheaper than `grep` plus `gopls` on the sem\* inventory.** Its
 replies cost 2.8 to 2.9 times the baseline's bytes. Removing repeated and unused fields brings that to about 2.0, grouping
-rows by file to 1.6, and text instead of JSON to 1.3. Parity needs shorter lists as well, and those lose 2 or 3 entries
-on `main` and drop the score below its mark of 60.
+rows by file to 1.6, and text instead of JSON to 1.3. Parity needs shorter lists as well, and those lose three
+entries at each tier on `main` (61 to 58 at Tier 0, 60 to 57 at Tier 1), below the mark of 60.
 
 **Charging the baseline for files it would read does not settle it either.** Charged to both ways, SemSource still costs
 more. An agent that did its own reading on beta.19 also spent less with `grep` and a language server.
@@ -97,8 +97,14 @@ Two questions carry the worst ratios because the baseline is tiny there: I02 is 
 
 ### 1. Cut the replies
 
-Bytes and ratio are for `main`. "Saved" is Tier 0 / Tier 1. Each rewritten answer was graded again by the unchanged
-grader; no option adds a wrong claim. Savings overlap, so single rows do not add up to the combined ones.
+Bytes and ratio are for `main`. "Saved" is Tier 0 / Tier 1. Savings overlap, so single rows do not add up to the combined ones.
+
+**What was graded.** Entries lost and wrong claims come from the unchanged grader, run after fields and rows are left out but
+before IDs are shortened and before rows are grouped or written as text. They assume that those last steps keep the same
+evidence, and keep each list of dependents joined to its symbol. So C to F were not graded in their final form, and the
+grader cannot read those layouts today. No option adds a wrong claim on that basis. For B, the reviewer of PR #934
+[graded the replies with their short IDs](https://github.com/C360Studio/semsource/pull/934#issuecomment-8230029541) on all
+12 inputs: every score was unchanged, with zero wrong assertions.
 
 | Option | Saved | Ratio | Entries lost, Tier 0 | Entries lost, Tier 1 |
 | --- | ---: | ---: | --- | --- |

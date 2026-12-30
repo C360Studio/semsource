@@ -1,6 +1,7 @@
 # Reply-byte tables (#923)
 
 Printed by [`reply-bytes.py`](../../reply-bytes.py); the reading is in [`SUMMARY-923-reply-bytes.md`](../SUMMARY-923-reply-bytes.md).
+Found, lost and wrong are graded before IDs are shortened and before the final layout, so C to F are not graded as laid out.
 
 ## beta20-rel-t0-inventory
 
