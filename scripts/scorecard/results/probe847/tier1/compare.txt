@@ -1,0 +1,28 @@
+questions_version: 2006
+
+way         beta20-rel-t1-inventory   probe847-c2000-rel-t1-inventory
+grep-gopls  63/74  0 wrong  75017 B   63/74  0 wrong  75017 B
+semsource   60/74  0 wrong  207339 B  60/74  0 wrong  206889 B
+
+latency against beta20-rel-t1-inventory: fails at 1.5 times the median and 500 ms slower, both together:
+  probe847-c2000-rel-t1-inventory: 16 judged, 0 materially slower
+
+questions_version: 2001
+
+band          beta20-rel-t1-B (B)        probe847-c2000-rel-t1-B (B)
+relationship  4/7  91106 B               4/7  96789 B
+TOTAL         4/7  91106 B (~22776 tok)  4/7  96789 B (~24197 tok)
+
+latency, median/p95 ms per band (first call per question; same-machine comparisons only):
+band          beta20-rel-t1-B (B)  probe847-c2000-rel-t1-B (B)
+relationship  151 / 1466 ms        174 / 1517 ms
+ALL           151 / 1466 ms        174 / 1517 ms
+  beta20-rel-t1-B: measured on x86_64/Darwin
+  probe847-c2000-rel-t1-B: measured on x86_64/Darwin
+
+session-fixed schema overhead (excluded from figures above):
+  beta20-rel-t1-B: 11027 B (~2756 tok), 9 tools
+  probe847-c2000-rel-t1-B: 11027 B (~2756 tok), 9 tools
+
+latency against beta20-rel-t1-B: fails at 1.5 times the median and 500 ms slower, both together:
+  probe847-c2000-rel-t1-B: 7 judged, 0 materially slower

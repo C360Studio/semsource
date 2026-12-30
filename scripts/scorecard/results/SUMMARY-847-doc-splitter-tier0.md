@@ -4,7 +4,10 @@
 finds both entries again and scores 61 of 74 on the sem\* inventory at Tier 0, against 59. The mark is 60. No other entry
 changes, and there are 0 wrong assertions.
 
-**Date:** 2026-12-29/30 (UTC). **Machine:** the Intel Mac mini, one stack, from an empty store, one run.
+**Decision (owner, 2026-12-29): go back to 2,000 bytes.** At Tier 1 that build scores 60 of 74, the same entries as
+beta.20, so the inventory reaches its mark at both tiers. At Tier 1 it does so with no entry to spare.
+
+**Date:** 2026-12-29/30 (UTC). **Machine:** the Intel Mac mini, one stack at a time, each from an empty store, one run per tier.
 
 ## The comparison
 
@@ -19,6 +22,28 @@ changes, and there are 0 wrong assertions.
 
 **The SemEngine pin is not the cause.** The #796 run lost both entries on alpha.18, the pin beta.19 used, and
 `graph/lexical` and `pkg/fusion` differ between alpha.18 and v0.1.0-beta.1 only in test files.
+
+### Tier 1
+
+| Leg | Target | sem\* inventory | Wrong | Relationship band |
+| --- | --- | --- | --- | --- |
+| beta.20 | 1,500 B | 60 | 0 | 4 of 7 |
+| this change (PR #932) | 2,000 B | **60** | 0 | 4 of 7 |
+
+Every entry has the same verdict on both sides. I01 D2 and I08 D1 stay missed at Tier 1, as they were on beta.19. No call
+is materially slower ([`compare.txt`](probe847/tier1/compare.txt)).
+
+## What an existing store needs
+
+Read from the code, not run on a kept store.
+
+- **It starts without a reseed.** Every document is published again at boot, and a passage's ID is its path and number, so
+  passages with the same number are overwritten.
+- **A document that now has fewer passages leaves its last ones behind.** For a watched source, the sweep after the seed
+  marks them stale. That lowers their rank but keeps them in the word index, where they can still take some of the 40
+  places. With `watch: false` there is no sweep, so they stay current and repeat text.
+- **So reseed from an empty store** a store written at 1,500 bytes (beta.20, or `main` since #839). The scores here are
+  from empty stores. beta.19 and earlier already need a clean reseed for beta.20.
 
 ## Why a smaller target loses them
 
@@ -41,20 +66,20 @@ Markdown passages, title included.
 
 | Target | I01 D2 rank | I08 D1 rank | Passages over the model's 512 tokens | Tokens the model never reads |
 | ---: | ---: | ---: | --- | --- |
-| 1,500 (now) | 34 | 43 | 178 of 9,440 (1.9%) | 1.7% |
+| 1,500 (beta.20) | 34 | 43 | 178 of 9,440 (1.9%) | 1.7% |
 | 1,600 | 31 | 40 | 222 of 9,210 (2.4%) | 1.9% |
 | 1,700 | 31 | 38 | 308 of 8,992 (3.4%) | 2.1% |
 | 1,800 | 30 | 36 | 402 of 8,813 (4.6%) | 2.4% |
-| 2,000 (beta.19) | 30 | 36 | 599 of 8,534 (7.0%) | 3.3% |
+| 2,000 (beta.19, and now) | 30 | 36 | 599 of 8,534 (7.0%) | 3.3% |
 
 A cap on passages per document was modelled too, at 1,500 bytes. Ten per document moves I08 D1 from 43 to 29 and leaves
 I01 D2 where it is.
 
 ## Not covered
 
-- **Tier 1 at 2,000 bytes on this code.** Tier 1 missed both entries on beta.19, which used 2,000, so no gain is expected
-  there. #839's own A/B tied at 34 of 36 on the dogfood corpus.
-- **Run-to-run variance.** One run per side.
+- **The dogfood and OSH corpora.** Neither was rerun at 2,000 bytes. #839's own A/B tied at 34 of 36 on dogfood.
+- **A kept store.** See above.
+- **Run-to-run variance.** One run per side, and Tier 1 is exactly at the mark.
 - **1,600 to 1,800 bytes on a live stack.** Only modelled. The model's code is not committed.
 
 ## How it ran
@@ -62,3 +87,7 @@ I01 D2 where it is.
 [`run-legs.sh`](tier0-vs-tier1-beta19/run-legs.sh), leg `rel-t0`, with the beta.20 overlay. The image was the beta.20 image
 with its binary replaced by one built from 351104fc with `defaultBounds.ceiling` at 2000. Ready after 16 min 52 s; free
 disk was 11.6 GiB at its lowest. The stack and its volume were removed.
+
+Tier 1 was leg `rel-t1`, with the image built the same way from this change (4d3d7c83). Ready after 63 min 9 s; free disk
+was 12.0 GiB at its lowest. Evidence is in [`probe847/tier1/`](probe847/tier1/). Both stacks, their volumes and images
+were removed.
