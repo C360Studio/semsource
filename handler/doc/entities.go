@@ -155,7 +155,7 @@ type PassageEntity struct {
 // passage the way a content-derived or heading-derived ID would. The raw name
 // splits at its last '#', since an ordinal has none.
 func passageEntityID(authority entityid.Authority, system, filePath string, ordinal int) (string, error) {
-	return authority.BuildEncoded(system, "web", "chunk", filePath+"#"+fmt.Sprintf("%04d", ordinal))
+	return authority.BuildEncoded(system, "web", "chunk", entityid.PassageName(filePath, ordinal))
 }
 
 // passageTitle qualifies a passage's title with its parent's and the passage's
