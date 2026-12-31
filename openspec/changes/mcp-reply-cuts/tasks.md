@@ -39,5 +39,5 @@ at 15 GiB free, stop at 11, remove only what the run created.
 
 ## 4. Close
 
-- [ ] 4.1 `task verify`, integration tests with `-race`, `scripts/ateam test-spec --base origin/main`, specialist review.
+- [x] 4.1 `task verify`, integration tests with `-race`, `scripts/ateam test-spec --base origin/main`, specialist review.
 - [ ] 4.2 Archive this change after the approving review record.
