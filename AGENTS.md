@@ -26,7 +26,7 @@ semsource add [type]        # Add a source (interactive or with flags)
 semsource remove            # Remove a source (interactive or --index N)
 semsource sources           # List configured sources
 semsource validate          # Check config without starting
-semsource version           # Print version
+semsource version           # Print version and commit
 ```
 
 Non-interactive: `semsource add ast --path ./src --language go --watch`, `semsource remove --index 2`. Bare

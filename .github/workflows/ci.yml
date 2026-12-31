@@ -479,7 +479,7 @@ jobs:
     outputs:
       digest: ${{ steps.build.outputs.digest }}
       tags: ${{ steps.meta.outputs.tags }}
-      version: ${{ steps.meta.outputs.version }}
+      version_line: ${{ steps.identity.outputs.line }}
     permissions:
       contents: read
       packages: write
@@ -488,7 +488,32 @@ jobs:
     # pre-release beta tag).
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     steps:
+      # Go derives the version from the tags behind this commit (#470).
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Download modules, retrying a transient proxy failure
+        run: sh scripts/go-mod-download.sh
+
+      # The line the image must print, from the checkout that is its build
+      # context: a tag pushed while the image builds would change the answer in
+      # any later checkout of the same commit (#470).
+      - name: Compute the version the image must report
+        id: identity
+        run: |
+          go build -o "$RUNNER_TEMP/semsource" ./cmd/semsource
+          line=$("$RUNNER_TEMP/semsource" version)
+          echo "$line"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$line" != "semsource $GITHUB_REF_NAME ($(git rev-parse HEAD))" ]; then
+            echo "want version $GITHUB_REF_NAME at $(git rev-parse HEAD)" >&2
+            exit 1
+          fi
+          echo "line=$line" >>"$GITHUB_OUTPUT"
 
       - uses: docker/login-action@v4
         with:
@@ -503,9 +528,9 @@ jobs:
           # type=ref,event=tag is the git tag verbatim (v1.0.0-beta.N), as the
           # UI image publishes. type=semver drops every pattern but {{version}}
           # on a prerelease (#402), so a v-prefixed semver pattern emits nothing.
-          # outputs.version is the highest-priority tag: latest is lowered below
-          # type=sha (100), so a main build reports its short sha, not latest
-          # (#858); a tag build still reports the semver (900).
+          # The highest-priority tag becomes the image's version label: latest is
+          # lowered below type=sha (100), so a main image is labelled with its
+          # short sha, not latest (#858); a tag image with the semver (900).
           tags: |
             type=raw,value=latest,enable={{is_default_branch}},priority=50
             type=sha,prefix=
@@ -522,10 +547,6 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          # Inject the resolved version into the binary. On a tag build this is
-          # the semver (e.g. 1.0.0-beta.1); on main it is the short sha.
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
@@ -585,7 +606,7 @@ jobs:
       - name: Core profile smoke on the published image
         env:
           SEMSOURCE_SMOKE_IMAGE: ${{ env.IMAGE }}
-          SEMSOURCE_SMOKE_VERSION: ${{ needs.build-and-push.outputs.version }}
+          SEMSOURCE_SMOKE_VERSION_LINE: ${{ needs.build-and-push.outputs.version_line }}
         run: ./scripts/core-profile-smoke.sh
 
   # Each platform builds on its own native runner and pushes by digest; the

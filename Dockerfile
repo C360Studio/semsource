@@ -10,17 +10,17 @@ COPY scripts/go-mod-download.sh ./scripts/
 RUN ./scripts/go-mod-download.sh
 
 COPY . .
-# VERSION is injected into `semsource version` and the startup log. Precedence:
-# explicit arg (CI passes the release tag — see .github/workflows/ci.yml) >
-# `git describe` when the build context carries .git (a plain
-# `docker compose up --build`) > "dev" (e.g. a tarball context). A support
-# bundle from a compose install must identify its build, not say "dev".
-ARG VERSION=dev
-RUN if [ "$VERSION" = "dev" ] && [ -d .git ]; then \
-    VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev); \
+# The Go toolchain stamps version and commit from .git, exactly as a native
+# build does, so every build path reports the same identity (#470). Tracked files
+# .dockerignore leaves out would read as deletions and mark the build +dirty, so
+# git is told to ignore them; an edited file still marks it. A context whose .git
+# is missing or unusable (a tarball, a linked worktree) builds as "dev".
+RUN if git rev-parse HEAD >/dev/null 2>&1; then \
+    git ls-files --deleted -z | git update-index -z --assume-unchanged --stdin; \
+    else export GOFLAGS=-buildvcs=false; \
     fi && \
     CGO_ENABLED=1 go build \
-    -ldflags="-s -w -linkmode external -extldflags '-static' -X main.version=${VERSION}" \
+    -ldflags="-s -w -linkmode external -extldflags '-static'" \
     -o /bin/semsource ./cmd/semsource
 
 # --- Runtime ---
