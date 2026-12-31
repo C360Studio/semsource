@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,6 +83,16 @@ func Add(term *Term, configPath string, args []string) error {
 	opts := sourcespawn.Options{Org: cfg.Namespace, WorkspaceDir: cfg.WorkspaceDir, MediaStoreDir: cfg.MediaStoreDir}
 	if err := sourcespawn.CheckDeclaredBranches(prospective, opts); err != nil {
 		return err
+	}
+
+	// Likewise a url source whose component would replace a listed one (#500).
+	// Only url sources are compared: a clash of other kinds already in the file
+	// is `semsource validate`'s to report, not this add's.
+	if entry.Type == "url" {
+		urls := slices.DeleteFunc(slices.Clone(prospective), func(s config.SourceEntry) bool { return s.Type != "url" })
+		if err := sourcespawn.CheckSourceCollisions(context.Background(), urls, opts); err != nil {
+			return err
+		}
 	}
 
 	cfg.Sources = prospective
