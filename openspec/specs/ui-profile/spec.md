@@ -142,10 +142,9 @@ reachability, accessible result/detail navigation, and the advertised graph stat
 SemSource backend. The headless smoke SHALL prove the same backend starts and serves its non-UI
 contracts without any UI artifact.
 
-Pull requests SHALL run release-verifier contract tests, and, when they change `ui/`, `test/ui/` or
-the CI workflow, locked UI quality/browser gates and clean production-image verification, without
-publishing. Pushes to `main` and release tags SHALL always run all of them before publishing. Only
-trusted pushes to `main` or a valid `v`-prefixed SemVer tag SHALL receive package-write permission and publish the SemSource-owned image
+Pull requests SHALL run locked UI quality/browser gates, clean production-image verification, and
+release-verifier contract tests without publishing. Only trusted pushes to `main` or a valid
+`v`-prefixed SemVer tag SHALL receive package-write permission and publish the SemSource-owned image
 to `ghcr.io/c360studio/semsource-ui` for `linux/amd64` and `linux/arm64`. Each platform SHALL be
 built on a runner of that architecture, never under emulation, and pushed by digest without a tag; a
 separate merge step SHALL tag the multi-platform index only when exactly one valid digest per required
@@ -176,17 +175,9 @@ GitHub Actions run URL and attempt; failure SHALL preserve actionable profile di
 
 #### Scenario: Pull request validates without publishing
 
-- **WHEN** a pull request that changes `ui/`, `test/ui/` or the CI workflow runs CI
+- **WHEN** a pull request runs CI
 - **THEN** UI quality, browser, clean-image, and release-verifier contract gates run
 - **AND** no UI image is published and the job has no package-write permission
-
-#### Scenario: Pull request without a UI change skips the UI gates
-
-- **GIVEN** a pull request that changes nothing under `ui/` or `test/ui/`, nor the CI workflow
-- **WHEN** it runs CI
-- **THEN** the UI quality, browser and clean-image steps are skipped and `Required` can still pass
-- **AND** release-verifier contract gates run
-- **AND** an error while deciding runs the UI gates instead of skipping them
 
 #### Scenario: Trusted main publication is derived deterministically
 
@@ -234,3 +225,4 @@ GitHub Actions run URL and attempt; failure SHALL preserve actionable profile di
 - **THEN** `linux/amd64` and `linux/arm64` each build on a native runner without QEMU and push by digest
 - **AND** the tagged index is created only from exactly one valid digest per platform
 - **AND** a missing, malformed, or extra digest, or a tag outside the repository, publishes nothing
+
