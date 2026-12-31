@@ -1,0 +1,3 @@
+nats_data_kb 270884
+sem931-semsource-1 1.18GB (virtual 1.74GB)
+sem931-nats-1 20.5kB (virtual 31.6MB)
