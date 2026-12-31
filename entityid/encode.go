@@ -49,6 +49,13 @@ func EncodeInstance(raw string) string {
 	return b.String()
 }
 
+// PassageName is the name a document passage's ID encodes: its document's path
+// and its ordinal. handler/doc mints the ID from it, and the MCP gateway
+// rebuilds the ID from a short one.
+func PassageName(filePath string, ordinal int) string {
+	return fmt.Sprintf("%s#%04d", filePath, ordinal)
+}
+
 // BuildEncoded builds a 6-part ID whose instance is EncodeInstance(raw). When
 // that ID exceeds the byte limit, the instance becomes digestPrefix plus the
 // full SHA-256 of raw; if even that does not fit, it returns

@@ -16,6 +16,8 @@ import (
 
 	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/natsclient"
+
+	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/internal/graphstatus"
 )
 
@@ -31,7 +33,9 @@ type Component struct {
 	// file at every boot and is not part of Config, which the config bucket
 	// retains past an edit of the file (#505).
 	allowedRoots []string
-	client       *natsclient.Client
+	// authority is this deployment's, the one short IDs leave out.
+	authority entityid.Authority
+	client    *natsclient.Client
 	// graphStatus reads ADR-083 readiness envelopes from GRAPH_STATUS, which
 	// replaced the removed graph.index/embedding.query.status subjects.
 	graphStatus *graphstatus.Reader
@@ -69,6 +73,7 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies, allowe
 		name:         "mcp-gateway",
 		config:       cfg,
 		allowedRoots: allowedRoots,
+		authority:    entityid.Authority{Org: deps.Platform.Org, Platform: deps.Platform.Platform},
 		client:       deps.NATSClient,
 		graphStatus:  graphstatus.New(deps.NATSClient),
 		apiToken:     os.Getenv("SEMSOURCE_API_TOKEN"),
@@ -105,7 +110,7 @@ func (c *Component) buildServer() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_impact",
 		InputSchema: impactInputSchema(),
-		Description: "Reverse-dependency closure of a symbol: what breaks if you change it. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a miss suggests near matches). Returns closure counts (impact.nodes/files; truncated = lower bound) and, per resolved node handle, a page of its direct dependents in `dependents`: production before tests, each with role, path, line, handle, repository and test. Follow next_offset for the rest; complete true means the list is whole: every read succeeded and the index records every use of that language and kind; otherwise some may be missing, and note says what a read left out and names uses the index does not link. Go omits interface and promoted method calls and most local-receiver calls; locals from an in-repo function's result resolve, and in same-package tests also from typed parameter fields. Go implemented_by is partial too (declared methods only). A miss while index.ready is false (source_status) means the index is catching up.",
+		Description: "Reverse-dependency closure of a symbol: what breaks if you change it. No body: pass a handle to code_context. Each node names its `repository`; `repository` limits where the lookup starts, never which dependents are named. Symbol lookup is byte-exact on the name (a miss suggests near matches). Returns closure counts (impact.nodes/files; truncated = lower bound) and, per resolved node handle, a page of its direct dependents in `dependents`: production before tests, each with role, path, line, handle, repository and test. Follow next_offset for the rest; complete true means the list is whole: every read succeeded and the index records every use of that language and kind; otherwise some may be missing, and note says what a read left out and names uses the index does not link. Go omits interface and promoted method calls and most local-receiver calls; locals from an in-repo function's result resolve, and in same-package tests also from typed parameter fields. Go implemented_by is partial too (declared methods only). A miss while index.ready is false (source_status) means the index is catching up.",
 	}, c.codeImpact)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_search",
@@ -113,7 +118,7 @@ func (c *Component) buildServer() *mcp.Server {
 	}, c.codeSearch)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "doc_context",
-		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Returns headings (name, path, fragment, handle); `bodies` adds bodies, or pass a handle as query. With bodies, a passage's relations name the code it `mentions`; `unlinked_mentions` lists its mentions that link to no code. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
+		Description: "Fused doc context (READMEs/ADRs/prose) for a query: the intended design, not just code. Returns headings (name, path, handle); `bodies` adds bodies, or pass a handle as query. With bodies, a passage's relations name the code it `mentions`; `unlinked_mentions` lists its mentions that link to no code. Each node names its `repository`; pass `repository` to start only from one. Tier 1: `provenance` (embedding|lexical) names the seeds; `similarity` is a rank score ≤2/61 when merged, else the word score; `merge.honoured` says if it merged.",
 	}, c.docContext)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "code_changes",

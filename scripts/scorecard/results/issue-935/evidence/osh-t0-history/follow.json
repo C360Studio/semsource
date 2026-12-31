@@ -1,0 +1,15 @@
+{
+ "load_1m": 2.92,
+ "ids": 202,
+ "short": 202,
+ "answered_first": 202,
+ "refused_first": 0,
+ "failed": [],
+ "time": {
+  "pairs": 41,
+  "median_short_ms": 20.8,
+  "median_full_ms": 18.0,
+  "median_added_ms": 2.8,
+  "most_added_ms": 10.1
+ }
+}
