@@ -12,15 +12,17 @@
   `main` (`ParseGradle` never returns an error).
 - [ ] 1.3 A module file named after its module, and the untyped `Ingest` path giving three files in one folder three
   instances (`handler.go:565`).
-- [ ] 1.4 Integration: a watched `common.gradle` edit yields the seed's IDs (`handler_integration_test.go:163`).
+- [ ] 1.4 Integration: a watched `common.gradle` edit yields the seed's IDs (`handler_integration_test.go:163`), and a
+  broken save after a good one publishes no states.
 - [ ] 1.5 `build.gradle` IDs, titles and facts are unchanged: the existing pinned tests pass unedited.
 
 ## 2. Implementation (`handler/cfgfile`)
 
-- [ ] 2.1 One file-name predicate at the three admission sites and both dispatch switches (D1).
+- [ ] 2.1 One file-name predicate at the three admission sites and both dispatch switches (D1); a deleted
+  `.gradle` cache folder does not match.
 - [ ] 2.2 Script naming, and no artifact fact, in the typed and untyped builders (D2).
 - [ ] 2.3 `ParseGradle` returns an error when the scanner loses its place or the line reader fails (D3).
-- [ ] 2.4 Comments and the schema description that list the files read (`processor/cfgfile-source/config.go:2`, `:19`,
+- [ ] 2.4 The two "parse build.gradle failed" log lines (`entities.go:822`, `handler.go:568`), comments and the schema description that list the files read (`processor/cfgfile-source/config.go:2`, `:19`,
   `source/vocabulary/config.go`), and the capability's Purpose line.
 
 ## 3. Verification (no gate file is touched)

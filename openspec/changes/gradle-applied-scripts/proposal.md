@@ -41,9 +41,10 @@ Approving accepts the recommended option of each decision unless you name anothe
 - **A script's dependencies belong to the script (recommended).** "What declares XMLUnit?" answers `common.gradle`. It
   does not answer "which modules use XMLUnit?", because only running Gradle can tell. Alternatives: attach them to the
   build that applies the script, or to every module. Both would state something the file does not say.
-- **A file that cannot be read whole counts as unreadable (recommended).** While someone saves a half-finished edit,
-  the last good facts stay and a warning is logged. Today the shorter list is taken as complete and live dependencies
-  are marked removed. None of the 286 files checked fails this rule. Alternative: apply it to the new scripts
+- **A file with an unclosed block or comment, or a stray closing brace, counts as unreadable (recommended).** Saved
+  half-finished like that, it keeps its last good facts and a warning is logged. Today the shorter list is taken as
+  complete and live dependencies are marked removed. A line saved with an unclosed quote is still skipped and marked
+  until the next good save, as today. None of the 286 files checked fails this rule. Alternative: apply it to the new scripts
   only, which leaves `build.gradle` with the fault.
 - **Version-catalog lines (`implementation libs.junit`) stay unread, as in `build.gradle` today (recommended).** Such a
   file still yields its other lines. Someone who moves a literal line into a catalog sees that dependency marked as no
@@ -52,5 +53,6 @@ Approving accepts the recommended option of each decision unless you name anothe
 
 ## Non-goals
 
-Kotlin scripts (#844), version catalogs, scripts applied from a URL, `settings.gradle`, recording which build applies a
+Kotlin scripts (#844), version catalogs, scripts applied from a URL, a declaration split over
+several lines or a `dependencies` block on one line (neither is read today; neither is in the files checked), `settings.gradle`, recording which build applies a
 script, and any evaluation of the build.

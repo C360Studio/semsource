@@ -7,7 +7,7 @@
 - Two switches dispatch on `"build.gradle"`: `handler.go:336` and `entities.go:707`.
 - `gradleEntityStates` (`entities.go:819`) names the project after its folder, or after the source for a root file. The
   untyped twin `gradleEntities` (`handler.go:565`) uses the folder name alone as the instance.
-- Every instance already carries a hash of the file's relative path (`declared`, `entities.go:861`), so entities of two
+- Every typed entity's instance already carries a hash of the file's relative path (`declared`, `entities.go:861`), so entities of two
   scripts in one folder cannot share an ID.
 - `ParseGradle` never returns an error. Each successful parse publishes a manifest entity listing what it declared
   (`entities.go:39`), and the staleness pass marks anything unlisted `declaration_removed`.
@@ -18,8 +18,8 @@ retrofit (286 files): no file ends with an open block or comment, and none has a
 
 ## Goals / Non-Goals
 
-Every literal declaration in a Groovy Gradle script reaches the graph once, under an entity whose claim is true, and an
-incomplete read is never taken as a removal. Non-goals are the proposal's.
+Every literal declaration in a Groovy Gradle script reaches the graph once, under an entity whose claim is true, and
+losing the scanner's place is never taken as a removal. D3 and D4 name what stays. Non-goals are the proposal's.
 
 ## Decisions
 
@@ -27,7 +27,7 @@ incomplete read is never taken as a removal. Non-goals are the proposal's.
 
 | Option | Finds | Cost |
 | --- | --- | --- |
-| **`*.gradle` except `settings.gradle` (recommended)** | all 1,101 | one predicate at the three sites; two entities per script that declares nothing |
+| **`*.gradle` except `settings.gradle` (recommended)** | all 1,101 | one predicate at the three sites, which needs a name before `.gradle` so the `.gradle` cache folder never matches; two entities per script that declares nothing |
 | Follow `apply from:` | osh-core's 6 and 4 of Spring's | cross-file parsing, a path evaluator (`"$rootDir/…"`, `file(…)`, `gradle.oshCoreDir + …` all occur), and a re-parse when the applying file changes |
 
 `settings.gradle` declares the project layout; its `buildscript` plugins are left out, as #845 asks.
@@ -60,6 +60,8 @@ or when the line reader itself fails. The caller already logs a warning and publ
 - **For every Gradle file (recommended).** A watched save in mid-edit is the ordinary case. The risk is a valid file the
   scanner misreads (a lone brace in a multi-line string), which would go from partly read to unread, with a warning. None
   occurs in the files measured.
+- Limit: quotes reset on each line, so a declaration saved with an unclosed quote is skipped without an error and marked
+  until the next good save. Failing on any open quote would reject valid `'''` strings.
 - For the new scripts only: no such risk, but two rules for one parser and `build.gradle` keeps its false removals.
 
 ### D4. Lines the grammar does not know
