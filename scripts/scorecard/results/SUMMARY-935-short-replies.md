@@ -66,6 +66,8 @@ same reply as its full ID.
   reproduced on the gateway's handler without this change's lookup being involved, and unique ids cured it.
 - **No agent was run.** That an agent passes a short ID back as it did full ones is expected, not measured.
 - **Every ID returned in these legs had a short form.** Those that keep the full one are covered by tests only.
+- **One rule changed after these runs.** Review found that a file name such as `python.component.ts` was taken for a short ID.
+  A code ID now needs a dash in its last part. All 756 code IDs returned here have one, so no reply above would change.
 - **One run per leg**, so small time differences are noise.
 - Free disk fell to 11.05 GiB on sem\* Tier 0, close to the 11 GiB guard, and stayed above 11.9 on the others.
 

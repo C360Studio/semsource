@@ -13,6 +13,10 @@ import (
 	"github.com/c360studio/semengine/pkg/errs"
 
 	"github.com/c360studio/semsource/entityid"
+	// The AST source registers every parser, as it does in the binary.
+	_ "github.com/c360studio/semsource/processor/ast-source"
+	"github.com/c360studio/semsource/source/ast"
+	"github.com/c360studio/semsource/source/fusion/lens/code"
 )
 
 const (
@@ -50,6 +54,7 @@ func TestShortIDForm(t *testing.T) {
 		{"folder", own + "code.folder.pkg", "pkg", own + "code.folder.pkg"},
 		{"another platform", "acme.other-9f.github-com-acme-svc.golang.function.main-go-Start", "main.go", "acme.other-9f.github-com-acme-svc.golang.function.main-go-Start"},
 		{"another org", "zeta.semsource-1a2b3c.github-com-acme-svc.golang.function.main-go-Start", "main.go", "zeta.semsource-1a2b3c.github-com-acme-svc.golang.function.main-go-Start"},
+		{"code that reads as a file name", own + "python.component.ts", ".ts", own + "python.component.ts"},
 		{"not an ID", "h", "main.go", "h"},
 	} {
 		if got := c.shortID(tc.id, tc.path); got != tc.want {
@@ -71,7 +76,11 @@ func TestShortIDRecognition(t *testing.T) {
 		{"README.md#3", false, true},
 		{"docs/guide.adoc#0", false, true},
 		{"java.util.List", false, false},
-		{"java.class.path", true, false}, // a type name in the middle: no symbol has it, and code_search never asks
+		{"java.class.path", false, false},
+		{"c.file.Close", false, false},
+		{"python.component.ts", false, false},
+		{"rust.module.ts", false, false},
+		{"golang.function.main-go-Gone", true, false},
 		{"java.io.tmpdir", false, false},
 		{"golang.function", false, false},
 		{"golang.function.main.go", false, false},
@@ -233,6 +242,64 @@ func TestShortIDIsRefusedNeverGuessed(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestFileNameIsNotAShortID: a file whose name reads language.type.extension is
+// still found by its name, by both code tools, with and without a repository. No
+// lookup is made, and the short ID the reply returns can be passed back.
+// spec: mcp-gateway-contract / A short ID answers exactly one entity or is refused
+func TestFileNameIsNotAShortID(t *testing.T) {
+	const name, short = "python.component.ts", "typescript.file.app-python-python-component-ts"
+	const id = shortAuthority + "github-com-acme-web." + short
+	for _, tool := range []string{"code_context", "code_impact"} {
+		for _, repository := range []string{"", "github-com-acme-web"} {
+			f := &lookupFusion{ids: `{"ids":["` + id + `"],"total":1}`,
+				fakeFusion: fakeFusion{reply: `{"nodes":[{"name":"` + name + `","handle":"` + id + `","path":"app/python/` + name + `"}]}`}}
+			c := shortIDComponent()
+			c.requestFn = f.request
+			cs := connect(t, c)
+			args := map[string]any{"query": name}
+			if repository != "" {
+				args["repository"] = repository
+			}
+			text := resultText(t, callTool(t, cs, tool, args))
+			if len(f.patterns) != 0 || len(f.requests) != 1 || !strings.Contains(f.requests[0], `"query":"`+name+`"`) ||
+				strings.Contains(f.requests[0], `"repository"`) != (repository != "") {
+				t.Fatalf("%s %v: looked up %v and sent %v, want the name sent on as given", tool, args, f.patterns, f.requests)
+			}
+			var reply struct {
+				Nodes []struct{ Name, Handle string }
+			}
+			if err := json.Unmarshal([]byte(text), &reply); err != nil || len(reply.Nodes) != 1 || reply.Nodes[0].Name != name || reply.Nodes[0].Handle != short {
+				t.Fatalf("%s %v: reply %s (%v), want the file with handle %s", tool, args, text, err, short)
+			}
+			args["query"] = reply.Nodes[0].Handle
+			_ = resultText(t, callTool(t, cs, tool, args))
+			if len(f.patterns) != 1 || len(f.requests) != 2 || !strings.Contains(f.requests[1], `"query":"`+id+`"`) {
+				t.Fatalf("%s %v: looked up %v and sent %v, want the file's full ID", tool, args, f.patterns, f.requests)
+			}
+		}
+	}
+}
+
+// TestNoSourceFileNameIsAShortID: whatever language and type its name starts
+// with, no file a parser reads is taken for a short ID.
+// spec: mcp-gateway-contract / A short ID answers exactly one entity or is refused
+func TestNoSourceFileNameIsAShortID(t *testing.T) {
+	extensions := ast.DefaultRegistry.ListExtensions()
+	if len(extensions) == 0 {
+		t.Fatal("no parser is registered")
+	}
+	for _, ext := range extensions {
+		for _, language := range code.Domains {
+			for _, kind := range shortCodeTypes {
+				name := language + "." + string(kind) + ext
+				if _, ok := codeTail(name); ok {
+					t.Errorf("file name %q is taken for a short ID", name)
+				}
+			}
+		}
 	}
 }
 

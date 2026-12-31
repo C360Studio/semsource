@@ -34,9 +34,14 @@ var shortCodeTypes = []ast.CodeEntityType{
 
 // codeTail reads a short code ID, {domain}.{type}.{instance}. The tail is an
 // entity ID's last three segments, so it is the short ID itself.
+//
+// An instance starts with its file's path, whose dots are dashes there
+// (main.go is main-go), so a last part without a dash is no short ID. That
+// leaves a file called python.component.ts, and a literal such as
+// java.class.path, ordinary queries.
 func codeTail(short string) (string, bool) {
 	parts := strings.Split(short, ".")
-	ok := len(parts) == 3 && slices.Contains(code.Domains, parts[0]) &&
+	ok := len(parts) == 3 && strings.Contains(parts[2], "-") && slices.Contains(code.Domains, parts[0]) &&
 		slices.Contains(shortCodeTypes, ast.CodeEntityType(parts[1])) && message.IsValidEntityID("o.p.s."+short)
 	return short, ok
 }

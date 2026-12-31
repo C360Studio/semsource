@@ -63,12 +63,22 @@ def authorities(value):
 
 
 def full_id(authority, repository, short):
+    """The full ID, with a passage's path encoded as entityid.EncodeInstance does.
+
+    >>> full_id("o.p", "r", "docs/guide.md#12")
+    'o.p.r.web.chunk.docs_2fguide_2emd_230012'
+    >>> full_id("o.p", "r", "01.md#0")
+    'o.p.r.web.chunk.0_301_2emd_230000'
+    >>> full_id("o.p", "r", "-intro.md#0")
+    'o.p.r.web.chunk.0_2dintro_2emd_230000'
+    """
     if "#" not in short:
         return f"{authority}.{repository}.{short}"
     path, n = short.rsplit("#", 1)
-    raw = f"{path}#{int(n):04d}"
-    enc = re.sub(rb"[^A-Za-z0-9-]", lambda m: b"_%02x" % m[0][0], raw.encode()).decode()
-    return f"{authority}.{repository}.web.chunk.{enc if raw[0].isalnum() and raw[0].isascii() else '0' + enc}"
+    raw = f"{path}#{int(n):04d}".encode()
+    lead = re.match(rb"[1-9A-Za-z]", raw) is None   # escaped, behind a 0
+    enc = re.sub(rb"[^A-Za-z0-9-]", lambda m: b"_%02x" % m[0][0], raw[lead:]).decode()
+    return f"{authority}.{repository}.web.chunk.{'0_%02x' % raw[0] if lead else ''}{enc}"
 
 
 def is_full(handle):

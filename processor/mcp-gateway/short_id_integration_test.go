@@ -19,6 +19,7 @@ import (
 	gtypes "github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/message"
 	"github.com/c360studio/semengine/metric"
+	graphindex "github.com/c360studio/semengine/processor/graph-index"
 	"github.com/c360studio/semengine/storage/objectstore"
 	"github.com/c360studio/semengine/types"
 
@@ -74,10 +75,17 @@ func TestIntegration_ShortIDsOverTheRealGraph(t *testing.T) {
 			map[string]any{source.DcTitle: "Guide § Install", source.DocType: "passage", source.DocFilePath: path, source.DocSection: "Install"},
 			source.DocBodyStore, source.DocBodyKey)
 	}
+	file := func(repo, path string) string {
+		name := path[strings.LastIndexByte(path, '/')+1:]
+		return add(repo, "typescript.file."+ast.BuildInstanceID(path, name, ast.TypeFile),
+			map[string]any{ast.DcTitle: name, ast.CodeType: "file", ast.CodePath: path}, ast.CodeBodyStore, ast.CodeBodyKey)
+	}
 	const a, b, gone = "github-com-acme-a", "github-com-acme-b", "github-com-acme-gone"
 	symbol(a, "x/x.go", "New")
 	newB := symbol(b, "x/x.go", "New")
 	startA := symbol(a, "main.go", "Start")
+	angular := file(a, "app/python/python.component.ts")
+	angularShort := strings.Join(strings.Split(angular, ".")[3:], ".")
 	oldGone := symbol(gone, "old.go", "Old")
 	readmeA := passage(a, "README.md", 3)
 	passage(b, "README.md", 3)
@@ -85,6 +93,21 @@ func TestIntegration_ShortIDsOverTheRealGraph(t *testing.T) {
 
 	deps := component.Dependencies{NATSClient: tc.Client, Platform: platform, MetricsRegistry: metric.NewMetricsRegistry(),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	// The name index answers the file-name queries; wait until it holds the name.
+	startLifecycle(t, "graph-index", func() (component.Discoverable, error) {
+		d := deps
+		d.MetricsRegistry = metric.NewMetricsRegistry()
+		return graphindex.CreateGraphIndex(json.RawMessage(`{}`), d)
+	})
+	indexed := func() bool {
+		raw, err := tc.Client.RequestClassified(ctx, "graph.query.byName", []byte(`{"name":"python.component.ts"}`), 2*time.Second)
+		return err == nil && strings.Contains(string(raw), angular)
+	}
+	for deadline := time.Now().Add(20 * time.Second); !indexed(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the name index never held python.component.ts")
+		}
+	}
 	mux := http.NewServeMux()
 	for lens, prefix := range map[string]string{"code": "code-context", "docs": "doc-context"} {
 		cfg, _ := json.Marshal(map[string]any{"lens": lens, "source_systems": []string{a, b}})
@@ -109,6 +132,9 @@ func TestIntegration_ShortIDsOverTheRealGraph(t *testing.T) {
 		{"the repository settles a shared symbol", "code_context", "golang.function.x-x-go-New", b, newB, "golang.function.x-x-go-New"},
 		{"a source no longer configured", "code_context", "golang.function.old-go-Old", gone, oldGone, "golang.function.old-go-Old"},
 		{"the same without naming it", "code_context", "golang.function.old-go-Old", "", oldGone, "golang.function.old-go-Old"},
+		{"a file name that reads like an ID", "code_context", "python.component.ts", "", angular, angularShort},
+		{"the same in its repository", "code_context", "python.component.ts", a, angular, angularShort},
+		{"that file's short ID", "code_context", angularShort, "", angular, angularShort},
 		{"a full ID", "code_context", startA, "", startA, "golang.function.main-go-Start"},
 		{"one repository has the passage", "doc_context", "docs/guide.md#12", "", guideB, "docs/guide.md#12"},
 		{"the repository settles a shared passage", "doc_context", "README.md#3", a, readmeA, "README.md#3"},

@@ -37,6 +37,16 @@ at 15 GiB free, stop at 11, remove only what the run created.
 - [x] 3.4 Time of a followed short ID against the same full ID; over 500 ms more goes back to the owner.
 - [x] 3.5 `SUMMARY-935-*.md`, and `ROADMAP.md` row 2 with the new figures.
 
+## 3b. Review round 1: a file name was taken for a short ID
+
+- [x] 3b.1 `python.component.ts` and `rust.module.ts` reach the query again in both code tools. A code ID's last part starts
+  with its file's path, so it always has a dash; three parts whose last has none are an ordinary query, and an entity
+  that would read so keeps its full ID. This also returns `java.class.path` and `c.file.Close` to what they were.
+- [x] 3b.2 Tests: both tools with and without `repository`, the file's returned short ID, every extension the parsers read, and
+  the real name index.
+- [x] 3b.3 `follow.py` encodes a path that starts with `0` or `-` as `entityid` does.
+- [x] 3b.4 No saved ID lacks the dash, so the published bytes stand.
+
 ## 4. Close
 
 - [x] 4.1 `task verify`, integration tests with `-race`, `scripts/ateam test-spec --base origin/main`, specialist review.
