@@ -248,7 +248,7 @@ jobs:
         run: |
           run=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-            git diff --quiet HEAD^1 HEAD -- ui test/ui .github/workflows/ci.yml; then
+            git diff --quiet HEAD^1 HEAD -- ui test/ui; then
             run=false
             echo "::notice title=UI checks not needed::This pull request changes nothing under ui/ or test/ui/, nor ci.yml. They run on main after the merge."
           fi

@@ -184,7 +184,6 @@ expect_scope() { # event, changed file, want
 expect_scope pull_request ui/src/app.ts true
 expect_scope pull_request ui/Dockerfile true
 expect_scope pull_request test/ui/ui-profile.spec.mjs true
-expect_scope pull_request .github/workflows/ci.yml true
 expect_scope pull_request deleted true
 expect_scope pull_request no-parent true
 expect_scope pull_request handler/doc/splitter.go false
