@@ -1,6 +1,7 @@
 # A background refresh keeps the workbench page
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:a2ff0f7a8c36
 
 Track: quick (modifies one `source-workbench` Requirement; no new Requirement, one capability, no gate file).
 
