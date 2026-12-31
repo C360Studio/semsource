@@ -2,7 +2,7 @@
 
 ### Requirement: SemSource workbench capability contract
 
-SemSource SHALL serve a version-1 capability document at `GET /source-manifest/capabilities` with maps of query and action entries by stable ID. An entry SHALL be `ready` when its route and named dependencies are ready, `not_ready` when a dependency is not, and `unsupported` when not implemented. Source readiness, there and in `/source-manifest/health`, SHALL follow the aggregate `phase` alone; both SHALL also flag a source that has a `last_error`.
+SemSource SHALL serve a version-1 capability document at `GET /source-manifest/capabilities` with the product and project, authoritative source and graph readiness, and maps of query and action entries by stable ID. An entry SHALL be `ready` when its route exists and named dependencies are ready, `not_ready` when one is not, and `unsupported` when not implemented; the last two SHALL carry a machine-readable reason. Unknown fields and map keys SHALL be additive-compatible within version 1.
 
 #### Scenario: Headless client reads capabilities
 
@@ -30,45 +30,22 @@ SemSource SHALL serve a version-1 capability document at `GET /source-manifest/c
 
 #### Scenario: An all-reported source is errored
 
-- **GIVEN** a reported source is errored or lost entities it offered during its seed, so the aggregate phase is
-  `degraded`
-- **WHEN** a client requests workbench capabilities and health
-- **THEN** source and overall readiness are not ready and health is not healthy
-- **AND** the capabilities response carries a sanitized retryable reason without the source error detail
-
-#### Scenario: A file that cannot be parsed
-
-- **GIVEN** every source has seeded and one has a nonzero error count but no last error
-- **WHEN** a client requests status, workbench capabilities and health
-- **THEN** the phase is `ready`, source readiness is `ready` without a reason, and health is healthy
-- **AND** status still reports the source's error count
-
-#### Scenario: A seeded source's polls fail
-
-- **GIVEN** the aggregate phase is `ready` and a git or s3 source has the last error `WATCH_FAILED`
-- **WHEN** a client requests workbench capabilities and health
-- **THEN** source readiness is `ready` with reason `source_errors_present`, without the error detail
-- **AND** health is healthy with its `Sources` row unhealthy
-- **AND** both flags are gone once a poll has succeeded and the source has reported
-
-#### Scenario: A source's seed keeps failing
-
-- **GIVEN** a source has not seeded and carries its seed's last error
-- **WHEN** a client requests workbench capabilities and health
-- **THEN** source readiness has the state of the aggregate phase, `seeding` and then `degraded` after the seed timeout,
-  with reason `source_errors_present`
-- **AND** health's `Sources` row is unhealthy
-
-#### Scenario: The source list does not wait for sources
-
-- **GIVEN** the aggregate phase is `seeding` or `degraded`
+- **GIVEN** every source has reported and one is errored, so the aggregate source phase is `degraded`
 - **WHEN** a client requests workbench capabilities
-- **THEN** `source_inventory` is `ready` and its route returns the configured sources
+- **THEN** source and overall readiness are not ready
+- **AND** the response carries a sanitized retryable reason without the source error detail
+
+#### Scenario: The source list does not wait for the sources
+
+- **GIVEN** the aggregate source phase is `seeding` or `degraded`
+- **WHEN** a client requests workbench capabilities
+- **THEN** `source_inventory` is `ready` and names no readiness dependency, and its route returns the configured sources
 
 #### Scenario: The project key is not an entity ID
 
 - **WHEN** a client requests workbench capabilities
-- **THEN** the project key is the configured deployment namespace with `identity_kind: deployment_namespace`
+- **THEN** the project key SHALL be the configured deployment namespace with `identity_kind: deployment_namespace`
+- **AND** the key SHALL NOT be represented as or interpreted as a six-part graph entity ID
 
 #### Scenario: Optional action is not implemented
 

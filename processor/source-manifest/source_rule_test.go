@@ -47,7 +47,7 @@ func readSurfaces(t *testing.T, reports ...SourceStatusReport) surfaces {
 	return got
 }
 
-// spec: openspec/specs/source-workbench/spec.md#Requirement: SemSource workbench capability contract
+// spec: ingestion-readiness / Every surface judges sources by the aggregate phase
 func TestSourceRule_ParseFailureStaysReadyOnEverySurface(t *testing.T) {
 	got := readSurfaces(t, SourceStatusReport{
 		InstanceName: "ast-source-repo", SourceType: "ast", Phase: SourcePhaseWatching,
