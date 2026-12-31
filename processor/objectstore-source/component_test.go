@@ -438,6 +438,8 @@ func (f failingStore) Get(context.Context, string) ([]byte, error) {
 // the source running, and retract nothing. The third is the one with teeth —
 // an unreachable bucket and a legitimately emptied one look identical from the
 // outside, and treating the first as the second retracts an entire corpus.
+//
+// spec: object-store-source / An object-store source connects to S3-compatible endpoints, not only AWS
 func TestIngestOnce_UnreachableBucketSurfacesWithoutRetracting(t *testing.T) {
 	store := failingStore{err: errors.New("dial tcp 10.0.0.1:3900: connect: connection refused")}
 
@@ -463,9 +465,9 @@ func TestIngestOnce_UnreachableBucketSurfacesWithoutRetracting(t *testing.T) {
 	if err == nil {
 		t.Fatal("a failed listing must be reported as an error, not absorbed")
 	}
-	// The cause reaches the operator, along with the bucket it came from.
-	if !strings.Contains(err.Error(), "connection refused") {
-		t.Errorf("the error should carry the cause, got: %v", err)
+	// A safe cause reaches the operator, along with the bucket it came from.
+	if !strings.Contains(err.Error(), "could not be reached") || !strings.Contains(err.Error(), `"artifacts"`) {
+		t.Errorf("the error should name the bucket and a cause, got: %v", err)
 	}
 
 	// Nothing was retracted, and change detection still holds everything the
