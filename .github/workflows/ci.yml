@@ -317,7 +317,9 @@ jobs:
   e2e-local:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Measured 13m14s with every test in; TestE2E_DocStaleSweepAcrossRestart is
+    # 4m34s of it. The Tier 0 gate would add 3 minutes, so it is its own job.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
 
@@ -331,10 +333,10 @@ jobs:
         run: sh scripts/go-mod-download.sh
 
       # TestE2E_DocStaleSweepAcrossRestart skips its last check when under 7
-      # minutes of -timeout are left, so keep -timeout well above the suite.
+      # minutes of -timeout are left; it starts about 3.5 minutes in.
       - name: Black-box e2e (no external clones)
         run: |
-          go test -tags=e2e -v -timeout 25m ./test/e2e/ \
+          go test -tags=e2e -v -timeout 18m ./test/e2e/ \
             -skip '^(TestE2E_OSH_JavaMavenIngest|TestE2E_SubmoduleIngest|TestE2E_QuickstartSingleTrack|TestE2E_QuickstartMultiTrack)$'
 
   # The source lifecycle qualification and the Tier 0 gate, apart from e2e-local
