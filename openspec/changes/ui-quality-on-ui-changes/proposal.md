@@ -1,6 +1,7 @@
 # Run the UI checks on a pull request only when the UI changes
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:5c4976f60a70
 
 Track: quick (modifies one `ui-profile` Requirement; no new Requirement, one capability, no gate file).
 

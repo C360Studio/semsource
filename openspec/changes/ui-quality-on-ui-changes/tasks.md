@@ -2,7 +2,7 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Approve `proposal.md` and the spec delta. Hold: OPEN-Q proposal awaits owner approval
+- [ ] 0.1 Approve `proposal.md` and the spec delta.
 
 ## 1. Workflow
 
