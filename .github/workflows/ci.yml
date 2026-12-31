@@ -790,6 +790,9 @@ jobs:
       - name: Open or bump the red-main issue
         uses: actions/github-script@v8
         with:
+          # GitHub answered this job's POST with a 500 once (run 52839285324),
+          # and the alert was lost.
+          retries: 3
           script: |
             const title = "CI is red on main";
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;

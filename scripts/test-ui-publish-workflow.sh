@@ -122,6 +122,20 @@ ruby -e '
 	abort "alert-red-main does not watch #{unwatched.join(", ")}" unless unwatched.empty?
 ' "$workflow" || fail "publish gate"
 
+# Quickstart and Garage run outside ci.yml; the watchdog hears about them by
+# workflow name, so a rename would silence it (#857).
+ruby -e '
+	require "yaml"
+	watchdog, *watched = ARGV.map { |f| YAML.safe_load(File.read(f), aliases: true) }
+	# YAML 1.1 reads the bare key on: as true.
+	trigger = watchdog.fetch(true).fetch("workflow_run")
+	names = watched.map { |w| w.fetch("name") }
+	abort "watches #{trigger["workflows"]}, not #{names}" unless trigger["workflows"].sort == names.sort
+	abort "must run on completed main runs: #{trigger}" unless trigger["types"] == ["completed"] && trigger["branches"] == ["main"]
+' "$project_dir/.github/workflows/red-main-watchdog.yml" \
+	"$project_dir/.github/workflows/quickstart.yml" \
+	"$project_dir/.github/workflows/garage-compat.yml" || fail "red-main watchdog"
+
 core_publish=$(awk '
   /^  build-and-push:/ { in_job = 1 }
   /^  publish-ui:/ { in_job = 0 }
