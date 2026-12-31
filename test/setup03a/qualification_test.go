@@ -347,14 +347,15 @@ func (h *harness) broker() {
 		image = "nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523"
 	}
 	name := fmt.Sprintf("semsource-setup03a-%d-%d", os.Getpid(), time.Now().UnixNano())
-	// Retain the unique owned name even if docker returns an uncertain outcome.
+	// Address the broker by its unique name, never by docker's output: a run
+	// that pulls the image prints progress there too, and the name still finds
+	// the container if docker returns an uncertain outcome.
 	h.container = name
+	h.result.NATSContainer = name
 	out, err := h.command("docker", "run", "-d", "--name", name, "--label", "semsource.qualification=setup03a", "--cpus", "1", "--memory", "512m", "-p", "127.0.0.1::4222", image, "-js", "-sd", "/data")
 	if err != nil {
 		h.t.Fatalf("broker: %v: %s", err, out)
 	}
-	h.container = strings.TrimSpace(string(out))
-	h.result.NATSContainer = h.container
 	out, err = h.command("docker", "port", h.container, "4222/tcp")
 	if err != nil {
 		h.t.Fatal(err)
