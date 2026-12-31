@@ -1,9 +1,12 @@
 package cfgfile_test
 
 import (
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	cfgfile "github.com/c360studio/semsource/handler/cfgfile"
 	source "github.com/c360studio/semsource/source/vocabulary"
 )
 
@@ -20,7 +23,7 @@ var oshRoot = map[string]string{
 	"settings.gradle": "buildscript {\n  dependencies {\n    classpath 'org.acme:settings-plugin:1.0'\n  }\n}\n",
 }
 
-// spec: config-dependency-extraction / Gradle scripts under any name are read
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
 func TestIngestEntityStates_AppliedGradleScripts(t *testing.T) {
 	root := t.TempDir()
 	writeTree(t, root, oshRoot)
@@ -49,54 +52,72 @@ func TestIngestEntityStates_AppliedGradleScripts(t *testing.T) {
 		t.Errorf("settings.gradle was read: %d dependency entities", len(got))
 	}
 
-	// Each script has its own project entity, named by its file, holding the
-	// edges to what that file declares and claiming no Gradle project name.
-	for title, wantEdges := range map[string]int{"common.gradle": 3, "release.gradle": 3} {
-		got := statesTitled(states, "project", title)
+	// A script is a file, not a project: its manifest entity declares exactly
+	// its own dependencies, and the only project is build.gradle's.
+	for title, want := range map[string]int{"common.gradle": 3, "release.gradle": 3} {
+		got := statesTitled(states, "manifest", title)
 		if len(got) != 1 {
-			t.Errorf("%s: %d project entities, want 1", title, len(got))
+			t.Errorf("%s: %d manifest entities, want 1", title, len(got))
 			continue
 		}
-		for _, s := range got {
-			edges := 0
-			for _, tr := range s.Triples {
-				if tr.Predicate == source.ConfigRequires {
-					edges++
+		for _, m := range got {
+			var fromFile []any
+			for _, d := range collectByType(states, "dependency") {
+				if tripleObject(d, source.ConfigFilePath) == filepath.Join(root, title) {
+					fromFile = append(fromFile, d.ID)
 				}
 			}
-			if edges != wantEdges {
-				t.Errorf("%s: %d requires edges, want %d", title, edges, wantEdges)
+			declares := tripleValues(m, source.ConfigDeclares)
+			if len(fromFile) != want || len(declares) != want {
+				t.Fatalf("%s: %d dependencies carry its path and it declares %d, want %d of each", title, len(fromFile), len(declares), want)
 			}
-			if a := tripleObject(s, source.ConfigProjectArtifact); a != "" {
-				t.Errorf("%s: claims the Gradle project name %q", title, a)
+			for _, id := range fromFile {
+				if !slices.Contains(declares, id) {
+					t.Errorf("%s does not declare %v", title, id)
+				}
 			}
 		}
 	}
+	projects := collectByType(states, "project")
+	if len(projects) != 1 || tripleObject(projects[0], source.ConfigFilePath) != filepath.Join(root, "build.gradle") {
+		t.Fatalf("%d project entities, want only build.gradle's", len(projects))
+	}
+	if n := len(tripleValues(projects[0], source.ConfigRequires)); n != 0 {
+		t.Errorf("build.gradle's project requires %d dependencies its file does not declare", n)
+	}
 }
 
-// A file the reader loses its place in publishes nothing, so the staleness
-// pass keeps what the file declared before.
-// spec: config-dependency-extraction / A Gradle file that cannot be read whole fails its parse
-func TestIngestEntityStates_UnbalancedGradlePublishesNothing(t *testing.T) {
-	const dep = "dependencies {\n  implementation 'org.slf4j:slf4j-api:2.0.9'\n"
-	for name, content := range map[string]string{
-		"unclosed block":   "subprojects {\n" + dep + "}\n",
-		"unclosed comment": dep + "}\n/* todo\ndependencies {\n  implementation 'junit:junit:4.13'\n}\n",
-		"extra brace":      "}\n" + dep + "}\n",
-	} {
-		for _, file := range []string{"build.gradle", "common.gradle"} {
-			t.Run(name+"/"+file, func(t *testing.T) {
-				root := t.TempDir()
-				writeTree(t, root, map[string]string{file: content, "ok/build.gradle": dep + "}\n"})
-				var titles []string
-				for _, s := range ingestTree(t, root) {
-					titles = append(titles, tripleObject(s, source.DcTitle))
-				}
-				slices.Sort(titles)
-				if want := []string{"ok", "ok/build.gradle", "org.slf4j:slf4j-api"}; !slices.Equal(titles, want) {
-					t.Errorf("published %q, want only the readable file's %q", titles, want)
-				}
-			})
+// The untyped path invents no project for a script, and two scripts of one
+// name declaring one coordinate keep apart.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngest_GradleScriptsInventNoProject(t *testing.T) {
+	const junit = "dependencies {\n  testImplementation 'junit:junit:4.13'\n}\n"
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{"a/common.gradle": junit, "b/common.gradle": junit})
+	entities, err := cfgfile.New(nil).Ingest(t.Context(), &stubSourceConfig{sourceType: "config", path: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	instances := map[string]bool{}
+	for _, e := range entities {
+		if e.EntityType != "dependency" || e.Properties["name"] != "junit:junit" || len(e.Edges) != 0 {
+			t.Errorf("unexpected entity %s %q", e.EntityType, e.Instance)
 		}
+		instances[e.Instance] = true
+	}
+	if len(entities) != 2 || len(instances) != 2 {
+		t.Errorf("%d entities under %d instances, want 2 under 2", len(entities), len(instances))
+	}
+}
+
+// A file the line reader cannot finish publishes nothing, not even its
+// manifest entity, so the last listing stands.
+// spec: config-dependency-extraction / Gradle dependencies are read under any configuration in a dependencies block
+func TestIngestEntityStates_UnfinishedGradleReadPublishesNothing(t *testing.T) {
+	root := t.TempDir()
+	content := "// " + strings.Repeat("x", 70_000) + "\ndependencies {\n  implementation 'junit:junit:4.13'\n}\n"
+	writeTree(t, root, map[string]string{"build.gradle": content, "common.gradle": content})
+	if states := ingestTree(t, root); len(states) != 0 {
+		t.Errorf("published %d states from files it could not finish, want none", len(states))
 	}
 }
