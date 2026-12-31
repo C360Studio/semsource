@@ -353,6 +353,11 @@ func existingRevision(path string) (revision int, found bool, err error) {
 	return doc.ConfigRevision, true, nil
 }
 
+// NATSRunCommand starts a NATS server SemSource can run on, for a user without
+// the Compose stack. nats-server takes max_pending only from a file, so the
+// container writes one; configs/nats.conf says why the default is too small.
+const NATSRunCommand = `docker run --rm -p 4222:4222 nats:2.15.4-alpine sh -c 'echo "max_pending: 512MB" >/tmp/nats.conf; exec nats-server -js -c /tmp/nats.conf'`
+
 func printSummary(term *Term, cfg *config.Config) {
 	term.Header("Summary")
 	term.Info(fmt.Sprintf("  Namespace : %s", cfg.Namespace))
@@ -366,7 +371,7 @@ func printSummary(term *Term, cfg *config.Config) {
 	fmt.Fprintln(term.out)
 	term.Header("Next steps")
 	term.Info("  semsource needs a NATS server (JetStream + KV). Start one first:")
-	term.Info("    docker run --rm -p 4222:4222 nats:2.12-alpine -js")
+	term.Info("    " + NATSRunCommand)
 	fmt.Fprintln(term.out)
 	term.Info("  semsource run        Start ingesting and streaming your knowledge graph")
 	term.Info("  semsource add        Add another source (interactive or with flags)")

@@ -42,6 +42,7 @@ import (
 	"github.com/c360studio/semengine/service"
 	"github.com/c360studio/semengine/storage/objectstore"
 	"github.com/c360studio/semengine/types"
+	"github.com/c360studio/semsource/cli"
 	"github.com/c360studio/semsource/config"
 	"github.com/c360studio/semsource/graph"
 	"github.com/c360studio/semsource/internal/entitypub"
@@ -579,7 +580,7 @@ func wrapNATSConnError(err error, url string) error {
 		strings.Contains(msg, "timeout") {
 		return fmt.Errorf("NATS connection failed at %s: %w\n\n"+
 			"SemSource needs a NATS server (JetStream + KV). Start one with:\n"+
-			"  docker run --rm -p 4222:4222 nats:2.12-alpine -js\n"+
+			"  "+cli.NATSRunCommand+"\n"+
 			"or, from the semsource repo:\n"+
 			"  docker compose up -d nats\n"+
 			"Then re-run, or set --nats-url / NATS_URL to an existing server.", url, err)
