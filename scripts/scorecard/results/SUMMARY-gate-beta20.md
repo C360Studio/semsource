@@ -33,7 +33,9 @@ Each cell is beta.19 → beta.20. The baseline is `grep` plus `gopls` on sem\* a
 | the same, OSH with its git history | no loss | | 12 → **12** | 13 → **13** |
 
 - **Dogfood's extra point at Tier 1 is still a grader coincidence.** L07 passes on the word "excluded" in an unrelated test
-  at rank 8; the file that answers it, `handler/excludes.go`, is returned at neither tier.
+  at rank 8; the file that answers it, `handler/excludes.go`, is returned at neither tier. These scores are question set v8.
+  Set [v9](../README.md#comparability--read-this-before-quoting-a-number) closes that hole, and gives
+  these same answers 33 at both tiers, and beta.19's too (#794).
 - **Zero wrong assertions proves less on OSH.** Only a list returned as complete can count as wrong.
 - **The byte marks are row 2 of the gate** (#923). The baseline's bytes are a floor: files an agent would then open are not
   charged.
