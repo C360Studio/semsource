@@ -64,6 +64,43 @@ their retained answers against the set the runs used (D10 as at `86626c0`),
 beta.15 dogfood moves from 28/36 to 33/36 (I01, P01–P04) and the beta.10 control
 stays 32/36. Questions are unchanged.
 
+**Version 9 changes one question, dogfood L07, and does not compare to version 8** (#794). L07 asks what stops
+dependency folders being swallowed during a scan. It accepted the bare word `exclude`, which an unrelated test,
+`TestCodeLens_ImpactExcludesContainment`, carries. It now accepts only the names `handler/excludes.go` declares, so a
+result earns it by declaring, calling or naming that exclusion set. The grader is unchanged.
+
+Published scores keep the version that produced them. Regraded from their retained answers, with D10 as the runs had it,
+only L07 changes, and only at Tier 1:
+
+| Run | Tier 0, v8 → v9 | Tier 1, v8 → v9 |
+| --- | --- | --- |
+| beta.19, and its repeat | 33 → 33 | 34 → **33** |
+| beta.20 | 33 → 33 | 34 → **33** |
+| #931 | 33 → 33 | 34 → **33** |
+| #935 | 33 → 33 | 34 → **33** |
+
+To repeat a row, or to compare a new run with an old one, regrade a copy: `regrade.sh` rewrites the file it is given.
+
+```bash
+cp scripts/scorecard/results/beta20-dogfood-t1-B.json /tmp/beta20-t1-v9.json
+scripts/scorecard/regrade.sh /tmp/beta20-t1-v9.json scripts/scorecard/results/questions-v9-d10-86626c0.json
+```
+
+`results/questions-v9-d10-86626c0.json` is version 9 with D10 as at `86626c0`, the corpus those runs used; `run-legs.sh`
+asks it from now on. Use it in place of `questions.json` on that corpus, or D10 misses for its version string alone.
+
+**Other questions still accept words too common to prove their answer.** They are left as they are. Found by reading
+every accepted word in the #935 dogfood answers (L01, L03 and L05 are the same on beta.19 and beta.20); the OSH set's
+answers, read the same way, show none:
+
+| Question | What earned it | Does the answer hold the fact? |
+| --- | --- | --- |
+| L01, Tier 0 | `entityid` in `isDottedEntityIDOrPrefix`, in the type of a `WatcherConfig` field, and in a test of branch slugs | **No.** Nothing returned shows how an ID is built |
+| L03, Tier 1 | `body` and `store` in two document tests and `MediaStoreDir` | Only by inference: one test reads passage text back from a store. No storage code is returned |
+| L05, both tiers | `ast` in `source/ast/*`, words such as "Meshtastic" and "Fast-forward", and "AST layer" | In part: another result, the MCP cheat-sheet, lists `repo/git/docs/config/url` |
+| D01, Tier 0 | `ast` in `source/ast/*`, on a page about call edges | In part: other results describe the sources, but not under that word |
+| I02, both tiers | `doc` in test names such as `TestAsciiDocPassagesCarryHeadings` | Yes: the real caller is named, though the question does not list its name |
+
 **Two more comparability rules ship with v4:**
 
 - **Corpora never compare.** The OSH question set (`questions-osh.json`) is its

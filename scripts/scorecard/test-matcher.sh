@@ -142,6 +142,27 @@ v=$(grade '{"expect_any":["fswatch_setup"]}' "${v2/NODE/$seed}")
 v=$(grade '{"expect_any":["needle"],"grade_relation_files":true}' '{"nodes":[{"name":"x","relations":{"caller":[{"name":"hay"}]}}],"dependents":{"h":{"entries":[{"name":"hay","path":""},{"name":"hay","path":"x/needle.java"}]}}}')
 [ "$v" = "correct" ] && ok "pathless relation and dependent entries do not drop a sibling's file stem" || fail "a sibling file stem beside pathless entries graded $v"
 
+# L07 is earned by the exclusion set handler/excludes.go declares, never by the
+# bare word "exclude" (#794). The kept beta.19 answers are the reported case.
+l07=$(jq -c '.questions[] | select(.id == "L07")' "$here/questions.json")
+for f in beta19-dogfood-t0-B beta19-dogfood-t1-B; do
+	v=$(grade "$l07" "$(jq -r '.results[] | select(.id == "L07") | .answer' "$here/results/$f.json")")
+	[ "$v" = "miss" ] && ok "L07 misses on $f, which never returns the exclusion set" || fail "L07 on $f graded $v"
+done
+v=$(grade "$l07" '{"nodes":[{"name":"skip","body":"// exclude node_modules from the listing"}]}')
+[ "$v" = "miss" ] && ok "L07 misses on the bare words exclude and node_modules" || fail "L07 on the bare words graded $v"
+v=$(grade "$l07" '{"nodes":[{"name":"defaultExcludedDirs","body":"var defaultExcludedDirs = map[string]bool{"}]}')
+[ "$v" = "correct" ] && ok "L07 passes on the exclusion set" || fail "L07 on the exclusion set graded $v"
+v=$(grade "$l07" '{"nodes":[{"name":"walk","body":"if handler.IsDefaultExcludedDir(info.Name()) { return filepath.SkipDir }"}]}')
+[ "$v" = "correct" ] && ok "L07 passes on a walker that names the exclusion check" || fail "L07 on a walker graded $v"
+for n in $(jq -r '.expect_any[]' <<<"$l07"); do
+	grep -qwF -- "$n" "$here/../../handler/excludes.go" && ok "handler/excludes.go still declares $n" || fail "L07 accepts $n, which handler/excludes.go no longer has"
+done
+# run-legs.sh asks a copy of the set with D10 pinned to its corpus. Nothing else may differ.
+unpinned='del(.questions[] | select(.id == "D10") | .expect_any, .why)'
+[ "$(jq -cS "$unpinned" "$here/questions.json")" = "$(jq -cS "$unpinned" "$here/results/questions-v9-d10-86626c0.json")" ] &&
+	ok "the pinned set differs from questions.json only in D10" || fail "the pinned set differs from questions.json beyond D10"
+
 # Relation file stems count only for a question that opts in (OSH I01/P02:
 # in Java the class is the file), and never the answer's own node path.
 rel='{"nodes":[{"name":"checkDataStreamKey","path":"lib/DataStoreUtils.java","relations":{"caller":[{"name":"checkKey","path":"impl/InMemoryDataStreamStore.java"}]}}]}'

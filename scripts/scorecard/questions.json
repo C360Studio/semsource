@@ -1,5 +1,5 @@
 {
- "version": 8,
+ "version": 9,
  "corpus": "the semsource repository itself",
  "grading": "deterministic substring matching, case-insensitive; see README.md",
  "composition": "composition-band questions are gated by check-composition.py: their expect_all facts must not co-occur in any single ingested passage or code file, so single-shot retrieval cannot answer them from one chunk; see README.md",
@@ -452,10 +452,12 @@
     "query": "what stops dependency folders from being swallowed during a scan"
    },
    "expect_any": [
-    "node_modules",
-    "exclude"
+    "defaultExcludedDirs",
+    "IsDefaultExcludedDir",
+    "IsDefaultExcludedPath",
+    "DefaultExcludedDirNames"
    ],
-   "why": "The one twin-less member: a single-hop verified fact — handler/excludes.go's shared exclusion set (node_modules et al.; the file itself documents the 36-junk-entity-IDs incident that motivated it) — phrased by effect ('swallowed during a scan'), no 'exclude', no 'node_modules' in the query. No precise twin exists in v4; the fact is simple enough that a miss here is a phrasing miss, not a depth miss."
+   "why": "The one twin-less member: a single-hop verified fact — handler/excludes.go's shared exclusion set (node_modules et al.; the file itself documents the 36-junk-entity-IDs incident that motivated it) — phrased by effect ('swallowed during a scan'), no 'exclude', no 'node_modules' in the query. No precise twin exists in v4; the fact is simple enough that a miss here is a phrasing miss, not a depth miss. expect_any holds the names handler/excludes.go declares, so only a result that names the set earns it: until v9 the bare word 'exclude' passed on an unrelated test (#794). Rots with those names."
   },
   {
    "id": "LX01",
