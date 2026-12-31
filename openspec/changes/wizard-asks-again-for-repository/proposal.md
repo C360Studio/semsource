@@ -1,6 +1,7 @@
 # The git and repo wizards ask again for a repository they cannot use
 
 Approved-by:
+Judged-by: codex (gpt-6.3-astra, medium) sha256:3536fc938ac2
 
 Track: quick (modifies one `runtime-configuration` Requirement; no new Requirement, one capability, no gate file).
 
