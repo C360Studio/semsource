@@ -22,11 +22,14 @@ that `Required` still pass when the checks were not needed and still fail when t
 - An error while deciding runs the checks.
 - `task ui:image:release:test` moves from `ui-quality` to `lint` and runs on every pull request.
 - The `ui-profile` Requirement and its pull request scenario say this, and a new scenario covers the skip.
+- That Requirement is also restructured without a change of meaning: its body goes under the 500 characters
+  `ateam state spec-check` allows, and its detail moves into its scenarios. All scenarios stay. The table in PR #944
+  maps every old clause to its new place; the pull request scope above is the only change of meaning.
 
 ## Decisions you are making by approving
 
-Approving accepts the recommended option of each decision unless you name another. The developer made both choices;
-the owner has not ruled on them.
+Approving accepts the recommended option of each decision unless you name another. The developer made the first
+two choices, and a judge ruled the third on PR #944; the owner has not ruled on them.
 
 - **The contract suites move to `lint` (recommended).** They test `Taskfile.yml`, `scripts/` and all the workflows, and
   ran only inside `ui-quality`. In `lint` they still run on every pull request, for about 2 seconds. Alternative: leave
@@ -35,6 +38,8 @@ the owner has not ruled on them.
   `ui:image:verify` target in `Taskfile.yml`, and the `apt-install` and `setup-task` actions. A bad change there can
   break the check but not the UI, and shows on `main` before anything is published. Alternative: add those paths, and
   the UI checks also run on pull requests that change them.
+- **The Requirement is shortened here (recommended).** Its release rules move into scenarios. Alternative: wait for
+  `ateam` to accept long requirements, which needs a new pin in `Taskfile.yml`, a gate file.
 
 ## Non-goals
 
