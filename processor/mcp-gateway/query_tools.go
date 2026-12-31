@@ -23,7 +23,7 @@ import (
 // Description tells the agent what kind of query to pass (symbol name vs. natural
 // language); the field itself is a free-form query string.
 type QueryInput struct {
-	Query string `json:"query" jsonschema:"the query — a symbol name (e.g. registerProvidedStores) for context/impact, or a natural-language phrase for search"`
+	Query string `json:"query" jsonschema:"a symbol name (e.g. registerProvidedStores), a returned handle, or a natural-language phrase for search"`
 	// Repository limits where the question starts (#529, D2); results still
 	// name dependents in every repository. The field advertises the argument
 	// in the tool schema; the value is forwarded from the raw arguments by
@@ -53,7 +53,7 @@ type SearchInput struct {
 // and limit from the raw arguments, because the SDK decodes a float-normalized
 // copy (100.00000000000000001 reads as 100, 2^53+1 rounds, max int64 overflows).
 type ImpactInput struct {
-	Query string `json:"query" jsonschema:"a symbol name, e.g. NewDecoder"`
+	Query string `json:"query" jsonschema:"a symbol name, e.g. NewDecoder, or a returned handle"`
 	// Repository is forwarded from the raw arguments, as QueryInput's is.
 	Repository string `json:"repository,omitempty" jsonschema:"optional: start only from this repository (a result's repository value)"`
 	Offset     int    `json:"offset,omitempty" jsonschema:"dependents to skip (default 0)"`
@@ -113,13 +113,20 @@ func (c *Component) codeChanges(ctx context.Context, _ *mcp.CallToolRequest, in 
 // body, and its callers/callees — the primary "show me this code and how it
 // connects" query.
 func (c *Component) codeContext(ctx context.Context, req *mcp.CallToolRequest, in QueryInput) (*mcp.CallToolResult, any, error) {
-	return c.fusionQuery(ctx, "code.v1.context", in.Query, repositoryArgument(req))
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	query, repository, err := c.followShortID(ctx, in.Query, repositoryArgument(req), codeTail)
+	if err != nil {
+		return nil, nil, err
+	}
+	return c.fusionQuery(ctx, "code.v1.context", query, repository)
 }
 
 // codeImpact returns the reverse-dependency closure of a symbol: what depends on
 // it, i.e. what would break if you change it. The query grep cannot answer. It
 // always asks for a page of each seed's direct dependents and leaves relations
-// out, so its nodes do not carry the engine's 12-per-role refs (D3).
+// out, so its nodes do not carry the engine's 12-per-role refs (D3), nor the
+// body, which code_context returns (#935).
 func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in impactCall) (*mcp.CallToolResult, any, error) {
 	offset, limit, ok := pageArguments(req)
 	if !ok {
@@ -128,12 +135,18 @@ func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in
 	if in.Query == "" {
 		return nil, nil, fmt.Errorf("query is required")
 	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	query, repository, err := c.followShortID(ctx, in.Query, repositoryArgument(req), codeTail)
+	if err != nil {
+		return nil, nil, err
+	}
 	data, err := json.Marshal(struct {
 		Query      string           `json:"query"`
 		Repository *string          `json:"repository,omitempty"`
 		Want       []string         `json:"want"`
 		Dependents map[string]int64 `json:"dependents"`
-	}{in.Query, repositoryArgument(req), []string{"body", "impact"}, map[string]int64{"offset": offset, "limit": limit}})
+	}{query, repository, []string{"impact"}, map[string]int64{"offset": offset, "limit": limit}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
@@ -144,7 +157,7 @@ func (c *Component) codeImpact(ctx context.Context, req *mcp.CallToolRequest, in
 // "where is the retry-with-backoff logic" — returning matching symbol headings,
 // or bodies when asked (D4).
 func (c *Component) codeSearch(ctx context.Context, req *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, any, error) {
-	return c.searchQuery(ctx, "code.v1.search", req, in, false)
+	return c.searchQuery(ctx, "code.v1.search", in, repositoryArgument(req), req, false)
 }
 
 // docContext returns fused documentation context (READMEs/ADRs/prose) for a
@@ -152,7 +165,14 @@ func (c *Component) codeSearch(ctx context.Context, req *mcp.CallToolRequest, in
 // returns that passage with its body (D5); anything else returns headings unless
 // bodies are asked for (D4).
 func (c *Component) docContext(ctx context.Context, req *mcp.CallToolRequest, in SearchInput) (*mcp.CallToolResult, any, error) {
-	return c.searchQuery(ctx, "docs.v1.context", req, in, docs.IsHandle(in.Query))
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	query, repository, err := c.followShortID(ctx, in.Query, repositoryArgument(req), passageTail)
+	if err != nil {
+		return nil, nil, err
+	}
+	in.Query = query
+	return c.searchQuery(ctx, "docs.v1.context", in, repository, req, docs.IsHandle(query))
 }
 
 // searchQuery sends a sized search. With bodies (asked for, or a followed
@@ -160,7 +180,7 @@ func (c *Component) docContext(ctx context.Context, req *mcp.CallToolRequest, in
 // body facet alone, so no relations are read to be discarded, and leaves each
 // node's body out of the reply. The server still hydrates the bodies: no
 // supported request asks the engine for nodes without one.
-func (c *Component) searchQuery(ctx context.Context, subject string, call *mcp.CallToolRequest, in SearchInput, handle bool) (*mcp.CallToolResult, any, error) {
+func (c *Component) searchQuery(ctx context.Context, subject string, in SearchInput, repository *string, call *mcp.CallToolRequest, handle bool) (*mcp.CallToolResult, any, error) {
 	limit, ok := searchLimit(call)
 	if !ok {
 		return nil, nil, fmt.Errorf("limit must be an integer between 1 and %d", maxSearchLimit)
@@ -181,7 +201,7 @@ func (c *Component) searchQuery(ctx context.Context, subject string, call *mcp.C
 	data, err := json.Marshal(struct {
 		fusion.Request
 		Repository *string `json:"repository,omitempty"`
-	}{req, repositoryArgument(call)})
+	}{req, repository})
 	if err != nil {
 		return nil, nil, fmt.Errorf("marshal query: %w", err)
 	}
@@ -192,7 +212,7 @@ func (c *Component) searchQuery(ctx context.Context, subject string, call *mcp.C
 	if headings {
 		resp = withoutBodies(resp)
 	}
-	return textResult(withRepositories(resp)), nil, nil
+	return textResult(c.trimReply(withRepositories(resp), subject == "docs.v1.context")), nil, nil
 }
 
 // searchLimit reads a search's limit from the raw arguments as an exact
@@ -328,28 +348,32 @@ func (c *Component) fusionQuery(ctx context.Context, subject, query string, repo
 
 // fusionSend sends a marshalled fusion request to a code-context / doc-context
 // verb subject and returns the reply with each identifiable node's repository
-// added.
+// added, trimmed for an agent (trimReply).
 func (c *Component) fusionSend(ctx context.Context, subject string, data []byte) (*mcp.CallToolResult, any, error) {
 	resp, err := c.fusionRequest(ctx, subject, data)
 	if err != nil {
 		return nil, nil, err
 	}
-	return textResult(withRepositories(resp)), nil, nil
+	return textResult(c.trimReply(withRepositories(resp), false)), nil, nil
 }
 
 // fusionRequest sends one encoded fusion request and returns the reply bytes.
 func (c *Component) fusionRequest(ctx context.Context, subject string, data []byte) ([]byte, error) {
 	resp, err := c.request(ctx, subject, data)
 	if err != nil {
-		// Name a handler's error code, as the source tools do, so an agent can
-		// tell a permanent refusal (not_enabled) from an outage it may retry.
-		var ce *errs.ClassifiedError
-		if errors.As(err, &ce) && ce.Code != "" {
-			return nil, fmt.Errorf("fusion query failed: %s: %w", ce.Code, err)
-		}
-		return nil, fmt.Errorf("fusion query failed: %w", err)
+		return nil, fmt.Errorf("fusion query failed: %w", withCode(err))
 	}
 	return resp, nil
+}
+
+// withCode names a handler's error code, as the source tools do, so an agent can
+// tell a permanent refusal (not_enabled) from an outage it may retry.
+func withCode(err error) error {
+	var ce *errs.ClassifiedError
+	if errors.As(err, &ce) && ce.Code != "" {
+		return fmt.Errorf("%s: %w", ce.Code, err)
+	}
+	return err
 }
 
 // pageArguments reads code_impact's offset and limit from the raw arguments as
