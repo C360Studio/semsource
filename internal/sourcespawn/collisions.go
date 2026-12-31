@@ -17,6 +17,7 @@ import (
 	"github.com/c360studio/semsource/entityid"
 	"github.com/c360studio/semsource/handler/cfgfile"
 	githandler "github.com/c360studio/semsource/handler/git"
+	urlhandler "github.com/c360studio/semsource/handler/url"
 )
 
 // PlannedComponent is one component a deployment would spawn. Pin carries the
@@ -48,10 +49,12 @@ var idSpace = map[string]string{
 	"video-source":       "video",
 	"git-source":         "git",
 	"cfgfile-source":     "cfgfile",
+	"url-source":         "url",
 }
 
 type systemRoot struct {
 	key          systemKey
+	factory      string // component kind, which decides how roots compare
 	instance     string
 	root         string
 	pin, pending bool
@@ -106,6 +109,8 @@ type collisionConfig struct {
 	RepoPath   string `json:"repo_path"`
 	RepoURL    string `json:"repo_url"`
 	BranchSlug string `json:"branch_slug"`
+	// url-source
+	URLs []string `json:"urls"`
 }
 
 // systemRoots returns the roots of c with the system each mints IDs under,
@@ -116,8 +121,8 @@ type collisionConfig struct {
 // bucket (handler/objectstore System), and image-, audio- and video-source
 // SystemSlug(root) per path, as they have no project (handler/image, audio and
 // video), and git-source handler/git SystemSlug(url, path, branch slug) for its
-// one repository, rooted at its path, else its URL. Other kinds are outside
-// the rule and yield none.
+// one repository, rooted at its path, else its URL. A url-source's roots are its
+// pages, each its own system. Other kinds are outside the rule and yield none.
 func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	space, ok := idSpace[c.Config.Name]
 	if !ok {
@@ -131,6 +136,7 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	add := func(org, system, root string) *systemRoot {
 		roots = append(roots, systemRoot{
 			key:      systemKey{kind: space, org: org, system: system},
+			factory:  c.Config.Name,
 			instance: c.Instance, root: root, pin: c.Pin, pending: c.pending,
 		})
 		return &roots[len(roots)-1]
@@ -168,6 +174,15 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 			if c.Pin {
 				r.sha = cfg.Project[strings.LastIndex(cfg.Project, "-")+1:]
 			}
+		}
+		return roots, nil
+	case "url-source":
+		// Two sources that list one page write the same entity, so sharing a
+		// page is no collision: the key holds the instance, and only the
+		// same-instance checks compare url sources (#500).
+		for _, raw := range cfg.URLs {
+			page := urlhandler.CanonicalURL(raw)
+			add(cfg.Org, c.Instance+" "+page, page)
 		}
 		return roots, nil
 	case "git-source":
@@ -209,10 +224,11 @@ func indexedLanguages(langs []string) []string {
 }
 
 // bucketRoot labels an object-store source's root: its endpoint, bucket and
-// prefix, those that are set.
+// prefix, those that are set. The prefix loses a leading slash, as the handler
+// drops it (handler/objectstore SourceURL).
 func bucketRoot(cfg collisionConfig) string {
 	var parts []string
-	for _, p := range []string{strings.TrimSuffix(cfg.Endpoint, "/"), cfg.Bucket, cfg.Prefix} {
+	for _, p := range []string{strings.TrimSuffix(cfg.Endpoint, "/"), cfg.Bucket, strings.TrimPrefix(cfg.Prefix, "/")} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -481,7 +497,7 @@ func Planned(components semconfig.ComponentConfigs, pins map[string]bool) []Plan
 	return out
 }
 
-// CheckSourceCollisions builds the ast, doc, object-store, media and git components of sources and runs
+// CheckSourceCollisions builds the ast, doc, object-store, media, git, config and url components of sources and runs
 // CheckSystemCollisions over them, for a file's sources before boot. Two
 // entries that build one instance over the same roots are one source; two that
 // build one instance over different roots collide (the second would replace
@@ -507,7 +523,7 @@ func CheckSourceCollisions(ctx context.Context, sources []config.SourceEntry, op
 			entries = expanded.Sources
 		}
 		for _, entry := range entries {
-			if !slices.Contains([]string{"ast", "docs", "s3", "image", "audio", "video", "git", "config"}, entry.Type) {
+			if !slices.Contains([]string{"ast", "docs", "s3", "image", "audio", "video", "git", "config", "url"}, entry.Type) {
 				continue
 			}
 			specs, err := buildSpecs(ctx, entry, opts)
@@ -605,7 +621,7 @@ func instanceTakeovers(incoming, held []PlannedComponent) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(have, func(r string) bool { return !slices.ContainsFunc(want, sameRoot(r)) }) {
+		if slices.ContainsFunc(have, func(r string) bool { return !slices.ContainsFunc(want, sameRoot(in.Config.Name, r)) }) {
 			out = append(out, fmt.Sprintf("instance %s would be built from root %s and from root %s",
 				in.Instance, strings.Join(have, ", "), strings.Join(want, ", ")))
 		}
@@ -614,7 +630,7 @@ func instanceTakeovers(incoming, held []PlannedComponent) ([]string, error) {
 }
 
 // distinctRemedy is the way through two sources that build one instance.
-const distinctRemedy = "give each source a distinct project (or bucket, prefix or version)"
+const distinctRemedy = "give each source a distinct project (or bucket, prefix or version), or list the URLs together in one url source"
 
 // addRemedy adds, for a runtime add, the way through a re-add that narrows a
 // registered source's roots: the add cannot shrink an instance in place.
@@ -719,7 +735,7 @@ func discoveredTakeover(existing semconfig.ComponentConfigs, pending []PlannedCo
 		if err != nil {
 			return err
 		}
-		if !slices.EqualFunc(held, want, func(a, b string) bool { return sameRoot(a)(b) }) {
+		if !slices.EqualFunc(held, want, func(a, b string) bool { return sameRoot(pc.Config.Name, a)(b) }) {
 			msgs = append(msgs, fmt.Sprintf("%s (root %s) would take over a name boot discovery owns from discovered root %s",
 				pc.Instance, strings.Join(want, ", "), strings.Join(held, ", ")))
 		}
@@ -745,13 +761,26 @@ func rootPaths(c PlannedComponent) ([]string, error) {
 	for _, r := range roots {
 		out = append(out, r.root)
 	}
-	slices.SortFunc(out, func(a, b string) int { return strings.Compare(filepath.Clean(a), filepath.Clean(b)) })
+	slices.SortFunc(out, func(a, b string) int {
+		return strings.Compare(cleanRoot(c.Config.Name, a), cleanRoot(c.Config.Name, b))
+	})
 	return out, nil
 }
 
-// sameRoot reports whether a root is a, after cleaning both.
-func sameRoot(a string) func(string) bool {
-	return func(b string) bool { return filepath.Clean(a) == filepath.Clean(b) }
+// cleanRoot is root in the form roots of one factory compare in. A page's
+// canonical URL and an object-key prefix are literal: "docs" and "docs/" in a
+// query string or a prefix select different content (#500). Every other root
+// is a file path or a repository URL and is cleaned.
+func cleanRoot(factory, root string) string {
+	if factory == "url-source" || factory == "objectstore-source" {
+		return root
+	}
+	return filepath.Clean(root)
+}
+
+// sameRoot reports whether a root of factory is a, in cleanRoot's form.
+func sameRoot(factory, a string) func(string) bool {
+	return func(b string) bool { return cleanRoot(factory, a) == cleanRoot(factory, b) }
 }
 
 // oneWriterEach is incoming plus each held root that is not one of incoming's
@@ -874,7 +903,7 @@ func repeatDifferences(first, again []systemRoot) []string {
 // identity is what makes two roots one writer: one instance minting one
 // system from one directory.
 func (r systemRoot) identity() string {
-	return r.instance + "\x00" + r.key.kind + "\x00" + r.key.org + "\x00" + r.key.system + "\x00" + filepath.Clean(r.root)
+	return r.instance + "\x00" + r.key.kind + "\x00" + r.key.org + "\x00" + r.key.system + "\x00" + cleanRoot(r.factory, r.root)
 }
 
 func plannedFromSpec(spec componentSpec, pin bool) (PlannedComponent, error) {

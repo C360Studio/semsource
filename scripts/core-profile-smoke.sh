@@ -70,9 +70,18 @@ if [ "$core_services" != "$expected_core_services" ]; then
 	printf '%s\n' "$core_services" >&2
 	exit 1
 fi
-if docker compose config --images | grep -Eq 'semsource-ui|registry\.invalid|caddy|semembed'; then
+core_images=$(docker compose config --images)
+if printf '%s\n' "$core_images" | grep -Eq 'semsource-ui|registry\.invalid|caddy|semembed'; then
 	echo "Default Compose unexpectedly resolved a UI, proxy, or semembed image" >&2
-	docker compose config --images >&2
+	printf '%s\n' "$core_images" >&2
+	exit 1
+fi
+# D6: no floating image in what this run starts, SEMSOURCE_SMOKE_IMAGE and
+# Compose overlays included: no tag, latest, or a major or minor line. The
+# untagged name Compose gives the local build is the one exception.
+if printf '%s\n' "$core_images" | grep -vxF "$COMPOSE_PROJECT_NAME-semsource" |
+	grep -E '(^|/)[^:/]+$|:(latest|v?[0-9]+(\.[0-9]+)?(-[a-z]+)?)$'; then
+	echo "Core profile resolves the floating image above; name an exact version or a digest" >&2
 	exit 1
 fi
 echo "Default Compose resolves exactly nats and semsource; UI image, Caddy, and semembed are absent"
@@ -687,13 +696,6 @@ if docker compose exec -T semsource wget --quiet --tries=1 --spider \
 	exit 1
 fi
 echo "Healthcheck targets the serving surface and discriminates serving from not"
-
-# D6: no mutable :latest image without an immutable digest in the core profile.
-if docker compose config --images | grep ':latest$'; then
-	echo "core profile resolves a mutable :latest image without a digest pin" >&2
-	exit 1
-fi
-echo "All core-profile images are digest-pinned or locally built"
 
 # D3: graph state must survive NATS container recreation (named volume).
 echo "Recreating the nats container to prove state durability"
