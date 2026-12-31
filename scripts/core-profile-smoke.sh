@@ -23,7 +23,7 @@ require_triple() {
 
 command -v docker >/dev/null 2>&1 || fail "docker is required"
 command -v curl >/dev/null 2>&1 || fail "curl is required"
-command -v go >/dev/null 2>&1 || fail "go is required"
+[ -n "${SEMSOURCE_SMOKE_VERSION_LINE:-}" ] || command -v go >/dev/null 2>&1 || fail "go is required"
 docker compose version >/dev/null 2>&1 || fail "docker compose is required"
 
 # Never attach smoke containers, networks, or volumes to an operator's default
@@ -33,7 +33,8 @@ export COMPOSE_PROJECT_NAME="${SEMSOURCE_SMOKE_PROJECT_NAME:-semsource-core-smok
 
 # SEMSOURCE_SMOKE_IMAGE runs an already-pulled image (the published digest in
 # CI's core-release-smoke) instead of building one from this checkout.
-# It must be built from the commit checked out here.
+# It must be built from the commit checked out here. SEMSOURCE_SMOKE_VERSION_LINE
+# is the `semsource version` line it must print; unset, a native build says it.
 image_override=""
 build_flag="--build"
 if [ -n "${SEMSOURCE_SMOKE_IMAGE:-}" ]; then
@@ -644,19 +645,22 @@ echo "graph_search returns a bounded ranked list and discloses a non-community, 
 
 # --- compose-packaging-hardening assertions ---
 
-# D5: the image must report the version and commit a native build of this
-# checkout reports (#470), and that commit must be the one checked out.
+# D5: the image must report the version and commit a native build of its source
+# reports (#470), and that commit must be the one checked out.
 built_version=$(docker compose exec -T semsource semsource version) ||
 	fail "semsource version not runnable in the container"
-native_dir=$(mktemp -d "${TMPDIR:-/tmp}/semsource-smoke-native.XXXXXX")
-go build -o "$native_dir/semsource" ./cmd/semsource && want_version=$("$native_dir/semsource" version) ||
-	want_version=""
-rm -rf "$native_dir"
-[ -n "$want_version" ] || fail "could not build semsource natively for its expected version"
+want_version=${SEMSOURCE_SMOKE_VERSION_LINE:-}
+if [ -z "$want_version" ]; then
+	native_dir=$(mktemp -d "${TMPDIR:-/tmp}/semsource-smoke-native.XXXXXX")
+	go build -o "$native_dir/semsource" ./cmd/semsource && want_version=$("$native_dir/semsource" version) ||
+		want_version=""
+	rm -rf "$native_dir"
+	[ -n "$want_version" ] || fail "could not build semsource natively for its expected version"
+fi
 case "$want_version" in
 *" ($(git rev-parse HEAD))") ;;
 *)
-	echo "native build reports '$want_version', want commit $(git rev-parse HEAD)" >&2
+	echo "expected version line is '$want_version', want commit $(git rev-parse HEAD)" >&2
 	exit 1
 	;;
 esac

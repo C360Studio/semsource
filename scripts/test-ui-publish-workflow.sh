@@ -118,12 +118,14 @@ ruby -e '
 	run = smoke.fetch("steps").find { |s| s["run"].to_s.include?("./scripts/core-profile-smoke.sh") }
 	abort "core-release-smoke must smoke the published image" unless
 		run && run.dig("env", "SEMSOURCE_SMOKE_IMAGE") == "${{ env.IMAGE }}"
-	# A shallow checkout has no tags, so the image and the build it is compared
-	# with would both report v0.0.0 instead of the version (#470).
-	%w[build-and-push core-release-smoke].each do |name|
-		checkout = jobs.fetch(name).fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/checkout@") }
-		abort "#{name} must check out full history" unless checkout.dig("with", "fetch-depth") == 0
-	end
+	# The expected version comes from the checkout the image is built from, with
+	# its tags; a later checkout can see a tag pushed meanwhile (#470).
+	publish = jobs.fetch("build-and-push")
+	checkout = publish.fetch("steps").find { |s| s["uses"].to_s.start_with?("actions/checkout@") }
+	abort "build-and-push must check out full history" unless checkout.dig("with", "fetch-depth") == 0
+	abort "core-release-smoke must expect the version line build-and-push computed" unless
+		publish.dig("outputs", "version_line") == "${{ steps.identity.outputs.line }}" &&
+		run.dig("env", "SEMSOURCE_SMOKE_VERSION_LINE") == "${{ needs.build-and-push.outputs.version_line }}"
 	unwatched = jobs.keys - needs.("alert-red-main") - %w[alert-red-main test-media]
 	abort "alert-red-main does not watch #{unwatched.join(", ")}" unless unwatched.empty?
 ' "$workflow" || fail "publish gate"
