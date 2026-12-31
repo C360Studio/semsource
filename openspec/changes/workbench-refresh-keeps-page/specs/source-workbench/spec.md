@@ -3,8 +3,7 @@
 ### Requirement: Readiness display refreshes
 
 The open workbench SHALL re-check readiness, sources and project summary without a reload: every 10 seconds while not
-ready or after a failed check, otherwise every 30 seconds. A check SHALL keep the last good data and the search and
-graph state on screen. A not-ready panel SHALL refuse new queries. The overall-readiness banner SHALL reflect (or name)
+ready or after a failed check, otherwise every 30 seconds. Checks SHALL retain same-project data and panel state for unchanged routes and contracts. A not-ready panel SHALL refuse new queries. The overall-readiness banner SHALL reflect (or name)
 the dependencies it covers, never reporting blanket readiness while an advertised dependency is still building or the
 last check failed.
 
@@ -34,6 +33,7 @@ last check failed.
 - **WHEN** a check reports their capabilities as `not_ready` with the same route and contract
 - **THEN** each panel shows the supplied reason, disables submit and retry, and keeps its results
 - **AND** submit is enabled again after a check reports the capability ready
+- **AND** both panels always label displayed results “Query results. Readiness checks do not refresh these results.”
 
 #### Scenario: Only one resource fails to refresh
 

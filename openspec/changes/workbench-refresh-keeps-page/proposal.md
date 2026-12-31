@@ -30,9 +30,9 @@ The current Requirement asks only for polling while not ready and says nothing a
 
 Approving accepts the recommended option of each decision unless you name another.
 
-- **Check every 30 seconds while everything is ready (recommended).** An outage shows within 30 seconds. Each open
+- **Check every 30 seconds while everything is ready (recommended).** The next check can detect an outage. Each open
   page costs the backend three small reads per check. Alternative: 60 seconds, half the reads and a later warning.
-- **Keep 10 seconds after a failed check (recommended).** The banner clears within 10 seconds of the backend's return.
+- **Keep 10 seconds after a failed check (recommended).** The next successful readiness check clears the banner.
   Alternative: stay on the slower interval, and the banner can outlive a short restart.
 - **A panel that has never been ready also shows its form, disabled (recommended).** One layout for every `not_ready`
   case, so nothing moves when it unlocks. Alternative: hide the form until the first ready, as today.
