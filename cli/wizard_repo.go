@@ -20,12 +20,9 @@ func (w *repoWizard) Available() (bool, string) { return true, "" }
 func (w *repoWizard) Prompts(term *Term) (*config.SourceEntry, error) {
 	term.Header("Repository (all-in-one) source")
 
-	var url string
-	for url == "" {
-		url = term.Prompt("Repository URL", "")
-		if url == "" {
-			term.Info("  A repository URL is required.")
-		}
+	url, path, err := promptRepository(term, "")
+	if err != nil {
+		return nil, err
 	}
 
 	branch := term.Prompt("Branch (default: remote default)", "")
@@ -35,6 +32,7 @@ func (w *repoWizard) Prompts(term *Term) (*config.SourceEntry, error) {
 	return &config.SourceEntry{
 		Type:     "repo",
 		URL:      url,
+		Path:     path,
 		Branch:   branch,
 		Language: language,
 		Watch:    watch,

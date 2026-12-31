@@ -2,14 +2,14 @@
 
 ## 0. Approval
 
-- [ ] 0.1 Approve `proposal.md` and the spec delta.
+- [x] 0.1 Approve `proposal.md` and the spec delta.
 
 ## 1. Wizards
 
-- [ ] 1.1 Tests through `Init` and `Add` for both wizards: schemeless remote, refused scheme, missing directory, a
+- [x] 1.1 Tests through `Init` and `Add` for both wizards: schemeless remote, refused scheme, missing directory, a
   directory holding `@`, and input ending after a refusal. They fail on main.
-- [ ] 1.2 One shared prompt used by `cli/wizard_git.go` and `cli/wizard_repo.go`.
-- [ ] 1.3 Update the existing tests that expect the first refusal to end the wizard.
+- [x] 1.2 One shared prompt used by `cli/wizard_git.go` and `cli/wizard_repo.go`.
+- [x] 1.3 Update the existing tests that expect the first refusal to end the wizard.
 
 ## 2. Archive
 

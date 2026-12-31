@@ -3,8 +3,6 @@ package cli
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/c360studio/semsource/config"
 )
@@ -32,32 +30,34 @@ func (w *gitWizard) Prompts(term *Term) (*config.SourceEntry, error) {
 		}
 	}
 
-	var location string
-	for location == "" {
-		location = term.Prompt("Repository path or URL", defaultLocation)
-		if location == "" {
-			term.Info("  A repository path or URL is required.")
-		}
+	url, path, err := promptRepository(term, defaultLocation)
+	if err != nil {
+		return nil, err
 	}
 
-	entry := &config.SourceEntry{Type: "git"}
-	if strings.Contains(location, "://") || strings.Contains(location, "@") {
-		// A remote is written only in a form the configuration accepts.
-		if err := config.ValidateGitURL(location); err != nil {
-			return nil, err
-		}
-		entry.URL = location
-	} else {
-		// A local repository is read in place. The path is absolute so the
-		// system slug is its directory name whatever the daemon's working
-		// directory.
-		abs, err := filepath.Abs(location)
-		if err != nil {
-			return nil, fmt.Errorf("repository path %q: %w", location, err)
-		}
-		entry.Path = abs
-	}
+	entry := &config.SourceEntry{Type: "git", URL: url, Path: path}
 	entry.Branch = term.Prompt("Branch to track", "main")
 	entry.Watch = term.Confirm("Watch for new commits?", true)
 	return entry, nil
+}
+
+// promptRepository asks for a remote URL or a local directory until the answer
+// is one or the other, and returns it as url or as an absolute path. Input
+// that ends after a refusal returns that refusal: the default the prompt
+// offers is not what the operator typed.
+func promptRepository(term *Term, defaultVal string) (url, path string, err error) {
+	for {
+		answer := term.Prompt("Repository path or URL", defaultVal)
+		if err != nil && term.ended {
+			return "", "", err
+		}
+		if err = config.ValidateGitURL(answer); err == nil {
+			return answer, "", nil
+		}
+		if info, statErr := os.Stat(answer); statErr == nil && info.IsDir() {
+			return repoLocation("repository", "", answer)
+		}
+		err = fmt.Errorf("%w; the answer is not an existing directory either", err)
+		term.Info("  " + err.Error())
+	}
 }
