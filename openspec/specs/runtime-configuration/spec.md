@@ -541,9 +541,20 @@ SemSource SHALL accept a `git` or `repo` source URL only in the forms `https://h
 
 #### Scenario: Init writes no configuration that names a refused URL
 
-- **WHEN** `semsource init` or `semsource init --quick` would write a git or repo source whose URL is in a refused form, whether detected from the repository's origin remote or typed into a wizard
-- **THEN** it fails with an error that names the accepted forms
+- **WHEN** `semsource init --quick` detects an origin remote in a refused form, or input ends before a wizard has been given a repository it accepts
+- **THEN** init fails with an error that names the accepted forms
 - **AND** no configuration file is written, and one already in place is left unchanged
+
+#### Scenario: A wizard asks again for a repository it cannot use
+
+- **WHEN** the git or repo wizard, in `semsource init` or `semsource add`, is answered with neither an accepted URL nor an existing directory, such as `github.com/acme/widgets`
+- **THEN** it names the accepted forms and asks again
+- **AND** nothing is written for the refused answer
+
+#### Scenario: A wizard records an existing directory by path
+
+- **WHEN** the git or repo wizard is answered with an existing directory, including one whose path holds `@`
+- **THEN** the source is written with that directory's absolute path and no URL
 
 #### Scenario: A reused checkout fetches from the configured URL
 
