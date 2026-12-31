@@ -578,8 +578,8 @@ func (h *ConfigHandler) pomEntities(content []byte, path, system string) []handl
 }
 
 // gradleEntities converts a ParseGradle result to RawEntity values.
-// A project entity is derived from the directory name since build.gradle files
-// do not always declare a project name inline.
+// A build.gradle also yields a project entity, named for its directory since
+// the file does not always declare a project name inline.
 func (h *ConfigHandler) gradleEntities(content []byte, path, system, rel string) []handler.RawEntity {
 	result, err := ParseGradle(content)
 	if err != nil {

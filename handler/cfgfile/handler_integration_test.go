@@ -165,18 +165,30 @@ func TestConfigHandler_Watch_MintsTheSeedIDs(t *testing.T) {
 	// A watch republish must mint the seed walk's IDs, or one manifest
 	// forks into two entities (#348). A relative root is the configured
 	// shape in semsource.json.
-	for file, content := range map[string]string{
-		"go.mod":        "module example.com/w\n\ngo 1.23\n\nrequire golang.org/x/text v0.14.0\n",
-		"common.gradle": "subprojects {\n  dependencies {\n    testImplementation 'junit:junit:4.13'\n  }\n}\n",
+	const script = "subprojects {\n  dependencies {\n    testImplementation 'junit:junit:4.13'\n"
+	for _, tc := range []struct {
+		file, before, after string
+		added               string // the title of the entity the save adds
+	}{
+		{"go.mod", "", "module example.com/w\n\ngo 1.23\n\nrequire golang.org/x/text v0.14.0\n", "golang.org/x/text"},
+		{"common.gradle", script + "  }\n}\n", script + "    testImplementation 'xmlunit:xmlunit:1.6'\n  }\n}\n", "xmlunit:xmlunit"},
 	} {
-		t.Run(file, func(t *testing.T) { watchMintsTheSeedIDs(t, file, content) })
+		t.Run(tc.file, func(t *testing.T) { watchMintsTheSeedIDs(t, tc.file, tc.before, tc.after, tc.added) })
 	}
 }
 
-func watchMintsTheSeedIDs(t *testing.T, file, content string) {
+// watchMintsTheSeedIDs saves file while it is watched, over before when that
+// is not empty, and compares the event's IDs with a fresh seed's.
+func watchMintsTheSeedIDs(t *testing.T, file, before, after, added string) {
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("repo", 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
+	}
+	path := filepath.Join("repo", file)
+	if before != "" {
+		if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+			t.Fatalf("write %s: %v", file, err)
+		}
 	}
 	authority := testAuthority("acme")
 	h := cfgfile.New(&cfgfile.Config{Authority: authority})
@@ -190,12 +202,13 @@ func watchMintsTheSeedIDs(t *testing.T, file, content string) {
 	}
 	// FSWatcher.Start registers every directory before Watch returns.
 
-	if err := os.WriteFile(filepath.Join("repo", file), []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(after), 0o644); err != nil {
 		t.Fatalf("write %s: %v", file, err)
 	}
 
+	// An event that caught the file mid-save does not hold the added entity yet.
 	var watched []string
-	for len(watched) == 0 {
+	for seen := false; !seen; {
 		select {
 		case ev, ok := <-ch:
 			if !ok {
@@ -203,9 +216,10 @@ func watchMintsTheSeedIDs(t *testing.T, file, content string) {
 			}
 			for _, s := range ev.EntityStates {
 				watched = append(watched, s.ID)
+				seen = seen || tripleObject(s, source.DcTitle) == added
 			}
 		case <-ctx.Done():
-			t.Fatal("timeout waiting for a watch event with entity states")
+			t.Fatal("timeout waiting for a watch event carrying the added entity")
 		}
 	}
 

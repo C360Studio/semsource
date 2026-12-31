@@ -27,7 +27,7 @@
 
 - [x] 3.1 osh-core at `235c0eab` through a throwaway test, no stack: the six declarations appear and every entity of the 17
   `build.gradle` files is unchanged.
-- [ ] 3.2 `go test` and `-tags=integration` on `./handler/cfgfile/...`, `task lint` by exit code, `scripts/ateam state
+- [x] 3.2 `go test` and `-tags=integration` on `./handler/cfgfile/...`, `task lint` by exit code, `scripts/ateam state
   spec-check`. Full suites run in CI.
 - [x] 3.3 File the version-catalog issue (#952), unplaced, and link it in the PR body.
 
