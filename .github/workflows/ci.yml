@@ -220,26 +220,56 @@ jobs:
       - name: Image build download retry contract
         run: ./scripts/test-go-mod-download.sh
 
+      # These assert the shape of the workflows, Taskfile.yml and scripts/, so
+      # they run on every pull request and not only when the UI changes (#924).
+      - name: Shell contract suites
+        run: task ui:image:release:test
+
+  # On a pull request the UI checks run only when the diff touches ui/ (its
+  # Dockerfile included), test/ui/ or this workflow; on main and on tags they
+  # always run, before anything is published (owner, 2026-12-29, #924).
   ui-quality:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Two commits: a pull request checks out its merge commit, and the diff
+      # below needs that commit's first parent, the base.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      # Only a diff that git reports as empty (exit 0) skips. A git error, a
+      # missing parent or a missing output all run the checks. The job itself
+      # always runs, so Required still reads success or failure here, never
+      # skipped.
+      - name: Decide whether the UI checks are needed
+        id: scope
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- ui test/ui .github/workflows/ci.yml; then
+            run=false
+            echo "::notice title=UI checks not needed::This pull request changes nothing under ui/ or test/ui/, nor ci.yml. They run on main after the merge."
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v6
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
       - name: Install locked UI dependencies
+        if: steps.scope.outputs.run != 'false'
         run: npm ci --ignore-scripts
         working-directory: ui
 
       # --with-deps runs apt-get through the same slow mirror as ffmpeg above
       # (#556, #559); apt-install gives that apt-get the cached archive.
       - name: Install Chromium and system dependencies
+        if: steps.scope.outputs.run != 'false'
         uses: ./.github/actions/apt-install
         with:
           cache: playwright-chromium
@@ -247,66 +277,75 @@ jobs:
           run: npx playwright install --with-deps chromium
 
       - name: UI format
+        if: steps.scope.outputs.run != 'false'
         run: npm run format:check
         working-directory: ui
 
       - name: UI lint
+        if: steps.scope.outputs.run != 'false'
         run: npm run lint
         working-directory: ui
 
       - name: UI type and Svelte checks
+        if: steps.scope.outputs.run != 'false'
         run: npm run check
         working-directory: ui
 
       - name: UI unit tests
+        if: steps.scope.outputs.run != 'false'
         run: npm test
         working-directory: ui
 
       - name: UI accessibility tests
+        if: steps.scope.outputs.run != 'false'
         run: npm run test:a11y
         working-directory: ui
 
       - name: UI production build
+        if: steps.scope.outputs.run != 'false'
         run: npm run build
         working-directory: ui
 
       - name: UI end-to-end tests
+        if: steps.scope.outputs.run != 'false'
         run: npm run test:e2e
         working-directory: ui
 
       - uses: docker/setup-buildx-action@v4
+        if: steps.scope.outputs.run != 'false'
 
       - uses: ./.github/actions/setup-task
+        if: steps.scope.outputs.run != 'false'
 
       - name: Clean production image verification
+        if: steps.scope.outputs.run != 'false'
         env:
           SEMSOURCE_UI_VERSION: sha-${{ github.sha }}
           SEMSOURCE_UI_COMMIT: ${{ github.sha }}
         run: task ui:image:verify
 
-      - name: Release verifier contract tests
-        run: task ui:image:release:test
-
-  # The e2e suite is split by what a test COSTS, not by what it covers.
+  # Every test in test/e2e runs here except the ones -skip names, so a new e2e
+  # test runs without anyone adding it to a list (#778). The hand-written -run
+  # list this replaces had left ten tests out, seven of them black-box.
   #
-  # This job runs the tests that need only Docker-backed NATS and a locally
-  # built binary — no external repository is cloned, so nothing here depends on
-  # a third-party host being up. Measured at ~26s of test time, plus ~130s for
-  # TestE2E_DiscoveryAcrossRestarts (three boots against local git fixtures),
-  # plus ~15s for the GRAPH retention pair (#160): a warm restart within the
-  # stream window, and the boot refusal over a beta.10 limits GRAPH stream.
+  # The tests here need only Docker-backed NATS, a locally built binary, and
+  # local git fixtures: no external repository is cloned, so nothing here
+  # depends on a third-party host being up. To exclude a test, add its exact
+  # name to -skip and its reason here.
   #
-  # Deliberately excluded, and where they run instead:
-  #   TestE2E_OSH_JavaMavenIngest  clones github.com/opensensorhub/osh-core, a
-  #                               large third-party repo (~29s). Its
-  #                               availability is not ours, so it stays out of
-  #                               the PR gate; run before release cuts.
-  #   TestE2E_SubmoduleIngest      clones the C360Studio/semdev-test fixtures
-  #                               (~27s). Same fixtures quickstart.yml already
-  #                               clones, so promoting it is a bandwidth
-  #                               question rather than a trust one.
-  #   TestE2E_Quickstart*          already gated by quickstart.yml on its own
-  #                               path filter; running them here would duplicate.
+  # Excluded, and where they run instead:
+  #   TestE2E_OSH_JavaMavenIngest    clones github.com/opensensorhub/osh-core, a
+  #                                 large third-party repo (~29s). Its
+  #                                 availability is not ours, so it stays out of
+  #                                 the PR gate; run before release cuts.
+  #   TestE2E_SubmoduleIngest        clones the C360Studio/semdev-test fixtures
+  #                                 (~27s). Same fixtures quickstart.yml already
+  #                                 clones, so promoting it is a bandwidth
+  #                                 question rather than a trust one.
+  #   TestE2E_QuickstartSingleTrack,
+  #   TestE2E_QuickstartMultiTrack   already gated by quickstart.yml on its own
+  #                                 path filter; running them here would
+  #                                 duplicate.
   #
   # TestE2E_UpgradePathRehearsal is the reason this job exists: it is the
   # executable proof of the documented upgrade path (purge graph state, restart,
@@ -315,9 +354,8 @@ jobs:
   e2e-local:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    # The Tier 0 gate (known-answer corpus x2, core:smoke with a cold image
-    # build) measured 2m20s on top of about 3 minutes of black-box and
-    # lifecycle steps; 20 leaves room for a slow image build.
+    # Measured 13m14s with every test in; TestE2E_DocStaleSweepAcrossRestart is
+    # 4m34s of it. The Tier 0 gate would add 3 minutes, so it is its own job.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -331,11 +369,30 @@ jobs:
       - name: Download modules, retrying a transient proxy failure
         run: sh scripts/go-mod-download.sh
 
+      # TestE2E_DocStaleSweepAcrossRestart skips its last check when under 7
+      # minutes of -timeout are left; it starts about 3.5 minutes in.
       - name: Black-box e2e (no external clones)
         run: |
-          go test -tags=e2e -v -timeout 10m ./test/e2e/ \
-            -run 'TestE2E_Version|TestE2E_Validate|TestE2E_NativeQuickStart|TestE2E_RunStartsAndPublishesEntities|TestE2E_RunFailsGracefullyWithoutNATS|TestE2E_RuntimeSourceAdd|TestE2E_UpgradePathRehearsal|TestE2E_DiscoveryAcrossRestarts|TestE2E_WarmRestartWithinStreamWindow|TestE2E_LimitsGraphStreamRefusesBoot|TestE2E_BootIntoFullGraphStream|TestE2E_APITokenGuardsEveryRoute|TestE2E_APITokenTurnsOffTheRetainedWebSocketExport'
+          go test -tags=e2e -v -timeout 18m ./test/e2e/ \
+            -skip '^(TestE2E_OSH_JavaMavenIngest|TestE2E_SubmoduleIngest|TestE2E_QuickstartSingleTrack|TestE2E_QuickstartMultiTrack)$'
 
+  # The source lifecycle qualification and the Tier 0 gate, apart from e2e-local
+  # so that neither job nears its limit (#778).
+  tier0-gate:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    # Known-answer corpus x2 and core:smoke with a cold image build measured
+    # about 3 minutes; 20 leaves room for a slow image build.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Download modules, retrying a transient proxy failure
+        run: sh scripts/go-mod-download.sh
 
       - name: Desired source lifecycle without private recovery
         env:
@@ -398,7 +455,7 @@ jobs:
   # workflow and required check.
   required:
     name: ${{ github.event.pull_request.draft && 'Required (draft, skipped)' || 'Required' }}
-    needs: [test, test-integration, lint, ui-quality, e2e-local]
+    needs: [test, test-integration, lint, ui-quality, e2e-local, tier0-gate]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -749,6 +806,7 @@ jobs:
         lint,
         ui-quality,
         e2e-local,
+        tier0-gate,
         required,
         build-and-push,
         core-release-smoke,
@@ -769,6 +827,9 @@ jobs:
       - name: Open or bump the red-main issue
         uses: actions/github-script@v8
         with:
+          # GitHub answered this job's POST with a 500 once (run 52839285324),
+          # and the alert was lost.
+          retries: 3
           script: |
             const title = "CI is red on main";
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;

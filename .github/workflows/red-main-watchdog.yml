@@ -4,40 +4,55 @@
 # watchdog asks the API for the latest completed main-branch CI run instead,
 # so even a run with zero executed jobs gets an issue. Same label as the
 # in-run alert so both feed one triage thread. (semsource#148)
+#
+# Quickstart and Garage compatibility run outside ci.yml, so alert-red-main
+# cannot need them. A failed push run of either one triggers this workflow as
+# soon as it completes. (semsource#857)
 name: Red-main watchdog
 
 on:
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
+  workflow_run:
+    workflows: [Quickstart, Garage compatibility]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   check-latest-main-run:
+    # The branch filter matches the head branch name, so a fork's pull request
+    # from its own main passes it; only push runs are ours.
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read
       issues: write
     steps:
-      - name: Alert if the latest main CI run did not succeed
+      - name: Alert if the main run did not succeed
         uses: actions/github-script@v8
         with:
+          retries: 3
           script: |
-            const { data } = await github.rest.actions.listWorkflowRuns({
-              ...context.repo,
-              workflow_id: "ci.yml",
-              branch: "main",
-              status: "completed",
-              per_page: 1,
-            });
-            const run = data.workflow_runs[0];
+            let run = context.payload.workflow_run;
+            if (!run) {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...context.repo,
+                workflow_id: "ci.yml",
+                branch: "main",
+                status: "completed",
+                per_page: 1,
+              });
+              run = data.workflow_runs[0];
+            }
             if (!run) return;
             if (run.conclusion === "success") return;
             const body =
-              `Latest completed main CI run did not succeed: ${run.html_url}\n\n` +
+              `Latest completed main ${run.name} run did not succeed: ${run.html_url}\n\n` +
               `conclusion: ${run.conclusion}\ncommit: ${run.head_sha}\n\n` +
               "A red main blocks the tag gate. Triage the failing run before merging more work.";
             const { data: open } = await github.rest.issues.listForRepo({

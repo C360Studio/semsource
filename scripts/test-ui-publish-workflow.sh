@@ -100,7 +100,7 @@ ruby -e '
 	require "yaml"
 	jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch("jobs")
 	needs = ->(name) { Array(jobs.fetch(name)["needs"]) }
-	gate = %w[test test-integration lint ui-quality e2e-local]
+	gate = %w[test test-integration lint ui-quality e2e-local tier0-gate]
 	missing = gate - needs.("required")
 	abort "Required does not need #{missing.join(", ")}" unless missing.empty?
 	%w[build-and-push publish-ui-build].each do |name|
@@ -121,6 +121,89 @@ ruby -e '
 	unwatched = jobs.keys - needs.("alert-red-main") - %w[alert-red-main test-media]
 	abort "alert-red-main does not watch #{unwatched.join(", ")}" unless unwatched.empty?
 ' "$workflow" || fail "publish gate"
+
+# On a pull request ui-quality runs its steps only when the UI or ci.yml changes
+# (#924). The condition sits on the steps, so a skipped run still reports
+# success to Required and a failed one still reports failure. The contract
+# suites themselves run in lint, on every pull request.
+tmp_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir"' EXIT
+ruby -e '
+	require "yaml"
+	jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch("jobs")
+	job = jobs.fetch("ui-quality")
+	draft_only = "github.event_name != \x27pull_request\x27 || !github.event.pull_request.draft"
+	abort "ui-quality has a job-level condition, which Required would read as skipped: #{job["if"]}" unless job["if"] == draft_only
+	checkout, scope, *checks = job.fetch("steps")
+	abort "the diff needs the base commit" unless checkout.dig("with", "fetch-depth") == 2
+	abort "the second step must decide the scope" unless scope["id"] == "scope" && !scope.key?("if")
+	bad = checks.reject { |s| s["if"] == "steps.scope.outputs.run != \x27false\x27" }
+	abort "steps without the scope condition: #{bad.map { |s| s["name"] || s["uses"] }}" unless bad.empty?
+	abort "ui-quality runs no checks" if checks.empty?
+	lint = jobs.fetch("lint").fetch("steps").find { |s| s["run"] == "task ui:image:release:test" }
+	abort "lint must run the contract suites on every pull request" unless lint && !lint.key?("if")
+	puts scope.fetch("run")
+' "$workflow" >"$tmp_dir/scope.sh" || fail "ui-quality scope"
+
+# Run the step's own script, as the runner does, on a merge commit whose second
+# parent changes the given file.
+scope_repo="$tmp_dir/repo"
+scope_git() {
+	git -C "$scope_repo" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@"
+}
+expect_scope() { # event, changed file, want
+	rm -rf "$scope_repo"
+	git init -q "$scope_repo"
+	mkdir -p "$scope_repo/ui/src"
+	echo base >"$scope_repo/ui/src/moved.ts"
+	scope_git add .
+	scope_git commit -qm base
+	base=$(scope_git rev-parse HEAD)
+	scope_git checkout -q -b topic
+	case "$2" in
+	deleted) scope_git rm -q ui/src/moved.ts ;;
+	no-parent) ;;
+	*)
+		mkdir -p "$scope_repo/$(dirname "$2")"
+		echo change >"$scope_repo/$2"
+		scope_git add .
+		;;
+	esac
+	if [ "$2" != no-parent ]; then
+		scope_git commit -qm change
+		scope_git checkout -q "$base"
+		scope_git merge -q --no-ff -m merge topic
+	fi
+	: >"$tmp_dir/output"
+	(cd "$scope_repo" && GITHUB_EVENT_NAME=$1 GITHUB_OUTPUT="$tmp_dir/output" \
+		bash -e "$tmp_dir/scope.sh") >"$tmp_dir/log" 2>&1 ||
+		fail "the scope step failed for $1 $2: $(cat "$tmp_dir/log")"
+	[ "$(cat "$tmp_dir/output")" = "run=$3" ] ||
+		fail "ui-quality scope for $1 $2: got '$(cat "$tmp_dir/output")', want run=$3"
+}
+expect_scope pull_request ui/src/app.ts true
+expect_scope pull_request ui/Dockerfile true
+expect_scope pull_request test/ui/ui-profile.spec.mjs true
+expect_scope pull_request .github/workflows/ci.yml true
+expect_scope pull_request deleted true
+expect_scope pull_request no-parent true
+expect_scope pull_request handler/doc/splitter.go false
+expect_scope pull_request docs/ui/notes.md false
+expect_scope push handler/doc/splitter.go true
+
+# Quickstart and Garage run outside ci.yml; the watchdog hears about them by
+# workflow name, so a rename would silence it (#857).
+ruby -e '
+	require "yaml"
+	watchdog, *watched = ARGV.map { |f| YAML.safe_load(File.read(f), aliases: true) }
+	# YAML 1.1 reads the bare key on: as true.
+	trigger = watchdog.fetch(true).fetch("workflow_run")
+	names = watched.map { |w| w.fetch("name") }
+	abort "watches #{trigger["workflows"]}, not #{names}" unless trigger["workflows"].sort == names.sort
+	abort "must run on completed main runs: #{trigger}" unless trigger["types"] == ["completed"] && trigger["branches"] == ["main"]
+' "$project_dir/.github/workflows/red-main-watchdog.yml" \
+	"$project_dir/.github/workflows/quickstart.yml" \
+	"$project_dir/.github/workflows/garage-compat.yml" || fail "red-main watchdog"
 
 core_publish=$(awk '
   /^  build-and-push:/ { in_job = 1 }

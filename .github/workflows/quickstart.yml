@@ -6,10 +6,10 @@
 # This tier clones fixtures from GitHub, so pull requests are path-filtered:
 # unrelated docs-only edits never block on the network tier, while edits to
 # the quickstart itself, the e2e driver, or anything that could change the
-# documented behavior (Go code, configs, compose) do run it. The generic e2e
-# suite remains deliberately un-promoted (see ci.yml); only the bounded
-# quickstart tracks run here — tiny fixtures, two tracks, one engine at a
-# time.
+# documented behavior (Go code, configs, compose) do run it. The rest of the
+# e2e suite runs in ci.yml's e2e-local job, which skips these tracks by name;
+# only the bounded quickstart tracks run here — tiny fixtures, two tracks, one
+# engine at a time.
 name: Quickstart
 
 on:
