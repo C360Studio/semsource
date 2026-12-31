@@ -92,12 +92,13 @@ func TestInitQuick_RecordsTheGitSourceByRemoteOrByPath(t *testing.T) {
 // TestGitWizard_RecordsALocalRepositoryByPathAndARemoteByURL: a typed local
 // path, or the default offered in a repository without a remote, is written
 // as an absolute path; a typed remote is written as url only in an accepted
-// form, and a refused one is rejected with the validator's message.
+// form, and when input ends after a refused one the wizard returns the refusal
+// rather than the default it offered.
 //
 // spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestGitWizard_RecordsALocalRepositoryByPathAndARemoteByURL(t *testing.T) {
 	const forms = "accepted forms are https://host/path, ssh://[user@]host/path and git@host:path; " +
-		"a local repository is registered with path"
+		"a local repository is registered with path; the answer is not an existing directory either"
 	cases := []struct {
 		name    string
 		typed   string
@@ -150,7 +151,14 @@ func TestGitWizard_RecordsALocalRepositoryByPathAndARemoteByURL(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			base, repo := isolatedRepo(t, "")
-			term, _ := newTestTerm(tc.typed + "\n\ny\n")
+			if err := os.Mkdir(filepath.Join(base, "gadgets"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			input := tc.typed + "\n"
+			if tc.wantErr == "" {
+				input += "\ny\n" // branch, watch
+			}
+			term, _ := newTestTerm(input)
 
 			entry, err := (&gitWizard{}).Prompts(term)
 			if tc.wantErr != "" {
@@ -172,9 +180,9 @@ func TestGitWizard_RecordsALocalRepositoryByPathAndARemoteByURL(t *testing.T) {
 	}
 }
 
-// TestInit_WritesNothingWhenTheGitWizardRefusesAURL: a remote typed in a
-// refused form stops the interactive init with the validator's message, and
-// no configuration file is written.
+// TestInit_WritesNothingWhenTheGitWizardRefusesAURL: when input ends after a
+// remote typed in a refused form, the interactive init fails with the
+// validator's message, and no configuration file is written.
 //
 // spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestInit_WritesNothingWhenTheGitWizardRefusesAURL(t *testing.T) {
@@ -190,12 +198,13 @@ func TestInit_WritesNothingWhenTheGitWizardRefusesAURL(t *testing.T) {
 	if gitIndex == 0 {
 		t.Fatal("git wizard is not registered")
 	}
-	input := fmt.Sprintf("testorg\n%d\ndone\nhttp://git.example.com/acme/widgets.git\n\ny\n", gitIndex)
+	input := fmt.Sprintf("testorg\n%d\ndone\nhttp://git.example.com/acme/widgets.git\n", gitIndex)
 	term, _ := newTestTerm(input)
 
 	err := Init(term, cfgPath, &ProjectInfo{})
 	want := `wizard Git history: git url uses the "http" scheme; accepted forms are https://host/path, ` +
-		`ssh://[user@]host/path and git@host:path; a local repository is registered with path`
+		`ssh://[user@]host/path and git@host:path; a local repository is registered with path; ` +
+		`the answer is not an existing directory either`
 	if err == nil || err.Error() != want {
 		t.Fatalf("Init error = %v, want %q", err, want)
 	}
@@ -269,10 +278,9 @@ func TestInitQuick_WritesNothingForARefusedOrigin(t *testing.T) {
 	}
 }
 
-// TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL: the interactive
-// repo wizard does not check its URL itself; init refuses to write the
-// configuration it would produce, with the validator's message, and the file
-// already in place is left byte for byte.
+// TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL: when input ends
+// after a URL the repo wizard refuses, init fails with the validator's message,
+// and the file already in place is left byte for byte.
 //
 // spec: runtime-configuration / A git source URL is validated before it reaches git
 func TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL(t *testing.T) {
@@ -290,13 +298,14 @@ func TestInit_WritesNothingWhenTheRepoWizardGivesARefusedURL(t *testing.T) {
 	if repoIndex == 0 {
 		t.Fatal("repo wizard is not registered")
 	}
-	// overwrite, namespace, select repo, done, url, branch, language, watch
-	input := fmt.Sprintf("y\ntestorg\n%d\ndone\nhttp://git.example.com/acme/widgets.git\n\n\ny\n", repoIndex)
+	// overwrite, namespace, select repo, done, url
+	input := fmt.Sprintf("y\ntestorg\n%d\ndone\nhttp://git.example.com/acme/widgets.git\n", repoIndex)
 	term, _ := newTestTerm(input)
 
 	err := Init(term, cfgPath, &ProjectInfo{})
-	want := `config: sources[0]: source type "repo": git url uses the "http" scheme; accepted forms are ` +
-		`https://host/path, ssh://[user@]host/path and git@host:path; a local repository is registered with path`
+	want := `wizard Repository (all-in-one): git url uses the "http" scheme; accepted forms are ` +
+		`https://host/path, ssh://[user@]host/path and git@host:path; a local repository is registered with path; ` +
+		`the answer is not an existing directory either`
 	if err == nil || err.Error() != want {
 		t.Fatalf("Init error = %v, want %q", err, want)
 	}
