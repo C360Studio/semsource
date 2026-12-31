@@ -28,13 +28,14 @@
 Six legs with `run-legs.sh`: `rel`, OSH with history, and `dogfood`, each at Tier 0 and Tier 1, from empty stores. Start
 at 15 GiB free, stop at 11, remove only what the run created.
 
-- [ ] 3.1 Bytes per set against `main`'s, with no entry lost and no wrong assertion.
-- [ ] 3.2 Relationship band at 5 of 7 or better; OSH and dogfood regression verdicts unchanged. Dogfood is graded with the
+- [x] 3.1 Bytes per set against `main`'s, with no entry lost and no wrong assertion.
+- [x] 3.2 Relationship band at 5 of 7 or better; OSH and dogfood regression verdicts unchanged. Dogfood is graded with the
   question set the beta.20 legs used, so D10 compares.
-- [ ] 3.3 Every distinct ID the run returned, passed back once without `repository`: each answers its own entity or is
+- [x] 3.3 Every distinct ID the run returned, passed back once without `repository`: each answers its own entity or is
   refused naming its repository. Every refused one, passed again with `repository`, answers its own entity.
-- [ ] 3.4 Time of a followed short ID against the same full ID; over 500 ms more goes back to the owner.
-- [ ] 3.5 `SUMMARY-935-*.md`, and `ROADMAP.md` row 2 with the new figures.
+  (The sem\* Tier 0 IDs were followed on the Tier 1 store; see the summary.)
+- [x] 3.4 Time of a followed short ID against the same full ID; over 500 ms more goes back to the owner.
+- [x] 3.5 `SUMMARY-935-*.md`, and `ROADMAP.md` row 2 with the new figures.
 
 ## 4. Close
 
