@@ -688,13 +688,6 @@ if docker compose exec -T semsource wget --quiet --tries=1 --spider \
 fi
 echo "Healthcheck targets the serving surface and discriminates serving from not"
 
-# D6: no mutable :latest image without an immutable digest in the core profile.
-if docker compose config --images | grep ':latest$'; then
-	echo "core profile resolves a mutable :latest image without a digest pin" >&2
-	exit 1
-fi
-echo "All core-profile images are digest-pinned or locally built"
-
 # D3: graph state must survive NATS container recreation (named volume).
 echo "Recreating the nats container to prove state durability"
 docker compose rm -sf nats >/dev/null

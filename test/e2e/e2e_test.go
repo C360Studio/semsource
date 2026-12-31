@@ -379,10 +379,9 @@ func startNATS(t *testing.T) (natsURL string, cleanup func()) {
 	cmd := exec.Command("docker", "run", "-d",
 		"--name", containerName,
 		"-p", fmt.Sprintf("%d:4222", port),
-		// Exact version, matching docker-compose.yml and the server line
-		// SemStreams tests against. The e2e harness must not exercise a
-		// different NATS server than the one the product ships on.
-		"nats:2.12-alpine", "-js",
+		// The server docker-compose.yml ships; internal/natstest's
+		// TestOneNATSLine fails when they differ.
+		"nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523", "-js",
 	)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
