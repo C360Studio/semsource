@@ -20,6 +20,9 @@
 # or misses. An empty nodes or matches array, or a code_context answer that
 # reports only misses, is a legitimate no-hit ranking. Exits 1 when any
 # question's ranking differs.
+#
+# Handles are compared as text. A run from before #935 has full IDs and one from
+# after it short ones, so comparing across that change reports every row as moved.
 set -euo pipefail
 
 a="${1:?usage: rank-diff.sh <first.json> <second.json>}"

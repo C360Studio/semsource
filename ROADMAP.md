@@ -66,7 +66,7 @@ the tag at which this sentence holds, measured on the released image:
 | # | Criterion | Measured on beta.20 |
 | --- | --- | --- |
 | 1 | **Right.** On the inventory question set, SemSource finds what `grep` plus `gopls` finds. The pass mark is stated below. | **Met at Tier 1 on sem\*, one entry short at Tier 0.** 60 of 74 entries over eight questions at Tier 1 (81.1%) and 59 at Tier 0 (79.7%), against 63 for `grep` plus `gopls`. On the first question alone, 10 of 11 at both tiers against 11. OSH misses the mark: see row 4 |
-| 2 | **Cost published.** Context bytes against `grep` plus `gopls` are published at both tiers (restated by the owner, 2026-12-30, #923; until then the row asked for fewer bytes than the baseline). | **Met as restated. SemSource costs more than the baseline:** 215,162 B at Tier 0 and 207,339 B at Tier 1 against 75,017 B over the eight sem\* questions, 2.8 to 2.9 times. On OSH, against `grep` plus a Java language server, the inventory costs 27,683 and 34,811 B against 6,033 B, and the relationship set 158,096 and 161,295 B against 20,134 B. Files an agent would open afterwards are charged to neither way. Where the bytes go: [`SUMMARY-923-reply-bytes.md`](scripts/scorecard/results/SUMMARY-923-reply-bytes.md); #935 is modelled to cut them by about 30% on sem\*, still above the baseline |
+| 2 | **Cost published.** Context bytes against `grep` plus `gopls` are published at both tiers (restated by the owner, 2026-12-30, #923; until then the row asked for fewer bytes than the baseline). | **Met as restated. SemSource costs more than the baseline:** 215,162 B at Tier 0 and 207,339 B at Tier 1 against 75,017 B over the eight sem\* questions, 2.8 to 2.9 times. On OSH, against `grep` plus a Java language server, the inventory costs 27,683 and 34,811 B against 6,033 B, and the relationship set 158,096 and 161,295 B against 20,134 B. Files an agent would open afterwards are charged to neither way. Where the bytes go: [`SUMMARY-923-reply-bytes.md`](scripts/scorecard/results/SUMMARY-923-reply-bytes.md); since beta.20, #935 has cut the sem\* questions to 158,283 and 153,067 B (2.0 to 2.1 times the baseline), the OSH relationship set to 94,244 and 97,596 B, and the OSH inventory by 22% to 28,706 and 34,250 B with one more step than beta.20 asked: [`SUMMARY-935-short-replies.md`](scripts/scorecard/results/SUMMARY-935-short-replies.md) |
 | 3 | **Never confidently wrong.** Zero wrong assertions: no list returned as complete that the answer key contradicts. | **Met with the fixed queries:** 0 at both tiers, on every set. An agent writing its own queries (#818, on beta.19) makes a wrong claim in 7 of the 8 SemSource sets, and the baseline in 3 of 4 |
 | 4 | **Two proving corpora.** The sem* repositories and OSH each have relationship and inventory questions. | **Not met.** sem\*: relationship band 4/7 at both tiers (R03, R05 and R06 miss), one short; inventory as in row 1. OSH, with its git history: 10 of 13 inventory entries at both tiers (76.9%), one short, and 4 of 6 relationship questions at Tier 0 and 5 at Tier 1, against 12 and 6 for `grep` plus a Java language server, with 0 wrong. Only 3 of the 13 are found without symbol names supplied by hand |
 | 5 | **Both tiers measured.** Every band is published at Tier 0 and at Tier 1 with the compute it cost, so a user can decide whether to run an embedding service. | **Met.** Tier 0 and Tier 1 score 33/36 and 34/36 on dogfood (the extra point is a grader coincidence), 13/13 on OSH, 4/7 on relationship, and 59 and 60 of 74 on the inventory; row 4 has OSH's other scores. Tier 1 takes 2.2 to 3.6 times the CPU and 2.5 to 4.9 times the wait on first ingest |
@@ -165,6 +165,23 @@ sem* when the mark was set with one question, 60 of 74 on today's eight) with ze
 with zero wrong claims. Anything short of 7 of 7 with zero wrong claims stays
 tracked in #683 until it is reached; of the band's three misses, #638 is in
 the v1 gate milestone, #639 is parked as an idea, and R03 has no issue of its own.
+
+## Since v1.0.0-beta.20 (not released)
+
+**Replies are 22 to 40% smaller on the inventory and OSH relationship questions, and
+4 to 8% on the other sets, with no answer lost (#935).** **Breaking for a program that reads MCP replies by field.** Agents need to
+do nothing, no reseed is needed, and HTTP and NATS replies are unchanged. In
+`code_context`, `code_impact`, `code_search` and `doc_context` replies:
+
+- `class` is gone, and so is `fragment` from `doc_context` nodes; `name` holds
+  the same heading.
+- `code_impact` returns no `body` or `body_reason`. `code_context` returns the body.
+- `handle` and the keys of `dependents` are short: `golang.function.main-go-Start`
+  for code and `docs/guide.md#12` for a passage. Pass one back as `query`. When
+  several repositories have it, the call is an error naming them, and `repository`
+  picks one. Full IDs keep working, and `graph_search` still returns them.
+- A `dependents` block whose `note` repeats an earlier one says "Same as" and that
+  block's key.
 
 ## v1.0.0-beta.20: Java, Rust and Remote Branches
 

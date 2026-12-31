@@ -100,14 +100,23 @@ an agent point SemSource at new sources at runtime; `source_status` is the readi
 | Tool | Use it to… | Notes |
 |------|-----------|-------|
 | `code_context` | Understand a symbol — resolved definition, verbatim body, callers **and** callees. | Structural. Gate on `phase: "ready"` and `index.ready`. |
-| `code_impact` | See the reverse-dependency closure — what breaks if you change this symbol. Pages every direct dependent (callers, subclasses, implementers, referrers, embedders) alongside the counts, production before tests, each with its handle and repository; `offset`/`limit` (1-100, default 25) and `next_offset` read the rest. | Structural. Answers what grep can't. Symbol lookup is byte-exact on the name. Graphs indexed before v1.0.0-beta.6 gain Go cross-package edges on their next reindex. |
+| `code_impact` | See the reverse-dependency closure — what breaks if you change this symbol. Pages every direct dependent (callers, subclasses, implementers, referrers, embedders) alongside the counts, production before tests, each with its handle and repository. It returns no body: pass a handle to `code_context` for that. `offset`/`limit` (1-100, default 25) and `next_offset` read the rest. | Structural. Answers what grep can't. Symbol lookup is byte-exact on the name. Graphs indexed before v1.0.0-beta.6 gain Go cross-package edges on their next reindex. |
 | `code_search` | Semantic / natural-language search over code (*"where is the retry-with-backoff logic"*). | Semantic. Reliable once `embedding.ready`. |
 | `code_changes` | See what changed between two versions of a source — added/removed/changed symbols with before/after bodies. Args: `project`, `from`, `to`. | Structural. A rename shows as remove + add. Same-named symbols of one file (`Get` on two types) are separate entries: tell them apart by `from_id` and `to_id`, not by name and path. Java and C++ overloads carry a short code for their parameters at the end of the ID, and a change to that code also shows as remove + add. Java leaves generic arguments out of the code, so `List<String>` to `List<Integer>` stays one entry; C++ takes the parameter list as written apart from spacing, so renaming a parameter is enough. |
-| `doc_context` | Get the intended design from prose — READMEs, ADRs, docs — not just the code. | Structural over the doc graph. |
+| `doc_context` | Get the intended design from prose — READMEs, ADRs, docs — not just the code. Returns headings; pass a handle back for that passage's text. | Structural over the doc graph. |
 | `graph_search` | Ask a corpus-wide thematic question across **all** entity types (*"how does readiness gating work"*). Returns a ranked match list — IDs, labels, relevance — to follow up on with `code_context`. | Substrate graph query. A router, not a content tool: it ranks so you know what to read. Every result carries a `retrieval` block saying how far the answer escalated. A question about versions or dependencies (*"what version of nats.go does each repository use"*) also lists up to 12 dependencies it names after the ranked rows; `dependency_matches` says how many matched, or that the list could not be read. |
 | `source_status` | Check readiness: ingest phase, per-source counts, `index` (structural) + `embedding` (semantic). | Poll this before trusting a miss. |
 | `add_source` | Persist a new source (repo/git/docs/config/url) for the next application boot. | Path sources must be an absolute path under an allowlisted root, and are checked again at every start. |
 | `remove_source` | Deregister a source by handle. | Persists removal for next boot; current ingestion continues until restart and existing graph data is retained. |
+
+### Pass IDs back as they come
+
+`code_context`, `code_impact`, `code_search` and `doc_context` return short IDs in `handle`:
+`golang.function.main-go-Start` for code, `docs/guide.md#12` for a passage of a document. Pass one back
+as `query`: a code ID to `code_context` or `code_impact`, a passage's to `doc_context`. If several
+repositories have it, the call is an error that lists them; call again with `repository` set to one.
+Full six-part IDs, which `graph_search` returns and which a handle keeps when it has no short form,
+work too. In `code_impact`, a `note` reading "Same as <ID>." means that symbol's note applies here as well.
 
 ### Readiness is honest — gate on it
 
