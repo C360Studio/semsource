@@ -5,9 +5,14 @@ the tier 1 search-quality test, and the [beta.1 trial](../semengine-beta1/README
 closer look at what changed. Run on 2026-12-30 on the mini (EvilLabMini, Intel Macmini8,1, Docker Desktop 29.9.3 with
 10 CPUs), one stack at a time, with the dogfood stack down.
 
+**The tag is the tested commit.** `v0.1.0-beta.2` was tagged on 2026-12-31 at `643b2c52e81f82203ec04a2549ef1fb575f239ac`,
+and SemSource now pins the tag. Every candidate run below used that commit before it was tagged, and none was repeated.
+The module downloaded by the tag and by the earlier pseudo-version holds the same 4,606 files, byte for byte, and both
+have the same `go.mod` hash. The module hash in `go.sum` differs only because Go hashes each path with the version in it.
+
 | Input | Value |
 | --- | --- |
-| SemEngine | `643b2c52e81f82203ec04a2549ef1fb575f239ac` (`v0.1.0-beta.1.0.20261230175819-643b2c52e81f`) |
+| SemEngine | `643b2c52e81f82203ec04a2549ef1fb575f239ac` (run as `v0.1.0-beta.1.0.20261230175819-643b2c52e81f`, now `v0.1.0-beta.2`) |
 | SemSource | `main` at `da05b045` with only the pin moved. Native binary SHA-256 `1f5ff962…747c3c`; compose image from the same source |
 | Beta.1 side (upgrade and control) | `main` at `da05b045`, which pins `v0.1.0-beta.1`. Native binary SHA-256 `dd3003e6…48e942` |
 | Go, NATS | 1.27.5; `nats:2.15.4-alpine@sha256:fa092d22…a523` |
