@@ -116,6 +116,11 @@ intervals between checks. It checks documents, not passages: a staleness pass
 that fails part-way can leave a passage on the wrong side of its document's
 marker until the next request from that bucket.
 
+While an `s3` source's polls fail (expired credentials, a deleted bucket), its
+status entry counts them in `error_count` and names the cause in `last_error`
+(`WATCH_FAILED`), and the log carries one warning. The next poll that succeeds
+clears both and logs the recovery.
+
 ## CLI Reference
 
 ```

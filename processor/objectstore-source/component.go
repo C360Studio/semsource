@@ -125,8 +125,14 @@ type Component struct {
 	// Metrics
 	entitiesPublished atomic.Int64
 	ingestErrors      atomic.Int64
-	lastActivityMu    sync.RWMutex
-	lastActivity      time.Time
+	// pollFailures counts the polls that failed since the last good one, and
+	// pollError is the latest failure (#462). Both reset when a poll succeeds:
+	// status health reads any error count above zero as degraded, so a lifetime
+	// count would leave a source degraded by one failure it recovered from.
+	pollFailures   atomic.Int64
+	pollError      atomic.Pointer[seedsup.Error]
+	lastActivityMu sync.RWMutex
+	lastActivity   time.Time
 
 	// skipped holds the skip counts of the LAST COMPLETED PASS, not a running
 	// total. A skip repeats every pass by nature — an unsupported extension
@@ -744,11 +750,47 @@ func (c *Component) publishLifecycle(ctx context.Context, req graph.LifecycleRun
 	return err
 }
 
+// watchFailed is the status code of a failed poll after the seed completed,
+// the producer side of source-manifest's WatchFailed.
+const watchFailed = "WATCH_FAILED"
+
+// recordPoll records one poll's outcome: a failing poll is counted and shown
+// in last_error until a poll succeeds, and logged only on the transitions.
+func (c *Component) recordPoll(err error) {
+	if err == nil {
+		c.pollFailures.Store(0)
+		c.pollError.Store(nil)
+		c.bucketUnreachable.Clear(c.logger, "object-store poll recovered",
+			"bucket", c.config.Bucket, "prefix", c.config.Prefix)
+		return
+	}
+	c.pollFailures.Add(1)
+	c.pollError.Store(&seedsup.Error{Code: watchFailed, Message: err.Error(), Timestamp: time.Now().UTC()})
+	c.bucketUnreachable.Enter(c.logger,
+		"object-store poll is failing — changes in the bucket are not reaching the graph; retrying each poll",
+		"bucket", c.config.Bucket, "prefix", c.config.Prefix, "error", err)
+}
+
+// errorCount is the error count both the status report and Health carry.
+func (c *Component) errorCount() int64 {
+	return c.ingestErrors.Load() + c.pollFailures.Load() + c.publisher.Lost()
+}
+
+// lastError reports the active poll failure when there is one, otherwise the
+// seed's error.
+func (c *Component) lastError() *seedsup.Error {
+	if err := c.pollError.Load(); err != nil {
+		return err
+	}
+	return c.seed.LastError()
+}
+
 // startPolling starts the watch goroutine and returns its cancel func, or nil
 // when watching is off or could not start.
 func (c *Component) startPolling(ctx context.Context) context.CancelFunc {
 	pollCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
+	c.handler.OnPoll(c.recordPoll)
 	changeCh, err := c.handler.Watch(pollCtx, c.sourceCfg)
 	if err != nil {
 		c.logger.Warn("Failed to start object-store watcher, skipping watch",
@@ -896,7 +938,7 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		DeliveredTotal: c.publisher.Published(),
 		LostTotal:      c.publisher.Lost(),
 		SeedLost:       c.seedLoss.LostSince(c.publisher.Lost()),
-		ErrorCount:     c.ingestErrors.Load() + c.publisher.Lost(),
+		ErrorCount:     c.errorCount(),
 		TypeCounts:     c.distinct.TypeCounts(),
 		// The count an operator needs to tell "there is no such document"
 		// apart from "that document was never parsed".
@@ -904,7 +946,7 @@ func (c *Component) buildStatusReport(phase string) sourcestatus.Report {
 		// Publisher distress: retrying against a refusing transport reports no
 		// drops and no errors while being functionally stalled (#188).
 		Backpressure: c.publisher.InBackpressure(),
-		LastError:    c.seed.LastError(),
+		LastError:    c.lastError(),
 		Timestamp:    time.Now(),
 	}
 }
@@ -1051,7 +1093,7 @@ func (c *Component) Health() component.HealthStatus {
 	return component.HealthStatus{
 		Healthy:    running,
 		LastCheck:  time.Now(),
-		ErrorCount: int(c.ingestErrors.Load() + c.publisher.Lost()),
+		ErrorCount: int(c.errorCount()),
 		Uptime:     time.Since(startTime),
 		Status:     status,
 	}
