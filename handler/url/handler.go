@@ -239,14 +239,15 @@ func (h *URLHandler) buildPageEntity(rawURL string, result *FetchResult) handler
 // urlInstanceID builds a deterministic instance ID from the canonical URL.
 // It uses the first 8 hex chars of SHA-256(canonical_url).
 func urlInstanceID(rawURL string) string {
-	canonical := canonicalizeURL(rawURL)
+	canonical := CanonicalURL(rawURL)
 	sum := sha256.Sum256([]byte(canonical))
 	return hex.EncodeToString(sum[:])[:8]
 }
 
-// canonicalizeURL returns a normalised URL: lowercase scheme+host, no
-// trailing slash, no fragment, no query (unless semantically necessary).
-func canonicalizeURL(rawURL string) string {
+// CanonicalURL returns the URL a page's entity ID is built from: lowercase
+// scheme and host, no trailing slash and no fragment. The query string stays,
+// so two URLs that differ in it are two pages.
+func CanonicalURL(rawURL string) string {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return strings.ToLower(rawURL)

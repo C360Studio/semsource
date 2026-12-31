@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
 
 	semconfig "github.com/c360studio/semengine/config"
 	"github.com/c360studio/semengine/types"
@@ -342,7 +341,7 @@ func ComponentRoots(instance string, cc types.ComponentConfig) ([]string, error)
 		return nil, err
 	}
 	for i, r := range roots {
-		roots[i] = filepath.Clean(r)
+		roots[i] = cleanRoot(cc.Name, r)
 	}
 	return roots, nil
 }
