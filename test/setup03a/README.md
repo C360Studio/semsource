@@ -106,7 +106,7 @@ This probe does not mutate an external broker or fix the substrate.
 ## Resource ownership and limitations
 
 Each run owns one uniquely named/labeled NATS container, capped at one CPU and 512 MiB, with dynamic loopback ports.
-It preserves logs before removing only its own exact container ID. Application stop/join and broker commands have
+It preserves logs before removing only the container with its own unique name. Application stop/join and broker commands have
 finite deadlines. Readiness uses bounded authoritative polling; source delivery must settle with zero loss, and
 known-answer checks and index status establish semantic readiness. No fixed sleeps substitute for state checks.
 
