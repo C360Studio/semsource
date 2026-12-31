@@ -220,26 +220,56 @@ jobs:
       - name: Image build download retry contract
         run: ./scripts/test-go-mod-download.sh
 
+      # These assert the shape of the workflows, Taskfile.yml and scripts/, so
+      # they run on every pull request and not only when the UI changes (#924).
+      - name: Shell contract suites
+        run: task ui:image:release:test
+
+  # On a pull request the UI checks run only when the diff touches ui/ (its
+  # Dockerfile included), test/ui/ or this workflow; on main and on tags they
+  # always run, before anything is published (owner, 2026-12-29, #924).
   ui-quality:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Two commits: a pull request checks out its merge commit, and the diff
+      # below needs that commit's first parent, the base.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
+      # Only a diff that git reports as empty (exit 0) skips. A git error, a
+      # missing parent or a missing output all run the checks. The job itself
+      # always runs, so Required still reads success or failure here, never
+      # skipped.
+      - name: Decide whether the UI checks are needed
+        id: scope
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet HEAD^1 HEAD -- ui test/ui .github/workflows/ci.yml; then
+            run=false
+            echo "::notice title=UI checks not needed::This pull request changes nothing under ui/ or test/ui/, nor ci.yml. They run on main after the merge."
+          fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v6
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
       - name: Install locked UI dependencies
+        if: steps.scope.outputs.run != 'false'
         run: npm ci --ignore-scripts
         working-directory: ui
 
       # --with-deps runs apt-get through the same slow mirror as ffmpeg above
       # (#556, #559); apt-install gives that apt-get the cached archive.
       - name: Install Chromium and system dependencies
+        if: steps.scope.outputs.run != 'false'
         uses: ./.github/actions/apt-install
         with:
           cache: playwright-chromium
@@ -247,45 +277,52 @@ jobs:
           run: npx playwright install --with-deps chromium
 
       - name: UI format
+        if: steps.scope.outputs.run != 'false'
         run: npm run format:check
         working-directory: ui
 
       - name: UI lint
+        if: steps.scope.outputs.run != 'false'
         run: npm run lint
         working-directory: ui
 
       - name: UI type and Svelte checks
+        if: steps.scope.outputs.run != 'false'
         run: npm run check
         working-directory: ui
 
       - name: UI unit tests
+        if: steps.scope.outputs.run != 'false'
         run: npm test
         working-directory: ui
 
       - name: UI accessibility tests
+        if: steps.scope.outputs.run != 'false'
         run: npm run test:a11y
         working-directory: ui
 
       - name: UI production build
+        if: steps.scope.outputs.run != 'false'
         run: npm run build
         working-directory: ui
 
       - name: UI end-to-end tests
+        if: steps.scope.outputs.run != 'false'
         run: npm run test:e2e
         working-directory: ui
 
       - uses: docker/setup-buildx-action@v4
+        if: steps.scope.outputs.run != 'false'
 
       - uses: ./.github/actions/setup-task
+        if: steps.scope.outputs.run != 'false'
 
       - name: Clean production image verification
+        if: steps.scope.outputs.run != 'false'
         env:
           SEMSOURCE_UI_VERSION: sha-${{ github.sha }}
           SEMSOURCE_UI_COMMIT: ${{ github.sha }}
         run: task ui:image:verify
-
-      - name: Release verifier contract tests
-        run: task ui:image:release:test
 
   # Every test in test/e2e runs here except the ones -skip names, so a new e2e
   # test runs without anyone adding it to a list (#778). The hand-written -run
