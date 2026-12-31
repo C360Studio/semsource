@@ -100,7 +100,7 @@ ruby -e '
 	require "yaml"
 	jobs = YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true).fetch("jobs")
 	needs = ->(name) { Array(jobs.fetch(name)["needs"]) }
-	gate = %w[test test-integration lint ui-quality e2e-local]
+	gate = %w[test test-integration lint ui-quality e2e-local tier0-gate]
 	missing = gate - needs.("required")
 	abort "Required does not need #{missing.join(", ")}" unless missing.empty?
 	%w[build-and-push publish-ui-build].each do |name|

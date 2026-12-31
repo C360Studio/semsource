@@ -209,7 +209,7 @@ The shared protocol is `.agents/protocol.md`; read it before taking, landing, or
 - **Claim:** a draft PR opened before the work, in its own worktree on an agent-prefixed branch (`claude/`, `codex/`,
   `gemini/`; Enjoy desktop sessions use `move_to_worktree` under `.worktrees/`). No draft PR, no claim.
 - **Merge:** the `main` ruleset requires `Required` (CI's aggregate over `lint`, `test`, `test-integration`,
-  `ui-quality`, `e2e-local`; drafts run no CI) and `Merge check` on an up-to-date head; `Merge check` wants `implemented-by:`, `reviewed-by:`, and an approving review
+  `ui-quality`, `e2e-local`, `tier0-gate`; drafts run no CI) and `Merge check` on an up-to-date head; `Merge check` wants `implemented-by:`, `reviewed-by:`, and an approving review
   record on a code PR, and no open `class:flake` issue; squash merge. A PR touching a gate file (`Taskfile.yml`, `.agents/review-policy.json`,
   `.agents/hosts/`, `.github/workflows/merge-check.yml`) also needs the owner's `gate-change-approved` label and a
   comment naming the live head, re-given after every push. We have no `scripts/gate-files.sh`, so the generated
