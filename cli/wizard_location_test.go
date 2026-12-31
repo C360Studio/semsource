@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,6 +87,71 @@ func TestWizards_AskAgainForARepositoryLocation(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+// TestWizards_EndOfInputAtTheRepositoryPromptWritesNothing: when input ends at
+// the first repository prompt, init and add fail naming the accepted forms and
+// leave the configuration file absent or as it was, whether or not the prompt
+// offers a valid default. Enter at the same prompt accepts that default.
+//
+// spec: runtime-configuration / A git source URL is validated before it reaches git
+func TestWizards_EndOfInputAtTheRepositoryPromptWritesNothing(t *testing.T) {
+	const refusal = "git url is empty; accepted forms are https://host/path, ssh://[user@]host/path and git@host:path"
+	cases := []struct {
+		name, typeKey, typed string
+		accepted             bool
+	}{
+		{name: "git, end of input", typeKey: "git", typed: ""},
+		{name: "repo, end of input", typeKey: "repo", typed: ""},
+		{name: "git, Enter", typeKey: "git", typed: "\n\ny\n", accepted: true},
+	}
+	for _, tc := range cases {
+		for _, command := range []string{"init", "init over a file", "add"} {
+			t.Run(tc.name+"/"+command, func(t *testing.T) {
+				base, repo := isolatedRepo(t, "")
+				cfgPath := filepath.Join(base, "semsource.json")
+				hadFile := command != "init"
+				if hadFile {
+					if err := os.WriteFile(cfgPath, []byte(priorConfig), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				n := menuNumber(t, tc.typeKey)
+
+				var err error
+				switch command {
+				case "init":
+					term, _ := newTestTerm(fmt.Sprintf("testorg\n%d\ndone\n%s", n, tc.typed))
+					err = Init(term, cfgPath, &ProjectInfo{})
+				case "init over a file":
+					term, _ := newTestTerm(fmt.Sprintf("y\ntestorg\n%d\ndone\n%s", n, tc.typed))
+					err = Init(term, cfgPath, &ProjectInfo{})
+				case "add":
+					term, _ := newTestTerm(fmt.Sprintf("%d\n%s", n, tc.typed))
+					err = Add(term, cfgPath, nil)
+				}
+
+				if tc.accepted {
+					if err != nil {
+						t.Fatalf("%s: %v", command, err)
+					}
+					sources := loadConfig(t, cfgPath).Sources
+					if got := sources[len(sources)-1]; got.Type != "git" || got.Path != repo || got.URL != "" {
+						t.Errorf("written source = %+v, want git at %s", got, repo)
+					}
+					return
+				}
+				if err == nil || !strings.Contains(err.Error(), refusal) {
+					t.Fatalf("%s error = %v, want it to hold %q", command, err, refusal)
+				}
+				if hadFile {
+					assertPriorConfigKept(t, cfgPath)
+				} else if _, statErr := os.Stat(cfgPath); !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("config file stat = %v, want it not to exist", statErr)
+				}
+			})
 		}
 	}
 }

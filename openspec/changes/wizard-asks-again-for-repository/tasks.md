@@ -10,6 +10,8 @@
   directory holding `@`, and input ending after a refusal. They fail on main.
 - [x] 1.2 One shared prompt used by `cli/wizard_git.go` and `cli/wizard_repo.go`.
 - [x] 1.3 Update the existing tests that expect the first refusal to end the wizard.
+- [x] 1.4 Review round 1: input ending at the first repository prompt is an error, not the offered default; tested
+  against Enter through `Init` and `Add`.
 
 ## 2. Archive
 

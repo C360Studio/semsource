@@ -43,12 +43,15 @@ func (w *gitWizard) Prompts(term *Term) (*config.SourceEntry, error) {
 
 // promptRepository asks for a remote URL or a local directory until the answer
 // is one or the other, and returns it as url or as an absolute path. Input
-// that ends after a refusal returns that refusal: the default the prompt
-// offers is not what the operator typed.
+// that ends here is an error, the last refusal if there was one: only Enter
+// accepts the default the prompt offers.
 func promptRepository(term *Term, defaultVal string) (url, path string, err error) {
 	for {
 		answer := term.Prompt("Repository path or URL", defaultVal)
-		if err != nil && term.ended {
+		if term.ended {
+			if err == nil {
+				err = config.ValidateGitURL("") // names the accepted forms
+			}
 			return "", "", err
 		}
 		if err = config.ValidateGitURL(answer); err == nil {
