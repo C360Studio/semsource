@@ -1,0 +1,31 @@
+21:32:56 load=1.73 free=15G workload start
+21:46:37 load=2.48 free=11G workload exit=0
+24
+{"at":"2026-12-30T21:49:59.900844Z","embeddings":0,"embeddings_by_status":{},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+21:50:00 load=3.16 free=11G walk, full speed
+2026/12/30 15:50:01 INFO Connecting to NATS urls=nats://127.0.0.1:14222
+2026/12/30 15:50:01 INFO Successfully connected to NATS urls=nats://127.0.0.1:14222
+{"deleted_mid_walk":0,"empty_pages_with_cursor":0,"missing":0,"pages":207,"returned":25761,"seconds":13.83661633,"slowest_page_ms":218,"stored_before":25761,"truncated":false,"unexpected":0}
+exit=0
+21:50:15 load=2.91 free=11G walk, over a minute
+2026/12/30 15:50:17 INFO Connecting to NATS urls=nats://127.0.0.1:14222
+2026/12/30 15:50:17 INFO Successfully connected to NATS urls=nats://127.0.0.1:14222
+{"deleted_mid_walk":0,"empty_pages_with_cursor":0,"missing":0,"pages":271,"returned":25761,"seconds":103.875720084,"slowest_page_ms":142,"stored_before":25761,"truncated":false,"unexpected":0}
+exit=0
+21:52:01 load=2.39 free=11G pending restart
+{"at":"2026-12-30T21:52:03.463009Z","embeddings":0,"embeddings_by_status":{},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+== restart with embeddings pending
+{"at":"2026-12-30T21:55:50.151326Z","embeddings":25761,"embeddings_by_status":{"generated":2008,"pending":23753},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+ready 1452 s after the restart, 1679 s after semantic search was turned on
+{"at":"2026-12-30T22:20:04.841947Z","embeddings":25761,"embeddings_by_status":{"generated":25761},"embeddings_without_entity":0,"entities":25761,"generated_not_384":0}
+slow consumer lines: 0
+entities lost:        0, added:        0
+exit=0
+22:20:08 load=6.81 free=11G walk with a page deleted
+2026/12/30 16:20:09 INFO Connecting to NATS urls=nats://127.0.0.1:14222
+2026/12/30 16:20:09 INFO Successfully connected to NATS urls=nats://127.0.0.1:14222
+{"deleted_mid_walk":100,"empty_pages_with_cursor":1,"missing":0,"pages":271,"returned":25661,"seconds":9.001291158,"slowest_page_ms":137,"stored_before":25761,"truncated":false,"unexpected":0}
+exit=0
+22:20:18 load=6.91 free=11G logs and removal
+slow consumer lines in all: 0
+22:20:22 load=6.52 free=12G done

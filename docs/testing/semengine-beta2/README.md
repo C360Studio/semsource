@@ -49,7 +49,13 @@ Timings on the SemEngine repository, in seconds. The control is today's `main` o
 These are single runs. The tier 1 pair also differs in workload: the beta.1 record had 26,180 entities, today's SemSource
 stores 25,758 at the same point. The whole difference is document passages (5,046 then, 4,624 now); code (21,032) and
 config (102) are equal. It is SemSource's doc splitter (#847), not the engine: the control stores the same 25,761
-entities as the candidate, ID for ID.
+entities as the candidate, compared as below.
+
+**Comparing IDs across runs.** Every fresh store mints its own deployment authority (`org.platform`), so full IDs differ
+between separate runs. Those comparisons leave it out and use the other four parts of each ID. The sorted digests are in
+[id-digests.jsonl](id-digests.jsonl), made from the saved ID lists by [id-digests.sh](id-digests.sh): the control, the
+candidate's tier 0 store and its uninterrupted tier 1 run share one entity digest, and changing one symbol in a list of
+the same length changes it. Before and after a restart is one store, so that comparison uses full IDs.
 
 ## 3. What changed in the engine
 
@@ -63,11 +69,36 @@ plain watch, not with the listing under test.
   207 pages at full speed in 13.8 s; 271 pages spread over 104 s, longer than the minute a listing is kept; and 271
   pages with 100 entities deleted under it, where one page came back empty with a cursor and the walk went on.
 - **Restart with embeddings pending (semengine#1098, #750).** Tier 1 was turned on over the 25,761-entity tier 0 store
-  and SemSource was restarted with 2,008 embeddings made and 23,753 pending. It was ready 1,452 s later with 25,761
-  entities, none lost or added, and 25,761 embeddings, none pending or failed: the same IDs the uninterrupted tier 1 run
-  embedded. No slow-consumer line in any candidate compose log.
-- **Post-start prune with no deadline.** All 27 candidate and beta.1 boots checked got past it, the slowest reaching
-  "running" in 4.3 s. No hang. Lost replies were not injected, and no boot had a component to remove.
+  and SemSource was restarted with 2,008 embeddings made and 23,753 pending. It was ready 1,452 s later with the
+  same 25,761 full entity IDs and 25,761 embeddings, none pending or failed: without the authority, the set the
+  uninterrupted tier 1 run embedded. No slow-consumer line in any candidate compose log. The script was changed after
+  this run; see "The restart script" below.
+- **Post-start prune with no deadline.** All 27 boots checked (26 on the candidate, 1 on beta.1 in the upgrade) got past
+  it, the slowest reaching "running" in 4.3 s. No hang. Lost replies were not injected, and no boot had a component to remove.
+
+### The restart script
+
+The recorded run used an earlier `pending-restart.sh`, which printed its numbers but could exit 0 after a timeout or a
+loss. The committed one fails on a timeout, on nothing pending at the restart, on changed entity IDs, on missing,
+pending, failed, orphaned or wrongly sized embeddings, and on a slow-consumer line or a missing log.
+[pending-restart-test.sh](pending-restart-test.sh) shows with stubs that each fault alone exits non-zero and a healthy
+run exits 0. It has not been run against a real stack.
+
+The saved output of the recorded run was judged again with it (`JUDGE_ONLY=1`,
+[pending-restart-recheck.json](pending-restart-recheck.json)). Every condition holds except one that **cannot be
+re-checked**: the earlier script saved no readiness verdict, so the re-check reports that condition as failed. What
+remains for it is the console output, which has the "ready 1452 s" line and not the "not ready" line a timeout printed.
+
+### What backs each observation
+
+| Observation | Committed evidence | Only on the mini |
+| --- | --- | --- |
+| Walks, entity and embedding counts | store-checks.jsonl, [console output](tier0-store-checks-console.txt) | |
+| Nothing lost; same sets across runs | digests in id-digests.jsonl, the re-check | the ID lists |
+| No slow-consumer line, no failed listing | per-log counts and SHA-256 in [log-summary.jsonl](log-summary.jsonl) | the logs |
+| Boot times, so no prune hang | seconds per boot in log-summary.jsonl | the logs |
+
+A reader cannot recompute the last three rows from this directory alone: the digests and counts are this run's own.
 
 ## Attempts that did not count
 
@@ -81,7 +112,7 @@ plain watch, not with the listing under test.
   and every one was embedded later.
 - During seeding our staleness pass reports `failing` until the indexes catch up (at tier 1 for 28 minutes), then
   recovers. It asks an index for a revision it has not reached. The control's pass failed and recovered too, with the
-  listing error above.
+  listing error above. The 28 minutes were read from the log and have no committed evidence.
 - After restarts, a few body reads timed out while the word index rebuilt, as in the beta.1 record and the control.
 
 ## Commands
@@ -101,6 +132,7 @@ export NATS_URL=nats://127.0.0.1:14222 PREFIX="$ORG_PLATFORM"
 "$STORECHECK" walk 0s 1000 false
 "$STORECHECK" walk 350ms 100 false
 docs/testing/semengine-beta2/pending-restart.sh
+docs/testing/semengine-beta2/id-digests.sh "$OUT"/pending-{before,after}.json
 "$STORECHECK" walk 0s 100 true   # deletes 100 entities: a disposable store only
 ```
 
