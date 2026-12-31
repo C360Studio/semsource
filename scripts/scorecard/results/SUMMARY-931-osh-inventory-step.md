@@ -56,6 +56,9 @@ Verdicts and entries were compared one by one, not only by total. None changed.
 | Dogfood, 36 questions | beta.20 | 33 → 33 | 34 → 34 |
 | Wrong claims, OSH relationship | #638's branch | 0 → 0 | 0 → 0 |
 
+Dogfood here is question set v8. Set [v9](../README.md#comparability--read-this-before-quoting-a-number)
+gives these answers 33 at both tiers, before and after: Tier 1's extra point was an unrelated test (#794).
+
 `compare.sh` finds no question materially slower in these six pairs. It refuses to compare set 3001 with 3002, as it should.
 
 ## Cost

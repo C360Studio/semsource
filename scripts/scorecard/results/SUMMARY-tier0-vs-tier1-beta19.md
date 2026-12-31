@@ -85,7 +85,9 @@ one verdict among them, L07, without finding its answer. The default tier is unc
 ## Found along the way
 
 - **L07's matcher is too loose.** `exclude` matches any result holding the word. Tightening it needs a new question-set
-  version, so it was left alone here.
+  version, so it was left alone here. Done since in set
+  [v9](../README.md#comparability--read-this-before-quoting-a-number) (#794): these answers regrade
+  to 33/36 at both tiers, and no graded question changes verdict between them. The scores above stay as set v8 gave them.
 - **Dropped messages at Tier 1.** SemSource's log has `nats: slow consumer` errors on OSH (16) and sem* (49), and none at
   Tier 0 or on dogfood. This is the known limit in the beta.19 notes. Entity counts match Tier 0 and the embedding index
   reached its target revision; the cause was not looked into here. #795 later traced OSH's lines to two of

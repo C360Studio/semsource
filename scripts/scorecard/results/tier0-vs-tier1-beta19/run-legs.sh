@@ -58,7 +58,7 @@ leg() {
 	local name=$1 corpus=${1%%-t*} tier cfg q rc=0 t0 t1 r0 k0
 	tier=${name#"$corpus"-t}; tier=${tier%%-*}
 	case "$corpus" in
-	dogfood) q=$R/beta16-tier0/questions-v8-d10-86626c0.json ;;
+	dogfood) q=$R/questions-v9-d10-86626c0.json ;;
 	osh) q=scripts/scorecard/questions-osh.json ;;
 	rel) q=scripts/scorecard/questions-rel.json ;;
 	*) echo "unknown leg $name" >&2; return 2 ;;

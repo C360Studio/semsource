@@ -40,6 +40,9 @@ Verdicts and entries were compared one by one, not only by total. **None changed
 | Dogfood, 36 questions | 33 → 33 | 34 → 34 |
 | Wrong claims, inventory and OSH relationship | 0 → 0 | 0 → 0 |
 
+Dogfood here is question set v8. Set [v9](../README.md#comparability--read-this-before-quoting-a-number)
+gives these answers 33 at both tiers, before and after: Tier 1's extra point was an unrelated test (#794).
+
 ## Passing the short IDs back
 
 [`follow.py`](issue-935/follow.py) passed every ID that `code_context`, `code_impact`, `code_search` and `doc_context`
