@@ -220,6 +220,45 @@ describe("GraphPanel", () => {
     ).toBeInTheDocument();
   });
 
+  // spec: source-workbench / Readiness display refreshes
+  it("keeps the graph and disables submit and retry while not ready", async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(parseFusionResponse(completeGraphResponse))
+      .mockRejectedValueOnce(new FusionSearchError("Try later", "busy", true));
+    const props = {
+      errorContract: "1",
+      graphContract: "1",
+      query,
+      rendererFactory: rendererFactory([]),
+    };
+    const view = render(GraphPanel, { capability: ready, ...props });
+    await submitGraph();
+    await screen.findByRole("list", { name: /graph entities/i });
+    await userEvent.click(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    );
+    const retry = await screen.findByRole("button", {
+      name: /retry graph query/i,
+    });
+    await view.rerender({
+      capability: { ...ready, availability: "not_ready" },
+      ...props,
+    });
+    expect(
+      screen.getByRole("list", { name: /graph entities/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Query results. Readiness checks do not refresh these results.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /investigate graph/i }),
+    ).toBeDisabled();
+    expect(retry).toBeDisabled();
+  });
+
   it("does not offer retry for a nonretryable classified graph error", async () => {
     render(GraphPanel, {
       capability: ready,

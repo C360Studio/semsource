@@ -47,7 +47,7 @@ export function deriveReadinessCoverage(
   };
 }
 
-/** Whether the workbench, as a whole, needs no further self-healing poll. */
+/** Whether every advertised readiness signal is ready. */
 export function isFullyReady(
   capabilities: WorkbenchCapabilities | null,
 ): boolean {

@@ -746,6 +746,7 @@ async function routeLiveBackend(page: Page, initial = graphCapabilities()) {
   const backend = {
     document: initial,
     down: false,
+    summaryDown: false,
     capabilityRequests: 0,
     queryRequests: 0,
     /** Set to hold inventory and summary replies until it resolves. */
@@ -759,16 +760,18 @@ async function routeLiveBackend(page: Page, initial = graphCapabilities()) {
     if (resource === "capabilities")
       return route.fulfill({ json: backend.document });
     await backend.hold;
+    if (resource === "summary" && backend.summaryDown)
+      return route.fulfill({ status: 503, body: "summary unavailable" });
     return route.fulfill({
       json:
         resource === "sources"
           ? {
-              namespace: "acme-workbench",
+              namespace: backend.document.project.key,
               timestamp: "2026-07-15T12:00:00Z",
               sources: [{ type: "ast", path: "/workspace/live", watch: true }],
             }
           : {
-              namespace: "acme-workbench",
+              namespace: backend.document.project.key,
               phase: "ready",
               entity_id_format: "org.platform.system.domain.type.instance",
               total_entities: 42,
@@ -813,6 +816,11 @@ async function expectInvestigationKept(page: Page) {
       .getByRole("list", { name: "Graph entities" })
       .getByRole("button", { name: /^Beta/ }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByText(
+      "Query results. Readiness checks do not refresh these results.",
+    ),
+  ).toHaveCount(2);
 }
 
 // spec: source-workbench / Readiness display refreshes
@@ -863,6 +871,7 @@ test("a backend restart shows a banner and keeps the investigation", async ({
   await page.clock.fastForward("00:31");
   const banner = page.getByRole("alert");
   await expect(banner).toContainText("Workbench disconnected");
+  await expect(banner).toContainText("shows the last loaded data");
   await expect(overall).toContainText("Unknown");
   await expect(page.getByText("/workspace/live")).toBeVisible();
   await expectInvestigationKept(page);
@@ -903,6 +912,7 @@ test("a file save in watch mode disables submit and keeps the results", async ({
   await expect(page.getByText("graph_projection is catching up")).toBeVisible();
   await expect(searchButton).toBeDisabled();
   await expect(graphButton).toBeDisabled();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await expectInvestigationKept(page);
   await page.getByLabel("Search code").press("Enter");
   await page.getByLabel("Graph query").press("Enter");
@@ -914,4 +924,65 @@ test("a file save in watch mode disables submit and keeps the results", async ({
   await expect(searchButton).toBeEnabled();
   await expect(graphButton).toBeEnabled();
   await expectInvestigationKept(page);
+});
+
+// spec: source-workbench / Readiness display refreshes
+test("a resource that fails to refresh keeps its data and says why", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const backend = await routeLiveBackend(page);
+  await page.goto("/");
+  const summary = page.getByRole("region", { name: "Project summary" });
+  await expect(summary).toContainText("42 entities");
+
+  backend.summaryDown = true;
+  await page.clock.fastForward("00:31");
+  await expect(summary).toContainText("showing the last loaded data");
+  await expect(summary).toContainText("HTTP 503");
+  await expect(summary).toContainText("42 entities");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // Focus stays on Retry while the retry runs.
+  const retry = summary.getByRole("button", { name: "Retry project summary" });
+  let release!: () => void;
+  backend.hold = new Promise<void>((resolve) => (release = resolve));
+  const retried = page.waitForRequest("**/source-manifest/summary");
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await retried;
+  await expect(retry).toBeFocused();
+  await expect(summary).toContainText("42 entities");
+
+  backend.summaryDown = false;
+  release();
+  await expect(retry).toHaveCount(0);
+  await expect(summary).toContainText("42 entities");
+});
+
+// spec: source-workbench / Readiness display refreshes
+test("a backend that returns as another project drops the old data", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const backend = await routeLiveBackend(page);
+  await page.goto("/");
+  await investigate(page);
+  const summary = page.getByRole("region", { name: "Project summary" });
+  await expect(summary).toContainText("42 entities");
+
+  backend.document = graphCapabilities();
+  backend.document.project.key = "other-project";
+  backend.summaryDown = true;
+  await page.clock.fastForward("00:31");
+  await expect(page.getByText("other-project")).toBeVisible();
+  await expect(summary).toContainText("HTTP 503");
+  await expect(summary).not.toContainText("42 entities");
+  await expect(page.getByLabel("Search code")).toHaveValue("");
+  await expect(
+    page.getByRole("article", { name: "Result detail" }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Graph entities" })).toHaveCount(
+    0,
+  );
 });

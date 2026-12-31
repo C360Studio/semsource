@@ -50,14 +50,22 @@
   let erroredQuery = $state<string | null>(null);
   let controller: AbortController | null = null;
   let generation = 0;
+  const advertisedRouteValid = $derived(
+    capability?.method === "POST" && isSameOriginRelativeHref(capability.href),
+  );
   const usable = $derived(
     capability?.availability === "ready" &&
       graphContract === "1" &&
-      capability.method === "POST" &&
-      isSameOriginRelativeHref(capability.href),
+      advertisedRouteValid,
   );
+  // Availability is left out: a lagging index must not discard the graph.
   const resetKey = $derived(
-    `${JSON.stringify(capability ?? null)}:${graphContract ?? ""}:${errorContract ?? ""}`,
+    JSON.stringify([
+      capability?.method,
+      capability?.href,
+      graphContract,
+      errorContract,
+    ]),
   );
   const retryLabel = $derived(
     erroredQuery !== null && erroredQuery !== input.trim()
@@ -184,13 +192,9 @@
       <strong>Not advertised</strong>
       <p>Graph projection was not advertised by SemSource.</p>
     </div>
-  {:else if capability.availability !== "ready"}
-    <div class="truth-state" data-state={capability.availability}>
-      <strong
-        >{capability.availability === "not_ready"
-          ? "Not ready"
-          : "Unsupported"}</strong
-      >
+  {:else if capability.availability === "unsupported"}
+    <div class="truth-state" data-state="unsupported">
+      <strong>Unsupported</strong>
       <p>{capability.reason?.message ?? "Graph projection is unavailable."}</p>
     </div>
   {:else if graphContract !== "1"}
@@ -200,7 +204,7 @@
         SemSource did not advertise fusion graph projection contract version 1.
       </p>
     </div>
-  {:else if !usable}
+  {:else if !advertisedRouteValid}
     <div class="truth-state">
       <strong>Unavailable</strong>
       <p>
@@ -224,10 +228,16 @@
           placeholder="Investigate a symbol or source concept"
           autocomplete="off"
         />
-        <button type="submit">Investigate graph</button>
+        <button type="submit" disabled={!usable}>Investigate graph</button>
         {#if loading}<button type="button" onclick={cancel}>Cancel</button>{/if}
       </div>
     </form>
+    {#if capability.availability === "not_ready"}
+      <div class="truth-state" data-state="not_ready">
+        <strong>Not ready</strong>
+        <p>{capability.reason?.message ?? "Graph projection is not ready."}</p>
+      </div>
+    {/if}
     <div aria-live="polite">
       {#if loading}<p role="status">Loading governed graph projection…</p>{/if}
       {#if queryNotice}<p class="truth-state" role="status">
@@ -239,6 +249,7 @@
           {#if error.code}<p>Error code: {error.code}</p>{/if}
           {#if error.retryable}<button
               type="button"
+              disabled={!usable}
               onclick={() => void retryErrored()}>{retryLabel}</button
             >{/if}
         </div>{/if}
@@ -250,6 +261,9 @@
       {/if}
     </div>
     {#if result.graph.nodes.length > 0}
+      <p class="result-note">
+        Query results. Readiness checks do not refresh these results.
+      </p>
       <GraphView
         graph={result.graph}
         {focusedHandles}
@@ -326,6 +340,15 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .result-note {
+    margin-top: 1rem;
+    color: var(--muted);
+    font-size: 0.85rem;
   }
   .truth-state,
   .warning {

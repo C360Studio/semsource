@@ -276,6 +276,58 @@ describe("SearchPanel", () => {
     resolveFirst(result());
   });
 
+  // spec: source-workbench / Readiness display refreshes
+  it("finishes a running search and keeps its results while not ready", async () => {
+    let finish!: (value: FusionResponse) => void;
+    const search = vi.fn(
+      () => new Promise<FusionResponse>((resolve) => (finish = resolve)),
+    );
+    const view = render(SearchPanel, {
+      capability: ready,
+      errorContract: "1",
+      search,
+    });
+    await userEvent.type(screen.getByLabelText(/search code/i), "kept");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await view.rerender({
+      capability: { ...ready, availability: "not_ready" },
+      errorContract: "1",
+      search,
+    });
+    finish(result({ nodes: [{ name: "Kept result" }] }));
+    expect(
+      await screen.findByRole("button", { name: "Kept result" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Query results. Readiness checks do not refresh these results.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+  });
+
+  // spec: source-workbench / Readiness display refreshes
+  it("does not let a retry clear a search error while not ready", async () => {
+    const search = vi
+      .fn()
+      .mockRejectedValue(new FusionSearchError("Try later", "busy", true));
+    const view = render(SearchPanel, {
+      capability: ready,
+      errorContract: "1",
+      search,
+    });
+    await userEvent.type(screen.getByLabelText(/search code/i), "kept");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    const retry = await screen.findByRole("button", { name: "Retry search" });
+    await view.rerender({
+      capability: { ...ready, availability: "not_ready" },
+      errorContract: "1",
+      search,
+    });
+    expect(retry).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Try later");
+  });
+
   it("aborts an active request when the panel is torn down", async () => {
     let activeSignal!: AbortSignal;
     const search = vi.fn(

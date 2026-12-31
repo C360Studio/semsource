@@ -36,16 +36,15 @@
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
   let generation = 0;
 
-  const usable = $derived(
-    capability?.availability === "ready" &&
-      capability.method === "POST" &&
-      isSameOriginRelativeHref(capability.href),
-  );
   const advertisedRouteValid = $derived(
     capability?.method === "POST" && isSameOriginRelativeHref(capability.href),
   );
+  const usable = $derived(
+    capability?.availability === "ready" && advertisedRouteValid,
+  );
+  // Availability is left out: a lagging index must not discard the results.
   const capabilityKey = $derived(
-    `${JSON.stringify(capability ?? null)}:${errorContract ?? ""}`,
+    JSON.stringify([capability?.method, capability?.href, errorContract]),
   );
 
   function stopElapsedTimer(): void {
@@ -186,11 +185,6 @@
         origin.
       </p>
     </div>
-  {:else if capability.availability === "not_ready"}
-    <div class="truth-state" data-state="not_ready">
-      <strong>Not ready</strong>
-      <p>{capability.reason?.message ?? "Code search is not ready."}</p>
-    </div>
   {:else}
     <form
       onsubmit={(event) => {
@@ -208,9 +202,15 @@
           placeholder="Where is retry logic handled?"
           autocomplete="off"
         />
-        <button type="submit">Search</button>
+        <button type="submit" disabled={!usable}>Search</button>
       </div>
     </form>
+    {#if capability.availability === "not_ready"}
+      <div class="truth-state" data-state="not_ready">
+        <strong>Not ready</strong>
+        <p>{capability.reason?.message ?? "Code search is not ready."}</p>
+      </div>
+    {/if}
 
     <div class="search-state" aria-live="polite">
       {#if loading}
@@ -228,6 +228,7 @@
           {#if error.code}<p>Error code: {error.code}</p>{/if}
           {#if error.retryable}<button
               type="button"
+              disabled={!usable}
               onclick={() => void submit()}>Retry search</button
             >{/if}
         </div>
@@ -251,6 +252,9 @@
         {/if}
 
         {#if response.nodes.length > 0}
+          <p class="result-note">
+            Query results. Readiness checks do not refresh these results.
+          </p>
           <div class="result-layout">
             <div>
               <h3>Results</h3>
@@ -409,7 +413,7 @@
   }
 
   button:disabled {
-    cursor: wait;
+    cursor: not-allowed;
     opacity: 0.7;
   }
 
@@ -425,6 +429,11 @@
 
   .active-search .idle {
     flex: 1;
+  }
+
+  .result-note {
+    color: var(--muted);
+    font-size: 0.85rem;
   }
 
   .truth-state,
