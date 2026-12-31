@@ -54,6 +54,7 @@ var idSpace = map[string]string{
 
 type systemRoot struct {
 	key          systemKey
+	factory      string // component kind, which decides how roots compare
 	instance     string
 	root         string
 	pin, pending bool
@@ -135,6 +136,7 @@ func systemRoots(c PlannedComponent) ([]systemRoot, error) {
 	add := func(org, system, root string) *systemRoot {
 		roots = append(roots, systemRoot{
 			key:      systemKey{kind: space, org: org, system: system},
+			factory:  c.Config.Name,
 			instance: c.Instance, root: root, pin: c.Pin, pending: c.pending,
 		})
 		return &roots[len(roots)-1]
@@ -222,10 +224,11 @@ func indexedLanguages(langs []string) []string {
 }
 
 // bucketRoot labels an object-store source's root: its endpoint, bucket and
-// prefix, those that are set.
+// prefix, those that are set. The prefix loses a leading slash, as the handler
+// drops it (handler/objectstore SourceURL).
 func bucketRoot(cfg collisionConfig) string {
 	var parts []string
-	for _, p := range []string{strings.TrimSuffix(cfg.Endpoint, "/"), cfg.Bucket, cfg.Prefix} {
+	for _, p := range []string{strings.TrimSuffix(cfg.Endpoint, "/"), cfg.Bucket, strings.TrimPrefix(cfg.Prefix, "/")} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -618,7 +621,7 @@ func instanceTakeovers(incoming, held []PlannedComponent) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(have, func(r string) bool { return !slices.ContainsFunc(want, sameRoot(r)) }) {
+		if slices.ContainsFunc(have, func(r string) bool { return !slices.ContainsFunc(want, sameRoot(in.Config.Name, r)) }) {
 			out = append(out, fmt.Sprintf("instance %s would be built from root %s and from root %s",
 				in.Instance, strings.Join(have, ", "), strings.Join(want, ", ")))
 		}
@@ -732,7 +735,7 @@ func discoveredTakeover(existing semconfig.ComponentConfigs, pending []PlannedCo
 		if err != nil {
 			return err
 		}
-		if !slices.EqualFunc(held, want, func(a, b string) bool { return sameRoot(a)(b) }) {
+		if !slices.EqualFunc(held, want, func(a, b string) bool { return sameRoot(pc.Config.Name, a)(b) }) {
 			msgs = append(msgs, fmt.Sprintf("%s (root %s) would take over a name boot discovery owns from discovered root %s",
 				pc.Instance, strings.Join(want, ", "), strings.Join(held, ", ")))
 		}
@@ -758,13 +761,26 @@ func rootPaths(c PlannedComponent) ([]string, error) {
 	for _, r := range roots {
 		out = append(out, r.root)
 	}
-	slices.SortFunc(out, func(a, b string) int { return strings.Compare(filepath.Clean(a), filepath.Clean(b)) })
+	slices.SortFunc(out, func(a, b string) int {
+		return strings.Compare(cleanRoot(c.Config.Name, a), cleanRoot(c.Config.Name, b))
+	})
 	return out, nil
 }
 
-// sameRoot reports whether a root is a, after cleaning both.
-func sameRoot(a string) func(string) bool {
-	return func(b string) bool { return filepath.Clean(a) == filepath.Clean(b) }
+// cleanRoot is root in the form roots of one factory compare in. A page's
+// canonical URL and an object-key prefix are literal: "docs" and "docs/" in a
+// query string or a prefix select different content (#500). Every other root
+// is a file path or a repository URL and is cleaned.
+func cleanRoot(factory, root string) string {
+	if factory == "url-source" || factory == "objectstore-source" {
+		return root
+	}
+	return filepath.Clean(root)
+}
+
+// sameRoot reports whether a root of factory is a, in cleanRoot's form.
+func sameRoot(factory, a string) func(string) bool {
+	return func(b string) bool { return cleanRoot(factory, a) == cleanRoot(factory, b) }
 }
 
 // oneWriterEach is incoming plus each held root that is not one of incoming's
@@ -887,7 +903,7 @@ func repeatDifferences(first, again []systemRoot) []string {
 // identity is what makes two roots one writer: one instance minting one
 // system from one directory.
 func (r systemRoot) identity() string {
-	return r.instance + "\x00" + r.key.kind + "\x00" + r.key.org + "\x00" + r.key.system + "\x00" + filepath.Clean(r.root)
+	return r.instance + "\x00" + r.key.kind + "\x00" + r.key.org + "\x00" + r.key.system + "\x00" + cleanRoot(r.factory, r.root)
 }
 
 func plannedFromSpec(spec componentSpec, pin bool) (PlannedComponent, error) {

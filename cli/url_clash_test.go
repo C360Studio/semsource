@@ -11,16 +11,22 @@ import (
 
 // spec: entity-identity-safety / Sources that would share an entity-ID system are refused
 func TestURLSourcesOfOneNameAreRefused(t *testing.T) {
-	const first, second = "https://example.com/page?id=1", "https://example.com/page?id=2"
+	for _, pair := range [][2]string{
+		{"https://example.com/page?id=1", "https://example.com/page?id=2"},
+		{"https://docs.example.org/list?prefix=docs", "https://docs.example.org/list?prefix=docs/"},
+	} {
+		t.Run(pair[1], func(t *testing.T) { urlPairRefused(t, pair[0], pair[1]) })
+	}
+}
+
+func urlPairRefused(t *testing.T, first, second string) {
 	namesBoth := func(t *testing.T, err error) {
 		t.Helper()
 		if err == nil {
 			t.Fatal("a second page under the first page's component name was admitted")
 		}
-		for _, want := range []string{first, second} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q does not name %q", err, want)
-			}
+		if want := "from root " + first + " and from root " + second + ";"; !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not say %q", err, want)
 		}
 	}
 	term, _ := newTestTerm("")
