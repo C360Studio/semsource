@@ -701,3 +701,217 @@ test("falls back to the accessible graph surface when WebGL initialization fails
     page.getByRole("list", { name: "Graph entities" }),
   ).toBeVisible();
 });
+
+const searchResponse = {
+  contract_version: "2",
+  provenance: "embedding",
+  nodes: [
+    { name: "First result", path: "first.go", body: "func First() {}" },
+    { name: "Second result", path: "second.go", body: "func Second() {}" },
+  ],
+  misses: [],
+  truncated: false,
+};
+
+/** The same backend, with the structural and semantic indexes behind. */
+function laggingCapabilities() {
+  const lagging = graphCapabilities();
+  lagging.readiness.structural_index = {
+    ...lagging.readiness.structural_index,
+    ready: false,
+    state: "building",
+    lag: 3,
+  };
+  lagging.readiness.semantic_index = {
+    ...lagging.readiness.semantic_index,
+    ready: false,
+    state: "building",
+  };
+  for (const key of ["code_search", "graph_projection"] as const) {
+    lagging.queries[key] = {
+      ...lagging.queries[key],
+      availability: "not_ready",
+      reason: {
+        code: "dependency_not_ready",
+        message: `${key} is catching up`,
+        retryable: true,
+      },
+    } as never;
+  }
+  return lagging;
+}
+
+/** A backend whose state a test changes between polls. */
+async function routeLiveBackend(page: Page, initial = graphCapabilities()) {
+  const backend = {
+    document: initial,
+    down: false,
+    capabilityRequests: 0,
+    queryRequests: 0,
+    /** Set to hold inventory and summary replies until it resolves. */
+    hold: null as Promise<void> | null,
+  };
+  await page.route("**/source-manifest/*", async (route) => {
+    const resource = new URL(route.request().url()).pathname.split("/").at(-1);
+    if (resource === "capabilities") backend.capabilityRequests += 1;
+    if (backend.down)
+      return route.fulfill({ status: 503, body: "upstream unavailable" });
+    if (resource === "capabilities")
+      return route.fulfill({ json: backend.document });
+    await backend.hold;
+    return route.fulfill({
+      json:
+        resource === "sources"
+          ? {
+              namespace: "acme-workbench",
+              timestamp: "2026-07-15T12:00:00Z",
+              sources: [{ type: "ast", path: "/workspace/live", watch: true }],
+            }
+          : {
+              namespace: "acme-workbench",
+              phase: "ready",
+              entity_id_format: "org.platform.system.domain.type.instance",
+              total_entities: 42,
+              domains: [],
+              predicates: [],
+              timestamp: "2026-07-15T12:01:00Z",
+            },
+    });
+  });
+  await page.route("**/code-context/*", (route) => {
+    backend.queryRequests += 1;
+    return route.fulfill({
+      json: route.request().url().endsWith("/search")
+        ? searchResponse
+        : graphResponse,
+    });
+  });
+  return backend;
+}
+
+/** Runs one search and one graph query, and picks the second item of each. */
+async function investigate(page: Page) {
+  await page.getByLabel("Search code").fill("evidence");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: /Second result/ }).click();
+  await page.getByLabel("Graph query").fill("Alpha");
+  await page.getByRole("button", { name: "Investigate graph" }).click();
+  await page
+    .getByRole("list", { name: "Graph entities" })
+    .getByRole("button", { name: /^Beta/ })
+    .click();
+}
+
+async function expectInvestigationKept(page: Page) {
+  await expect(page.getByLabel("Search code")).toHaveValue("evidence");
+  await expect(
+    page.getByRole("article", { name: "Result detail" }),
+  ).toContainText("func Second() {}");
+  await expect(page.getByLabel("Graph query")).toHaveValue("Alpha");
+  await expect(
+    page
+      .getByRole("list", { name: "Graph entities" })
+      .getByRole("button", { name: /^Beta/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+}
+
+// spec: source-workbench / Readiness display refreshes
+test("a poll during an investigation keeps the page as it was", async ({
+  page,
+}) => {
+  await page.clock.install();
+  // The semantic index is still building, so the page polls every 10 seconds
+  // while search and graph are usable.
+  const building = graphCapabilities();
+  building.readiness.semantic_index = {
+    available: true,
+    ready: false,
+    state: "building",
+  };
+  const backend = await routeLiveBackend(page, building);
+  await page.goto("/");
+  await expect(page.getByText("/workspace/live")).toBeVisible();
+  await investigate(page);
+
+  let release!: () => void;
+  backend.hold = new Promise<void>((resolve) => (release = resolve));
+  const polled = page.waitForRequest("**/source-manifest/summary");
+  await page.clock.fastForward("00:11");
+  await polled;
+
+  await expect(page.getByText(/^Loading/)).toHaveCount(0);
+  await expect(page.getByText("/workspace/live")).toBeVisible();
+  await expect(page.getByText(/summary generated/i)).toBeVisible();
+  await expectInvestigationKept(page);
+  release();
+});
+
+// spec: source-workbench / Readiness display refreshes
+test("a backend restart shows a banner and keeps the investigation", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const backend = await routeLiveBackend(page);
+  await page.goto("/");
+  await expect(page.getByText("/workspace/live")).toBeVisible();
+  await investigate(page);
+  const overall = page.getByRole("status", { name: /overall readiness/i });
+  await expect(overall).toContainText("Ready");
+
+  // Everything was ready, so only the slower recheck can notice the outage.
+  backend.down = true;
+  await page.clock.fastForward("00:31");
+  const banner = page.getByRole("alert");
+  await expect(banner).toContainText("Workbench disconnected");
+  await expect(overall).toContainText("Unknown");
+  await expect(page.getByText("/workspace/live")).toBeVisible();
+  await expectInvestigationKept(page);
+
+  // Back up, still catching up: the next fast poll clears the banner.
+  backend.down = false;
+  backend.document = laggingCapabilities();
+  await page.clock.fastForward("00:11");
+  await expect(banner).toHaveCount(0);
+  await expect(overall).toContainText("Partial");
+  await expectInvestigationKept(page);
+
+  backend.document = graphCapabilities();
+  await page.clock.fastForward("00:11");
+  await expect(overall).toContainText("Ready");
+  await expectInvestigationKept(page);
+});
+
+// spec: source-workbench / Readiness display refreshes
+test("a file save in watch mode disables submit and keeps the results", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const backend = await routeLiveBackend(page);
+  await page.goto("/");
+  await investigate(page);
+  const requestsBefore = backend.queryRequests;
+  const searchButton = page.getByRole("button", {
+    name: "Search",
+    exact: true,
+  });
+  const graphButton = page.getByRole("button", { name: "Investigate graph" });
+
+  // The save leaves both indexes behind when the recheck runs.
+  backend.document = laggingCapabilities();
+  await page.clock.fastForward("00:31");
+  await expect(page.getByText("code_search is catching up")).toBeVisible();
+  await expect(page.getByText("graph_projection is catching up")).toBeVisible();
+  await expect(searchButton).toBeDisabled();
+  await expect(graphButton).toBeDisabled();
+  await expectInvestigationKept(page);
+  await page.getByLabel("Search code").press("Enter");
+  await page.getByLabel("Graph query").press("Enter");
+  expect(backend.queryRequests).toBe(requestsBefore);
+  await expectInvestigationKept(page);
+
+  backend.document = graphCapabilities();
+  await page.clock.fastForward("00:11");
+  await expect(searchButton).toBeEnabled();
+  await expect(graphButton).toBeEnabled();
+  await expectInvestigationKept(page);
+});
