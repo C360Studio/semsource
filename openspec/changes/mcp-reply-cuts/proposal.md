@@ -1,6 +1,6 @@
 # MCP replies: leave out repeated and unused fields, and shorten IDs
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-31) sha256:c213675c14b6
 
 Track: design (adds Requirements to `mcp-gateway-contract` and changes four). Breaking for a program that reads MCP
 replies by field. No stored data, entity ID, setting, tool or parameter changes, and no reseed.
